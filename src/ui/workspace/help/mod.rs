@@ -171,6 +171,8 @@ impl Help {
                 ui.add_space(16.);
                 guide::paragraph(ui,tr!("Select Add filter or press Shift+F. Pick a field, set its interval and condition, then apply. Click a value to edit it directly. 500k, 300M and 1.5b work in either case."));
                 ui.add_space(12.);
+                guide::paragraph(ui,tr!("Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."));
+                ui.add_space(12.);
                 guide::paragraph(ui,tr!("Open MA distance to compare all 12 averages. Choose the SMAs used for Closest MA. Click the percentage or dollar column to rank by distance."));
                 ui.add_space(12.);
                 guide::paragraph(ui,tr!("CSV opens local files without a broker request. Use Screener export for any columns with a Symbol heading, or Daily history for grouped price bars."));

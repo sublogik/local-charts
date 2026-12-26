@@ -8451,6 +8451,14 @@ msgstr "CSV открывает файлы без запросов к броке�
 msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
 msgstr "В «Настройки → О программе» доступны проверка обновлений GitHub и локальные копии настроек. Профиль сохраняется. Автопроверка по умолчанию отключена."
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "This period is already in use. Choose a different period or interval."
+msgstr "Этот период уже используется. Выберите другой период или интервал."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."
+msgstr "Активные фильтры находятся над таблицей. Нажмите значение, чтобы изменить его, или название, чтобы открыть настройки. Для другого периода добавьте копию. Сравнивайте динамику за периоды от недели до пяти лет."
+
 #: src/ui/chart/settings/indicators.rs
 msgid "Visible range volume profile"
 msgstr "Профиль объёма видимого диапазона"

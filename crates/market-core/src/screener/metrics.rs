@@ -1,4 +1,4 @@
-use super::{Filters, Interval, Metric, Preset};
+use super::{Field, Filters, Interval, Metric, Preset, Rule};
 use crate::Kline;
 use crate::calendar::{civil_from_days, days_from_civil};
 use crate::market::session::{
@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Metrics {
     pub additional: BTreeMap<Metric, f64>,
+    /// A missing reading here is significant. Never fall back to a shorter sibling.
+    pub instances: BTreeMap<Field, Option<f64>>,
+    pub performance: Performance,
     /// The same regular-session sample used for all daily statistics.
     pub averages: super::MovingAverages,
     pub trend: Option<[f64; 30]>,
@@ -30,6 +33,53 @@ pub struct Metrics {
     pub(super) ma20_past: Option<f64>,
     pub(super) ma50: Option<f64>,
     pub(super) range5: Option<f64>,
+}
+
+/// Anchor closes can be reused for a different last price on the same trading date.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Performance {
+    anchors: [Option<f64>; 7],
+}
+impl Performance {
+    pub const LABELS: [&'static str; 7] = ["1W", "1M", "3M", "6M", "1Y", "3Y", "5Y"];
+    pub const MONTHS: [u16; 7] = [0, 1, 3, 6, 12, 36, 60];
+
+    pub fn from_daily(rows: &[Kline]) -> Self {
+        let Some(latest) = rows.last() else {
+            return Self::default();
+        };
+        let day = bar_day(latest.open_time);
+        let anchors = Self::MONTHS.map(|n| {
+            let cutoff = if n == 0 {
+                day - 7
+            } else {
+                months_ago(day, n.into())
+            };
+            Some(reference(rows, cutoff)?.0)
+        });
+        Self { anchors }
+    }
+    pub fn value(&self, index: usize, price: f64) -> Option<f64> {
+        percent(price, self.anchors.get(index).copied().flatten()?)
+    }
+    pub fn index(r: Rule) -> Option<usize> {
+        if r.interval == Interval::Week {
+            return (r.period == 1).then_some(0);
+        }
+        Self::MONTHS.iter().position(|&n| n == r.period)
+    }
+    pub fn merge(&mut self, older: Self) {
+        for (anchor, prior) in self.anchors.iter_mut().zip(older.anchors) {
+            *anchor = anchor.or(prior);
+        }
+    }
+}
+
+fn reference(rows: &[Kline], cutoff: i64) -> Option<(f64, usize)> {
+    let pos = rows.partition_point(|r| bar_day(r.open_time) <= cutoff);
+    let bar = rows[..pos].last()?;
+    (cutoff - bar_day(bar.open_time) <= 7 && bar.close.is_finite() && bar.close > 0.)
+        .then_some((bar.close, pos))
 }
 
 fn percent(end: f64, start: f64) -> Option<f64> {
@@ -64,6 +114,16 @@ fn wilder(period: usize, samples: impl Iterator<Item = f64>) -> Option<f64> {
         mean += (value - mean) / count.min(period) as f64;
     }
     (count >= period).then_some(mean)
+}
+
+fn atr(rows: &[Kline], n: usize) -> Option<f64> {
+    wilder(
+        n,
+        rows.iter().enumerate().map(|(i, row)| {
+            let prev = i.checked_sub(1).map_or(row.open, |j| rows[j].close);
+            row.high.max(prev) - row.low.min(prev)
+        }),
+    )
 }
 
 fn rsi(rows: &[Kline], period: usize) -> Option<f64> {
@@ -127,54 +187,137 @@ impl Metrics {
             return None;
         }
         let period = |id| filters.period(preset, id);
-        let mut data = Self::configured(
-            rows,
-            period(Metric::Return) as i64,
-            period(Metric::BelowHigh) as i64,
-            period,
-        )?;
+        let mut data = Self::configured(rows, preset.months(), preset.months(), period)?;
         data.studies(rows, preset, filters, Interval::Day);
-        for interval in [Interval::Week, Interval::Month] {
-            if !filters.active(preset).any(|(_, r)| r.interval == interval) {
-                continue;
-            }
-            let bars = aggregate(rows, interval);
-            let values = Self::configured(&bars, 1, 1, period)?;
-            for (id, _) in filters
-                .active(preset)
-                .filter(|(_, r)| r.interval == interval)
-            {
-                match id {
-                    Metric::Rsi => data.rsi = values.rsi,
-                    Metric::Atr => data.atr = values.atr,
-                    Metric::AverageVolume => data.average = values.average,
-                    Metric::Relative => data.relative = values.relative,
-                    Metric::Range => data.range5 = values.range5,
-                    Metric::Breakout => data.prior_high_20 = values.prior_high_20,
-                    _ => {}
-                }
-            }
-            data.studies(&bars, preset, filters, interval);
-        }
+        data.longer_studies(rows, preset, filters);
         Some(data)
     }
-    fn studies(&mut self, rows: &[Kline], preset: Preset, filters: &Filters, interval: Interval) {
-        for (id, r) in filters
-            .active(preset)
-            .filter(|(id, r)| id.extra() && !id.financial() && r.interval == interval)
+
+    /// Merge older bars without re-seeding the daily EMA, RSI or ATR. The last
+    /// daily close and date must be identical to the first pass.
+    pub fn extend_history(
+        &mut self,
+        rows: &[Kline],
+        preset: Preset,
+        filters: &Filters,
+    ) -> Option<()> {
+        let last = rows.last()?;
+        if !filters.valid(preset)
+            || self.day != bar_day(last.open_time)
+            || self.price != last.close
+            || !rows.iter().all(valid)
+            || !rows
+                .windows(2)
+                .all(|p| bar_day(p[0].open_time) < bar_day(p[1].open_time))
         {
-            if let Some(mut v) = super::technical::value(id, usize::from(r.period), rows, self)
-                .filter(|v| v.is_finite())
-            {
-                if id == Metric::Volatility {
-                    let periods: f64 = match interval {
-                        Interval::Day => 252.,
-                        Interval::Week => 52.,
-                        Interval::Month => 12.,
-                    };
-                    v *= (periods / 252.).sqrt();
+            return None;
+        }
+        self.averages = super::MovingAverages::from_daily(rows)?;
+        self.performance.merge(Performance::from_daily(rows));
+        self.longer_studies(rows, preset, filters);
+        Some(())
+    }
+
+    fn longer_studies(&mut self, rows: &[Kline], preset: Preset, filters: &Filters) {
+        for (id, r) in filters.active(preset).filter(|(id, _)| id.months()) {
+            let cutoff = if r.interval == Interval::Week {
+                self.day - i64::from(r.period) * 7
+            } else {
+                months_ago(self.day, r.period.into())
+            };
+            let value = reference(rows, cutoff).and_then(|(anchor, pos)| {
+                if id == Metric::Return {
+                    percent(self.price, anchor)
+                } else {
+                    percent(self.price, high(&rows[pos..])?).map(|v| -v)
                 }
-                self.additional.insert(id, v);
+            });
+            if filters
+                .rule(preset, id)
+                .is_some_and(|base| base.field(id) == r.field(id))
+            {
+                if id == Metric::Return {
+                    self.gain = value;
+                } else {
+                    self.below_high = value;
+                }
+            } else {
+                self.instances.insert(r.field(id), value);
+            }
+        }
+        for interval in [Interval::Week, Interval::Month] {
+            if filters
+                .active(preset)
+                .any(|(id, r)| !id.months() && r.interval == interval)
+            {
+                self.studies(&aggregate(rows, interval), preset, filters, interval);
+            }
+        }
+    }
+
+    fn studies(&mut self, rows: &[Kline], preset: Preset, filters: &Filters, interval: Interval) {
+        use Metric::*;
+        let Some((last, prior)) = rows.split_last() else {
+            return;
+        };
+        for (id, rule) in filters.active(preset).filter(|(id, r)| {
+            !id.financial() && !id.months() && r.interval == interval && (id.extra() || id.days())
+        }) {
+            let main = filters
+                .rule(preset, id)
+                .is_some_and(|base| base.field(id) == rule.field(id));
+            if main && !id.extra() && interval == Interval::Day {
+                continue;
+            }
+            let n = usize::from(rule.period);
+            let value = match id {
+                Adr => average(rows, n, |r| (r.high - r.low) * 100.0 / r.low),
+                Rsi => rsi(rows, n),
+                Atr => atr(rows, n),
+                AverageVolume => average(prior, n, |b| b.volume),
+                Relative => average(prior, n, |b| b.volume)
+                    .filter(|&v| v > 0.)
+                    .map(|v| last.volume / v),
+                Range => tail(rows, n)
+                    .and_then(|r| percent(high(r)?, r.iter().map(|v| v.low).reduce(f64::min)?)),
+                Breakout => tail(prior, n).and_then(high),
+                _ => super::technical::value(id, n, rows, self),
+            }
+            .filter(|v| v.is_finite())
+            .map(|v| {
+                if id != Volatility {
+                    return v;
+                }
+                let periods: f64 = match interval {
+                    Interval::Day => 252.,
+                    Interval::Week => 52.,
+                    Interval::Month => 12.,
+                };
+                v * (periods / 252.).sqrt()
+            });
+            if !main {
+                let reading = if id == Breakout {
+                    value.and_then(|v| percent(self.price, v))
+                } else {
+                    value
+                };
+                self.instances.insert(rule.field(id), reading);
+                continue;
+            }
+            match id {
+                Rsi => self.rsi = value,
+                Atr => self.atr = value,
+                AverageVolume => self.average = value,
+                Relative => self.relative = value,
+                Range => self.range5 = value,
+                Breakout => self.prior_high_20 = value,
+                _ => {
+                    if let Some(v) = value {
+                        self.additional.insert(id, v);
+                    } else {
+                        self.additional.remove(&id);
+                    }
+                }
             }
         }
     }
@@ -216,6 +359,8 @@ impl Metrics {
             .and_then(|r| percent(high(r)?, r.iter().map(|v| v.low).reduce(f64::min)?));
         Some(Self {
             additional: BTreeMap::new(),
+            instances: BTreeMap::new(),
+            performance: Performance::from_daily(rows),
             averages: super::MovingAverages::from_daily(rows)?,
             trend: tail(rows, 30).map(|slice| std::array::from_fn(|i| slice[i].close)),
             price,
@@ -229,13 +374,7 @@ impl Metrics {
             adr: average(rows, period(Metric::Adr), |r| {
                 (r.high - r.low) * 100.0 / r.low
             }),
-            atr: wilder(
-                period(Metric::Atr),
-                rows.iter().enumerate().map(|(i, row)| {
-                    let prev = i.checked_sub(1).map_or(row.open, |j| rows[j].close);
-                    row.high.max(prev) - row.low.min(prev)
-                }),
-            ),
+            atr: atr(rows, period(Metric::Atr)),
             rsi: rsi(rows, period(Metric::Rsi)),
             average: average(prior, period(Metric::AverageVolume), |r| r.volume),
             relative: average(prior, period(Metric::Relative), |r| r.volume)

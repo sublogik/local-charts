@@ -319,7 +319,13 @@ impl Run {
                 state.pending_averages -= 1;
                 state.revision += 1;
                 match more {
-                    Ok(all) => state.rows[index].data.averages = all,
+                    Ok(all) => {
+                        let data = &mut state.rows[index].data;
+                        data.averages = all;
+                        if let Some(prices) = levels::anchors(source, &ticker, data.day) {
+                            data.performance.merge(prices);
+                        }
+                    }
                     Err(e) if stop_on(&e) => {
                         state.error = Some(Failure::Provider(e));
                         self.stopped.store(true, Ordering::Relaxed);
@@ -358,19 +364,21 @@ impl Run {
                 full.truncate(at);
                 full.extend_from_slice(&bars);
             }
-            let Some(long) = Metrics::for_screen(&full, preset, filters) else {
-                return Err(ProviderError::new(source, ErrorKind::NoData));
-            };
-            levels::save(source, &stock.ticker, self.now, Some(data.averages), &full)?;
-            data = long;
+            let recent = data.averages;
+            data.extend_history(&full, preset, filters)
+                .ok_or_else(|| ProviderError::new(source, ErrorKind::NoData))?;
+            data.averages = levels::save(source, &stock.ticker, self.now, Some(recent), &full)?;
         }
         if !filters.matches_daily(preset, &data, stock.cap) || !self.active() {
             return Ok(None);
         }
-        if let Some(rule) = filters.rule(preset, Metric::MaDistance) {
+        if filters.rule(preset, Metric::MaDistance).is_some() {
             // The short sample may start partway through a weekly or monthly
             // period. Use the same full-period levels as the result table.
-            if rule.period >= 4 {
+            if filters
+                .active(preset)
+                .any(|(id, r)| id == Metric::MaDistance && r.period >= 4)
+            {
                 data.averages =
                     levels::obtain(source, &stock.ticker, self.now, Some(data.averages))?;
             }
@@ -445,6 +453,10 @@ fn long_history(p: Preset, filters: &Filters) -> Option<i64> {
     filters
         .active(p)
         .filter_map(|(id, r)| {
+            if id.months() {
+                let max = if r.interval == Interval::Week { 52 } else { 12 };
+                return (r.period > max).then_some(18);
+            }
             let available = match r.interval {
                 Interval::Day => return None,
                 Interval::Week => 52,

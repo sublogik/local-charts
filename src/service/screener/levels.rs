@@ -1,23 +1,36 @@
 //! Shared, bounded stock levels for the screener and the expanded watchlist.
-//! Keep twelve numbers per stock, never a seventeen-year series per row.
+//! Keep the averages and seven reference closes, releasing all raw history after calculation.
 use super::{DAY, last_closed_day};
 use crate::service::fetch_candles;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::venue::candles::CandleRequest;
 use degenview_market_core::lock::lock;
 use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::screener::MovingAverages;
+use degenview_market_core::screener::{MovingAverages, Performance};
 use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
 type Key = (DataSource, String);
 type Saved = (i64, MovingAverages);
-static LEVELS: LazyLock<Mutex<HashMap<Key, Saved>>> = LazyLock::new(Mutex::default);
+struct Entry {
+    saved: Saved,
+    anchors: Performance,
+}
+static LEVELS: LazyLock<Mutex<HashMap<Key, Entry>>> = LazyLock::new(Mutex::default);
+
+pub(super) fn anchors(source: DataSource, ticker: &str, day: i64) -> Option<Performance> {
+    lock(&LEVELS)
+        .get(&(source, ticker.to_owned()))
+        .filter(|entry| entry.saved.1.day == day)
+        .map(|entry| entry.anchors)
+}
 
 /// Read only. Painting and sorting never contact the provider.
 pub fn cached(source: DataSource, ticker: &str) -> Option<Saved> {
-    lock(&LEVELS).get(&(source, ticker.to_owned())).copied()
+    lock(&LEVELS)
+        .get(&(source, ticker.to_owned()))
+        .map(|v| v.saved)
 }
 
 fn reusable(saved: Saved, now: i64, known: Option<MovingAverages>) -> Option<MovingAverages> {
@@ -97,12 +110,18 @@ pub(super) fn save(
     if cache.len() >= 256
         && let Some(oldest) = cache
             .iter()
-            .min_by_key(|(_, v)| v.0)
+            .min_by_key(|(_, v)| v.saved.0)
             .map(|(k, _)| k.clone())
     {
         cache.remove(&oldest);
     }
-    cache.insert((source, ticker.to_owned()), (now, levels));
+    cache.insert(
+        (source, ticker.to_owned()),
+        Entry {
+            saved: (now, levels),
+            anchors: Performance::from_daily(bars),
+        },
+    );
     Ok(levels)
 }
 

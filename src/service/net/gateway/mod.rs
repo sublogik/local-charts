@@ -75,7 +75,14 @@ fn normalize_footer(packet: &mut Vec<u8>) {
 
 pub(in crate::service) fn open(address: &str) -> io::Result<impl BlockingStream + use<>> {
     super::stock_activity::gateway();
-    let socket = TcpStream::connect(address)?;
+    // Windows can spend seconds retrying each unused local TWS port before
+    // trying Gateway. Only shorten the TCP handshake on this machine.
+    let socket = match address.parse::<std::net::SocketAddr>() {
+        Ok(target) if target.ip().is_loopback() => {
+            TcpStream::connect_timeout(&target, Duration::from_millis(350))?
+        }
+        _ => TcpStream::connect(address)?,
+    };
     socket.set_nodelay(true)?;
     Ok(Framed::new(socket))
 }

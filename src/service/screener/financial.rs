@@ -56,7 +56,13 @@ fn collect(s: &Snapshot, p: Preset, filter: &Filters, m: &mut Metrics) {
         } else {
             number(s, id, r.period)
         };
-        if let Some(value) = v.filter(|v| v.is_finite()) {
+        let v = v.filter(|v| v.is_finite());
+        if filter
+            .rule(p, id)
+            .is_some_and(|base| base.field(id) != r.field(id))
+        {
+            m.instances.insert(r.field(id), v);
+        } else if let Some(value) = v {
             m.additional.insert(id, value);
         }
     }
@@ -93,9 +99,12 @@ impl Run {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        if f.active(p)
-            .any(|(id, _)| id.financial() && !m.additional.contains_key(&id))
-        {
+        if f.active(p).any(|(id, r)| {
+            id.financial()
+                && id
+                    .reading(m, degenview_market_core::screener::Cap::Unknown, r)
+                    .is_none()
+        }) {
             lock(&self.updates).missing_financials += 1;
             return false;
         }

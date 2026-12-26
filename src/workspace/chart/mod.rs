@@ -584,6 +584,10 @@ impl Chart {
                 let answered = if source == DataSource::MetaTrader {
                     service::metatrader::bridge()
                         .chart_candles(&market, timeframe, count, holds_none, fetch)
+                } else if holds_none
+                    && let Some(first) = service::ibkr::first_history(&market, timeframe, count)
+                {
+                    first.map(|candles| (candles.into(), Some(Opening::Newest)))
                 } else {
                     fetch(count).map(|live| (live, None))
                 };

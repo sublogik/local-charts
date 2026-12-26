@@ -48,6 +48,7 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         }
         if state.checking{
             note(ui,tr!("Checking for updates…"),false);
+            ui.ctx().request_repaint_after(Duration::from_millis(200));
         }else if let Some(done)=state.downloaded{
             let total=state.available.as_ref().map_or(1,|v|v.size);
             ui.add(egui::ProgressBar::new(done as f32/total.max(1) as f32).show_percentage());
@@ -106,4 +107,101 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         }
     });
     quit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Store;
+    use egui::{Event, Pos2, Rect, Shape};
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Instant;
+
+    // The real Settings viewport renders while the profile mutex is held.
+    // Hold it in the test driver so an accidental blocking read fails on a
+    // timeout instead of locking the test runner forever.
+    #[test]
+    fn about_checks_and_daily_switch_survive_a_locked_profile() {
+        let db = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+        let desktop = Desktop::default();
+        desktop.connect(&db);
+        desktop.simulate_check(|| Ok(None));
+        let guard = db.lock().unwrap();
+        let ctx = egui::Context::default();
+        let (send, receive) = mpsc::channel();
+        let target = desktop.clone();
+        let ui = ctx.clone();
+        let worker = std::thread::spawn(move || {
+            let frame = |events| {
+                let mut output = ui.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 710.))),
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        show(ui, &target);
+                    },
+                );
+                output.textures_delta.clear();
+                output
+            };
+            let click = |pos| {
+                frame(vec![Event::PointerMoved(pos)]);
+                for pressed in [true, false] {
+                    frame(vec![Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    }]);
+                }
+            };
+            let at = |label: &str| {
+                frame(Vec::new())
+                    .shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        Shape::Text(t) if t.galley.text() == label => {
+                            Some(t.pos + t.galley.size() / 2.)
+                        }
+                        _ => None,
+                    })
+                    .expect("button visible")
+            };
+            let switch = frame(Vec::new())
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Rect(r) if (r.rect.size() - vec2(32., 18.)).length() < 0.5 => {
+                        Some(r.rect.center())
+                    }
+                    _ => None,
+                })
+                .expect("daily switch");
+            click(switch);
+            assert!(target.view().auto);
+            click(at("Check for Updates…"));
+            assert!(target.view().checking);
+            let start = Instant::now();
+            while target.view().checking && start.elapsed() < Duration::from_secs(2) {
+                target.tick(&ui);
+                std::thread::yield_now();
+            }
+            assert!(target.view().checked && !target.view().checking);
+            at("Up to date");
+            send.send(()).unwrap();
+        });
+        let answer = receive.recv_timeout(Duration::from_secs(5));
+        drop(guard);
+        worker.join().unwrap();
+        answer.expect("checking from Settings blocked on the profile");
+        desktop.tick(&ctx);
+        let db = db.lock().unwrap();
+        assert_eq!(
+            db.setting::<bool>("localCharts.checkForUpdates"),
+            Some(true)
+        );
+        assert!(db.setting::<i64>("localCharts.updateCheckTime").is_some());
+    }
 }

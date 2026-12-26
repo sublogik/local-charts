@@ -8016,6 +8016,14 @@ msgstr "CSV öffnet lokale Dateien ohne Brokeranfrage. Für Spalten mit Symbol d
 msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
 msgstr "Einstellungen → Info bietet optionale GitHub-Updates und lokale Sicherungen. Updates behalten das Profil. Automatische Prüfung ist anfangs aus."
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "This period is already in use. Choose a different period or interval."
+msgstr "Dieser Zeitraum wird bereits verwendet. Wähle einen anderen Zeitraum oder ein anderes Intervall."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."
+msgstr "Aktive Filter stehen über der Tabelle. Klicke zum Bearbeiten auf einen Wert oder für die Einstellungen auf den Namen. Füge für einen anderen Zeitraum eine weitere Kopie hinzu. Die Performance zeigt eine Woche bis fünf Jahre."
+
 #: src/ui/chart/settings/indicators.rs
 msgid "Visible range volume profile"
 msgstr "Volumenprofil des sichtbaren Bereichs"

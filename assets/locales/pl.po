@@ -9179,6 +9179,14 @@ msgstr "CSV otwiera pliki lokalnie bez pytań do brokera. Wybierz Eksport skaner
 msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
 msgstr "W Ustawienia → Informacje znajdziesz sprawdzanie aktualizacji GitHub i kopie lokalne. Aktualizacje zachowują profil. Automatyczne sprawdzanie jest domyślnie wyłączone."
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "This period is already in use. Choose a different period or interval."
+msgstr "Ten okres jest już używany. Wybierz inny okres lub interwał."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."
+msgstr "Aktywne filtry są nad tabelą. Kliknij wartość, aby ją zmienić, lub nazwę, aby otworzyć ustawienia. Dodaj kopię, aby wybrać inny okres. Wyniki obejmują okresy od tygodnia do pięciu lat."
+
 #: src/ui/chart/settings/indicators.rs
 msgid "Visible range volume profile"
 msgstr "Profil wolumenu widocznego zakresu"

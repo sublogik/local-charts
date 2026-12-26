@@ -13,6 +13,7 @@
 mod activity;
 mod bars;
 mod config;
+mod daily;
 #[cfg(test)]
 mod fake_tests;
 #[cfg(test)]
@@ -73,6 +74,7 @@ pub struct TwsGateway {
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
     last_history: Mutex<Option<Instant>>,
+    daily: daily::Pages,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     meter: Meter,
     // Serialize chains separately from watchlists and live chart requests.
@@ -96,6 +98,7 @@ impl TwsGateway {
     }
 
     fn stop_live(&self) {
+        self.daily.clear();
         for (_, live) in lock(&self.live).drain() {
             live.stop();
         }
@@ -269,6 +272,9 @@ fn connect(wanted: &Connection) -> Result<(Client, String), Error> {
         for id in CLIENT_IDS {
             let target = address.clone();
             match Client::builder()
+                // Bound both reads of a history page. A missing end marker must not
+                // leave all four study workers waiting for the SDK's 30-minute default.
+                .one_shot_timeout(Duration::from_secs(15))
                 .client_id(id)
                 .connector(move || crate::service::net::gateway::open(&target))
                 .connect()

@@ -8360,6 +8360,14 @@ msgstr "CSV स्थानीय फ़ाइलें खोलता है �
 msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
 msgstr "सेटिंग्स → परिचय में GitHub अपडेट जाँच और स्थानीय बैकअप हैं। अपडेट प्रोफ़ाइल रखते हैं। स्वतः जाँच डिफ़ॉल्ट रूप से बंद है।"
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "This period is already in use. Choose a different period or interval."
+msgstr "यह अवधि पहले से इस्तेमाल हो रही है। दूसरी अवधि या अंतराल चुनें।"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."
+msgstr "लागू फ़िल्टर तालिका के ऊपर रहते हैं। मान बदलने के लिए उस पर और सेटिंग के लिए नाम पर क्लिक करें। दूसरी अवधि के लिए एक और प्रति जोड़ें। प्रदर्शन में एक सप्ताह से पाँच वर्ष तक की तुलना करें।"
+
 #: src/ui/chart/settings/indicators.rs
 msgid "Visible range volume profile"
 msgstr "विज़िबल रेंज वॉल्यूम प्रोफ़ाइल"

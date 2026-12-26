@@ -764,3 +764,169 @@ fn a_silent_request_that_cannot_be_replaced_keeps_its_bars() {
     assert_eq!(newest_start(&gateway), first);
     assert_eq!(fake.requests_of("historical").len(), 2);
 }
+
+#[test]
+#[ignore = "waits for the actual historical reply deadline on a local socket"]
+fn a_missing_history_reply_times_out_and_frees_the_page() {
+    let (fake, gateway) = rig();
+    fake.options().silent_history = true;
+    let page = BarsRequest {
+        before_ms: Some(MIDSESSION * 1_000),
+        ..newest("SPY", Timeframe::DAY_1, 200)
+    };
+    let start = Instant::now();
+    let error = gateway.bars(&page).expect_err("a missing response");
+    eprintln!("silent history: {error:?} after {:?}", start.elapsed());
+    assert!(matches!(error, Error::TimedOut));
+    assert!(start.elapsed() < Duration::from_secs(21));
+    assert!(matches!(gateway.bars(&page), Err(Error::TimedOut)));
+    assert_eq!(fake.requests_of("historical").len(), 1);
+    fake.options().silent_history = false;
+    std::thread::sleep(Duration::from_millis(3100));
+    assert!(!gateway.bars(&page).unwrap().is_empty());
+}
+
+/// Exercise the actual chart workers and ibapi framing against the local simulator.
+/// Run alone because it configures the process-wide provider for the test.
+#[test]
+#[ignore = "isolated simulated IB Gateway desktop timing, no broker account"]
+fn weekly_desk_over_simulated_gateway() {
+    use crate::host::pine::chart::{ChartFrame, ChartRuns, Series};
+    use crate::model::study_templates::Starter;
+    use degenview_market_core::{DataSource, market::session::SessionMode};
+    use degenview_pine::compiler::program::SymbolInfo;
+
+    let (fake, _) = rig();
+    if std::env::var_os("LOCAL_CHARTS_CURRENT_CLOCK").is_some() {
+        fake.set_now(crate::clock::now_ms() / 1_000);
+    }
+    let connection = Connection {
+        host: "127.0.0.1".into(),
+        port: Some(fake.port()),
+    };
+    crate::service::ibkr::apply(connection);
+    let start = Instant::now();
+    let check = |tf: Timeframe| {
+        let ctx = eframe::egui::Context::default();
+        let market = degenview_market_core::VenueSymbol::new(DataSource::Ibkr, "SPY")
+            .in_session(SessionMode::Hours24)
+            .for_timeframe(tf);
+        let first = crate::service::ibkr::first_history(&market, tf, 500)
+            .transpose()
+            .unwrap();
+        if let Some(head) = &first {
+            eprintln!(
+                "first paint {tf:?}: {} bars {:?}, {} history pages",
+                head.len(),
+                start.elapsed(),
+                crate::service::ibkr::activity().pages
+            );
+            assert!(head.len() > 200 && head.len() < 500);
+        }
+        let bars = crate::service::fetch_klines_live(&market, tf, 500)
+            .unwrap()
+            .candles;
+        if let Some(head) = first {
+            assert!(
+                bars.ends_with(&head),
+                "first visible buckets changed when older data arrived"
+            );
+        }
+        eprintln!(
+            "chart {tf:?}: {} bars {:?}, {} history pages",
+            bars.len(),
+            start.elapsed(),
+            crate::service::ibkr::activity().pages
+        );
+        assert!(bars.len() >= 200);
+        let chart = ChartFrame {
+            series: Series {
+                symbol: SymbolInfo::of_market(DataSource::Ibkr, "SPY", market.session()),
+                timeframe: Some(tf),
+                construction: None,
+                bar_seconds: None,
+            },
+            bars: &bars,
+            theme: Default::default(),
+            visible_range: None,
+        };
+        let studies = Starter::Desk.studies(tf).scripts;
+        let mut runs = ChartRuns::default();
+        let mut done = std::collections::HashSet::new();
+        let mut last_report = Instant::now();
+        loop {
+            runs.update(&ctx, &chart, &studies);
+            for s in &studies {
+                if let Some(diagnostic) = runs.error(s.id) {
+                    panic!("study {} failed: {diagnostic:?}", s.id);
+                }
+                if let Some(output) = runs.output(s.id)
+                    && done.insert(s.id)
+                {
+                    eprintln!(
+                        "study {tf:?} {} {:?} plots={} latest={:?}",
+                        s.id,
+                        start.elapsed(),
+                        output.plots.len(),
+                        output
+                            .plots
+                            .iter()
+                            .map(|p| p.values.last().copied().flatten())
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+            if studies
+                .iter()
+                .filter(|s| s.visible)
+                .all(|s| done.contains(&s.id))
+            {
+                break;
+            }
+            if last_report.elapsed() > Duration::from_secs(3) {
+                eprintln!(
+                    "elapsed {:?}, pages {}, finished {:?}",
+                    start.elapsed(),
+                    crate::service::ibkr::activity().pages,
+                    done
+                );
+                last_report = Instant::now();
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(50),
+                "{tf:?} indicators never completed"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        eprintln!(
+            "all studies {tf:?} {:?}, {} history pages",
+            start.elapsed(),
+            crate::service::ibkr::activity().pages
+        );
+        for script in studies.iter().filter(|s| s.source.contains("First SMA")) {
+            let plots = &runs.output(script.id).unwrap().plots;
+            assert_eq!(plots.len(), 4);
+            assert!(
+                plots
+                    .iter()
+                    .all(|p| p.values.last().copied().flatten().is_some())
+            );
+        }
+    };
+    if std::env::var_os("LOCAL_CHARTS_THREE_PANES").is_some() {
+        std::thread::scope(|scope| {
+            scope.spawn(|| check(Timeframe::MINUTE_1));
+            scope.spawn(|| check(Timeframe::MINUTE_15));
+            check(Timeframe::WEEK_1);
+        });
+    } else {
+        check(Timeframe::WEEK_1);
+    }
+    let activity = crate::service::ibkr::activity();
+    for item in fake.requests_of("historical") {
+        eprintln!("History {}", item.detail);
+    }
+    eprintln!("Gateway requests {activity:?}");
+    assert_eq!(activity.quotes, 0);
+    assert_eq!(activity.refused, 0);
+}

@@ -12,6 +12,12 @@ Open **F1 → Diagnostics** to see CPU and memory for this copy of Local Charts.
 
 From PowerShell at the root of a source checkout, run `.\Measure-LocalCharts.ps1 -IncludeGateway -Seconds 5` for one sample with the help window closed. Omit `-IncludeGateway` to measure only the chart process. It does not change process settings or launch a background monitor.
 
+## Opening an IBKR chart
+
+Weekly and monthly stock charts can display the newest candles after a single daily history page while older candles load. The built-in daily, weekly and monthly SMA studies warm up from daily prices, including on the weekly chart where one week may cross two months. The chart and studies share matching regular-session pages. The overnight and extended intraday feeds keep their own session boundaries.
+
+The app retains up to 40 recent page entries in memory under normal load. It can reuse a current page for eight seconds and an older one for three minutes. Changing the Gateway connection clears these entries. A single historical request has a 15-second reply timeout. A larger chart can take longer while waiting for several pages, local pacing or the provider. A short or unavailable history can leave a longer average blank.
+
 ## Read Gateway activity
 
 Open **F1 → Interactive Brokers → Gateway activity** or go straight to **Diagnostics**. These numbers describe the chart adapter in this process since launch. The adapter never inspects other clients or the account's billing settings.

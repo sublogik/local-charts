@@ -1,5 +1,5 @@
-//! The left side of the workspace keeps every preset and its editable thresholds
-//! within reach while results scroll independently.
+//! Presets and the alphabetical catalog share the left rail. Applied conditions
+//! stay with the results, even when the catalog or editor is closed.
 use super::*;
 
 pub(in super::super) fn layout(
@@ -117,7 +117,8 @@ pub(in super::super) fn layout(
     } else {
         egui::ScrollArea::vertical()
             .id_salt("preset-rail")
-            .auto_shrink([false, false])
+            .max_height((ui.available_height() - if desk.collapsed { 50. } else { 198. }).max(72.))
+            .auto_shrink([false, true])
             .show(ui, |ui| {
                 let title = strip(ui, 28.0).shrink2(vec2(12.0, 0.0));
                 let toggle = hit(ui, title, "toggle-presets", tr!("Presets"));
@@ -219,11 +220,58 @@ pub(in super::super) fn layout(
                     }
                     ui.add_space(13.0);
                 }
-                let sep = strip(ui, 1.0).shrink2(vec2(18.0, 0.0));
-                rule(ui, sep);
-                desk.list(ui, prefs, compact);
-                ui.add_space(14.0);
             });
+        let sep = strip(ui, 1.0).shrink2(vec2(18.0, 0.0));
+        rule(ui, sep);
+        let heading = strip(ui, 42.0).shrink2(vec2(12.0, 5.0));
+        let toggle = hit(
+            ui,
+            heading.with_max_x(heading.right() - 32.),
+            "toggle-catalog",
+            tr!("Filters"),
+        );
+        hover(ui, &toggle);
+        if toggle.clicked() {
+            desk.collapsed = !desk.collapsed;
+        }
+        let y = heading.center().y;
+        let gray = theme::text_secondary();
+        icon(
+            ui,
+            heading.left() + 13.,
+            y,
+            13.,
+            if desk.collapsed {
+                Icon::ChevronRight
+            } else {
+                Icon::ChevronDown
+            },
+            gray,
+        );
+        ma::label(
+            ui,
+            toggle.rect.with_min_x(heading.left() + 26.),
+            tr!("Filters"),
+            false,
+            gray,
+            12.,
+            kit::MEDIUM,
+        );
+        let expand = hit(
+            ui,
+            at(heading.right() - 30., y, 30., 28.),
+            "expand-catalog",
+            tr!("All filters"),
+        )
+        .on_hover_text(tr!("All filters"));
+        hover(ui, &expand);
+        icon(ui, expand.rect.center().x, y, 14., Icon::ArrowUpRight, gray);
+        if expand.clicked() {
+            desk.switch();
+        }
+        if !desk.collapsed {
+            desk.catalog(ui, prefs);
+        }
     }
     if narrow {
         return None;

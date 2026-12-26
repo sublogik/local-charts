@@ -773,6 +773,8 @@ pub struct Options {
     /// History is answered and kept bars never update, without a word: what the program does with
     /// no real-time permission.
     pub silent_updates: bool,
+    /// Accept the request but leave the initial history response unanswered.
+    pub silent_history: bool,
     /// No data is served at all, as for an account with no subscription and no delayed data:
     /// requests for prices and for history are refused.
     pub refuse_market_data: bool,
@@ -792,6 +794,7 @@ impl Default for Options {
             delayed_only: false,
             untraded_options: false,
             silent_updates: false,
+            silent_history: false,
             refuse_market_data: false,
             pacing_gap: None,
             update_every: Duration::from_millis(300),
@@ -1311,6 +1314,9 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                         request.use_rth.unwrap_or(false),
                     ),
                 );
+                if shared.options.lock().unwrap().silent_history {
+                    continue;
+                }
                 let (gap, refused) = {
                     let options = shared.options.lock().unwrap();
                     (options.pacing_gap, options.refuse_market_data)

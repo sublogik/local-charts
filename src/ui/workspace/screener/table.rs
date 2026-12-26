@@ -7,7 +7,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
 use degenview_market_core::calendar::civil_from_days;
 use degenview_market_core::screener::{Cap as MarketCap, Row};
-use degenview_market_core::screener::{Filters, Metric, Preset};
+use degenview_market_core::screener::{Field, Filters, Metric, Performance, Preset};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use std::cmp::Ordering;
 
@@ -48,7 +48,8 @@ enum Column {
     Dollars,
     Percent,
     Sma(usize),
-    Study(Metric),
+    Study(Field),
+    ReturnAt(usize),
 }
 use Column::*;
 
@@ -81,7 +82,7 @@ impl Section {
             ],
             Self::Averages => vec![Ticker, Price, Closest, Level, Percent, Dollars],
             Self::Performance => vec![
-                Ticker, Trend, Price, Change, Gain, Below, Gap, Rsi, Adr, Atr, Cap, Volume, Day,
+                Ticker, Price, Change, Gain, Below, Trend, Gap, Rsi, Adr, Atr, Cap, Volume, Day,
             ],
             Self::Hours => vec![
                 Ticker, Price, PreChange, Pre, Post, AtTime, Volume, Average, Relative, Gap,
@@ -102,7 +103,7 @@ impl Section {
     }
 }
 
-#[derive(Clone,Copy,Default,PartialEq,Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Sort {
     column: Column,
     ascending: bool,
@@ -157,8 +158,23 @@ impl Column {
             Price => tr!("Price"),
             PreChange => "Pre %",
             Change => tr!("Change"),
-            Gain => return format!("{}M {}", period(Metric::Return), tr!("Return")),
-            Below => return format!("{}M {}", period(Metric::BelowHigh), tr!("From high")),
+            Gain => {
+                return filters
+                    .rule(preset, Metric::Return)
+                    .unwrap_or_else(|| Metric::Return.suggested(preset))
+                    .horizon();
+            }
+            ReturnAt(i) => return Performance::LABELS[i].to_owned(),
+            Below => {
+                return format!(
+                    "{} {}",
+                    filters
+                        .rule(preset, Metric::BelowHigh)
+                        .unwrap_or_else(|| Metric::BelowHigh.suggested(preset))
+                        .horizon(),
+                    tr!("From high")
+                );
+            }
             Gap => "Gap %",
             Rsi => return format!("RSI {}{}", period(Metric::Rsi), units(Metric::Rsi)),
             Day => tr!("Date"),
@@ -167,14 +183,7 @@ impl Column {
             Dollars => "Δ USD",
             Percent => "Δ %",
             Sma(i) => return format!("{} SMA", ma::name(i)),
-            Study(id) => {
-                return super::controls::criteria::title(
-                    id,
-                    filters
-                        .rule(preset, id)
-                        .unwrap_or_else(|| id.suggested(preset)),
-                );
-            }
+            Study(key) => return super::controls::criteria::title(key.metric, key.rule(preset)),
         }
         .to_owned()
     }
@@ -186,10 +195,11 @@ impl Column {
             Cap => 85.0,
             Average | Volume | Pre | Post | Price => 86.0,
             Relative | Rsi | Adr | Atr => 68.0,
-            Gain | Below | Closest => 107.0,
+            Below | Closest => 107.0,
             Dollars | Percent | Level => 75.0,
             Sma(_) => 130.0,
             Study(_) => 99.0,
+            Gain | ReturnAt(_) => 82.0,
             _ => 78.0,
         }
     }
@@ -211,7 +221,10 @@ impl Column {
                 .distance(i)
                 .map(|d| if sort.dollars { d.dollars } else { d.percent }),
             Ticker => None,
-            Study(id) => m.additional.get(&id).copied(),
+            Study(key) => key
+                .metric
+                .reading(m, row.stock.cap, key.rule(Preset::SixMonths)),
+            ReturnAt(i) => m.performance.value(i, m.price),
             Adr => m.adr,
             Atr => m.atr,
             Average => m.average,
@@ -237,23 +250,31 @@ impl Column {
             return ("—".into(), theme::text_tertiary());
         };
         let color = match self {
-            Change | Gap | Gain | PreChange | Percent | Dollars => ma::ink(value),
+            Change | Gap | Gain | PreChange | Percent | Dollars | ReturnAt(_) => ma::ink(value),
+            Study(key) if key.metric.signed() => ma::ink(value),
             Closest => ma::color(value as usize),
             _ => theme::text_primary(),
         };
         let text = match self {
             Closest => ma::name(value as usize),
-            Study(Metric::Candle) => "✓".into(),
-            Study(Metric::CrossEma | Metric::CrossSma) => {
+            Study(Field {
+                metric: Metric::Candle,
+                ..
+            }) => "✓".into(),
+            Study(Field {
+                metric: Metric::CrossEma | Metric::CrossSma,
+                ..
+            }) => {
                 if value > 0. {
                     "↑".into()
                 } else {
                     "↓".into()
                 }
             }
-            Study(id) => {
-                crate::model::screener::amount::caption(id, (value * 10_000.).round() / 10_000.)
-            }
+            Study(key) => crate::model::screener::amount::caption(
+                key.metric,
+                (value * 10_000.).round() / 10_000.,
+            ),
             Dollars => ma::signed(value),
             Percent => format!("{}%", ma::signed(value)),
             Price | Level => ma::money(value),
@@ -266,7 +287,7 @@ impl Column {
                 format!("{prefix}{}", compact(value * 1_000_000.0))
             }
             Average | Volume | Pre | Post => compact(value),
-            Change | Gap | Gain | PreChange => format!("{value:+.2}%"),
+            Change | Gap | Gain | PreChange | ReturnAt(_) => format!("{value:+.2}%"),
             Adr | Below => format!("{value:.2}%"),
             Day => {
                 let (y, m, d) = civil_from_days(row.data.day);
@@ -295,7 +316,9 @@ fn compact(value: f64) -> String {
 impl Sort {
     pub(super) fn prepare(&mut self, section: Section, extended: bool, mask: u16) {
         self.selected = mask;
-        if !matches!(self.column, Study(_)) && !section.columns(extended).contains(&self.column) {
+        if !matches!(self.column, Study(_) | ReturnAt(_))
+            && !section.columns(extended).contains(&self.column)
+        {
             self.reset(section);
         }
     }
@@ -353,21 +376,36 @@ fn cell(rect: Rect, left: f32, width: f32) -> Rect {
 /// A local daily file can contain thousands of matches. Re-rank only when
 /// its parameters change. Streaming lists stay on their small, uncached path.
 #[derive(Default)]
-pub(super) struct Ranked{
-    key:Option<(Sort,String,i64,usize)>,
-    order:Vec<usize>,
+pub(super) struct Ranked {
+    key: Option<(Sort, String, i64, usize)>,
+    order: Vec<usize>,
 }
-impl Ranked{
-    pub(super) fn daily<'a>(&mut self,rows:&'a[Row],query:&str,sort:&Sort,stamp:i64)->Vec<&'a Row>{
-        let key=(*sort,query.trim().to_lowercase(),stamp,rows.len());
-        if self.key.as_ref()!=Some(&key){
+impl Ranked {
+    pub(super) fn daily<'a>(
+        &mut self,
+        rows: &'a [Row],
+        query: &str,
+        sort: &Sort,
+        stamp: i64,
+    ) -> Vec<&'a Row> {
+        let key = (*sort, query.trim().to_lowercase(), stamp, rows.len());
+        if self.key.as_ref() != Some(&key) {
             self.order.clear();
-            self.order.extend(rows.iter().enumerate().filter(|(_,r)|key.1.is_empty()||
-                r.stock.ticker.to_lowercase().contains(&key.1)||r.stock.name.to_lowercase().contains(&key.1)).map(|(i,_)|i));
-            self.order.sort_unstable_by(|&a,&b|sort.compare(&rows[a],&rows[b]));
-            self.key=Some(key);
+            self.order.extend(
+                rows.iter()
+                    .enumerate()
+                    .filter(|(_, r)| {
+                        key.1.is_empty()
+                            || r.stock.ticker.to_lowercase().contains(&key.1)
+                            || r.stock.name.to_lowercase().contains(&key.1)
+                    })
+                    .map(|(i, _)| i),
+            );
+            self.order
+                .sort_unstable_by(|&a, &b| sort.compare(&rows[a], &rows[b]));
+            self.key = Some(key);
         }
-        self.order.iter().map(|&index|&rows[index]).collect()
+        self.order.iter().map(|&index| &rows[index]).collect()
     }
 }
 pub(super) fn matching<'a>(rows: &'a [Row], query: &str, sort: &Sort) -> Vec<&'a Row> {
@@ -520,6 +558,79 @@ fn values(ui: &Ui, rect: Rect, col: Column, row: &Row, sort: &Sort) {
     }
 }
 
+/// Keep horizons side by side in calendar order. A configured return sharing
+/// one of those horizons uses the same column, including the default sort.
+fn result_columns(
+    section: Section,
+    extended: bool,
+    preset: Preset,
+    filters: &Filters,
+) -> Vec<Column> {
+    let mut fields = section.columns(extended);
+    let group = fields.iter().position(|c| *c == Gain);
+    let current = filters
+        .rule(preset, Metric::Return)
+        .unwrap_or_else(|| Metric::Return.suggested(preset));
+    if let Some(index) = group {
+        let selected = Performance::index(current);
+        let mut returns = (0..Performance::LABELS.len())
+            .map(|i| {
+                if selected == Some(i) {
+                    Gain
+                } else {
+                    ReturnAt(i)
+                }
+            })
+            .collect::<Vec<_>>();
+        if selected.is_none() {
+            returns.push(Gain);
+        }
+        fields.splice(index..=index, returns);
+    }
+    let mut extra = Vec::new();
+    let active = filters.active(preset).collect::<Vec<_>>();
+    let mut counts = std::collections::BTreeMap::new();
+    for &(id, _) in &active {
+        *counts.entry(id).or_insert(0_usize) += 1;
+    }
+    for (id, r) in active {
+        let key = r.field(id);
+        let repeated = filters
+            .rule(preset, id)
+            .is_some_and(|base| base.field(id) != key);
+        if id == Metric::Return && group.is_some() && (!repeated || Performance::index(r).is_some())
+        {
+            continue;
+        }
+        let other_interval = counts[&id] > 1;
+        let native = match id {
+            Metric::Rsi => Some(Rsi),
+            Metric::Atr => Some(Atr),
+            Metric::Adr => Some(Adr),
+            Metric::AverageVolume => Some(Average),
+            Metric::BelowHigh => Some(Below),
+            Metric::Relative => Some(Relative),
+            _ => None,
+        };
+        if other_interval && let Some(column) = native {
+            fields.retain(|c| *c != column);
+        }
+        if id.extra() || repeated || other_interval {
+            extra.push(key);
+        }
+    }
+    extra.sort_by_key(|k| (k.metric, k.interval, k.period));
+    let start = if section == Section::Performance {
+        fields.iter().rposition(|c| matches!(c, ReturnAt(_) | Gain))
+    } else {
+        fields.iter().position(|c| *c == Price)
+    }
+    .unwrap_or(0)
+        + 1;
+    fields.splice(start..start, extra.into_iter().map(Study));
+    fields
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     displayed: Vec<&Row>,
@@ -531,13 +642,7 @@ pub(super) fn show(
     let filters = prefs.filters();
     let extended = prefs.extended;
     let compact = viewport < 1070.0;
-    let mut fields = section.columns(extended);
-    let extra = filters
-        .active(prefs.preset)
-        .filter(|(id, _)| id.extra())
-        .map(|(id, _)| Study(id));
-    let start = fields.iter().position(|c| *c == Price).unwrap_or(0) + 1;
-    fields.splice(start..start, extra);
+    let fields = result_columns(section, extended, prefs.preset, &filters);
     if !fields.contains(&sort.column) {
         sort.reset(section);
     }

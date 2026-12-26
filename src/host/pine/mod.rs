@@ -11,6 +11,7 @@ pub mod chart;
 mod custom_tests;
 pub mod declaration;
 mod security_cache;
+mod stock_history;
 pub mod subscription;
 
 use crate::clock::now_ms;
@@ -47,6 +48,7 @@ use std::time::Duration;
 pub struct KlineSecurityDataProvider {
     hold: SeriesHold,
     backs_off: bool,
+    stock_period: Option<usize>,
     /// The series whose last ask got nothing because their provider refused for asking too often,
     /// each with the refusal.
     unserved: Mutex<HashMap<SecurityKey, ProviderError>>,
@@ -85,6 +87,14 @@ impl KlineSecurityDataProvider {
     pub fn holding(hold: SeriesHold) -> Self {
         Self {
             hold,
+            ..Self::default()
+        }
+    }
+
+    fn for_study(hold: SeriesHold, source: &str, inputs: &HashMap<String, InputValue>) -> Self {
+        Self {
+            hold,
+            stock_period: stock_history::lookback(source, inputs),
             ..Self::default()
         }
     }
@@ -132,6 +142,14 @@ impl KlineSecurityDataProvider {
         }
         // Ticker modifiers transform the answer after retrieval. Alternate spellings and
         // constructions should share the venue candles they start with.
+        if let (Some(n), Some(span)) = (self.stock_period, chart)
+            && market.source() == degenview_market_core::DataSource::Ibkr
+            && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
+        {
+            return stock_history::read(&market, timeframe, span, n, now_ms())
+                .map_err(|e| REFUSED.set(Some(e)))
+                .ok();
+        }
         let raw = raw_security_key(key, &market);
         let settle_ms = settle_ms_of(&raw.symbol);
         let reach = |held: &[Kline]| Self::reach(&raw, chart, held, fetch_older);

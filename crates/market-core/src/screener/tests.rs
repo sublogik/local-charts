@@ -459,3 +459,133 @@ fn unknown_bars_and_bad_lists_are_never_silent_zeroes() {
     assert!(parse_list("OMP:NaN").is_err());
     assert!(parse_list("a/b").is_err());
 }
+
+#[test]
+fn returns_cover_seven_calendar_periods_without_borrowing_an_earlier_issue_price() {
+    let last = days_from_civil(2024, 2, 29);
+    let dates = [
+        days_from_civil(2019, 2, 28),
+        days_from_civil(2021, 2, 26),
+        days_from_civil(2023, 2, 28),
+        days_from_civil(2023, 8, 29),
+        days_from_civil(2023, 11, 29),
+        days_from_civil(2024, 1, 29),
+        days_from_civil(2024, 2, 22),
+        last,
+    ];
+    let rows = dates
+        .iter()
+        .enumerate()
+        .map(|(i, d)| bar(d * DAY, DAY, (10 + i) as f64, 1_000_000.))
+        .collect::<Vec<_>>();
+    let full = Performance::from_daily(&rows);
+    assert_eq!(
+        Performance::LABELS,
+        ["1W", "1M", "3M", "6M", "1Y", "3Y", "5Y"]
+    );
+    for i in 0..7 {
+        let anchor = (16 - i) as f64;
+        assert_eq!(full.value(i, 17.), Some((17. - anchor) * 100. / anchor));
+    }
+    let mut recent = Performance::from_daily(&rows[3..]);
+    assert_eq!(recent.value(4, 17.), None);
+    assert_eq!(recent.value(6, 17.), None);
+    recent.merge(full);
+    assert_eq!(recent, full);
+    assert_eq!(full.value(6, 20.), Some(100.));
+}
+#[test]
+fn distinct_periods_survive_edits_deletion_roundtrip_and_missing_values() {
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let id = Metric::Return;
+    let base = Rule {
+        period: 1,
+        interval: Interval::Week,
+        value: -100.,
+        ..id.suggested(p)
+    };
+    let month = Rule {
+        interval: Interval::Day,
+        ..base
+    };
+    let longer = Rule {
+        period: 60,
+        ..month
+    };
+    assert!(f.edit(p, id, None, Some(base)));
+    assert!(f.edit(p, id, None, Some(month)));
+    assert!(f.edit(p, id, None, Some(longer)));
+    assert!(!f.edit(p, id, None, Some(month)));
+    assert!(!f.edit(p, id, Some(longer.field(id)), Some(month)));
+    let restored: Filters = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
+    assert_eq!(restored, f);
+    let m = Metrics::for_screen(&history(), p, &f).unwrap();
+    let cap = Cap::Millions(500.);
+    assert!(m.gain.is_some());
+    assert!(id.reading(&m, cap, month).is_some());
+    assert_eq!(id.reading(&m, cap, longer), None);
+    assert!(f.matches_short_history(p, &m, cap));
+    assert!(!f.matches_daily(p, &m, cap));
+    assert!(f.edit(p, id, Some(base.field(id)), None));
+    assert_eq!(f.rule(p, id), Some(month));
+    assert!(f.edit(p, id, Some(longer.field(id)), None));
+    let reduced = Metrics::for_screen(&history(), p, &f).unwrap();
+    assert!(f.matches(p, &reduced, cap));
+    assert!(f.edit(p, id, Some(month.field(id)), None));
+    assert_eq!(f, p.defaults());
+}
+#[test]
+fn loading_longer_history_keeps_daily_values_and_separates_all_repeated_averages() {
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let first = days_from_civil(2002, 1, 1);
+    let rows = (first..first + 8000)
+        .filter(|&d| is_trading_day(d))
+        .map(|d| bar(d * DAY, DAY, 100. + ((d - first) % 101) as f64, 1_000_000.))
+        .collect::<Vec<_>>();
+    for id in [
+        Metric::Sma,
+        Metric::Rsi,
+        Metric::Adr,
+        Metric::Atr,
+        Metric::Ema,
+    ] {
+        for interval in [Interval::Day, Interval::Week, Interval::Month] {
+            for period in [20, 50] {
+                let rule = Rule {
+                    interval,
+                    period,
+                    ..id.suggested(p)
+                };
+                if id == Metric::Adr && interval != Interval::Day {
+                    assert!(!f.edit(p, id, None, Some(rule)));
+                    continue;
+                }
+                assert!(f.edit(p, id, None, Some(rule)));
+            }
+        }
+    }
+    let mut data = Metrics::for_screen(&rows[rows.len() - 275..], p, &f).unwrap();
+    let daily_rsi = data.rsi;
+    let daily_ema = data.additional[&Metric::Ema];
+    data.extend_history(&rows, p, &f).unwrap();
+    assert_eq!(data.rsi, daily_rsi);
+    assert_eq!(data.additional[&Metric::Ema], daily_ema);
+    for (id, rule) in f.active(p).filter(|(id, _)| *id == Metric::Sma) {
+        let i = match rule.interval {
+            Interval::Day => 0,
+            Interval::Week => 4,
+            Interval::Month => 8,
+        } + usize::from(rule.period == 50);
+        let got = id.reading(&data, Cap::Unknown, rule).unwrap();
+        assert!(
+            (got - data.averages.levels[i].unwrap()).abs() < 1e-9,
+            "{rule:?}"
+        );
+    }
+    assert!(
+        data.extend_history(&rows[..rows.len() - 1], p, &f)
+            .is_none()
+    );
+}

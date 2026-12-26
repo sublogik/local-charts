@@ -6,12 +6,24 @@ Click a column heading to sort. Enter a company name or symbol in the search fie
 
 ## Edit a filter
 
-Choose **Add filter** or **Shift+F**. Search by name or abbreviation, or browse alphabetically. Select a field, set its comparison and click **Apply**. Collapse the sidebar for more table space. Select any active filter to edit or remove it.
+Choose **Add filter** or press **Shift+F**. Search by name or abbreviation, or browse alphabetically in the sidebar. Select a field, set its comparison in the adjacent editor and click **Apply**.
+
+Applied filters stay above the results even when the sidebar is closed. Click a name to change the period or condition. Click a single amount to type a new threshold, then press Enter to save or Escape to cancel. Select **×** to remove one condition or **Reset** to restore the current preset. Use **Run** or **Refresh** when you are ready to fetch results.
 
 - **ADR** counts trading days. For RSI, ATR, moving averages and other compatible studies, **Interval** selects daily, weekly or monthly candles. **Length** counts candles. The latest incomplete candle is included. The calculation uses calendar weeks and months, including holiday-shortened weeks.
 - **Amounts** accept K, M, B and T in either case, including fractional values. In the native market-cap and price-times-volume fields a bare number means millions of USD. In a CSV, unsuffixed values are in the original column units.
 - **MA distance** shows all 12 levels with gaps. The SMA menu chooses which levels can win the Closest MA column. Sort by Δ % or Δ USD for absolute proximity. Red and green indicate the side of the level. A dash means missing history.
 - **Fundamentals** use an optional SEC contact configured in Market Data. Some valuations also depend on corporate actions. Missing statements, growth baselines and estimates are never assumed to be zero. An active condition excludes a row without a usable value.
+
+## Compare periods
+
+Choose **Performance** to see the percentage change over **1W, 1M, 3M, 6M, 1Y, 3Y and 5Y**, ordered from shortest to longest. Select a heading to sort. Each return uses the latest regular-session price and the close on or just before the reference date. Missing history appears as a dash. These are price changes based on the supplied bars, with no separate dividend calculation.
+
+![Seven side-by-side returns in the Windows screener with synthetic stock prices](images/windows-performance.png)
+
+To keep the six-month filter and add a second one, select **Return 6M → Add another copy**. Choose **1M**, set the threshold and click **Apply**. Both thresholds must pass. Edit or remove either without changing the other. Choose **Custom** for a different number of weeks or months. You can also compare compatible studies at different lengths or intervals, such as a 20-day and 50-day SMA or daily and weekly RSI. An exact duplicate is disabled.
+
+The seven standard columns reuse daily history already requested for the screen and moving averages. They do not need seven quotes. A short price history can still show every period it covers. A required filter with no usable reading excludes the stock.
 
 ## Local files
 

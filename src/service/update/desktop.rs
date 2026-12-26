@@ -212,6 +212,30 @@ impl Installer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Run the previous release's test executable with a scratch cache. It must
+    /// discover and verify the published installer without starting it.
+    #[test]
+    #[ignore = "contacts GitHub Releases, requires a scratch cache and an expected stable version"]
+    fn validate_published_desktop_release() {
+        assert!(std::env::var_os(crate::paths::CACHE_DIR_ENV).is_some());
+        let expected = std::env::var("LOCAL_CHARTS_EXPECT_RELEASE").unwrap();
+        let result = check().expect("GitHub latest stable release");
+        if expected == VERSION {
+            assert!(
+                result.is_none(),
+                "the current version cannot update to itself"
+            );
+            return;
+        }
+        let next = result.expect("a newer stable release");
+        assert_eq!(next.version, expected);
+        let staged = prepare(next, &|_| {}).expect("verified setup download");
+        verify(&staged.path, &staged.release).expect("second verification from disk");
+        println!(
+            "Checked {VERSION} → {expected}, {} bytes, SHA-256 {}",
+            staged.release.size, staged.release.digest
+        );
+    }
     fn example() -> serde_json::Value {
         serde_json::json!({"tag_name":"v1.12.0","draft":false,"prerelease":false,"assets":[{
             "name":ASSET,"size":3,"state":"uploaded","browser_download_url":format!("{PROJECT}/releases/download/v1.12.0/{ASSET}"),

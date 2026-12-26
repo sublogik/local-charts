@@ -118,8 +118,7 @@ impl View {
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::F)) {
             self.filters_hidden = false;
-            self.desk.browse = true;
-            self.desk.search.clear();
+            self.desk.find_filter();
         }
         let id = egui::Id::unique("stock-screener");
         let (action, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {

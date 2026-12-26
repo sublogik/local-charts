@@ -34,6 +34,8 @@ The ten named presets are adaptations of published techniques. The links describ
 
 The purple, yellow, white and green lines are 20, 50, 100 and 200-period simple moving averages respectively. Each family is computed on its own daily, weekly or monthly bars. Higher-timeframe values change less frequently on an intraday chart. A longer chart interval can only show values sampled at its own bars. The 8, 12 and 21 exponential averages follow the chart interval.
 
-**Visible range volume profile** uses 24 price rows by default. Each candle contributes its volume across the price levels it spans. Up/down is based on candle direction. Treat this as an estimate of traded volume by price. A session VWAP and volume accompany the averages. ADR is also included on non-intraday views.
+**Visible range volume profile** uses 24 price rows by default. Each candle contributes its volume across the price levels it spans. Up/down is based on candle direction. Treat this as an estimate of traded volume by price. The template includes volume and adds ADR on daily and longer charts.
+
+**Session VWAP** uses intraday bars. On a weekly, monthly or daily chart, the empty symbol **∅** is expected. Switch to an intraday interval such as **15m** to see it. Three dots beside a study mean it is still calculating.
 
 A 200-month average needs 200 monthly observations. A newly listed company, a short history plan or a failed data request may leave a line absent. Check **F1 → Missing data** and the active feed, then try a daily chart. Turn off **Scale price chart only** to include distant overlays.

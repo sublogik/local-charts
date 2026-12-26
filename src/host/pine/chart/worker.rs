@@ -129,35 +129,40 @@ impl PineWorker {
                     (request, engine)
                 };
                 let mut engine = match engine {
-                    WorkerEngine::Uninitialized(config) => match ExecutionController::new(
-                        &config.source,
-                        config.inputs,
-                        config.symbol,
-                        request.visible_range,
-                        Limits::default(),
-                        &LibraryRegistry,
-                        Some(Box::new(KlineSecurityDataProvider::holding(
+                    WorkerEngine::Uninitialized(config) => {
+                        let provider = KlineSecurityDataProvider::for_study(
                             config.series.clone(),
-                        ))),
-                        Some(Arc::clone(&cancellation)),
-                    ) {
-                        Ok(controller) => {
-                            let controller = controller.with_theme(config.theme).with_logs();
-                            let controller = match config.timeframe {
-                                Some(timeframe) => controller.with_timeframe(timeframe),
-                                None => controller,
-                            };
-                            WorkerEngine::Ready(Box::new(match config.bar_seconds {
-                                Some(seconds) => controller.with_bar_seconds(seconds),
-                                None => controller,
-                            }))
+                            &config.source,
+                            &config.inputs,
+                        );
+                        match ExecutionController::new(
+                            &config.source,
+                            config.inputs,
+                            config.symbol,
+                            request.visible_range,
+                            Limits::default(),
+                            &LibraryRegistry,
+                            Some(Box::new(provider)),
+                            Some(Arc::clone(&cancellation)),
+                        ) {
+                            Ok(controller) => {
+                                let controller = controller.with_theme(config.theme).with_logs();
+                                let controller = match config.timeframe {
+                                    Some(timeframe) => controller.with_timeframe(timeframe),
+                                    None => controller,
+                                };
+                                WorkerEngine::Ready(Box::new(match config.bar_seconds {
+                                    Some(seconds) => controller.with_bar_seconds(seconds),
+                                    None => controller,
+                                }))
+                            }
+                            Err(error) => {
+                                // A script that does not compile reads nothing.
+                                config.series.settle();
+                                WorkerEngine::Failed(error)
+                            }
                         }
-                        Err(error) => {
-                            // A script that does not compile reads nothing.
-                            config.series.settle();
-                            WorkerEngine::Failed(error)
-                        }
-                    },
+                    }
                     engine => engine,
                 };
                 let result = match &mut engine {

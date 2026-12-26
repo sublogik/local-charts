@@ -251,15 +251,64 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
             d.rule.interval = frames[i];
         }
     }
-    if id.days() || id.months() {
-        let unit = if id.months() {
-            tr!("Months")
-        } else if id == Adr {
-            tr!("Trading days")
+    if id.months() {
+        let mut labels = Performance::LABELS.to_vec();
+        labels.push(tr!("Custom"));
+        let custom = labels.len() - 1;
+        let selected = if d.custom_horizon {
+            custom
         } else {
-            tr!("Length")
+            Performance::index(d.rule).unwrap_or(custom)
         };
-        stepper(ui, unit, &mut d.period, if id.months() { 12 } else { 250 });
+        if let Some(index) = choose(ui, "horizon", tr!("Period"), &labels, selected) {
+            d.custom_horizon = index == custom;
+            if let Some(&months) = Performance::MONTHS.get(index) {
+                d.rule.interval = if months == 0 {
+                    Interval::Week
+                } else {
+                    Interval::Day
+                };
+                d.rule.period = months.max(1);
+                d.period = d.rule.period.to_string();
+            }
+        }
+        if d.custom_horizon {
+            let weekly = d.rule.interval == Interval::Week;
+            if let Some(i) = choose(
+                ui,
+                "duration-unit",
+                tr!("Interval"),
+                &[tr!("Weeks"), tr!("Months")],
+                usize::from(!weekly),
+            ) {
+                d.rule.interval = if i == 0 {
+                    Interval::Week
+                } else {
+                    Interval::Day
+                };
+            }
+            stepper(
+                ui,
+                tr!("Length"),
+                &mut d.period,
+                if d.rule.interval == Interval::Week {
+                    260
+                } else {
+                    60
+                },
+            );
+        }
+    } else if id.days() {
+        stepper(
+            ui,
+            if id == Adr {
+                tr!("Trading days")
+            } else {
+                tr!("Length")
+            },
+            &mut d.period,
+            250,
+        );
     }
     if id == MaDistance {
         let names = (0..12).map(ma::name).collect::<Vec<_>>();
@@ -340,8 +389,20 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
         ui.add_space(16.);
         let error = if id.days() && !(1..=250).contains(&r.period) {
             format!("{}   1 – 250", tr!("Length"))
-        } else if id.months() && !(1..=12).contains(&r.period) {
-            format!("{}   1 – 12", tr!("Months"))
+        } else if id.months()
+            && (r.period == 0
+                || r.period
+                    > if r.interval == Interval::Week {
+                        260
+                    } else {
+                        60
+                    })
+        {
+            if r.interval == Interval::Week {
+                format!("{}   1 – 260", tr!("Weeks"))
+            } else {
+                format!("{}   1 – 60", tr!("Months"))
+            }
         } else {
             tr!("Invalid value").into()
         };
@@ -412,7 +473,8 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     let id = d.id;
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
-    let active = prefs.filters().rule(prefs.preset, id).is_some();
+    let filters = prefs.filters();
+    let active = d.original.is_some();
     ui.painter().rect_filled(rect, 0., theme::floating());
     for x in [rect.left(), rect.right()] {
         ui.painter()
@@ -420,7 +482,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     }
     let ui = &mut ui.new_child(
         egui::UiBuilder::new()
-            .id_salt(("criterion", id))
+            .id_salt(("criterion", id, d.original))
             .max_rect(rect),
     );
     ui.set_clip_rect(ui.clip_rect().intersect(rect));
@@ -477,7 +539,46 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     let rule = egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .id_salt("edit-rule")
-        .show(content, |ui| controls(ui, d, floor))
+        .show(content, |ui| {
+            let next = controls(ui, d, floor);
+            let conflict = next.is_some_and(|n| {
+                Some(n.field(id)) != d.original && filters.contains(prefs.preset, n.field(id))
+            });
+            if conflict {
+                help(
+                    ui,
+                    tr!("This period is already in use. Choose a different period or interval."),
+                );
+            }
+            if active
+                && id.repeatable()
+                && let Some(other) = d.sibling(&filters, prefs.preset)
+            {
+                ui.add_space(14.);
+                let r = strip(ui, 32.);
+                let response = hit(ui, r, "duplicate-filter", tr!("Add another copy"));
+                hover(ui, &response);
+                icon(ui, r.left() + 10., r.center().y, 14., Icon::Plus, fg);
+                ma::label(
+                    ui,
+                    r.with_min_x(r.left() + 26.),
+                    tr!("Add another copy"),
+                    false,
+                    fg,
+                    12.5,
+                    kit::MEDIUM,
+                );
+                if response.clicked() {
+                    d.original = None;
+                    d.rule = other;
+                    d.custom_horizon = id.months() && Performance::index(other).is_none();
+                    d.period = other.period.to_string();
+                    ui.ctx().request_repaint();
+                    return None;
+                }
+            }
+            next.filter(|_| !conflict)
+        })
         .inner;
     ui.painter()
         .hline(foot.x_range(), foot.top(), Stroke::new(1., theme::ink(24)));
@@ -497,7 +598,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
         rule.is_some(),
     ) && let Some(r) = rule
     {
-        apply(prefs, id, Some(r));
+        apply(prefs, id, d.original, Some(r));
         return true;
     }
     if action(ui, cancel, "cancel-rule", tr!("Cancel"), false, true) {
@@ -526,7 +627,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
             );
         }
         if remove.clicked() {
-            apply(prefs, id, None);
+            apply(prefs, id, d.original, None);
             return true;
         }
     }

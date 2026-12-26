@@ -193,6 +193,37 @@ fn windows_screener_screenshot_uses_sample_data_only() {
         d.change = Some(n() * 9.2 - 3.5);
         d.gap = Some(n() * 3.1 - 1.1);
         d.gain = Some(100.0 + 138.0 * n());
+        // Synthetic reference prices. Keep the short and long columns distinct
+        // without ever reading a saved screen or a real provider.
+        let sample = rows.len() as f64;
+        let history = (0..=1860)
+            .rev()
+            .map(|age| {
+                let day = d.day - age;
+                let wave = ((sample + 3.) * (age as f64 + 1.) * 0.181).sin();
+                let gain = match age {
+                    0 => 0.,
+                    1..=10 => 2. + 9. * wave,
+                    11..=40 => 9. + 24. * wave,
+                    41..=100 => 43. + 57. * wave,
+                    101..=200 => d.gain.unwrap(),
+                    201..=400 => 65. + 99. * wave,
+                    401..=1200 => 98. + 140. * wave,
+                    _ => 140. + 201. * wave,
+                };
+                let close = d.price / (1. + gain / 100.);
+                Kline {
+                    open_time: day * 86_400_000,
+                    close_time: (day + 1) * 86_400_000 - 1,
+                    open: close,
+                    high: close,
+                    low: close,
+                    close,
+                    volume: d.volume,
+                }
+            })
+            .collect::<Vec<_>>();
+        d.performance = degenview_market_core::screener::Performance::from_daily(&history);
         d.below_high = Some(1.0 + 26.0 * n());
         d.rsi = Some(34.0 + 40.0 * n());
         row.extended.day = Some(d.day);
@@ -205,7 +236,7 @@ fn windows_screener_screenshot_uses_sample_data_only() {
     let mut screen = Screen::new(vec2(1560.0, 872.0));
     screen.ctx.set_zoom_factor(1.0);
     egui_extras::install_image_loaders(&screen.ctx);
-    for pass in 0..20 {
+    for pass in 0..25 {
         if pass == 5 {
             rig.view.section = table::Section::Averages;
             rig.view.sort.reset(rig.view.section);
@@ -227,6 +258,12 @@ fn windows_screener_screenshot_uses_sample_data_only() {
             rig.prefs.set_filters(filters);
             rig.view.desk.search = "RSI".into();
             rig.view.desk.open(&rig.prefs, Metric::Rsi);
+        }
+        if pass == 20 {
+            rig.prefs = Preferences::default();
+            rig.view = View::default();
+            rig.view.section = table::Section::Performance;
+            rig.view.sort.reset(rig.view.section);
         }
         let output = screen.run(vec![], |ui| {
             rig.view.show(
@@ -250,8 +287,91 @@ fn windows_screener_screenshot_uses_sample_data_only() {
             screen.save("windows-filters", output);
         } else if pass == 19 {
             screen.save("windows-weekly", output);
+        } else if pass == 24 {
+            screen.save("windows-performance", output);
         }
     }
+}
+
+#[test]
+fn performance_periods_are_adjacent_and_copying_a_return_preserves_the_original() {
+    use degenview_market_core::screener::{Metric, Performance};
+    let mut rig = Rig::new(1740., 920.);
+    rig.settle();
+    rig.click(rig.word("Performance"));
+    rig.settle();
+    let centers = Performance::LABELS.map(|v| rig.word(v).x);
+    assert!(centers.windows(2).all(|pair| pair[0] < pair[1]));
+    let original = rig.prefs.clone();
+    rig.click(rig.word("Return 6M"));
+    rig.settle();
+    rig.click(rig.word("Add another copy"));
+    rig.settle();
+    rig.click(rig.word("Apply"));
+    rig.settle();
+    let periods = rig
+        .prefs
+        .filters()
+        .active(rig.prefs.preset)
+        .filter(|(m, _)| *m == Metric::Return)
+        .map(|(_, r)| r.horizon())
+        .collect::<Vec<_>>();
+    assert_eq!(periods, ["6M", "1W"]);
+    rig.click(rig.word("Return 1W"));
+    rig.settle();
+    rig.click(rig.word("Remove"));
+    assert_eq!(rig.prefs, original);
+}
+
+#[test]
+fn applied_rules_stay_above_results_with_presets_catalog_and_editor_open_or_closed() {
+    let mut rig = Rig::new(1550., 880.);
+    let check = |rig: &mut Rig| {
+        rig.settle();
+        let cap = rig.word("$300M");
+        assert!(
+            cap.y < rig.word("Overview").y,
+            "conditions belong above the tabs"
+        );
+        assert!(cap.x > rig.word("Add filter").x);
+        assert_eq!(
+            rig.words.iter().filter(|(word, _)| word == "$300M").count(),
+            1
+        );
+        assert!(rig.word("Return 6M").y < rig.word("Overview").y);
+    };
+    check(&mut rig);
+    rig.click(rig.word("Add filter"));
+    check(&mut rig);
+    rig.click(rig.word("ADR"));
+    check(&mut rig);
+    rig.click(rig.word("Cancel"));
+    check(&mut rig);
+    rig.click(rig.word("ADR"));
+    rig.settle();
+    rig.click(rig.word("Apply"));
+    check(&mut rig);
+    rig.view.filters_hidden = true;
+    check(&mut rig);
+    rig.view.filters_hidden = false;
+    rig.view.desk.browse = false;
+    check(&mut rig);
+}
+
+#[test]
+fn the_filter_search_starts_ready_for_typing_and_refreshes_when_cleared() {
+    let mut rig = Rig::new(1490., 880.);
+    rig.settle();
+    rig.click(rig.word("Add filter"));
+    rig.settle();
+    rig.frame(vec![Event::Text("relative strength".into())]);
+    rig.settle();
+    assert_eq!(rig.view.desk.search, "relative strength");
+    rig.word("RSI");
+    assert!(!rig.words.iter().any(|(s, _)| s == "ATR"));
+    rig.view.desk.search.clear();
+    rig.settle();
+    rig.word("ATR");
 }
 
 #[test]

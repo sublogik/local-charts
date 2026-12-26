@@ -35,7 +35,7 @@ const OCC_TAIL: usize = 15;
 /// short of its count is taken for the start of the history.
 const OPTION_REACH: usize = 3;
 /// How long the first answer of a request may take.
-const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(40);
+const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// How long a kept request stays when no chart asks for it.
 const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// How long a kept request may say nothing while the market is open before it is asked again. The
@@ -158,6 +158,21 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
     }
     match request.before_ms {
         None => newest(gateway, request, size, &contract),
+        Some(before_ms)
+            if request.length == Timeframe::DAY_1
+                && request.feed == BarFeed::Regular
+                && option::parse(request.ticker).is_none() =>
+        {
+            // Validate the active endpoint even on a cache hit. Reconnecting clears old slots.
+            gateway.connected_client()?;
+            gateway.daily.read(
+                request.ticker,
+                before_ms,
+                request.count,
+                (gateway.patience.now_ms)(),
+                || older(gateway, request, size, &contract, before_ms),
+            )
+        }
         Some(before_ms) => older(gateway, request, size, &contract, before_ms),
     }
 }

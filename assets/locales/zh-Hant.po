@@ -8799,6 +8799,14 @@ msgstr "CSV 會在本機開啟檔案，不向券商發送請求。含 Symbol 欄
 msgid "Settings → About has optional GitHub update checks and local settings backups. Updates keep your profile. Automatic checks are off by default."
 msgstr "設定 → 關於可選擇檢查 GitHub 更新及備份本機設定。更新會保留個人設定。預設關閉自動檢查。"
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "This period is already in use. Choose a different period or interval."
+msgstr "此週期已在使用中。請選擇其他週期或時間間隔。"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Applied filters stay above the table. Click a name to open its settings. Choose Add another copy to use a different period. Performance compares 1W through 5Y."
+msgstr "已套用的篩選條件會留在表格上方。按一下數值即可編輯，按一下名稱即可開啟設定。若要選擇其他週期，請新增副本。績效頁面可比較一週至五年的報酬率。"
+
 #: src/ui/chart/settings/indicators.rs
 msgid "Visible range volume profile"
 msgstr "可見範圍成交量分布"

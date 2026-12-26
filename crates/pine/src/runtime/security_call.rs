@@ -733,7 +733,13 @@ impl Session {
                     asked_end = self.asked_end(&key);
                     Some(candles)
                 }
-                None if straddles => {
+                None if straddles
+                    && self
+                        .security_data
+                        .as_ref()
+                        .and_then(|data| data.unserved_reason(&key))
+                        .is_none() =>
+                {
                     return Err(self.unfoldable_timeframe(interval, range));
                 }
                 None => {

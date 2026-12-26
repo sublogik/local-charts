@@ -5,8 +5,8 @@ mod criteria;
 mod metrics;
 mod technical;
 pub use averages::{ALL_MAS, Distance, MovingAverages, PERIODS};
-pub use criteria::{Comparison, Interval, Metric, Rule};
-pub use metrics::{Extended, Metrics};
+pub use criteria::{Comparison, Field, Interval, Metric, Rule};
+pub use metrics::{Extended, Metrics, Performance};
 pub use technical::PATTERNS;
 
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,7 @@ impl Preset {
             relative: 0.0,
             gap: 0.0,
             edits: Default::default(),
+            repeats: Vec::new(),
         };
         match self {
             Self::SixMonths | Self::ThreeMonths | Self::OneMonth => {
@@ -116,6 +117,9 @@ pub struct Filters {
         skip_serializing_if = "std::collections::BTreeMap::is_empty"
     )]
     edits: std::collections::BTreeMap<Metric, Option<Rule>>,
+    /// Additional instances of a field at distinct periods. Missing on older workspaces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    repeats: Vec<(Metric, Rule)>,
 }
 
 // JSON object keys cannot represent a parameterized metric. A list of pairs

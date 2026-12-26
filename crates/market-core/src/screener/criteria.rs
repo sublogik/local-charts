@@ -105,7 +105,9 @@ pub enum Comparison {
     Between,
 }
 use Comparison::*;
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize,
+)]
 pub enum Interval {
     #[default]
     Day,
@@ -132,7 +134,40 @@ pub struct Rule {
     /// Trading days, calendar months, or the zero-based MA index.
     pub period: u16,
 }
+/// A field's identity survives threshold changes and sorting.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Field {
+    pub metric: Metric,
+    pub interval: Interval,
+    pub period: u16,
+}
+impl Field {
+    pub fn rule(self, preset: Preset) -> Rule {
+        Rule {
+            interval: self.interval,
+            period: self.period,
+            ..self.metric.suggested(preset)
+        }
+    }
+}
 impl Rule {
+    pub fn field(self, metric: Metric) -> Field {
+        Field {
+            metric,
+            period: self.period,
+            interval: self.interval,
+        }
+    }
+    /// Legacy return and high rules store calendar months as a period on the daily series.
+    pub fn horizon(self) -> String {
+        if self.interval == Interval::Week {
+            format!("{}W", self.period)
+        } else if self.period.is_multiple_of(12) {
+            format!("{}Y", self.period / 12)
+        } else {
+            format!("{}M", self.period)
+        }
+    }
     pub fn accepts(self, measurement: Option<f64>) -> bool {
         let Some(v) = measurement.filter(|n| n.is_finite()) else {
             return false;
@@ -150,6 +185,9 @@ impl Rule {
     }
 }
 impl Metric {
+    pub fn repeatable(self) -> bool {
+        self.days() || self.months() || self.intervals() || self.statement() || self == MaDistance
+    }
     pub fn intervals(self) -> bool {
         (self.days() && self != Adr)
             || matches!(
@@ -533,13 +571,20 @@ impl Metric {
     pub fn valid(self, rule: Rule) -> bool {
         let valid_number = |v: f64| v.is_finite() && v.abs() <= 1e16 && (self.signed() || v >= 0.);
         valid_number(rule.value)
-            && (rule.interval == Interval::Day || self.intervals())
+            && (rule.interval == Interval::Day
+                || self.intervals()
+                || (self.months() && rule.interval == Interval::Week))
             && valid_number(rule.upper)
             && (rule.comparison != Between || rule.value <= rule.upper)
             && if self.days() {
                 (1..=250).contains(&rule.period)
             } else if self.months() {
-                (1..=12).contains(&rule.period)
+                (1..=if rule.interval == Interval::Week {
+                    260
+                } else {
+                    60
+                })
+                    .contains(&rule.period)
             } else if let Report(key) | Growth(key) = self {
                 key < 62 && rule.period <= 4
             } else if let Valuation(key) = self {
@@ -552,7 +597,10 @@ impl Metric {
                 rule.period == 0
             }
     }
-    fn reading(self, m: &Metrics, cap: Cap, rule: Rule) -> Option<f64> {
+    pub fn reading(self, m: &Metrics, cap: Cap, rule: Rule) -> Option<f64> {
+        if let Some(result) = m.instances.get(&rule.field(self)) {
+            return *result;
+        }
         match self {
             Adr => m.adr,
             Atr => m.atr,
@@ -624,8 +672,20 @@ impl Filters {
         )
     }
     pub fn set(&mut self, preset: Preset, id: Metric, value: Option<Rule>) -> bool {
-        if value.is_some_and(|r| !id.valid(r)) {
+        if value.is_some_and(|r| {
+            !id.valid(r)
+                || self
+                    .repeats
+                    .iter()
+                    .any(|&(other, o)| o.field(other) == r.field(id))
+        }) {
             return false;
+        }
+        let mut value = value;
+        if value.is_none()
+            && let Some(i) = self.repeats.iter().position(|v| v.0 == id)
+        {
+            value = Some(self.repeats.remove(i).1);
         }
         if value == self.base(preset, id) {
             self.edits.remove(&id);
@@ -634,10 +694,66 @@ impl Filters {
         }
         true
     }
+    pub fn contains(&self, preset: Preset, key: Field) -> bool {
+        self.active(preset).any(|(id, r)| r.field(id) == key)
+    }
+    /// Insert, edit or remove exactly one instance. A collision must never overwrite a sibling.
+    pub fn edit(
+        &mut self,
+        preset: Preset,
+        id: Metric,
+        old: Option<Field>,
+        next: Option<Rule>,
+    ) -> bool {
+        if old.is_some_and(|key| key.metric != id || !self.contains(preset, key))
+            || next.is_some_and(|r| {
+                !id.valid(r) || (Some(r.field(id)) != old && self.contains(preset, r.field(id)))
+            })
+        {
+            return false;
+        }
+        if old.is_none() && self.rule(preset, id).is_some() {
+            let Some(rule) = next else {
+                return false;
+            };
+            if !id.repeatable() || self.repeats.len() >= 128 {
+                return false;
+            }
+            self.repeats.push((id, rule));
+        } else if let Some(key) = old
+            && let Some(i) = self
+                .repeats
+                .iter()
+                .position(|&(other, r)| r.field(other) == key)
+        {
+            if let Some(rule) = next {
+                self.repeats[i].1 = rule;
+            } else {
+                self.repeats.remove(i);
+            }
+        } else {
+            return self.set(preset, id, next);
+        }
+        true
+    }
     pub fn valid(&self, preset: Preset) -> bool {
-        self.active(preset).all(|(id, rule)| id.valid(rule))
+        if self.repeats.len() > 128 {
+            return false;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        self.repeats.iter().all(|&(id, r)| {
+            id.repeatable()
+                && self.rule(preset, id).is_some()
+                && self
+                    .rule(preset, id)
+                    .is_none_or(|base| base.field(id) != r.field(id))
+                && seen.insert(r.field(id))
+        }) && self.active(preset).all(|(id, rule)| id.valid(rule))
     }
     pub fn active(&self, preset: Preset) -> impl Iterator<Item = (Metric, Rule)> + '_ {
+        self.primary(preset).chain(self.repeats.iter().copied())
+    }
+    pub(super) fn primary(&self, preset: Preset) -> impl Iterator<Item = (Metric, Rule)> + '_ {
         Metric::ALL
             .into_iter()
             .take_while(|id| !id.extra())
@@ -654,7 +770,9 @@ impl Filters {
     }
     fn matches_prices(&self, preset: Preset, m: &Metrics, cap: Cap, only_daily: bool) -> bool {
         self.active(preset)
-            .filter(|(_, r)| !only_daily || r.interval == Interval::Day)
+            .filter(|(id, r)| {
+                !only_daily || (r.interval == Interval::Day && (!id.months() || r.period <= 12))
+            })
             .filter(|(id, _)| !id.extended() && *id != MaDistance && !id.financial())
             .all(|(id, rule)| {
                 if let (MarketCap, Cap::AtLeast(floor)) = (id, cap) {
@@ -664,8 +782,9 @@ impl Filters {
             })
     }
     pub fn matches_average(&self, preset: Preset, m: &Metrics) -> bool {
-        self.rule(preset, MaDistance)
-            .is_none_or(|r| r.accepts(MaDistance.reading(m, Cap::Unknown, r)))
+        self.active(preset)
+            .filter(|(id, _)| *id == MaDistance)
+            .all(|(_, r)| r.accepts(MaDistance.reading(m, Cap::Unknown, r)))
     }
     pub fn matches(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
         self.matches_daily(preset, m, cap)
@@ -675,7 +794,7 @@ impl Filters {
     pub fn matches_financials(&self, preset: Preset, m: &Metrics) -> bool {
         self.active(preset)
             .filter(|(id, _)| id.financial())
-            .all(|(id, r)| r.accepts(m.additional.get(&id).copied()))
+            .all(|(id, r)| r.accepts(id.reading(m, Cap::Unknown, r)))
     }
     pub fn matches_extended(&self, preset: Preset, e: &Extended) -> bool {
         self.active(preset)

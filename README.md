@@ -38,7 +38,11 @@ The [screener](docs/stock-screener.md) has 11 editable presets, including one-, 
 
 ![Windows stock screener with six-month filters, a sortable results table and sample tickers](docs/images/windows-screener.png)
 
-Use **Shift+F** to search the alphabetical catalog. Choose the lookback and comparison in the adjacent editor. Type **1.5B**, **300m** or **500K** directly in a money field. Only **Run** sends a scan to a provider. The CSV menu lets you filter an existing export or run daily price history through your presets locally.
+Open **Performance** to compare **1W, 1M, 3M, 6M, 1Y, 3Y and 5Y** side by side. Click a heading to sort. To require two different periods, select an active filter, choose **Add another copy**, set the second period and click **Apply**. Each condition has its own value. A dash means there was insufficient data.
+
+![Performance view comparing seven return periods using sample stocks](docs/images/windows-performance.png)
+
+Applied filters stay above the table. Click a name to open its settings, a value to edit it in place, or **×** to remove it. Use **Shift+F** to search the alphabetical catalog. Type **1.5B**, **300m** or **500K** directly in a money field. **Run** or **Refresh** sends a scan to a provider. The CSV menu lets you filter an existing export or run daily price history through your presets locally.
 
 ![Adjusting average daily range in the Windows filter editor](docs/images/windows-filters.png)
 
@@ -72,7 +76,11 @@ Use a separate feed per chart. Local Charts keeps each provider’s bars separat
 
 ## Updates and backups
 
-Open **Settings → About → Check for Updates**. You can enable daily checks. The app checks the latest stable Windows installer directly on GitHub. You choose when to download, then **Install and exit** after the checksum matches. You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
+**Upgrading from 1.0.0?** Use the [Windows installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) directly. Close Local Charts and install over the existing copy. Version 1.0.1 fixes a freeze in the update settings.
+
+Press **Ctrl+,** to open Settings, then select **About → Check for Updates…**. Choose **Download update** and wait for the checksum to match. **Install and exit** saves your session and closes the app before launching the installer. You can turn on **Check GitHub daily** for automatic checks. Downloading and installing stay under your control.
+
+You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
 
 Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, scanner filters and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
 
