@@ -1,0 +1,5 @@
+# The archive contains source and build inputs, never editor backups.
+*.bak export-ignore
+# Omit the inherited CI and marketing images from Windows source distributions.
+/.github export-ignore
+/assets/screenshots export-ignore

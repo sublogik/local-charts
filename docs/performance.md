@@ -1,0 +1,42 @@
+# Resource use
+
+When a session reopens, only visible chart tabs request their history. Hidden tabs retain their symbols and settings and load history on first use. Tab headings can still request shared quotes, and alerts have separate workers. Exiting saves the session on this PC.
+
+## Check the desktop app
+
+Open **F1 → Diagnostics** to see CPU and memory for this copy of Local Charts. The first CPU percentage needs a second sample. Peak RAM and private memory appear alongside current usage. Leaving Diagnostics stops the sampler. Each sample uses the current process directly.
+
+- **CPU** is the share of total processor time during the sample.
+- **RAM** is the current working set, including resident pages shared with other processes.
+- **Private memory** counts private committed pages, including pages outside the working set. Adding these numbers together would double count memory.
+
+From PowerShell at the root of a source checkout, run `.\Measure-LocalCharts.ps1 -IncludeGateway -Seconds 5` for one sample with the help window closed. Omit `-IncludeGateway` to measure only the chart process. It does not change process settings or launch a background monitor.
+
+## Read Gateway activity
+
+Open **F1 → Interactive Brokers → Gateway activity** or go straight to **Diagnostics**. These numbers describe the chart adapter in this process since launch. The adapter never inspects other clients or the account's billing settings.
+
+| Counter | What it measures |
+| --- | --- |
+| Bar streams | Active chart subscriptions and total opened. Matching requests can share an existing stream. A 24-hour chart may combine more than one market session. |
+| Quote streams | Currently active streaming quotes and their peak. This excludes the separate count for bar streams. |
+| Stream reuses | Requests handled by an existing chart subscription. |
+| History requests | Pages requested from Gateway. Long moving averages can require several pages. A local cache hit adds no page. |
+| Quote requests | Short streaming requests for prices, including option marks. |
+| Stock screener and symbol lookups | Scanner requests and symbol searches. A scan may need additional history to calculate its filters. |
+| Connections opened | Successful connections from the adapter. A new connection may indicate a reconnect or a change of Gateway port. |
+| Requests held back | Calls skipped while a limit notice has paused that kind of work. |
+| Refusals | Gateway refusals observed here and the last code, when available. |
+
+Local Charts keeps up to 48 chart streams. Unused streams expire after 45 seconds and release their in-memory bars. A matching chart can reuse a stream during that interval. For option marks, the adapter checks one contract first and reads the rest in groups of at most eight. A line or permissions refusal stops the batch. Certain rate or line refusals temporarily pause affected calls. These safeguards do not increase account entitlements. See [IBKR market data lines](https://www.interactivebrokers.com/docs/market-data/market-data-lines).
+
+**Gateway is a separate, shared process.** Its memory includes its own runtime, login, caches and all other clients. The counters above are different from account-wide market data lines. A change in Gateway memory alone cannot be attributed to Local Charts. No Java heap settings are changed.
+
+## Compare the same workload
+
+1. Use the same account, symbols, session, intervals, history depth, indicators and window size. Leave other Gateway clients in the same state.
+2. Let the first history load finish and record a baseline. Compare one chart with duplicates of the same feed and interval, then compare distinct intervals or symbols. Note active streams, reuses and history requests separately.
+3. Close the duplicate charts. Wait a minute and inspect active streams again. Some charts can still need the same bars for their indicators.
+4. Compare a quiet chart, a pan or zoom, and a busy market separately. A minimized app, an active replay and a running scanner have very different workloads.
+
+The desktop renderer, market adapters, indicator engine and workspace are native Rust. The renderer uses egui with a GPU backend. Chart data is stored locally through SQLite. There is no browser runtime required for the charts. The Windows installer and development scripts run separately from the application.

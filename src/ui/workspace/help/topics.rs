@@ -1,0 +1,327 @@
+use super::{Action, DataSource, tr};
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Topic {
+    #[default]
+    Feeds,
+    Ibkr,
+    Schwab,
+    Alpaca,
+    Massive,
+    Yahoo,
+    Privacy,
+    Layout,
+    Sessions,
+    Studies,
+    Templates,
+    Shortcuts,
+    Paste,
+    Scan,
+    Missing,
+    Diagnostics,
+}
+
+pub(super) type Article = (&'static str, &'static str, Action, Option<&'static str>);
+
+impl Topic {
+    pub(super) fn provider(feed: DataSource) -> Self {
+        match feed {
+            DataSource::Ibkr => Self::Ibkr,
+            DataSource::Schwab => Self::Schwab,
+            DataSource::Alpaca => Self::Alpaca,
+            DataSource::Massive => Self::Massive,
+            DataSource::Yahoo => Self::Yahoo,
+            _ => Self::Feeds,
+        }
+    }
+
+    pub(super) fn group(self) -> &'static str {
+        match self {
+            Self::Layout
+            | Self::Sessions
+            | Self::Studies
+            | Self::Templates
+            | Self::Shortcuts
+            | Self::Paste
+            | Self::Scan => {
+                tr!("Charts")
+            }
+            Self::Missing | Self::Diagnostics | Self::Privacy => tr!("Troubleshooting"),
+            _ => tr!("Market Data"),
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Feeds => tr!("Multiple feeds"),
+            Self::Ibkr => DataSource::Ibkr.display_name(),
+            Self::Schwab => DataSource::Schwab.display_name(),
+            Self::Alpaca => DataSource::Alpaca.display_name(),
+            Self::Massive => DataSource::Massive.display_name(),
+            Self::Yahoo => DataSource::Yahoo.display_name(),
+            Self::Privacy => tr!("Privacy"),
+            Self::Layout => tr!("Chart grid"),
+            Self::Sessions => tr!("Trading hours"),
+            Self::Studies => tr!("Indicators"),
+            Self::Templates => tr!("Indicator templates"),
+            Self::Shortcuts => tr!("Keyboard shortcuts"),
+            Self::Paste => tr!("Paste on a chart"),
+            Self::Scan => tr!("Stock screener"),
+            Self::Missing => tr!("Missing data"),
+            Self::Diagnostics => tr!("Diagnostics"),
+        }
+    }
+
+    /// Words people type, including old names and abbreviations that are absent
+    /// from the visible instructions. Always search the localized guide as well.
+    fn aliases(self) -> &'static str {
+        match self {
+            Self::Feeds => "provider source feed compare backup switch default multiple",
+            Self::Ibkr => {
+                "ib ibkr tws interactive brokers 4001 4002 7496 7497 paper socket connect settings permissions"
+            }
+            Self::Schwab => {
+                "schwabs ameritrade oauth api callback redirect developer 8182 approved approval production trader individual reconnect ready use"
+            }
+            Self::Alpaca => "iex sip subscription free api volume",
+            Self::Massive => "polygon.io polygon api snapshot rate limit",
+            Self::Yahoo => "finance delayed free keyless",
+            Self::Privacy => {
+                "developer server privacy security local telemetry network data password keys credentials storage verify source code"
+            }
+            Self::Templates => {
+                "template templates studies rsi macd presets color colors colour colours style change indicators save apply custom setup candle candles hollow grey gray"
+            }
+            Self::Layout => {
+                "layout link 8 16 interval grid timeframe sync independent panes windows tabs exit quit reopen restart session restore Ctrl+Q Alt+F4"
+            }
+            Self::Sessions => "premarket afterhours extended overnight eth rth 23h 24h session",
+            Self::Studies => {
+                "volume profile vrvp vpvr moving averages ema sma 8 12 21 20 50 100 200"
+            }
+            Self::Scan => "scanner kk_1m kk_3m kk_6m adr market cap filters presets csv local file conditions interval settings period closest sma",
+            Self::Shortcuts => {
+                "hotkeys keys shortcuts keyboard alt+h alt+v alt+c alt+j alt+t alt+f alt+shift+r shift+alt+r ctrl+alt+h alt+i alt+p alt+l alt+r ctrl+k ctrl+z ctrl+y horizontal vertical ray line crossline fib retracement rectangle trend reset undo redo"
+            }
+            Self::Paste => {
+                "copy paste excel table spreadsheet cells screenshot image clipboard text note x twitter tweet post preview collapse expand scroll"
+            }
+            Self::Missing => {
+                "support help error blank offline connection missing delayed frozen retry"
+            }
+            Self::Diagnostics => {
+                "ibkr gateway activity cpu ram memory performance resources requests counters active lines subscriptions usage refusals diagnostics"
+            }
+        }
+    }
+
+    pub(super) fn related(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::Layout => Some((
+                tr!("Reopen the same windows"),
+                tr!(
+                    "Click the window’s × or press Ctrl+Q to exit Local Charts. Reopening restores each chart window, its tabs and their symbols. To remove just one tab, use its × or Ctrl+W. To remove one window, right-click a tab and choose Close This Window."
+                ),
+            )),
+            Self::Templates => Some((
+                tr!("Candle colors"),
+                tr!(
+                    "Choose Green & red or Hollow gray on the start page. To change one chart, open Chart Settings → Appearance. Your indicators keep their colors. A default chart template takes priority on new charts."
+                ),
+            )),
+            _ => None,
+        }
+    }
+
+    pub(super) fn find(query: &str) -> Vec<Self> {
+        let mut results = vec![
+            Self::Feeds,
+            Self::Ibkr,
+            Self::Schwab,
+            Self::Alpaca,
+            Self::Massive,
+            Self::Yahoo,
+            Self::Layout,
+            Self::Sessions,
+            Self::Studies,
+            Self::Templates,
+            Self::Shortcuts,
+            Self::Paste,
+            Self::Scan,
+            Self::Missing,
+            Self::Privacy,
+            Self::Diagnostics,
+        ];
+        if query.trim().is_empty() {
+            return results;
+        }
+        let search = query.to_lowercase();
+        let tokens = search.split_whitespace().collect::<Vec<_>>();
+        results.retain(|topic| {
+            let (title, answer, _, _) = topic.article(None);
+            let (related, detail) = topic.related().unwrap_or_default();
+            let haystack = format!(
+                "{} {} {} {title} {answer} {related} {detail}",
+                topic.name(),
+                topic.group(),
+                topic.aliases()
+            )
+            .to_lowercase();
+            tokens.iter().all(|word| haystack.contains(word))
+        });
+        results.sort_by_key(|topic| {
+            let name = topic.name().to_lowercase();
+            let title = topic.article(None).0.to_lowercase();
+            if tokens.iter().all(|q| name.contains(q)) {
+                0
+            } else if tokens
+                .iter()
+                .all(|q| topic.aliases().split_whitespace().any(|a| a == *q))
+            {
+                1
+            } else if tokens
+                .iter()
+                .any(|q| topic.aliases().split_whitespace().any(|a| a == *q))
+            {
+                2
+            } else if tokens.iter().any(|q| title.contains(q)) {
+                3
+            } else {
+                4
+            }
+        });
+        results
+    }
+
+    pub(super) fn article(self, current: Option<DataSource>) -> Article {
+        let selected = current.unwrap_or(DataSource::Ibkr);
+        match self {
+            Self::Feeds => (
+                tr!("Can I use more than one provider?"),
+                tr!(
+                    "Connect each provider separately in Market Data. Use the button beside the ticker to switch feeds. Each chart uses one source at a time.\nTo compare feeds, open two charts and turn off Sync symbol in Chart grid. Pick the same ticker and a different feed on the second chart. The screener has its own selector."
+                ),
+                Action::Settings(selected),
+                None,
+            ),
+            Self::Ibkr => (
+                tr!("How do I connect IB Gateway?"),
+                tr!(
+                    "Sign in to IB Gateway or Trader Workstation (TWS) on this computer. In API settings, enable socket access and select read-only mode.\nIn Local Charts, open Market Data → Interactive Brokers. Use the port shown in your broker’s API settings. These are the usual defaults.\nChoose Test Connection, then search for IBKR:NVDA. If prices are delayed, check your market data permissions."
+                ),
+                Action::Settings(DataSource::Ibkr),
+                Some("https://www.interactivebrokers.com/docs/market-data/faq"),
+            ),
+            Self::Schwab => (
+                tr!("How do I connect Schwab?"),
+                tr!(
+                    "Enter the app key and secret in Settings. Choose Sign in and authorize access on Schwab’s website.\nA local connection error is expected. Paste the entire browser address into Redirect URL, then choose Connect and Test Connection. Keep the address private. Use Reconnect to renew access."
+                ),
+                Action::Settings(DataSource::Schwab),
+                None,
+            ),
+            Self::Alpaca => (
+                tr!("Is Alpaca free?"),
+                tr!(
+                    "Alpaca Basic includes live US stock data from IEX only. Volume, VWAP and profiles can differ from a consolidated feed.\nEnter your own keys in Market Data. You can keep IBKR connected and switch to Alpaca when you need it."
+                ),
+                Action::Settings(DataSource::Alpaca),
+                Some("https://docs.alpaca.markets/us/docs/about-market-data-api"),
+            ),
+            Self::Massive => (
+                tr!("Can I use a Polygon key?"),
+                tr!(
+                    "Open Massive (Polygon) in Market Data, paste your API key, save it and test the connection.\nThis app allows five requests a minute. Start with one ticker. Your plan determines history, delays and watchlist access."
+                ),
+                Action::Settings(DataSource::Massive),
+                Some("https://massive.com/docs/rest/stocks/aggregates/custom-bars"),
+            ),
+            Self::Yahoo => (
+                tr!("How do I try a chart without a key?"),
+                tr!(
+                    "Select Yahoo Finance beside the ticker or search for YAHOO:NVDA. Quotes can be delayed. For overnight hours, choose a feed with overnight coverage."
+                ),
+                Action::Symbol(Some(DataSource::Yahoo)),
+                None,
+            ),
+            Self::Privacy => (
+                tr!("What data do the developers receive?"),
+                tr!(
+                    "None. We run no backend for Local Charts. We receive no keys, charts, market data, watchlists, usage reports or crash logs.\nYour providers receive the requests and credentials they need. Optional services you use, such as AI or webhooks, receive the content you send them.\nOn Windows, check Credential Manager → Windows Credentials for LocalCharts entries. Use TCPView to inspect network connections independently."
+                ),
+                Action::Settings(selected),
+                None,
+            ),
+            Self::Templates => (
+                tr!("How do I save my indicators?"),
+                tr!(
+                    "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. Apply to all charts updates the open layout. Apply to all templates copies just the selected indicator to your saved sets."
+                ),
+                Action::Templates,
+                None,
+            ),
+            Self::Layout => (
+                tr!("How do I show eight different stocks?"),
+                tr!(
+                    "Open Chart grid next to the layout name. Pick an eight-chart shape and turn off Sync symbol.\nSelect each pane and search for a ticker. Turn on Sync symbol to follow one stock everywhere. Keep Sync timeframe off to use different intervals."
+                ),
+                Action::Symbol(None),
+                None,
+            ),
+            Self::Sessions => (
+                tr!("Where are the overnight candles?"),
+                tr!(
+                    "Use an intraday chart. Choose 24h near the time axis to include the previous evening from 20:00 New York time. Extended covers 04:00 to 20:00.\nAvailability depends on the feed and the stock. Daily and longer charts use regular hours."
+                ),
+                Action::Settings(selected),
+                None,
+            ),
+            Self::Studies => (
+                tr!("Why is a moving average missing?"),
+                tr!(
+                    "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay daily, weekly and monthly. A 200-month line needs 200 monthly bars.\nTurn off Scale price chart only to fit distant lines. The 24-row volume profile follows the visible bars as you zoom."
+                ),
+                Action::ChartSettings,
+                None,
+            ),
+            Self::Shortcuts => (
+                tr!("Keyboard shortcuts"),
+                tr!(
+                    "Point at a chart and press a line shortcut to draw there. For a trend line, retracement or rectangle, click the two endpoints. Press Esc to cancel."
+                ),
+                Action::ChartSettings,
+                None,
+            ),
+            Self::Paste => (
+                tr!("What can I paste onto a chart?"),
+                tr!(
+                    "Move the pointer over a loaded chart and press Ctrl+V. Drag the result to move it. Ctrl+Z undoes the paste.\nPaste a screenshot or plain text for an image or an editable note. In Excel, copy cells for an editable table, or choose Copy as Picture to keep the exact appearance. Formulas never run.\nPaste an X post link to mark its time. Preview contacts X for public text. Paste text saves a local copy of up to 25,000 characters. Use the chevron to fold the card. Scroll over an expanded card to read it, or outside it to zoom."
+                ),
+                Action::AskForPosts,
+                None,
+            ),
+            Self::Scan => (
+                tr!("How do I run a stock screen?"),
+                tr!(
+                    "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
+                ),
+                Action::Screener,
+                None,
+            ),
+            Self::Missing => (
+                tr!("Why is my chart blank or delayed?"),
+                tr!(
+                    "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
+                ),
+                Action::Settings(selected),
+                None,
+            ),
+            Self::Diagnostics => (
+                tr!("Diagnostics"),
+                tr!("Gateway activity"),
+                Action::Settings(DataSource::Ibkr),
+                None,
+            ),
+        }
+    }
+}

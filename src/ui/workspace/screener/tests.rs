@@ -1,0 +1,492 @@
+use super::*;
+use degenview_market_core::Kline;
+use degenview_market_core::screener::{Candidate, Cap, Metrics};
+use eframe::egui::{Event, Pos2, Rect, Shape};
+
+struct Rig {
+    ctx: egui::Context,
+    prefs: Preferences,
+    view: View,
+    rows: Vec<Row>,
+    now: f64,
+    size: egui::Vec2,
+    words: Vec<(String, Pos2)>,
+    copied: Vec<String>,
+}
+
+impl Rig {
+    fn new(w: f32, h: f32) -> Self {
+        let bars = (1..=210)
+            .map(|i| Kline {
+                open_time: i * 86_400_000,
+                close_time: (i + 1) * 86_400_000 - 1,
+                open: 30.0,
+                close: 32.0,
+                high: 34.0,
+                low: 28.0,
+                volume: 200_000.0,
+            })
+            .collect::<Vec<_>>();
+        let rows = ["XYZ", "ABC"]
+            .into_iter()
+            .map(|symbol| Row {
+                stock: Candidate {
+                    ticker: symbol.into(),
+                    name: format!("{symbol} Inc."),
+                    cap: Cap::AtLeast(300.0),
+                },
+                data: Metrics::calculate(&bars, 6).unwrap(),
+                extended: Default::default(),
+            })
+            .collect();
+        Self {
+            ctx: egui::Context::default(),
+            prefs: Preferences::default(),
+            view: View::default(),
+            now: 0.0,
+            rows,
+            size: vec2(w, h),
+            words: Vec::new(),
+            copied: Vec::new(),
+        }
+    }
+    fn frame(&mut self, events: Vec<Event>) -> Option<Action> {
+        let mut action = None;
+        self.now += 0.05;
+        let ctx = self.ctx.clone();
+        let raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
+            events,
+            time: Some(self.now),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(raw, |ui| {
+            action = self
+                .view
+                .show(
+                    ui.ctx(),
+                    &mut self.prefs,
+                    Input {
+                        rows: &self.rows,
+                        checked: 50,
+                        total: 50,
+                        stamp: 1_797_987_600_000,
+                        ..Default::default()
+                    },
+                )
+                .or(action.take());
+        });
+        output.textures_delta.clear();
+        for command in output.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                self.copied.push(text);
+            }
+        }
+        self.words = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) => {
+                    let center = t.pos + t.galley.size() / 2.0;
+                    s.clip_rect
+                        .contains(center)
+                        .then(|| (t.galley.text().to_string(), center))
+                }
+                _ => None,
+            })
+            .collect();
+        action
+    }
+    fn settle(&mut self) {
+        for _ in 0..5 {
+            self.frame(Vec::new());
+        }
+    }
+    fn word(&self, label: &str) -> Pos2 {
+        self.words
+            .iter()
+            .find(|(word, _)| word == label)
+            .map(|t| t.1)
+            .unwrap_or_else(|| panic!("missing {label} in {:?}", self.words))
+    }
+    fn click(&mut self, at: Pos2) -> Option<Action> {
+        self.frame(vec![Event::PointerMoved(at)]);
+        let step = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        self.frame(vec![step(true)]);
+        self.frame(vec![step(false)])
+    }
+}
+
+/// Reproducible public illustration, without watchlists or quotes from a real provider.
+#[test]
+fn windows_screener_screenshot_uses_sample_data_only() {
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut rig = Rig::new(1540.0, 850.0);
+    let sample = rig.rows[0].clone();
+    let stocks = [
+        ("ALDR", "Alder Systems"),
+        ("KMET", "Komet Solar"),
+        ("ORBN", "Orbit North"),
+        ("BRCH", "Birch Semiconductors"),
+        ("WLDG", "Wildgrove"),
+        ("FLNT", "Flint Materials"),
+        ("ESTW", "Eastwood Pharma"),
+        ("LYNX", "Lynx Robotics"),
+        ("ABRG", "Arbor Grid"),
+        ("TILA", "Tilia Networks"),
+        ("MESA", "Mesa Mining"),
+        ("VCTA", "Vecta Optics"),
+        ("VYNE", "Vyne Analytics"),
+        ("SYLO", "Sylo Health"),
+        ("TRNV", "Terra Nova"),
+        ("BNCS", "Beacon Storage"),
+        ("PANO", "Panorama Bio"),
+        ("ELDR", "Elder Labs"),
+        ("CLAY", "Clay Manufacturing"),
+        ("RVEL", "Ravel Textiles"),
+    ];
+    let mut seed = 337u32;
+    let mut n = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed as f64 / u32::MAX as f64
+    };
+    let mut rows = Vec::new();
+    for (ticker, name) in stocks {
+        let mut row = sample.clone();
+        row.stock = Candidate {
+            ticker: ticker.into(),
+            name: name.into(),
+            cap: Cap::Millions(330.0 + 22500.0 * n().powi(3)),
+        };
+        let d = &mut row.data;
+        d.day = 20714;
+        d.price = 5.0 + 172.0 * n().powi(2);
+        // Deterministic day-to-day paths, independently of the latest day's change.
+        d.averages.close = d.price;
+        d.averages.day = d.day;
+        for v in &mut d.averages.levels {
+            *v = Some(d.price * (0.72 + n() * 0.44));
+        }
+        let nearest = (n() * 12.0) as usize;
+        d.averages.levels[nearest] = Some(d.price * (1.0 + (n() - 0.5) * 0.08));
+        let mut price = d.price;
+        let mut closes = [0.0; 30];
+        let drift = n() * 0.032 - 0.015;
+        for point in closes.iter_mut().rev() {
+            *point = price;
+            price *= 1.0 + drift + (n() - 0.5) * 0.075;
+        }
+        d.trend = Some(closes);
+        d.adr = Some(5.0 + 4.3 * n());
+        d.atr = d.adr.map(|a| a * 0.01 * d.price);
+        d.average = Some(480_000.0 + 11_000_000.0 * n().powi(2));
+        d.relative = Some(0.47 + 1.5 * n());
+        d.volume = d.average.unwrap() * d.relative.unwrap();
+        d.change = Some(n() * 9.2 - 3.5);
+        d.gap = Some(n() * 3.1 - 1.1);
+        d.gain = Some(100.0 + 138.0 * n());
+        d.below_high = Some(1.0 + 26.0 * n());
+        d.rsi = Some(34.0 + 40.0 * n());
+        row.extended.day = Some(d.day);
+        row.extended.pre_volume = Some((n() * 0.044) * d.volume);
+        row.extended.post_volume = Some((n() * 0.076) * d.volume);
+        row.extended.pre_change = Some(n() * 4.7 - 1.5);
+        row.extended.relative_at_time = Some(0.65 + 1.75 * n());
+        rows.push(row);
+    }
+    let mut screen = Screen::new(vec2(1560.0, 872.0));
+    screen.ctx.set_zoom_factor(1.0);
+    egui_extras::install_image_loaders(&screen.ctx);
+    for pass in 0..20 {
+        if pass == 5 {
+            rig.view.section = table::Section::Averages;
+            rig.view.sort.reset(rig.view.section);
+        }
+        if pass == 10 {
+            rig.view.section = table::Section::Overview;
+            rig.view.sort.reset(rig.view.section);
+            rig.view.desk.browse = true;
+            rig.view
+                .desk
+                .open(&rig.prefs, degenview_market_core::screener::Metric::Adr);
+        }
+        if pass == 15 {
+            use degenview_market_core::screener::{Interval, Metric};
+            let mut filters = rig.prefs.filters();
+            let mut r = Metric::Rsi.suggested(rig.prefs.preset);
+            r.interval = Interval::Week;
+            filters.set(rig.prefs.preset, Metric::Rsi, Some(r));
+            rig.prefs.set_filters(filters);
+            rig.view.desk.search = "RSI".into();
+            rig.view.desk.open(&rig.prefs, Metric::Rsi);
+        }
+        let output = screen.run(vec![], |ui| {
+            rig.view.show(
+                ui.ctx(),
+                &mut rig.prefs,
+                Input {
+                    rows: &rows,
+                    checked: 50,
+                    total: 50,
+                    stamp: 1_789_761_600_000,
+                    ..Default::default()
+                },
+            );
+        });
+        if pass == 4 {
+            assert!(Screen::words(&output).iter().any(|v| v == "KK_6M"));
+            screen.save("windows-screener", output);
+        } else if pass == 9 {
+            screen.save("windows-averages", output);
+        } else if pass == 14 {
+            screen.save("windows-filters", output);
+        } else if pass == 19 {
+            screen.save("windows-weekly", output);
+        }
+    }
+}
+
+#[test]
+fn a_filter_draft_can_be_cancelled_or_applied_then_removed_without_a_request() {
+    use degenview_market_core::screener::Metric;
+    let mut rig = Rig::new(1560., 870.);
+    rig.settle();
+    let before = rig.prefs.clone();
+    assert_eq!(rig.click(rig.word("Add filter")), None);
+    rig.settle();
+    assert!(rig.word("ADR").y < rig.word("ATR").y);
+    assert_eq!(rig.click(rig.word("ATR")), None);
+    rig.settle();
+    assert!(rig.word("Apply").x > rig.word("ADR").x);
+    assert_eq!(rig.click(rig.word("Cancel")), None);
+    assert_eq!(rig.prefs, before);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("ATR")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Apply")), None);
+    assert_eq!(
+        rig.prefs.filters().period(rig.prefs.preset, Metric::Atr),
+        14
+    );
+    assert!(
+        rig.prefs
+            .filters()
+            .rule(rig.prefs.preset, Metric::Atr)
+            .is_some()
+    );
+    rig.settle();
+    assert_eq!(rig.click(rig.word("ATR")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Remove")), None);
+    assert_eq!(rig.prefs, before);
+}
+
+#[test]
+fn quick_capitalization_accepts_mixed_case_and_escape_restores_the_value() {
+    use degenview_market_core::screener::Metric;
+    let mut rig = Rig::new(1540., 900.);
+    let key = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    for (from, entry, commit, expected) in [
+        ("$300M", "1.5b", true, 1500.),
+        ("$1.5B", "25k", false, 1500.),
+        ("$1.5B", "600K", true, 0.6),
+    ] {
+        rig.settle();
+        assert_eq!(rig.click(rig.word(from)), None);
+        rig.settle();
+        assert_eq!(rig.frame(vec![Event::Text(entry.into())]), None);
+        let mut event = key(if commit {
+            egui::Key::Enter
+        } else {
+            egui::Key::Escape
+        });
+        assert_eq!(rig.frame(vec![event.clone()]), None);
+        if let Event::Key { pressed, .. } = &mut event {
+            *pressed = false
+        }
+        rig.frame(vec![event]);
+        assert_eq!(
+            rig.prefs
+                .filters()
+                .rule(rig.prefs.preset, Metric::MarketCap)
+                .unwrap()
+                .value,
+            expected
+        );
+    }
+}
+#[test]
+fn a_file_can_be_filtered_sorted_and_closed_without_changing_providers() {
+    use crate::model::screener::snapshot::Table;
+    let mut tab = Table::new(["Symbol", "Sector", "Estimate"].map(String::from).into());
+    for row in [["XYZ", "Energy", "8%"], ["ABC", "Technology", "6%"]] {
+        tab.push(row.map(String::from).into())
+    }
+    tab.finish();
+    let mut rig = Rig::new(1366., 768.);
+    let original = rig.prefs.clone();
+    rig.view.snapshot(tab);
+    rig.settle();
+    assert!(rig.word("ABC").y < rig.word("XYZ").y);
+    let heading = rig
+        .words
+        .iter()
+        .find(|(s, at)| s == "Estimate" && at.x > 390.)
+        .unwrap()
+        .1;
+    assert_eq!(rig.click(heading), None);
+    rig.settle();
+    assert!(rig.word("XYZ").y < rig.word("ABC").y);
+    assert_eq!(rig.click(rig.word("Sector")), None);
+    rig.settle();
+    let field = rig.word("Value") + vec2(14., 26.);
+    rig.click(field);
+    rig.frame(vec![Event::Text("ener".into())]);
+    rig.settle();
+    rig.word("ABC");
+    assert_eq!(rig.click(rig.word("Apply")), None);
+    rig.settle();
+    rig.word("1 / 2");
+    assert_eq!(
+        rig.click(rig.word("XYZ")),
+        Some(Action::Chart("XYZ".into()))
+    );
+    assert_eq!(rig.click(rig.word("Close file")), Some(Action::Unload));
+    assert_eq!(rig.prefs, original);
+}
+#[test]
+fn screen_is_usable_on_a_laptop_and_a_wide_monitor() {
+    for size in [vec2(1280.0, 720.0), vec2(2440.0, 1280.0)] {
+        let mut rig = Rig::new(size.x, size.y);
+        rig.settle();
+        let row = rig.word("XYZ");
+        assert!(row.y < size.y - 10.0);
+        assert!(rig.word("Presets").x < rig.word("XYZ").x);
+        assert!(rig.word("Filters").x < row.x);
+        assert!(
+            rig.words
+                .iter()
+                .any(|(label, at)| label == "Price" && at.x > row.x)
+        );
+        rig.word("ADR %");
+        assert!(rig.word("Refresh").x < size.x);
+        assert_eq!(rig.click(row), Some(Action::Chart("XYZ".into())));
+    }
+}
+
+#[test]
+fn copy_uses_only_the_filtered_tickers_in_the_visible_order() {
+    let mut rig = Rig::new(1366.0, 768.0);
+    rig.settle();
+    let order = if rig.word("ABC").y < rig.word("XYZ").y {
+        "ABC, XYZ"
+    } else {
+        "XYZ, ABC"
+    };
+    assert_eq!(rig.click(rig.word("Copy tickers")), None);
+    rig.settle();
+    assert_eq!(rig.copied, [order]);
+    rig.word("Copied");
+    rig.view.clear_filter();
+    rig.view.query = "xy".into();
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Copy tickers")), None);
+    assert_eq!(rig.copied, [order, "XYZ"]);
+}
+
+#[test]
+fn typing_filters_the_counter_and_rows_without_running_the_screen_again() {
+    let mut rig = Rig::new(1366.0, 768.0);
+    rig.rows[0].stock.name = "North Valley".into();
+    rig.settle();
+    rig.word("Results  2");
+    rig.view.query = " valley ".into();
+    rig.settle();
+    rig.word("Results  1");
+    rig.word("XYZ");
+    assert!(!rig.words.iter().any(|(w, _)| w == "ABC"));
+    rig.view.query = "nomatch".into();
+    rig.settle();
+    rig.word("Results  0");
+    rig.word("No matches");
+    rig.view.query = "abc".into();
+    rig.settle();
+    assert_eq!(
+        rig.click(rig.word("ABC")),
+        Some(Action::Chart("ABC".into()))
+    );
+}
+
+#[test]
+fn presets_and_refresh_are_separate_so_changes_never_spend_a_quota() {
+    let mut rig = Rig::new(1400.0, 800.0);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("KK_6M")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("KK_3M")), None);
+    assert_eq!(rig.prefs.preset, Preset::ThreeMonths);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Refresh")), Some(Action::Run));
+    rig.settle();
+    let close = egui::pos2(rig.size.x - 48.0, rig.word("Refresh").y);
+    assert_eq!(rig.click(close), Some(Action::Close));
+}
+
+#[test]
+fn hides_and_restores_presets_without_touching_the_screen_or_the_selection() {
+    let mut rig = Rig::new(1420.0, 800.0);
+    rig.settle();
+    let initial = rig.prefs.clone();
+    let top = rig.word("Stock screener");
+    let ticker = rig.word("XYZ");
+    let fold = egui::pos2(12.0 + (1420.0_f32 - 24.0) * 0.17 - 29.0, top.y);
+    assert_eq!(rig.click(fold), None);
+    rig.settle();
+    assert!(rig.view.filters_hidden);
+    assert!(rig.word("XYZ").x < ticker.x - 150.0);
+    assert_eq!(rig.click(egui::pos2(38.0, top.y)), None);
+    rig.settle();
+    assert_eq!(rig.prefs, initial);
+    assert_eq!(rig.word("XYZ"), ticker);
+}
+
+#[test]
+fn ranking_the_selected_average_uses_absolute_distance_and_missing_always_goes_last() {
+    let mut rig = Rig::new(1370.0, 765.0);
+    let mut absent = rig.rows[0].clone();
+    absent.stock.ticker = "NONE".into();
+    absent.data.averages.levels = [None; 12];
+    rig.rows.push(absent);
+    for (row, (price, level)) in rig.rows.iter_mut().zip([(99.99, 100.0), (10.04, 10.0)]) {
+        row.data.averages.close = price;
+        row.data.averages.levels[3] = Some(level);
+    }
+    rig.prefs.selected_mas = 1 << 3;
+    rig.settle();
+    assert_eq!(rig.click(rig.word("MA distance")), None);
+    rig.settle();
+    assert!(rig.word("XYZ").y < rig.word("ABC").y);
+    assert!(rig.word("ABC").y < rig.word("NONE").y);
+    rig.word("200D");
+    assert_eq!(rig.click(rig.word("Δ USD")), None);
+    rig.settle();
+    assert!(rig.word("XYZ").y < rig.word("ABC").y);
+    assert_eq!(rig.click(rig.word("Δ USD")), None);
+    rig.settle();
+    assert!(rig.word("XYZ").y > rig.word("ABC").y);
+    assert!(rig.word("XYZ").y < rig.word("NONE").y);
+}

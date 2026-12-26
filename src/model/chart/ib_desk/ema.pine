@@ -1,0 +1,5 @@
+//@version=6
+indicator("EMA 8 12 21", overlay = true)
+plot(ta.ema(close, input.int(8, "Fast", minval = 1)), "EMA 8", color = #2A65E7)
+plot(ta.ema(close, input.int(12, "Medium", minval = 1)), "EMA 12", color = #2ED8EC)
+plot(ta.ema(close, input.int(21, "Slow", minval = 1)), "EMA 21", color = #F45864)

@@ -1,0 +1,11 @@
+//@version=6
+indicator("Bollinger %b", overlay = false)
+src = input.source(close, "Source")
+period = input.int(20, "Length", minval = 2)
+dev = input.float(2.0, "Standard deviations", minval = 0.1, step = 0.1)
+basis = ta.sma(src, period)
+spread = ta.stdev(src, period) * dev
+plot(spread > 0 ? (src - basis + spread) / (2 * spread) : na, "%b", color = #58C9FA, linewidth = 2)
+hline(1.0, "Upper", color = color.gray)
+hline(0.5, "Middle", color = color.new(color.gray, 50))
+hline(0.0, "Lower", color = color.gray)

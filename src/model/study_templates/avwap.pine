@@ -1,0 +1,9 @@
+//@version=6
+indicator("Anchored VWAP", overlay = true)
+src = input.source(hlc3, "Source")
+anchor = input.string("Year", "Reset", options = ["Year", "Quarter", "Month", "Week", "Date"])
+start = input.time(0, "Custom date")
+reset = anchor == "Year" ? timeframe.change("12M") : anchor == "Quarter" ? timeframe.change("3M") : anchor == "Month" ? timeframe.change("M") : anchor == "Week" ? timeframe.change("W") : (time >= start and (barstate.isfirst or time[1] < start))
+weighted = ta.vwap(src, reset)
+value = request.security(syminfo.tickerid, "D", weighted)
+plot(value, "Anchored VWAP · 1D", color = #E9B540, linewidth = 2)

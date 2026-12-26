@@ -1,0 +1,208 @@
+//! A stock screen over the current chart workspace. The host submits or stops work;
+//! the sheet only edits the parameters and reports a symbol selection.
+mod controls;
+pub(crate) mod ma;
+mod table;
+#[cfg(test)]
+mod tests;
+use crate::i18n::tr;
+use crate::model::screener::{Preferences, SOURCES};
+use crate::ui::{kit, theme};
+use degenview_market_core::DataSource;
+use degenview_market_core::market::session;
+use degenview_market_core::screener::{Preset, Row};
+use eframe::egui::{self, Ui, vec2};
+
+#[derive(Default)]
+pub struct View {
+    snapshot: Option<controls::snapshot::Browser>,
+    query: String,
+    sort: table::Sort,
+    ranked: table::Ranked,
+    section: table::Section,
+    filters_hidden: bool,
+    compact: Option<bool>,
+    desk: controls::Desk,
+    copied: Option<std::time::Instant>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum Action {
+    Snapshot,
+    Daily,
+    Unload,
+    Run,
+    Stop,
+    Close,
+    Chart(String),
+}
+
+#[derive(Default)]
+pub struct Input<'a> {
+    pub daily: bool,
+    pub busy: bool,
+    pub rows: &'a [Row],
+    pub checked: usize,
+    pub total: usize,
+    pub unavailable: usize,
+    pub missing_extended: usize,
+    pub pending_averages: usize,
+    pub problem: Option<&'a str>,
+    pub stamp: i64,
+}
+
+fn preset_name(p: Preset) -> &'static str {
+    match p {
+        Preset::SixMonths => "KK_6M",
+        Preset::ThreeMonths => "KK_3M",
+        Preset::OneMonth => "KK_1M",
+        Preset::Leaders => tr!("52W leaders"),
+        Preset::Volume => tr!("High relative volume"),
+        Preset::Breakout => tr!("20D breakout"),
+        Preset::Pullback => tr!("20D pullback"),
+        Preset::Tight => tr!("Tight range"),
+        Preset::Gap => tr!("Gap up"),
+        Preset::Oversold => tr!("Oversold"),
+        Preset::Liquid => tr!("Most liquid"),
+    }
+}
+
+impl View {
+    pub fn snapshot(&mut self, table: crate::model::screener::snapshot::Table) {
+        self.desk = controls::Desk::default();
+        self.snapshot = Some(controls::snapshot::Browser::new(table));
+    }
+    pub fn unload(&mut self) {
+        self.snapshot = None;
+        self.desk = controls::Desk::default();
+    }
+    pub fn clear_filter(&mut self) {
+        self.ranked=table::Ranked::default();
+        self.query.clear();
+        self.copied = None;
+    }
+
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        prefs: &mut Preferences,
+        data: Input<'_>,
+    ) -> Option<Action> {
+        if let Some(browser) = self.snapshot.as_mut() {
+            return browser.show(ctx, prefs.source);
+        }
+        // The history file supplies actual capitalizations. Let its editor offer
+        // both bounds, and hide intraday columns without changing feed settings.
+        let saved = (prefs.custom, prefs.extended);
+        if data.daily {
+            prefs.custom = true;
+            prefs.extended = false;
+        }
+        let result = self.sheet(ctx, prefs, data);
+        (prefs.custom, prefs.extended) = saved;
+        result
+    }
+    fn sheet(
+        &mut self,
+        ctx: &egui::Context,
+        prefs: &mut Preferences,
+        data: Input<'_>,
+    ) -> Option<Action> {
+        let room = ctx.content_rect().size();
+        let width = (room.x - 24.0).max(260.0);
+        let height = (room.y - 24.0).max(260.0);
+        let compact = width < 850.0;
+        if self.compact != Some(compact) {
+            self.compact = Some(compact);
+            self.filters_hidden = compact;
+        }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::F)) {
+            self.filters_hidden = false;
+            self.desk.browse = true;
+            self.desk.search.clear();
+        }
+        let id = egui::Id::unique("stock-screener");
+        let (action, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
+            ui.set_width(width);
+            ui.set_height(height);
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            let prior = prefs.clone();
+            let mut action = None;
+            let Some(main) = controls::layout(ui, prefs, &mut self.filters_hidden, &mut self.desk)
+            else {
+                return None;
+            };
+            let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(main));
+            ui.set_clip_rect(ui.clip_rect().intersect(main));
+            let bars = |ui: &mut Ui| {
+                action = controls::header(ui, prefs, &data, &mut self.filters_hidden);
+                self.desk.ribbon(ui, prefs, &mut self.filters_hidden);
+                controls::navigation(ui, self, prefs);
+            };
+            egui::ScrollArea::vertical()
+                .id_salt("criteria")
+                .max_height((height - 132.0).max(96.0))
+                .auto_shrink([false, true])
+                .show(ui, bars);
+            let changed = !prefs.same_request(&prior);
+            let displayed = if changed {
+                vec![]
+            } else if data.daily{
+                self.ranked.daily(data.rows,&self.query,&self.sort,data.stamp)
+            } else {
+                table::matching(data.rows, &self.query, &self.sort)
+            };
+            if !changed && let Some(problem) = data.problem {
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(20, 6))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(kit::text(problem, 12.5, kit::MEDIUM, kit::ORANGE))
+                                .wrap(),
+                        );
+                    });
+            }
+            let room = ui.available_rect_before_wrap();
+            let foot = room.with_min_y((room.bottom() - 40.0).max(room.top()));
+            controls::footer(ui, foot, self, prefs, &data, &displayed, changed);
+            let body = room.with_max_y(foot.top());
+            if body.height() < 20.0 {
+                return action;
+            }
+            let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(body));
+            if displayed.is_empty() {
+                let text = if !changed && data.problem.is_some() {
+                    tr!("Unavailable")
+                } else if changed || (data.stamp == 0 && !data.busy) {
+                    tr!("Choose a preset and run a scan.")
+                } else if data.busy {
+                    tr!("Loading…")
+                } else {
+                    tr!("No matches")
+                };
+                ui.centered_and_justified(|ui| {
+                    ui.label(kit::text(text, 14.0, kit::MEDIUM, theme::text_secondary()));
+                });
+            } else if let Some(ticker) =
+                table::show(ui, displayed, &mut self.sort, self.section, prefs)
+            {
+                action = Some(Action::Chart(ticker));
+            }
+            action
+        });
+        if escaped {
+            if self.desk.cancel() {
+                return None;
+            }
+            if compact && !self.filters_hidden {
+                self.filters_hidden = true;
+                return None;
+            }
+            return Some(Action::Close);
+        }
+        if matches!(action, Some(Action::Chart(_) | Action::Close)) {
+            self.desk = controls::Desk::default();
+        }
+        action
+    }
+}

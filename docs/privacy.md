@@ -1,0 +1,30 @@
+# Privacy and verification
+
+**The Local Charts developers run no application backend. We receive no keys, charts, watchlists, market data, usage analytics or crash reports.** The desktop app runs under your Windows account. There is no Local Charts login, telemetry service or remote account recovery.
+
+## What stays on this computer
+
+- The profile in `%LOCALAPPDATA%\Local Charts` holds layouts, drawings, screenshots, indicator templates, watchlists, preferences and cached data. An earlier IB Charts profile is reused if present. These files may contain private information. Keep the directory out of shared folders.
+- On Windows, saved Alpaca, Schwab and Massive credentials use the operating system's Credential Manager. The stock connectors use the names `LocalCharts.Alpaca`, `LocalCharts.Schwab` and `LocalCharts.Massive`. A local account or program operating with access to your Windows session may be able to use your saved credentials.
+- The Schwab access token is kept in memory. The approved app's credentials and refresh token can be stored for reconnecting. Remove the saved authorization with **Forget**. Revoke provider access separately if necessary. Do not send sign-in links or screenshots containing codes to anyone.
+- IB Gateway handles the brokerage login itself. Local Charts saves connection preferences. Use the read-only socket API on your own computer. Keep that socket private.
+- The uninstaller keeps your profile by default. In an interactive uninstall, choosing Yes to permanent deletion also removes the active standard profile, including charts and drawings, plus the named LocalCharts stock credentials. A custom data folder and unrelated credentials are outside this cleanup. Silent uninstall and updates preserve settings.
+- **Settings → About** exports selected preferences as a local JSON file. It includes user-defined template names and indicator choices. It omits workspaces, credentials, symbol lists, SEC contact details and templates using custom script source. Treat the file as personal.
+- **Check for Updates** contacts GitHub for public release metadata. The optional daily check starts disabled. Choosing Download requests the installer from GitHub and its release asset hosts. These hosts receive normal request information, including your IP address. The app sends no settings, keys, watchlists or charts to GitHub. [Update code](../src/service/update/desktop.rs) · [Backup fields](../src/store/preferences.rs).
+
+## When the app connects
+
+You choose the market data providers. They receive the requests, symbols and authentication needed for their own services. Alpaca uses direct key authentication. Schwab uses its own authorization page and API. Yahoo Finance can be used without a key. Remote providers can see network information such as your IP address.
+
+Charts can also request reference data, market calendars, symbol icons and other supporting content. Optional features such as AI tools, external data sources, webhooks, link previews or sharing can send content to the services you select. Their terms and privacy policies apply. A browser or a proxy may have its own history. Windows clipboard history, synchronization, backups and system diagnostics are separate from Local Charts.
+
+Text, spreadsheet and screenshot pastes are handled locally. An X card can calculate its timestamp offline. With permission, the preview request sends a public post URL to `publish.x.com`. No chart or broker credentials are needed. Opening an external link is a separate browser action. You can undo the remembered preview choice in **F1 → Privacy**.
+
+## Verify independently
+
+1. In **F1 → Privacy**, review **Connection attempts**. It lists recognized destinations from instrumented clients since launch or reset. This view stores only in-memory flags. It omits URL paths, tickers, credentials and exact times. Unknown destinations are grouped as **Other**. This is a convenience view with partial coverage.
+2. For an independent check, use [Microsoft TCPView](https://learn.microsoft.com/en-us/sysinternals/downloads/tcpview) or Windows Resource Monitor. Filter by `Local Charts.exe`. Compare the setup screen, one requested chart, then an optional X preview. Short connections may finish between samples. Inspect Gateway separately.
+3. Open **Control Panel → Credential Manager → Windows Credentials**. Check the item names without exposing key values. In **Settings → About → Source code**, inspect the adjacent `Local-Charts-Source.zip`.
+4. The code paths are [stock destinations](../src/service/net/stock_activity.rs), [Windows credentials](../src/service/keychain/windows_credentials.rs), [provider authorization](../src/service/equity_access/mod.rs), [preview requests](../src/service/annotation/link_fetch.rs), [profile paths](../src/paths.rs) and [the installer allowlist](../packaging/windows/local-charts.iss). The original upstream project and its separate platform features remain credited in the source. Build the desktop edition using the documented feature flags to check its behavior.
+
+The installer includes a neutral executable, linked guides, this source tree and licensing information. Each user sets up their own providers and market data permissions. Giving someone the installer does not give them access to your feeds.

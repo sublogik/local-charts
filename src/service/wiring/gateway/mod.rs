@@ -1,0 +1,307 @@
+//! `ports::gateway` on the real program: Trader Workstation or IB Gateway, on this computer or
+//! another the person names, through its API socket (`ibapi`, the blocking client).
+//!
+//! The program is the one signed in to Interactive Brokers; the app holds no key or password and
+//! only needs to be let in (the program's API setting, and its trusted address). Everything the
+//! program does in its own words (pacing violations, no market data subscription) comes back as
+//! `gateway::Error` for the venue to word.
+//!
+//! One connection serves every chart. The newest bars of a chart are kept current from one
+//! `keepUpToDate` request per chart (`bars::Live`) instead of asked again every few seconds, which
+//! the program would refuse as identical requests inside fifteen seconds.
+
+mod activity;
+mod bars;
+mod config;
+#[cfg(test)]
+mod fake_tests;
+#[cfg(test)]
+mod fake_tws;
+#[cfg(test)]
+mod live_tests;
+mod lookup;
+mod options;
+mod scanner;
+
+pub use activity::Activity;
+use activity::{Kind, Meter, Request};
+pub use config::{Connection, KEY as CONNECTION_KEY};
+
+use degenview_market::ports::gateway::{
+    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
+};
+use degenview_market_core::lock::lock;
+use ibapi::client::blocking::Client;
+use ibapi::market_data::MarketDataType;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// The ids this app connects as, one per window of the program it may be sharing it with. The
+/// program refuses an id another connection holds, so the next is tried.
+const CLIENT_IDS: std::ops::Range<i32> = 4300..4310;
+
+/// How long a failed connection is believed before another is tried.
+const RETRY_AFTER: Duration = Duration::from_secs(4);
+
+/// The least time between two history requests: the program allows six an instant for one
+/// contract and sixty in ten minutes for the smallest bars, and the venue pages in bursts.
+const HISTORY_SPACING: Duration = Duration::from_millis(450);
+
+/// Makes `connection` the one the gateway reaches the program by. Returns whether it changed.
+pub fn configure(connection: Connection) -> bool {
+    config::set(connection)
+}
+
+enum Link {
+    Idle,
+    Up {
+        client: Arc<Client>,
+        address: String,
+        wanted: Connection,
+    },
+    Down {
+        since: Instant,
+        why: Error,
+        wanted: Connection,
+    },
+}
+
+#[derive(Default)]
+pub struct TwsGateway {
+    /// A connection fixed for this gateway, which the setting does not change (tests).
+    pinned: Option<Connection>,
+    link: Mutex<Option<Link>>,
+    last_history: Mutex<Option<Instant>>,
+    live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
+    meter: Meter,
+    // Serialize chains separately from watchlists and live chart requests.
+    option_batch: Mutex<()>,
+    stock_quote: Mutex<()>,
+    /// One opening request per feed. Other charts wait only for an identical opening.
+    opening: Mutex<HashMap<bars::LiveKey, std::sync::Weak<Mutex<()>>>>,
+    patience: bars::Patience,
+    details: Mutex<HashMap<String, lookup::Details>>,
+}
+
+impl Drop for TwsGateway {
+    fn drop(&mut self) {
+        self.stop_live();
+    }
+}
+
+impl TwsGateway {
+    pub fn activity(&self) -> Activity {
+        self.meter.snapshot()
+    }
+
+    fn stop_live(&self) {
+        for (_, live) in lock(&self.live).drain() {
+            live.stop();
+        }
+    }
+
+    /// A gateway that reaches the program by `connection` whatever the setting says.
+    #[cfg(test)]
+    fn at(connection: Connection) -> Self {
+        let mut gateway = Self::default();
+        gateway.pinned = Some(connection);
+        gateway
+    }
+
+    fn wanted(&self) -> Connection {
+        self.pinned.clone().unwrap_or_else(config::current)
+    }
+
+    /// The connection, made if there is none or the setting changed.
+    fn client(&self) -> Result<Arc<Client>, Error> {
+        let wanted = self.wanted();
+        let mut link = lock(&self.link);
+        match link.as_ref() {
+            Some(Link::Up {
+                client,
+                wanted: held,
+                ..
+            }) if *held == wanted => return Ok(client.clone()),
+            Some(Link::Down {
+                since,
+                why,
+                wanted: held,
+            }) if *held == wanted && since.elapsed() < RETRY_AFTER => return Err(why.clone()),
+            _ => {}
+        }
+        // Retire everything belonging to the previous endpoint before a
+        // replacement client is allowed to serve even a cache hit.
+        self.stop_live();
+        lock(&self.details).clear();
+        *link = Some(Link::Idle);
+        match connect(&wanted) {
+            Ok((client, address)) => {
+                self.meter.connected();
+                let client = Arc::new(client);
+                *link = Some(Link::Up {
+                    client: client.clone(),
+                    address,
+                    wanted,
+                });
+                Ok(client)
+            }
+            Err(why) => {
+                *link = Some(Link::Down {
+                    since: Instant::now(),
+                    why: why.clone(),
+                    wanted,
+                });
+                Err(why)
+            }
+        }
+    }
+
+    /// Forgets a connection that is gone for good, so that the next call makes another.
+    fn lost(&self, client: &Arc<Client>) {
+        let mut link = lock(&self.link);
+        if matches!(link.as_ref(), Some(Link::Up { client: held, .. }) if Arc::ptr_eq(held, client))
+        {
+            *link = Some(Link::Idle);
+            self.stop_live();
+        }
+    }
+
+    fn connected_client(&self) -> Result<Arc<Client>, Error> {
+        let mut client = self.client()?;
+        // The library reconnects a lost connection by itself, up to twenty times with growing
+        // pauses, and a request made meanwhile waits for it: minutes in which the chart only
+        // spins. A connection that is not up is dropped, which ends that reconnecting, and made
+        // again here: at once if the program is back, else an answer that it is not running.
+        if !client.is_connected() {
+            self.lost(&client);
+            client = self.client()?;
+        }
+        Ok(client)
+    }
+
+    fn call<T>(
+        &self,
+        ask: impl FnOnce(&Arc<Client>) -> Result<T, ibapi::Error>,
+    ) -> Result<T, Error> {
+        self.dispatch(Kind::Lookup, ask).map(|(value, _)| value)
+    }
+
+    fn dispatch<T>(
+        &self,
+        kind: Kind,
+        ask: impl FnOnce(&Arc<Client>) -> Result<T, ibapi::Error>,
+    ) -> Result<(T, Request), Error> {
+        self.meter.check(kind)?;
+        let client = self.connected_client()?;
+        let request = self.meter.begin(kind);
+        ask(&client).map(|value| (value, request)).map_err(|error| {
+            if matches!(
+                error,
+                ibapi::Error::ConnectionFailed | ibapi::Error::Shutdown
+            ) {
+                self.lost(&client);
+            }
+            self.meter.record(wire_error(error, || self.address()))
+        })
+    }
+
+    /// Whether there is a connection and it is up: what a wait for an answer checks, to stop
+    /// waiting for a program that is gone.
+    fn is_up(&self) -> bool {
+        matches!(lock(&self.link).as_ref(), Some(Link::Up { client, .. }) if client.is_connected())
+    }
+
+    fn address(&self) -> String {
+        match lock(&self.link).as_ref() {
+            Some(Link::Up { address, .. }) => address.clone(),
+            _ => self.wanted().addresses().join(", "),
+        }
+    }
+
+    /// Waits until a history request may be sent.
+    fn wait_for_history_turn(&self) {
+        let mut last = lock(&self.last_history);
+        if let Some(at) = *last {
+            let wait = HISTORY_SPACING.saturating_sub(at.elapsed());
+            if !wait.is_zero() {
+                std::thread::sleep(wait);
+            }
+        }
+        *last = Some(Instant::now());
+    }
+}
+
+impl Gateway for TwsGateway {
+    fn check(&self) -> Result<(), Error> {
+        self.connected_client().map(|_| ())
+    }
+
+    fn bars(&self, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
+        bars::bars(self, request)
+    }
+
+    fn search(&self, query: &str) -> Result<Vec<Share>, Error> {
+        lookup::search(self, query)
+    }
+
+    fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {
+        lookup::prices(self, tickers)
+    }
+
+    fn option_expiries(&self, ticker: &str) -> Result<Vec<i64>, Error> {
+        options::expiries(self, ticker)
+    }
+
+    fn option_contracts(&self, ticker: &str, expiry_day: i64) -> Result<Vec<String>, Error> {
+        options::contracts(self, ticker, expiry_day)
+    }
+
+    fn option_marks(&self, symbols: &[&str]) -> Result<Vec<OptionMark>, Error> {
+        options::marks(self, symbols)
+    }
+}
+
+/// Connects to the first address that answers.
+fn connect(wanted: &Connection) -> Result<(Client, String), Error> {
+    let mut failure = None;
+    for address in wanted.addresses() {
+        for id in CLIENT_IDS {
+            let target = address.clone();
+            match Client::builder()
+                .client_id(id)
+                .connector(move || crate::service::net::gateway::open(&target))
+                .connect()
+            {
+                Ok(client) => {
+                    // Real-time prices where the account has them, delayed where it has not.
+                    let _ = client.switch_market_data_type(MarketDataType::DelayedFrozen);
+                    return Ok((client, address));
+                }
+                Err(ibapi::Error::ClientIdInUse { .. }) => continue,
+                Err(error) => {
+                    failure.get_or_insert_with(|| wire_error(error, || address.clone()));
+                    break;
+                }
+            }
+        }
+    }
+    Err(failure.unwrap_or_else(|| Error::NotRunning(wanted.addresses().join(", "))))
+}
+
+/// What the program's failure is to the venue.
+fn wire_error(error: ibapi::Error, address: impl FnOnce() -> String) -> Error {
+    use ibapi::Error as E;
+    match error {
+        E::Notice(notice) => Error::Refused {
+            code: notice.code,
+            message: notice.message,
+        },
+        E::Timeout | E::ConnectionReset | E::Reconnecting => Error::TimedOut,
+        E::TwsLinkLost => Error::Disconnected,
+        E::Io(_) | E::ConnectionFailed | E::Shutdown => Error::NotRunning(address()),
+        E::ConnectionRejected(reason) => Error::NotRunning(format!("{} ({reason})", address())),
+        E::ClientIdInUse { .. } => Error::NotRunning(address()),
+        other => Error::Malformed(other.to_string()),
+    }
+}

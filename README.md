@@ -1,0 +1,104 @@
+<p align="center">
+  <img src="assets/brand/local-charts.png" width="76" height="76" alt="">
+</p>
+
+<h1 align="center">Local Charts</h1>
+
+<p align="center">A native Windows charting app for US stocks. Use your own data feed and keep your workspace on your PC.</p>
+
+<p align="center">
+  <strong><a href="https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe">Download for Windows x64</a></strong> &nbsp; · &nbsp;
+  <a href="https://github.com/sublogik/local-charts/releases/latest">Release notes</a> &nbsp; · &nbsp;
+  <a href="docs/stock-data-sources.md">Connect a feed</a> &nbsp; · &nbsp;
+  <a href="docs/privacy.md">Privacy</a>
+</p>
+
+![Local Charts on Windows showing one-minute, fifteen-minute and daily candlesticks for the same sample symbol](docs/images/windows-charts.png)
+
+*The screenshots show the Windows interface with simulated prices and example companies.*
+
+## Open your first chart
+
+1. Run **Local-Charts-Setup.exe**. It installs for your Windows account and adds **Local Charts** to Start. The installer is unsigned. You can check its SHA-256 against the [release](https://github.com/sublogik/local-charts/releases/latest) before running it.
+2. Choose **Yahoo Finance** to try a chart without an API key, or connect your own feed. Enter a ticker and choose a single chart or three linked charts.
+3. Pick **Customize** to build your first indicator template, or skip this step. Press **F1** in the app whenever you need setup instructions or keyboard shortcuts.
+
+No Local Charts account is required. Market data availability, delays and fees depend on your provider.
+
+## Set up your workspace
+
+- **Compare intervals or symbols.** Use up to 16 charts in a tab. Link symbols to follow a single stock across intervals, or unlink them to compare tickers. Drag tabs into separate windows. Exit with **Ctrl+Q** to reopen the same windows, tabs and symbols next time.
+- **See the sessions you trade.** Switch between regular, extended and overnight hours where your provider has coverage. [Check each feed’s coverage](docs/stock-data-sources.md).
+- **Keep studies consistent.** Save multiple [indicator templates](docs/indicator-templates.md), change colors and periods, and apply a set to one chart or the entire grid. Daily, weekly and monthly averages can stay on an intraday chart.
+- **Annotate the chart.** Paste a [screenshot, text, spreadsheet range or X link](docs/chart-paste.md) with **Ctrl+V**. Fold long posts down to their timestamp and expand them when needed.
+
+## Find stocks
+
+The [screener](docs/stock-screener.md) has 11 editable presets, including one-, three- and six-month momentum, breakouts, pullbacks and high relative volume. Sort a column and select a result to open the stock on your chart. IB Gateway can return up to 50 candidates per scan. You can also screen your own list.
+
+![Windows stock screener with six-month filters, a sortable results table and sample tickers](docs/images/windows-screener.png)
+
+Use **Shift+F** to search the alphabetical catalog. Choose the lookback and comparison in the adjacent editor. Type **1.5B**, **300m** or **500K** directly in a money field. Only **Run** sends a scan to a provider. The CSV menu lets you filter an existing export or run daily price history through your presets locally.
+
+![Adjusting average daily range in the Windows filter editor](docs/images/windows-filters.png)
+
+**MA distance** ranks stocks by their nearest selected 20, 50, 100 or 200-period simple moving average. See the level, dollar gap and percentage gap across daily, weekly and monthly charts. The watchlist and stock details fold independently.
+
+![MA distance view with sample prices and colored moving averages](docs/images/windows-averages.png)
+
+## Bring your own data
+
+| Provider | What you need |
+| --- | --- |
+| Interactive Brokers | IB Gateway or TWS on this PC with read-only API access |
+| Charles Schwab | An approved Market Data application, app key and secret, then Schwab sign-in |
+| Alpaca | API key ID and secret |
+| Massive (Polygon.io) | API key |
+| Yahoo Finance | No key for supported symbols |
+
+Use a separate feed per chart. Local Charts keeps each provider’s bars separate. See the [connection guide](docs/stock-data-sources.md) for sign-in steps, sessions and limitations.
+
+## Shortcuts
+
+| Keys | Action |
+| --- | --- |
+| **Alt+H** · **Alt+V** | Draw a horizontal or vertical line under the pointer |
+| **Alt+T** · **Alt+F** · **Alt+Shift+R** | Select trend line, Fibonacci retracement or rectangle |
+| **Ctrl+K** · **/** | Search symbols or open indicators |
+| **Ctrl+T** · **Ctrl+W** | Open or close a tab |
+| **F1** | Open Help & FAQ |
+
+[Windows guide](WINDOWS.md) · [Indicator templates](docs/indicator-templates.md) · [Resource use](docs/performance.md)
+
+## Updates and backups
+
+Open **Settings → About → Check for Updates**. You can enable daily checks. The app checks the latest stable Windows installer directly on GitHub. You choose when to download, then **Install and exit** after the checksum matches. You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
+
+Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, scanner filters and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
+
+## Privacy
+
+**The developers run no application backend and receive no keys, charts, watchlists or usage analytics.** Layouts and preferences stay in your Windows profile. Saved stock API credentials use Windows Credential Manager. Your provider receives the information it needs to serve your requests. External features such as public post previews may contact other services. [See what connects and how to verify it](docs/privacy.md).
+
+## Build from source
+
+Use the [Windows build prerequisites](BUILDING.md) and run the following in PowerShell at the repository root.
+
+```powershell
+.\Build-LocalCharts.ps1 -Share
+```
+
+The app is written in Rust. The provider selection build is at `target\share-payload\Local Charts.exe`. For a reproducible list of the installer contents and verification steps, see [Windows packaging](packaging/windows/local-charts.md).
+
+## What changed from DegenView
+
+- **Data and sessions**  Five stock sources, explicit provider choice, US session controls and Gateway activity counters.
+- **Workspace**  Windows shortcuts, multiwindow restore, chart grids, collapsible details, indicator templates and pasteable cards.
+- **Research**  Editable stock screens, local CSV analysis, SEC metrics and multi-timeframe moving-average distances.
+- **Windows**  A per-user installer, a local setup guide, settings import and export, and an optional GitHub update check.
+
+## Credits and license
+
+Local Charts is an independent Windows edition of [DegenView](https://github.com/degenview/degenview/tree/13d3f2c1c64a24619564a94e12fc66f4c7c287d9). Credit goes to the original authors and contributors for the charting engine, drawing tools, Pine runtime and desktop foundation. The December 2026 changes include US stock connections, overnight sessions, chart layouts, screening, indicator templates, annotations, desktop restore and Windows packaging.
+
+Released under [GPL-3.0-only](LICENSE.md), without warranty. The installer includes the corresponding source and license notices. The [bundled fonts](docs/licensing.md) retain their own licenses.

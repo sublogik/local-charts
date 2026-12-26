@@ -1,0 +1,9 @@
+//@version=6
+indicator("Prior price channel", overlay = true)
+period = input.int(20, "Prior bars", minval = 1)
+ceiling = ta.highest(high, period)[1]
+floor = ta.lowest(low, period)[1]
+hi = plot(ceiling, "High", color = #3CB99F, style = plot.style_stepline)
+plot((ceiling + floor) / 2, "Midpoint", color = #F4CC54)
+lo = plot(floor, "Low", color = #F6707B, style = plot.style_stepline)
+fill(hi, lo, color = color.new(#49A2FF, 93), title = "Channel")

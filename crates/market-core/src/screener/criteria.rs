@@ -1,0 +1,693 @@
+//! Numeric filters use the same values in the editor, in the table and on
+//! the worker. A missing measurement never passes an enabled condition.
+use super::{Cap, Extended, Filters, Metrics, Preset};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub enum Metric {
+    Adr,
+    Atr,
+    AverageVolume,
+    BelowHigh,
+    Breakout,
+    Change,
+    Gap,
+    MarketCap,
+    PostVolume,
+    PreChange,
+    PreVolume,
+    Price,
+    Turnover,
+    Pullback,
+    Range,
+    Relative,
+    RelativeAtTime,
+    Return,
+    Rsi,
+    Volume,
+    MaDistance,
+    Open,
+    High,
+    Low,
+    Previous,
+    ChangeUsd,
+    VolumeChange,
+    HighN,
+    LowN,
+    FromLow,
+    Ytd,
+    Roc,
+    TrueRange,
+    AtrPercent,
+    Sma,
+    VsSma,
+    Ema,
+    VsEma,
+    Wma,
+    VsWma,
+    Vwma,
+    VsVwma,
+    Rma,
+    VsRma,
+    Hma,
+    VsHma,
+    Dema,
+    VsDema,
+    Tema,
+    VsTema,
+    CrossSma,
+    CrossEma,
+    Macd,
+    MacdSignal,
+    MacdHist,
+    BbTop,
+    BbBottom,
+    BbPercent,
+    BbWidth,
+    KcTop,
+    KcBottom,
+    Donchian,
+    StandardDeviation,
+    Volatility,
+    Momentum,
+    Cci,
+    Mfi,
+    Cmf,
+    StochK,
+    StochD,
+    StochRsi,
+    Williams,
+    AroonUp,
+    AroonDown,
+    Ao,
+    Uo,
+    Adx,
+    DiPlus,
+    DiMinus,
+    Bop,
+    Candle,
+    BullRun,
+    BearRun,
+    DistanceHigh52,
+    DistanceLow52,
+    /// Stable positions in the desktop edition's public-company registry.
+    Report(u8),
+    Growth(u8),
+    Valuation(u8),
+}
+use Metric::*;
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Comparison {
+    AtLeast,
+    Above,
+    AtMost,
+    Below,
+    Between,
+}
+use Comparison::*;
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Interval {
+    #[default]
+    Day,
+    Week,
+    Month,
+}
+impl Interval {
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Self::Day => "D",
+            Self::Week => "W",
+            Self::Month => "M",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Rule {
+    /// Legacy saved filters always used the daily series.
+    #[serde(default)]
+    pub interval: Interval,
+    pub comparison: Comparison,
+    pub value: f64,
+    pub upper: f64,
+    /// Trading days, calendar months, or the zero-based MA index.
+    pub period: u16,
+}
+impl Rule {
+    pub fn accepts(self, measurement: Option<f64>) -> bool {
+        let Some(v) = measurement.filter(|n| n.is_finite()) else {
+            return false;
+        };
+        match self.comparison {
+            AtLeast => v >= self.value,
+            Above => v > self.value,
+            AtMost => v <= self.value,
+            Below => v < self.value,
+            Between => (self.value..=self.upper).contains(&v),
+        }
+    }
+    pub fn floor(self) -> Option<f64> {
+        matches!(self.comparison, AtLeast | Above | Between).then_some(self.value)
+    }
+}
+impl Metric {
+    pub fn intervals(self) -> bool {
+        (self.days() && self != Adr)
+            || matches!(
+                self,
+                Macd | MacdSignal
+                    | MacdHist
+                    | TrueRange
+                    | Ao
+                    | Uo
+                    | Bop
+                    | Candle
+                    | BullRun
+                    | BearRun
+            )
+    }
+    pub fn financial(self) -> bool {
+        matches!(self, Report(_) | Growth(_) | Valuation(_))
+    }
+    pub fn statement(self) -> bool {
+        matches!(self, Report(_) | Growth(_))
+    }
+    pub const ALL: [Self; 85] = [
+        Adr,
+        Atr,
+        AverageVolume,
+        BelowHigh,
+        Breakout,
+        Change,
+        Gap,
+        MarketCap,
+        PostVolume,
+        PreChange,
+        PreVolume,
+        Price,
+        Turnover,
+        Pullback,
+        Range,
+        Relative,
+        RelativeAtTime,
+        Return,
+        Rsi,
+        Volume,
+        MaDistance,
+        Open,
+        High,
+        Low,
+        Previous,
+        ChangeUsd,
+        VolumeChange,
+        HighN,
+        LowN,
+        FromLow,
+        Ytd,
+        Roc,
+        TrueRange,
+        AtrPercent,
+        Sma,
+        VsSma,
+        Ema,
+        VsEma,
+        Wma,
+        VsWma,
+        Vwma,
+        VsVwma,
+        Rma,
+        VsRma,
+        Hma,
+        VsHma,
+        Dema,
+        VsDema,
+        Tema,
+        VsTema,
+        CrossSma,
+        CrossEma,
+        Macd,
+        MacdSignal,
+        MacdHist,
+        BbTop,
+        BbBottom,
+        BbPercent,
+        BbWidth,
+        KcTop,
+        KcBottom,
+        Donchian,
+        StandardDeviation,
+        Volatility,
+        Momentum,
+        Cci,
+        Mfi,
+        Cmf,
+        StochK,
+        StochD,
+        StochRsi,
+        Williams,
+        AroonUp,
+        AroonDown,
+        Ao,
+        Uo,
+        Adx,
+        DiPlus,
+        DiMinus,
+        Bop,
+        Candle,
+        BullRun,
+        BearRun,
+        DistanceHigh52,
+        DistanceLow52,
+    ];
+    pub fn extended(self) -> bool {
+        matches!(self, PostVolume | PreChange | PreVolume | RelativeAtTime)
+    }
+    pub fn months(self) -> bool {
+        matches!(self, BelowHigh | Return)
+    }
+    pub fn days(self) -> bool {
+        matches!(
+            self,
+            Adr | Atr
+                | AverageVolume
+                | Breakout
+                | Range
+                | Relative
+                | Rsi
+                | HighN
+                | LowN
+                | FromLow
+                | Roc
+                | AtrPercent
+                | Sma
+                | VsSma
+                | Ema
+                | VsEma
+                | Wma
+                | VsWma
+                | Vwma
+                | VsVwma
+                | Rma
+                | VsRma
+                | Hma
+                | VsHma
+                | Dema
+                | VsDema
+                | Tema
+                | VsTema
+                | CrossSma
+                | CrossEma
+                | BbTop
+                | BbBottom
+                | BbPercent
+                | BbWidth
+                | KcTop
+                | KcBottom
+                | Donchian
+                | StandardDeviation
+                | Volatility
+                | Momentum
+                | Cci
+                | Mfi
+                | Cmf
+                | StochK
+                | StochD
+                | StochRsi
+                | Williams
+                | AroonUp
+                | AroonDown
+                | Adx
+                | DiPlus
+                | DiMinus
+        )
+    }
+    pub fn currency(self) -> bool {
+        matches!(
+            self,
+            Price
+                | Atr
+                | Open
+                | High
+                | Low
+                | Previous
+                | ChangeUsd
+                | HighN
+                | LowN
+                | TrueRange
+                | Sma
+                | Ema
+                | Wma
+                | Vwma
+                | Rma
+                | Hma
+                | Dema
+                | Tema
+                | Macd
+                | MacdSignal
+                | MacdHist
+                | BbTop
+                | BbBottom
+                | KcTop
+                | KcBottom
+                | StandardDeviation
+                | Momentum
+                | Ao
+        )
+    }
+    pub fn number(self) -> bool {
+        matches!(
+            self,
+            Rsi | CrossSma
+                | CrossEma
+                | BbPercent
+                | Cci
+                | Mfi
+                | Cmf
+                | StochK
+                | StochD
+                | StochRsi
+                | Williams
+                | AroonUp
+                | AroonDown
+                | Uo
+                | Adx
+                | DiPlus
+                | DiMinus
+                | Bop
+                | Candle
+                | BullRun
+                | BearRun
+        )
+    }
+    pub fn extra(self) -> bool {
+        self > MaDistance
+    }
+    pub fn millions(self) -> bool {
+        matches!(self, MarketCap | Turnover)
+    }
+    pub fn shares(self) -> bool {
+        matches!(self, AverageVolume | Volume | PreVolume | PostVolume)
+    }
+    pub fn signed(self) -> bool {
+        if self.financial() {
+            return true;
+        }
+        matches!(
+            self,
+            Change
+                | Gap
+                | PreChange
+                | Return
+                | Breakout
+                | ChangeUsd
+                | VolumeChange
+                | Ytd
+                | Roc
+                | Sma
+                | VsSma
+                | Ema
+                | VsEma
+                | Wma
+                | VsWma
+                | Vwma
+                | VsVwma
+                | Rma
+                | VsRma
+                | Hma
+                | VsHma
+                | Dema
+                | VsDema
+                | Tema
+                | VsTema
+                | CrossSma
+                | CrossEma
+                | Macd
+                | MacdSignal
+                | MacdHist
+                | BbBottom
+                | BbPercent
+                | KcBottom
+                | Momentum
+                | Cci
+                | Cmf
+                | Williams
+                | Ao
+                | Bop
+        )
+    }
+    pub fn suggested(self, preset: Preset) -> Rule {
+        let months = preset.months() as u16;
+        let (comparison, value, period) = match self {
+            Adr => (AtLeast, 5., 20),
+            Atr => (AtLeast, 1., 14),
+            AverageVolume => (AtLeast, 1_000_000., 30),
+            BelowHigh => (AtMost, 30., months),
+            Breakout => (Above, 0., 20),
+            Change | Gap | PreChange => (AtLeast, 3., 0),
+            MarketCap => (AtLeast, 300., 0),
+            PostVolume | PreVolume => (AtLeast, 10_000., 0),
+            Price => (AtLeast, 2., 0),
+            Turnover => (Above, 2., 0),
+            Pullback => (AtMost, 2., 0),
+            Range => (AtMost, 8., 5),
+            Relative => (AtLeast, 1.5, 10),
+            RelativeAtTime => (AtLeast, 1.5, 0),
+            Return => (Above, 10., months),
+            Rsi => (Below, 30., 14),
+            Volume => (AtLeast, 1_000_000., 0),
+            MaDistance => (AtMost, 1., 3),
+            Open => (AtLeast, 5f64, 0),
+            High => (AtLeast, 5f64, 0),
+            Low => (AtLeast, 5f64, 0),
+            Previous => (AtLeast, 5f64, 0),
+            ChangeUsd => (Above, 0f64, 0),
+            VolumeChange => (AtLeast, 50f64, 0),
+            HighN => (AtLeast, 5f64, 20),
+            LowN => (AtLeast, 5f64, 20),
+            FromLow => (AtMost, 10f64, 20),
+            Ytd => (Above, 0f64, 0),
+            Roc => (Above, 0f64, 10),
+            TrueRange => (AtLeast, 1f64, 0),
+            AtrPercent => (AtLeast, 3f64, 14),
+            Sma => (AtLeast, 5f64, 20),
+            VsSma => (Above, 0f64, 20),
+            Ema => (AtLeast, 5f64, 20),
+            VsEma => (Above, 0f64, 20),
+            Wma => (AtLeast, 5f64, 20),
+            VsWma => (Above, 0f64, 20),
+            Vwma => (AtLeast, 5f64, 20),
+            VsVwma => (Above, 0f64, 20),
+            Rma => (AtLeast, 5f64, 20),
+            VsRma => (Above, 0f64, 20),
+            Hma => (AtLeast, 5f64, 20),
+            VsHma => (Above, 0f64, 20),
+            Dema => (AtLeast, 5f64, 20),
+            VsDema => (Above, 0f64, 20),
+            Tema => (AtLeast, 5f64, 20),
+            VsTema => (Above, 0f64, 20),
+            CrossSma => (Above, 0f64, 20),
+            CrossEma => (Above, 0f64, 21),
+            Macd => (Above, 0f64, 0),
+            MacdSignal => (Above, 0f64, 0),
+            MacdHist => (Above, 0f64, 0),
+            BbTop => (AtLeast, 5f64, 20),
+            BbBottom => (AtLeast, 5f64, 20),
+            BbPercent => (Above, 1f64, 20),
+            BbWidth => (AtMost, 10f64, 20),
+            KcTop => (AtLeast, 5f64, 20),
+            KcBottom => (AtLeast, 5f64, 20),
+            Donchian => (AtLeast, 90f64, 20),
+            StandardDeviation => (AtLeast, 1f64, 20),
+            Volatility => (AtLeast, 30f64, 20),
+            Momentum => (Above, 0f64, 10),
+            Cci => (Above, 100f64, 20),
+            Mfi => (Below, 20f64, 14),
+            Cmf => (Above, 0f64, 20),
+            StochK => (Below, 20f64, 14),
+            StochD => (Below, 20f64, 14),
+            StochRsi => (Below, 20f64, 14),
+            Williams => (Below, -80f64, 14),
+            AroonUp => (AtLeast, 70f64, 25),
+            AroonDown => (AtMost, 30f64, 25),
+            Ao => (Above, 0f64, 0),
+            Uo => (Above, 50f64, 0),
+            Adx => (AtLeast, 25f64, 14),
+            DiPlus => (Above, 25f64, 14),
+            DiMinus => (Below, 25f64, 14),
+            Bop => (Above, 0f64, 0),
+            Candle => (AtLeast, 1f64, 0),
+            BullRun => (AtLeast, 3f64, 0),
+            BearRun => (AtLeast, 3f64, 0),
+            DistanceHigh52 => (AtMost, 5f64, 0),
+            DistanceLow52 => (AtMost, 5f64, 0),
+            Report(_) | Valuation(_) => (AtLeast, 0., 0),
+            Growth(_) => (AtLeast, 10., 1),
+        };
+        Rule {
+            interval: Interval::Day,
+            comparison,
+            value,
+            upper: (value * 2.0_f64).max(1.0),
+            period,
+        }
+    }
+    pub fn valid(self, rule: Rule) -> bool {
+        let valid_number = |v: f64| v.is_finite() && v.abs() <= 1e16 && (self.signed() || v >= 0.);
+        valid_number(rule.value)
+            && (rule.interval == Interval::Day || self.intervals())
+            && valid_number(rule.upper)
+            && (rule.comparison != Between || rule.value <= rule.upper)
+            && if self.days() {
+                (1..=250).contains(&rule.period)
+            } else if self.months() {
+                (1..=12).contains(&rule.period)
+            } else if let Report(key) | Growth(key) = self {
+                key < 62 && rule.period <= 4
+            } else if let Valuation(key) = self {
+                key < 9 && rule.period == 0
+            } else if self == Candle {
+                usize::from(rule.period) < super::PATTERNS.len()
+            } else if self == MaDistance {
+                rule.period < 12
+            } else {
+                rule.period == 0
+            }
+    }
+    fn reading(self, m: &Metrics, cap: Cap, rule: Rule) -> Option<f64> {
+        match self {
+            Adr => m.adr,
+            Atr => m.atr,
+            AverageVolume => m.average,
+            BelowHigh => m.below_high,
+            Breakout => m
+                .prior_high_20
+                .filter(|v| *v > 0.)
+                .map(|v| (m.price - v) * 100. / v),
+            Change => m.change,
+            Gap => m.gap,
+            MarketCap => cap.value(),
+            Price => Some(m.price),
+            Turnover => Some(m.price * m.volume / 1_000_000.),
+            Pullback => match (m.ma20, m.ma20_past, m.ma50) {
+                (Some(short), Some(past), Some(long))
+                    if short > past && short > long && m.price > long =>
+                {
+                    Some((m.price / short - 1.).abs() * 100.)
+                }
+                _ => None,
+            },
+            Range => m.range5,
+            Relative => m.relative,
+            Return => m.gain,
+            Rsi => m.rsi,
+            Volume => Some(m.volume),
+            MaDistance => m
+                .averages
+                .distance(usize::from(rule.period))
+                .map(|v| v.percent.abs()),
+            _ => m.additional.get(&self).copied(),
+        }
+    }
+}
+impl Filters {
+    fn base(&self, preset: Preset, id: Metric) -> Option<Rule> {
+        let mut rule = id.suggested(preset);
+        rule.value = match id {
+            Price if self.price > 0. => self.price,
+            MarketCap if self.cap_m > 0. => self.cap_m,
+            Turnover if self.turnover_m > 0. => self.turnover_m,
+            Adr if self.adr > 0. => self.adr,
+            Return => self.gain?,
+            BelowHigh => self.below_high?,
+            Relative if self.relative > 0. => self.relative,
+            Gap if self.gap > 0. => self.gap,
+            Breakout if preset == Preset::Breakout => 0.,
+            Pullback if preset == Preset::Pullback => 2.,
+            Range if preset == Preset::Tight => 8.,
+            Rsi if preset == Preset::Oversold => 30.,
+            _ => return None,
+        };
+        rule.upper = rule.upper.max(rule.value * 2.);
+        Some(rule)
+    }
+    pub fn rule(&self, preset: Preset, id: Metric) -> Option<Rule> {
+        self.edits
+            .get(&id)
+            .copied()
+            .unwrap_or_else(|| self.base(preset, id))
+    }
+    pub fn period(&self, preset: Preset, id: Metric) -> usize {
+        usize::from(
+            self.rule(preset, id)
+                .filter(|v| id.valid(*v))
+                .unwrap_or_else(|| id.suggested(preset))
+                .period,
+        )
+    }
+    pub fn set(&mut self, preset: Preset, id: Metric, value: Option<Rule>) -> bool {
+        if value.is_some_and(|r| !id.valid(r)) {
+            return false;
+        }
+        if value == self.base(preset, id) {
+            self.edits.remove(&id);
+        } else {
+            self.edits.insert(id, value);
+        }
+        true
+    }
+    pub fn valid(&self, preset: Preset) -> bool {
+        self.active(preset).all(|(id, rule)| id.valid(rule))
+    }
+    pub fn active(&self, preset: Preset) -> impl Iterator<Item = (Metric, Rule)> + '_ {
+        Metric::ALL
+            .into_iter()
+            .take_while(|id| !id.extra())
+            .chain(self.edits.keys().copied().filter(|id| id.extra()))
+            .filter_map(move |id| self.rule(preset, id).map(|r| (id, r)))
+    }
+    /// Avoid downloading older series for candidates already disqualified
+    /// by an independent daily filter.
+    pub fn matches_short_history(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
+        self.matches_prices(preset, m, cap, true)
+    }
+    pub fn matches_daily(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
+        self.matches_prices(preset, m, cap, false)
+    }
+    fn matches_prices(&self, preset: Preset, m: &Metrics, cap: Cap, only_daily: bool) -> bool {
+        self.active(preset)
+            .filter(|(_, r)| !only_daily || r.interval == Interval::Day)
+            .filter(|(id, _)| !id.extended() && *id != MaDistance && !id.financial())
+            .all(|(id, rule)| {
+                if let (MarketCap, Cap::AtLeast(floor)) = (id, cap) {
+                    return matches!(rule.comparison, AtLeast | Above) && rule.accepts(Some(floor));
+                }
+                rule.accepts(id.reading(m, cap, rule))
+            })
+    }
+    pub fn matches_average(&self, preset: Preset, m: &Metrics) -> bool {
+        self.rule(preset, MaDistance)
+            .is_none_or(|r| r.accepts(MaDistance.reading(m, Cap::Unknown, r)))
+    }
+    pub fn matches(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
+        self.matches_daily(preset, m, cap)
+            && self.matches_average(preset, m)
+            && self.matches_financials(preset, m)
+    }
+    pub fn matches_financials(&self, preset: Preset, m: &Metrics) -> bool {
+        self.active(preset)
+            .filter(|(id, _)| id.financial())
+            .all(|(id, r)| r.accepts(m.additional.get(&id).copied()))
+    }
+    pub fn matches_extended(&self, preset: Preset, e: &Extended) -> bool {
+        self.active(preset)
+            .filter(|(id, _)| id.extended())
+            .all(|(id, r)| {
+                r.accepts(match id {
+                    PreVolume => e.pre_volume,
+                    PostVolume => e.post_volume,
+                    PreChange => e.pre_change,
+                    RelativeAtTime => e.relative_at_time,
+                    _ => None,
+                })
+            })
+    }
+}

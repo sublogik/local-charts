@@ -1,0 +1,10 @@
+//@version=6
+indicator("3/10 oscillator", overlay = false)
+src = input.source(close, "Source")
+fast = input.int(3, "Fast SMA", minval = 1)
+slow = input.int(10, "Slow SMA", minval = 1)
+smooth = input.int(16, "Signal SMA", minval = 1)
+osc = ta.sma(src, fast) - ta.sma(src, slow)
+plot(osc, "Oscillator", color = #42CDF5, linewidth = 2)
+plot(ta.sma(osc, smooth), "Signal", color = #FCB84E, linewidth = 2)
+hline(0, "Zero", color = color.gray)

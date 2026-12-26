@@ -1,0 +1,190 @@
+//! Process-local Gateway activity. This counts calls from this adapter, never
+//! positions, symbols, another application, Gateway RAM or billable lines.
+use degenview_market::ports::gateway::Error;
+use degenview_market_core::lock::lock;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Activity {
+    pub connections: u64,
+    pub live: u64,
+    pub active_live: u64,
+    pub reused: u64,
+    pub pages: u64,
+    pub quotes: u64,
+    pub active_quotes: u64,
+    pub peak_quotes: u64,
+    pub scans: u64,
+    pub searches: u64,
+    pub refused: u64,
+    pub last_code: Option<i32>,
+    pub backed_off: u64,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Kind {
+    Live,
+    Quote,
+    History,
+    Scan,
+    Lookup,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    All,
+    Quotes,
+    History,
+}
+
+impl Scope {
+    fn includes(self, kind: Kind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Quotes => matches!(kind, Kind::Quote),
+            Self::History => matches!(kind, Kind::History | Kind::Live),
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    counts: Activity,
+    paused: Vec<(Instant, Scope, Error)>,
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Meter(Arc<Mutex<State>>);
+
+/// Moves with a subscription, including when a receiving thread ends early.
+pub(super) struct Request(Meter, Kind);
+impl Drop for Request {
+    fn drop(&mut self) {
+        match self.1 {
+            Kind::Live => lock(&self.0.0).counts.active_live -= 1,
+            Kind::Quote => lock(&self.0.0).counts.active_quotes -= 1,
+            _ => {}
+        }
+    }
+}
+
+impl Meter {
+    pub(super) fn snapshot(&self) -> Activity {
+        lock(&self.0).counts
+    }
+
+    pub(super) fn connected(&self) {
+        let mut state = lock(&self.0);
+        state.counts.connections += 1;
+    }
+
+    pub(super) fn reused(&self) {
+        lock(&self.0).counts.reused += 1;
+    }
+
+    pub(super) fn check(&self, kind: Kind) -> Result<(), Error> {
+        let mut state = lock(&self.0);
+        let now = Instant::now();
+        state.paused.retain(|(until, ..)| *until > now);
+        if let Some((_, _, error)) = state
+            .paused
+            .iter()
+            .find(|(_, scope, _)| scope.includes(kind))
+        {
+            let reason = error.clone();
+            state.counts.backed_off += 1;
+            return Err(reason);
+        }
+        Ok(())
+    }
+
+    /// Called just before dispatch. A cached read never passes this point.
+    pub(super) fn begin(&self, kind: Kind) -> Request {
+        let c = &mut lock(&self.0).counts;
+        match kind {
+            Kind::Live => {
+                c.live += 1;
+                c.active_live += 1;
+            }
+            Kind::Quote => {
+                c.quotes += 1;
+                c.active_quotes += 1;
+                c.peak_quotes = c.peak_quotes.max(c.active_quotes);
+            }
+            Kind::History => c.pages += 1,
+            Kind::Lookup => c.searches += 1,
+            Kind::Scan => c.scans += 1,
+        }
+        Request(self.clone(), kind)
+    }
+
+    /// A permission failure for one symbol must not block unrelated markets.
+    /// Only pace/line refusals pause other calls. A historical 162 can also
+    /// mean no data or no permission, so the reason matters.
+    pub(super) fn refused(&self, code: i32, message: String) -> Error {
+        let mut state = lock(&self.0);
+        state.counts.refused += 1;
+        state.counts.last_code = Some(code);
+        let blocked = match code {
+            100 => Some(Scope::All),
+            101 => Some(Scope::Quotes),
+            162 if message.to_ascii_lowercase().contains("pacing") => Some(Scope::History),
+            _ => None,
+        };
+        let error = Error::Refused { code, message };
+        if let Some(kind) = blocked {
+            state.paused.retain(|(_, scope, _)| *scope != kind);
+            state.paused.push((
+                Instant::now() + Duration::from_secs(60),
+                kind,
+                error.clone(),
+            ));
+        }
+        error
+    }
+
+    pub(super) fn record(&self, error: Error) -> Error {
+        match error {
+            Error::Refused { code, message } => self.refused(code, message),
+            other => other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_affected_requests_back_off_and_no_cached_read_counts_as_a_wire_call() {
+        let log = Meter::default();
+        log.refused(162, "no data".into());
+        assert!(log.check(Kind::Live).is_ok());
+        log.refused(162, "Pacing violation".into());
+        assert!(log.check(Kind::Live).is_err());
+        assert!(log.check(Kind::History).is_err());
+        assert!(log.check(Kind::Quote).is_ok());
+        log.reused();
+        let snap = log.snapshot();
+        assert_eq!(
+            (snap.live, snap.pages, snap.reused, snap.backed_off),
+            (0, 0, 1, 2)
+        );
+        assert_eq!(snap.last_code, Some(162));
+        log.refused(101, "market data lines".into());
+        assert!(log.check(Kind::Quote).is_err());
+        assert!(log.check(Kind::History).is_err());
+        assert!(log.check(Kind::Lookup).is_ok());
+        lock(&log.0)
+            .paused
+            .iter_mut()
+            .for_each(|item| item.0 = Instant::now());
+        assert!(log.check(Kind::History).is_ok());
+        assert!(log.check(Kind::Quote).is_ok());
+        log.refused(100, "slow down".into());
+        assert!(log.check(Kind::Scan).is_err());
+        assert!(log.check(Kind::Lookup).is_err());
+        assert!(log.check(Kind::Live).is_err());
+    }
+}

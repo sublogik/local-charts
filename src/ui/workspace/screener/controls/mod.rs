@@ -1,0 +1,732 @@
+//! The scanner's control strip. Only Run spends a request. The menu,
+//! column tabs, moving-average selection and search stay local.
+use super::*;
+use crate::ui::icons::{self, Icon};
+use degenview_market_core::screener::ALL_MAS;
+use egui::{Color32, Rect, Response, Sense, Stroke, pos2};
+pub(super) mod snapshot;
+
+pub(super) fn strip(ui: &mut Ui, height: f32) -> Rect {
+    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover())
+        .0
+}
+
+pub(super) fn rule(ui: &Ui, r: Rect) {
+    ui.painter()
+        .hline(r.x_range(), r.bottom(), Stroke::new(1.0, theme::ink(28)));
+}
+fn divider(ui: &Ui, x: f32, y: f32) {
+    ui.painter()
+        .vline(x, (y - 8.0)..=(y + 8.0), Stroke::new(1.0, theme::ink(37)));
+}
+fn size(ui: &Ui, text: &str, px: f32, weight: f32) -> f32 {
+    kit::galley(ui, text, px, weight, theme::text_primary(), f32::INFINITY)
+        .size()
+        .x
+        .ceil()
+}
+fn icon(ui: &Ui, x: f32, y: f32, px: f32, what: Icon, ink: Color32) {
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(pos2(x, y), vec2(px, px)),
+        what,
+        ink,
+    );
+}
+fn at(left: f32, y: f32, width: f32, height: f32) -> Rect {
+    Rect::from_center_size(pos2(left + width / 2.0, y), vec2(width, height))
+}
+fn hit(ui: &Ui, r: Rect, id: impl std::hash::Hash + std::fmt::Debug, text: &str) -> Response {
+    let response = ui
+        .interact(r, ui.scope_id().with(id), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    crate::ui::accessibility::label(response, text)
+}
+fn hover(ui: &Ui, response: &Response) {
+    if response.hovered()
+        || response.has_focus()
+        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response))
+    {
+        ui.painter().rect_filled(response.rect, 5.0, theme::ink(16));
+    }
+}
+
+fn select(
+    ui: &Ui,
+    r: Rect,
+    id: &str,
+    items: &[&str],
+    selected: usize,
+    large: bool,
+    logo: Option<DataSource>,
+) -> Option<usize> {
+    let current = items[selected];
+    let response = hit(ui, r, id, current);
+    hover(ui, &response);
+    let mut left = r.left() + 8.0;
+    if let Some(feed) = logo {
+        kit::source_logo::paint(ui, feed, at(left, r.center().y, 16.0, 16.0));
+        left += 24.0;
+    }
+    let color = theme::text_primary();
+    let text = kit::galley(
+        ui,
+        current,
+        if large { 16.0 } else { 13.0 },
+        if large { kit::SEMIBOLD } else { kit::MEDIUM },
+        color,
+        (r.right() - left - 23.0).max(4.0),
+    );
+    let y = r.center().y;
+    ui.painter()
+        .galley(pos2(left, y - text.size().y * 0.5), text, color);
+    icon(
+        ui,
+        r.right() - 12.0,
+        y,
+        13.0,
+        Icon::ChevronDown,
+        theme::text_secondary(),
+    );
+    let width = kit::menu_width_for(ui, items, r.width().max(154.0));
+    let popup = egui::Popup::menu(&response)
+        .frame(kit::menu_frame())
+        .width(width);
+    let mut choice = None;
+    kit::show_popup(&response, popup, |ui| {
+        ui.set_min_width(width - kit::MENU_FRAME_MARGIN);
+        egui::ScrollArea::vertical()
+            .max_height(kit::MENU_MAX_HEIGHT)
+            .show(ui, |ui| {
+                for (i, name) in items.iter().enumerate() {
+                    if kit::menu_item_marked(ui, Icon::Check, name, i == selected) {
+                        choice = Some(i);
+                        ui.close();
+                    }
+                }
+            });
+    });
+    choice
+}
+
+fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences) {
+    let y = r.center().y;
+    let right = r.right();
+    let extended = tr!("Extended hours");
+    let width = (size(ui, extended, 13.0, kit::MEDIUM) + 34.0).min(r.width() * 0.36);
+    let check = at(right - width, y, width, 30.0);
+    let response = hit(ui, check, "extended", extended);
+    if response.clicked() {
+        prefs.extended = !prefs.extended;
+    }
+    let mark = at(check.left() + 6.0, y, 14.0, 14.0);
+    let fg = theme::text_primary();
+    let soft = theme::text_secondary();
+    if prefs.extended {
+        ui.painter().rect_filled(mark, 3.0, fg);
+        icon(
+            ui,
+            mark.center().x,
+            y,
+            12.0,
+            Icon::Check,
+            theme::background(),
+        );
+    } else {
+        ui.painter()
+            .rect_stroke(mark, 3.0, Stroke::new(1.0, soft), egui::StrokeKind::Inside);
+    }
+    let caption = kit::galley(
+        ui,
+        extended,
+        13.0,
+        kit::MEDIUM,
+        if prefs.extended || response.hovered() {
+            fg
+        } else {
+            soft
+        },
+        width - 28.0,
+    );
+    ui.painter().galley(
+        pos2(check.left() + 28.0, y - caption.size().y / 2.0),
+        caption,
+        fg,
+    );
+    if r.width() >= 465.0 {
+        divider(ui, check.left() - 10.0, y);
+    }
+    let scope = [tr!("US stocks"), tr!("Custom")];
+    let remaining = check.left() - r.left() - if r.width() >= 465.0 { 22.0 } else { 4.0 };
+    let mut end = r.left() + remaining;
+    if prefs.source == DataSource::Ibkr {
+        let now = usize::from(prefs.custom);
+        let w = (size(ui, scope[now], 13.0, kit::MEDIUM) + 34.0).min(remaining * 0.43);
+        if let Some(i) = select(
+            ui,
+            at(end - w, y, w, 30.0),
+            "scope",
+            &scope,
+            now,
+            false,
+            None,
+        ) {
+            prefs.custom = i == 1;
+        }
+        end -= w + 4.0;
+    }
+    let names = SOURCES.iter().map(|s| s.display_name()).collect::<Vec<_>>();
+    let selected = SOURCES.iter().position(|v| *v == prefs.source).unwrap_or(0);
+    let logo = (end - r.left() >= 136.0).then_some(prefs.source);
+    let w = (size(ui, names[selected], 13.0, kit::MEDIUM)
+        + if logo.is_some() { 56.0 } else { 32.0 })
+    .min(end - r.left());
+    if let Some(i) = select(
+        ui,
+        at(end - w, y, w, 30.0),
+        "provider",
+        &names,
+        selected,
+        false,
+        logo,
+    ) {
+        prefs.source = SOURCES[i];
+    }
+}
+
+pub(super) fn header(
+    ui: &mut Ui,
+    prefs: &mut Preferences,
+    data: &Input,
+    hidden: &mut bool,
+) -> Option<Action> {
+    let bar = strip(ui, 60.0);
+    let mut action = None;
+    let y = bar.center().y;
+    let run = if data.busy {
+        tr!("Stop")
+    } else if data.stamp > 0 {
+        tr!("Refresh")
+    } else {
+        tr!("Run")
+    };
+    let fg = theme::text_primary();
+    let close = at(bar.right() - 48.0, y, 32.0, 32.0);
+    let cross = hit(ui, close, "close", tr!("Close")).on_hover_text(tr!("Close"));
+    hover(ui, &cross);
+    icon(ui, close.center().x, y, 17.0, Icon::Xmark, fg);
+    if cross.clicked() {
+        action = Some(Action::Close);
+    }
+    let button_width = (size(ui, run, 13.0, kit::SEMIBOLD) + 49.0).min(bar.width() * 0.33);
+    let r = at(close.left() - button_width - 12.0, y, button_width, 31.0);
+    let button = hit(ui, r, "run", run);
+    let fill = if button.hovered() {
+        fg.lerp_to_gamma(theme::background(), 0.125)
+    } else {
+        fg
+    };
+    ui.painter().rect_filled(r, 6.0, fill);
+    let ink = theme::background();
+    icon(
+        ui,
+        r.left() + 18.0,
+        y,
+        15.0,
+        if data.busy {
+            Icon::PauseFill
+        } else {
+            Icon::Cycle
+        },
+        ink,
+    );
+    ma::label(
+        ui,
+        r.with_min_x(r.left() + 32.0),
+        run,
+        false,
+        ink,
+        13.0,
+        kit::SEMIBOLD,
+    );
+    if button.clicked() {
+        action = Some(if data.busy { Action::Stop } else { Action::Run });
+    }
+    let mut x = bar.left() + 18.0;
+    if *hidden {
+        let button = hit(ui, at(x - 7.0, y, 30.0, 32.0), "rail-show", tr!("Filters"))
+            .on_hover_text(tr!("Filters"));
+        hover(ui, &button);
+        icon(
+            ui,
+            x + 8.0,
+            y,
+            17.0,
+            Icon::RectLeft,
+            theme::text_secondary(),
+        );
+        x += 34.0;
+        if button.clicked() {
+            *hidden = false;
+        }
+    }
+    let csv = at(r.left() - 70., y, 60., 30.);
+    if !data.busy {
+        let open = hit(ui, csv, "csv", "CSV");
+        hover(ui, &open);
+        ma::label(
+            ui,
+            csv.with_min_x(csv.left() + 8.),
+            "CSV",
+            false,
+            theme::text_secondary(),
+            13.,
+            kit::MEDIUM,
+        );
+        icon(
+            ui,
+            csv.right() - 11.,
+            y,
+            13.,
+            Icon::ChevronDown,
+            theme::text_secondary(),
+        );
+        let popup = egui::Popup::menu(&open)
+            .frame(kit::menu_frame())
+            .width(270.);
+        kit::show_popup(&open, popup, |ui| {
+            ui.set_width(270. - kit::MENU_FRAME_MARGIN);
+            if kit::menu_item(ui, Icon::List, tr!("Screener export"), true, false) {
+                action = Some(Action::Snapshot);
+                ui.close();
+            }
+            kit::field_hint(ui, tr!("One row per symbol. Filter any column locally."));
+            ui.add_space(8.);
+            kit::menu_separator(ui);
+            if kit::menu_item(ui, Icon::ChartLine, tr!("Daily history"), true, false) {
+                action = Some(Action::Daily);
+                ui.close();
+            }
+            kit::field_hint(
+                ui,
+                tr!("Run this preset on daily bars grouped by symbol, oldest first."),
+            );
+            kit::field_hint(
+                ui,
+                "symbol, date, open, high, low, close, volume, market_cap",
+            );
+            if data.daily {
+                kit::menu_separator(ui);
+                if kit::menu_item(ui, Icon::Xmark, tr!("Close file"), true, false) {
+                    action = Some(Action::Unload);
+                    ui.close();
+                }
+            }
+        });
+    }
+    let name = preset_name(prefs.preset);
+    let available = (csv.left() - x - 12.0).max(1.0);
+    let caption = kit::galley(ui, name, 20.0, kit::SEMIBOLD, fg, available);
+    let end = x + caption.size().x;
+    ui.painter()
+        .galley(pos2(x, y - caption.size().y / 2.0), caption, fg);
+    let space = csv.left() - end - 28.0;
+    if data.daily {
+        let row = if space > 260. {
+            at(end + 14., y, space, 31.)
+        } else {
+            strip(ui, 35.).shrink2(vec2(18., 0.))
+        };
+        let leave =
+            hit(ui, row, "leave-history", tr!("Close file")).on_hover_text(tr!("Close file"));
+        hover(ui, &leave);
+        let label = format!("CSV   ·   {}   ×", tr!("Daily history"));
+        ma::label(
+            ui,
+            row.shrink2(vec2(8., 0.)),
+            &label,
+            false,
+            theme::text_secondary(),
+            13.,
+            kit::MEDIUM,
+        );
+        if leave.clicked() {
+            action = Some(Action::Unload);
+        }
+    } else if space >= 465.0 {
+        sources(ui, at(end + 16.0, y, space, 32.0), prefs);
+    } else {
+        let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
+        sources(
+            ui,
+            at(
+                row.left(),
+                row.center().y - 4.0,
+                row.width().min(500.0),
+                32.0,
+            ),
+            prefs,
+        );
+    }
+    if prefs.using_list() && !data.daily {
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(20,6)).show(ui,|ui|{
+            let tickers=prefs.lists.entry(prefs.source).or_default();
+            let id=ui.scope_id().with("tickers");
+            let focus=ui.memory(|m|m.has_focus(id));
+            kit::field_frame(focus).show(ui,|ui|{
+                kit::plain_field(ui,id,tickers,"NVDA, AMD, MSFT, AAPL",13.0,kit::MEDIUM,ui.available_width());
+            });
+            kit::field_hint(ui,tr!("Use up to 50 tickers. Add caps in millions (ABC:450) or set the cap filter to 0."));
+        });
+    }
+    action
+}
+pub(super) mod criteria;
+pub(super) use criteria::Desk;
+mod rail;
+pub(super) use rail::layout;
+fn selection(ui: &Ui, r: Rect, mask: &mut u16) {
+    let target = tr!("Closest MA");
+    let response = hit(ui, r, "sma-choice", target);
+    hover(ui, &response);
+    let y = r.center().y;
+    let fg = theme::text_primary();
+    icon(
+        ui,
+        r.left() + 15.0,
+        y,
+        15.0,
+        Icon::Sliders,
+        theme::text_secondary(),
+    );
+    let caption = format!("SMA  {}", mask.count_ones());
+    ma::label(
+        ui,
+        r.with_min_x(r.left() + 30.0),
+        &caption,
+        false,
+        fg,
+        12.5,
+        kit::MEDIUM,
+    );
+    icon(
+        ui,
+        r.right() - 12.0,
+        y,
+        12.0,
+        Icon::ChevronDown,
+        theme::text_secondary(),
+    );
+    let width = 276.0;
+    let popup = egui::Popup::menu(&response)
+        .frame(kit::menu_frame())
+        .width(width)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    kit::show_popup(&response, popup, |ui| {
+        ui.set_width(width - kit::MENU_FRAME_MARGIN);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let head = strip(ui, 38.0);
+        ma::label(
+            ui,
+            head.shrink2(vec2(10.0, 0.0)),
+            target,
+            false,
+            fg,
+            14.0,
+            kit::SEMIBOLD,
+        );
+        rule(ui, head);
+        for (row, unit) in ["1D", "1W", "1M"].into_iter().enumerate() {
+            let bar = strip(ui, 38.0);
+            let y = bar.center().y;
+            let start = bar.left() + 44.0;
+            let group = hit(ui, at(bar.left(), y, 42.0, 30.0), ("group", row), unit);
+            hover(ui, &group);
+            ma::label(
+                ui,
+                group.rect.shrink2(vec2(10.0, 0.0)),
+                unit,
+                false,
+                theme::text_secondary(),
+                12.0,
+                kit::SEMIBOLD,
+            );
+            if group.clicked() {
+                let bits = 15 << (row * 4);
+                if *mask & bits == bits {
+                    *mask &= !bits;
+                } else {
+                    *mask |= bits;
+                }
+            }
+            for col in 0..4 {
+                let i = row * 4 + col;
+                let bit = 1u16 << i;
+                let text = ma::name(i);
+                let r = at(start + col as f32 * 54.0, y, 52.0, 30.0);
+                let pick = hit(ui, r, ("eligible", i), &text);
+                hover(ui, &pick);
+                if pick.clicked() {
+                    *mask ^= bit;
+                }
+                let mark = at(r.left() + 4.0, y, 13.0, 13.0);
+                let on = *mask & bit != 0;
+                if on {
+                    ui.painter().rect_filled(mark, 3.0, ma::color(i));
+                    icons::paint(
+                        ui.painter(),
+                        mark.shrink(1.5),
+                        Icon::Check,
+                        theme::background(),
+                    );
+                } else {
+                    ui.painter().rect_stroke(
+                        mark,
+                        3.0,
+                        Stroke::new(1.0, theme::text_secondary()),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                ma::label(
+                    ui,
+                    r.with_min_x(r.left() + 21.0),
+                    &text[..text.len() - 1],
+                    false,
+                    if on { fg } else { theme::text_secondary() },
+                    12.5,
+                    kit::MEDIUM,
+                );
+            }
+        }
+        kit::menu_separator(ui);
+        if kit::menu_item_marked(ui, Icon::Check, tr!("All"), *mask == ALL_MAS) {
+            *mask = ALL_MAS;
+        }
+        if kit::menu_item_marked(ui, Icon::Check, tr!("None"), *mask == 0) {
+            *mask = 0;
+        }
+    });
+}
+
+pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) {
+    use table::Section;
+    if !prefs.extended && view.section == Section::Hours {
+        view.section = Section::Overview;
+    }
+    let width = ui.available_width();
+    let tab_width = Section::all(prefs.extended)
+        .map(|s| size(ui, s.name(), 13.0, kit::SEMIBOLD) + 25.0)
+        .sum::<f32>();
+    let narrow = width < tab_width + 372.0;
+    let row = strip(ui, 44.0);
+    let y = row.center().y;
+    if narrow {
+        let items = Section::all(prefs.extended).collect::<Vec<_>>();
+        let names = items.iter().map(|s| s.name()).collect::<Vec<_>>();
+        let i = items.iter().position(|s| *s == view.section).unwrap_or(0);
+        if let Some(n) = select(
+            ui,
+            at(
+                row.left() + 10.0,
+                y,
+                (width - 250.0).clamp(88.0, 178.0),
+                30.0,
+            ),
+            "column-set",
+            &names,
+            i,
+            false,
+            None,
+        ) {
+            view.section = items[n];
+            view.sort.reset(view.section);
+        }
+    } else {
+        let mut x = row.left() + 20.0;
+        for tab in Section::all(prefs.extended) {
+            let name = tab.name();
+            let w = size(ui, name, 13.0, kit::SEMIBOLD);
+            let r = at(x - 6.0, y, w + 12.0, 38.0);
+            let response = hit(ui, r, ("view", tab), name);
+            if response.clicked() {
+                view.section = tab;
+                view.sort.reset(tab);
+            }
+            let chosen = view.section == tab;
+            let color = if chosen || response.hovered() {
+                theme::text_primary()
+            } else {
+                theme::text_secondary()
+            };
+            ma::label(
+                ui,
+                r.with_min_x(x),
+                name,
+                false,
+                color,
+                13.0,
+                if chosen { kit::SEMIBOLD } else { kit::MEDIUM },
+            );
+            if chosen {
+                ui.painter()
+                    .hline(x..=x + w, row.bottom() - 1.0, Stroke::new(2.0, color));
+            }
+            x += w + 25.0;
+        }
+    }
+    let tools = if width < 488.0 { strip(ui, 36.0) } else { row };
+    let search_width = (width * 0.17).clamp(146.0, 244.0).min(width - 140.0);
+    let field = at(
+        tools.right() - 20.0 - search_width,
+        tools.center().y,
+        search_width,
+        26.0,
+    );
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(field));
+    kit::search_field(
+        &mut child,
+        ui.scope_id().with("search"),
+        &mut view.query,
+        tr!("Search symbol"),
+        search_width,
+    );
+    selection(
+        ui,
+        at(field.left() - 115.0, tools.center().y, 103.0, 30.0),
+        &mut prefs.selected_mas,
+    );
+    rule(ui, tools);
+    view.sort
+        .prepare(view.section, prefs.extended, prefs.selected_mas);
+}
+
+pub(super) fn footer(
+    ui: &Ui,
+    r: Rect,
+    view: &mut View,
+    prefs: &Preferences,
+    data: &Input,
+    displayed: &[&Row],
+    changed: bool,
+) {
+    let y = r.center().y;
+    let fg = theme::text_primary();
+    let secondary = theme::text_secondary();
+    ui.painter()
+        .hline(r.x_range(), r.top(), Stroke::new(1.0, theme::ink(30)));
+    let count = format!("{}  {}", tr!("Results"), displayed.len());
+    let x = r.left() + 20.0;
+    let w = size(ui, &count, 12.5, kit::SEMIBOLD);
+    ma::label(
+        ui,
+        at(x, y, w + 2.0, 24.0),
+        &count,
+        false,
+        fg,
+        12.5,
+        kit::SEMIBOLD,
+    );
+    let mut end = r.right() - 20.0;
+    if !displayed.is_empty() {
+        let recent = view.copied.is_some_and(|at| at.elapsed().as_secs() < 2);
+        let text = if recent {
+            tr!("Copied")
+        } else {
+            tr!("Copy tickers")
+        };
+        let width = size(ui, text, 12.5, kit::MEDIUM) + 36.0;
+        let control = hit(ui, at(end - width + 6.0, y, width, 30.0), "copy", text);
+        hover(ui, &control);
+        let color = if control.hovered() { fg } else { secondary };
+        icon(
+            ui,
+            control.rect.left() + 14.0,
+            y,
+            15.0,
+            if recent { Icon::Check } else { Icon::CopyDoc },
+            color,
+        );
+        ma::label(
+            ui,
+            control.rect.with_min_x(control.rect.left() + 28.0),
+            text,
+            false,
+            color,
+            12.5,
+            kit::MEDIUM,
+        );
+        if control.clicked() {
+            let symbols = displayed
+                .iter()
+                .map(|row| row.stock.ticker.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            ui.ctx().copy_text(symbols);
+            view.copied = Some(std::time::Instant::now());
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs(2));
+        }
+        end -= width + 14.0;
+    }
+    let mut messages = Vec::new();
+    if !changed && data.daily && data.stamp>0{
+        messages.push(format!("CSV   ·   {} / {}",data.checked,data.total));
+    }else if !changed && data.stamp > 0 {
+        let time = (data.stamp + session::eastern_offset_ms(data.stamp))
+            .div_euclid(60_000)
+            .rem_euclid(1440);
+        messages.push(format!(
+            "{} / {}   ·   {:02}:{:02} ET",
+            data.checked,
+            data.total,
+            time / 60,
+            time % 60
+        ));
+    }
+    if !changed && data.busy {
+        messages.push(if data.pending_averages > 0 && data.checked == data.total {
+            format!("SMA  ·  {}", data.pending_averages)
+        } else {
+            tr!("Loading…").to_owned()
+        });
+    }
+    if !changed && data.unavailable + data.missing_extended > 0 {
+        messages.push(format!(
+            "{}  {}   ·   {}  {}",
+            tr!("Unavailable"),
+            data.unavailable,
+            tr!("Extended hours"),
+            data.missing_extended
+        ));
+    }
+    if !prefs.using_list() {
+        messages.push(tr!("Up to 50 IBKR candidates per scan").to_owned());
+    }
+    let left = x + w + 29.0;
+    if end > left + 42.0 && !messages.is_empty() {
+        divider(ui, x + w + 14.0, y);
+        let caption = messages.join("    ·    ");
+        let color = if !changed && data.unavailable + data.missing_extended > 0 {
+            kit::ORANGE
+        } else {
+            secondary
+        };
+        let galley = kit::galley(ui, &caption, 12.0, kit::REGULAR, color, end - left);
+        ui.painter()
+            .galley(pos2(left, y - galley.size().y * 0.5), galley, color);
+        ui.interact(
+            at(left, y, end - left, 30.0),
+            ui.scope_id().with("scan-status"),
+            Sense::hover(),
+        )
+        .on_hover_text(caption);
+    }
+    if !changed && data.busy && data.total > 0 {
+        let fraction = (data.checked as f32 / data.total as f32).min(1.0);
+        ui.painter().hline(
+            r.left()..=r.left() + r.width() * fraction,
+            r.top(),
+            Stroke::new(1.5, fg),
+        );
+    }
+}

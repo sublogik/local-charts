@@ -1,0 +1,461 @@
+use super::*;
+use crate::Kline;
+use crate::calendar::days_from_civil;
+use crate::market::session::{is_trading_day, open_ms};
+
+const DAY: i64 = 86_400_000;
+const STEP: i64 = 900_000;
+
+#[test]
+fn twelve_windows_use_real_period_ends_including_an_unfinished_month_and_week() {
+    let first = days_from_civil(2007, 1, 1);
+    let last = days_from_civil(2026, 3, 18);
+    let bars = (first..=last)
+        .filter(|&day| is_trading_day(day))
+        .map(|day| bar(day * DAY, DAY, (day - first + 100) as f64, 500.0))
+        .collect::<Vec<_>>();
+    let averages = MovingAverages::from_daily(&bars).unwrap();
+    let mut weeks = std::collections::BTreeMap::new();
+    let mut months = std::collections::BTreeMap::new();
+    for b in &bars {
+        let d = b.open_time / DAY;
+        let (year, month, _) = crate::calendar::civil_from_days(d);
+        weeks.insert((d - last + 2).div_euclid(7), b.close);
+        months.insert((year, month), b.close);
+    }
+    for (i, n) in PERIODS.into_iter().enumerate() {
+        let sum = |it: Vec<f64>| it.iter().rev().take(n).sum::<f64>() / n as f64;
+        assert_eq!(
+            averages.levels[i],
+            Some(sum(bars.iter().map(|k| k.close).collect()))
+        );
+        assert_eq!(
+            averages.levels[i + 4],
+            Some(sum(weeks.values().copied().collect()))
+        );
+        assert_eq!(
+            averages.levels[i + 8],
+            Some(sum(months.values().copied().collect()))
+        );
+    }
+    let mut revised = bars.clone();
+    revised.last_mut().unwrap().close += 100.0;
+    let marked = averages.marked(last, averages.close + 100.0).unwrap();
+    let fresh = MovingAverages::from_daily(&revised).unwrap();
+    for i in 0..12 {
+        assert!((fresh.levels[i].unwrap() - marked.levels[i].unwrap()).abs() < 1e-9);
+    }
+    assert_eq!(averages.marked(last + 1, averages.close), None);
+}
+
+#[test]
+fn distance_ranks_unrounded_magnitudes_and_preserves_signed_values() {
+    let mut m = MovingAverages {
+        close: 100.0,
+        day: 1,
+        levels: [None; 12],
+    };
+    m.levels[1] = Some(90.0);
+    m.levels[6] = Some(111.0);
+    assert_eq!(m.closest(ALL_MAS, false).unwrap().index, 6);
+    assert_eq!(m.closest(ALL_MAS, true).unwrap().index, 1);
+    assert_eq!(m.closest(2, false).unwrap().dollars, 10.0);
+    assert_eq!(m.distance(6).unwrap().dollars, -11.0);
+    assert!(m.distance(6).unwrap().percent < 0.0);
+    assert!(m.closest(1, true).is_none());
+    m.levels[11] = Some(99.9998);
+    assert_eq!(m.closest(ALL_MAS, false).unwrap().index, 11);
+    m.levels[3] = Some(100.0);
+    assert_eq!(m.closest(ALL_MAS, false).unwrap().percent, 0.0);
+}
+
+#[test]
+fn short_history_keeps_long_windows_blank_and_trend_is_from_the_same_bars() {
+    let data = history();
+    let m = Metrics::calculate(&data, 6).unwrap();
+    assert!(m.averages.levels[3].is_some());
+    assert!(m.averages.levels[5].is_some());
+    assert!(m.averages.levels[6..].iter().all(Option::is_none));
+    assert_eq!(m.trend.unwrap()[29], m.price);
+    let short = &data[..19];
+    assert!(Metrics::calculate(short, 1).unwrap().trend.is_none());
+    assert_eq!(
+        MovingAverages::from_daily(short)
+            .unwrap()
+            .closest(ALL_MAS, false),
+        None
+    );
+    assert!(MovingAverages::from_daily(&[data[0].clone(), data[0].clone()]).is_none());
+}
+
+fn bar(time: i64, width: i64, price: f64, volume: f64) -> Kline {
+    Kline {
+        open_time: time,
+        close_time: time + width - 1,
+        open: price,
+        close: price,
+        high: price * 1.0625,
+        low: price,
+        volume,
+    }
+}
+
+fn history() -> Vec<Kline> {
+    let first = days_from_civil(2025, 1, 2);
+    let last = days_from_civil(2026, 3, 31);
+    (first..=last)
+        .filter(|&d| is_trading_day(d))
+        .map(|day| {
+            let price = if day == last { 45.0 } else { 20.0 };
+            bar(day * DAY, DAY, price, 1_000_000.0)
+        })
+        .collect()
+}
+
+#[test]
+fn technical_filters_compute_only_enabled_values_and_never_fill_missing_periods() {
+    let mut data = history();
+    for (i, b) in data.iter_mut().enumerate() {
+        let v = 30. + (i as f64 / 4.).sin() * 4. + i as f64 * 0.01;
+        b.open = v - 0.5;
+        b.close = v;
+        b.high = v + 1.;
+        b.low = v - 1.;
+        b.volume = (i + 50) as f64 * 1000.;
+    }
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    assert!(
+        Metrics::for_screen(&data, p, &f)
+            .unwrap()
+            .additional
+            .is_empty()
+    );
+    for id in Metric::ALL.into_iter().filter(|id| id.extra()) {
+        assert!(f.set(p, id, Some(id.suggested(p))));
+    }
+    let m = Metrics::for_screen(&data, p, &f).unwrap();
+    for id in Metric::ALL.into_iter().filter(|id| id.extra()) {
+        assert!(
+            m.additional.get(&id).is_some_and(|v| v.is_finite()),
+            "{id:?}"
+        );
+    }
+    let last = data.last().unwrap();
+    let simple = data.iter().rev().take(20).map(|b| b.close).sum::<f64>() / 20.;
+    assert!((m.additional[&Metric::Sma] - simple).abs() < 1e-9);
+    assert!((m.additional[&Metric::VsSma] - 100. * (last.close - simple) / simple).abs() < 1e-9);
+    assert!(
+        (m.additional[&Metric::MacdHist] - m.additional[&Metric::Macd]
+            + m.additional[&Metric::MacdSignal])
+            .abs()
+            < 1e-9
+    );
+    let limited = Metrics::for_screen(&data[..7], p, &f).unwrap();
+    assert!(!limited.additional.contains_key(&Metric::Sma));
+    assert!(!limited.additional.contains_key(&Metric::Roc));
+    assert!(!limited.additional.contains_key(&Metric::Macd));
+    for n in 0..PATTERNS.len() {
+        f.set(
+            p,
+            Metric::Candle,
+            Some(Rule {
+                period: n as u16,
+                ..Metric::Candle.suggested(p)
+            }),
+        );
+        let candle = Metrics::for_screen(&data[0..8], p, &f).unwrap().additional[&Metric::Candle];
+        assert!(candle == 1. || candle == 0.);
+    }
+}
+
+#[test]
+fn candle_body_and_cross_direction_use_the_current_and_previous_bar() {
+    let mut rows = history();
+    let n = rows.len();
+    rows[n - 2].open = 20.;
+    rows[n - 2].high = 21.;
+    rows[n - 2].low = 17.;
+    rows[n - 2].close = 18.;
+    rows[n - 1].open = 17.;
+    rows[n - 1].low = 17.;
+    rows[n - 1].high = 23.;
+    rows[n - 1].close = 22.;
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    f.set(
+        p,
+        Metric::Candle,
+        Some(Rule {
+            period: 9,
+            ..Metric::Candle.suggested(p)
+        }),
+    );
+    f.set(p, Metric::CrossSma, Some(Metric::CrossSma.suggested(p)));
+    let m = Metrics::for_screen(&rows, p, &f).unwrap();
+    assert_eq!(m.additional[&Metric::Candle], 1.);
+    assert_eq!(m.additional[&Metric::CrossSma], 1.);
+    assert_eq!(
+        Metrics::for_screen(&rows[..n - 1], p, &f)
+            .unwrap()
+            .additional[&Metric::CrossSma],
+        -1.
+    );
+}
+
+#[test]
+fn weekly_and_monthly_filters_use_calendar_bars_and_keep_adr_daily() {
+    let from = days_from_civil(2023, 1, 1);
+    let last = days_from_civil(2026, 3, 18);
+    let bars: Vec<_> = (from..=last)
+        .filter(|&d| is_trading_day(d))
+        .map(|day| {
+            let price = 100. + (day - from) as f64 * 0.11;
+            bar(day * DAY, DAY, price, 500.)
+        })
+        .collect();
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let adr = Metric::Adr.suggested(p);
+    assert!(!f.set(
+        p,
+        Metric::Adr,
+        Some(Rule {
+            interval: Interval::Week,
+            ..adr
+        })
+    ));
+    let mut rule = Metric::Sma.suggested(p);
+    rule.interval = Interval::Week;
+    f.set(p, Metric::Sma, Some(rule));
+    f.set(
+        p,
+        Metric::VsSma,
+        Some(Rule {
+            interval: Interval::Month,
+            ..Metric::VsSma.suggested(p)
+        }),
+    );
+    f.set(
+        p,
+        Metric::Atr,
+        Some(Rule {
+            interval: Interval::Week,
+            ..Metric::Atr.suggested(p)
+        }),
+    );
+    f.set(
+        p,
+        Metric::Rsi,
+        Some(Rule {
+            interval: Interval::Month,
+            ..Metric::Rsi.suggested(p)
+        }),
+    );
+    f.set(
+        p,
+        Metric::AverageVolume,
+        Some(Rule {
+            period: 1,
+            interval: Interval::Week,
+            ..Metric::AverageVolume.suggested(p)
+        }),
+    );
+    let daily = Metrics::calculate(&bars, 6).unwrap();
+    let result = Metrics::for_screen(&bars, p, &f).unwrap();
+    assert!((result.additional[&Metric::Sma] - daily.averages.levels[4].unwrap()).abs() < 1e-7);
+    let monthly = daily.averages.levels[8].unwrap();
+    assert!((result.additional[&Metric::VsSma] - 100. * (daily.price / monthly - 1.)).abs() < 1e-7);
+    assert_ne!(
+        result.additional[&Metric::Sma],
+        daily.averages.levels[0].unwrap()
+    );
+    assert_eq!(result.adr, daily.adr);
+    assert!(result.atr.unwrap() > daily.atr.unwrap());
+    assert_eq!(result.rsi, Some(100.));
+    assert_eq!(result.average, Some(2500.));
+    assert_eq!(
+        serde_json::from_str::<Filters>(&serde_json::to_string(&f).unwrap()).unwrap(),
+        f
+    );
+    let old: Rule =
+        serde_json::from_str(r#"{"comparison":"AtLeast","value":5,"upper":10,"period":20}"#)
+            .unwrap();
+    assert_eq!(old.interval, Interval::Day);
+}
+#[test]
+fn editing_the_adr_period_changes_both_the_reported_value_and_membership() {
+    let mut bars = history();
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    for row in bars.iter_mut().rev().take(5) {
+        row.high = row.low * 1.2;
+    }
+    let rule = Rule {
+        value: 15.,
+        ..Metric::Adr.suggested(p)
+    };
+    assert!(f.set(p, Metric::Adr, Some(rule)));
+    let slow = Metrics::for_screen(&bars, p, &f).unwrap();
+    assert!(!f.matches(p, &slow, Cap::Millions(808.)));
+    assert!(f.set(p, Metric::Adr, Some(Rule { period: 5, ..rule })));
+    let fast = Metrics::for_screen(&bars, p, &f).unwrap();
+    assert!((fast.adr.unwrap() - 20.).abs() < 1e-10);
+    assert!(f.matches(p, &fast, Cap::Millions(808.)));
+    assert!(!f.set(p, Metric::Adr, Some(Rule { period: 0, ..rule })));
+    assert_eq!(f.period(p, Metric::Adr), 5);
+    assert!(f.set(p, Metric::Adr, None));
+    assert_eq!(f, p.defaults());
+}
+
+#[test]
+fn missing_data_and_unproven_market_cap_ranges_never_match() {
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let data = Metrics::calculate(&history(), 6).unwrap();
+    let mut r = Metric::MarketCap.suggested(p);
+    r.comparison = Comparison::Between;
+    assert!(f.set(p, Metric::MarketCap, Some(r)));
+    assert!(f.matches(p, &data, Cap::Millions(600.)));
+    assert!(!f.matches(p, &data, Cap::AtLeast(300.)));
+    assert!(!f.matches(p, &data, Cap::Unknown));
+    assert!(f.set(p, Metric::PreChange, Some(Metric::PreChange.suggested(p))));
+    assert!(!f.matches_extended(p, &Extended::default()));
+    assert!(f.matches_extended(
+        p,
+        &Extended {
+            pre_change: Some(3.),
+            ..Default::default()
+        }
+    ));
+    assert!(f.set(
+        p,
+        Metric::MaDistance,
+        Some(Rule {
+            period: 11,
+            ..Metric::MaDistance.suggested(p)
+        })
+    ));
+    assert!(!f.matches_average(p, &data));
+}
+
+#[test]
+fn kk_periods_require_a_full_calendar_horizon_and_exact_cap_boundary() {
+    let rows = history();
+    for preset in [Preset::OneMonth, Preset::ThreeMonths, Preset::SixMonths] {
+        let data = Metrics::calculate(&rows, preset.months()).unwrap();
+        let filters = preset.defaults();
+        assert_eq!(data.gain, Some(125.0));
+        assert_eq!(data.adr, Some(6.25));
+        assert_eq!(data.relative, Some(1.0));
+        assert!(filters.matches(preset, &data, Cap::AtLeast(300.0)));
+        assert!(!filters.matches(preset, &data, Cap::Millions(299.99)));
+        assert!(!filters.matches(preset, &data, Cap::Unknown));
+        let short = Metrics::calculate(&rows[rows.len() - 20..], preset.months()).unwrap();
+        assert_eq!(short.gain, None);
+        assert!(!filters.matches(preset, &short, Cap::AtLeast(300.0)));
+    }
+}
+
+#[test]
+fn month_end_uses_the_last_available_close_on_or_before_the_target() {
+    let mut bars = history();
+    let prior = days_from_civil(2026, 2, 27);
+    let next = days_from_civil(2026, 3, 2);
+    for b in &mut bars {
+        if b.open_time == prior * DAY {
+            *b = bar(b.open_time, DAY, 30.0, 10.0);
+        }
+        if b.open_time == next * DAY {
+            *b = bar(b.open_time, DAY, 60.0, 10.0);
+        }
+    }
+    let m = Metrics::calculate(&bars, 1).unwrap();
+    assert_eq!(m.gain, Some(50.0));
+    assert!(m.below_high.is_some_and(|d| (29.0..30.0).contains(&d)));
+    assert_eq!(Metrics::calculate(&bars, 3).unwrap().gain, Some(125.0));
+}
+
+#[test]
+fn exact_thresholds_are_not_rounded_into_matches() {
+    let mut m = Metrics::calculate(&history(), 6).unwrap();
+    let f = Preset::SixMonths.defaults();
+    let passes = |m: &Metrics| f.matches(Preset::SixMonths, m, Cap::Millions(300.0));
+    m.price = 2.0;
+    m.adr = Some(5.0);
+    m.below_high = Some(30.0);
+    assert!(!passes(&m), "turnover must exceed 2 million");
+    m.volume += 1.0;
+    assert!(passes(&m));
+    m.gain = Some(100.0);
+    assert!(!passes(&m));
+    m.gain = Some(101.0);
+    m.below_high = Some(30.01);
+    assert!(!passes(&m));
+    m.below_high = Some(29.0);
+    m.adr = Some(4.99999);
+    assert!(!passes(&m));
+}
+
+#[test]
+fn technical_screens_use_prior_volume_and_prior_high() {
+    let mut rows = history();
+    rows.last_mut().unwrap().volume *= 2.5;
+    let mut m = Metrics::calculate(&rows, 6).unwrap();
+    assert_eq!(m.average, Some(1_000_000.0));
+    assert_eq!(m.relative, Some(2.5));
+    assert_eq!(m.rsi, Some(100.0));
+    let passes = |p: Preset, m: &Metrics| p.defaults().matches(p, m, Cap::AtLeast(300.0));
+    for preset in [
+        Preset::Gap,
+        Preset::Breakout,
+        Preset::Volume,
+        Preset::Liquid,
+    ] {
+        assert!(passes(preset, &m), "{preset:?}");
+    }
+    for preset in [Preset::Tight, Preset::Pullback, Preset::Oversold] {
+        assert!(!passes(preset, &m));
+    }
+    m.range5 = Some(7.0);
+    m.rsi = Some(28.0);
+    m.ma20 = Some(45.2);
+    m.ma20_past = Some(43.5);
+    m.ma50 = Some(39.0);
+    for preset in [Preset::Tight, Preset::Pullback, Preset::Oversold] {
+        assert!(passes(preset, &m));
+    }
+}
+
+#[test]
+fn pre_and_post_market_do_not_enter_relative_volume_at_time() {
+    let m = Metrics::calculate(&history(), 6).unwrap();
+    let mut bars = Vec::new();
+    for d in (m.day - 24..=m.day).filter(|&day| is_trading_day(day)) {
+        let start = open_ms(d);
+        bars.push(bar(start - STEP, STEP, 22.0, 32.0));
+        bars.push(bar(start, STEP, 25.0, if d == m.day { 20.0 } else { 10.0 }));
+        bars.push(bar(start + STEP, STEP, 26.0, 2_000.0));
+        bars.push(bar(start + STEP * 26, STEP, 26.0, 82.0));
+    }
+    let at_open = Extended::calculate(&bars, &m, open_ms(m.day) + STEP + 50);
+    assert_eq!(at_open.relative_at_time, Some(2.0));
+    assert_eq!(at_open.pre_volume, Some(32.0));
+    assert_eq!(at_open.pre_change, Some(10.0));
+    assert_eq!(at_open.post_volume, None);
+    let later = Extended::calculate(&bars, &m, open_ms(m.day) + STEP * 35);
+    assert_eq!(later.post_volume, Some(82.0));
+}
+
+#[test]
+fn unknown_bars_and_bad_lists_are_never_silent_zeroes() {
+    assert!(Metrics::calculate(&[], 1).is_none());
+    let mut bars = history();
+    bars[2].volume = f64::NAN;
+    assert!(Metrics::calculate(&bars, 3).is_none());
+    let list = parse_list(" nvda, NVDA; Brk.B:750000\nAMD").unwrap();
+    assert_eq!(list.len(), 3);
+    assert_eq!(list[1].cap, Cap::Millions(750_000.0));
+    assert!(parse_list("OMP:NaN").is_err());
+    assert!(parse_list("a/b").is_err());
+}

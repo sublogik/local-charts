@@ -1,0 +1,22 @@
+/target
+/target-*
+/dist/
+/local/
+/.env
+/.env.*
+*.sqlite
+*.sqlite-*
+*.log
+*.pem
+*.pfx
+*.key
+/credentials*.json
+/tokens*.json
+/IB Charts/
+/Local Charts/
+*.bak
+/packaging/flatpak/cargo-sources.json
+/.DS_Store
+*.profraw
+/.pine-corpus
+/.idea

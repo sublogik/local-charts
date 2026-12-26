@@ -1,0 +1,16 @@
+//@version=6
+indicator("Impulse", overlay = true)
+period = input.int(13, "EMA length", minval = 1)
+fast = input.int(12, "Fast length", minval = 1)
+slow = input.int(26, "Slow length", minval = 2)
+signal = input.int(9, "Signal length", minval = 1)
+paint = input.bool(true, "Color candles")
+up = input.color(#30BB86, "Rising")
+down = input.color(#EA6069, "Falling")
+mixed = input.color(#6491DE, "Mixed")
+avg = ta.ema(close, period)
+[main, trigger, hist] = ta.macd(close, fast, slow, signal)
+bothUp = avg > avg[1] and hist > hist[1]
+bothDown = avg < avg[1] and hist < hist[1]
+barcolor(paint ? (bothUp ? up : bothDown ? down : mixed) : na)
+plot(avg, "EMA", color = #FFD25B, linewidth = 2)

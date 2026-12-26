@@ -1,0 +1,11 @@
+//@version=6
+indicator("Bollinger Bands", overlay = true)
+src = input.source(close, "Source")
+period = input.int(20, "Length", minval = 2)
+dev = input.float(2.0, "Standard deviations", minval = 0.1, step = 0.1)
+basis = ta.sma(src, period)
+spread = ta.stdev(src, period) * dev
+hi = plot(basis + spread, "Upper", color = #568EFF)
+plot(basis, "Average", color = #F7CA51)
+lo = plot(basis - spread, "Lower", color = #568EFF)
+fill(hi, lo, color = color.new(#568EFF, 92), title = "Bands")

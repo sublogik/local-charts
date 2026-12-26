@@ -1,0 +1,149 @@
+//! One snapshot of a US scanner. IB sends contracts, not quote fields. Release the
+//! subscription before asking for any historical data or company names.
+use super::{TwsGateway, bars, lookup, wire_error};
+use degenview_market::ports::gateway::Error;
+use degenview_market_core::DataSource;
+use degenview_market_core::screener::{Candidate, Cap, Filters, Metric, Preset};
+use ibapi::contracts::{SecurityType, TagValue};
+use ibapi::scanner::ScannerSubscription;
+use ibapi::subscriptions::SubscriptionItem;
+use std::time::{Duration, Instant};
+
+fn code(preset: Preset) -> &'static str {
+    match preset {
+        Preset::OneMonth => "SCAN_histPerfRatio1m_DESC",
+        Preset::ThreeMonths | Preset::Tight => "SCAN_histPerfRatio3m_DESC",
+        Preset::SixMonths | Preset::Pullback => "SCAN_histPerfRatio6m_DESC",
+        Preset::Leaders => "HIGH_VS_52W_HL",
+        Preset::Gap => "HIGH_OPEN_GAP",
+        Preset::Oversold => "TOP_PERC_LOSE",
+        Preset::Volume | Preset::Breakout => "HOT_BY_VOLUME",
+        Preset::Liquid => "MOST_ACTIVE_AVG_USD",
+    }
+}
+
+fn spec(preset: Preset, filters: Filters, scan: &str) -> ScannerSubscription {
+    let mut sub = ScannerSubscription {
+        number_of_rows: Some(50),
+        location_code: Some("STK.US.MAJOR".into()),
+        above_price: filters
+            .rule(preset, Metric::Price)
+            .and_then(|r| r.floor())
+            .filter(|n| *n > 0.),
+        stock_type_filter: Some("CORP".into()),
+        ..ScannerSubscription::new("STK", scan)
+    };
+    let mut add = |tag: &str, n: f64| {
+        sub.filter_options.push(TagValue {
+            tag: tag.to_owned(),
+            value: n.to_string(),
+        })
+    };
+    if let Some(rule) = filters.rule(preset, Metric::MarketCap) {
+        add("marketCapAbove1e6", rule.value);
+    }
+    if let Some(rule) = filters.rule(preset, Metric::Return)
+        && let Some(gain) = rule.floor()
+        && matches!(rule.period, 1 | 3 | 6)
+    {
+        add(&format!("histPerfRatio{}mAbove", rule.period), gain);
+    }
+    sub
+}
+
+impl TwsGateway {
+    pub(in crate::service) fn stock_scan(
+        &self,
+        preset: Preset,
+        filters: Filters,
+    ) -> Result<Vec<Candidate>, Error> {
+        let found = self.snapshot(preset, filters.clone(), code(preset))?;
+        // Outside the opening session HIGH_OPEN_GAP can be empty. Daily opens
+        // and previous closes are always checked again on the same basis locally.
+        if found.is_empty() && matches!(preset, Preset::Gap | Preset::Breakout | Preset::Volume) {
+            return self.snapshot(preset, filters, "TOP_PERC_GAIN");
+        }
+        Ok(found)
+    }
+
+    pub(in crate::service) fn stock_name(&self, symbol: &str) -> Option<String> {
+        let ticker = symbol.replace('.', " ");
+        lookup::details(self, &ticker, &bars::contract(&ticker)).map(|d| d.name)
+    }
+
+    fn snapshot(
+        &self,
+        preset: Preset,
+        filters: Filters,
+        scan: &str,
+    ) -> Result<Vec<Candidate>, Error> {
+        let cap_filter = filters.rule(preset, Metric::MarketCap);
+        let spec = spec(preset, filters, scan);
+        let (subscription, _count) = self.dispatch(super::Kind::Scan, |client| {
+            client.scanner_subscription(&spec)
+        })?;
+        let stop = Instant::now() + Duration::from_secs(12);
+        let cap = if let Some(rule) = cap_filter {
+            Cap::AtLeast(rule.value)
+        } else {
+            Cap::Unknown
+        };
+        while let Some(left) = stop.checked_duration_since(Instant::now()) {
+            match subscription.next_timeout(left) {
+                Some(Ok(SubscriptionItem::Data(rows))) => {
+                    let mut seen = std::collections::HashSet::new();
+                    return Ok(rows
+                        .into_iter()
+                        .filter_map(|row| {
+                            let c = row.contract;
+                            if c.security_type != Some(SecurityType::Stock) || c.currency != "USD" {
+                                return None;
+                            }
+                            let ticker = DataSource::Ibkr.display_symbol(&c.symbol.to_string());
+                            if ticker.is_empty() || !seen.insert(ticker.clone()) {
+                                return None;
+                            }
+                            Some(Candidate {
+                                ticker,
+                                cap,
+                                name: String::new(),
+                            })
+                        })
+                        .take(50)
+                        .collect());
+                }
+                Some(Ok(SubscriptionItem::Notice(note))) => {
+                    if note.code == 165 && note.message.to_lowercase().contains("no items") {
+                        return Ok(Vec::new());
+                    }
+                    if note.code != 165 && note.is_error() {
+                        return Err(self.meter.refused(note.code, note.message));
+                    }
+                }
+                Some(Ok(_)) => {}
+                Some(Err(e)) => return Err(self.meter.record(wire_error(e, || self.address()))),
+                None => break,
+            }
+        }
+        Err(Error::TimedOut)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broker_filters_use_market_cap_in_millions_and_match_the_period() {
+        let preset = Preset::ThreeMonths;
+        let sub = spec(preset, preset.defaults(), code(preset));
+        let filters = &sub.filter_options;
+        assert_eq!(sub.number_of_rows, Some(50));
+        assert_eq!(sub.above_price, Some(2.0));
+        assert_eq!(filters.len(), 2);
+        assert_eq!(filters[0].tag, "marketCapAbove1e6");
+        assert_eq!(filters[0].value, "300");
+        assert_eq!(filters[1].tag, "histPerfRatio3mAbove");
+        assert_eq!(filters[1].value, "50");
+    }
+}

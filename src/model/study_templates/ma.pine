@@ -1,0 +1,7 @@
+//@version=6
+indicator("Moving average", overlay = true)
+period = input.int(20, "Length", minval = 1, maxval = 5000)
+src = input.source(close, "Source")
+kind = input.string("SMA", "Average", options = ["SMA", "EMA", "WMA", "HMA"])
+ma = kind == "EMA" ? ta.ema(src, period) : kind == "WMA" ? ta.wma(src, period) : kind == "HMA" ? ta.hma(src, period) : ta.sma(src, period)
+plot(ma, "MA", color = #B489FF, linewidth = 2)

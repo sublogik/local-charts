@@ -1,0 +1,7 @@
+//@version=6
+indicator("Volume + average", overlay = false)
+period = input.int(50, "Average length", minval = 1)
+up = input.color(#1D8A87, "Up volume")
+down = input.color(#AC464D, "Down volume")
+plot(volume, title = "Volume", color = close >= close[1] ? up : down, style = plot.style_columns)
+plot(ta.sma(volume, period), "Volume SMA", color = #F17774, linewidth = 2)

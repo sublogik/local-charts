@@ -1,0 +1,7 @@
+//@version=6
+indicator("Session VWAP", overlay = true)
+start = input.int(20, "Reset hour (New York)", minval = 0, maxval = 23)
+shiftedDay = dayofmonth(time + (24 - start) % 24 * 3600000, "America/New_York")
+anchor = barstate.isfirst or shiftedDay != shiftedDay[1]
+weight = ta.vwap(hlc3, anchor)
+plot(timeframe.isintraday ? weight : na, "VWAP", color = #3878FF)

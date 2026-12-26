@@ -1,0 +1,6 @@
+//@version=6
+indicator("SMA 30 · 1W", overlay = true)
+p0 = input.int(30, "First length", minval = 1)
+ma0 = request.security(syminfo.tickerid, "W", ta.sma(close, p0))
+ls = timeframe.in_seconds("W") > timeframe.in_seconds() ? plot.style_stepline : plot.style_line
+plot(ma0, "First SMA · 1W", color = #E3B744, style = ls, linewidth = 2)

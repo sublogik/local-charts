@@ -1,0 +1,495 @@
+//! On-demand equity screens. One coordinator per screen, a single scanner subscription
+//! per pass, and bounded historical requests. The chart's live streams are untouched.
+use super::notify::Notify;
+use super::work_queue::{self, Pending};
+use super::{fetch_candles, wiring};
+use degenview_market::error::{ErrorKind, ProviderError};
+use degenview_market::venue::candles::CandleRequest;
+use degenview_market_core::lock::lock;
+use degenview_market_core::market::session::{self, SessionMode};
+use degenview_market_core::screener::{Candidate, Extended, Filters, Metric, Metrics, Preset, Row};
+use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+mod financial;
+pub mod levels;
+pub mod local;
+
+#[cfg(test)]
+mod tests;
+
+const DAY: i64 = 86_400_000;
+pub const LIMIT: usize = 50;
+
+// The reservation follows the worker, not the tab. Closing a tab while
+// Gateway is finishing a historical response must not start a second pass.
+static IB_SCAN: AtomicBool = AtomicBool::new(false);
+
+struct Pass(Option<&'static AtomicBool>);
+impl Pass {
+    fn take(source: DataSource, busy: &'static AtomicBool) -> Option<Self> {
+        if source != DataSource::Ibkr {
+            return Some(Self(None));
+        }
+        busy.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self(Some(busy)))
+    }
+}
+impl Drop for Pass {
+    fn drop(&mut self) {
+        if let Some(busy) = self.0 {
+            busy.store(false, Ordering::Release);
+        }
+    }
+}
+
+/// A pass is either a scan on the user's Gateway or a local list on one explicit source.
+#[derive(Clone)]
+pub enum Universe {
+    UsStocks,
+    Symbols(DataSource, Vec<Candidate>),
+}
+
+impl Universe {
+    fn source(&self) -> DataSource {
+        match self {
+            Self::UsStocks => DataSource::Ibkr,
+            Self::Symbols(source, _) => *source,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Screen {
+    pub preset: Preset,
+    pub filters: Filters,
+    pub universe: Universe,
+    pub extended: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Progress {
+    revision: usize,
+    pub total: usize,
+    pub checked: usize,
+    pub unavailable: usize,
+    pub missing_extended: usize,
+    pub missing_financials: usize,
+    pub pending_averages: usize,
+    pub rows: Vec<Row>,
+    pub error: Option<Failure>,
+    pub stamp: i64,
+}
+
+#[derive(Clone)]
+pub enum Failure {
+    MissingContact,
+    Gateway(String),
+    Provider(ProviderError),
+    Interrupted,
+}
+
+pub struct Job {
+    pending: Pending<()>,
+    stopped: Arc<AtomicBool>,
+    updates: Arc<Mutex<Progress>>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Job {
+    /// Report new rows without re-cloning a table on each pointer movement.
+    pub fn poll(&mut self, into: &mut Progress) -> bool {
+        let mut lost = false;
+        let done = self.pending.poll_or(|| lost = true).is_some();
+        let latest = lock(&self.updates);
+        if done || latest.revision != into.revision || latest.total != into.total {
+            into.clone_from(&latest);
+        }
+        if lost {
+            into.error = Some(Failure::Interrupted);
+        }
+        done
+    }
+}
+
+type Samples = HashMap<(DataSource, String, bool), (i64, Arc<Vec<Kline>>)>;
+
+/// Retain only recent bars in memory for fast threshold changes. Each provider
+/// gets a separate key. Do not freeze a stale screen by extending the TTL on hits.
+#[derive(Clone, Default)]
+pub struct Cache(Arc<Mutex<Samples>>);
+
+impl Cache {
+    pub fn start(&self, screen: Screen, notify: Notify) -> Option<Job> {
+        let stopped = Arc::new(AtomicBool::new(false));
+        let updates = Arc::new(Mutex::new(Progress::default()));
+        let source = screen.universe.source();
+        let reservation = Pass::take(source, &IB_SCAN)?;
+        let state = Run {
+            screen,
+            stopped: stopped.clone(),
+            updates: updates.clone(),
+            cache: self.clone(),
+            now: crate::clock::now_ms(),
+            notify: notify.clone(),
+        };
+        let pending = work_queue::start_for(source, Some(notify), move || {
+            let _reservation = reservation;
+            state.execute()
+        });
+        Some(Job {
+            pending,
+            updates,
+            stopped,
+        })
+    }
+
+    fn bars(
+        &self,
+        stock: &VenueSymbol,
+        extended: bool,
+        now: i64,
+    ) -> Result<Arc<Vec<Kline>>, ProviderError> {
+        let key = (stock.source(), stock.as_str().to_owned(), extended);
+        let held = lock(&self.0).get(&key).cloned();
+        if let Some((stamp, rows)) = held
+            && (0..60_000).contains(&(now - stamp))
+        {
+            return Ok(rows);
+        }
+        // "Between" is deliberate. A latest request to Gateway opens a streaming chart.
+        let (tf, days, max) = if extended {
+            (Timeframe::MINUTE_15, 25, 896)
+        } else {
+            (Timeframe::DAY_1, 425, 286)
+        };
+        let hours = if extended {
+            SessionMode::Extended
+        } else {
+            SessionMode::Regular
+        };
+        let market = stock.clone().in_session(hours);
+        if market.session() != hours {
+            return Err(ProviderError::unsupported(stock.source(), tf));
+        }
+        let request = CandleRequest::between(&market, tf, now - days * DAY, now + 1, max);
+        let rows = Arc::new(fetch_candles(&request)?);
+        if !rows.is_empty() {
+            let mut map = lock(&self.0);
+            map.retain(|_, (stamp, _)| (0..60_000).contains(&(now - *stamp)));
+            if map.len() >= LIMIT * 2 {
+                let oldest = map
+                    .iter()
+                    .min_by_key(|(_, (stamp, _))| *stamp)
+                    .map(|(k, _)| k.clone());
+                if let Some(oldest) = oldest {
+                    map.remove(&oldest);
+                }
+            }
+            map.insert(key, (now, rows.clone()));
+        }
+        Ok(rows)
+    }
+}
+
+struct Run {
+    screen: Screen,
+    cache: Cache,
+    stopped: Arc<AtomicBool>,
+    updates: Arc<Mutex<Progress>>,
+    now: i64,
+    notify: Notify,
+}
+
+impl Run {
+    fn active(&self) -> bool {
+        !self.stopped.load(Ordering::Relaxed)
+    }
+
+    fn execute(self) {
+        if !self.active() {
+            return;
+        }
+        if self
+            .screen
+            .filters
+            .active(self.screen.preset)
+            .any(|(id, _)| id.financial())
+            && crate::service::fundamentals::for_screen().is_none()
+        {
+            lock(&self.updates).error = Some(Failure::MissingContact);
+            return;
+        }
+        let stocks = match &self.screen.universe {
+            Universe::UsStocks => {
+                match wiring::gateway().stock_scan(self.screen.preset, self.screen.filters.clone())
+                {
+                    Ok(list) => list,
+                    Err(e) => {
+                        lock(&self.updates).error = Some(Failure::Gateway(e.to_string()));
+                        return;
+                    }
+                }
+            }
+            Universe::Symbols(_, list) => list.clone(),
+        };
+        {
+            let mut state = lock(&self.updates);
+            state.total = stocks.len();
+            state.stamp = self.now;
+        }
+        self.notify.notify();
+        // The Gateway paces the sending of history requests on its single connection.
+        // Allow up to two answers to overlap, without adding clients or making a second
+        // subscription. HTTP sources keep their existing budget and run sequentially.
+        let workers = if self.screen.universe.source() == DataSource::Ibkr {
+            2.min(stocks.len())
+        } else {
+            1
+        };
+        let queue = Mutex::new(std::collections::VecDeque::from(stocks));
+        let consume = || {
+            while self.active() {
+                let Some(stock) = lock(&queue).pop_front() else {
+                    break;
+                };
+                let sample = self.evaluate(stock);
+                let hit = {
+                    let mut state = lock(&self.updates);
+                    state.checked += 1;
+                    state.revision += 1;
+                    match sample {
+                        Ok(Some(row)) => {
+                            let index = state.rows.len();
+                            state.rows.push(row.clone());
+                            state.pending_averages += 1;
+                            Some((index, row))
+                        }
+                        Ok(None) => None,
+                        Err(e) => {
+                            state.unavailable += 1;
+                            let stop = stop_on(&e);
+                            if stop || state.error.is_none() {
+                                state.error = Some(Failure::Provider(e));
+                            }
+                            if stop {
+                                self.stopped.store(true, Ordering::Relaxed);
+                            }
+                            None
+                        }
+                    }
+                };
+                self.notify.notify();
+                if let Some((index, row)) = hit
+                    && self.active()
+                {
+                    self.enrich(index, row);
+                }
+            }
+        };
+        std::thread::scope(|scope| {
+            for _ in 1..workers {
+                scope.spawn(consume);
+            }
+            consume();
+        });
+        // Only matches need older closes. Finish the basic results first so
+        // deeper histories cannot keep other candidates off screen.
+        let hits = lock(&self.updates).rows.len();
+        for index in 0..hits {
+            if !self.active() {
+                break;
+            }
+            let (ticker, known) = {
+                let state = lock(&self.updates);
+                let row = &state.rows[index];
+                (row.stock.ticker.clone(), row.data.averages)
+            };
+            let source = self.screen.universe.source();
+            let more = levels::obtain(source, &ticker, self.now, Some(known));
+            {
+                let mut state = lock(&self.updates);
+                state.pending_averages -= 1;
+                state.revision += 1;
+                match more {
+                    Ok(all) => state.rows[index].data.averages = all,
+                    Err(e) if stop_on(&e) => {
+                        state.error = Some(Failure::Provider(e));
+                        self.stopped.store(true, Ordering::Relaxed);
+                    }
+                    // Partial history leaves only the unavailable cells blank.
+                    Err(_) => {}
+                }
+            }
+            self.notify.notify();
+        }
+    }
+
+    fn evaluate(&self, stock: Candidate) -> Result<Option<Row>, ProviderError> {
+        let source = self.screen.universe.source();
+        let market = VenueSymbol::new(source, &stock.ticker);
+        let bars = self.cache.bars(&market, false, self.now)?;
+        let preset = self.screen.preset;
+        let filters = &self.screen.filters;
+        let Some(mut data) = Metrics::for_screen(&bars, preset, filters) else {
+            return Err(ProviderError::new(source, ErrorKind::NoData));
+        };
+        if data.day < last_closed_day(self.now) || data.day > session::local_day(self.now) {
+            return Err(ProviderError::new(source, ErrorKind::NoData));
+        }
+        if !filters.matches_short_history(preset, &data, stock.cap) || !self.active() {
+            return Ok(None);
+        }
+        // Only a longer study which survived the inexpensive conditions can
+        // request more history. The same response supplies the 12 MA columns.
+        if let Some(years) = long_history(preset, filters) {
+            let mut full = levels::history(source, &stock.ticker, self.now, years)?;
+            if let Some(first) = bars.first() {
+                let at = full.partition_point(|bar| {
+                    session::bar_day(bar.open_time) < session::bar_day(first.open_time)
+                });
+                full.truncate(at);
+                full.extend_from_slice(&bars);
+            }
+            let Some(long) = Metrics::for_screen(&full, preset, filters) else {
+                return Err(ProviderError::new(source, ErrorKind::NoData));
+            };
+            levels::save(source, &stock.ticker, self.now, Some(data.averages), &full)?;
+            data = long;
+        }
+        if !filters.matches_daily(preset, &data, stock.cap) || !self.active() {
+            return Ok(None);
+        }
+        if let Some(rule) = filters.rule(preset, Metric::MaDistance) {
+            // The short sample may start partway through a weekly or monthly
+            // period. Use the same full-period levels as the result table.
+            if rule.period >= 4 {
+                data.averages =
+                    levels::obtain(source, &stock.ticker, self.now, Some(data.averages))?;
+            }
+            if !filters.matches_average(preset, &data) {
+                return Ok(None);
+            }
+        }
+        if filters.active(preset).any(|(id, _)| id.financial())
+            && !self.financial_match(&stock.ticker, &mut data)
+        {
+            return Ok(None);
+        }
+        let mut extended = Extended::default();
+        if filters.active(preset).any(|(id, _)| id.extended()) {
+            if !self.active() {
+                return Ok(None);
+            }
+            let bars = self.cache.bars(&market, true, self.now)?;
+            extended = Extended::calculate(&bars, &data, self.now);
+            if extended.day.is_none() {
+                lock(&self.updates).missing_extended += 1;
+            }
+            if !filters.matches_extended(preset, &extended) {
+                return Ok(None);
+            }
+        }
+        Ok(Some(Row {
+            stock,
+            data,
+            extended,
+        }))
+    }
+
+    // Publish daily hits immediately. The table sorts in the view, so the source index
+    // stays valid even if the user changes the heading or filters the visible rows.
+    fn enrich(&self, index: usize, mut row: Row) {
+        let source = self.screen.universe.source();
+        if self.screen.extended && row.extended.day.is_none() {
+            let market = VenueSymbol::new(source, &row.stock.ticker);
+            match self.cache.bars(&market, true, self.now) {
+                Ok(bars) => row.extended = Extended::calculate(&bars, &row.data, self.now),
+                Err(error)
+                    if matches!(
+                        error.kind,
+                        ErrorKind::RateLimited | ErrorKind::Unauthorized | ErrorKind::Blocked
+                    ) =>
+                {
+                    self.stopped.store(true, Ordering::Relaxed);
+                    lock(&self.updates).error = Some(Failure::Provider(error));
+                }
+                Err(_) => {}
+            }
+        }
+        if source == DataSource::Ibkr && self.active() {
+            row.stock.name = wiring::gateway()
+                .stock_name(&row.stock.ticker)
+                .unwrap_or_default();
+        }
+        {
+            let mut state = lock(&self.updates);
+            if self.screen.extended && row.extended.day.is_none() {
+                state.missing_extended += 1;
+            }
+            state.rows[index] = row;
+            state.revision += 1;
+        }
+        self.notify.notify();
+    }
+}
+fn long_history(p: Preset, filters: &Filters) -> Option<i64> {
+    use degenview_market_core::screener::{Interval, Metric::*};
+    filters
+        .active(p)
+        .filter_map(|(id, r)| {
+            let available = match r.interval {
+                Interval::Day => return None,
+                Interval::Week => 52,
+                Interval::Month => 12,
+            };
+            let n = usize::from(r.period);
+            let need = match id {
+                Rsi | Atr | AtrPercent | Ema | VsEma | CrossEma | Rma | VsRma | Adx | DiPlus
+                | DiMinus | KcTop | KcBottom | Dema | VsDema | Tema | VsTema | StochRsi => {
+                    n * 6 + 1
+                }
+                Macd | MacdSignal | MacdHist => 150,
+                Ao => 34,
+                Uo => 29,
+                Candle => 6,
+                Hma | VsHma => n + (n as f64).sqrt().ceil() as usize,
+                _ => n + 3,
+            };
+            (need > available).then_some(if need > 210 && r.interval == Interval::Month {
+                25
+            } else {
+                18
+            })
+        })
+        .max()
+}
+fn stop_on(error: &ProviderError) -> bool {
+    matches!(
+        error.kind,
+        ErrorKind::RateLimited
+            | ErrorKind::Blocked
+            | ErrorKind::Unauthorized
+            | ErrorKind::MissingKey
+            | ErrorKind::NoTimeRange
+    )
+}
+
+fn last_closed_day(now: i64) -> i64 {
+    let mut day = session::local_day(now);
+    // Daily histories can arrive a little after the exchange closes.
+    if now < session::close_ms(day) + 15 * 60_000 {
+        day -= 1;
+    }
+    while !session::is_trading_day(day) {
+        day -= 1;
+    }
+    day
+}

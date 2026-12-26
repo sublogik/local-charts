@@ -1,0 +1,69 @@
+# Stock screener
+
+Open **Screener** in the chart toolbar. Pick a source and a preset, then press **Run**. Editing criteria clears the results. Run again when ready. Use **Stop** to keep partial results. **Reset** restores the current preset only. Click a threshold to edit it in place. Press Enter to commit or Escape to cancel. Each preset remembers its own edits. **Extended hours** adds premarket, after-hours and relative volume at the same time of day when the data are available.
+
+Click a column heading to sort. Enter a company name or symbol in the search field to narrow the table. Click a result to open it in the focused chart. **Sync symbol** carries that choice to all linked charts. With the switch off the other tickers stay put.
+
+## Edit a filter
+
+Choose **Add filter** or **Shift+F**. Search by name or abbreviation, or browse alphabetically. Select a field, set its comparison and click **Apply**. Collapse the sidebar for more table space. Select any active filter to edit or remove it.
+
+- **ADR** counts trading days. For RSI, ATR, moving averages and other compatible studies, **Interval** selects daily, weekly or monthly candles. **Length** counts candles. The latest incomplete candle is included. The calculation uses calendar weeks and months, including holiday-shortened weeks.
+- **Amounts** accept K, M, B and T in either case, including fractional values. In the native market-cap and price-times-volume fields a bare number means millions of USD. In a CSV, unsuffixed values are in the original column units.
+- **MA distance** shows all 12 levels with gaps. The SMA menu chooses which levels can win the Closest MA column. Sort by Δ % or Δ USD for absolute proximity. Red and green indicate the side of the level. A dash means missing history.
+- **Fundamentals** use an optional SEC contact configured in Market Data. Some valuations also depend on corporate actions. Missing statements, growth baselines and estimates are never assumed to be zero. An active condition excludes a row without a usable value.
+
+## Local files
+
+Open **CSV → Screener export** for a comma-separated UTF-8 file with one row per stock and a Symbol or Ticker heading. All other headings become filters, including sector, exchange, analyst rating, target price or future earnings. Numbers, ISO dates and text are detected from populated cells. Use a vertical bar between alternative text values. The limit is 50,000 symbols, two million cells and 64 MiB of field contents. Files are snapshots. Only the supplied fields are available.
+
+```csv
+Symbol,Sector,Market cap,Next results,Rating
+EXM,Technology,1.5B,2027-02-03,Hold
+```
+
+Open **CSV → Daily history** to calculate native studies on up to 50,000 symbols with up to 25,000 daily bars each. Group by ticker, with one row per date in ascending order. Use consistent USD prices and supply market cap in dollars on the latest row when filtering on it. Remove the cap filter when that column is absent. Use enough history for the selected lookbacks. Intraday and SEC filters require other data. **Run** rereads the file until you close it. The file path stays in memory only.
+
+```csv
+symbol,date,open,high,low,close,volume,market_cap
+EXM,2026-04-13,42,44,41,43,2000000,1.5B
+EXM,2026-04-14,43,45,42,44,2300000,1.6B
+```
+
+Local screening sends no broker requests. Selecting a result can request its chart from the selected provider. Only use files that you are permitted to use.
+
+## Coverage
+
+- **Interactive Brokers → US stocks** asks the signed-in Gateway for US corporate shares on major exchanges. An [IBKR scanner subscription](https://www.interactivebrokers.com/docs/tws-api/doc/market-scanner/understanding-market-scanners) supplies at most 50 contracts per scan. The app releases it after the first batch. A full result set may omit other matches. The ratio below the table counts checked candidates, including symbols with no usable data. With few or no matches, try another preset or use a list.
+- **Custom** evaluates the specified symbols with the selected provider's own data. Separate lists are kept for each provider. Use at most 50 tickers, separated by commas or spaces. Supply current market caps in millions as `ABC:450 XYZ:1900` or set the minimum cap to zero. Only the ticker goes to the provider. When the provider supports only regular hours, leave extended hours off.
+- IBKR screens apply the cap in millions on the server. A displayed **≥ 300M** means the stock cleared that filter. Only explicit list values are shown as exact caps. The API's own ranking, rounding, sessions, exchange coverage, splits and history can produce different results from another website.
+- Runs are manual. Quote histories may be delayed or frozen. The time below the table is the start of the scan in New York. The Date column identifies the regular trading day of each quote. The app ignores price data older than the most recently closed session, allowing a 15-minute reporting delay. It keeps each screen's bars in memory for up to 60 seconds for reuse and does not publish results.
+
+## Presets
+
+All presets start with a $2 minimum price, a $300 million market-cap minimum and a regular-session price times volume above $2 million. The controls use USD. The screens span sectors. Thresholds are editable starting points for research. They have no tested return assumptions and never place orders.
+
+| Preset | Additional criteria | IBKR candidate ranking |
+| --- | --- | --- |
+| KK_6M | ADR20 ≥ 5%, gain > 100%, 0–30% below six-month high | Six-month performance |
+| KK_3M | ADR20 ≥ 5%, gain > 50%, 0–30% below three-month high | Three-month performance |
+| KK_1M | ADR20 ≥ 5%, gain > 25%, 0–30% below one-month high | One-month performance |
+| 52W leaders | Positive 12-month return and within 5% of the 12-month high | Proximity to 52-week high |
+| 20D breakout | Price above the previous 20 sessions' high with relative volume ≥ 1.5 | Unusual volume |
+| Gap up | Open ≥ 10% above previous close with relative volume ≥ 1.5 | Largest opening gaps |
+| 20D pullback | Within 2% of rising SMA20, both price and SMA20 above SMA50 | Six-month performance |
+| Tight range | Last five sessions' high ÷ low ≤ 1.08, three-month gain > 20%, within 15% of period high | Three-month performance |
+| High relative volume | Volume ≥ 2× the prior ten-session mean | Unusual volume |
+| Oversold | RSI14 below 30 | Percentage losers |
+| Most liquid | Base filters only | Average dollar volume |
+
+If the opening-gap or unusual-volume ranking is empty, the app checks percentage gainers against the same local rules. A gap or breakout hit only identifies a candidate. Confirm news, spreads, liquidity and the actual price pattern separately.
+
+The breakout, pullback, gap and consolidation screens draw on [Kristjan Kullamägi's descriptions of his setups](https://qullamaggie.com/my-3-timeless-setups-that-have-made-me-tens-of-millions/). The leaders screen uses the proximity measure discussed by [George and Hwang](https://onlinelibrary.wiley.com/doi/10.1111/j.1540-6261.2004.00695.x). These numeric filters are simplified implementations. The one- and three-month defaults are assumptions that can be changed independently.
+
+## Calculations
+
+- Regular-session daily bars include the latest partial trading day when supplied. A month is a calendar month. Performance uses the last close on or before the anniversary within seven calendar days. Distance to high uses the high after that reference date. Missing history fails a required test.
+- ADR is the mean of 100 × (high ÷ low − 1) over 20 bars. [ATR](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/atr) uses Wilder smoothing on 14 true ranges in dollars including gaps. [RSI](https://www.fidelity.com/learning-center/trading-investing/technical-analysis/technical-indicator-guide/rsi) uses Wilder's gains and losses over 14 changes.
+- Vol 30D excludes the latest daily bar. RVol divides that bar's volume by the average volume of the previous ten sessions. A partial day can look low. RVol @ compares cumulative regular volume through the same completed 15-minute interval with ten prior sessions.
+- Pre and post volume use bars on the latest US session date. The premarket begins at 04:00 Eastern. Postmarket runs from the scheduled close to 20:00. Pre % compares the last available premarket trade with the prior regular close. These columns exclude overnight volume. Empty values stay missing. An early close follows the exchange calendar.

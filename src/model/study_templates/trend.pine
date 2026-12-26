@@ -1,0 +1,10 @@
+//@version=6
+indicator("SMA 50 150 200 · 1D", overlay = true)
+p0 = input.int(50, "First length", minval = 1)
+p1 = input.int(150, "Second length", minval = 1)
+p2 = input.int(200, "Third length", minval = 1)
+[ma0, ma1, ma2] = request.security(syminfo.tickerid, "D", [ta.sma(close, p0), ta.sma(close, p1), ta.sma(close, p2)])
+ls = timeframe.in_seconds("D") > timeframe.in_seconds() ? plot.style_stepline : plot.style_line
+plot(ma0, "First SMA · 1D", color = #F5D65B, style = ls, linewidth = 1)
+plot(ma1, "Second SMA · 1D", color = #EEEFF2, style = ls, linewidth = 1)
+plot(ma2, "Third SMA · 1D", color = #30B982, style = ls, linewidth = 1)

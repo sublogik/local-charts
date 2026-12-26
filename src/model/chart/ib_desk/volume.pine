@@ -1,0 +1,5 @@
+//@version=6
+indicator("Volume", format = format.volume)
+up = input.color(#13534D, "Up volume")
+down = input.color(#782A28, "Down volume")
+plot(volume, title = "Volume", color = close >= open ? up : down, style = plot.style_columns)

@@ -1,0 +1,6 @@
+//@version=6
+indicator("52-week range", overlay = true)
+period = input.int(252, "Trading days", minval = 2)
+[hi, lo] = request.security(syminfo.tickerid, "D", [ta.highest(high, period), ta.lowest(low, period)])
+plot(hi, "High", color = color.new(#4CBEAB, 25), style = plot.style_stepline)
+plot(lo, "Low", color = color.new(#E45A77, 25), style = plot.style_stepline)
