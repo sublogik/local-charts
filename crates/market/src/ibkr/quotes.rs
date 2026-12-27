@@ -5,6 +5,7 @@
 use super::Ibkr;
 use super::wire::{self, provider_error};
 use crate::error::ProviderError;
+use crate::ports::gateway::PriceBasis;
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use degenview_market_core::exchange::Market;
 use degenview_market_core::market::quote::SourceQuote;
@@ -38,13 +39,24 @@ impl QuoteSource for Ibkr {
             .zip(&tickers)
             .filter_map(|(request, ticker)| {
                 let price = by_ticker.get(ticker)?;
+                let previous_close_only = price.basis == PriceBasis::PreviousClose;
+                let trade_at_ms = (!previous_close_only)
+                    .then_some(price.trade_at_ms)
+                    .flatten();
                 Some((
                     request.symbol.as_str().to_owned(),
                     SourceQuote {
                         price: price.last,
-                        previous_day_price: price.previous_close,
-                        timestamp_ms: Some(price.at_ms),
+                        previous_day_price: if previous_close_only {
+                            None
+                        } else {
+                            price.previous_close
+                        },
+                        timestamp_ms: trade_at_ms,
+                        trade_time_unknown: previous_close_only || trade_at_ms.is_none(),
                         market_closed: price.closed,
+                        delayed: price.data_kind.is_delayed(),
+                        previous_close_only,
                         ..SourceQuote::default()
                     },
                 ))

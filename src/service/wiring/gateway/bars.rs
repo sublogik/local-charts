@@ -65,17 +65,32 @@ impl Default for Patience {
 }
 
 impl Patience {
-    fn lost(self, heard: Instant, feed: BarFeed) -> bool {
+    fn lost(self, ticker: &str, heard: Instant, feed: BarFeed) -> bool {
         if heard.elapsed() < self.quiet {
             return false;
         }
-        let now = (self.now_ms)();
-        let exchange = SessionMode::Hours23.grid().is_trading(now);
-        match feed {
-            BarFeed::Regular => SessionMode::Regular.grid().is_trading(now),
-            BarFeed::Extended => exchange,
-            BarFeed::Overnight => !exchange && SessionMode::Hours24.grid().is_trading(now),
+        is_trading_now(ticker, feed, (self.now_ms)())
+    }
+}
+
+/// Whether `ticker` is trading on `feed` at `now_ms`. Qualified non-US listings follow their own
+/// exchange schedule or grid rather than New York hours; US shares and options keep the regular,
+/// extended (`Hours23`), and overnight (`Hours24` outside `Hours23`) sessions.
+pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
+    if let Some(listing) = degenview_market_core::market::ibkr_listing::parse(ticker) {
+        if let Some(schedule) = listing.schedule() {
+            return schedule.is_open(now_ms);
         }
+        if listing.grid() == degenview_market_core::market::bucket::Grid::Toronto {
+            return degenview_market_core::market::bucket::Grid::Toronto.is_trading(now_ms);
+        }
+        return degenview_market_core::market::session::is_weekday(now_ms.div_euclid(86_400_000));
+    }
+    let exchange = SessionMode::Hours23.grid().is_trading(now_ms);
+    match feed {
+        BarFeed::Regular => SessionMode::Regular.grid().is_trading(now_ms),
+        BarFeed::Extended => exchange,
+        BarFeed::Overnight => !exchange && SessionMode::Hours24.grid().is_trading(now_ms),
     }
 }
 
@@ -299,7 +314,10 @@ fn newest(
         return ask(gateway, request, size, contract, live_key);
     };
     live.touch();
-    if !gateway.patience.lost(*lock(&live.heard), request.feed) {
+    if !gateway
+        .patience
+        .lost(request.ticker, *lock(&live.heard), request.feed)
+    {
         gateway.meter.reused();
         return Ok(live.newest(request.count));
     }
@@ -533,5 +551,72 @@ mod tests {
             duration(Timeframe::MINUTE_30, 6_000, BarFeed::Regular).to_string(),
             "365 D"
         );
+    }
+
+    #[test]
+    fn international_listings_follow_their_own_market_hours_not_new_york() {
+        // Wednesday 2026-12-16 01:30 UTC = 10:30 KST (KRX open) / Tue 20:30 EST (NY regular shut,
+        // NY overnight open).
+        let krx_open_ny_closed = 1_797_384_600_000;
+        // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (NY open) / Thu 00:31:30 KST (KRX shut).
+        let ny_open_krx_closed = 1_797_435_090_000;
+        // Saturday 2026-12-19 12:00 UTC: weekend everywhere.
+        let saturday_utc = 1_797_681_600_000;
+        // Thursday 2026-11-26 15:30 UTC = 10:30 EST: US Thanksgiving (US shut, Toronto open).
+        let us_thanksgiving = 1_795_707_000_000;
+        // Monday 2026-12-28 15:30 UTC = 10:30 EST: Canadian Boxing Day observed (Toronto shut, US open).
+        let canada_boxing_day = 1_798_471_800_000;
+
+        let krx = "000660@KRX.KRW.135790";
+        let toronto = "RY@TSE.CAD.135791";
+        let mexico = "AAPL@MEXI.MXN.38709041";
+
+        // KRX open while New York is closed.
+        assert!(is_trading_now(krx, BarFeed::Regular, krx_open_ny_closed));
+        assert!(!is_trading_now(
+            "AAPL",
+            BarFeed::Regular,
+            krx_open_ny_closed
+        ));
+        assert!(!is_trading_now(
+            "AAPL",
+            BarFeed::Extended,
+            krx_open_ny_closed
+        ));
+        assert!(is_trading_now(
+            "AAPL",
+            BarFeed::Overnight,
+            krx_open_ny_closed
+        ));
+
+        // New York open while KRX is closed.
+        assert!(!is_trading_now(krx, BarFeed::Regular, ny_open_krx_closed));
+        assert!(is_trading_now("AAPL", BarFeed::Regular, ny_open_krx_closed));
+        assert!(is_trading_now(
+            "AAPL",
+            BarFeed::Extended,
+            ny_open_krx_closed
+        ));
+        assert!(!is_trading_now(
+            "AAPL",
+            BarFeed::Overnight,
+            ny_open_krx_closed
+        ));
+
+        // Toronto follows the TSX holiday calendar, not NYSE's.
+        assert!(is_trading_now(toronto, BarFeed::Regular, us_thanksgiving));
+        assert!(!is_trading_now("AAPL", BarFeed::Regular, us_thanksgiving));
+        assert!(!is_trading_now(
+            toronto,
+            BarFeed::Regular,
+            canada_boxing_day
+        ));
+        assert!(is_trading_now("AAPL", BarFeed::Regular, canada_boxing_day));
+
+        // Unknown foreign venue uses weekday UTC rather than New York hours.
+        assert!(is_trading_now(mexico, BarFeed::Regular, krx_open_ny_closed));
+        assert!(!is_trading_now(mexico, BarFeed::Regular, saturday_utc));
+        assert!(!is_trading_now(krx, BarFeed::Regular, saturday_utc));
+        assert!(!is_trading_now(toronto, BarFeed::Regular, saturday_utc));
     }
 }

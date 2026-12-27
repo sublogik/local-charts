@@ -28,6 +28,10 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub(super) fn set_ma_dollars(&mut self, dollars: bool) {
+        self.prefs.ma_dollars = dollars;
+    }
+
     fn reset(&mut self) {
         self.job = None;
         self.file_job = None;
@@ -236,6 +240,8 @@ impl ChartWorkspace {
                 self.screener.error = Some(tr!("Could not read saved screens. {error}", error = e))
             }
         }
+        self.watchlist_pane
+            .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
         self.screener.prefs = prefs;
         self.screener.open = true;
     }
@@ -244,9 +250,18 @@ impl ChartWorkspace {
         if !self.screener.open {
             return;
         }
-        let before = self.screener.prefs.saved.clone();
+        let before_prefs = self.screener.prefs.clone();
+        let before = before_prefs.saved.clone();
         let action = self.screener.frame(ctx, lock(&self.watchlist).flags());
         let Some(action) = action else {
+            if self.screener.prefs != before_prefs {
+                let prefs = &self.screener.prefs;
+                self.watchlist_pane
+                    .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
+                if let Err(err) = lock(&self.store).set_setting(KEY, prefs) {
+                    self.screener.error = Some(err.to_string());
+                }
+            }
             return;
         };
         if matches!(&action, Action::Save) {
@@ -264,7 +279,8 @@ impl ChartWorkspace {
             }
         }
         let prefs = &self.screener.prefs;
-        self.watchlist_pane.sync_ma_selection(prefs.selected_mas);
+        self.watchlist_pane
+            .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
         if let Err(err) = lock(&self.store).set_setting(KEY, prefs) {
             self.screener.error = Some(err.to_string());
         }
@@ -305,11 +321,16 @@ impl ChartWorkspace {
 
     fn open_screened_chart(&mut self, ticker: &str, ctx: &egui::Context) {
         let source = self.screener.prefs.source;
-        let item = WatchlistInstrument::from_market(source, ticker, ticker);
+        let symbol = if source == DataSource::Yahoo {
+            stock_ticker(ticker, DataSource::Ibkr, source)
+        } else {
+            stock_ticker(ticker, DataSource::Yahoo, source)
+        };
+        let item = WatchlistInstrument::from_market(source, &symbol, &symbol);
         if let Some(id) = self.symbol_leader() {
             self.replace_chart_market(id, &item, None, ctx);
         } else {
-            self.add_chart_for(&InstrumentId::new(source, ticker), ctx);
+            self.add_chart_for(&InstrumentId::new(source, &symbol), ctx);
         }
     }
 }
@@ -418,5 +439,20 @@ mod tests {
                 .iter()
                 .all(|c| c.symbol == "NVDA" && c.source == degenview_market_core::DataSource::Ibkr)
         );
+    }
+
+    #[test]
+    fn opening_a_screened_chart_normalizes_share_class_tickers_for_the_active_feed() {
+        let ctx = egui::Context::default();
+        let mut tab = empty_workspace(1);
+        tab.screener.prefs.source = DataSource::Yahoo;
+        tab.open_screened_chart("BRK.B", &ctx);
+        assert_eq!(tab.charts[0].source, DataSource::Yahoo);
+        assert_eq!(tab.charts[0].symbol, "BRK-B");
+
+        tab.screener.prefs.source = DataSource::Ibkr;
+        tab.open_screened_chart("BRK-B", &ctx);
+        assert_eq!(tab.charts[0].source, DataSource::Ibkr);
+        assert_eq!(tab.charts[0].symbol, "BRK.B");
     }
 }

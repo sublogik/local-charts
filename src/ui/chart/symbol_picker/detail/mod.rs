@@ -547,7 +547,9 @@ fn price_line(
     let height = price.size().y;
     ui.painter().galley(at, price, theme::text_primary());
     // By the market's id: `result.symbol` is what the list shows (`^RUT — Russell 2000`).
-    if source.data_delay(&instrument(result).symbol).is_some() {
+    if source.data_delay(&instrument(result).symbol).is_some()
+        || quote.is_some_and(|quote| quote.delayed || quote.freshness == Freshness::Delayed)
+    {
         let badge = kit::paint_delay_badge(
             ui,
             ui.painter(),
@@ -604,6 +606,8 @@ fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'st
     {
         return match quote.map(|quote| quote.freshness) {
             Some(Freshness::Live) => Some((tr!("Market open"), true)),
+            Some(Freshness::Delayed) => Some((Freshness::Delayed.label(), false)),
+            Some(Freshness::PreviousClose) => Some((Freshness::PreviousClose.label(), false)),
             Some(Freshness::MarketClosed) => Some((tr!("Market closed"), false)),
             _ => None,
         };

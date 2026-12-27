@@ -63,6 +63,8 @@ impl Library {
     ) {
         self.current = None;
         prefs.clear_rules();
+        prefs.sort_column = None;
+        prefs.sort_ascending = None;
         *section = Section::Overview;
         *hidden = false;
         *desk = controls::Desk::default();
@@ -131,6 +133,9 @@ impl Library {
         if old == section
             && before.preset == now.preset
             && before.selected_mas == now.selected_mas
+            && before.ma_dollars == now.ma_dollars
+            && before.sort_column == now.sort_column
+            && before.sort_ascending == now.sort_ascending
             && before.extended == now.extended
             && before.overrides == now.overrides
             && before.columns == now.columns

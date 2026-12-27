@@ -75,6 +75,8 @@ impl ChangeBasis {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Freshness {
     Live,
+    Delayed,
+    PreviousClose,
     Stale,
     MarketClosed,
     Unavailable,
@@ -85,6 +87,8 @@ impl Freshness {
     pub fn label(self) -> &'static str {
         match self {
             Self::Live => tr!("Live"),
+            Self::Delayed => tr_c!("watchlist status", "Delayed"),
+            Self::PreviousClose => tr!("Previous close"),
             Self::Stale => tr!("Stale"),
             Self::MarketClosed => tr!("Market closed"),
             Self::Unavailable => tr!("No quote"),
@@ -102,7 +106,10 @@ impl Freshness {
 
     /// Whether the price can be shown as current.
     pub fn is_current(self) -> bool {
-        matches!(self, Self::Live | Self::MarketClosed)
+        matches!(
+            self,
+            Self::Live | Self::Delayed | Self::PreviousClose | Self::MarketClosed
+        )
     }
 }
 
@@ -116,6 +123,10 @@ pub struct WatchlistQuote {
     pub volume_kind: Option<VolumeKind>,
     pub timestamp_ms: Option<i64>,
     pub freshness: Freshness,
+    /// Whether this quote came from a delayed feed (for example IBKR delayed market data).
+    pub delayed: bool,
+    /// Whether `last` is only the previous session's close (no trade has arrived).
+    pub previous_close_only: bool,
     /// Why a quote is missing, when the provider said ("Add your Alpaca API key in Settings").
     pub note: Option<String>,
     /// The extended-hours price, while a stock's regular session is shut. `last` stays the
@@ -145,6 +156,8 @@ impl Default for WatchlistQuote {
             volume_kind: None,
             timestamp_ms: None,
             freshness: Freshness::Unavailable,
+            delayed: false,
+            previous_close_only: false,
             note: None,
             extended: None,
             own: Vec::new(),
@@ -208,7 +221,12 @@ impl WatchlistQuote {
             change,
             change_percent,
             timestamp_ms: Some(reached_ms),
-            freshness: Freshness::Live,
+            freshness: if self.delayed {
+                Freshness::Delayed
+            } else {
+                Freshness::Live
+            },
+            previous_close_only: false,
             // The market trades: a pre or post market price is of a break that is over.
             extended: None,
             ..self.clone()
@@ -276,7 +294,7 @@ impl WatchlistQuote {
             volume: quote.volume_24h,
             volume_kind: quote.volume_kind,
             // When the price was last the market's; unknown stays unknown.
-            timestamp_ms: (!quote.trade_time_unknown)
+            timestamp_ms: (!quote.trade_time_unknown && !quote.previous_close_only)
                 .then(|| outdated.or(quote.timestamp_ms).unwrap_or(received_at_ms)),
             freshness: match evaluate_freshness(
                 (symbol, source),
@@ -285,8 +303,12 @@ impl WatchlistQuote {
             ) {
                 _ if outdated.is_some() => Freshness::Stale,
                 Freshness::Live if quote.market_closed => Freshness::MarketClosed,
+                Freshness::Live if quote.previous_close_only => Freshness::PreviousClose,
+                Freshness::Live if quote.delayed => Freshness::Delayed,
                 freshness => freshness,
             },
+            delayed: quote.delayed,
+            previous_close_only: quote.previous_close_only,
             note: None,
             extended: quote.extended,
             own: quote.own.clone(),
@@ -1123,14 +1145,8 @@ mod tests {
         let read = |source, priced_at| {
             let quote = SourceQuote {
                 price: 1.1,
-                previous_day_price: None,
-                volume_24h: None,
-                volume_kind: None,
                 timestamp_ms: Some(priced_at),
-                extended: None,
-                market_closed: false,
-                trade_time_unknown: false,
-                own: Vec::new(),
+                ..SourceQuote::default()
             };
             WatchlistQuote::from_source(("X", source), &quote, wednesday).freshness
         };
@@ -1467,5 +1483,94 @@ mod tests {
         assert_eq!(old.freshness, Freshness::Stale);
         // No alert judges it either: its time is the data's.
         assert_eq!(old.timestamp_ms, Some(now - 7_200_000));
+    }
+
+    #[test]
+    fn delayed_and_close_only_ibkr_quotes_are_never_labelled_live() {
+        // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (US session open).
+        let open_us = 1_797_435_090_000;
+        let delayed_trade = SourceQuote {
+            price: 201.0,
+            previous_day_price: Some(199.0),
+            timestamp_ms: Some(open_us - 900_000),
+            delayed: true,
+            ..SourceQuote::default()
+        };
+        let row = WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &delayed_trade, open_us);
+        assert_eq!(row.freshness, Freshness::Delayed);
+        assert_eq!(row.freshness.label(), "Delayed");
+        assert_eq!(row.freshness.label_for(None), "Delayed");
+        assert!(row.freshness.is_current());
+        assert!(row.delayed);
+        assert!(!row.previous_close_only);
+        // Chart pricing must not upgrade a delayed IBKR feed back to Live.
+        let charted = row.at_chart_price(("AAPL", DataSource::Ibkr), 202.0, open_us + 5_000);
+        assert_eq!(charted.freshness, Freshness::Delayed);
+        assert!(charted.delayed);
+
+        // Close-only quote during an open session reads PreviousClose and drops any trade time.
+        let close_only = SourceQuote {
+            price: 199.0,
+            timestamp_ms: Some(open_us),
+            trade_time_unknown: true,
+            previous_close_only: true,
+            delayed: true,
+            ..SourceQuote::default()
+        };
+        let row = WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &close_only, open_us);
+        assert_eq!(row.freshness, Freshness::PreviousClose);
+        assert_eq!(row.freshness.label(), "Previous close");
+        assert!(row.freshness.is_current());
+        assert!(row.previous_close_only);
+        assert!(row.delayed);
+        assert_eq!(row.timestamp_ms, None);
+
+        // When the market is closed, DelayedFrozen and close-only still read MarketClosed while
+        // preserving their flags.
+        let closed_us = open_us + 6 * 3_600_000;
+        let closed_delayed = SourceQuote {
+            price: 201.0,
+            market_closed: true,
+            delayed: true,
+            trade_time_unknown: true,
+            ..SourceQuote::default()
+        };
+        let row =
+            WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &closed_delayed, closed_us);
+        assert_eq!(row.freshness, Freshness::MarketClosed);
+        assert!(row.delayed);
+        assert_eq!(row.timestamp_ms, None);
+    }
+
+    #[test]
+    fn krx_ibkr_quote_follows_seoul_hours_not_new_york() {
+        let krx = ("000660@KRX.KRW.135790", DataSource::Ibkr);
+        // Wednesday 2026-12-16 01:30 UTC = 10:30 KST (KRX open, NY closed).
+        let krx_open = 1_797_384_600_000;
+        // Wednesday 2026-12-16 15:31:30 UTC = 00:31:30 KST Thu (KRX closed, NY open).
+        let krx_closed = 1_797_435_090_000;
+
+        let live = SourceQuote {
+            price: 345_000.0,
+            timestamp_ms: Some(krx_open),
+            market_closed: false,
+            ..SourceQuote::default()
+        };
+        assert_eq!(
+            WatchlistQuote::from_source(krx, &live, krx_open).freshness,
+            Freshness::Live
+        );
+        let delayed = SourceQuote {
+            delayed: true,
+            ..live.clone()
+        };
+        assert_eq!(
+            WatchlistQuote::from_source(krx, &delayed, krx_open).freshness,
+            Freshness::Delayed
+        );
+        assert_eq!(
+            WatchlistQuote::from_source(krx, &live, krx_closed).freshness,
+            Freshness::MarketClosed
+        );
     }
 }

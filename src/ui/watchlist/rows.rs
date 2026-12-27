@@ -440,6 +440,11 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
         .source
         .data_delay(&item.instrument.symbol)
         .filter(|_| item.card.is_none());
+    let delayed_quote = item.card.is_none()
+        && quote.is_some_and(|quote| {
+            quote.delayed || quote.freshness == watchlist::quote::Freshness::Delayed
+        });
+    let is_delayed = delay.is_some() || delayed_quote;
     let change_color =
         direction_color(direction, ui.visuals().weak_text_color()).gamma_multiply(alpha);
     // Two-line rows carry the change under the price, unless it has a column of its own.
@@ -545,7 +550,11 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let name_left = logo.right() + LOGO_GAP;
     let name_width = (name_right - name_left).max(24.0);
     let marker = quote.and_then(|quote| quote.extended);
-    let delay_room = delay.map_or(0.0, |_| BADGE_GAP + kit::delay_badge_size(ui).x);
+    let delay_room = if is_delayed {
+        BADGE_GAP + kit::delay_badge_size(ui).x
+    } else {
+        0.0
+    };
     let name = kit::galley(
         ui,
         &title(item, row.display.symbol_display),
@@ -569,7 +578,7 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
             theme::extended_session(extended.session).gamma_multiply(alpha),
         );
     }
-    if delay.is_some() {
+    if is_delayed {
         let after = name_end + marker.map_or(0.0, |_| MARKER_ROOM);
         kit::paint_delay_badge(ui, &painter, after + BADGE_GAP, name_middle);
     }
@@ -619,6 +628,9 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
             if let Some(delay) = delay {
                 text.push('\n');
                 text.push_str(&crate::model::labels::data_delay(delay));
+            } else if delayed_quote {
+                text.push('\n');
+                text.push_str(watchlist::quote::Freshness::Delayed.label());
             }
             // Providers disagree on what a change is measured against, so say which.
             if let Some(extended) = quote.and_then(|quote| quote.extended) {

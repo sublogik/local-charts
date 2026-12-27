@@ -245,6 +245,10 @@ pub fn tooltip(chart: &TabChart, quote: Option<&WatchlistQuote>, timeframe: &str
     }
     if let Some(delay) = chart.source.data_delay(&chart.symbol) {
         lines.push(crate::model::labels::data_delay(delay));
+    } else if quote.is_some_and(|quote| quote.delayed || quote.freshness == Freshness::Delayed) {
+        lines.push(Freshness::Delayed.label().to_owned());
+    } else if quote.is_some_and(|quote| quote.freshness == Freshness::PreviousClose) {
+        lines.push(Freshness::PreviousClose.label().to_owned());
     }
     if let Some(layout) = chart.layout.as_deref() {
         lines.push(crate::i18n::tr!("Layout: {name}", name = layout));
@@ -555,6 +559,22 @@ mod tests {
         let old = tooltip(&vix, Some(&live.with_freshness(Freshness::Stale)), "1D");
         assert!(old.contains("· stale"), "{old}");
         assert!(!tooltip(&chart(), Some(&live), "1D").contains("delayed"));
+
+        // A delayed IBKR quote without a static delay still marks itself delayed in the tooltip.
+        let mut ibkr = chart();
+        ibkr.source = DataSource::Ibkr;
+        let delayed = WatchlistQuote {
+            delayed: true,
+            freshness: Freshness::Delayed,
+            ..live.clone()
+        };
+        assert!(tooltip(&ibkr, Some(&delayed), "1D").contains("Delayed"));
+        let prev = WatchlistQuote {
+            previous_close_only: true,
+            freshness: Freshness::PreviousClose,
+            ..live
+        };
+        assert!(tooltip(&ibkr, Some(&prev), "1D").contains("Previous close"));
     }
 
     /// Alpaca's name for its shares carries their feed, which a contract's prices are not from.

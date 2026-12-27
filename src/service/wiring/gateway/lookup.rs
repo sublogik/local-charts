@@ -1,9 +1,11 @@
 //! Searching shares and the latest prices.
 
 use super::{TwsGateway, wire_error};
-use degenview_market::ports::gateway::{Error, Price, Share};
+use degenview_market::ports::gateway::{BarFeed, Error, MarketDataKind, Price, PriceBasis, Share};
 use degenview_market_core::lock::lock;
+use ibapi::contracts::tick_types::TickType;
 use ibapi::contracts::{Contract, SecurityType};
+use ibapi::market_data::MarketDataType;
 use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
 use std::time::{Duration, Instant};
@@ -17,6 +19,11 @@ pub(super) struct Search {
 }
 /// How long a price may take to arrive.
 const PRICE_WITHIN: Duration = Duration::from_secs(3);
+/// Once both last and close have arrived, how long to wait for a trailing `LastTimestamp` /
+/// `DelayedLastTimestamp` string tick before finishing the quote without blocking the batch.
+const TIMESTAMP_GRACE: Duration = Duration::from_millis(150);
+/// IBKR data-advisory code indicating delayed market data is being delivered.
+const DELAYED_DATA_NOTICE: i32 = 10167;
 
 /// What the program says of a share besides where it trades.
 #[derive(Clone)]
@@ -132,26 +139,94 @@ pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price
                 break;
             }
         };
-        let (mut last, mut close) = (None, None);
+        let mut reported_kind = None;
+        let mut saw_delayed = false;
+        let (mut last, mut close, mut trade_at_ms) = (None, None, None);
+        let mut priced_at: Option<Instant> = None;
         let asked = Instant::now();
-        while asked.elapsed() < PRICE_WITHIN && !(last.is_some() && close.is_some()) {
-            match subscription.next_timeout(PRICE_WITHIN.saturating_sub(asked.elapsed())) {
-                Some(Ok(SubscriptionItem::Data(tick))) => {
-                    use ibapi::contracts::tick_types::TickType;
-                    // The program sends a last price with the size of the trade, which the
-                    // client hands over as one item; the close comes alone.
-                    let (kind, price) = match tick {
-                        TickTypes::Price(tick) => (tick.tick_type, tick.price),
-                        TickTypes::PriceSize(tick) => (tick.price_tick_type, tick.price),
-                        _ => continue,
-                    };
-                    if price > 0.0 {
-                        match kind {
-                            TickType::Last | TickType::DelayedLast => last = Some(price),
-                            TickType::Close | TickType::DelayedClose => close = Some(price),
-                            _ => {}
+        while !(last.is_some() && close.is_some() && trade_at_ms.is_some()) {
+            let overall_left = PRICE_WITHIN.saturating_sub(asked.elapsed());
+            let wait = match priced_at {
+                Some(at) => overall_left.min(TIMESTAMP_GRACE.saturating_sub(at.elapsed())),
+                None => overall_left,
+            };
+            if wait.is_zero() {
+                break;
+            }
+            match subscription.next_timeout(wait) {
+                Some(Ok(SubscriptionItem::Data(tick))) => match tick {
+                    TickTypes::MarketDataType(kind) => {
+                        let mapped = map_market_data_type(kind);
+                        if mapped.is_delayed() {
+                            saw_delayed = true;
+                        }
+                        if mapped != MarketDataKind::Unknown {
+                            reported_kind = Some(mapped);
                         }
                     }
+                    // The program sends a last price with the size of the trade, which the
+                    // client hands over as one item; the close comes alone.
+                    TickTypes::Price(tick) => {
+                        if is_delayed_tick(tick.tick_type) {
+                            saw_delayed = true;
+                        }
+                        if tick.price > 0.0 {
+                            match tick.tick_type {
+                                TickType::Last | TickType::DelayedLast => last = Some(tick.price),
+                                TickType::Close | TickType::DelayedClose => {
+                                    close = Some(tick.price)
+                                }
+                                _ => {}
+                            }
+                        }
+                        if last.is_some() && close.is_some() {
+                            priced_at.get_or_insert_with(Instant::now);
+                        }
+                    }
+                    TickTypes::PriceSize(tick) => {
+                        if is_delayed_tick(tick.price_tick_type)
+                            || is_delayed_tick(tick.size_tick_type)
+                        {
+                            saw_delayed = true;
+                        }
+                        if tick.price > 0.0 {
+                            match tick.price_tick_type {
+                                TickType::Last | TickType::DelayedLast => last = Some(tick.price),
+                                TickType::Close | TickType::DelayedClose => {
+                                    close = Some(tick.price)
+                                }
+                                _ => {}
+                            }
+                        }
+                        if last.is_some() && close.is_some() {
+                            priced_at.get_or_insert_with(Instant::now);
+                        }
+                    }
+                    TickTypes::Size(tick) => {
+                        if is_delayed_tick(tick.tick_type) {
+                            saw_delayed = true;
+                        }
+                    }
+                    TickTypes::String(tick) => match tick.tick_type {
+                        TickType::LastTimestamp => {
+                            if let Some(ms) = parse_epoch_seconds_ms(&tick.value) {
+                                trade_at_ms = Some(ms);
+                            }
+                        }
+                        TickType::DelayedLastTimestamp => {
+                            saw_delayed = true;
+                            if let Some(ms) = parse_epoch_seconds_ms(&tick.value) {
+                                trade_at_ms = Some(ms);
+                            }
+                        }
+                        _ => {}
+                    },
+                    _ => {}
+                },
+                Some(Ok(SubscriptionItem::Notice(notice)))
+                    if notice.code == DELAYED_DATA_NOTICE =>
+                {
+                    saw_delayed = true;
                 }
                 Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
                     let error = gateway.meter.refused(notice.code, notice.message);
@@ -178,20 +253,76 @@ pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price
                 None => break,
             }
         }
-        let now_ms = now_ms();
+        let now_ms = (gateway.patience.now_ms)();
+        let data_kind = resolve_data_kind(reported_kind, saw_delayed);
         // The close the program streams is the one of the session before; with no trade yet it is
-        // the only price there is, and then it is no "close before" either.
-        if let Some(price) = last.or(close) {
-            prices.push(Price {
-                ticker: (*ticker).to_owned(),
-                last: price,
-                previous_close: close.filter(|_| last.is_some()),
-                at_ms: now_ms,
-                closed: !degenview_market_core::market::session::is_trading(now_ms),
-            });
-        }
+        // the only price there is, and then it is neither a live trade nor a "close before".
+        let Some((basis, price, previous_close, trade_at_ms)) = (match last {
+            Some(last) => Some((PriceBasis::Trade, last, close, trade_at_ms)),
+            None => close.map(|close| (PriceBasis::PreviousClose, close, None, None)),
+        }) else {
+            continue;
+        };
+        prices.push(Price {
+            ticker: (*ticker).to_owned(),
+            last: price,
+            previous_close,
+            trade_at_ms,
+            received_at_ms: now_ms,
+            closed: !super::bars::is_trading_now(ticker, BarFeed::Regular, now_ms),
+            data_kind,
+            basis,
+        });
     }
     Ok(prices)
+}
+
+fn map_market_data_type(kind: MarketDataType) -> MarketDataKind {
+    match kind {
+        MarketDataType::Realtime => MarketDataKind::Realtime,
+        MarketDataType::Frozen => MarketDataKind::Frozen,
+        MarketDataType::Delayed => MarketDataKind::Delayed,
+        MarketDataType::DelayedFrozen => MarketDataKind::DelayedFrozen,
+        MarketDataType::Unknown(_) => MarketDataKind::Unknown,
+    }
+}
+
+fn is_delayed_tick(kind: TickType) -> bool {
+    matches!(
+        kind,
+        TickType::DelayedBid
+            | TickType::DelayedAsk
+            | TickType::DelayedLast
+            | TickType::DelayedBidSize
+            | TickType::DelayedAskSize
+            | TickType::DelayedLastSize
+            | TickType::DelayedHigh
+            | TickType::DelayedLow
+            | TickType::DelayedVolume
+            | TickType::DelayedClose
+            | TickType::DelayedOpen
+            | TickType::DelayedLastTimestamp
+            | TickType::DelayedHalted
+    )
+}
+
+fn parse_epoch_seconds_ms(text: &str) -> Option<i64> {
+    text.trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|&seconds| seconds > 0)
+        .and_then(|seconds| seconds.checked_mul(1_000))
+}
+
+fn resolve_data_kind(reported: Option<MarketDataKind>, saw_delayed: bool) -> MarketDataKind {
+    match (reported, saw_delayed) {
+        (Some(MarketDataKind::DelayedFrozen), _) => MarketDataKind::DelayedFrozen,
+        (Some(MarketDataKind::Delayed), _) => MarketDataKind::Delayed,
+        (Some(MarketDataKind::Frozen), true) => MarketDataKind::DelayedFrozen,
+        (_, true) => MarketDataKind::Delayed,
+        (Some(kind), false) => kind,
+        (None, false) => MarketDataKind::Unknown,
+    }
 }
 
 pub(super) fn now_ms() -> i64 {

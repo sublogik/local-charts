@@ -204,7 +204,7 @@ fn snapshot_quote(
     let is_market_open = match snapshot.freshness {
         // The label is of when the quote arrived: the market may have stopped since.
         Freshness::Live => !is_shut((symbol, source), now_ms),
-        Freshness::MarketClosed => false,
+        Freshness::MarketClosed | Freshness::PreviousClose => false,
         _ => return None,
     };
     let timestamp = snapshot

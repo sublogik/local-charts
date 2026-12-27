@@ -311,10 +311,12 @@ impl ChartCard {
         let price_format = self.price_format();
         let mut items = Vec::new();
         if show_volume {
-            items.push((
-                tr_c!("readout label", "Vol").to_owned(),
-                crate::model::watchlist::quote::compact_number(candle.volume),
-            ));
+            let volume = if candle.volume.is_finite() && candle.volume >= 0.0 {
+                crate::model::watchlist::quote::compact_number(candle.volume)
+            } else {
+                crate::model::watchlist::quote::MISSING.to_owned()
+            };
+            items.push((tr_c!("readout label", "Vol").to_owned(), volume));
         }
         // The market's own price, apart from the constructed bar's.
         if constructed.is_some()

@@ -15,6 +15,15 @@ fn a_weekend_and_a_holiday_keep_the_latest_early_close() {
 }
 
 #[test]
+fn extended_cache_does_not_reuse_pre_rollover_bars_after_premarket_opens() {
+    let day = days_from_civil(2026, 3, 31);
+    let pre = session::local_instant(day, session::PRE_MARKET_MS);
+    assert!(same_extended_session(pre - 30_000, pre - 1));
+    assert!(!same_extended_session(pre - 30_000, pre));
+    assert!(same_extended_session(pre, pre + 30_000));
+}
+
+#[test]
 fn a_dropped_job_does_not_start_a_fetch() {
     let stopped = Arc::new(AtomicBool::new(true));
     let progress = Arc::new(Mutex::new(Progress::default()));

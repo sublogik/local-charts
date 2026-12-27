@@ -2343,16 +2343,91 @@ fn the_picker_draws_in_the_pseudo_locale() {
                 rig.settle();
                 let (_, output) = rig.frame_with_output(Vec::new());
                 let texts = painted_text::of(&output);
-                painted_text::assert_painted(&texts, "Predictions");
+                let active = match scope {
+                    Scope::All => "All",
+                    Scope::Predictions => "Predictions",
+                    Scope::Dashboards => "Dashboards",
+                    _ => unreachable!(),
+                };
+                painted_text::assert_painted(&texts, active);
                 painted_text::assert_painted(&texts, "Navigate");
+                assert_tabs_unclipped(&output, &Scope::tabs(rig.picker.mode()));
                 if gallery_dir().is_some() {
                     eprintln!("{name}: {:?}", painted_text::unbracketed(&texts));
                     rig.screen
                         .save(&format!("pseudo-symbol-picker-{name}-{theme_name}"), output);
                 }
+                if scope == Scope::All {
+                    let overflow = rig
+                        .screen
+                        .ctx
+                        .read_response(Id::unique("symbol_picker_tabs_overflow"))
+                        .expect("narrow pseudo-locale tabs open an overflow menu")
+                        .rect
+                        .center();
+                    rig.frame(vec![egui::Event::PointerMoved(overflow)]);
+                    rig.frame(click_at(overflow));
+                    rig.settle();
+                    let (_, menu_out) = rig.frame_with_output(Vec::new());
+                    let menu_texts = painted_text::of(&menu_out);
+                    painted_text::assert_painted(&menu_texts, "Predictions");
+                }
             });
         }
     }
+}
+
+/// Asserts that no painted tab label is horizontally clipped by its clip rect.
+fn assert_tabs_unclipped(output: &egui::FullOutput, tabs: &[Scope]) {
+    let titles: Vec<&str> = tabs.iter().map(|tab| tab.title()).collect();
+    fn walk(shape: &egui::Shape, clip: Rect, titles: &[&str]) {
+        match shape {
+            egui::Shape::Text(text) if titles.contains(&text.galley.text()) => {
+                let left = text.pos.x;
+                let right = text.pos.x + text.galley.size().x;
+                assert!(
+                    left >= clip.min.x - 0.5 && right <= clip.max.x + 0.5,
+                    "tab {:?} was clipped: [{left}, {right}] outside [{}, {}]",
+                    text.galley.text(),
+                    clip.min.x,
+                    clip.max.x
+                );
+            }
+            egui::Shape::Vec(shapes) => {
+                shapes.iter().for_each(|shape| walk(shape, clip, titles));
+            }
+            _ => {}
+        }
+    }
+    for clipped in &output.shapes {
+        walk(&clipped.shape, clipped.clip_rect, &titles);
+    }
+}
+
+/// Asserts that `title` is painted whole and unclipped inside `output`.
+fn assert_tab_visible_unclipped(output: &egui::FullOutput, title: &str) {
+    fn walk(shape: &egui::Shape, clip: Rect, title: &str, found: &mut bool) {
+        match shape {
+            egui::Shape::Text(text) if text.galley.text() == title => {
+                let left = text.pos.x;
+                let right = text.pos.x + text.galley.size().x;
+                if left >= clip.min.x - 0.5 && right <= clip.max.x + 0.5 {
+                    *found = true;
+                }
+            }
+            egui::Shape::Vec(shapes) => {
+                shapes
+                    .iter()
+                    .for_each(|shape| walk(shape, clip, title, found));
+            }
+            _ => {}
+        }
+    }
+    let mut found = false;
+    for clipped in &output.shapes {
+        walk(&clipped.shape, clipped.clip_rect, title, &mut found);
+    }
+    assert!(found, "tab {title:?} is not visible and unclipped");
 }
 
 #[test]
@@ -2694,6 +2769,78 @@ fn numeric_search_lists_the_venue_and_currency_and_opens_the_qualified_instrumen
         "{picked:?}"
     );
 }
+#[test]
+fn narrow_tabs_move_whole_overflow_categories_to_a_menu_without_clipping() {
+    let all_tabs = Scope::tabs(PickMode::Chart);
+
+    // Wide window: every tab fits whole with no overflow button.
+    let mut wide = Rig::sized(1000.0, 600.0, "btc");
+    let (_, out) = wide.frame_with_output(Vec::new());
+    assert_tabs_unclipped(&out, &all_tabs);
+    for tab in &all_tabs {
+        assert_tab_visible_unclipped(&out, tab.title());
+    }
+    assert!(
+        wide.screen
+            .ctx
+            .read_response(Id::unique("symbol_picker_tabs_overflow"))
+            .is_none(),
+        "wide picker needs no tab overflow menu"
+    );
+
+    // Narrow windows: zero mid-word clipping, selected tab always visible, hidden tabs reachable.
+    for width in [568.0, 640.0] {
+        let mut rig = Rig::sized(width, 600.0, "btc");
+        let (_, out) = rig.frame_with_output(Vec::new());
+        assert_tabs_unclipped(&out, &all_tabs);
+        assert_tab_visible_unclipped(&out, Scope::All.title());
+
+        // Open the overflow menu and switch to Watchlists by clicking it.
+        let overflow = rig
+            .screen
+            .ctx
+            .read_response(Id::unique("symbol_picker_tabs_overflow"))
+            .unwrap_or_else(|| panic!("overflow button missing at {width}pt"))
+            .rect
+            .center();
+        rig.frame(vec![egui::Event::PointerMoved(overflow)]);
+        rig.frame(click_at(overflow));
+        rig.settle();
+        let watchlists = rig.at_text(Scope::Watchlists.title());
+        rig.frame(vec![egui::Event::PointerMoved(watchlists)]);
+        rig.frame(click_at(watchlists));
+        rig.settle();
+        assert_eq!(rig.picker.scope, Scope::Watchlists);
+        let (_, out) = rig.frame_with_output(Vec::new());
+        assert_tabs_unclipped(&out, &all_tabs);
+        assert_tab_visible_unclipped(&out, Scope::Watchlists.title());
+
+        // Dashboards is also kept whole and unclipped when selected.
+        rig.picker.set_scope(Scope::Dashboards);
+        rig.settle();
+        let (_, out) = rig.frame_with_output(Vec::new());
+        assert_tabs_unclipped(&out, &all_tabs);
+        assert_tab_visible_unclipped(&out, Scope::Dashboards.title());
+    }
+
+    // Tab key cycles every scope at 568pt and always keeps the active tab visible and unclipped.
+    let mut rig = Rig::sized(568.0, 600.0, "btc");
+    for expected in &all_tabs {
+        assert_eq!(rig.picker.scope, *expected);
+        let (_, out) = rig.frame_with_output(Vec::new());
+        assert_tabs_unclipped(&out, &all_tabs);
+        assert_tab_visible_unclipped(&out, expected.title());
+        rig.key(Key::Tab, Modifiers::NONE);
+        rig.settle();
+    }
+    assert_eq!(rig.picker.scope, Scope::All);
+
+    // Pure partition unit check: promotes selected index into visible without exceeding budget.
+    let (visible, hidden) = tabs::partition_tabs(&[40.0, 50.0, 60.0, 70.0], 8.0, Some(3), 130.0);
+    assert_eq!(visible, [0, 3]);
+    assert_eq!(hidden, [1, 2]);
+}
+
 #[test]
 #[ignore = "a compact market list and its optional detail view"]
 fn gallery_of_new_search() {

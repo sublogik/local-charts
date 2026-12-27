@@ -336,10 +336,7 @@ fn contract_quote(snapshot: &Value) -> Option<SourceQuote> {
         volume_24h: volume,
         volume_kind: volume.map(|_| VolumeKind::Contracts),
         timestamp_ms: trade_ms,
-        extended: None,
-        market_closed: false,
-        trade_time_unknown: false,
-        own: Vec::new(),
+        ..SourceQuote::default()
     })
 }
 

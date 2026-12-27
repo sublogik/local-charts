@@ -5,7 +5,9 @@
 use super::bars::Patience;
 use super::fake_tws::{CLIENT_ID_IN_USE, FakeTws, NO_SECURITY_DEFINITION, PACING_VIOLATION};
 use super::{Connection, TwsGateway};
-use degenview_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error, Gateway, Stamp};
+use degenview_market::ports::gateway::{
+    Bar, BarFeed, BarsRequest, Error, Gateway, MarketDataKind, PriceBasis, Stamp,
+};
 use degenview_market_core::Timeframe;
 use degenview_market_core::market::option::{self, Right};
 use std::time::{Duration, Instant};
@@ -319,6 +321,149 @@ fn delayed_data_serves_prices_to_an_account_without_a_subscription() {
     let prices = gateway.prices(&["AAPL"]).expect("delayed prices");
     assert_eq!(prices.len(), 1);
     assert!(prices[0].last > 0.0 && prices[0].previous_close.is_some());
+    assert_eq!(prices[0].data_kind, MarketDataKind::Delayed);
+    assert_eq!(prices[0].basis, PriceBasis::Trade);
+    assert_eq!(prices[0].trade_at_ms, Some((MIDSESSION - 900) * 1_000));
+}
+
+#[test]
+fn quote_modes_distinguish_realtime_frozen_delayed_untimed_and_close_only() {
+    // 1. Real-time trade with timestamp.
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let live = gateway.prices(&["AAPL"]).expect("live");
+    assert_eq!(live[0].data_kind, MarketDataKind::Realtime);
+    assert_eq!(live[0].basis, PriceBasis::Trade);
+    assert_eq!(live[0].trade_at_ms, Some(MIDSESSION * 1_000));
+    assert_eq!(live[0].received_at_ms, MIDSESSION * 1_000);
+    assert!(!live[0].closed);
+
+    // 2. Frozen (wire code 2) without delayed ticks.
+    fake.options().market_data_type = Some(2);
+    let frozen = gateway.prices(&["AAPL"]).expect("frozen");
+    assert_eq!(frozen[0].data_kind, MarketDataKind::Frozen);
+    assert_eq!(frozen[0].basis, PriceBasis::Trade);
+
+    // 3. DelayedFrozen (wire code 4).
+    fake.options().delayed_only = true;
+    fake.options().market_data_type = Some(4);
+    let delayed_frozen = gateway.prices(&["AAPL"]).expect("delayed frozen");
+    assert_eq!(delayed_frozen[0].data_kind, MarketDataKind::DelayedFrozen);
+    assert_eq!(delayed_frozen[0].basis, PriceBasis::Trade);
+
+    // 4. Delayed inferred from delayed ticks & notice 10167 even when MarketDataType frame is absent.
+    fake.options().send_market_data_type = false;
+    fake.options().market_data_type = None;
+    let inferred = gateway.prices(&["AAPL"]).expect("inferred delayed");
+    assert_eq!(inferred[0].data_kind, MarketDataKind::Delayed);
+
+    // 5. Delayed inferred from notice 10167 alone.
+    fake.options().delayed_only = false;
+    fake.options().send_market_data_type = false;
+    fake.options().send_delayed_notice = true;
+    let by_notice = gateway.prices(&["AAPL"]).expect("delayed by notice");
+    assert_eq!(by_notice[0].data_kind, MarketDataKind::Delayed);
+
+    // 6. Real-time trade without LastTimestamp leaves trade_at_ms = None.
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    fake.options().send_last_timestamp = false;
+    let untimed = gateway.prices(&["AAPL"]).expect("untimed");
+    assert_eq!(untimed[0].data_kind, MarketDataKind::Realtime);
+    assert_eq!(untimed[0].basis, PriceBasis::Trade);
+    assert_eq!(untimed[0].trade_at_ms, None);
+
+    // 7. Close-only quote (no Last/DelayedLast) during an open session is PreviousClose with no trade time.
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    fake.options().close_only = true;
+    let close_only = gateway.prices(&["AAPL"]).expect("close only");
+    assert_eq!(close_only[0].basis, PriceBasis::PreviousClose);
+    assert_eq!(close_only[0].previous_close, None);
+    assert_eq!(close_only[0].trade_at_ms, None);
+    assert!(!close_only[0].closed);
+}
+
+#[test]
+fn international_quotes_and_quiet_streams_follow_their_own_exchange_hours() {
+    // Wednesday 2026-12-16 01:30 UTC = 10:30 KST (KRX open) / Tue 20:30 EST (NY regular shut).
+    const KRX_OPEN_NY_CLOSED: i64 = 1_797_384_600;
+    // Saturday 2026-12-19 12:00 UTC: weekend everywhere.
+    const SATURDAY_UTC: i64 = 1_797_681_600;
+    // Thursday 2026-11-26 15:30 UTC = 10:30 EST: US Thanksgiving (US shut, Toronto open).
+    const US_THANKSGIVING: i64 = 1_795_707_000;
+
+    let krx = "000660@KRX.KRW.135790";
+    let toronto = "RY@TSE.CAD.135791";
+    let mexico = "AAPL@MEXI.MXN.38709041";
+
+    // KRX open & NY closed: KRX and unknown foreign venue are open, US is closed.
+    let (_fake, mut gateway) = rig();
+    gateway.patience.now_ms = || KRX_OPEN_NY_CLOSED * 1_000;
+    let prices = gateway.prices(&[krx, "AAPL", mexico]).expect("prices");
+    let closed_of = |ticker: &str| {
+        prices
+            .iter()
+            .find(|price| price.ticker == ticker)
+            .expect(ticker)
+            .closed
+    };
+    assert!(!closed_of(krx), "KRX is open at 10:30 KST");
+    assert!(closed_of("AAPL"), "NYSE is closed at 20:30 EST");
+    assert!(
+        !closed_of(mexico),
+        "unknown foreign venue must not be closed by New York hours on a weekday"
+    );
+
+    // NY open & KRX closed: KRX is closed, US is open.
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let prices = gateway.prices(&[krx, "AAPL"]).expect("prices");
+    assert!(
+        prices.iter().find(|p| p.ticker == krx).unwrap().closed,
+        "KRX is closed at 00:31 KST"
+    );
+    assert!(!prices.iter().find(|p| p.ticker == "AAPL").unwrap().closed);
+
+    // Toronto follows Canadian holidays (open on US Thanksgiving).
+    gateway.patience.now_ms = || US_THANKSGIVING * 1_000;
+    let prices = gateway.prices(&[toronto, "AAPL"]).expect("prices");
+    assert!(!prices.iter().find(|p| p.ticker == toronto).unwrap().closed);
+    assert!(prices.iter().find(|p| p.ticker == "AAPL").unwrap().closed);
+
+    // Unknown foreign venue is closed on weekends.
+    gateway.patience.now_ms = || SATURDAY_UTC * 1_000;
+    let prices = gateway.prices(&[mexico]).expect("prices");
+    assert!(prices[0].closed);
+
+    // Quiet kept stream for KRX retries when KRX is open (even though NY is closed).
+    let (fake, gateway) = silent_rig(|| KRX_OPEN_NY_CLOSED * 1_000);
+    gateway
+        .bars(&newest(krx, Timeframe::MINUTE_5, 10))
+        .expect("initial krx bars");
+    std::thread::sleep(Duration::from_millis(300));
+    gateway
+        .bars(&newest(krx, Timeframe::MINUTE_5, 10))
+        .expect("retried krx bars");
+    assert_eq!(
+        fake.requests_of("historical").len(),
+        2,
+        "KRX quiet stream must retry while KRX is open"
+    );
+
+    // Quiet kept stream for KRX stays put when KRX is closed (even though NY is open).
+    let (fake, gateway) = silent_rig(|| MIDSESSION * 1_000);
+    gateway
+        .bars(&newest(krx, Timeframe::MINUTE_5, 10))
+        .expect("initial krx bars");
+    std::thread::sleep(Duration::from_millis(300));
+    gateway
+        .bars(&newest(krx, Timeframe::MINUTE_5, 10))
+        .expect("kept krx bars");
+    assert_eq!(
+        fake.requests_of("historical").len(),
+        1,
+        "KRX quiet stream must not retry while KRX is closed"
+    );
 }
 
 #[test]

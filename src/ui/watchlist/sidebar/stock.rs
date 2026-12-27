@@ -1,8 +1,10 @@
 //! A watchlist and its stock details can be folded independently. Opening
 //! the details follows the current chart even if the list has no such row.
 use super::*;
+use crate::service::screener::levels::Snapshot;
 use crate::ui::{kit, workspace::screener::ma};
-use degenview_market_core::screener::{ALL_MAS, MovingAverages};
+use degenview_market_core::market::session;
+use degenview_market_core::screener::ALL_MAS;
 use egui::{Color32, Ui, pos2, vec2};
 
 pub(super) fn supported(id: &InstrumentId) -> bool {
@@ -15,8 +17,9 @@ pub(crate) struct Detail {
     market: Option<InstrumentId>,
     folded: bool,
     pub request: Option<InstrumentId>,
-    pub data: Option<Result<MovingAverages, String>>,
+    pub data: Option<Result<Snapshot, String>>,
     pub selected: Option<u16>,
+    pub dollars: bool,
     pub retry: bool,
 }
 
@@ -147,33 +150,101 @@ impl Detail {
             Some(Err(reason)) => {
                 ui.add(egui::Label::new(kit::text(reason, 12.0, kit::REGULAR, kit::ORANGE)).wrap());
             }
-            Some(Ok(levels)) => {
-                render(ui, levels, self.selected.unwrap_or(ALL_MAS));
+            Some(Ok(snapshot)) => {
+                let snapshot = *snapshot;
+                let selected = self.selected.unwrap_or(ALL_MAS);
+                render(ui, snapshot, selected, &mut self.dollars);
             }
         }
         ui.add_space(8.0);
     }
 }
 
-fn render(ui: &mut Ui, levels: &MovingAverages, selected: u16) {
+fn render(ui: &mut Ui, snapshot: Snapshot, selected: u16, dollars: &mut bool) {
+    let levels = &snapshot.levels;
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
-    let closest = levels.closest(selected, false);
+    let closest = levels.closest(selected, *dollars);
     let (year, month, day) = degenview_market_core::calendar::civil_from_days(levels.day);
+    let mins = (snapshot.fetched_ms + session::eastern_offset_ms(snapshot.fetched_ms))
+        .div_euclid(60_000)
+        .rem_euclid(1440);
     let line = |ui: &mut Ui, h: f32| {
         ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover())
             .0
             .shrink2(vec2(10.0, 0.0))
     };
-    let r = line(ui, 20.0);
+    let r = line(ui, 22.0);
+    let toggle_w = 44.0;
+    let stamp_rect = r.with_max_x((r.right() - toggle_w - 6.0).max(r.left() + 40.0));
     let stamp = format!(
-        "{year}-{month:02}-{day:02}  ·  ${}",
+        "{year}-{month:02}-{day:02}  {:02}:{:02} ET  ·  ${}",
+        mins / 60,
+        mins % 60,
         ma::money(levels.close)
     );
-    ma::label(ui, r, &stamp, false, gray, 11.0, kit::MEDIUM);
+    let stamp_galley = kit::galley_fitted(ui, &stamp, 11.0, kit::MEDIUM, gray, stamp_rect.width());
+    ui.painter().with_clip_rect(stamp_rect).galley(
+        pos2(
+            stamp_rect.left(),
+            stamp_rect.center().y - stamp_galley.size().y / 2.0,
+        ),
+        stamp_galley,
+        Color32::WHITE,
+    );
+    let toggle = Rect::from_min_max(
+        pos2(r.right() - toggle_w, r.center().y - 9.0),
+        pos2(r.right(), r.center().y + 9.0),
+    );
+    ui.painter().rect_stroke(
+        toggle,
+        4.0,
+        Stroke::new(1.0, theme::ink(26)),
+        egui::StrokeKind::Inside,
+    );
+    let half = toggle.width() / 2.0;
+    for (idx, (label, is_dollars, key, a11y)) in [
+        ("%", false, "ma-basis-pct", "Δ %"),
+        ("$", true, "ma-basis-usd", "Δ USD"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let seg = Rect::from_min_size(
+            pos2(toggle.left() + idx as f32 * half, toggle.top()),
+            vec2(half, toggle.height()),
+        );
+        let resp = crate::ui::accessibility::label(
+            ui.interact(seg, ui.scope_id().with(key), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(a11y),
+            a11y,
+        );
+        let active = *dollars == is_dollars;
+        if active {
+            ui.painter()
+                .rect_filled(seg.shrink(1.0), 3.0, theme::ink(24));
+        } else if resp.hovered() {
+            ui.painter()
+                .rect_filled(seg.shrink(1.0), 3.0, theme::ink(12));
+        }
+        let color = if active || resp.hovered() { fg } else { gray };
+        let g = kit::galley(ui, label, 11.0, kit::SEMIBOLD, color, f32::INFINITY);
+        ui.painter().galley(
+            pos2(
+                seg.center().x - g.size().x / 2.0,
+                seg.center().y - g.size().y / 2.0,
+            ),
+            g,
+            color,
+        );
+        if resp.clicked() {
+            *dollars = is_dollars;
+        }
+    }
     if let Some(d) = closest {
         let r = line(ui, 28.0);
-        let right = format!("{}   {}", ma::name(d.index), ma::gap(d, false));
+        let right = format!("{}   {}", ma::name(d.index), ma::gap(d, *dollars));
         let width = kit::galley(ui, &right, 12.0, kit::SEMIBOLD, fg, f32::INFINITY)
             .size()
             .x;
@@ -203,7 +274,27 @@ fn render(ui: &mut Ui, levels: &MovingAverages, selected: u16) {
         .into_iter()
         .enumerate()
     {
-        ma::label(ui, cell(headings, i), text, i != 0, gray, 11.0, kit::MEDIUM);
+        let r = cell(headings, i);
+        let basis = match i {
+            2 => Some((true, "ma-head-usd")),
+            3 => Some((false, "ma-head-pct")),
+            _ => None,
+        };
+        let mut color = gray;
+        if let Some((is_dollars, key)) = basis {
+            let resp = crate::ui::accessibility::label(
+                ui.interact(r, ui.scope_id().with(key), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand),
+                text,
+            );
+            if *dollars == is_dollars || resp.hovered() {
+                color = fg;
+            }
+            if resp.clicked() {
+                *dollars = is_dollars;
+            }
+        }
+        ma::label(ui, r, text, i != 0, color, 11.0, kit::MEDIUM);
     }
     for i in 0..12 {
         let row = line(ui, 22.0);
@@ -265,5 +356,81 @@ fn render(ui: &mut Ui, levels: &MovingAverages, selected: u16) {
                     .wrap(),
                 );
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use degenview_market_core::DataSource;
+    use degenview_market_core::calendar::days_from_civil;
+    use degenview_market_core::screener::MovingAverages;
+
+    fn painted_words(output: &egui::FullOutput) -> Vec<String> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn sidebar_agrees_on_closest_ma_in_percent_and_dollar_modes_and_shows_time() {
+        let day = days_from_civil(2026, 6, 17);
+        let fetched_ms = session::open_ms(day) + 3_600_000; // 10:30 ET
+        let mut levels = [None; 12];
+        levels[0] = Some(99.0); // 20D: +$1.00 (+1.01%)
+        levels[1] = Some(101.01); // 50D: -$1.01 (-1.00%)
+        let snapshot = Snapshot {
+            fetched_ms,
+            levels: MovingAverages {
+                day,
+                close: 100.0,
+                levels,
+            },
+        };
+        let id = InstrumentId::new(DataSource::Yahoo, "AAPL");
+        let ctx = egui::Context::default();
+        crate::ui::theme::install_offscreen(&ctx);
+
+        let mut detail = Detail {
+            data: Some(Ok(snapshot)),
+            selected: Some(0b11),
+            dollars: false,
+            ..Detail::default()
+        };
+        let run = |detail: &mut Detail| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(280.0, 500.0))),
+                    ..Default::default()
+                },
+                |ui| detail.show(ui, &id),
+            );
+            output.textures_delta.clear();
+            painted_words(&output)
+        };
+
+        let pct_words = run(&mut detail);
+        assert!(
+            pct_words.iter().any(|w| w.contains("2026-06-17")
+                && w.contains("10:30 ET")
+                && w.contains("$100.00")),
+            "{pct_words:?}"
+        );
+        assert!(
+            pct_words.iter().any(|w| w == "50D   -1.00%"),
+            "{pct_words:?}"
+        );
+
+        detail.dollars = true;
+        let usd_words = run(&mut detail);
+        assert!(
+            usd_words.iter().any(|w| w == "20D   +1.00"),
+            "{usd_words:?}"
+        );
     }
 }

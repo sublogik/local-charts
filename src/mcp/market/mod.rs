@@ -338,8 +338,8 @@ pub struct QuoteInfo {
     pub volume_unit: Option<String>,
     /// When the provider priced it (or, failing that, when DegenView received it), ISO-8601 UTC.
     pub as_of: Option<String>,
-    /// `live`, `stale`, `market_closed` (the last price is the close), `unavailable` (no answer
-    /// yet or the provider refused the symbol) or `unsupported`.
+    /// `live`, `delayed`, `previous_close`, `stale`, `market_closed` (the last price is the
+    /// close), `unavailable` (no answer yet or the provider refused the symbol) or `unsupported`.
     pub status: String,
     /// How many minutes behind the market the provider publishes this price. Absent for a market
     /// published as it trades. `status` stays `live` while such a price arrives.
@@ -402,6 +402,8 @@ fn volume_unit(kind: VolumeKind) -> &'static str {
 fn status(freshness: Freshness) -> &'static str {
     match freshness {
         Freshness::Live => "live",
+        Freshness::Delayed => "delayed",
+        Freshness::PreviousClose => "previous_close",
         Freshness::Stale => "stale",
         Freshness::MarketClosed => "market_closed",
         Freshness::Unavailable => "unavailable",
@@ -707,12 +709,18 @@ mod tests {
             volume_kind: Some(VolumeKind::Shares),
             timestamp_ms: Some(1_760_918_400_000),
             freshness: Freshness::MarketClosed,
-            note: None,
-            extended: None,
-            own: Vec::new(),
+            ..WatchlistQuote::default()
         };
         let info = quote_info(&id, Some(&quote));
         assert_eq!(info.status, "market_closed");
+        assert_eq!(
+            quote_info(&id, Some(&quote.with_freshness(Freshness::Delayed))).status,
+            "delayed"
+        );
+        assert_eq!(
+            quote_info(&id, Some(&quote.with_freshness(Freshness::PreviousClose))).status,
+            "previous_close"
+        );
         assert_eq!(info.change_basis.as_deref(), Some("previous_close"));
         assert_eq!(info.volume_unit.as_deref(), Some("shares"));
         assert_eq!(info.as_of.as_deref(), Some("2025-10-20T00:00:00Z"));

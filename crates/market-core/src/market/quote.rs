@@ -81,6 +81,13 @@ pub struct SourceQuote {
     /// The source says the market is shut, so the price is its last one. False where a source
     /// says nothing: its sessions are then known by [`crate::DataSource::market_grid`].
     pub market_closed: bool,
+    /// The source delivered this quote from a delayed feed (for example IBKR's delayed market
+    /// data when the account has no real-time subscription), so it must not be presented as live.
+    pub delayed: bool,
+    /// `price` is only the previous session's close (no current trade has arrived, e.g. IBKR
+    /// sent only `Close` / `DelayedClose`), so it must not act as a live trade during an open
+    /// session.
+    pub previous_close_only: bool,
     /// For a formula made with the user's own series: the newest of each. Empty everywhere else.
     pub own: Vec<OwnReading>,
 }

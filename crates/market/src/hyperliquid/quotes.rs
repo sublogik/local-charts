@@ -103,11 +103,7 @@ pub(super) fn context_quote(context: &Value) -> Option<SourceQuote> {
         previous_day_price: number(context.get("prevDayPx")).filter(|price| *price > 0.0),
         volume_24h: volume,
         volume_kind: volume.map(|_| VolumeKind::QuoteCurrency),
-        timestamp_ms: None,
-        extended: None,
-        market_closed: false,
-        trade_time_unknown: false,
-        own: Vec::new(),
+        ..SourceQuote::default()
     })
 }
 

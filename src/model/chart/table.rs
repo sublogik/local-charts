@@ -157,7 +157,13 @@ impl TableFeed {
             Column::High => price.format(kline.high),
             Column::Low => price.format(kline.low),
             Column::Close => price.format(kline.close),
-            Column::Volume => compact_number(kline.volume),
+            Column::Volume => {
+                if kline.volume.is_finite() && kline.volume >= 0.0 {
+                    compact_number(kline.volume)
+                } else {
+                    "—".to_owned()
+                }
+            }
             Column::Extra(index) => {
                 let Some(extra) = self.extras.get(index) else {
                     return String::new();
@@ -311,6 +317,14 @@ mod tests {
         assert_eq!(feed.cell(1, Column::Extra(2), price), "Bearish");
         assert_eq!(feed.cell(0, Column::Extra(0), price), "—");
         assert_eq!(feed.cell(9, Column::Close, price), "");
+
+        let mut unknown_volume = feed;
+        unknown_volume.bars[0].volume = f64::NAN;
+        unknown_volume.bars[1].volume = -1.0;
+        unknown_volume.bars[2].volume = 0.0;
+        assert_eq!(unknown_volume.cell(0, Column::Volume, price), "—");
+        assert_eq!(unknown_volume.cell(1, Column::Volume, price), "—");
+        assert_eq!(unknown_volume.cell(2, Column::Volume, price), "0");
     }
 
     #[test]

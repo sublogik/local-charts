@@ -161,6 +161,7 @@ impl Cache {
         let held = lock(&self.0).get(&key).cloned();
         if let Some((stamp, rows)) = held
             && (0..60_000).contains(&(now - stamp))
+            && (!extended || same_extended_session(stamp, now))
         {
             return Ok(rows);
         }
@@ -492,6 +493,12 @@ fn stop_on(error: &ProviderError) -> bool {
             | ErrorKind::MissingKey
             | ErrorKind::NoTimeRange
     )
+}
+
+fn same_extended_session(earlier: i64, now: i64) -> bool {
+    let day = session::local_day(now);
+    let pre = session::local_instant(day, session::PRE_MARKET_MS);
+    session::local_day(earlier) == day && (earlier < pre) == (now < pre)
 }
 
 fn last_closed_day(now: i64) -> i64 {

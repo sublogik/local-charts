@@ -18,7 +18,7 @@ use crate::model::alert::{
     AlertNotificationSettings, AlertPersistenceSnapshot, AlertRuntimeHealth, AlertTriggerEvent,
     FxRates, MarketQuote, PriceUnit,
 };
-use crate::model::watchlist::quote::maximum_price_age_secs;
+use crate::model::watchlist::quote::{Freshness, maximum_price_age_secs};
 use crate::model::webhook::WebhookDeliverySource;
 use crate::model::webhook::policy::price_event_is_sendable;
 use crate::service::alert::macos_notifications::Notifier;
@@ -297,6 +297,15 @@ impl AlertHost {
             let Some(quote) = book.get_by_key(&key) else {
                 continue;
             };
+            if quote.delayed
+                || quote.previous_close_only
+                || matches!(
+                    quote.freshness,
+                    Freshness::Delayed | Freshness::PreviousClose
+                )
+            {
+                continue;
+            }
             let (Some(last), Some(source_timestamp_ms)) = (quote.last, quote.timestamp_ms) else {
                 continue;
             };
@@ -582,6 +591,88 @@ mod tests {
         assert!(!fires_on("GC=F", 661));
         assert!(fires_on("EURUSD=X", 40));
         assert!(!fires_on("EURUSD=X", 605));
+    }
+
+    #[test]
+    fn ibkr_delayed_untimed_and_close_only_quotes_do_not_fire_live_alerts() {
+        use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
+        use crate::model::watchlist::quote::WatchlistQuote;
+        use degenview_market_core::market::quote::SourceQuote;
+        use degenview_market_core::{DataSource, InstrumentId};
+
+        // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (US regular session open).
+        let now_ms = 1_797_435_090_000;
+        let fires = |source_quote: SourceQuote| -> bool {
+            let store = Store::open_in_memory().expect("open");
+            let instrument = InstrumentId::new(DataSource::Ibkr, "AAPL");
+            let key = instrument.key();
+            let alert = PriceAlert::new(
+                AlertAsset::new(instrument, "AAPL", "Apple"),
+                AlertCondition::CrossesAbove { target: 200.0 },
+                now_ms,
+            );
+            store
+                .enqueue_alert_command(&AlertRuntimeCommand::new(
+                    AlertRuntimeCommandPayload::Save {
+                        alert: Box::new(alert),
+                        baseline: Some(195.0),
+                    },
+                    now_ms,
+                ))
+                .expect("enqueue");
+            let mut host = AlertHost::load(&store, now_ms);
+            host.drain_commands(&store, now_ms);
+            let quote =
+                WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &source_quote, now_ms);
+            let book = WatchlistQuoteBook::default();
+            book.apply(std::collections::HashMap::from([(key, quote)]));
+            !host
+                .evaluate_from_book_with_rates(&book, &Default::default(), now_ms)
+                .is_empty()
+        };
+
+        // Real-time IBKR trade with a fresh trade timestamp fires.
+        assert!(fires(SourceQuote {
+            price: 205.0,
+            previous_day_price: Some(195.0),
+            timestamp_ms: Some(now_ms - 5_000),
+            ..SourceQuote::default()
+        }));
+
+        // Real-time IBKR trade without a trade timestamp is skipped.
+        assert!(!fires(SourceQuote {
+            price: 205.0,
+            previous_day_price: Some(195.0),
+            timestamp_ms: None,
+            trade_time_unknown: true,
+            ..SourceQuote::default()
+        }));
+
+        // Delayed IBKR trade is skipped even if its timestamp is recent or missing.
+        assert!(!fires(SourceQuote {
+            price: 205.0,
+            previous_day_price: Some(195.0),
+            timestamp_ms: Some(now_ms - 5_000),
+            delayed: true,
+            ..SourceQuote::default()
+        }));
+        assert!(!fires(SourceQuote {
+            price: 205.0,
+            previous_day_price: Some(195.0),
+            timestamp_ms: None,
+            trade_time_unknown: true,
+            delayed: true,
+            ..SourceQuote::default()
+        }));
+
+        // Close-only IBKR quote during an open session is skipped.
+        assert!(!fires(SourceQuote {
+            price: 205.0,
+            timestamp_ms: Some(now_ms),
+            trade_time_unknown: true,
+            previous_close_only: true,
+            ..SourceQuote::default()
+        }));
     }
 
     mod sound_and_notification {

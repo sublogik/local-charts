@@ -4,7 +4,9 @@
 use super::Ibkr;
 use crate::error::ErrorKind;
 use crate::ports::fakes::{GatewayAsked, Rig};
-use crate::ports::gateway::{Bar, BarFeed, Error, OptionMark, Price, Share, Stamp};
+use crate::ports::gateway::{
+    Bar, BarFeed, Error, MarketDataKind, OptionMark, Price, PriceBasis, Share, Stamp,
+};
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::options::{OptionChains, OptionQuote};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
@@ -456,15 +458,21 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
             ticker: "AAPL".to_owned(),
             last: 200.0,
             previous_close: Some(198.0),
-            at_ms: OPEN,
+            trade_at_ms: Some(OPEN),
+            received_at_ms: OPEN,
             closed: false,
+            data_kind: MarketDataKind::Realtime,
+            basis: PriceBasis::Trade,
         },
         Price {
             ticker: "BRK B".to_owned(),
             last: 450.0,
             previous_close: None,
-            at_ms: OPEN,
+            trade_at_ms: Some(OPEN),
+            received_at_ms: OPEN,
             closed: true,
+            data_kind: MarketDataKind::Frozen,
+            basis: PriceBasis::Trade,
         },
     ]);
     let requests =
@@ -482,9 +490,98 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
     assert_eq!(quotes.len(), 2);
     assert_eq!(quotes["AAPL"].price, 200.0);
     assert_eq!(quotes["AAPL"].previous_day_price, Some(198.0));
+    assert_eq!(quotes["AAPL"].timestamp_ms, Some(OPEN));
+    assert!(!quotes["AAPL"].trade_time_unknown);
+    assert!(!quotes["AAPL"].delayed);
+    assert!(!quotes["AAPL"].previous_close_only);
     assert!(!quotes["AAPL"].market_closed);
     assert!(quotes["BRK.B"].market_closed);
+    assert!(!quotes["BRK.B"].delayed);
     assert_eq!(quotes["BRK.B"].timestamp_ms, Some(OPEN));
+}
+
+#[test]
+fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
+    let rig = Rig::new();
+    rig.gateway.answer_prices(vec![
+        Price {
+            ticker: "AAPL".to_owned(),
+            last: 201.0,
+            previous_close: Some(199.0),
+            trade_at_ms: Some(OPEN - 900_000),
+            received_at_ms: OPEN,
+            closed: false,
+            data_kind: MarketDataKind::Delayed,
+            basis: PriceBasis::Trade,
+        },
+        Price {
+            ticker: "MSFT".to_owned(),
+            last: 410.0,
+            previous_close: Some(408.0),
+            trade_at_ms: None,
+            received_at_ms: OPEN,
+            closed: false,
+            data_kind: MarketDataKind::Realtime,
+            basis: PriceBasis::Trade,
+        },
+        Price {
+            ticker: "SPY".to_owned(),
+            last: 555.0,
+            previous_close: Some(554.0),
+            trade_at_ms: Some(OPEN),
+            received_at_ms: OPEN,
+            closed: false,
+            data_kind: MarketDataKind::DelayedFrozen,
+            basis: PriceBasis::PreviousClose,
+        },
+        Price {
+            ticker: "NVDA".to_owned(),
+            last: 130.0,
+            previous_close: Some(128.0),
+            trade_at_ms: None,
+            received_at_ms: OPEN,
+            closed: true,
+            data_kind: MarketDataKind::DelayedFrozen,
+            basis: PriceBasis::Trade,
+        },
+    ]);
+    let requests =
+        ["AAPL", "MSFT", "SPY", "NVDA"].map(|text| QuoteRequest::plain(DataSource::Ibkr, text));
+    let quotes = venue(&rig)
+        .fetch_quotes(Market::Spot, &requests)
+        .unwrap()
+        .outcome
+        .quotes;
+
+    // Delayed trade keeps its trade timestamp and marks `delayed`.
+    let aapl = &quotes["AAPL"];
+    assert!(aapl.delayed);
+    assert!(!aapl.previous_close_only);
+    assert!(!aapl.trade_time_unknown);
+    assert_eq!(aapl.timestamp_ms, Some(OPEN - 900_000));
+    assert_eq!(aapl.previous_day_price, Some(199.0));
+
+    // Real-time trade with no trade timestamp leaves `timestamp_ms: None` and `trade_time_unknown`.
+    let msft = &quotes["MSFT"];
+    assert!(!msft.delayed);
+    assert!(!msft.previous_close_only);
+    assert!(msft.trade_time_unknown);
+    assert_eq!(msft.timestamp_ms, None);
+
+    // Close-only quote clears `previous_day_price` and `timestamp_ms`, and marks `previous_close_only`.
+    let spy = &quotes["SPY"];
+    assert!(spy.delayed);
+    assert!(spy.previous_close_only);
+    assert!(spy.trade_time_unknown);
+    assert_eq!(spy.previous_day_price, None);
+    assert_eq!(spy.timestamp_ms, None);
+
+    // DelayedFrozen while closed propagates both `delayed` and `market_closed`.
+    let nvda = &quotes["NVDA"];
+    assert!(nvda.delayed);
+    assert!(nvda.market_closed);
+    assert!(nvda.trade_time_unknown);
+    assert_eq!(nvda.timestamp_ms, None);
 }
 
 #[test]
@@ -529,8 +626,11 @@ fn a_chain_lists_every_strike_and_marks_those_near_the_price() {
             ticker: "AAPL".to_owned(),
             last: 220.5,
             previous_close: None,
-            at_ms: OPEN,
+            trade_at_ms: Some(OPEN),
+            received_at_ms: OPEN,
             closed: false,
+            data_kind: MarketDataKind::Realtime,
+            basis: PriceBasis::Trade,
         }]);
 
     let chain = venue(&rig).fetch_option_chain("aapl", None).expect("chain");

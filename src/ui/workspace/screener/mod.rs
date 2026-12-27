@@ -100,22 +100,21 @@ impl View {
         }
         // The history file supplies actual capitalizations. Let its editor offer
         // both bounds, and hide intraday columns without changing feed settings.
-        let saved = (prefs.custom, prefs.extended);
+        let saved_daily = data.daily.then_some((prefs.custom, prefs.extended));
         if data.daily {
             prefs.custom = true;
             prefs.extended = false;
         }
-        let result = self.sheet(ctx, prefs, data);
-        (prefs.custom, prefs.extended) = saved;
-        result
+        self.sheet(ctx, prefs, data, saved_daily)
     }
     fn sheet(
         &mut self,
         ctx: &egui::Context,
         prefs: &mut Preferences,
         data: Input<'_>,
+        saved_daily: Option<(bool, bool)>,
     ) -> Option<Action> {
-        let prior = prefs.clone();
+        let mut prior = prefs.clone();
         let before_section = self.section;
         let before_name = self.screens.current.clone();
         self.screens.keys(
@@ -156,6 +155,12 @@ impl View {
                 .max_height((height - 132.0).max(96.0))
                 .auto_shrink([false, true])
                 .show(ui, bars);
+            if self.section != before_section
+                && (prefs.sort_column, prefs.sort_ascending)
+                    == (prior.sort_column, prior.sort_ascending)
+            {
+                self.sort.write_to(prefs);
+            }
             let changed = !prefs.same_request(&prior);
             if self.screens.query != self.query || changed {
                 self.selection = Default::default();
@@ -205,6 +210,12 @@ impl View {
             }
             action
         });
+        if let Some((custom, extended)) = saved_daily {
+            prefs.custom = custom;
+            prefs.extended = extended;
+            prior.custom = custom;
+            prior.extended = extended;
+        }
         self.screens
             .remember(&prior, prefs, before_section, self.section, before_name);
         if self.screens.prompt(ctx, prefs, self.section) {

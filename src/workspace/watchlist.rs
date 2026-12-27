@@ -5,8 +5,10 @@ use super::alerts::AlertRequest;
 use crate::i18n::tr;
 use crate::model::alert::AlertAsset;
 use crate::model::chart::events::new_york;
+use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::model::watchlist::text::ImportReport;
 use crate::model::watchlist::{EntryId, WatchlistError, WatchlistInstrument, WatchlistNotice};
+use crate::service::screener::levels;
 use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
 use crate::ui::fundamentals::financials::Place;
@@ -16,7 +18,7 @@ use crate::ui::watchlist::sidebar::{
 use degenview_fundamentals::{Part, Priority};
 use degenview_market_core::InstrumentId;
 use degenview_market_core::lock::lock;
-use degenview_market_core::screener::MovingAverages;
+use degenview_market_core::market::session;
 use eframe::egui;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -84,60 +86,150 @@ pub(super) struct WatchlistPane {
 struct StockLevels {
     key: Option<InstrumentId>,
     since: Option<Instant>,
-    pending: Option<Pending<Result<MovingAverages, String>>>,
+    base: Option<levels::Snapshot>,
+    pending: Option<Pending<Result<levels::Snapshot, String>>>,
+}
+
+/// Reprices same-day regular-session moving averages using a fresher same-source regular mark.
+/// Extended-hours trades are never mixed into regular-session SMAs (`quote.shown().last` uses
+/// `regular_close` and `regular_close_ms` whenever extended hours is active).
+fn reprice_regular_session(
+    base: levels::Snapshot,
+    quote: &WatchlistQuote,
+) -> Option<levels::Snapshot> {
+    if !matches!(quote.freshness, Freshness::Live | Freshness::MarketClosed)
+        || quote.delayed
+        || quote.previous_close_only
+    {
+        return None;
+    }
+    let mark = quote.shown().last?;
+    let priced_ms = quote.extended.map_or(quote.timestamp_ms, |extended| {
+        Some(extended.regular_close_ms)
+    })?;
+    if priced_ms < base.fetched_ms {
+        return None;
+    }
+    if session::local_day(priced_ms) != base.levels.day {
+        return None;
+    }
+    let levels = base.levels.marked(base.levels.day, mark)?;
+    Some(levels::Snapshot {
+        fetched_ms: priced_ms,
+        levels,
+    })
 }
 
 impl WatchlistPane {
-    pub(super) fn sync_ma_selection(&mut self, mask: u16) {
+    pub(super) fn sync_ma_selection(&mut self, mask: u16, dollars: bool) {
         self.sidebar.stock.selected = Some(mask);
+        self.sidebar.stock.dollars = dollars;
     }
 
     /// Let the user scroll through symbols without launching one request per row.
     /// A closed panel, hidden tab or a replaced stock cannot consume an old reply.
-    fn sync_levels(&mut self, ctx: &egui::Context) {
-        use crate::service::screener::levels;
+    fn sync_levels(&mut self, ctx: &egui::Context, quote: Option<&WatchlistQuote>, now_ms: i64) {
         let card = &mut self.sidebar.stock;
         let job = &mut self.levels;
         if job.key != card.request {
             *job = StockLevels {
                 key: card.request.clone(),
                 since: Some(Instant::now()),
+                base: None,
                 pending: None,
             };
             card.data = None;
         }
         let Some(id) = &job.key else { return };
+        if card.retry {
+            card.retry = false;
+            job.base = None;
+            let stock = id.clone();
+            job.pending = Some(work_queue::start_for(
+                stock.source,
+                Some(ctx.into()),
+                move || {
+                    levels::refresh(stock.source, &stock.symbol, crate::clock::now_ms())
+                        .map_err(|e| crate::service::provider_message::message(&e))
+                },
+            ));
+            return;
+        }
         if let Some(pending) = &mut job.pending {
             if let Some(reply) = pending.poll_or(|| Err(tr!("Unavailable").to_owned())) {
-                card.data = Some(reply);
+                match reply {
+                    Ok(snapshot) => {
+                        job.base = Some(snapshot);
+                        let shown = quote
+                            .and_then(|q| reprice_regular_session(snapshot, q))
+                            .unwrap_or(snapshot);
+                        card.data = Some(Ok(shown));
+                    }
+                    Err(err) => {
+                        job.base = None;
+                        card.data = Some(Err(err));
+                    }
+                }
                 job.pending = None;
                 card.retry = false;
             }
             return;
         }
+        if let Some(mut base) = job.base {
+            if let Some(cached) = levels::cached(id.source, &id.symbol)
+                && cached.fetched_ms > base.fetched_ms
+            {
+                base = cached;
+                job.base = Some(base);
+            }
+            let shown = quote
+                .and_then(|q| reprice_regular_session(base, q))
+                .unwrap_or(base);
+            card.data = Some(Ok(shown));
+            if !levels::needs_sidebar_refresh(base, now_ms) {
+                return;
+            }
+            let stock = id.clone();
+            job.pending = Some(work_queue::start_for(
+                stock.source,
+                Some(ctx.into()),
+                move || {
+                    levels::fetch(stock.source, &stock.symbol, crate::clock::now_ms())
+                        .map_err(|e| crate::service::provider_message::message(&e))
+                },
+            ));
+            return;
+        }
         if card.data.is_some() {
             return;
         }
-        if !card.retry {
-            if let Some(held) = levels::recent(id.source, &id.symbol, crate::clock::now_ms()) {
-                card.data = Some(Ok(held));
-                ctx.request_repaint();
-                return;
-            }
-            let delay = Duration::from_millis(500);
-            let elapsed = job.since.get_or_insert_with(Instant::now).elapsed();
-            if elapsed < delay {
-                ctx.request_repaint_after(delay - elapsed);
-                return;
-            }
+        if let Some(held) = levels::cached(id.source, &id.symbol)
+            && !levels::day_rolled(held, now_ms)
+            && (levels::is_fresh(held, now_ms)
+                || quote
+                    .and_then(|q| reprice_regular_session(held, q))
+                    .is_some())
+        {
+            job.base = Some(held);
+            let shown = quote
+                .and_then(|q| reprice_regular_session(held, q))
+                .unwrap_or(held);
+            card.data = Some(Ok(shown));
+            ctx.request_repaint();
+            return;
         }
-        card.retry = false;
+        let delay = Duration::from_millis(500);
+        let elapsed = job.since.get_or_insert_with(Instant::now).elapsed();
+        if elapsed < delay {
+            ctx.request_repaint_after(delay - elapsed);
+            return;
+        }
         let stock = id.clone();
         job.pending = Some(work_queue::start_for(
             stock.source,
             Some(ctx.into()),
             move || {
-                levels::obtain(stock.source, &stock.symbol, crate::clock::now_ms(), None)
+                levels::fetch(stock.source, &stock.symbol, crate::clock::now_ms())
                     .map_err(|e| crate::service::provider_message::message(&e))
             },
         ));
@@ -294,8 +386,10 @@ impl ChartWorkspace {
             let prefs = lock(&self.store)
                 .setting::<crate::model::screener::Preferences>(super::screener::KEY)
                 .unwrap_or_default();
-            self.watchlist_pane.sync_ma_selection(prefs.selected_mas);
+            self.watchlist_pane
+                .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
         }
+        let dollars_before = self.watchlist_pane.sidebar.stock.dollars;
         if let Some(export) = &mut self.watchlist_pane.file_result {
             if let Some(Err(error)) = export.poll() {
                 self.watchlist_pane.notice = Some(WatchlistNotice::new(tr!("File Error"), error));
@@ -354,7 +448,25 @@ impl ChartWorkspace {
                 selected.filter(|_| !self.watchlist_pane.sidebar.stock.list_folded),
             )
         };
-        self.watchlist_pane.sync_levels(ctx);
+        let dollars_after = self.watchlist_pane.sidebar.stock.dollars;
+        if dollars_after != dollars_before {
+            let mut prefs = lock(&self.store)
+                .setting::<crate::model::screener::Preferences>(super::screener::KEY)
+                .unwrap_or_default();
+            prefs.ma_dollars = dollars_after;
+            let _ = lock(&self.store).set_setting(super::screener::KEY, &prefs);
+            self.screener.set_ma_dollars(dollars_after);
+        }
+        let now_ms = crate::clock::now_ms();
+        let level_quote = self
+            .watchlist_pane
+            .sidebar
+            .stock
+            .request
+            .as_ref()
+            .and_then(|id| self.quote_book.get_at_chart(id, now_ms));
+        self.watchlist_pane
+            .sync_levels(ctx, level_quote.as_ref(), now_ms);
         // Only the rows on screen ask for prices, not every list in the library.
         self.quote_coordinator.set_sidebar_demand(
             self.id,
@@ -736,5 +848,86 @@ mod tests {
         }
         frame(&ctx, &mut workspace, &paper, delete());
         assert_eq!(entries(&workspace), 1);
+    }
+
+    #[test]
+    fn regular_session_repricing_updates_same_day_levels_and_excludes_extended_hours() {
+        use super::reprice_regular_session;
+        use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
+        use crate::service::screener::levels::Snapshot;
+        use degenview_market_core::calendar::days_from_civil;
+        use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+        use degenview_market_core::market::session;
+        use degenview_market_core::screener::MovingAverages;
+
+        let day = days_from_civil(2026, 6, 17);
+        let fetched_ms = session::open_ms(day) + 3_600_000; // 10:30 ET
+        let base = Snapshot {
+            fetched_ms,
+            levels: MovingAverages {
+                day,
+                close: 100.0,
+                levels: [Some(90.0); 12],
+            },
+        };
+
+        // Live same-day regular-session quote reprices all SMAs and updates the mark time.
+        let live = WatchlistQuote {
+            last: Some(120.0),
+            timestamp_ms: Some(fetched_ms + 30_000),
+            freshness: Freshness::Live,
+            ..WatchlistQuote::default()
+        };
+        let repriced = reprice_regular_session(base, &live).unwrap();
+        assert_eq!(repriced.fetched_ms, fetched_ms + 30_000);
+        assert_eq!(repriced.levels.close, 120.0);
+        assert_eq!(repriced.levels.levels[0], Some(91.0));
+
+        // Extended-hours quote uses regular_close and regular_close_ms, NEVER ext.price.
+        let close_ms = session::close_ms(day);
+        let post_market = WatchlistQuote {
+            last: Some(150.0),
+            timestamp_ms: Some(close_ms + 3_600_000),
+            freshness: Freshness::MarketClosed,
+            extended: Some(ExtendedQuote {
+                session: ExtendedSession::Post,
+                price: 150.0,
+                timestamp_ms: close_ms + 3_600_000,
+                regular_close: 105.0,
+                previous_close: Some(100.0),
+                regular_close_ms: close_ms,
+            }),
+            ..WatchlistQuote::default()
+        };
+        let regular_close = reprice_regular_session(base, &post_market).unwrap();
+        assert_eq!(regular_close.fetched_ms, close_ms);
+        assert_eq!(regular_close.levels.close, 105.0);
+
+        // Stale, delayed, close-only, and next-day quotes never reprice the snapshot.
+        let stale = WatchlistQuote {
+            freshness: Freshness::Stale,
+            ..live.clone()
+        };
+        assert_eq!(reprice_regular_session(base, &stale), None);
+
+        let delayed = WatchlistQuote {
+            freshness: Freshness::Delayed,
+            delayed: true,
+            ..live.clone()
+        };
+        assert_eq!(reprice_regular_session(base, &delayed), None);
+
+        let close_only = WatchlistQuote {
+            freshness: Freshness::PreviousClose,
+            previous_close_only: true,
+            ..live.clone()
+        };
+        assert_eq!(reprice_regular_session(base, &close_only), None);
+
+        let next_day = WatchlistQuote {
+            timestamp_ms: Some(session::open_ms(day + 1) + 60_000),
+            ..live
+        };
+        assert_eq!(reprice_regular_session(base, &next_day), None);
     }
 }

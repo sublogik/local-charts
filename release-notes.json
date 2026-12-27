@@ -1,6 +1,124 @@
 {
   "versions": [
     {
+      "version": "1.1.2",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Delayed, frozen, untimed and close-only Interactive Brokers prices are now labeled accurately instead of appearing as Live, and no longer trigger live alert checks.",
+            "de": "Verzögerte, eingefrorene, zeitlose und nur als Schlusskurs verfügbare Kurse von Interactive Brokers werden jetzt korrekt gekennzeichnet statt als Live angezeigt und lösen keine Live-Alarme mehr aus.",
+            "es": "Los precios retrasados, congelados, sin hora o solo de cierre de Interactive Brokers ahora se etiquetan correctamente en lugar de mostrarse como En vivo, y ya no activan alertas en tiempo real.",
+            "hi": "Interactive Brokers की विलंबित, फ़्रीज़, बिना समय वाली और केवल पिछले बंद भाव वाली कीमतें अब Live की जगह सही लेबल दिखाती हैं और लाइव अलर्ट जाँच नहीं चलातीं।",
+            "pl": "Opóźnione, zamrożone, bez znacznika czasu i zawierające wyłącznie cenę zamknięcia kwotowania Interactive Brokers są teraz poprawnie oznaczane zamiast jako Na żywo i nie uruchamiają alertów na żywo.",
+            "ru": "Задержанные, замороженные, не имеющие времени и содержащие только цену закрытия котировки Interactive Brokers теперь помечаются точно вместо статуса «В реальном времени» и не запускают живые уведомления.",
+            "zh-Hant": "Interactive Brokers 的延遲、凍結、無時間戳記及僅含前收價的報價現在會正確標示，不再顯示為即時，也不會觸發即時警示檢查。",
+            "zh": "Interactive Brokers 的延迟、冻结、无时间戳及仅含前收价的报价现在会正确标注，不再显示为实时，也不会触发实时提醒检查。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Weekly return filters in the stock screener no longer send monthly performance tags to Interactive Brokers.",
+            "de": "Wöchentliche Renditefilter im Aktien-Screener senden keine monatlichen Performance-Filter mehr an Interactive Brokers.",
+            "es": "Los filtros de rendimiento semanal del filtro de acciones ya no envían etiquetas mensuales a Interactive Brokers.",
+            "hi": "स्टॉक स्क्रीनर के साप्ताहिक रिटर्न फ़िल्टर अब Interactive Brokers को मासिक प्रदर्शन टैग नहीं भेजते।",
+            "pl": "Tygodniowe filtry stopy zwrotu w skanerze akcji nie wysyłają już miesięcznych filtrów do Interactive Brokers.",
+            "ru": "Недельные фильтры доходности в скринере акций больше не отправляют месячные параметры в Interactive Brokers.",
+            "zh-Hant": "股票篩選器的週報酬條件不再向 Interactive Brokers 送出月報酬標籤。",
+            "zh": "股票筛选器的周回报条件不再向 Interactive Brokers 发送月回报标签。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Missing Interactive Brokers volume is preserved as unavailable instead of inflating relative volume at time.",
+            "de": "Fehlende Volumendaten von Interactive Brokers bleiben als nicht verfügbar markiert, statt das relative Volumen zu erhöhen.",
+            "es": "El volumen faltante de Interactive Brokers se mantiene como no disponible en lugar de inflar el volumen relativo a esta hora.",
+            "hi": "Interactive Brokers से गायब वॉल्यूम डेटा अब अनुपलब्ध के रूप में रखा जाता है और सापेक्ष वॉल्यूम को बढ़ा-चढ़ाकर नहीं दिखाता।",
+            "pl": "Brakujące dane o wolumenie z Interactive Brokers pozostają oznaczone jako niedostępne zamiast zawyżać wolumen względny.",
+            "ru": "Отсутствующие данные об объёме из Interactive Brokers сохраняются как недоступные вместо завышения относительного объёма.",
+            "zh-Hant": "Interactive Brokers 缺少的成交量會保留為無資料，不再誇大同時段相對成交量。",
+            "zh": "Interactive Brokers 缺失的成交量会保留为无数据，不再夸大同时段相对成交量。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Yesterday's premarket data can no longer qualify for today's premarket screen, and cached extended-hours results reset at 04:00 ET.",
+            "de": "Vorbörsliche Daten von gestern gelten nicht mehr für den heutigen Screener, und zwischengespeicherte Werte werden um 04:00 ET zurückgesetzt.",
+            "es": "Los datos premercado de ayer ya no califican para el filtro de hoy y la caché de horario extendido se reinicia a las 04:00 ET.",
+            "hi": "कल का प्रीमार्केट डेटा अब आज के प्रीमार्केट स्क्रीन में नहीं गिना जाता, और कैश किए गए एक्सटेंडेड-आवर परिणाम 04:00 ET पर रीसेट होते हैं।",
+            "pl": "Wczorajsze dane z premarketu nie kwalifikują się już do dzisiejszego skanera, a pamięć podręczna sesji rozszerzonej resetuje się o 04:00 ET.",
+            "ru": "Вчерашние данные премаркета больше не проходят в сегодняшний скринер, а кэш расширенных торгов сбрасывается в 04:00 ET.",
+            "zh-Hant": "昨日盤前資料不會再通過今日盤前篩選，延伸時段快取會在美東 04:00 重置。",
+            "zh": "昨日盘前数据不会再通过今日盘前筛选，延长时段缓存会在美东 04:00 重置。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Korean and other international Interactive Brokers stocks now follow their own exchange hours instead of New York hours.",
+            "de": "Koreanische und andere internationale Aktien bei Interactive Brokers richten sich jetzt nach ihren eigenen Handelszeiten statt nach New York.",
+            "es": "Las acciones coreanas y otras internacionales de Interactive Brokers ahora siguen su propio horario bursátil en lugar del de Nueva York.",
+            "hi": "Interactive Brokers के कोरियाई और अन्य अंतरराष्ट्रीय शेयर अब न्यूयॉर्क समय के बजाय अपने एक्सचेंज के समय का पालन करते हैं।",
+            "pl": "Koreańskie i inne międzynarodowe akcje z Interactive Brokers korzystają teraz z godzin własnej giełdy zamiast czasu nowojorskiego.",
+            "ru": "Корейские и другие международные акции в Interactive Brokers теперь учитывают часы своей биржи вместо времени Нью-Йорка.",
+            "zh-Hant": "Interactive Brokers 的韓國與其他國際股票現在會遵循所屬交易所時間，而非紐約時間。",
+            "zh": "Interactive Brokers 的韩国及其他国际股票现在会遵循所属交易所时间，而非纽约时间。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Sidebar moving-average distances show their timestamp and price, stay synced in % or $ mode with the screener, reprice same-day quotes without extra historical requests, and auto-refresh only after a trading-day rollover.",
+            "de": "Die gleitenden Durchschnitte in der Seitenleiste zeigen Zeitstempel und Preis, bleiben im %- oder $-Modus mit dem Screener synchron, aktualisieren Tagesschlusskurse ohne zusätzliche Verlaufsabfragen und laden erst am neuen Handelstag automatisch neu.",
+            "es": "Las distancias de medias móviles en la barra lateral muestran su hora y precio, se sincronizan en % o $ con el filtro, recalculan cotizaciones del mismo día sin pedir más historial y solo se actualizan automáticamente al cambiar de jornada.",
+            "hi": "साइडबार के मूविंग-एवरेज अंतर अब समय और कीमत दिखाते हैं, स्क्रीनर के साथ % या $ मोड में सिंक रहते हैं, बिना अतिरिक्त हिस्टॉरिकल अनुरोध के उसी दिन के भाव अपडेट करते हैं, और केवल नए कारोबारी दिन पर स्वतः रीफ़्रेश होते हैं।",
+            "pl": "Odległości średnich kroczących w panelu bocznym pokazują czas i cenę, są zsynchronizowane w trybie % lub $ ze skanerem, przeliczają bieżące kwotowania bez dodatkowych zapytań o historię i odświeżają się automatycznie dopiero w nowym dniu sesyjnym.",
+            "ru": "Отклонения от скользящих средних в боковой панели показывают время и цену, синхронизируются с экранером в режимах % и $, пересчитываются по дневным котировкам без лишних запросов истории и автоматически обновляются только при смене торгового дня.",
+            "zh-Hant": "側邊欄的均線距離會顯示時間與價格，與篩選器同步 % 或 $ 模式，同日行情直接重算而不發送額外歷史請求，並僅在交易日切換時自動重新整理。",
+            "zh": "侧边栏的均线距离会显示时间与价格，与筛选器同步 % 或 $ 模式，同日行情直接重算而不发送额外历史请求，并仅在交易日切换时自动刷新。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Symbol search tabs no longer clip in narrow windows and place overflow tabs into a menu while keeping the active tab visible.",
+            "de": "Tabs in der Symbolsuche werden in schmalen Fenstern nicht mehr abgeschnitten; überzählige Tabs wechseln in ein Menü und der aktive Tab bleibt sichtbar.",
+            "es": "Las pestañas de búsqueda de símbolos ya no se recortan en ventanas estrechas y agrupan las sobrantes en un menú manteniendo visible la activa.",
+            "hi": "संकरी विंडो में सिंबल खोज टैब अब कटते नहीं हैं और अतिरिक्त टैब मेनू में चले जाते हैं जबकि सक्रिय टैब दिखाई देता रहता है।",
+            "pl": "Karty wyszukiwania symboli nie są już ucinane w wąskich oknach — nadmiarowe przechodzą do menu, a aktywna karta pozostaje widoczna.",
+            "ru": "Вкладки поиска символов больше не обрезаются в узких окнах и переносятся в меню переполнения, оставляя активную вкладку видимой.",
+            "zh-Hant": "窄視窗中的商品搜尋分頁不再被截斷，多餘分頁會收進選單並保留目前分頁顯示。",
+            "zh": "窄窗口中的代码搜索标签不再被截断，多余标签会收进菜单并保持当前标签可见。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Screener custom and extended-hours toggles stay editable on non-daily views, and opening share-class tickers such as BRK.B from the screener matches the expected symbol format.",
+            "de": "Benutzerdefinierte und vor-/nachbörsliche Screener-Optionen bleiben auf nicht-täglichen Ansichten bearbeitbar, und Aktienklassen wie BRK.B öffnen sich im erwarteten Symbolformat.",
+            "es": "Los controles personalizados y de horario extendido del filtro siguen siendo editables en vistas no diarias, y símbolos como BRK.B se abren con el formato esperado.",
+            "hi": "स्क्रीनर के कस्टम और एक्सटेंडेड-आवर टॉगल गैर-दैनिक दृश्यों पर भी संपादन योग्य रहते हैं, और BRK.B जैसे शेयर-क्लास सिंबल सही प्रारूप में खुलते हैं।",
+            "pl": "Przełączniki własnych filtrów i sesji rozszerzonej w skanerze pozostają edytowalne w widokach innych niż dzienny, a symbole typu BRK.B otwierają się w właściwym formacie.",
+            "ru": "Переключатели пользовательских фильтров и расширенной сессии остаются доступными вне дневного режима, а тикеры классов акций вроде BRK.B открываются в нужном формате.",
+            "zh-Hant": "非日線檢視下仍可調整篩選器的自訂與延伸時段開關，且從篩選器開啟 BRK.B 等股別代碼時會使用正確格式。",
+            "zh": "非日线视图下仍可调整筛选器的自定义与延长时段开关，且从筛选器打开 BRK.B 等股别代码时会使用正确格式。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.1.1",
       "date": "2026-12-27",
       "changes": [

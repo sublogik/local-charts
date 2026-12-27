@@ -71,6 +71,33 @@ pub struct Share {
     pub fund: bool,
 }
 
+/// Which market-data mode the program delivered for a price stream.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MarketDataKind {
+    #[default]
+    Unknown,
+    Realtime,
+    Frozen,
+    Delayed,
+    DelayedFrozen,
+}
+
+impl MarketDataKind {
+    pub fn is_delayed(self) -> bool {
+        matches!(self, Self::Delayed | Self::DelayedFrozen)
+    }
+}
+
+/// Whether a quote's price came from a trade tick or only from the previous session's close.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PriceBasis {
+    /// A `Last` or `DelayedLast` trade price.
+    #[default]
+    Trade,
+    /// Only a `Close` or `DelayedClose` tick arrived (no trade price).
+    PreviousClose,
+}
+
 /// A share's latest price.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Price {
@@ -78,10 +105,17 @@ pub struct Price {
     pub last: f64,
     /// The close of the session before the one the last price is in, where the program says.
     pub previous_close: Option<f64>,
-    /// When the last price was made, in milliseconds since 1970.
-    pub at_ms: i64,
+    /// When the last trade occurred (from `LastTimestamp` / `DelayedLastTimestamp`), in
+    /// milliseconds since 1970; `None` when the program sent no trade time or only a close.
+    pub trade_at_ms: Option<i64>,
+    /// When this price was read from the program, in milliseconds since 1970.
+    pub received_at_ms: i64,
     /// Whether the exchange is shut.
     pub closed: bool,
+    /// Which market-data mode the program reported or implied for this quote.
+    pub data_kind: MarketDataKind,
+    /// Whether `last` is a trade price or fell back to the previous close.
+    pub basis: PriceBasis,
 }
 
 /// What an option contract last traded and is offered at. A figure the program has none of is

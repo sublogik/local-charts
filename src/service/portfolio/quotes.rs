@@ -503,7 +503,7 @@ fn build_projection(
                 Err(_) => conversion.rate,
             }
         };
-        let timestamp = if matches!(source.freshness, Freshness::Live | Freshness::MarketClosed) {
+        let timestamp = if source.freshness.is_current() {
             now_ms
         } else {
             source.timestamp_ms.unwrap_or(0)

@@ -967,7 +967,7 @@ impl Engine {
                 let quote = self.with_stream_reference(planned.listing, key, quote.clone(), now);
                 let mut row =
                     WatchlistQuote::from_source((request.symbol.as_str(), source), &quote, now);
-                if quote.trade_time_unknown {
+                if quote.trade_time_unknown && !quote.previous_close_only && !quote.delayed {
                     row.timestamp_ms = self.traded_by(key, &quote);
                 }
                 updates.insert(key.clone(), row);
@@ -2803,6 +2803,72 @@ mod tests {
         assert_eq!(row().1, Some(T0 + 24_000));
         bitstamp_poll(&engine, 112.0, T0 + 30_000);
         assert_eq!(row().1, Some(T0 + 24_000));
+    }
+
+    #[test]
+    fn close_only_and_delayed_untimed_ibkr_quotes_never_inherit_a_fabricated_timestamp() {
+        let (engine, book, _provider) = setup();
+        let aapl = id(DataSource::Ibkr, "AAPL");
+        // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (US regular session open).
+        let open = 1_797_435_090_000;
+        lock(&engine).update(1, vec![aapl.clone()], true, open);
+        let apply = |quote: SourceQuote, at: i64| {
+            let planned = lock(&engine).plan(at).remove(0);
+            let outcome = Outcome::from_quotes([("AAPL".to_owned(), quote)].into());
+            lock(&engine).apply(&planned, &outcome, at);
+            book.get(&aapl).expect("row")
+        };
+
+        // Start with a genuine timed real-time trade at 200.0.
+        let first = apply(
+            SourceQuote {
+                price: 200.0,
+                previous_day_price: Some(198.0),
+                timestamp_ms: Some(open),
+                ..SourceQuote::default()
+            },
+            open,
+        );
+        assert_eq!(first.freshness, Freshness::Live);
+        assert_eq!(first.timestamp_ms, Some(open));
+
+        // A close-only quote at the exact same price must NOT reuse the prior trade timestamp.
+        let close_only = apply(
+            SourceQuote {
+                price: 200.0,
+                timestamp_ms: None,
+                trade_time_unknown: true,
+                previous_close_only: true,
+                ..SourceQuote::default()
+            },
+            open + 15_000,
+        );
+        assert_eq!(close_only.freshness, Freshness::PreviousClose);
+        assert_eq!(close_only.timestamp_ms, None);
+
+        // Re-seed timed live quote, then receive a delayed untimed quote at the same price.
+        let _ = apply(
+            SourceQuote {
+                price: 200.0,
+                previous_day_price: Some(198.0),
+                timestamp_ms: Some(open + 30_000),
+                ..SourceQuote::default()
+            },
+            open + 30_000,
+        );
+        let delayed_untimed = apply(
+            SourceQuote {
+                price: 200.0,
+                previous_day_price: Some(198.0),
+                timestamp_ms: None,
+                trade_time_unknown: true,
+                delayed: true,
+                ..SourceQuote::default()
+            },
+            open + 45_000,
+        );
+        assert_eq!(delayed_untimed.freshness, Freshness::Delayed);
+        assert_eq!(delayed_untimed.timestamp_ms, None);
     }
 
     #[test]

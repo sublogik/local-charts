@@ -3,10 +3,11 @@
 use super::{TwsGateway, bars, lookup, wire_error};
 use degenview_market::ports::gateway::Error;
 use degenview_market_core::DataSource;
-use degenview_market_core::screener::{Candidate, Cap, Filters, Metric, Preset};
+use degenview_market_core::screener::{Candidate, Cap, Filters, Interval, Metric, Preset};
 use ibapi::contracts::{SecurityType, TagValue};
 use ibapi::scanner::ScannerSubscription;
 use ibapi::subscriptions::SubscriptionItem;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 fn code(preset: Preset) -> &'static str {
@@ -42,11 +43,21 @@ fn spec(preset: Preset, filters: Filters, scan: &str) -> ScannerSubscription {
     if let Some(rule) = filters.rule(preset, Metric::MarketCap) {
         add("marketCapAbove1e6", rule.value);
     }
-    if let Some(rule) = filters.rule(preset, Metric::Return)
-        && let Some(gain) = rule.floor()
-        && matches!(rule.period, 1 | 3 | 6)
-    {
-        add(&format!("histPerfRatio{}mAbove", rule.period), gain);
+    let mut monthly_returns = BTreeMap::<u16, f64>::new();
+    for (id, rule) in filters.active(preset) {
+        if id == Metric::Return
+            && rule.interval != Interval::Week
+            && matches!(rule.period, 1 | 3 | 6)
+            && let Some(gain) = rule.floor().filter(|n| n.is_finite())
+        {
+            monthly_returns
+                .entry(rule.period)
+                .and_modify(|current| *current = current.max(gain))
+                .or_insert(gain);
+        }
+    }
+    for (period, gain) in monthly_returns {
+        add(&format!("histPerfRatio{period}mAbove"), gain);
     }
     sub
 }
@@ -145,5 +156,140 @@ mod tests {
         assert_eq!(filters[0].value, "300");
         assert_eq!(filters[1].tag, "histPerfRatio3mAbove");
         assert_eq!(filters[1].value, "50");
+    }
+
+    #[test]
+    fn weekly_return_filters_never_send_monthly_scanner_tags() {
+        use degenview_market_core::screener::{Comparison, Rule};
+
+        for period in [1, 3, 6, 12] {
+            let preset = Preset::Liquid;
+            let mut filters = preset.defaults();
+            let weekly = Rule {
+                interval: Interval::Week,
+                comparison: Comparison::AtLeast,
+                value: 10.0,
+                upper: 50.0,
+                period,
+            };
+            assert!(filters.set(preset, Metric::Return, Some(weekly)));
+            let sub = spec(preset, filters, code(preset));
+            assert!(
+                !sub.filter_options
+                    .iter()
+                    .any(|tv| tv.tag.starts_with("histPerfRatio")),
+                "{period}W should not emit monthly IBKR tag: {:?}",
+                sub.filter_options
+            );
+        }
+    }
+
+    #[test]
+    fn monthly_return_tags_are_order_independent_and_ignore_weekly_siblings() {
+        use degenview_market_core::screener::{Comparison, Rule};
+
+        let preset = Preset::Liquid;
+        let weekly = Rule {
+            interval: Interval::Week,
+            comparison: Comparison::AtLeast,
+            value: 10.0,
+            upper: 50.0,
+            period: 1,
+        };
+        let three_months = Rule {
+            interval: Interval::Day,
+            comparison: Comparison::AtLeast,
+            value: 20.0,
+            upper: 80.0,
+            period: 3,
+        };
+        let one_month = Rule {
+            interval: Interval::Day,
+            comparison: Comparison::Between,
+            value: 5.0,
+            upper: 30.0,
+            period: 1,
+        };
+        let six_months = Rule {
+            interval: Interval::Day,
+            comparison: Comparison::Above,
+            value: 40.0,
+            upper: 100.0,
+            period: 6,
+        };
+        let twelve_months = Rule {
+            interval: Interval::Day,
+            comparison: Comparison::AtLeast,
+            value: 15.0,
+            upper: 100.0,
+            period: 12,
+        };
+        let capped_month = Rule {
+            interval: Interval::Day,
+            comparison: Comparison::AtMost,
+            value: 12.0,
+            upper: 50.0,
+            period: 1,
+        };
+
+        let tags = |filters: Filters| -> Vec<(String, String)> {
+            spec(preset, filters, code(preset))
+                .filter_options
+                .into_iter()
+                .map(|tv| (tv.tag, tv.value))
+                .collect()
+        };
+
+        // Weekly primary + monthly repeat sends only the monthly IBKR tag.
+        let mut weekly_first = preset.defaults();
+        assert!(weekly_first.edit(preset, Metric::Return, None, Some(weekly)));
+        assert!(weekly_first.edit(preset, Metric::Return, None, Some(three_months)));
+
+        // Swapping order (monthly primary + weekly repeat) produces identical tags.
+        let mut monthly_first = preset.defaults();
+        assert!(monthly_first.edit(preset, Metric::Return, None, Some(three_months)));
+        assert!(monthly_first.edit(preset, Metric::Return, None, Some(weekly)));
+
+        // Removing the primary weekly rule keeps identical outbound tags.
+        let mut after_delete = weekly_first.clone();
+        assert!(after_delete.edit(
+            preset,
+            Metric::Return,
+            Some(weekly.field(Metric::Return)),
+            None
+        ));
+
+        let expected = vec![
+            ("marketCapAbove1e6".to_owned(), "300".to_owned()),
+            ("histPerfRatio3mAbove".to_owned(), "20".to_owned()),
+        ];
+        assert_eq!(tags(weekly_first), expected);
+        assert_eq!(tags(monthly_first), expected);
+        assert_eq!(tags(after_delete), expected);
+
+        // Multiple monthly rules in reverse order emit deterministically sorted 1m, 3m, 6m tags;
+        // unsupported periods (12M) and ceiling-only rules (AtMost) emit none.
+        let mut multi = preset.defaults();
+        assert!(multi.edit(preset, Metric::Return, None, Some(six_months)));
+        assert!(multi.edit(preset, Metric::Return, None, Some(twelve_months)));
+        assert!(multi.edit(preset, Metric::Return, None, Some(three_months)));
+        assert!(multi.edit(preset, Metric::Return, None, Some(one_month)));
+        assert!(multi.edit(preset, Metric::Return, None, Some(weekly)));
+        assert_eq!(
+            tags(multi),
+            vec![
+                ("marketCapAbove1e6".to_owned(), "300".to_owned()),
+                ("histPerfRatio1mAbove".to_owned(), "5".to_owned()),
+                ("histPerfRatio3mAbove".to_owned(), "20".to_owned()),
+                ("histPerfRatio6mAbove".to_owned(), "40".to_owned()),
+            ]
+        );
+
+        let mut ceiling = preset.defaults();
+        assert!(ceiling.set(preset, Metric::Return, Some(capped_month)));
+        assert_eq!(
+            tags(ceiling),
+            vec![("marketCapAbove1e6".to_owned(), "300".to_owned())]
+        );
     }
 }

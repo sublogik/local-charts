@@ -4,6 +4,19 @@ What changed for people who use DegenView, release by release, newest first. `to
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.1.2 (2026-12-27)
+
+### Fixed
+
+- Delayed, frozen, untimed and close-only Interactive Brokers prices are now labeled accurately instead of appearing as Live, and no longer trigger live alert checks.
+- Weekly return filters in the stock screener no longer send monthly performance tags to Interactive Brokers.
+- Missing Interactive Brokers volume is preserved as unavailable instead of inflating relative volume at time.
+- Yesterday's premarket data can no longer qualify for today's premarket screen, and cached extended-hours results reset at 04:00 ET.
+- Korean and other international Interactive Brokers stocks now follow their own exchange hours instead of New York hours.
+- Sidebar moving-average distances show their timestamp and price, stay synced in % or $ mode with the screener, reprice same-day quotes without extra historical requests, and auto-refresh only after a trading-day rollover.
+- Symbol search tabs no longer clip in narrow windows and place overflow tabs into a menu while keeping the active tab visible.
+- Screener custom and extended-hours toggles stay editable on non-daily views, and opening share-class tickers such as BRK.B from the screener matches the expected symbol format.
+
 ## 1.1.1 (2026-12-27)
 
 ### Fixed

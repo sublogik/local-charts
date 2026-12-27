@@ -148,7 +148,10 @@ fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
             high: bar.high,
             low: bar.low,
             close: bar.close,
-            volume: bar.volume.filter(|volume| *volume >= 0.0).unwrap_or(0.0),
+            volume: bar
+                .volume
+                .filter(|volume| volume.is_finite() && *volume >= 0.0)
+                .unwrap_or(f64::NAN),
         })
 }
 
@@ -167,5 +170,89 @@ impl CandleSource for Ibkr {
                 ..*request
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ports::fakes::Rig;
+    use degenview_market_core::calendar::days_from_civil;
+    use degenview_market_core::market::session::is_trading_day;
+    use degenview_market_core::screener::{Cap, Comparison, Metric, Metrics, Preset, Rule};
+
+    fn daily_bar(day: i64, price: f64, volume: Option<f64>) -> Bar {
+        Bar {
+            stamp: Stamp::Day(day),
+            open: price,
+            high: price + 1.0,
+            low: price - 1.0,
+            close: price,
+            volume,
+        }
+    }
+
+    #[test]
+    fn missing_or_negative_volume_stays_unknown_while_documented_zero_stays_zero() {
+        let last = days_from_civil(2026, 3, 31);
+        let days: Vec<i64> = (last - 40..=last)
+            .filter(|&day| is_trading_day(day))
+            .collect();
+        let preset = Preset::Liquid;
+        let mut filters = preset.defaults();
+        assert!(filters.set(
+            preset,
+            Metric::Volume,
+            Some(Rule {
+                comparison: Comparison::AtMost,
+                value: 100.0,
+                ..Metric::Volume.suggested(preset)
+            }),
+        ));
+        assert!(filters.set(preset, Metric::Turnover, None));
+
+        for unknown in [None, Some(-1.0), Some(f64::NAN), Some(f64::INFINITY)] {
+            let rig = Rig::new();
+            let mut raw: Vec<Bar> = days
+                .iter()
+                .map(|&day| daily_bar(day, 20.0, Some(500.0)))
+                .collect();
+            raw.last_mut().unwrap().volume = unknown;
+            rig.gateway.answer_bars(raw);
+            let candles = Ibkr::new(&rig.context())
+                .fetch_candles(&CandleRequest::latest(
+                    &VenueSymbol::new(DataSource::Ibkr, "AAPL"),
+                    Timeframe::DAY_1,
+                    days.len(),
+                ))
+                .unwrap();
+            assert!(
+                candles.last().unwrap().volume.is_nan(),
+                "unknown volume {unknown:?} must stay NaN"
+            );
+            assert!(
+                Metrics::for_screen(&candles, preset, &filters).is_none(),
+                "unknown volume {unknown:?} must not pass volume <= 100"
+            );
+        }
+
+        // Genuine documented zero volume stays 0.0 and passes volume <= 100.
+        let rig = Rig::new();
+        let mut raw: Vec<Bar> = days
+            .iter()
+            .map(|&day| daily_bar(day, 20.0, Some(500.0)))
+            .collect();
+        raw.last_mut().unwrap().volume = Some(0.0);
+        rig.gateway.answer_bars(raw);
+        let candles = Ibkr::new(&rig.context())
+            .fetch_candles(&CandleRequest::latest(
+                &VenueSymbol::new(DataSource::Ibkr, "AAPL"),
+                Timeframe::DAY_1,
+                days.len(),
+            ))
+            .unwrap();
+        assert_eq!(candles.last().unwrap().volume, 0.0);
+        let metrics = Metrics::for_screen(&candles, preset, &filters).unwrap();
+        assert!(filters.matches(preset, &metrics, Cap::Millions(500.0)));
     }
 }

@@ -14,6 +14,10 @@ use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 /// The height of the tabs' well and of the pull-down beside it.
 const CONTROL: f32 = 32.0;
 const TAB_TEXT: f32 = 13.0;
+/// Width of the overflow trigger button when not all tabs fit whole.
+pub(super) const OVERFLOW_WIDTH: f32 = 30.0;
+/// Gap between the last visible tab and the overflow trigger button.
+pub(super) const OVERFLOW_GAP: f32 = 4.0;
 
 /// The tabs, `selected` raised, and the filter at their right. Returns what was chosen this frame.
 pub(super) fn tab_row(
@@ -39,11 +43,21 @@ pub(super) fn tab_row(
             .x
         })
         .collect();
-    let fit = fit_tabs(&widths, full_filter, tab_room(area.width()));
+    let room = tab_room(area.width());
+    let fit = fit_tabs(&widths, full_filter, room);
+    let filter_space = full_filter.map_or(0.0, |full| {
+        FILTER_GAP + if fit.compact { FILTER_COMPACT } else { full }
+    });
+    let tabs_budget = (room - filter_space).max(0.0);
+    let selected_index = tabs.iter().position(|tab| *tab == selected);
+    let (visible, hidden) = if fit.overflow {
+        let budget = (tabs_budget - OVERFLOW_GAP - OVERFLOW_WIDTH).max(0.0);
+        partition_tabs(&widths, fit.padding, selected_index, budget)
+    } else {
+        ((0..tabs.len()).collect(), Vec::new())
+    };
 
-    // A language whose tabs do not fit even in the tightest row is cut where the pull-down
-    // starts, never drawn under it.
-    let tabs_right = full_filter.map_or(area.right(), |full| {
+    let tabs_right = full_filter.map_or(area.right() - PADDING, |full| {
         let filter = if fit.compact { FILTER_COMPACT } else { full };
         area.right() - PADDING - filter - FILTER_GAP
     });
@@ -51,15 +65,11 @@ pub(super) fn tab_row(
         area.min,
         pos2(tabs_right, area.bottom()),
     ));
-    // Keep the same hit area as the filter and use a single underline for the current scope.
-    let all: f32 = widths.iter().map(|label| label + fit.padding).sum();
-    let well = Rect::from_min_size(
-        pos2(area.left() + PADDING, area.center().y - CONTROL / 2.0),
-        vec2(all + 2.0 * outline::INSET, CONTROL),
-    );
+    let well_top = area.center().y - CONTROL / 2.0;
     let mut scope = None;
-    let mut x = well.left() + outline::INSET;
-    for tab in tabs {
+    let mut x = area.left() + PADDING + outline::INSET;
+    for index in visible {
+        let tab = tabs[index];
         let active = tab == selected;
         let label = kit::galley(
             ui,
@@ -74,7 +84,7 @@ pub(super) fn tab_row(
             f32::INFINITY,
         );
         let width = label.size().x + fit.padding;
-        let rect = Rect::from_min_size(pos2(x, well.top()), vec2(width, well.height()));
+        let rect = Rect::from_min_size(pos2(x, well_top), vec2(width, CONTROL));
         let response = ui
             .interact(
                 rect,
@@ -111,8 +121,62 @@ pub(super) fn tab_row(
         }
         x += width;
     }
+    if !hidden.is_empty() {
+        let hidden_tabs: Vec<Scope> = hidden.into_iter().map(|i| tabs[i]).collect();
+        let trigger = Rect::from_min_size(
+            pos2(x + OVERFLOW_GAP, well_top),
+            vec2(OVERFLOW_WIDTH, CONTROL),
+        );
+        if let Some(picked) = overflow_button(ui, trigger, &hidden_tabs, selected) {
+            scope = Some(picked);
+        }
+    }
     let filter = menu.and_then(|menu| filter_button(ui, area, &menu, fit.compact));
     (scope, filter)
+}
+
+/// Overflow trigger for whole categories that do not fit in a narrow tab row.
+fn overflow_button(ui: &mut Ui, rect: Rect, hidden: &[Scope], selected: Scope) -> Option<Scope> {
+    let response = ui
+        .interact(
+            rect,
+            Id::unique("symbol_picker_tabs_overflow"),
+            Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response =
+        crate::ui::accessibility::label(response, tr!("More")).on_hover_text(tr!("More"));
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    if open || response.hovered() {
+        ui.painter().rect_filled(rect, 4.0, theme::quaternary(0.4));
+    }
+    let color = if open || response.hovered() {
+        theme::text_primary()
+    } else {
+        theme::text_secondary()
+    };
+    icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(15.0)),
+        Icon::Ellipsis,
+        color,
+    );
+    let rows: Vec<(&str, Option<&str>)> = hidden.iter().map(|tab| (tab.title(), None)).collect();
+    let mut chosen = None;
+    kit::fitted_menu_rows(ui, &response, egui::RectAlign::BOTTOM_END, &rows, |ui| {
+        kit::menu_scope(ui, 0.0);
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        for &tab in hidden {
+            let mut row = kit::MenuRow::new(tab.title());
+            row.reserve_icon = false;
+            row.current = tab == selected;
+            if kit::menu_row(ui, row).clicked() {
+                chosen = Some(tab);
+                ui.close();
+            }
+        }
+    });
+    chosen
 }
 
 /// The pull-down at the right of the tabs; just its icon when the tabs need the room.
@@ -391,6 +455,8 @@ pub(super) struct TabFit {
     pub(super) padding: f32,
     /// The pull-down shows only its icon.
     pub(super) compact: bool,
+    /// Not every tab fits whole even at the tightest padding; hidden tabs move to the overflow menu.
+    pub(super) overflow: bool,
 }
 
 /// Fits tabs with labels `labels` wide and a pull-down `filter` wide (`None`: there is none)
@@ -409,11 +475,55 @@ pub(super) fn fit_tabs(labels: &[f32], filter: Option<f32>, room: f32) -> TabFit
             FILTER_GAP + if compact { FILTER_COMPACT } else { full }
         });
         if tabs + filter <= room {
-            return TabFit { padding, compact };
+            return TabFit {
+                padding,
+                compact,
+                overflow: false,
+            };
         }
     }
     TabFit {
         padding: TAB_PADDINGS[3],
         compact: true,
+        overflow: true,
     }
+}
+
+/// Splits tab indices into `(visible, hidden)` for a row with `budget` width for visible tabs.
+/// Every visible tab fits whole without clipping, and `selected_index` is always kept visible
+/// (moving trailing tabs to `hidden` as needed to make room for it).
+pub(super) fn partition_tabs(
+    widths: &[f32],
+    padding: f32,
+    selected_index: Option<usize>,
+    budget: f32,
+) -> (Vec<usize>, Vec<usize>) {
+    let mut visible = Vec::new();
+    let mut used = 0.0;
+    for (index, &width) in widths.iter().enumerate() {
+        let need = width + padding;
+        if used + need <= budget || visible.is_empty() {
+            visible.push(index);
+            used += need;
+        } else {
+            break;
+        }
+    }
+    if let Some(selected) = selected_index
+        && selected < widths.len()
+        && !visible.contains(&selected)
+    {
+        let need = widths[selected] + padding;
+        while used + need > budget {
+            let Some(last) = visible.pop() else {
+                break;
+            };
+            used -= widths[last] + padding;
+        }
+        visible.push(selected);
+    }
+    let hidden = (0..widths.len())
+        .filter(|index| !visible.contains(index))
+        .collect();
+    (visible, hidden)
 }

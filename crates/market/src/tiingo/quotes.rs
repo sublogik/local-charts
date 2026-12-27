@@ -66,13 +66,8 @@ impl QuoteSource for Tiingo {
                 SourceQuote {
                     price: newest.close,
                     previous_day_price: self.ticks.day_ago(symbol, at),
-                    volume_24h: None,
-                    volume_kind: None,
                     timestamp_ms: Some(at),
-                    extended: None,
-                    market_closed: false,
-                    trade_time_unknown: false,
-                    own: Vec::new(),
+                    ..SourceQuote::default()
                 },
             );
         }

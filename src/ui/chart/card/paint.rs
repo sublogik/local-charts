@@ -262,6 +262,7 @@ impl ChartCard {
         let peak = candles
             .iter()
             .map(|candle| candle.volume)
+            .filter(|volume| volume.is_finite() && *volume > 0.0)
             .fold(0.0, f64::max);
         if peak <= 0.0 {
             return;
@@ -274,7 +275,7 @@ impl ChartCard {
         let mut column: Option<(Rect, Color32)> = None;
         let paint = |(bar, color): (Rect, Color32)| painter.rect_filled(bar, 0.0, color);
         for (index, candle) in candles.iter().enumerate() {
-            if candle.volume <= 0.0 {
+            if !(candle.volume.is_finite() && candle.volume > 0.0) {
                 continue;
             }
             let height = (pane_height * (candle.volume / peak) as f32).max(1.0);

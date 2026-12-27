@@ -141,17 +141,11 @@ fn parse(
                 request.symbol.as_str().to_owned(),
                 SourceQuote {
                     price: mid,
-                    previous_day_price: None,
-                    volume_24h: None,
-                    volume_kind: None,
                     timestamp_ms: price
                         .pointer("/time")
                         .and_then(Value::as_str)
                         .and_then(degenview_market_core::calendar::parse_iso8601),
-                    extended: None,
-                    market_closed: false,
-                    trade_time_unknown: false,
-                    own: Vec::new(),
+                    ..SourceQuote::default()
                 },
             );
         }
@@ -387,14 +381,7 @@ mod tests {
     fn quote(price: f64) -> SourceQuote {
         SourceQuote {
             price,
-            previous_day_price: None,
-            volume_24h: None,
-            volume_kind: None,
-            timestamp_ms: None,
-            extended: None,
-            market_closed: false,
-            trade_time_unknown: false,
-            own: Vec::new(),
+            ..SourceQuote::default()
         }
     }
 

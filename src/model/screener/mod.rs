@@ -71,10 +71,17 @@ pub struct Screen {
     pub extended: bool,
     pub columns: Vec<Column>,
     pub section: Section,
+    #[serde(default)]
+    pub sort_column: Option<Column>,
+    #[serde(default)]
+    pub sort_ascending: Option<bool>,
+    #[serde(default)]
+    pub ma_dollars: bool,
 }
 
 impl Screen {
     pub fn capture(prefs: &Preferences, section: Section) -> Self {
+        let persist_sort = !matches!(prefs.sort_column, Some(Column::Study(_)));
         Self {
             preset: prefs.preset,
             filters: prefs.filters(),
@@ -82,6 +89,9 @@ impl Screen {
             extended: prefs.extended,
             columns: prefs.columns.clone(),
             section,
+            sort_column: persist_sort.then_some(prefs.sort_column).flatten(),
+            sort_ascending: persist_sort.then_some(prefs.sort_ascending).flatten(),
+            ma_dollars: prefs.ma_dollars,
         }
     }
 
@@ -90,6 +100,9 @@ impl Screen {
         prefs.selected_mas = self.selected_mas;
         prefs.extended = self.extended;
         prefs.columns.clone_from(&self.columns);
+        prefs.sort_column = self.sort_column;
+        prefs.sort_ascending = self.sort_ascending;
+        prefs.ma_dollars = self.ma_dollars;
         prefs.set_filters(self.filters.clone());
     }
 }
@@ -102,6 +115,13 @@ pub struct Preferences {
     pub extended: bool,
     /// Only used to rank the already-loaded rows. Bits are D, W, M × 20, 50, 100, 200.
     pub selected_mas: u16,
+    /// Rank "Closest MA" by absolute dollar distance instead of percentage distance.
+    #[serde(default)]
+    pub ma_dollars: bool,
+    #[serde(default)]
+    pub sort_column: Option<Column>,
+    #[serde(default)]
+    pub sort_ascending: Option<bool>,
     pub preset: Preset,
     pub columns: Vec<Column>,
     #[serde(skip)]
@@ -118,6 +138,9 @@ impl Default for Preferences {
             custom: false,
             extended: true,
             selected_mas: degenview_market_core::screener::ALL_MAS,
+            ma_dollars: false,
+            sort_column: None,
+            sort_ascending: None,
             preset: Preset::SixMonths,
             columns: vec![],
             saved: Default::default(),
@@ -141,6 +164,9 @@ impl Preferences {
     pub fn restore_filters(&mut self, from: &Self) {
         self.preset = from.preset;
         self.selected_mas = from.selected_mas;
+        self.ma_dollars = from.ma_dollars;
+        self.sort_column = from.sort_column;
+        self.sort_ascending = from.sort_ascending;
         self.extended = from.extended;
         self.overrides = from.overrides.clone();
         self.columns.clone_from(&from.columns);
@@ -242,5 +268,48 @@ mod tests {
         let restored: Preferences =
             serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
         assert_eq!(prefs, restored);
+    }
+
+    #[test]
+    fn screen_round_trip_preserves_sort_direction_and_distance_basis_and_reads_legacy_json() {
+        let mut prefs = Preferences {
+            ma_dollars: true,
+            sort_column: Some(Column::Dollars),
+            sort_ascending: Some(false),
+            ..Preferences::default()
+        };
+        let captured = Screen::capture(&prefs, Section::Averages);
+        let json = serde_json::to_string(&captured).unwrap();
+        let restored: Screen = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, captured);
+        assert_eq!(restored.sort_column, Some(Column::Dollars));
+        assert_eq!(restored.sort_ascending, Some(false));
+        assert!(restored.ma_dollars);
+
+        let mut target = Preferences::default();
+        restored.apply(&mut target);
+        assert_eq!(target.sort_column, Some(Column::Dollars));
+        assert_eq!(target.sort_ascending, Some(false));
+        assert!(target.ma_dollars);
+
+        // Existing saved screens written before sort/basis persistence still load cleanly.
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let map = value.as_object_mut().unwrap();
+        map.remove("sort_column");
+        map.remove("sort_ascending");
+        map.remove("ma_dollars");
+        let legacy: Screen = serde_json::from_value(value).unwrap();
+        assert_eq!(legacy.sort_column, None);
+        assert_eq!(legacy.sort_ascending, None);
+        assert!(!legacy.ma_dollars);
+
+        // Non-serializable dynamic Study columns are never written into a saved Screen.
+        prefs.sort_column = Some(Column::Study(
+            Metric::Rsi.suggested(Preset::SixMonths).field(Metric::Rsi),
+        ));
+        let with_study = Screen::capture(&prefs, Section::Overview);
+        assert_eq!(with_study.sort_column, None);
+        assert_eq!(with_study.sort_ascending, None);
+        assert!(serde_json::to_string(&with_study).is_ok());
     }
 }

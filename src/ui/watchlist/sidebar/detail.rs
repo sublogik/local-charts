@@ -220,8 +220,8 @@ fn detail_pill(
 fn freshness_color(freshness: Freshness) -> Color32 {
     match freshness {
         Freshness::Live => theme::up(),
-        Freshness::Stale => theme::ORANGE,
-        Freshness::MarketClosed => theme::text_secondary(),
+        Freshness::Delayed | Freshness::Stale => theme::ORANGE,
+        Freshness::MarketClosed | Freshness::PreviousClose => theme::text_secondary(),
         Freshness::Unavailable | Freshness::Unsupported => theme::text_tertiary(),
     }
 }
@@ -452,6 +452,8 @@ pub(super) fn detail_panel(
     let delay = source
         .data_delay(&item.instrument.symbol)
         .filter(|_| item.card.is_none());
+    let delayed_quote = item.card.is_none()
+        && shown.is_some_and(|shown| shown.delayed || shown.freshness == Freshness::Delayed);
     if let Some(delay) = delay {
         let badge = kit::paint_delay_badge(ui, ui.painter(), x, baseline - 10.0);
         ui.interact(
@@ -460,6 +462,15 @@ pub(super) fn detail_panel(
             Sense::hover(),
         )
         .on_hover_text(crate::model::labels::data_delay(delay));
+        x = badge.right() + 4.0;
+    } else if delayed_quote {
+        let badge = kit::paint_delay_badge(ui, ui.painter(), x, baseline - 10.0);
+        ui.interact(
+            badge,
+            Id::unique(("watchlist-detail-delay", list_id)),
+            Sense::hover(),
+        )
+        .on_hover_text(Freshness::Delayed.label());
         x = badge.right() + 4.0;
     }
     // Only a stock's currency is known: other venues quote in whatever the pair names.

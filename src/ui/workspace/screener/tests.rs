@@ -763,3 +763,110 @@ fn screener_shortcut_gallery() {
         }
     }
 }
+
+#[test]
+fn extended_hours_and_ibkr_custom_scope_persist_across_frames_outside_daily_csv() {
+    let mut rig = Rig::new(1500.0, 880.0);
+    rig.settle();
+    assert_eq!(rig.prefs.source, DataSource::Ibkr);
+    assert!(rig.prefs.extended);
+    assert!(!rig.prefs.custom);
+
+    // Toggling Extended hours persists across subsequent frames.
+    let extended_checkbox = |rig: &Rig| {
+        rig.words
+            .iter()
+            .filter(|(word, _)| word == "Extended hours")
+            .min_by(|a, b| a.1.y.total_cmp(&b.1.y))
+            .expect("Extended hours checkbox")
+            .1
+    };
+    assert_eq!(rig.click(extended_checkbox(&rig)), None);
+    rig.settle();
+    assert!(!rig.prefs.extended);
+
+    assert_eq!(rig.click(extended_checkbox(&rig)), None);
+    rig.settle();
+    assert!(rig.prefs.extended);
+
+    // Switching IBKR scope from US stocks to Custom persists across subsequent frames.
+    assert_eq!(rig.click(rig.word("US stocks")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Custom")), None);
+    rig.settle();
+    assert!(rig.prefs.custom);
+
+    // Daily CSV mode temporarily masks custom/extended while drawing, then restores them.
+    rig.prefs.custom = false;
+    rig.prefs.extended = true;
+    let raw = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, rig.size)),
+        time: Some(rig.now + 0.05),
+        ..Default::default()
+    };
+    let mut out = rig.ctx.run_ui(raw, |ui| {
+        rig.view.show(
+            ui.ctx(),
+            &mut rig.prefs,
+            Input {
+                daily: true,
+                rows: &rig.rows,
+                stamp: 1_797_987_600_000,
+                ..Default::default()
+            },
+        );
+    });
+    out.textures_delta.clear();
+    assert!(!rig.prefs.custom);
+    assert!(rig.prefs.extended);
+}
+
+#[test]
+fn screener_table_and_screen_library_persist_sort_direction_and_ma_distance_basis() {
+    use crate::model::screener::{Column, Screen};
+
+    let mut rig = Rig::new(1500.0, 880.0);
+    for row in &mut rig.rows {
+        row.data.price = 100.0;
+        row.data.averages.close = 100.0;
+        row.data.averages.levels = [None; 12];
+        row.data.averages.levels[0] = Some(99.0);
+        row.data.averages.levels[1] = Some(101.01);
+    }
+    rig.prefs.selected_mas = 0b11;
+    rig.settle();
+    assert_eq!(rig.click(rig.word("MA distance")), None);
+    rig.settle();
+    assert!(!rig.prefs.ma_dollars);
+    assert!(rig.words.iter().any(|(w, _)| w == "50D"));
+
+    // Clicking Δ USD switches both table ranking and persisted MA basis to dollars.
+    assert_eq!(rig.click(rig.word("Δ USD")), None);
+    rig.settle();
+    assert!(rig.prefs.ma_dollars);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Dollars));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    assert!(rig.words.iter().any(|(w, _)| w == "20D"));
+
+    // Clicking Δ USD again reverses sort direction while keeping dollar basis.
+    assert_eq!(rig.click(rig.word("Δ USD")), None);
+    rig.settle();
+    assert!(rig.prefs.ma_dollars);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Dollars));
+    assert_eq!(rig.prefs.sort_ascending, Some(false));
+
+    let captured = Screen::capture(&rig.prefs, rig.view.section);
+    assert_eq!(rig.click(rig.word("Δ %")), None);
+    rig.settle();
+    assert!(!rig.prefs.ma_dollars);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Percent));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+
+    captured.apply(&mut rig.prefs);
+    rig.view.section = captured.section;
+    rig.settle();
+    assert!(rig.prefs.ma_dollars);
+    assert_eq!(rig.prefs.sort_column, Some(Column::Dollars));
+    assert_eq!(rig.prefs.sort_ascending, Some(false));
+    assert!(rig.words.iter().any(|(w, _)| w == "20D"));
+}

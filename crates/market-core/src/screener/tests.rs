@@ -1,7 +1,7 @@
 use super::*;
 use crate::Kline;
 use crate::calendar::days_from_civil;
-use crate::market::session::{is_trading_day, open_ms};
+use crate::market::session::{PRE_MARKET_MS, close_ms, is_trading_day, local_instant, open_ms};
 
 const DAY: i64 = 86_400_000;
 const STEP: i64 = 900_000;
@@ -587,5 +587,247 @@ fn loading_longer_history_keeps_daily_values_and_separates_all_repeated_averages
     assert!(
         data.extend_history(&rows[..rows.len() - 1], p, &f)
             .is_none()
+    );
+}
+
+fn daily_through(last: i64) -> Vec<Kline> {
+    (last - 45..=last)
+        .filter(|&d| is_trading_day(d))
+        .map(|day| bar(day * DAY, DAY, 20.0, 1_000_000.0))
+        .collect()
+}
+
+fn trading_days_ending(last: i64, count: usize) -> Vec<i64> {
+    let mut days = Vec::with_capacity(count);
+    let mut day = last;
+    while days.len() < count {
+        if is_trading_day(day) {
+            days.push(day);
+        }
+        day -= 1;
+    }
+    days.reverse();
+    days
+}
+
+#[test]
+fn relative_volume_at_time_requires_complete_equivalent_slots() {
+    let day = days_from_civil(2026, 3, 31);
+    let m = Metrics::calculate(&daily_through(day), 1).unwrap();
+    let days = trading_days_ending(day, 12); // 11 prior sessions + today
+    let now = open_ms(day) + STEP * 4 + 60_000; // 10:31 ET -> 4 completed 15m slots
+
+    let build =
+        |skip: &dyn Fn(i64, usize) -> bool, vol: &dyn Fn(i64, usize) -> f64| -> Vec<Kline> {
+            let mut bars = Vec::new();
+            for &d in &days {
+                let start = open_ms(d);
+                for slot in 0..4 {
+                    if !skip(d, slot) {
+                        bars.push(bar(start + STEP * slot as i64, STEP, 20.0, vol(d, slot)));
+                    }
+                }
+                // Still-forming 10:30 bar must never enter the 4-slot window.
+                bars.push(bar(start + STEP * 4, STEP, 20.0, 50_000.0));
+            }
+            bars
+        };
+
+    // Clean baseline: 1.00x across 4 completed slots.
+    let clean = build(&|_, _| false, &|_, _| 100.0);
+    assert_eq!(
+        Extended::calculate(&clean, &m, now).relative_at_time,
+        Some(1.0)
+    );
+
+    // Missing latest completed bar today (slot 3) -> None, never 0.75x.
+    let missing_today = build(&|d, s| d == day && s == 3, &|_, _| 100.0);
+    assert_eq!(
+        Extended::calculate(&missing_today, &m, now).relative_at_time,
+        None
+    );
+
+    // Incomplete prior days (only 09:30 bar of 4 slots) -> None, never 4.00x.
+    let sparse_priors = build(&|d, s| d != day && s > 0, &|_, _| 100.0);
+    assert_eq!(
+        Extended::calculate(&sparse_priors, &m, now).relative_at_time,
+        None
+    );
+
+    // One incomplete prior day among 11 prior days is skipped; 10 complete priors still yield 1.00x.
+    let yesterday = days[10];
+    let one_bad_prior = build(&|d, s| d == yesterday && s == 2, &|_, _| 100.0);
+    assert_eq!(
+        Extended::calculate(&one_bad_prior, &m, now).relative_at_time,
+        Some(1.0)
+    );
+
+    // Documented zero-volume bar is present and valid (300 / 400 = 0.75x).
+    let zero_slot = build(&|_, _| false, &|d, s| {
+        if d == day && s == 2 { 0.0 } else { 100.0 }
+    });
+    assert_eq!(
+        Extended::calculate(&zero_slot, &m, now).relative_at_time,
+        Some(0.75)
+    );
+
+    // Missing/unknown (NaN) volume bar makes today's slot incomplete -> None.
+    let nan_slot = build(&|_, _| false, &|d, s| {
+        if d == day && s == 2 { f64::NAN } else { 100.0 }
+    });
+    assert_eq!(
+        Extended::calculate(&nan_slot, &m, now).relative_at_time,
+        None
+    );
+}
+
+#[test]
+fn relative_volume_at_time_handles_half_days_and_dst_transitions() {
+    // 1. Half day as today (2026-12-24 closes at 13:00 ET = 14 completed slots).
+    let half_day = days_from_civil(2026, 12, 24);
+    let m_half = Metrics::calculate(&daily_through(half_day), 1).unwrap();
+    let half_days = trading_days_ending(half_day, 11);
+    let mut bars = Vec::new();
+    for &d in &half_days {
+        let start = open_ms(d);
+        for slot in 0..14 {
+            let vol = if d == half_day { 150.0 } else { 100.0 };
+            bars.push(bar(start + STEP * slot, STEP, 20.0, vol));
+        }
+        if d == half_day {
+            bars.push(bar(close_ms(d), STEP, 20.5, 75.0));
+        }
+    }
+    let after_early_close = Extended::calculate(&bars, &m_half, open_ms(half_day) + STEP * 18);
+    assert_eq!(after_early_close.day, Some(half_day));
+    assert_eq!(after_early_close.relative_at_time, Some(1.5));
+    assert_eq!(after_early_close.post_volume, Some(75.0));
+
+    // 2. Prior half day is skipped when today's window exceeds 3.5h (20 slots > 14 slots).
+    let full_day = days_from_civil(2026, 12, 28);
+    let m_full = Metrics::calculate(&daily_through(full_day), 1).unwrap();
+    let twelve = trading_days_ending(full_day, 12); // includes 2026-12-24 + 10 full priors + today
+    let mut full_bars = Vec::new();
+    for &d in &twelve {
+        let start = open_ms(d);
+        let total_slots = (close_ms(d) - start) / STEP;
+        for slot in 0..total_slots {
+            full_bars.push(bar(start + STEP * slot, STEP, 20.0, 100.0));
+        }
+    }
+    let at_1430 = open_ms(full_day) + STEP * 20;
+    assert_eq!(
+        Extended::calculate(&full_bars, &m_full, at_1430).relative_at_time,
+        Some(1.0)
+    );
+    // Dropping the oldest full day leaves only 9 full prior days + 1 half day -> None.
+    let oldest = twelve[0];
+    full_bars.retain(|b| b.open_time >= open_ms(oldest + 1));
+    assert_eq!(
+        Extended::calculate(&full_bars, &m_full, at_1430).relative_at_time,
+        None
+    );
+
+    // 3. DST spring-forward boundary (Monday 2026-03-09 EDT vs 10 prior EST sessions).
+    let dst_monday = days_from_civil(2026, 3, 9);
+    let m_dst = Metrics::calculate(&daily_through(dst_monday), 1).unwrap();
+    let dst_days = trading_days_ending(dst_monday, 11);
+    let mut dst_bars = Vec::new();
+    for &d in &dst_days {
+        let start = open_ms(d);
+        let vol = if d == dst_monday { 200.0 } else { 100.0 };
+        for slot in 0..4 {
+            dst_bars.push(bar(start + STEP * slot, STEP, 20.0, vol));
+        }
+    }
+    let dst_ext = Extended::calculate(&dst_bars, &m_dst, open_ms(dst_monday) + STEP * 4 + 1_000);
+    assert_eq!(dst_ext.day, Some(dst_monday));
+    assert_eq!(dst_ext.relative_at_time, Some(2.0));
+}
+
+#[test]
+fn yesterday_premarket_never_passes_today_before_first_print() {
+    let yesterday = days_from_civil(2026, 3, 30);
+    let today = days_from_civil(2026, 3, 31);
+    let metrics = Metrics::calculate(&daily_through(yesterday), 1).unwrap();
+
+    let mut bars = vec![
+        bar(open_ms(yesterday) - STEP, STEP, 21.0, 36_000.0),
+        bar(open_ms(yesterday), STEP, 20.0, 100_000.0),
+        bar(close_ms(yesterday), STEP, 20.5, 5_000.0),
+    ];
+
+    let preset = Preset::Liquid;
+    let mut filters = preset.defaults();
+    assert!(filters.set(
+        preset,
+        Metric::PreChange,
+        Some(Metric::PreChange.suggested(preset))
+    ));
+    assert!(filters.set(
+        preset,
+        Metric::PreVolume,
+        Some(Metric::PreVolume.suggested(preset))
+    ));
+
+    // At 09:15 ET on today with only yesterday's bars, today's premarket is missing.
+    let at_0915 = open_ms(today) - STEP;
+    let empty_today = Extended::calculate(&bars, &metrics, at_0915);
+    assert_eq!(empty_today.day, None);
+    assert_eq!(empty_today.pre_volume, None);
+    assert_eq!(empty_today.pre_change, None);
+    assert_eq!(empty_today.post_volume, None);
+    assert_eq!(empty_today.relative_at_time, None);
+    assert!(!filters.matches_extended(preset, &empty_today));
+
+    // Exact 04:00 ET rollover also starts today's session cleanly.
+    let pre_open = local_instant(today, PRE_MARKET_MS);
+    assert_eq!(Extended::calculate(&bars, &metrics, pre_open).day, None);
+
+    // Just before 04:00 ET, the most recent trading session is still yesterday.
+    let before_pre = Extended::calculate(&bars, &metrics, pre_open - 1);
+    assert_eq!(before_pre.day, Some(yesterday));
+    assert_eq!(before_pre.pre_volume, Some(36_000.0));
+    assert_eq!(before_pre.post_volume, Some(5_000.0));
+
+    // Once today's first premarket bar prints at 09:15 ET, active premarket filters pass.
+    bars.push(bar(open_ms(today) - STEP, STEP, 21.0, 15_000.0));
+    let printed = Extended::calculate(&bars, &metrics, open_ms(today) - STEP + 60_000);
+    assert_eq!(printed.day, Some(today));
+    assert_eq!(printed.pre_volume, Some(15_000.0));
+    assert_eq!(printed.pre_change, Some(5.0));
+    assert_eq!(printed.post_volume, None);
+    assert!(filters.matches_extended(preset, &printed));
+
+    // Stale daily metrics (2 trading days old) never fabricate a premarket percentage.
+    let stale_metrics =
+        Metrics::calculate(&daily_through(days_from_civil(2026, 3, 27)), 1).unwrap();
+    let stale_ext = Extended::calculate(&bars, &stale_metrics, open_ms(today) - STEP + 60_000);
+    assert_eq!(stale_ext.day, Some(today));
+    assert_eq!(stale_ext.pre_volume, Some(15_000.0));
+    assert_eq!(stale_ext.pre_change, None);
+
+    // Holidays and weekends keep the most recent completed trading session (2026-12-24),
+    // and never fall back to an older day when that session is absent.
+    let wed = days_from_civil(2026, 12, 23);
+    let thu = days_from_civil(2026, 12, 24);
+    let fri_holiday = days_from_civil(2026, 12, 25);
+    let sat = days_from_civil(2026, 12, 26);
+    let m_thu = Metrics::calculate(&daily_through(thu), 1).unwrap();
+    let thu_bars = vec![
+        bar(open_ms(thu) - STEP, STEP, 21.0, 12_000.0),
+        bar(close_ms(thu), STEP, 21.5, 4_000.0),
+    ];
+    let on_holiday = Extended::calculate(&thu_bars, &m_thu, open_ms(fri_holiday) + 90 * 60_000);
+    assert_eq!(on_holiday.day, Some(thu));
+    assert_eq!(on_holiday.pre_volume, Some(12_000.0));
+    assert_eq!(on_holiday.post_volume, Some(4_000.0));
+    let on_weekend = Extended::calculate(&thu_bars, &m_thu, local_instant(sat, 12 * 3_600_000));
+    assert_eq!(on_weekend.day, Some(thu));
+    assert_eq!(on_weekend.pre_volume, Some(12_000.0));
+    let wed_only = vec![bar(open_ms(wed) - STEP, STEP, 21.0, 12_000.0)];
+    assert_eq!(
+        Extended::calculate(&wed_only, &m_thu, local_instant(sat, 12 * 3_600_000)).day,
+        None
     );
 }

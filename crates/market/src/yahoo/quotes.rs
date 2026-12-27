@@ -97,9 +97,7 @@ fn parse(
                     && !session::is_trading(now_ms))
                 .then(|| extended_quote(symbol, entry, price))
                 .flatten(),
-                market_closed: false,
-                trade_time_unknown: false,
-                own: Vec::new(),
+                ..SourceQuote::default()
             },
         );
     }

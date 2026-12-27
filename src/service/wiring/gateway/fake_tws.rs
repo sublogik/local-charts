@@ -34,6 +34,7 @@ const NEXT_VALID_ID: i32 = 9;
 const CONTRACT_DATA: i32 = 10;
 const MANAGED_ACCOUNTS: i32 = 15;
 const HISTORICAL_DATA: i32 = 17;
+const TICK_STRING: i32 = 46;
 const CONTRACT_DATA_END: i32 = 52;
 const MARKET_DATA_TYPE: i32 = 58;
 const SYMBOL_SAMPLES: i32 = 79;
@@ -311,6 +312,15 @@ mod wire {
         #[prost(string, optional, tag = "3")]
         pub size: Option<String>,
     }
+    #[derive(Clone, PartialEq, prost::Message)]
+    pub struct TickString {
+        #[prost(int32, optional, tag = "1")]
+        pub req_id: Option<i32>,
+        #[prost(int32, optional, tag = "2")]
+        pub tick_type: Option<i32>,
+        #[prost(string, optional, tag = "3")]
+        pub value: Option<String>,
+    }
 }
 
 // ---- Time: civil dates and the New York session, without a time zone database. ----
@@ -571,6 +581,16 @@ const STOCKS: &[Stock] = &[
         stock_type: "COMMON",
         base: 345_000.,
     },
+    Stock {
+        con_id: 135_791,
+        symbol: "RY",
+        name: "ROYAL BANK OF CANADA",
+        primary: "TSE",
+        currency: "CAD",
+        sec_type: "STK",
+        stock_type: "COMMON",
+        base: 175.0,
+    },
     // Alternate listings and security kinds.
     Stock {
         con_id: 38_709_041,
@@ -777,6 +797,17 @@ fn bar_message(daily: bool, candle: Candle) -> wire::HistoricalDataBar {
 pub struct Options {
     /// The account has no real-time subscription: only delayed data answers.
     pub delayed_only: bool,
+    /// Override the `MarketDataType` wire code sent on market-data subscriptions (`1`=Realtime,
+    /// `2`=Frozen, `3`=Delayed, `4`=DelayedFrozen). `None` sends `3` when `delayed_only`, else `1`.
+    pub market_data_type: Option<i32>,
+    /// Whether to emit the `MarketDataType` frame at all (false tests delayed-tick/notice fallback).
+    pub send_market_data_type: bool,
+    /// Emit notice `10167` even when `delayed_only` is false (tests notice-based delayed detection).
+    pub send_delayed_notice: bool,
+    /// Emit `LastTimestamp` / `DelayedLastTimestamp` string ticks alongside trade ticks.
+    pub send_last_timestamp: bool,
+    /// Emit only `Close` / `DelayedClose` (no `Last` / `DelayedLast` trade price).
+    pub close_only: bool,
     /// Contracts nobody has traded or bids for: the program's `-1` for a side with no quote,
     /// and no last price.
     pub untraded_options: bool,
@@ -802,6 +833,11 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             delayed_only: false,
+            market_data_type: None,
+            send_market_data_type: true,
+            send_delayed_notice: false,
+            send_last_timestamp: true,
+            close_only: false,
             untraded_options: false,
             silent_updates: false,
             silent_history: false,
@@ -1014,8 +1050,17 @@ fn read_frame(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
 }
 
 enum Sub {
-    Bars { stock: Stock, size: i64, sent: i64 },
-    Ticks { stock: Stock, delayed: bool },
+    Bars {
+        stock: Stock,
+        size: i64,
+        sent: i64,
+    },
+    Ticks {
+        stock: Stock,
+        delayed: bool,
+        close_only: bool,
+        send_last_timestamp: bool,
+    },
 }
 
 fn find(contract: &wire::Contract) -> Vec<&'static Stock> {
@@ -1448,16 +1493,21 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     )?;
                     continue;
                 }
-                send(
-                    &writer,
-                    MARKET_DATA_TYPE,
-                    &wire::MarketDataType {
-                        req_id: Some(req_id),
-                        market_data_type: Some(if delayed { 3 } else { 1 }),
-                    },
-                )?;
+                if options.send_market_data_type {
+                    let wire_type = options
+                        .market_data_type
+                        .unwrap_or(if delayed { 3 } else { 1 });
+                    send(
+                        &writer,
+                        MARKET_DATA_TYPE,
+                        &wire::MarketDataType {
+                            req_id: Some(req_id),
+                            market_data_type: Some(wire_type),
+                        },
+                    )?;
+                }
                 // The program says so in words first, which refuses nothing.
-                if delayed {
+                if delayed || options.send_delayed_notice {
                     send_error(
                         &writer,
                         &shared,
@@ -1471,11 +1521,27 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     if options.untraded_options {
                         send_no_quote(&writer, req_id, delayed)?;
                     } else {
-                        send_ticks(&writer, req_id, stock, delayed, shared.now())?;
+                        send_ticks(
+                            &writer,
+                            req_id,
+                            stock,
+                            delayed,
+                            options.close_only,
+                            options.send_last_timestamp,
+                            shared.now(),
+                        )?;
                         send_option_ticks(&writer, req_id, stock, &local, delayed)?;
                     }
                 } else {
-                    send_ticks(&writer, req_id, stock, delayed, shared.now())?;
+                    send_ticks(
+                        &writer,
+                        req_id,
+                        stock,
+                        delayed,
+                        options.close_only,
+                        options.send_last_timestamp,
+                        shared.now(),
+                    )?;
                 }
                 // Nothing moves for a contract nobody quotes.
                 if options.untraded_options && contract.sec_type.as_deref() == Some("OPT") {
@@ -1486,6 +1552,8 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     Sub::Ticks {
                         stock: stock.clone(),
                         delayed,
+                        close_only: options.close_only,
+                        send_last_timestamp: options.send_last_timestamp,
                     },
                 );
             }
@@ -1507,10 +1575,16 @@ fn send_ticks(
     req_id: i32,
     stock: &Stock,
     delayed: bool,
+    close_only: bool,
+    send_last_timestamp: bool,
     now: i64,
 ) -> std::io::Result<()> {
     let seen = traded_until(now);
-    let (last, close, size) = if delayed { (68, 75, 71) } else { (4, 9, 5) };
+    let (last, close, size, timestamp) = if delayed {
+        (68, 75, 71, 88)
+    } else {
+        (4, 9, 5, 45)
+    };
     // The close of the session before the one `seen` is in.
     let mut day = local_days(seen - 1) - 1;
     while !is_session_day(day) {
@@ -1528,6 +1602,9 @@ fn send_ticks(
             attr_mask: Some(0),
         },
     )?;
+    if close_only {
+        return Ok(());
+    }
     send(
         writer,
         TICK_PRICE,
@@ -1547,7 +1624,20 @@ fn send_ticks(
             tick_type: Some(size),
             size: Some("100".to_owned()),
         },
-    )
+    )?;
+    if send_last_timestamp {
+        let trade_secs = if delayed { seen - 900 } else { seen };
+        send(
+            writer,
+            TICK_STRING,
+            &wire::TickString {
+                req_id: Some(req_id),
+                tick_type: Some(timestamp),
+                value: Some(trade_secs.to_string()),
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// What only a contract's stream carries: its bid and ask, volume and open interest.
@@ -1669,7 +1759,20 @@ fn ticker(
                     }
                     result
                 }
-                Sub::Ticks { stock, delayed } => send_ticks(&writer, *req_id, stock, *delayed, now),
+                Sub::Ticks {
+                    stock,
+                    delayed,
+                    close_only,
+                    send_last_timestamp,
+                } => send_ticks(
+                    &writer,
+                    *req_id,
+                    stock,
+                    *delayed,
+                    *close_only,
+                    *send_last_timestamp,
+                    now,
+                ),
             };
             if result.is_err() {
                 closed.store(true, Ordering::Relaxed);

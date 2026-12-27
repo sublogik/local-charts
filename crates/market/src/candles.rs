@@ -29,9 +29,11 @@ pub(crate) fn plan(
 
 /// What every provider's candles pass through: ascending by open time, one candle per open time
 /// (the later one wins), no non-finite prices, and a range that holds its own open and close.
-/// Zero and negative prices stay: a prediction market's price reaches 0. Every open time stays:
-/// one before 1970 is real (an index's daily history begins in 1927), and so is 0, where January
-/// 1970's month, quarter and year open. A row with no time is its parser's to drop.
+/// Zero and negative prices stay: a prediction market's price reaches 0. Unknown (`NaN`) volume
+/// stays `NaN` rather than silently becoming `0.0`, while infinite or negative volumes are
+/// normalized to `NaN`. Every open time stays: one before 1970 is real (an index's daily history
+/// begins in 1927), and so is 0, where January 1970's month, quarter and year open. A row with no
+/// time is its parser's to drop.
 pub fn normalize(mut candles: Vec<Kline>) -> Vec<Kline> {
     candles.retain(|candle| {
         [candle.open, candle.high, candle.low, candle.close]
@@ -47,8 +49,8 @@ pub fn normalize(mut candles: Vec<Kline>) -> Vec<Kline> {
     for candle in &mut candles {
         candle.high = candle.high.max(candle.open).max(candle.close);
         candle.low = candle.low.min(candle.open).min(candle.close);
-        if !candle.volume.is_finite() {
-            candle.volume = 0.0;
+        if candle.volume.is_infinite() || candle.volume < 0.0 {
+            candle.volume = f64::NAN;
         }
     }
     candles
@@ -157,6 +159,24 @@ mod tests {
         let months = opens.iter().flat_map(|&at| daily(at, 1)).collect();
         let kept: Vec<i64> = normalize(months).iter().map(|c| c.open_time).collect();
         assert_eq!(kept, opens);
+    }
+
+    #[test]
+    fn normalizing_preserves_unknown_volume_and_never_turns_it_into_zero() {
+        let mut rows = daily(day(2024, 1, 1), 6);
+        rows[0].volume = f64::NAN;
+        rows[1].volume = f64::INFINITY;
+        rows[2].volume = f64::NEG_INFINITY;
+        rows[3].volume = -1.0;
+        rows[4].volume = 0.0;
+        rows[5].volume = 42.5;
+        let out = normalize(rows);
+        assert!(out[0].volume.is_nan());
+        assert!(out[1].volume.is_nan());
+        assert!(out[2].volume.is_nan());
+        assert!(out[3].volume.is_nan());
+        assert_eq!(out[4].volume, 0.0);
+        assert_eq!(out[5].volume, 42.5);
     }
 
     /// Lengths a user may pick, short to long, odd ones among them.

@@ -70,6 +70,8 @@ pub(super) struct Sort {
     ascending: bool,
     selected: u16,
     dollars: bool,
+    synced: Option<(Option<Column>, Option<bool>, bool)>,
+    reset_section: bool,
 }
 
 impl Column {
@@ -275,23 +277,67 @@ fn compact(value: f64) -> String {
 }
 
 impl Sort {
+    fn section_default(section: Section, dollars: bool) -> (Column, bool) {
+        let column = match section {
+            Section::Averages => {
+                if dollars {
+                    Dollars
+                } else {
+                    Percent
+                }
+            }
+            Section::Hours => PreChange,
+            _ => Gain,
+        };
+        (column, section == Section::Averages)
+    }
     pub(super) fn prepare(&mut self, section: Section, prefs: &Preferences) {
         self.selected = prefs.selected_mas;
+        let incoming = (prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars);
+        if self.reset_section {
+            self.reset_section = false;
+            self.dollars = prefs.ma_dollars;
+            if section == Section::Averages {
+                self.column = if self.dollars { Dollars } else { Percent };
+            }
+        } else if self.synced != Some(incoming) {
+            self.dollars = prefs.ma_dollars;
+            if let Some(column) = prefs.sort_column {
+                self.column = column;
+                if let Some(ascending) = prefs.sort_ascending {
+                    self.ascending = ascending;
+                }
+            } else if self.synced.is_some() && !matches!(self.column, Study(_)) {
+                (self.column, self.ascending) = Self::section_default(section, self.dollars);
+            }
+            self.synced = Some(incoming);
+        }
         if !matches!(self.column, Study(_) | ReturnAt(_))
             && !prefs.columns.contains(&self.column)
             && !section.columns(prefs.extended).contains(&self.column)
         {
-            self.reset(section);
+            self.reset_keeping_basis(section);
         }
     }
+    pub(super) fn write_to(&mut self, prefs: &mut Preferences) {
+        prefs.ma_dollars = self.dollars;
+        if matches!(self.column, Study(_)) {
+            prefs.sort_column = None;
+            prefs.sort_ascending = None;
+        } else {
+            prefs.sort_column = Some(self.column);
+            prefs.sort_ascending = Some(self.ascending);
+        }
+        self.synced = Some((prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars));
+    }
     pub(super) fn reset(&mut self, section: Section) {
-        self.column = match section {
-            Section::Averages => Percent,
-            Section::Hours => PreChange,
-            _ => Gain,
-        };
-        self.ascending = section == Section::Averages;
+        (self.column, self.ascending) = Self::section_default(section, false);
         self.dollars = false;
+        self.reset_section = true;
+    }
+    fn reset_keeping_basis(&mut self, section: Section) {
+        (self.column, self.ascending) = Self::section_default(section, self.dollars);
+        self.reset_section = false;
     }
     fn select(&mut self, column: Column) {
         self.ascending = if self.column == column {
@@ -339,7 +385,7 @@ fn cell(rect: Rect, left: f32, width: f32) -> Rect {
 /// its parameters change. Streaming lists stay on their small, uncached path.
 #[derive(Default)]
 pub(super) struct Ranked {
-    key: Option<(Sort, String, i64, usize)>,
+    key: Option<(Column, bool, u16, bool, String, i64, usize)>,
     order: Vec<usize>,
 }
 impl Ranked {
@@ -350,16 +396,24 @@ impl Ranked {
         sort: &Sort,
         stamp: i64,
     ) -> Vec<&'a Row> {
-        let key = (*sort, query.trim().to_lowercase(), stamp, rows.len());
+        let key = (
+            sort.column,
+            sort.ascending,
+            sort.selected,
+            sort.dollars,
+            query.trim().to_lowercase(),
+            stamp,
+            rows.len(),
+        );
         if self.key.as_ref() != Some(&key) {
             self.order.clear();
             self.order.extend(
                 rows.iter()
                     .enumerate()
                     .filter(|(_, r)| {
-                        key.1.is_empty()
-                            || r.stock.ticker.to_lowercase().contains(&key.1)
-                            || r.stock.name.to_lowercase().contains(&key.1)
+                        key.4.is_empty()
+                            || r.stock.ticker.to_lowercase().contains(&key.4)
+                            || r.stock.name.to_lowercase().contains(&key.4)
                     })
                     .map(|(i, _)| i),
             );
@@ -672,7 +726,7 @@ pub(super) fn show(
     ui: &mut Ui,
     displayed: Vec<&Row>,
     view: &mut super::View,
-    prefs: &Preferences,
+    prefs: &mut Preferences,
     flags: Option<&crate::model::watchlist::layout::Flags>,
 ) -> Option<super::Action> {
     let section = view.section;
@@ -684,7 +738,8 @@ pub(super) fn show(
     let compact = viewport < 1070.0;
     let fields = with_columns(prefs, section, &filters);
     if !fields.contains(&sort.column) {
-        sort.reset(section);
+        sort.reset_keeping_basis(section);
+        sort.write_to(prefs);
     }
     let mut columns: Vec<_> = fields
         .into_iter()
@@ -755,6 +810,7 @@ pub(super) fn show(
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if hit.clicked() {
                     sort.select(*col);
+                    sort.write_to(prefs);
                 }
                 let active = *col == sort.column;
                 if hit.hovered() {
@@ -895,6 +951,9 @@ pub(super) fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use degenview_market_core::Kline;
+    use degenview_market_core::screener::{Candidate, Metrics, MovingAverages};
+
     #[test]
     fn ma_columns_sort_by_closeness_and_leave_missing_values_last_in_both_directions() {
         let mut sort = Sort::default();
@@ -907,5 +966,58 @@ mod tests {
         assert!(!sort.ascending);
         sort.select(Percent);
         assert!(!sort.dollars && sort.ascending);
+    }
+
+    #[test]
+    fn closest_ma_agrees_with_moving_averages_in_percent_and_dollar_modes() {
+        let bars: Vec<Kline> = (1..=30)
+            .map(|i| Kline {
+                open_time: i * 86_400_000,
+                close_time: (i + 1) * 86_400_000 - 1,
+                open: 100.0,
+                high: 101.0,
+                low: 99.0,
+                close: 100.0,
+                volume: 100_000.0,
+            })
+            .collect();
+        let mut data = Metrics::calculate(&bars, 6).unwrap();
+        let mut levels = [None; 12];
+        levels[0] = Some(99.0);
+        levels[1] = Some(101.01);
+        let averages = MovingAverages {
+            day: 20_620,
+            close: 100.0,
+            levels,
+        };
+        data.day = averages.day;
+        data.price = averages.close;
+        data.averages = averages;
+        let row = Row {
+            stock: Candidate {
+                ticker: "TEST".into(),
+                name: "Test Corp".into(),
+                cap: MarketCap::Millions(500.0),
+            },
+            data,
+            extended: Default::default(),
+        };
+        let selected = 0b11;
+        let mut sort = Sort {
+            selected,
+            ..Sort::default()
+        };
+        sort.dollars = false;
+        assert_eq!(
+            Closest.value(&row, &sort),
+            Some(averages.closest(selected, false).unwrap().index as f64)
+        );
+        assert_eq!(Closest.value(&row, &sort), Some(1.0));
+        sort.dollars = true;
+        assert_eq!(
+            Closest.value(&row, &sort),
+            Some(averages.closest(selected, true).unwrap().index as f64)
+        );
+        assert_eq!(Closest.value(&row, &sort), Some(0.0));
     }
 }

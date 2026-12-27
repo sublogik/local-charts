@@ -2,7 +2,7 @@ use super::{Field, Filters, Interval, Metric, Preset, Rule};
 use crate::Kline;
 use crate::calendar::{civil_from_days, days_from_civil};
 use crate::market::session::{
-    NIGHT_MS, PRE_MARKET_MS, bar_day, close_ms, is_trading_day, local_day, midnight_ms, open_ms,
+    NIGHT_MS, PRE_MARKET_MS, bar_day, close_ms, is_trading_day, local_day, local_instant, open_ms,
 };
 use std::collections::BTreeMap;
 
@@ -137,15 +137,22 @@ fn rsi(rows: &[Kline], period: usize) -> Option<f64> {
     }
 }
 
-fn valid(b: &Kline) -> bool {
-    [b.open, b.high, b.low, b.close, b.volume]
+fn valid_prices(b: &Kline) -> bool {
+    [b.open, b.high, b.low, b.close]
         .iter()
         .all(|v| v.is_finite())
         && b.low > 0.0
         && b.high >= b.low
-        && b.volume >= 0.0
         && (b.low..=b.high).contains(&b.close)
         && (b.low..=b.high).contains(&b.open)
+}
+
+fn valid_volume(volume: f64) -> bool {
+    volume.is_finite() && volume >= 0.0
+}
+
+fn valid(b: &Kline) -> bool {
+    valid_prices(b) && valid_volume(b.volume)
 }
 
 /// Calendar buckets use the same New York trading dates and Monday week
@@ -398,57 +405,131 @@ pub struct Extended {
     pub relative_at_time: Option<f64>,
 }
 
+const EXTENDED_STEP_MS: i64 = 900_000;
+
+fn previous_trading_day(mut day: i64) -> i64 {
+    day -= 1;
+    while !is_trading_day(day) {
+        day -= 1;
+    }
+    day
+}
+
+fn current_session_day(now: i64) -> i64 {
+    let day = local_day(now);
+    if is_trading_day(day) && now >= local_instant(day, PRE_MARKET_MS) {
+        day
+    } else {
+        previous_trading_day(day)
+    }
+}
+
 impl Extended {
-    /// Compare cumulative regular volume through the same completed interval on ten
-    /// earlier session dates. On a half day the close follows the exchange calendar.
+    /// Compare cumulative regular volume through the same completed 15-minute slots on
+    /// ten earlier session dates. On a half day the close follows the exchange calendar.
     pub fn calculate(rows: &[Kline], metrics: &Metrics, now: i64) -> Self {
-        let Some(last) = rows.iter().rev().find(|r| r.open_time <= now && valid(r)) else {
-            return Self::default();
-        };
-        let day = local_day(last.open_time);
-        if day < metrics.day || !is_trading_day(day) {
+        let day = current_session_day(now);
+        if day < metrics.day {
             return Self::default();
         }
         let baseline = if day == metrics.day {
             metrics.previous
-        } else {
+        } else if metrics.day == previous_trading_day(day) {
             Some(metrics.price)
+        } else {
+            None
         };
-        let mut result = Self {
-            day: Some(day),
-            ..Self::default()
-        };
-        let elapsed = (now - open_ms(day)).clamp(0, close_ms(day) - open_ms(day));
-        let mut volumes = BTreeMap::<i64, f64>::new();
-        let mut regular_starts = std::collections::BTreeSet::new();
-        for bar in rows.iter().filter(|r| r.open_time <= now && valid(r)) {
+        let pre_start = local_instant(day, PRE_MARKET_MS);
+        let reg_open = open_ms(day);
+        let reg_close = close_ms(day);
+        let post_end = local_instant(day, NIGHT_MS);
+        let elapsed = (now - reg_open).clamp(0, reg_close - reg_open);
+        let slots = usize::try_from(elapsed / EXTENDED_STEP_MS).unwrap_or(0);
+        let window = i64::try_from(slots).unwrap_or(0) * EXTENDED_STEP_MS;
+
+        let mut has_target_bar = false;
+        let mut pre_volume: Option<f64> = None;
+        let mut pre_volume_invalid = false;
+        let mut last_pre: Option<(i64, f64)> = None;
+        let mut post_volume: Option<f64> = None;
+        let mut post_volume_invalid = false;
+        let mut session_slots = BTreeMap::<i64, Vec<Option<f64>>>::new();
+
+        for bar in rows
+            .iter()
+            .filter(|r| r.open_time <= now && valid_prices(r))
+        {
             let t = bar.open_time;
             let date = local_day(t);
+            if date > day {
+                continue;
+            }
+            if date == day && (pre_start..post_end).contains(&t) {
+                has_target_bar = true;
+            }
             let start = open_ms(date);
-            if date == day && (midnight_ms(day) + PRE_MARKET_MS..start).contains(&t) {
-                *result.pre_volume.get_or_insert(0.0) += bar.volume;
-                result.pre_change = baseline.and_then(|v| percent(bar.close, v));
-            } else if date == day && (close_ms(day)..midnight_ms(day) + NIGHT_MS).contains(&t) {
-                *result.post_volume.get_or_insert(0.0) += bar.volume;
-            } else if is_trading_day(date)
+            if date == day && (pre_start..reg_open).contains(&t) {
+                if valid_volume(bar.volume) {
+                    *pre_volume.get_or_insert(0.0) += bar.volume;
+                } else {
+                    pre_volume_invalid = true;
+                }
+                if last_pre.is_none_or(|(prev_t, _)| t >= prev_t) {
+                    last_pre = Some((t, bar.close));
+                }
+            } else if date == day && (reg_close..post_end).contains(&t) {
+                if valid_volume(bar.volume) {
+                    *post_volume.get_or_insert(0.0) += bar.volume;
+                } else {
+                    post_volume_invalid = true;
+                }
+            } else if slots > 0
+                && is_trading_day(date)
                 && t >= start
                 && t < close_ms(date)
-                && close_ms(date) - start >= elapsed
-                && bar.close_time < start + elapsed
+                && close_ms(date) - start >= window
+                && bar.close_time == t + EXTENDED_STEP_MS - 1
             {
-                if t == start {
-                    regular_starts.insert(date);
+                let offset = t - start;
+                if offset % EXTENDED_STEP_MS == 0 {
+                    let slot = (offset / EXTENDED_STEP_MS) as usize;
+                    if slot < slots {
+                        let entry = session_slots
+                            .entry(date)
+                            .or_insert_with(|| vec![None; slots]);
+                        entry[slot] = valid_volume(bar.volume).then_some(bar.volume);
+                    }
                 }
-                *volumes.entry(date).or_default() += bar.volume;
             }
         }
-        volumes.retain(|d, _| regular_starts.contains(d));
-        if let Some(today) = volumes.remove(&day)
-            && volumes.len() >= 10
-        {
-            let usual = volumes.values().rev().take(10).sum::<f64>() / 10.0;
-            result.relative_at_time = (usual > 0.0).then(|| today / usual);
+
+        if !has_target_bar {
+            return Self::default();
         }
+
+        let mut result = Self {
+            day: Some(day),
+            pre_volume: (!pre_volume_invalid).then_some(pre_volume).flatten(),
+            post_volume: (!post_volume_invalid).then_some(post_volume).flatten(),
+            pre_change: last_pre.and_then(|(_, close)| baseline.and_then(|v| percent(close, v))),
+            relative_at_time: None,
+        };
+
+        if slots > 0 {
+            let mut complete = BTreeMap::<i64, f64>::new();
+            for (date, bars) in session_slots {
+                if bars.iter().all(Option::is_some) {
+                    complete.insert(date, bars.into_iter().flatten().sum());
+                }
+            }
+            if let Some(today) = complete.remove(&day)
+                && complete.len() >= 10
+            {
+                let usual = complete.values().rev().take(10).sum::<f64>() / 10.0;
+                result.relative_at_time = (usual > 0.0).then(|| today / usual);
+            }
+        }
+
         result
     }
 }
