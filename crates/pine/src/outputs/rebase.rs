@@ -6,7 +6,7 @@
 
 use crate::compiler::program::VisualOutput;
 use crate::outputs::index_is_known;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::cmp::Ordering;
 
 /// Where the bars a script ran over lie among a chart's bars, told by open time.
@@ -475,7 +475,7 @@ mod tests {
         let alert = |bar| AlertEvent {
             id: 0,
             site: 0,
-            kind: degenview_alert_core::PineAlertSignalKind::AlertCall,
+            kind: local_charts_alert_core::PineAlertSignalKind::AlertCall,
             signal_site: 0,
             context: None,
             bar,
@@ -495,7 +495,7 @@ mod tests {
                 open_trades: vec![open(1), open(3)],
                 equity: Vec::new(),
                 open_profit: 0.0,
-                chart: degenview_bars::ChartKind::Standard,
+                chart: local_charts_bars::ChartKind::Standard,
             }),
             ..VisualOutput::default()
         };

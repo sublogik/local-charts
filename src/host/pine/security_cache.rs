@@ -12,10 +12,10 @@
 use crate::model::chart::synthetic::ticker;
 use crate::service::custom::changes::{self, Version};
 #[cfg(doc)]
-use degenview_market_core::DataSource;
-use degenview_market_core::Kline;
-use degenview_market_core::lock::lock;
-use degenview_pine::runtime::support::{ChartSpan, SecurityKey};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::Kline;
+use local_charts_market_core::lock::lock;
+use local_charts_pine::runtime::support::{ChartSpan, SecurityKey};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -347,7 +347,7 @@ impl SeriesCache {
         let key = SecurityKey {
             symbol: symbol.to_owned(),
             interval: 60.0,
-            depth: degenview_pine::runtime::support::SeriesDepth::Chart,
+            depth: local_charts_pine::runtime::support::SeriesDepth::Chart,
         };
         let candle = Kline {
             open_time: 0,
@@ -526,7 +526,7 @@ fn splice(mut held: Vec<Kline>, newer: Vec<Kline>, from: i64) -> Option<Vec<Klin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::runtime::support::SeriesDepth;
+    use local_charts_pine::runtime::support::SeriesDepth;
     use std::cell::Cell;
 
     /// How long the source here may correct a candle.
@@ -618,7 +618,7 @@ mod tests {
 
     #[test]
     fn the_users_series_is_extended_when_added_to_and_fetched_whole_when_rewritten() {
-        let code = degenview_data_core::SymbolCode::parse("CACHE_REWRITE").unwrap();
+        let code = local_charts_data_core::SymbolCode::parse("CACHE_REWRITE").unwrap();
         let key = SecurityKey {
             symbol: "CUSTOM:CACHE_REWRITE".to_owned(),
             interval: 60.0,

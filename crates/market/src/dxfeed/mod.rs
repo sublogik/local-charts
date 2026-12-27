@@ -23,7 +23,7 @@ use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
 use super::venue::streams::{CandleStream, QuoteStream};
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::time::Duration;
 

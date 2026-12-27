@@ -5,7 +5,7 @@
 //! where a step turns, where a baseline line crosses) are testable without a window.
 
 use crate::model::chart::kind::{BarSettings, CandleSettings, Rgba};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// The chart's up and down colours (`ChartAppearance::bullish`/`bearish`, opaque).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

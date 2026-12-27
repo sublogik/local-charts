@@ -5,9 +5,9 @@
 use crate::model::tradingview::TvSymbol;
 use crate::model::tradingview::plan::{Market, Match, Unmatched};
 use crate::model::tradingview::symbol;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
 use std::collections::VecDeque;
 
 pub fn market_of(result: &SearchResult) -> Market {
@@ -208,7 +208,7 @@ impl Resolution {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::error::ErrorKind;
+    use local_charts_market::error::ErrorKind;
 
     /// A whole resolution, its requests answered one after another.
     fn resolve(tv: &TvSymbol, search: &Search) -> Match {
@@ -356,7 +356,7 @@ mod tests {
     fn an_exchange_that_does_not_answer_is_not_replaced() {
         let binance_down = |source: DataSource, query: &str| match source {
             DataSource::Binance => Err(ProviderError::refused(
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
                 "timeout",
             )),
             _ => Ok(vec![hit(source, query)]),

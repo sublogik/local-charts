@@ -9,7 +9,7 @@
 mod tests;
 
 use crate::{Country, EconomicEvent, Error, Importance, Sector, Unit};
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 use serde::Deserialize;
 use serde::de::IntoDeserializer;
 use serde::de::value::{Error as NameError, StrDeserializer};

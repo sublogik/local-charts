@@ -5,7 +5,7 @@ use crate::Limits;
 use crate::compiler::{self, NoLibraries, program::SymbolInfo};
 use crate::runtime::session::Session;
 use crate::runtime::value::RuntimeValue;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 
 /// The signal bar, which closes at 333.02, and the 26 that followed it.

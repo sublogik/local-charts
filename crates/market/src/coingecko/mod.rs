@@ -18,7 +18,7 @@ use super::venue::coins::CoinDirectory;
 use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::time::Duration;
 

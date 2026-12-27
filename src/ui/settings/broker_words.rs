@@ -20,8 +20,8 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
             tr!("Open the Coinbase Developer Platform (portal.cdp.coinbase.com) and sign in."),
             tr!("Go to API keys and create a Secret API key for the portfolio you want to trade."),
             tr!("Choose the ECDSA signature algorithm if you are offered one."),
-            tr!("Tick View, and Trade only if you want to place orders from DegenView."),
-            tr!("Do not tick Transfer. DegenView never moves funds and does not need it."),
+            tr!("Tick View, and Trade only if you want to place orders from Local Charts."),
+            tr!("Do not tick Transfer. Local Charts never moves funds and does not need it."),
             tr!("Copy the key name and the private key (shown once) into the fields below."),
         ]
     } else if descriptor.id == binance::ID {
@@ -31,10 +31,10 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Create an API key and choose System generated (HMAC). Other key types are not supported."
             ),
             tr!(
-                "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from DegenView."
+                "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from Local Charts."
             ),
             tr!(
-                "Do not tick Enable Withdrawals or any transfer permission. DegenView never moves funds and does not need them."
+                "Do not tick Enable Withdrawals or any transfer permission. Local Charts never moves funds and does not need them."
             ),
             tr!(
                 "Under IP access restrictions, restrict the key to this computer's public IP address. Binance then refuses the key anywhere else."
@@ -50,10 +50,10 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Create a new API key. BingX makes a new key read-only: it can read balances and orders and nothing else."
             ),
             tr!(
-                "To place orders from DegenView, also enable spot trading for the key. Leave futures trading off: DegenView trades spot only."
+                "To place orders from Local Charts, also enable spot trading for the key. Leave futures trading off: Local Charts trades spot only."
             ),
             tr!(
-                "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. DegenView never moves funds and does not need them."
+                "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. Local Charts never moves funds and does not need them."
             ),
             tr!(
                 "Restrict the key to this computer's public IP address. BingX then refuses the key from anywhere else."
@@ -69,10 +69,10 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Sign in to bitget.com and open API key management. Create a system-generated API key and choose a passphrase."
             ),
             tr!(
-                "Give the key read-only access to Unified account management and Unified account trade. To place orders from DegenView, make Unified account trade read and write."
+                "Give the key read-only access to Unified account management and Unified account trade. To place orders from Local Charts, make Unified account trade read and write."
             ),
             tr!(
-                "Do not enable withdrawals or transfers. DegenView never moves funds and does not need them."
+                "Do not enable withdrawals or transfers. Local Charts never moves funds and does not need them."
             ),
             tr!(
                 "Bind the key to this computer's public IP address. Bitget then refuses the key from anywhere else."
@@ -103,10 +103,10 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Create a System-generated API key (HMAC). Self-generated (RSA) keys are not supported."
             ),
             tr!(
-                "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from DegenView."
+                "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from Local Charts."
             ),
             tr!(
-                "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. DegenView never moves funds and does not need them."
+                "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. Local Charts never moves funds and does not need them."
             ),
             tr!(
                 "Under IP restrictions, link the key to this computer's public IP address. Bybit then refuses the key anywhere else, and expires keys that have no IP address after a while."
@@ -119,13 +119,13 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Sign in to kraken.com and open the API settings of your account (Settings, then API)."
             ),
             tr!(
-                "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: DegenView reads balances, orders and fills with them."
+                "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: Local Charts reads balances, orders and fills with them."
             ),
             tr!(
-                "To place orders from DegenView also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface DegenView cannot follow an order live, so it does not trade with the key."
+                "To place orders from Local Charts also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface Local Charts cannot follow an order live, so it does not trade with the key."
             ),
             tr!(
-                "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. DegenView never moves funds and does not need them."
+                "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. Local Charts never moves funds and does not need them."
             ),
             tr!(
                 "Under IP address restriction, enter this computer's public IP address. Kraken then refuses the key anywhere else. Give the key an expiry date if you can."
@@ -140,8 +140,8 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
             tr!(
                 "Create an API key for trading (not a demo key). Choose a passphrase and keep it: OKX asks for it with every request and cannot show it again."
             ),
-            tr!("Tick Read. Tick Trade only if you want to place orders from DegenView."),
-            tr!("Do not tick Withdraw. DegenView never moves funds and does not need it."),
+            tr!("Tick Read. Tick Trade only if you want to place orders from Local Charts."),
+            tr!("Do not tick Withdraw. Local Charts never moves funds and does not need it."),
             tr!(
                 "Under IP access, link the key to this computer's public IP address. OKX then refuses the key anywhere else; OKX may also delete a key that has no IP address after a period of not being used."
             ),
@@ -155,7 +155,7 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Sign in to bitvavo.com and open Settings, then API (account.bitvavo.com/user/api)."
             ),
             tr!(
-                "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: DegenView never moves funds, and a key that cannot withdraw cannot be used to empty the account."
+                "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: Local Charts never moves funds, and a key that cannot withdraw cannot be used to empty the account."
             ),
             tr!(
                 "If you restrict the key to certain IP addresses, add the address of this computer, or Bitvavo refuses every request."
@@ -172,7 +172,7 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Switch to the Fusion tab. A key made for the Bitpanda Public API does not work here."
             ),
             tr!(
-                "Create a key with the Read scope. Add the Trade scope only if you want to trade from DegenView. Leave Transfer off."
+                "Create a key with the Read scope. Add the Trade scope only if you want to trade from Local Charts. Leave Transfer off."
             ),
             tr!("Copy the key Bitpanda shows you, once, and paste it below."),
         ]
@@ -185,7 +185,7 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
                 "Sign in to robinhood.com in a web browser, open your crypto account settings (robinhood.com/account/crypto) and select Add key."
             ),
             tr!(
-                "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from DegenView, and tell DegenView below which placing action you enabled: with fee tiers or without."
+                "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from Local Charts, and tell Local Charts below which placing action you enabled: with fee tiers or without."
             ),
             tr!("Copy the API key Robinhood shows you."),
             tr!(
@@ -237,49 +237,49 @@ pub fn setup_steps(descriptor: &Descriptor) -> Vec<String> {
 pub fn permission_note(descriptor: &Descriptor) -> &'static str {
     if descriptor.id == coinbase::ID {
         tr!(
-            "View lets DegenView read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
+            "View lets Local Charts read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
         )
     } else if descriptor.id == binance::ID {
         tr!(
-            "Reading lets DegenView read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
+            "Reading lets Local Charts read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
         )
     } else if descriptor.id == bingx::ID {
         tr!(
-            "Read-only lets DegenView read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
+            "Read-only lets Local Charts read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
         )
     } else if descriptor.id == bitget::ID {
         tr!(
-            "Read-only lets DegenView read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+            "Read-only lets Local Charts read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
         )
     } else if descriptor.id == bitget::DEMO_ID {
         tr!("Demo keys read and trade the demo account only. No real money is involved.")
     } else if descriptor.id == bybit::ID {
         tr!(
-            "Read-Only lets DegenView read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+            "Read-Only lets Local Charts read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
         )
     } else if descriptor.id == kraken::ID {
         tr!(
-            "Query Funds, Query open orders & trades and Query closed orders & trades let DegenView read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
+            "Query Funds, Query open orders & trades and Query closed orders & trades let Local Charts read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
         )
     } else if descriptor.id == okx::ID {
         tr!(
-            "Read lets DegenView read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
+            "Read lets Local Charts read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
         )
     } else if descriptor.id == bitvavo::ID {
         tr!(
-            "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: DegenView does not use it."
+            "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: Local Charts does not use it."
         )
     } else if descriptor.id == bitpanda::ID {
         tr!(
-            "Read lets DegenView read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: DegenView never moves money. A key lasts a year at most."
+            "Read lets Local Charts read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: Local Charts never moves money. A key lasts a year at most."
         )
     } else if descriptor.id == robinhood::ID {
         tr!(
-            "Reading lets DegenView read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
+            "Reading lets Local Charts read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
         )
     } else if descriptor.id == alpaca::ID {
         tr!(
-            "Alpaca's keys all read and trade; none can be restricted, and none can move funds. DegenView only places orders you review and confirm."
+            "Alpaca's keys all read and trade; none can be restricted, and none can move funds. Local Charts only places orders you review and confirm."
         )
     } else if descriptor.id == alpaca::PAPER_ID {
         tr!("Paper keys read and trade the paper account only. No real money is involved.")
@@ -525,14 +525,16 @@ mod tests {
                     descriptor
                         .setup_steps
                         .iter()
-                        .map(|step| (*step).to_owned())
+                        .map(|step| step.replace("DegenView", "Local Charts"))
                         .collect::<Vec<_>>(),
                     "{}",
                     descriptor.id
                 );
                 assert_eq!(
                     permission_note(descriptor),
-                    descriptor.permission_note,
+                    descriptor
+                        .permission_note
+                        .replace("DegenView", "Local Charts"),
                     "{}",
                     descriptor.id
                 );

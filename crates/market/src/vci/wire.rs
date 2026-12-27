@@ -8,8 +8,8 @@ use crate::ports::http::Error as HttpError;
 use crate::ports::http::Http;
 use crate::ports::http::Request;
 use crate::venue::ticker::json;
-use degenview_market_core::market::bucket::VIETNAM_ZONE;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::bucket::VIETNAM_ZONE;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::Value;
 use std::collections::HashMap;
 

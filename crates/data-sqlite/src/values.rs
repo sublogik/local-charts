@@ -1,7 +1,7 @@
 //! An observation's values as columns: a kind and up to five numbers, which stay plain `REAL`s a
 //! person can query. Named fields are JSON, since their number is the series' own.
 
-use degenview_data_core::{FieldName, Values};
+use local_charts_data_core::{FieldName, Values};
 use rusqlite::Row;
 use rusqlite::types::Type;
 

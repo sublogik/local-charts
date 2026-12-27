@@ -1,7 +1,7 @@
 //! A script a chart is given, and the changes made to the scripts already on it.
 
 use crate::model::pine::instance::{PineInstance, VisualOrder};
-use degenview_pine::inputs::values::InputValues;
+use local_charts_pine::inputs::values::InputValues;
 use std::collections::HashMap;
 
 /// A script to put on a chart.

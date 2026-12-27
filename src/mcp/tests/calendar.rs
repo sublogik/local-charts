@@ -2,7 +2,7 @@
 
 use super::{Harness, call, error_code, rpc};
 use crate::model::mcp::Permission;
-use degenview_calendar::{EconomicEvent, Error, Importance, Unit};
+use local_charts_calendar::{EconomicEvent, Error, Importance, Unit};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 

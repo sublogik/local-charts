@@ -2,7 +2,7 @@ use super::*;
 use crate::clock::now_ms;
 use crate::model::paper::{PaperInstrument, PaperOrderStatus};
 use crate::store::Store;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::{Arc, Mutex};
 
 fn store() -> SharedStore {

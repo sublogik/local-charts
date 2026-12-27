@@ -13,8 +13,8 @@ use crate::model::portfolio::{
     Portfolio, PortfolioAsset, PortfolioCurrency, PortfolioHolding, PortfolioSnapshot,
     PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
 };
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::{civil_from_days, parse_iso8601};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::{civil_from_days, parse_iso8601};
 use std::collections::{HashMap, HashSet};
 
 pub const HEADER: &str = "portfolio,asset_id,symbol,name,source,type,quantity,price,currency,fee,fee_currency,date,notes,external_id";
@@ -115,7 +115,7 @@ pub fn parse_currency(text: &str) -> Option<PortfolioCurrency> {
 
 /// The file's records, or why it is not a table at all.
 fn records(csv: &str) -> Result<Vec<Vec<String>>, String> {
-    degenview_data::csv::parse(csv, b',').map_err(|_| {
+    local_charts_data::csv::parse(csv, b',').map_err(|_| {
         tr!("A row is too long or has too many columns. Is a quote left open?").to_owned()
     })
 }

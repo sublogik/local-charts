@@ -7,7 +7,7 @@ use crate::i18n::tr;
 use crate::model::labels;
 use crate::ui::kit::SEMIBOLD;
 use crate::ui::kit::bar::Button;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 
 /// The picker button, which owns `menu`, and a button per favorite asking `chart` for its
 /// timeframe. The current timeframe is always on the bar and lit: a favorite's button, or one of

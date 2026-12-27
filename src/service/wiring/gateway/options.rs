@@ -2,13 +2,13 @@
 
 use super::bars::contract;
 use super::{TwsGateway, wire_error};
-use degenview_market::ports::gateway::{Error, OptionMark};
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
-use degenview_market_core::market::option::{self, Right};
 use ibapi::contracts::tick_types::TickType;
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::realtime::{GenericTick, TickTypes};
 use ibapi::subscriptions::SubscriptionItem;
+use local_charts_market::ports::gateway::{Error, OptionMark};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::market::option::{self, Right};
 use std::time::{Duration, Instant};
 
 /// How long the marks of a chain may take to arrive.
@@ -88,7 +88,7 @@ pub(super) fn marks(gateway: &TwsGateway, symbols: &[&str]) -> Result<Vec<Option
     if symbols.is_empty() {
         return Ok(Vec::new());
     }
-    let _slot = degenview_market_core::lock::lock(&gateway.option_batch);
+    let _slot = local_charts_market_core::lock::lock(&gateway.option_batch);
     let mut seen = std::collections::HashSet::new();
     let contracts = symbols
         .iter()

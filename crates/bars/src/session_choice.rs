@@ -4,7 +4,7 @@
 //! hours. Here the session is appended (`ALPACA:AAPL@extended`), in front of any chart construction
 //! ([`crate::synthetic::ticker`]); a plain ticker is the regular one.
 
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::market::session::SessionMode;
 
 /// The hours a choice shows, New York time.
 pub fn hours(session: SessionMode) -> &'static str {

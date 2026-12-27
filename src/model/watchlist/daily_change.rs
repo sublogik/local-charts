@@ -6,9 +6,9 @@
 //! is one app-wide setting (Settings ▸ Appearance), kept in `model` like the chart time zone so the
 //! quote engine can read it without importing a view.
 
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::forex;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::forex;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 

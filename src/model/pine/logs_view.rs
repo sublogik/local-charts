@@ -4,8 +4,8 @@
 //! Pure data, no egui. The pane owns the widgets; this owns the questions about the messages, so
 //! each can be answered once per change instead of once per frame.
 
-use degenview_pine::builtins::regex_lite::Regex;
-use degenview_pine::logs::{LogBuffer, LogEvent, LogLevel};
+use local_charts_pine::builtins::regex_lite::Regex;
+use local_charts_pine::logs::{LogBuffer, LogEvent, LogLevel};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -464,7 +464,7 @@ impl RowHeights {
 pub fn iso_utc(epoch_ms: i64) -> String {
     let seconds = epoch_ms.div_euclid(1_000);
     let (year, month, day) =
-        degenview_market_core::calendar::civil_from_days(seconds.div_euclid(86_400));
+        local_charts_market_core::calendar::civil_from_days(seconds.div_euclid(86_400));
     let rest = seconds.rem_euclid(86_400);
     format!(
         "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z",
@@ -487,7 +487,7 @@ pub fn estimated_height(message: &str, line: f32, padding: f32, chars_per_line: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::SourceRange;
+    use local_charts_pine::SourceRange;
 
     fn event(sequence: u64, level: LogLevel, message: &str, time_ms: i64) -> LogEvent {
         LogEvent {
@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn an_eviction_from_the_front_rebuilds_instead_of_shifting_indices_wrongly() {
         let mut data = LogBuffer::default();
-        for sequence in 0..(degenview_pine::logs::HISTORICAL_LIMIT as u64) {
+        for sequence in 0..(local_charts_pine::logs::HISTORICAL_LIMIT as u64) {
             data.push(event(sequence, LogLevel::Info, "m", 0));
         }
         let filter = LogFilter {
@@ -775,7 +775,7 @@ mod tests {
         filtered.refresh(1, &data, &filter);
         assert_eq!(
             filtered.indices().len(),
-            degenview_pine::logs::HISTORICAL_LIMIT
+            local_charts_pine::logs::HISTORICAL_LIMIT
         );
         assert_eq!(filtered.indices().last().copied(), Some(9_999));
     }

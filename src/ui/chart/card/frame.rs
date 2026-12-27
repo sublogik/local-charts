@@ -20,7 +20,7 @@ use crate::ui::chart::brand_mark;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
 use crate::ui::pine::chart_render::{hover_targets_in_order, target_at};
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::market::bucket::Grid;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
 pub(super) type Placed = (Arc<VisualOutput>, VisualOrder, u64);

@@ -7,11 +7,11 @@ use super::{BASE_URL, Bitvavo, HOST, SOCKET_URL};
 use crate::ports::http::{Error, Request};
 use crate::venue::depth::{DepthError, DepthSource, DepthVenue, Sessions, parse_levels};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::depth::{
+use local_charts_market_core::depth::{
     BookEvent, BookSync, Delta, Event, Levels, NonceStream, Price, Snapshot, Trade,
 };
-use degenview_market_core::exchange::Market;
-use degenview_market_core::taker_flow::Taker;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::taker_flow::Taker;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -170,7 +170,7 @@ impl DepthSource for Bitvavo {
 mod tests {
     use super::*;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::depth::{DepthRecord, SyncOutcome};
+    use local_charts_market_core::depth::{DepthRecord, SyncOutcome};
 
     const SNAPSHOT: &str = r#"{"market":"PEPE-EUR","nonce":10,"bids":[["0.0000032853","278947896"]],"asks":[["0.0000032866","431004324"]],"timestamp":1796089753598410663}"#;
 

@@ -1,6 +1,6 @@
 use crate::model::watchlist::chart_price::ChartObservation;
 use crate::model::watchlist::quote::WatchlistQuote;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
@@ -148,7 +148,7 @@ impl WatchlistQuoteBook {
 mod tests {
     use super::*;
     use crate::model::watchlist::quote::Freshness;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn quote(last: f64) -> WatchlistQuote {
         WatchlistQuote {
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn a_chart_reading_bumps_the_revision_only_when_it_changes() {
         use crate::model::watchlist::chart_price::ChartObservation;
-        use degenview_market_core::market::session::SessionMode;
+        use local_charts_market_core::market::session::SessionMode;
         let book = WatchlistQuoteBook::default();
         let reading = |price| {
             HashMap::from([(

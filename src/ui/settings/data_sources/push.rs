@@ -109,7 +109,7 @@ pub(super) fn show(
                     (Some(_), _) if open.preset == Some(Preset::MetaTrader5) => {
                         tr!("Connect MetaTrader 5")
                     }
-                    (Some(_), _) => tr!("Send data to DegenView"),
+                    (Some(_), _) => tr!("Send data to Local Charts"),
                     (None, Some(_)) => tr!("Edit the data source"),
                     (None, None) => tr!("Add a push source"),
                 };
@@ -167,7 +167,7 @@ fn form(ui: &mut egui::Ui, open: &mut PushSheet) {
     note(
         ui,
         tr!(
-            "Your own programs send data to DegenView while it is open. Only programs on this computer can reach it, and only with the source's token."
+            "Your own programs send data to Local Charts while it is open. Only programs on this computer can reach it, and only with the source's token."
         ),
     );
     ui.scope(|ui| {
@@ -227,7 +227,7 @@ fn code(ui: &mut egui::Ui, text: &str) {
 fn how_to_send(ui: &mut egui::Ui, open: &PushSheet, token: &str) {
     note(
         ui,
-        tr!("Copy the token now. DegenView does not keep it and cannot show it again."),
+        tr!("Copy the token now. Local Charts does not keep it and cannot show it again."),
     );
     code(ui, token);
     if kit::push_button(ui, Some(Icon::CopyDoc), tr!("Copy token"), true).clicked() {
@@ -248,7 +248,7 @@ fn how_to_send(ui: &mut egui::Ui, open: &PushSheet, token: &str) {
 fn connect_metatrader(ui: &mut egui::Ui, open: &PushSheet, token: &str, input: &Input) {
     let port_detail = match open.port_number() {
         Some(port) if port != DEFAULT_PORT => Some(tr!(
-            "In the bridge, set the DegenView address to http://127.0.0.1:{port}.",
+            "In the bridge, set the Local Charts address to http://127.0.0.1:{port}.",
             port = port
         )),
         _ => None,
@@ -261,7 +261,7 @@ fn connect_metatrader(ui: &mut egui::Ui, open: &PushSheet, token: &str, input: &
         ui,
         &[
             Step::new(tr!("Download and open the DegenView MT5 Bridge")).detail(tr!(
-                "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and DegenView."
+                "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and Local Charts."
             )),
             Step::new(tr!("Log in to your account in MetaTrader 5"))
                 .detail(tr!("A demo account works.")),
@@ -271,7 +271,7 @@ fn connect_metatrader(ui: &mut egui::Ui, open: &PushSheet, token: &str, input: &
     );
     note(
         ui,
-        tr!("Copy the token now. DegenView does not keep it and cannot show it again."),
+        tr!("Copy the token now. Local Charts does not keep it and cannot show it again."),
     );
     code(ui, token);
     // The two buttons are steps 1 and 3.

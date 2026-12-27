@@ -27,7 +27,7 @@ pub fn icloud_environment(
 ) -> Result<String, String> {
     let not_signed = || {
         tr!(
-            "This copy of DegenView is not signed for iCloud. Install a release downloaded from the DegenView website."
+            "This copy of Local Charts is not signed for iCloud. Install a release downloaded from the Local Charts website."
         )
         .to_string()
     };

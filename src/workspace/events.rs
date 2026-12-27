@@ -7,10 +7,10 @@ use crate::host::calendar::CalendarHost;
 use crate::host::fundamentals::FundamentalsHost;
 use crate::model::chart::events::EventMarkers;
 use crate::ui::ChartCard;
-use degenview_calendar::concern;
 use degenview_fundamentals::{Error, Part, Priority};
-use degenview_market_core::InstrumentId;
 use eframe::egui;
+use local_charts_calendar::concern;
+use local_charts_market_core::InstrumentId;
 
 impl ChartWorkspace {
     /// The stocks whose financials an event popover or the watchlist's detail card asked for.
@@ -144,7 +144,7 @@ mod tests {
         FakeAlpaca, FakeContact, FakeTransport, ManualClock, TempDir,
     };
     use degenview_fundamentals::{Config, Fundamentals, Symbol};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::sync::Arc;
 
     /// The settings sheet says why events are missing. Opening it, whatever for, asks nobody:
@@ -158,7 +158,7 @@ mod tests {
             transport: transport.clone(),
             alpaca: Arc::new(FakeAlpaca::new(true)),
             sec: Arc::new(FakeContact::new(true)),
-            product: "DegenView/test".into(),
+            product: "Local Charts/test".into(),
             clock: Arc::new(ManualClock::at(1_800_000_000_000)),
             on_change: Arc::new(|| {}),
         });

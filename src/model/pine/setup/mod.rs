@@ -6,9 +6,9 @@
 #[cfg(test)]
 mod tests;
 
-use degenview_pine::compiler::program::InputSchema;
-use degenview_pine::inputs::points::{self, PointInput, PointValue};
-use degenview_pine::inputs::values::{self, InputEdit, InputValues};
+use local_charts_pine::compiler::program::InputSchema;
+use local_charts_pine::inputs::points::{self, PointInput, PointValue};
+use local_charts_pine::inputs::values::{self, InputEdit, InputValues};
 
 /// What the setup is for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

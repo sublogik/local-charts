@@ -13,13 +13,13 @@ use crate::service::keychain::api_keys::alpaca_configured;
 use crate::service::provider_message;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{DrawingFrame, ReplayChartFrame, theme};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::feed::SETTLED_POLL;
-use degenview_market_core::market::session::SessionMode;
 use eframe::egui::{
     self, Align, Color32, CursorIcon, FontId, Id, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2,
     pos2, vec2,
 };
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::feed::SETTLED_POLL;
+use local_charts_market_core::market::session::SessionMode;
 use std::cell::RefCell;
 
 /// The preview chart's id among charts: no workspace chart has it, so nothing it does is mistaken

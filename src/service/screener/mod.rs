@@ -3,14 +3,14 @@
 use super::notify::Notify;
 use super::work_queue::{self, Pending};
 use super::{fetch_candles, wiring};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::screener::{
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::screener::{
     Candidate, Extended, Filters, Interval, Metric, Metrics, Preset, Row,
 };
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

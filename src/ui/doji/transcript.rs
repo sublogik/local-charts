@@ -10,8 +10,8 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::markdown_view;
 use crate::ui::mcp::confirmation::{self, Answer};
 use crate::ui::{kit, theme};
-use degenview_doji::chat::Mode;
 use eframe::egui::{self, Align, CornerRadius, Id, Layout, Margin, Rect, Sense, Ui, pos2, vec2};
+use local_charts_doji::chat::Mode;
 
 /// A tool's name as a line: `degenview_list_charts` is "List charts".
 pub(super) fn tool_label(name: &str) -> String {

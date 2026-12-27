@@ -11,8 +11,8 @@ use crate::builtins::ta;
 use crate::runtime::rewind::Log;
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::RuntimeValue;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 /// The `ta.*` functions this module computes (parameters in `builtins::ta::call::parameters`).
 pub const FUNCTIONS: [&str; 16] = [

@@ -4,8 +4,8 @@ use super::{BASE_URL, CoinGecko, PACE};
 use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::venue::candles::NewestCandles;
-use degenview_market_core::market::samples;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::samples;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use serde_json::Value;
 
 impl NewestCandles for CoinGecko {
@@ -97,7 +97,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http;
     use crate::venue::candles::NewestCandles;
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::CoinGecko, text)

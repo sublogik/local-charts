@@ -4,9 +4,9 @@
 use super::{ChartCard, ViewGeometry};
 use crate::model::drawings::Anchor;
 use crate::ui::drawing::render::TimeIndex;
-use degenview_market_core::market::bucket::Calendar;
-use degenview_market_core::{DataSource, Kline};
 use eframe::egui::Rect;
+use local_charts_market_core::market::bucket::Calendar;
+use local_charts_market_core::{DataSource, Kline};
 
 /// Where a chart's bars and prices lay when it was last drawn.
 pub struct PlotMap {

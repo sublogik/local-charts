@@ -3,9 +3,11 @@ use crate::model::ChartType;
 use crate::pine_studio::workspace::PreviewInput;
 use crate::store::Store;
 use crate::ui::render_tests::Screen;
-use degenview_pine::syntax::token::DiagnosticSeverity;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticCategory, SourcePosition, SourceRange};
 use eframe::egui;
+use local_charts_pine::syntax::token::DiagnosticSeverity;
+use local_charts_pine::syntax::token::{
+    Diagnostic, DiagnosticCategory, SourcePosition, SourceRange,
+};
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
@@ -210,7 +212,7 @@ fn a_fetch_on_its_way_is_dropped_with_the_market_or_timeframe_it_was_for() {
 
 #[test]
 fn a_series_of_values_is_previewed_as_a_line_without_a_volume() {
-    use degenview_data_core::{DataKind, SymbolCode, SymbolDefinition};
+    use local_charts_data_core::{DataKind, SymbolCode, SymbolDefinition};
     let code = SymbolCode::parse("PREVIEW_VALUES").unwrap();
     crate::service::custom::add_for_test(SymbolDefinition::new(code, "test", DataKind::Ticks));
     let mut preview = state();
@@ -519,7 +521,7 @@ fn a_script_that_stopped_covers_only_the_bars_it_got_through() {
 #[test]
 fn a_rewritten_series_of_your_own_replaces_the_history_a_long_range_kept() {
     use crate::service::custom::changes;
-    use degenview_data_core::SymbolCode;
+    use local_charts_data_core::SymbolCode;
     let code = SymbolCode::parse("PREVIEW_REWRITTEN").unwrap();
     let mut preview = long_state();
     preview.select_market(PreviewMarket {

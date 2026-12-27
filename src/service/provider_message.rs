@@ -1,12 +1,12 @@
 //! What a person reads when a market provider failed: the chart's error slot, the symbol picker,
-//! the watchlist, Settings and MCP. `degenview_market` reports a kind of failure and who failed;
+//! the watchlist, Settings and MCP. `local_charts_market` reports a kind of failure and who failed;
 //! the words are written here, in the language in use, so the venues stay free of the interface.
 
 use crate::i18n::tr;
 use crate::model::labels;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::ports::http;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::ports::http;
+use local_charts_market_core::{DataSource, Listing};
 use std::time::Duration;
 
 /// Who failed, as a message names it: the service that answered in the venue's place, or the
@@ -127,7 +127,7 @@ fn worded(error: &ProviderError, pause_left: impl Fn(Listing) -> Option<Duration
             tr!("Network error: {error}", error = transport_detail(error))
         }
         ErrorKind::Malformed(_) => tr!(
-            "{provider} sent an answer DegenView could not read",
+            "{provider} sent an answer Local Charts could not read",
             provider = provider
         ),
         ErrorKind::Refused(Some(refusal)) => tr!(
@@ -200,8 +200,8 @@ pub fn quote_message(error: &ProviderError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::ports::http;
-    use degenview_market_core::{DataSource, Timeframe};
+    use local_charts_market::ports::http;
+    use local_charts_market_core::{DataSource, Timeframe};
 
     fn said(source: DataSource, kind: ErrorKind) -> String {
         message(&ProviderError::new(source, kind))
@@ -339,7 +339,7 @@ mod tests {
         let malformed = ProviderError::malformed(DataSource::Binance, "expected a candle array");
         assert_eq!(
             message(&malformed),
-            "Binance sent an answer DegenView could not read"
+            "Binance sent an answer Local Charts could not read"
         );
         assert_eq!(
             said(DataSource::Binance, ErrorKind::RateLimited),
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn a_perpetual_is_named_as_one() {
         let error = ProviderError::unsupported(
-            degenview_market_core::Listing::BINANCE_PERPETUAL,
+            local_charts_market_core::Listing::BINANCE_PERPETUAL,
             Timeframe::MONTH_1,
         );
         assert!(message(&error).starts_with("Binance perp has no "));

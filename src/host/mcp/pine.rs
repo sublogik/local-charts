@@ -407,7 +407,7 @@ pub(super) fn guard_armed_alerts(
         return Ok(());
     }
     Err(McpError::Conflict(format!(
-        "Script alert {} is armed on this instance, and {what} would change or silence it. Change it in DegenView, or pause the alert there first",
+        "Script alert {} is armed on this instance, and {what} would change or silence it. Change it in Local Charts, or pause the alert there first",
         armed.join(", ")
     )))
 }
@@ -689,19 +689,19 @@ pub(super) fn report_of(
         settings: Some(PineStrategySettingsInfo {
             initial_capital: settings.initial_capital,
             quantity_type: match settings.quantity_type {
-                degenview_pine::strategy::QuantityType::Fixed => QuantityKind::Fixed,
-                degenview_pine::strategy::QuantityType::Cash => QuantityKind::Cash,
-                degenview_pine::strategy::QuantityType::PercentOfEquity => {
+                local_charts_pine::strategy::QuantityType::Fixed => QuantityKind::Fixed,
+                local_charts_pine::strategy::QuantityType::Cash => QuantityKind::Cash,
+                local_charts_pine::strategy::QuantityType::PercentOfEquity => {
                     QuantityKind::PercentOfEquity
                 }
             },
             quantity_value: settings.quantity_value,
             commission_type: match settings.commission_type {
-                degenview_pine::strategy::CommissionType::Percent => CommissionKind::Percent,
-                degenview_pine::strategy::CommissionType::CashPerOrder => {
+                local_charts_pine::strategy::CommissionType::Percent => CommissionKind::Percent,
+                local_charts_pine::strategy::CommissionType::CashPerOrder => {
                     CommissionKind::CashPerOrder
                 }
-                degenview_pine::strategy::CommissionType::CashPerContract => {
+                local_charts_pine::strategy::CommissionType::CashPerContract => {
                     CommissionKind::CashPerContract
                 }
             },
@@ -724,10 +724,10 @@ pub(super) fn report_of(
                 direction: direction(trade.is_long),
                 quantity: trade.quantity,
                 entry_bar: trade.entry_bar,
-                entry_time: degenview_market_core::calendar::iso8601(trade.entry_time),
+                entry_time: local_charts_market_core::calendar::iso8601(trade.entry_time),
                 entry_price: trade.entry_price,
                 exit_bar: trade.exit_bar,
-                exit_time: degenview_market_core::calendar::iso8601(trade.exit_time),
+                exit_time: local_charts_market_core::calendar::iso8601(trade.exit_time),
                 exit_price: trade.exit_price,
                 commission: trade.commission,
                 profit: trade.profit,
@@ -749,7 +749,7 @@ pub(super) fn report_of(
                 direction: direction(trade.is_long),
                 quantity: trade.quantity,
                 entry_bar: trade.entry_bar,
-                entry_time: degenview_market_core::calendar::iso8601(trade.entry_time),
+                entry_time: local_charts_market_core::calendar::iso8601(trade.entry_time),
                 entry_price: trade.entry_price,
             })
             .collect(),
@@ -774,7 +774,7 @@ pub(super) fn attach_recent_events(result: &mut PineAlertsResult, store: &crate:
         .map(|event| {
             format!(
                 "{} · {} · {} · {}",
-                degenview_market_core::calendar::iso8601(event.timestamp_ms),
+                local_charts_market_core::calendar::iso8601(event.timestamp_ms),
                 event.alert_id,
                 event.symbol_key,
                 event.timeframe
@@ -843,7 +843,7 @@ pub fn pine_alerts(
                 instance_id: subscription.instance_id.map(|id| id.to_string()),
                 source_hash: subscription.source_hash.clone(),
                 sends_to_webhooks: !subscription.webhook_endpoint_ids.is_empty(),
-                created_at: degenview_market_core::calendar::iso8601(subscription.created_at_ms),
+                created_at: local_charts_market_core::calendar::iso8601(subscription.created_at_ms),
             })
             .collect(),
         event_history_available: false,

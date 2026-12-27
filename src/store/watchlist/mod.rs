@@ -9,8 +9,8 @@ use crate::model::watchlist::{
     WatchlistInstrument, WatchlistSort, WatchlistSymbolDisplay,
 };
 use crate::store::{Document, SharedStore};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 
 const SYMBOL_DISPLAY_KEY: &str = "watchlist.symbolDisplay";

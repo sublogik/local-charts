@@ -19,8 +19,8 @@ use crate::model::alert::{
 };
 use crate::model::watchlist::new_id;
 use crate::model::watchlist::quote::maximum_price_age_secs;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::quote::OwnReading;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::quote::OwnReading;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The most processed command ids remembered, to ignore a replay.
@@ -417,7 +417,7 @@ mod tests {
     use super::*;
     use crate::model::alert::AlertCondition;
     use crate::model::alert::AlertCurrency;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     const T0: i64 = 1_700_000_000_000;
 

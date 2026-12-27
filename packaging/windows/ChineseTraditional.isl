@@ -1,6 +1,6 @@
 ; *** Inno Setup version 6.5.0+ Traditional Chinese messages ***
 ;
-; Written for DegenView (packaging/windows/degenview.iss) from Inno Setup's own message
+; Written for Local Charts (packaging/windows/local-charts.iss) from Inno Setup's own message
 ; list; Inno Setup ships no Chinese file.
 ;
 ; To download user-contributed translations of this file, go to:

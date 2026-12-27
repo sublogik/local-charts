@@ -324,7 +324,7 @@ impl Overlays for LiveOverlays<'_> {
                 self.card.today(data),
                 self.card.event_pin,
                 self.card.appearance.canvas.events,
-                degenview_calendar::concern::offered(data.source, data.symbol),
+                local_charts_calendar::concern::offered(data.source, data.symbol),
                 self.markers_enabled,
             );
         }

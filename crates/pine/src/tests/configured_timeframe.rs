@@ -8,7 +8,7 @@ use crate::compiler::program::SymbolInfo;
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 
 const DAY: i64 = 86_400_000;
@@ -133,7 +133,7 @@ fn a_price_based_charts_candle_length_comes_before_the_timeframe() {
     assert_eq!(plot(&update, 0), vec![3_600.0; 6]);
 }
 
-fn seconds_59() -> degenview_market_core::Timeframe {
-    degenview_market_core::Timeframe::new(59, degenview_market_core::TimeUnit::Second)
+fn seconds_59() -> local_charts_market_core::Timeframe {
+    local_charts_market_core::Timeframe::new(59, local_charts_market_core::TimeUnit::Second)
         .expect("a timeframe")
 }

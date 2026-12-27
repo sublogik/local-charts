@@ -18,7 +18,7 @@ use crate::venue::candles::Candles;
 use crate::venue::info::{Caching, VenueInfo};
 use crate::venue::quotes::QuoteSource;
 use crate::venue::search::SymbolSearch;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -17,13 +17,13 @@ use crate::model::watchlist::quote::{
     Freshness, WatchlistQuote, confirmed_ms, evaluate_freshness, refresh_interval_secs,
 };
 use crate::service::provider_message::quote_message;
-use degenview_market::error::{ErrorKind, ProviderError, Scope};
-use degenview_market::venue::quotes::{Outcome, QuoteRequest};
-use degenview_market::venue::streams::StreamTick;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, InstrumentId, Listing, VenueSymbol};
+use local_charts_market::error::{ErrorKind, ProviderError, Scope};
+use local_charts_market::venue::quotes::{Outcome, QuoteRequest};
+use local_charts_market::venue::streams::StreamTick;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, InstrumentId, Listing, VenueSymbol};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -1458,11 +1458,11 @@ mod tests {
     use super::super::provider::LiveProvider;
     use super::*;
     use crate::model::watchlist::quote::{ChangeBasis, Freshness};
-    use degenview_market::ports::fakes::Rig;
-    use degenview_market::ports::http;
-    use degenview_market::venues::Venues;
-    use degenview_market_core::calendar::parse_iso8601;
-    use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+    use local_charts_market::ports::fakes::Rig;
+    use local_charts_market::ports::http;
+    use local_charts_market::venues::Venues;
+    use local_charts_market_core::calendar::parse_iso8601;
+    use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
     use std::sync::Arc;
 
     /// Answers from a table and records every call. What a source can do, and how many markets
@@ -1879,7 +1879,7 @@ mod tests {
 
         assert_eq!(
             lock(&engine).provider_health()[0].last_error.as_deref(),
-            Some("Binance perp sent an answer DegenView could not read")
+            Some("Binance perp sent an answer Local Charts could not read")
         );
         assert_ne!(
             book.get(&held[0]).and_then(|quote| quote.note).as_deref(),
@@ -2264,7 +2264,7 @@ mod tests {
 
     #[test]
     fn only_an_unknown_symbol_is_searched_for_every_other_failure_backs_the_source_off() {
-        use degenview_market::ports::http;
+        use local_charts_market::ports::http;
         for kind in [
             ErrorKind::Unauthorized,
             ErrorKind::Blocked,

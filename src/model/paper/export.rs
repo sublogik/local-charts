@@ -175,7 +175,7 @@ pub fn export_account(snapshot: &PaperTradingSnapshot, account_id: u64) -> Paper
 mod tests {
     use super::*;
     use crate::model::paper::{PaperClosedTrade, PaperInstrument, PaperPositionSide};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn trade(id: u64, account_id: u64, symbol: &str, exit: i64) -> PaperClosedTrade {
         PaperClosedTrade {

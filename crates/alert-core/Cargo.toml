@@ -1,5 +1,5 @@
 [package]
-name = "degenview-alert-core"
+name = "local-charts-alert-core"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

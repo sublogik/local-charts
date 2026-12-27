@@ -9,7 +9,7 @@ use super::{
 use crate::mcp::bridge::{McpError, McpReply, REQUEST_TIMEOUT};
 use crate::mcp::chart::drawings::{TimeArg, parse_time};
 use crate::mcp::state::ClientIdentity;
-use crate::mcp::tools::{Caller, DegenViewMcp, failure, invalid, unexpected};
+use crate::mcp::tools::{Caller, LocalChartsMcp, failure, invalid, unexpected};
 use crate::model::mcp::Permission;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::CallToolResult;
@@ -83,7 +83,7 @@ pub struct AddDataObservationsParams {
     pub observations: Vec<Map<String, Value>>,
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     /// Runs a read off the async workers, and returns it only if the client may still see it.
     async fn read_data<T: Send + 'static>(
         &self,
@@ -127,7 +127,7 @@ impl DegenViewMcp {
 }
 
 #[tool_router(router = data_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_list_data_sources",
         description = "List the user's own data sources (files, web APIs, streams, databases and push sources) with their state, last problem and symbols. Passwords, tokens and full addresses are never returned, and no tool creates or changes a connection.",

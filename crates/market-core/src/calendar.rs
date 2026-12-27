@@ -1,6 +1,6 @@
 //! The proleptic Gregorian calendar and the ISO-8601 and `YYYY-MM-DD HH:MM` spellings of an instant,
 //! as epoch milliseconds. Pure arithmetic, so the market types (`market::bucket`) and the
-//! venues that read or write a date (`degenview-market`) share one copy with the app's formatting
+//! venues that read or write a date (`local-charts-market`) share one copy with the app's formatting
 //! (`format`). It imports nothing.
 
 /// Reads a UTC date and time the way `format::timestamp` writes it: `YYYY-MM-DD`, `YYYY-MM-DD HH:MM` or

@@ -9,7 +9,7 @@ use crate::ui::kit;
 use crate::ui::kit::bar;
 use crate::ui::shortcut;
 use crate::ui::theme;
-use degenview_pine::debug::DebugCommand;
+use local_charts_pine::debug::DebugCommand;
 
 /// One transport button. A command that does not apply is drawn faint and still names itself.
 fn button(ui: &mut Ui, icon: Icon, color: Color32, enabled: bool, tooltip: &str) -> bool {

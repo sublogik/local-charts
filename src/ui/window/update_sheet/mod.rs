@@ -138,7 +138,7 @@ pub fn show(ctx: &egui::Context, view: &UpdateView, installed: &str) -> Option<O
                 ui,
                 art::SIZE,
                 PICTURE_LEAD,
-                &tr!("Update to DegenView {version}", version = version),
+                &tr!("Update to Local Charts {version}", version = version),
                 &tr!("You have {installed}.", installed = installed),
                 art::paint,
             );

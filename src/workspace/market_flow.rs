@@ -10,10 +10,10 @@ use crate::host::taker_flow::TakerFlowHost;
 use crate::ui::market_flow::{
     self, Action, Body, BookBody, BookFeed, FlowBody, MarketFlowState, Mode,
 };
-use degenview_market_core::DataSource;
-use degenview_market_core::depth::{DepthMarket, market_of};
-use degenview_market_core::taker_flow::asset_of;
 use eframe::egui;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::depth::{DepthMarket, market_of};
+use local_charts_market_core::taker_flow::asset_of;
 
 /// The feeds every window shares, one per mode.
 #[derive(Clone)]
@@ -140,7 +140,7 @@ impl ChartWorkspace {
             use degenview_brokers::{Decimal, Side};
             let price = Decimal::try_from_i128_with_scale(
                 request.price.units(),
-                degenview_market_core::depth::Price::UNIT_SCALE,
+                local_charts_market_core::depth::Price::UNIT_SCALE,
             )
             .ok();
             let side = if request.bid { Side::Buy } else { Side::Sell };

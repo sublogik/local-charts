@@ -4,9 +4,9 @@
 use super::Tiingo;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Http, Pace, Request, Retry};
-use degenview_market_core::calendar::{iso8601, parse_timestamp};
-use degenview_market_core::market::session::forex;
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::calendar::{iso8601, parse_timestamp};
+use local_charts_market_core::market::session::forex;
+use local_charts_market_core::{DataSource, Kline};
 use serde_json::Value;
 use std::sync::Arc;
 

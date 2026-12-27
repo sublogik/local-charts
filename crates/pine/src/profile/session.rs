@@ -19,7 +19,7 @@ use crate::compiler::program::{ChartTheme, InputValue, SymbolInfo};
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::support::SecurityDataProvider;
 use crate::{Diagnostic, DiagnosticCategory, Limits, SourceRange};
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe};
 
 use super::clock::{ClockSource, monotonic};
 use super::report::{Completeness, Interruption, ProfileReport};

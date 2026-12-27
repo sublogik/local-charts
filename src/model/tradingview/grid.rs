@@ -143,7 +143,7 @@ fn columns(input: &mut std::iter::Peekable<std::str::Chars>) -> Option<Vec<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_chart_core::grid::PRESETS;
+    use local_charts_chart_core::grid::PRESETS;
 
     fn of(code: &str) -> Vec<Vec<usize>> {
         Grid::of(code, 16).columns

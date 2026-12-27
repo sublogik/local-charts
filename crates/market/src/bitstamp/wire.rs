@@ -4,7 +4,7 @@
 use super::Bitstamp;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 impl Bitstamp {
     /// A request, with Bitstamp's refusals told apart from a network failure: its statuses mean

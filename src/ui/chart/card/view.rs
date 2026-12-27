@@ -6,7 +6,7 @@ use crate::model::chart::snapshot::framing::Base;
 use crate::model::chart::viewport::zoom::{self, Selection, Slots};
 use crate::model::chart::viewport::{BarWidths, HorizontalViewport, VerticalViewport};
 use crate::ui::pine::geometry::{label_room, marker_room};
-use degenview_market_core::market::bucket::Calendar;
+use local_charts_market_core::market::bucket::Calendar;
 
 /// The geometry of the last frame, as a test needs it to aim a pointer.
 #[cfg(test)]

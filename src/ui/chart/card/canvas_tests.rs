@@ -15,9 +15,9 @@ use crate::model::{ChartCanvas, IndicatorConfig, MagnetMode, MomentFormat, Small
 use crate::service::work_queue::wait_until;
 use crate::ui::chart::buttons::NavAction;
 use crate::ui::replay::overlay::ReplayChartFrame;
-use degenview_bars::synthetic::UNCONFIRMED_CLOSE_TIME;
 use eframe::egui::epaint::ClippedShape;
 use eframe::egui::vec2;
+use local_charts_bars::synthetic::UNCONFIRMED_CLOSE_TIME;
 
 pub(super) const HOUR: i64 = 3_600_000;
 pub(super) const SIZE: Vec2 = Vec2::new(760.0, 520.0);
@@ -867,7 +867,7 @@ fn the_times_projected_follow_the_empty_slots_on_screen() {
 /// the newest bar both are the times the axis names, on a stock across Christmas.
 #[test]
 fn a_place_past_the_newest_bar_is_the_same_time_to_the_axis_the_sync_and_a_drawing() {
-    use degenview_market_core::market::bucket::{Calendar, Grid};
+    use local_charts_market_core::market::bucket::{Calendar, Grid};
     let calendar = Calendar {
         grid: Grid::UsEquities,
         timeframe: Timeframe::DAY_1,
@@ -2691,7 +2691,7 @@ fn a_panes_scale_follows_the_declared_format() {
             "{format}: {labels:?}"
         );
 
-        let pine = degenview_pine::compiler::program::VisualOutput {
+        let pine = local_charts_pine::compiler::program::VisualOutput {
             format: Some(format.trim_start_matches("format.").to_owned()),
             ..Default::default()
         };
@@ -3259,7 +3259,7 @@ fn a_failed_load_with_no_candles_shows_only_the_error_card() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.candles.clear();
     harness.error = Some(ProviderError::refused(
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
         "down",
     ));
     let (drawn, pointer) = harness.draw();
@@ -3282,7 +3282,7 @@ fn the_try_again_of_an_error_card_asks_for_the_candles_again() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.candles.clear();
     harness.error = Some(ProviderError::refused(
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
         "down",
     ));
     let (drawn, pointer) = harness.draw();
@@ -3306,7 +3306,7 @@ fn an_error_card_waiting_on_a_new_attempt_offers_no_second_one() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.candles.clear();
     harness.error = Some(ProviderError::refused(
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
         "down",
     ));
     harness.waited = Some(Duration::from_secs(1));
@@ -3348,7 +3348,7 @@ fn a_chart_still_waiting_for_its_first_candles_says_so_once_it_takes_long() {
     // An error, or candles to draw, say more than the wait does.
     harness.waited = Some(Duration::from_secs(2));
     harness.error = Some(ProviderError::refused(
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
         "down",
     ));
     let shown = texts(&mut harness);
@@ -3366,7 +3366,7 @@ fn a_chart_still_waiting_for_its_first_candles_says_so_once_it_takes_long() {
 fn a_failed_refresh_keeps_the_last_candles_and_adds_a_warning() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.error = Some(ProviderError::refused(
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
         "timeout",
     ));
     let (drawn, pointer) = harness.draw();
@@ -3482,7 +3482,7 @@ fn every_drawing_and_label_survives_a_card_of_any_size() {
 fn ticks_for(minimum: f64, maximum: f64, budget: usize) -> Vec<f64> {
     let height = budget as f32 * 30.0;
     let y = |price: f64| (f64::from(height) * (maximum - price) / (maximum - minimum)) as f32;
-    degenview_chart_core::axis::price::marks(&degenview_chart_core::axis::price::PriceAxis {
+    local_charts_chart_core::axis::price::marks(&local_charts_chart_core::axis::price::PriceAxis {
         top: maximum,
         bottom: minimum,
         height,

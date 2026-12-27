@@ -5,8 +5,8 @@
 //! `tickers` + `tickerConfigs` collapse into one `charts` list (each chart carries its symbol).
 
 use crate::model::PersistedChart;
-use degenview_chart_core::grid::ChartColumn;
-use degenview_market_core::Timeframe;
+use local_charts_chart_core::grid::ChartColumn;
+use local_charts_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -38,7 +38,7 @@ pub struct SavedView {
 mod tests {
     use super::*;
     use crate::model::IndicatorConfig;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn view() -> SavedView {
         SavedView {

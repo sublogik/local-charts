@@ -7,9 +7,9 @@ use super::{BASE_URL, Kraken};
 use crate::candles::plan;
 use crate::error::{Asked, ProviderError};
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
-use degenview_market_core::market::bucket::{FoldPlan, bucket_start_ms, next_bucket_start_ms};
-use degenview_market_core::market::natives::KRAKEN_BARS;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::bucket::{FoldPlan, bucket_start_ms, next_bucket_start_ms};
+use local_charts_market_core::market::natives::KRAKEN_BARS;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use serde_json::Value;
 
 /// Kraken's `interval` (minutes) for a candle length it serves itself.
@@ -152,7 +152,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http;
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Kraken, text)

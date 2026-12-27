@@ -331,7 +331,7 @@ pub fn pnl_bars(results: &[AssetResult]) -> (Vec<PnlBar>, f64) {
 mod tests {
     use super::*;
     use crate::model::portfolio::PortfolioCurrency;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn asset(ticker: &str) -> PortfolioAsset {

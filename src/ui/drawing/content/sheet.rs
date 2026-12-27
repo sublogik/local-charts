@@ -231,7 +231,7 @@ pub fn show_consent(ctx: &egui::Context) -> ConsentAction {
                 if crate::paths::PERSONAL {
                     tr!("Send the public post link to X to load a preview. X may return only part of a long post. No chart or account information is included. Cancel to keep just the link and timestamp.").to_owned()
                 } else { tr!(
-                    "To show its text and the author's picture, DegenView sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts.",
+                    "To show its text and the author's picture, Local Charts sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts.",
                     host = FETCH_HOST
                 ) },
                 size::SUBHEADLINE,

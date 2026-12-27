@@ -7,8 +7,8 @@
 use super::{ChartCard, Projection};
 use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 use crate::ui::chart::canvas::{self, CanvasStyle};
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui::{Painter, Rect};
+use local_charts_market_core::market::bucket::Grid;
 
 impl ChartCard {
     /// The time the vertical cursor line is locked at, if it is.

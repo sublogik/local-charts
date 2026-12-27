@@ -646,11 +646,9 @@ impl Art<'_> {
             }
             .as_shape(icon, 11.0),
         );
-        egui::Image::new(if crate::build_info::LOCAL_CHARTS {
-            egui::include_image!("../../../assets/brand/local-charts.png")
-        } else {
-            egui::include_image!("../../../assets/brand/app_icon.png")
-        })
+        egui::Image::new(egui::include_image!(
+            "../../../assets/brand/local-charts.png"
+        ))
         .fit_to_exact_size(icon.size())
         .corner_radius(11.0)
         .paint_at(self.ui, icon);

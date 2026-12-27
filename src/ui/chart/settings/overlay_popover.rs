@@ -178,8 +178,8 @@ pub fn own_scales<'a>(
 mod tests {
     use super::*;
     use crate::model::overlay::OverlayList;
-    use degenview_market_core::{DataSource, InstrumentId};
     use eframe::egui::{self, pos2, vec2};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn list() -> OverlayList {
         let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");

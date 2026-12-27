@@ -3,7 +3,7 @@
 //! (`builtins::array`, `strategy::builtins`, `ta`, `math`, `strings`, …); the plain-value builtins
 //! are `scalar`'s.
 
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::market::bucket::Grid;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -19,8 +19,8 @@ use crate::compiler::program::{CompiledProgram, InputValue, SymbolInfo};
 use crate::outputs::drawings;
 use crate::time::bucket::{seconds_of, timeframe_of};
 use crate::{Diagnostic, Limits};
-use degenview_market_core::market::bucket::Calendar;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::bucket::Calendar;
+use local_charts_market_core::{Kline, Timeframe};
 
 mod bookkeeping;
 mod build;

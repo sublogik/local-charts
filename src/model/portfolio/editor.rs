@@ -10,7 +10,7 @@
 use crate::i18n::tr;
 use crate::model::paper::ticket::parse_decimal;
 use crate::model::portfolio::{PortfolioCurrency, PortfolioTransaction, PortfolioTransactionType};
-use degenview_market_core::calendar::{civil_from_days, parse_iso8601};
+use local_charts_market_core::calendar::{civil_from_days, parse_iso8601};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -535,7 +535,7 @@ impl TransactionDraft {
 mod tests {
     use super::*;
     use crate::model::portfolio::{PortfolioAsset, PortfolioSource};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     // 2024-03-05 14:30 UTC.

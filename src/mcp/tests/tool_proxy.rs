@@ -3,8 +3,8 @@
 
 use super::{call, rpc};
 use crate::mcp::tool_proxy::ToolProxy;
-use degenview_doji::agent::{ToolHost, ToolOutcome, ToolSpec};
-use degenview_doji::chat::ToolCall;
+use local_charts_doji::agent::{ToolHost, ToolOutcome, ToolSpec};
+use local_charts_doji::chat::ToolCall;
 use serde_json::json;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -122,7 +122,7 @@ fn each_proxy_has_its_own_port_and_token_and_closing_it_frees_both() {
 #[ignore = "runs the installed Claude Code, which uses the user's subscription"]
 fn live_claude_code_calls_a_tool_through_the_proxy() {
     use crate::service::doji::claude::{self, Chat, Start, Status};
-    use degenview_doji::agent::Progress;
+    use local_charts_doji::agent::Progress;
 
     let Status::Ready { path, .. } = claude::probe() else {
         panic!("Claude Code is not installed and signed in");

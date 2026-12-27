@@ -10,12 +10,12 @@ use super::wire::{LIST_STATUSES, QUOTE_URL, is_charted, is_symbol, json};
 use crate::error::ProviderError;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::number as raw_number;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{
     ExtendedQuote, ExtendedSession, SourceQuote, VolumeKind,
 };
-use degenview_market_core::market::session;
-use degenview_market_core::{DataSource, Timeframe};
+use local_charts_market_core::market::session;
+use local_charts_market_core::{DataSource, Timeframe};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 

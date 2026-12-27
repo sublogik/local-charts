@@ -20,9 +20,9 @@ use crate::model::session_stats::{
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::{accessibility, kit, theme};
-use degenview_market_core::Kline;
-use degenview_market_core::market::session::SessionMode;
 use eframe::egui::{self, Align, Layout, Rect, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::session::SessionMode;
 use parts::{centered_row, label_column, link, paragraph, section_header, section_label};
 use std::sync::Arc;
 use std::time::Duration;

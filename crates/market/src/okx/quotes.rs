@@ -7,9 +7,9 @@ use crate::error::{Asked, ProviderError};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -88,10 +88,10 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Okx, "BTC-USDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Okx, "ETH-BTC"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Okx, "DEAD-USDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Okx, "MISSING-USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Okx, "BTC-USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Okx, "ETH-BTC"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Okx, "DEAD-USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Okx, "MISSING-USDT"),
             ],
         )
         .unwrap();
@@ -167,7 +167,7 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Okx,
+                    local_charts_market_core::DataSource::Okx,
                     "BTC-USDT",
                 )],
             )
@@ -196,7 +196,7 @@ mod tests {
                 .fetch_quotes(
                     Market::Spot,
                     &[QuoteRequest::plain(
-                        degenview_market_core::DataSource::Okx,
+                        local_charts_market_core::DataSource::Okx,
                         "BTC-USDT",
                     )],
                 )

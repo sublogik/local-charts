@@ -22,7 +22,7 @@ use crate::sync::transport::{
     AccountChange, AccountStatus, ErrorKind, RawRecord, SendFailure, StagedChange, StagedOp,
     SyncTransport, TransportCommand, TransportEvent, ZoneEvent,
 };
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -1942,9 +1942,11 @@ fn keep_landed_child(
 /// What the user is told when iCloud could not delete their data.
 fn delete_failure_text(kind: ErrorKind, message: &str) -> String {
     match kind {
-        ErrorKind::Network => "DegenView couldn't reach iCloud.".to_string(),
+        ErrorKind::Network => "Local Charts couldn't reach iCloud.".to_string(),
         ErrorKind::AccountUnavailable => "iCloud isn't available right now.".to_string(),
-        ErrorKind::Permission => "DegenView isn't allowed to change this iCloud data.".to_string(),
+        ErrorKind::Permission => {
+            "Local Charts isn't allowed to change this iCloud data.".to_string()
+        }
         _ if message.is_empty() => "iCloud didn't confirm the deletion.".to_string(),
         _ => format!("iCloud didn't confirm the deletion ({message})."),
     }

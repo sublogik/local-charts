@@ -14,9 +14,9 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::bucket::{FoldPlan, Grid};
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
 
 const DAY_MS: i64 = 86_400_000;
@@ -55,7 +55,7 @@ impl KlineEndpoint for Session<'_> {
         before: Option<i64>,
     ) -> Result<Vec<Kline>, ProviderError> {
         let ticker = wire::ticker(id);
-        let listing = degenview_market_core::market::ibkr_listing::parse(id);
+        let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
         let hours = if foreign {
             SessionMode::Regular
@@ -177,9 +177,9 @@ impl CandleSource for Ibkr {
 mod tests {
     use super::*;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::calendar::days_from_civil;
-    use degenview_market_core::market::session::is_trading_day;
-    use degenview_market_core::screener::{Cap, Comparison, Metric, Metrics, Preset, Rule};
+    use local_charts_market_core::calendar::days_from_civil;
+    use local_charts_market_core::market::session::is_trading_day;
+    use local_charts_market_core::screener::{Cap, Comparison, Metric, Metrics, Preset, Rule};
 
     fn daily_bar(day: i64, price: f64, volume: Option<f64>) -> Bar {
         Bar {

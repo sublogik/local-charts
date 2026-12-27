@@ -28,7 +28,7 @@ use self::pkce::Proof;
 use crate::service::keychain::api_keys::{AlpacaSignIn, AlpacaSignInStore};
 use crate::service::notify::Notify;
 use crate::service::work_queue::{Pending, SIGN_IN};
-use degenview_market::error::ProviderError;
+use local_charts_market::error::ProviderError;
 use serde::Deserialize;
 use std::io::Read;
 use std::sync::Arc;
@@ -189,7 +189,7 @@ impl Steps for Live {
                 .max_redirects(0)
                 .max_redirects_will_error(false)
                 .http_status_as_error(false)
-                .user_agent("DegenView")
+                .user_agent("Local Charts")
         });
         let body = serde_json::json!({ "grant": grant, "verifier": verifier }).to_string();
         let mut response = agent

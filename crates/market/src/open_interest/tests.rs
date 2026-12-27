@@ -3,8 +3,8 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::CandleSource;
 use crate::venue::quotes::QuoteSource;
 use crate::venue::search::SymbolSearch;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, VenueSymbol};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;

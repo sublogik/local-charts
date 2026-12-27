@@ -727,7 +727,7 @@ mod tests {
     use super::*;
     use crate::model::portfolio::PortfolioTransactionType;
     use crate::model::portfolio::{PortfolioAsset, PortfolioSource};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn transaction(price: Option<f64>) -> PortfolioTransaction {

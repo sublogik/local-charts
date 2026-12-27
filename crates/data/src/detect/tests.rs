@@ -1,5 +1,5 @@
 use super::*;
-use degenview_data_core::FieldName;
+use local_charts_data_core::FieldName;
 
 fn comma(header: bool) -> Format {
     Format::Csv {

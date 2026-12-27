@@ -6,7 +6,7 @@ use crate::model::portfolio::{PortfolioAsset, PortfolioSource, PortfolioTransact
 use crate::service::keychain::api_keys::AlpacaCredentials;
 use crate::service::keychain::key_standing::KeyStamp;
 use crate::store::Store;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1081,7 +1081,7 @@ fn look_up(_: DataSource) -> Option<KeyState> {
     while !LOOKUP_MAY_ANSWER.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    *degenview_market_core::lock::lock(&LOOKED_UP_BY) = Some(std::thread::current().id());
+    *local_charts_market_core::lock::lock(&LOOKED_UP_BY) = Some(std::thread::current().id());
     LOOKED_UP.store(true, Ordering::SeqCst);
     Some(KeyState {
         configured: true,
@@ -1110,7 +1110,7 @@ fn a_key_nobody_has_looked_at_is_looked_up_off_the_frame_and_wakes_nothing_befor
     LOOKUP_MAY_ANSWER.store(true, Ordering::SeqCst);
     assert!(lookup.wait().is_some());
     assert_ne!(
-        *degenview_market_core::lock::lock(&LOOKED_UP_BY),
+        *local_charts_market_core::lock::lock(&LOOKED_UP_BY),
         Some(std::thread::current().id()),
         "the frame's thread never reached for the Keychain"
     );

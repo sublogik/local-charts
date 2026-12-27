@@ -5,10 +5,10 @@
 
 use crate::model::chart::price_format::PriceFormat;
 use crate::ui::theme;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::trend::Trend;
 use eframe::egui::epaint::{ColorMode, PathStroke};
 use eframe::egui::{Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, pos2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::trend::Trend;
 use std::sync::Arc;
 
 /// Share of the height kept clear above and below the line, so a stroke never touches the edge.

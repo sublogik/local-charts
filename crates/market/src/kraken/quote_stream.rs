@@ -6,9 +6,9 @@ use super::Kraken;
 use super::quotes::volume;
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -83,7 +83,7 @@ mod tests {
             .map(|text| VenueSymbol::new(DataSource::Kraken, text))
             .collect()
     }
-    use degenview_market_core::market::quote::VolumeKind;
+    use local_charts_market_core::market::quote::VolumeKind;
 
     #[test]
     fn one_message_subscribes_every_product() {

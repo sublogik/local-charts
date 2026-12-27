@@ -254,7 +254,7 @@ pub fn body(
             kit::ORANGE,
             tr!("Saved webhooks could not be read"),
             Some(tr!(
-                "Changes are turned off so nothing is overwritten. Restart DegenView to try again."
+                "Changes are turned off so nothing is overwritten. Restart Local Charts to try again."
             )),
             None,
         );

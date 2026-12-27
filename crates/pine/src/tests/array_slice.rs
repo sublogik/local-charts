@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 use crate::compiler::program::SymbolInfo;
 

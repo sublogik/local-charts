@@ -75,8 +75,8 @@ mod tests {
 #[cfg(test)]
 mod run_tests {
     use super::*;
-    use degenview_market_core::Kline;
-    use degenview_pine::compiler::program::SymbolInfo;
+    use local_charts_market_core::Kline;
+    use local_charts_pine::compiler::program::SymbolInfo;
 
     fn bars(count: usize) -> Vec<Kline> {
         (0..count)
@@ -98,8 +98,8 @@ mod run_tests {
     /// A demo is read as an example, so it shows no problems, warnings included.
     #[test]
     fn every_bundled_demo_compiles_with_no_diagnostics() {
-        use degenview_pine::compiler::{self, NoLibraries};
-        use degenview_pine::syntax::token::Limits;
+        use local_charts_pine::compiler::{self, NoLibraries};
+        use local_charts_pine::syntax::token::Limits;
         for demo in &BUNDLED {
             let program = compiler::compile(demo.source, Limits::default(), &NoLibraries);
             assert!(

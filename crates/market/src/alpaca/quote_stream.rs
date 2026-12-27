@@ -14,10 +14,10 @@ use crate::venue::streams::{
     AcknowledgementParser, QuoteStream, RefusalParser, StreamRefusal, StreamTick, TickParser,
 };
 use crate::venue::ticker::number;
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::option;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::option;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 

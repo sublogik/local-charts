@@ -1,19 +1,19 @@
 //! The words for the market types, in the language in use. The types themselves
-//! (`degenview_market_core::market`, `::exchange`, `::liquidation`) carry no text and import no `i18n`,
+//! (`local_charts_market_core::market`, `::exchange`, `::liquidation`) carry no text and import no `i18n`,
 //! as the crate that owns them has no interface language; what a person reads about them is written
 //! here, and every caller asks for it by function.
 
 use crate::i18n::{tr, tr_c, tr_n};
-use degenview_bars::kind::{
+use local_charts_bars::kind::{
     ChartGroup, ChartType, ConstructionSource, LineDash, PriceSource, SizeMethod, Unsupported,
 };
-use degenview_market_core::exchange::{ExchangeMarket, Market};
-use degenview_market_core::liquidation::MinSize;
-use degenview_market_core::market::formula::{self, FormulaError};
-use degenview_market_core::market::oanda::OandaEnvironment;
-use degenview_market_core::market::quote::ExtendedSession;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Listing, TimeUnit, Timeframe, TimeframeParseError};
+use local_charts_market_core::exchange::{ExchangeMarket, Market};
+use local_charts_market_core::liquidation::MinSize;
+use local_charts_market_core::market::formula::{self, FormulaError};
+use local_charts_market_core::market::oanda::OandaEnvironment;
+use local_charts_market_core::market::quote::ExtendedSession;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Listing, TimeUnit, Timeframe, TimeframeParseError};
 use std::time::Duration;
 
 /// How a message names a listing: `Binance`, `Binance perp`.
@@ -178,7 +178,7 @@ pub fn formula_problem(text: &str, error: &FormulaError) -> String {
     }
 }
 
-// MARK: Chart kinds and sessions (`degenview_bars`)
+// MARK: Chart kinds and sessions (`local_charts_bars`)
 
 /// A group in the chart-type menu.
 pub fn chart_group(group: ChartGroup) -> &'static str {
@@ -288,8 +288,8 @@ mod tests {
     use super::*;
     use crate::i18n::{Locale, with_locale};
 
-    use degenview_market_core::exchange::Exchange;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::exchange::Exchange;
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn tf(count: u16, unit: TimeUnit) -> Timeframe {
         Timeframe::new(count, unit).expect("a timeframe")

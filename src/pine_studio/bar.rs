@@ -14,8 +14,8 @@ use crate::ui::kit::bar::{self, Button, Item};
 use crate::ui::kit::timeframe_picker::{self, TimeframePick};
 use crate::ui::kit::{self, BOLD};
 use crate::ui::shortcut;
-use degenview_market_core::Timeframe;
 use eframe::egui::{RectAlign, Response, Ui};
+use local_charts_market_core::Timeframe;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BarAction {
@@ -193,8 +193,8 @@ impl PineStudio {
 mod tests {
     use super::*;
     use crate::ui::kit::bar::HEIGHT;
-    use degenview_market_core::DataSource;
     use eframe::egui::{self, Rect, pos2, vec2};
+    use local_charts_market_core::DataSource;
 
     /// Longer than the bar lets a label be: it is cut, and nothing else gives way.
     const LONG_NAME: &str = "Multi timeframe adaptive volatility breakout with trailing stop";

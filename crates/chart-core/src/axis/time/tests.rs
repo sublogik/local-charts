@@ -6,7 +6,7 @@ const MONTHS: [&str; 12] = [
 
 /// Seconds since 1970 of a UTC moment.
 fn at(year: i64, month: i64, day: i64, hour: i64, minute: i64) -> i64 {
-    degenview_market_core::calendar::days_from_civil(year, month, day) * 86_400
+    local_charts_market_core::calendar::days_from_civil(year, month, day) * 86_400
         + hour * 3_600
         + minute * 60
 }

@@ -7,9 +7,9 @@ use crate::error::ProviderError;
 use crate::paging::no_later_than_forming;
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::{DataSource, Kline, Listing, VenueSymbol};
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::{DataSource, Kline, Listing, VenueSymbol};
 use serde_json::Value;
 
 /// The most klines one Binance request returns.
@@ -211,7 +211,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http::{self, Retry};
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Binance, text)

@@ -6,10 +6,10 @@ use crate::service::live::LiveFeed;
 use crate::service::live::trades::{self, Want, Wants};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::Chart;
-use degenview_market_core::market;
-use degenview_market_core::market::live::LiveMark;
-use degenview_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use eframe::egui;
+use local_charts_market_core::market;
+use local_charts_market_core::market::live::LiveMark;
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -353,9 +353,9 @@ mod tests {
     use super::*;
     use crate::workspace::chart::Chart;
     use crate::workspace::test_support::{candle, empty_workspace};
-    use degenview_market::error::{ErrorKind, ProviderError};
-    use degenview_market::venue::streams::StreamTick;
-    use degenview_market_core::market::quote::SourceQuote;
+    use local_charts_market::error::{ErrorKind, ProviderError};
+    use local_charts_market::venue::streams::StreamTick;
+    use local_charts_market_core::market::quote::SourceQuote;
 
     /// A tab that is not on screen is never drawn; its data must arrive all the same.
     #[test]
@@ -411,7 +411,8 @@ mod tests {
     /// A 1-minute kline of the bar that holds the clock now.
     fn minute_bar_now() -> Kline {
         let now = crate::clock::now_ms();
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
         let mut bar = candle(open, 1.0);
         bar.close_time = open + 60_000 - 1;
         bar
@@ -888,14 +889,14 @@ mod tests {
     /// a test of a stock chart finds does not depend on the hour it runs at: a trade outside the
     /// session is never drawn.
     fn session_now() -> i64 {
-        degenview_market_core::calendar::parse_iso8601("2026-12-14T16:00:30Z").unwrap()
+        local_charts_market_core::calendar::parse_iso8601("2026-12-14T16:00:30Z").unwrap()
     }
 
     /// A stock chart holding one candle of the bar the clock is in.
     fn stock_chart(workspace: &mut ChartWorkspace, symbol: &str, timeframe: Timeframe) -> i64 {
         workspace.shared_timeframe = timeframe;
         let now = session_now();
-        let open = degenview_market_core::market::bucket::bucket_start_ms(timeframe, now);
+        let open = local_charts_market_core::market::bucket::bucket_start_ms(timeframe, now);
         let mut held = candle(open, 100.0);
         held.open = 99.0;
         held.high = 101.0;
@@ -1010,7 +1011,8 @@ mod tests {
         let mut workspace = empty_workspace(1);
         workspace.shared_timeframe = Timeframe::MINUTE_1;
         let now = session_now();
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
         let mut chart = Chart::blank(1, "TRDF", DataSource::Yahoo);
         chart.candles = vec![candle(open, 100.0)];
         workspace.charts.push(chart);
@@ -1045,7 +1047,7 @@ mod tests {
 
     #[test]
     fn a_trade_after_the_close_does_not_move_the_last_candle_of_an_hour_chart() {
-        use degenview_market_core::calendar::parse_iso8601;
+        use local_charts_market_core::calendar::parse_iso8601;
         let mut workspace = empty_workspace(1);
         workspace.shared_timeframe = Timeframe::HOUR_1;
         // The 15:30 to 16:00 candle of Monday 14 December 2026; the trade is 16:20 in New York.
@@ -1069,7 +1071,8 @@ mod tests {
         let mut workspace = empty_workspace(1);
         workspace.shared_timeframe = Timeframe::MINUTE_1;
         let now = session_now();
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, now);
         let mut chart = Chart::blank(1, "BTC-USD", DataSource::Coinbase);
         chart.candles = vec![candle(open, 100.0)];
         workspace.charts.push(chart);

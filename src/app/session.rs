@@ -1,4 +1,4 @@
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::tabs::{TabContent, TabState};
 use crate::model::tab::desktop::{self, Desktop};
 use crate::store::SharedStore;
@@ -229,7 +229,7 @@ fn persisted_session(tabs: &TabState) -> Result<PersistedSession, String> {
     })
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     pub(super) fn save_session(&mut self) -> bool {
         self.session
             .save(&self.store, persisted_session(&self.tabs))

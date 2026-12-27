@@ -54,7 +54,7 @@ macro_rules! indicator {
             description: $description,
             aliases: &[$($alias),*],
             overlay: $overlay,
-            author: "DegenView",
+            author: "Local Charts",
             license: "GPL-3.0-only",
             source: include_str!(concat!($id, ".pine")),
         }
@@ -322,10 +322,10 @@ pub static ALL: [BundledIndicator; 22] = [
 mod tests {
     use super::*;
     use crate::store::scripts::registry::LibraryRegistry;
-    use degenview_market_core::Kline;
-    use degenview_pine::compiler;
-    use degenview_pine::compiler::program::SymbolInfo;
-    use degenview_pine::syntax::token::{DiagnosticSeverity, Limits};
+    use local_charts_market_core::Kline;
+    use local_charts_pine::compiler;
+    use local_charts_pine::compiler::program::SymbolInfo;
+    use local_charts_pine::syntax::token::{DiagnosticSeverity, Limits};
     use std::collections::HashSet;
 
     fn bars(count: usize) -> Vec<Kline> {
@@ -564,7 +564,7 @@ mod tests {
     /// `fill()` between two plots or two hlines: each call in a bundled script reaches the output.
     #[test]
     fn every_fill_a_bundled_script_asks_for_is_produced() {
-        use degenview_pine::outputs::FillAnchors;
+        use local_charts_pine::outputs::FillAnchors;
 
         let mut problems = Vec::new();
         for indicator in &ALL {

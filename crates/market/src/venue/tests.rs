@@ -16,8 +16,8 @@ use DataSource::{
     Hyperliquid, Ibkr, Kalshi, Kraken, KuCoin, Massive, MetaTrader, Mexc, Moex, Oanda, Okx,
     Polymarket, Robinhood, Schwab, Tiingo, TwelveData, Vci, Yahoo,
 };
-use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
-use degenview_market_core::{DataSource, Listing, Timeframe};
+use local_charts_market_core::exchange::{Exchange, ExchangeMarket, Market};
+use local_charts_market_core::{DataSource, Listing, Timeframe};
 use std::time::Duration;
 
 fn venues() -> Venues {
@@ -89,7 +89,7 @@ fn a_venue_without_a_time_range_refuses_one_asked_of_it_directly_and_makes_no_re
     let venues = Venues::new(&rig.context());
     for venue in venues.all() {
         let source = venue.info().id;
-        let symbol = degenview_market_core::VenueSymbol::new(source, "x");
+        let symbol = local_charts_market_core::VenueSymbol::new(source, "x");
         let request = CandleRequest::between(&symbol, Timeframe::HOUR_1, 0, 1, 1);
         let asked_before = rig.http.urls().len();
         let refused = venue

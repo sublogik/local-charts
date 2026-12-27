@@ -7,8 +7,8 @@ use super::test_support::{candle, chart_with_drawings_on, empty_workspace};
 use crate::host::paper::PaperHost;
 use crate::model::Drawing;
 use crate::model::drawings::groups;
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, pos2};
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
 use std::sync::{Arc, Mutex};
 
 /// ⌘ as a Mac reports it, Ctrl elsewhere: what a shortcut is read from.

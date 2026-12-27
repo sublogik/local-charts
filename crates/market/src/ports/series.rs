@@ -1,6 +1,6 @@
 //! The user's own series: what they are, and where their observations are kept.
 
-use degenview_data_core::{ObservationStore, StoreError, SymbolDefinition};
+use local_charts_data_core::{ObservationStore, StoreError, SymbolDefinition};
 use std::sync::Arc;
 
 pub trait SeriesLibrary: Send + Sync {

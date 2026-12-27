@@ -1,5 +1,5 @@
 //! The HTTP surface of the push API, on this computer only. What a request means is
-//! [`degenview_data::push`]; here is who may ask, how much and how often.
+//! [`local_charts_data::push`]; here is who may ask, how much and how often.
 //!
 //! Nothing, not even a 404, is answered without a valid token. A request with an `Origin` is
 //! refused (a web page has no business here), and so is one whose `Host` is not this server's own
@@ -14,8 +14,8 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use degenview_data::push::{self, ApiError, Context, MAX_BODY_BYTES, Outcome};
-use degenview_market_core::lock::lock;
+use local_charts_data::push::{self, ApiError, Context, MAX_BODY_BYTES, Outcome};
+use local_charts_market_core::lock::lock;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};

@@ -7,8 +7,8 @@ use crate::i18n::tr;
 use crate::ui::accessibility;
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
-use degenview_pine::strategy::StrategyReport;
 use eframe::egui::{Color32, Rect, Role, Sense, Ui, pos2, vec2};
+use local_charts_pine::strategy::StrategyReport;
 
 /// The narrowest a figure's column gets before the grid takes fewer columns.
 const MIN_COLUMN: f32 = 92.0;

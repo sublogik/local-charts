@@ -10,12 +10,12 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use super::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
 use crate::error::{ErrorKind, ProviderError};
-use degenview_data_core::{
+use local_charts_data_core::{
     CandleCache, CandleQuery, DataKind, Range, ReadError, SeriesRef, SymbolDefinition, latest_value,
 };
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::sync::Arc;
 
 pub struct Custom {

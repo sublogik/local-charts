@@ -1,11 +1,11 @@
 //! What the search box asks for: the text, or a `VENUE:SYMBOL` read as a venue and a symbol.
 //!
 //! `BINANCE:BTCUSDT` and `NASDAQ:AAPL` (the watchlist import's own format,
-//! [`degenview_market_core::market::venue`]) search the symbol on that venue alone, whatever the pull-down
+//! [`local_charts_market_core::market::venue`]) search the symbol on that venue alone, whatever the pull-down
 //! says. A prefix no provider serves (`POLONIEX:BTCUSDT`) is never dropped silently: the symbol is
 //! searched on every venue of the tab, and the list says the prefix was not understood.
 //!
-//! A formula (`BTCUSDT/ETHUSDT`, [`degenview_market_core::market::formula`]) is not searched for:
+//! A formula (`BTCUSDT/ETHUSDT`, [`local_charts_market_core::market::formula`]) is not searched for:
 //! the market it names is listed as it is, or the list says why it cannot be read.
 //!
 //! Except that a Hyperliquid builder's market is written `dex:TICKER` (`io:AAPL`), and its dexes
@@ -14,10 +14,10 @@
 
 use super::search::{PREDICTION_PROVIDERS, PROVIDERS, Scope};
 use crate::model::labels;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::formula::{self, Formula, FormulaError};
-use degenview_market_core::market::venue::{self, VenueQuery};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::formula::{self, Formula, FormulaError};
+use local_charts_market_core::market::venue::{self, VenueQuery};
 use std::borrow::Cow;
 
 /// A prefix this long or longer is a phrase with a colon in it, not a venue.

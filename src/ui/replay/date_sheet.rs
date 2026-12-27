@@ -11,7 +11,7 @@ use crate::ui::icons::Icon;
 use crate::ui::kit::{self, time_text::date_text};
 use crate::ui::kit::{sheet, time_text::time_text};
 use crate::ui::theme;
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 
 /// Owned by the workspace; `show` mutates it. `open` gates the modal, `draft_ms` is the
 /// UTC instant (epoch milliseconds) the fields currently hold.

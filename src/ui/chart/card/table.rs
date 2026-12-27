@@ -11,8 +11,8 @@ use crate::model::chart::kind::ChartType;
 use crate::model::chart::table::{Extra, TableFeed, ValueKind, align_right};
 use crate::model::pine::instance::VisualOrder;
 use crate::model::{IndicatorConfig, IndicatorSeries};
-use degenview_market_core::{DataSource, Kline};
-use degenview_pine::compiler::program::VisualOutput;
+use local_charts_market_core::{DataSource, Kline};
+use local_charts_pine::compiler::program::VisualOutput;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 

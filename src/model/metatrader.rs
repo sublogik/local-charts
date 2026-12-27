@@ -1,6 +1,6 @@
 //! What the user chose about MetaTrader 5 (Settings ▸ MetaTrader 5).
 
-use degenview_data::metatrader::ServerClock;
+use local_charts_data::metatrader::ServerClock;
 use serde::{Deserialize, Serialize};
 
 /// What the user chose (Settings ▸ MetaTrader 5).

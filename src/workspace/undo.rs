@@ -12,9 +12,9 @@ use crate::model::pine::script::SavedScript;
 use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{Drawing, DrawingCommand, IndicatorConfig};
 use crate::ui::{ViewMove, ViewStep};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::market::session::SessionMode;
 use eframe::egui;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::market::session::SessionMode;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -93,7 +93,7 @@ impl Snapshot {
     /// never loaded. Where both markets take indicators, those stayed on the chart with whatever
     /// was done to them since, so the market alone; otherwise all of it, which also takes off
     /// what the old market cannot hold.
-    pub(super) fn returning_from(self, failed: degenview_market_core::DataSource) -> Self {
+    pub(super) fn returning_from(self, failed: local_charts_market_core::DataSource) -> Self {
         let Self::All(parts) = self else {
             return self;
         };
@@ -1209,7 +1209,7 @@ mod tests {
     fn replace(
         workspace: &mut ChartWorkspace,
         chart: u64,
-        source: degenview_market_core::DataSource,
+        source: local_charts_market_core::DataSource,
         symbol: &str,
         ctx: &egui::Context,
     ) -> bool {
@@ -1217,7 +1217,7 @@ mod tests {
         workspace.replace_chart_market(chart, &item, None, ctx)
     }
 
-    fn market(workspace: &ChartWorkspace) -> (degenview_market_core::DataSource, String) {
+    fn market(workspace: &ChartWorkspace) -> (local_charts_market_core::DataSource, String) {
         (
             workspace.charts[0].source,
             workspace.charts[0].symbol.clone(),
@@ -1226,7 +1226,7 @@ mod tests {
 
     #[test]
     fn replacing_a_chart_is_one_undo_step_that_brings_back_its_market() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(11);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
@@ -1257,7 +1257,7 @@ mod tests {
 
     #[test]
     fn undo_walks_back_through_drawings_and_market_changes_in_the_order_they_happened() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(13);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
@@ -1296,7 +1296,7 @@ mod tests {
 
     #[test]
     fn a_market_that_takes_no_indicators_removes_them_and_undo_brings_them_back() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(12);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
@@ -1488,7 +1488,7 @@ mod tests {
 
     #[test]
     fn showing_the_same_market_or_following_a_link_leaves_no_step() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(13);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
@@ -1516,7 +1516,7 @@ mod tests {
 
     #[test]
     fn a_new_replacement_ends_the_redo_line() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(14);
         let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);

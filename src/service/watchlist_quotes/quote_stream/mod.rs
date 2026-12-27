@@ -2,8 +2,8 @@
 //! it. The ticker carries the last trade plus the 24h open and volume, which is all a row needs.
 
 use crate::service::net::ws;
-use degenview_market::venue::streams::{QuoteStream, StreamRefusal, StreamTick};
-use degenview_market_core::VenueSymbol;
+use local_charts_market::venue::streams::{QuoteStream, StreamRefusal, StreamTick};
+use local_charts_market_core::VenueSymbol;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -165,9 +165,9 @@ impl Drop for QuoteSocket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::venue::socket::{Keepalive, Session};
-    use degenview_market::venue::streams::TickParser;
-    use degenview_market_core::DataSource;
+    use local_charts_market::venue::socket::{Keepalive, Session};
+    use local_charts_market::venue::streams::TickParser;
+    use local_charts_market_core::DataSource;
     use std::time::{Duration, Instant};
 
     fn connect(source: DataSource, products: &[&str], sender: Sender<StreamTick>) -> QuoteSocket {
@@ -496,8 +496,8 @@ mod tests {
     #[test]
     #[ignore = "needs the network"]
     fn live_alpaca_ticks_the_focused_share() {
-        use degenview_market::ports::fakes::Rig;
-        use degenview_market::venues::Venues;
+        use local_charts_market::ports::fakes::Rig;
+        use local_charts_market::venues::Venues;
         use std::time::{Duration, Instant};
         // A share trades only in its session, so this is no build's test: the keys are the
         // developer's, and without them there is nothing to connect with.

@@ -12,8 +12,8 @@ use crate::model::portfolio::history::DAY_MS;
 use crate::service::notify::Notify;
 use crate::service::portfolio::daily::daily_candles;
 use crate::service::portfolio::history::fetch_all;
-use degenview_market_core::lock::lock;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{Kline, Timeframe};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -206,7 +206,7 @@ mod tests {
     use super::*;
     use crate::model::portfolio::PortfolioCurrency;
     use crate::service::work_queue::wait_until;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn asset(symbol: &str) -> PortfolioAsset {

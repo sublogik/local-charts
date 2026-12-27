@@ -1,17 +1,17 @@
 use super::*;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session::SessionMode;
 
 #[test]
 fn each_default_study_compiles() {
     use crate::store::scripts::registry::LibraryRegistry;
-    use degenview_pine::syntax::token::Limits;
+    use local_charts_pine::syntax::token::Limits;
     let PersistedTab::Chart(layout) = desk() else {
         unreachable!()
     };
     for chart in layout.charts {
         for study in chart.pine_instances {
-            let program = degenview_pine::compiler::compile(
+            let program = local_charts_pine::compiler::compile(
                 &study.source,
                 Limits::default(),
                 &LibraryRegistry,

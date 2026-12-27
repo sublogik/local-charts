@@ -6,8 +6,8 @@ use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{MEDIUM, galley_words, size};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::DataSource;
 
 /// Starting points for the Predictions section; each searches the selected provider for its query,
 /// which stays as written (it is what the providers are asked), while the title is the person's

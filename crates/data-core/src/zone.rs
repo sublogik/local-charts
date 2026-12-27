@@ -1,9 +1,9 @@
-//! Time zones by name, as the offsets [`Grid::Zoned`](degenview_market_core::market::bucket::Grid)
+//! Time zones by name, as the offsets [`Grid::Zoned`](local_charts_market_core::market::bucket::Grid)
 //! buckets on.
 
-use degenview_market_core::market::bucket::ZoneRules;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use local_charts_market_core::market::bucket::ZoneRules;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 use thiserror::Error;

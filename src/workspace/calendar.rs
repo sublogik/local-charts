@@ -6,10 +6,10 @@ use crate::clock::now_ms;
 use crate::model::timezone::effective_offset_secs;
 use crate::ui;
 use crate::ui::calendar::panel::{self, Action, PanelState, Reminders};
-use degenview_calendar::week;
-use degenview_calendar::{EconomicEvent, Importance};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_calendar::week;
+use local_charts_calendar::{EconomicEvent, Importance};
+use local_charts_market_core::lock::lock;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
 
@@ -165,7 +165,7 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod reminder_tests {
     use super::*;
-    use degenview_calendar::Sector;
+    use local_charts_calendar::Sector;
 
     fn event(name: &str, at_ms: i64, importance: Importance) -> EconomicEvent {
         EconomicEvent {
@@ -177,7 +177,7 @@ mod reminder_tests {
             actual: None,
             forecast: None,
             prior: None,
-            unit: degenview_calendar::Unit {
+            unit: local_charts_calendar::Unit {
                 percent: true,
                 scale: None,
             },

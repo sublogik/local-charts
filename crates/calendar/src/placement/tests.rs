@@ -1,7 +1,7 @@
 use super::*;
-use degenview_market_core::Timeframe;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::market::bucket::Grid;
 
 const HOUR_MS: i64 = 3_600_000;
 

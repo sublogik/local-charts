@@ -13,9 +13,9 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::watchlist::{rows, style};
-use degenview_market_core::market::quote::ExtendedQuote;
-use degenview_market_core::market::trend::DayVolume;
 use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Vec2};
+use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::trend::DayVolume;
 
 const DETAIL_PAD: f32 = 12.0;
 const LOGO: f32 = 28.0;

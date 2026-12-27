@@ -12,8 +12,8 @@ use crate::ui::workspace::{
     stock_start,
     studies::{Action, Editor, Target},
 };
-use degenview_market_core::{DataSource, Timeframe, lock::lock};
 use eframe::egui;
+use local_charts_market_core::{DataSource, Timeframe, lock::lock};
 use std::collections::HashSet;
 
 #[cfg(test)]

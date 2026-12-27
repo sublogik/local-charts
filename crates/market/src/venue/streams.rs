@@ -1,9 +1,9 @@
 //! A venue's sockets: the forming candle of a chart's market, and the prices of a watchlist's.
 
 use crate::venue::socket::{Frame, Session};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::Arc;
 

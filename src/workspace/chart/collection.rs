@@ -11,11 +11,11 @@ use crate::model::watchlist::WatchlistInstrument;
 use crate::model::{ChartType, Drawing, IndicatorConfig};
 use crate::service::provider_message;
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
-use degenview_chart_core::grid;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use eframe::egui;
+use local_charts_chart_core::grid;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use std::sync::Arc;
 
 /// Why [`ChartWorkspace::set_chart_type_for_mcp`] refused.
@@ -284,7 +284,7 @@ impl ChartWorkspace {
             && source.option(&symbol).is_none()
         {
             let candles = crate::workspace::studies::stock_candles(
-                &degenview_market_core::lock::lock(&self.store),
+                &local_charts_market_core::lock::lock(&self.store),
             );
             let mut saved = crate::model::chart::ib_desk::stock_chart(
                 id, source, &symbol, timeframe, 180, candles,
@@ -295,7 +295,8 @@ impl ChartWorkspace {
             Chart::new(id, symbol, source, timeframe, ctx)
         };
         chart.own_timeframe = (timeframe != self.shared_timeframe).then_some(timeframe);
-        let chosen = degenview_market_core::lock::lock(&self.store).default_chart_template_cached();
+        let chosen =
+            local_charts_market_core::lock::lock(&self.store).default_chart_template_cached();
         if let Some(look) = &chosen.look {
             let has_volume = chart.chart.has_volume(source);
             let scope =
@@ -644,7 +645,7 @@ impl ChartWorkspace {
                 }) {
                 Some(company) => format!(
                     "{title}{}{company}",
-                    degenview_market::venue::search::NAME_SEPARATOR
+                    local_charts_market::venue::search::NAME_SEPARATOR
                 ),
                 None => title,
             };
@@ -715,7 +716,7 @@ mod tests {
         );
 
         let preset = &crate::model::chart::template::BUILT_INS[3];
-        degenview_market_core::lock::lock(&workspace.store)
+        local_charts_market_core::lock::lock(&workspace.store)
             .set_default_chart_template(Some(preset.id))
             .expect("chosen");
         let after =
@@ -732,7 +733,7 @@ mod tests {
         );
 
         // Choosing none puts the app's look back for the next chart.
-        degenview_market_core::lock::lock(&workspace.store)
+        local_charts_market_core::lock::lock(&workspace.store)
             .set_default_chart_template(None)
             .expect("cleared");
         let last =
@@ -754,7 +755,7 @@ mod tests {
             ..Default::default()
         };
         {
-            let store = degenview_market_core::lock::lock(&workspace.store);
+            let store = local_charts_market_core::lock::lock(&workspace.store);
             store
                 .replace_chart_templates(&[ChartAppearanceTemplate {
                     id: 2_000,

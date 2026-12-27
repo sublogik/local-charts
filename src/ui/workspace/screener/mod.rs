@@ -9,10 +9,10 @@ mod tests;
 use crate::i18n::tr;
 use crate::model::screener::{Preferences, SOURCES};
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session;
-use degenview_market_core::screener::{Preset, Row};
 use eframe::egui::{self, Ui, vec2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session;
+use local_charts_market_core::screener::{Preset, Row};
 use std::collections::BTreeSet;
 
 /// Tickers that entered or exited relative to the previous completed scan on the same screen.

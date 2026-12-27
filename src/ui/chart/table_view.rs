@@ -560,7 +560,7 @@ fn value_color(feed: &TableFeed, bar: usize, column: Field) -> Color32 {
 mod tests {
     use super::*;
     use crate::model::chart::table::Extra;
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
 
     fn feed(extras: usize) -> TableFeed {
         TableFeed {
@@ -569,7 +569,7 @@ mod tests {
             volume: true,
             seconds: false,
             timeframe: None,
-            grid: degenview_market_core::market::bucket::Grid::Utc,
+            grid: local_charts_market_core::market::bucket::Grid::Utc,
             bars: vec![Kline {
                 open_time: 0,
                 close_time: 1,

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::model::screener::snapshot::{Table, iso_day, missing, numeric};
 use crate::service::system::file_dialog;
-use degenview_market_core::screener::Cap;
+use local_charts_market_core::screener::Cap;
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::PathBuf;
@@ -87,7 +87,7 @@ fn read(
     stop: &AtomicBool,
     mut accept: impl FnMut(Vec<String>) -> Result<(), Problem>,
 ) -> Result<(), Problem> {
-    let mut reader = degenview_data::csv::Rows::new(b',');
+    let mut reader = local_charts_data::csv::Rows::new(b',');
     let mut buffer = vec![0; 64 * 1024];
     let mut state = Ok(());
     let mut first = true;

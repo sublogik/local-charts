@@ -7,8 +7,8 @@ use super::wire::{self, provider_error};
 use crate::error::ProviderError;
 use crate::ports::gateway::PriceBasis;
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
 use std::collections::HashMap;
 
 /// The most shares priced in one round: the program lets a connection hold some 100 prices.

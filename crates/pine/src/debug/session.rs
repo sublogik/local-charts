@@ -23,7 +23,7 @@ use crate::logs::LogBatch;
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::support::SecurityDataProvider;
 use crate::{Diagnostic, Limits};
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe};
 
 use super::breakpoints::BreakpointSpec;
 use super::commands::{DebugCommand, Resume};

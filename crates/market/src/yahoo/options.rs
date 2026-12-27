@@ -12,8 +12,8 @@ use super::wire::{
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::options::{OptionChain, OptionChains, OptionQuote};
 use crate::venue::ticker::number;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::option;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::option;
 use serde_json::Value;
 
 const DAY_S: i64 = 86_400;

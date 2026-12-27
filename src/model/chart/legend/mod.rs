@@ -6,9 +6,9 @@ mod tests;
 
 use crate::model::chart::value_format::ValueFormat;
 use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey, IndicatorSeries, PriceFormat};
-use degenview_market_core::Kline;
-use degenview_pine::compiler::program::{InputSchema, InputValue, VisualOutput};
-use degenview_pine::outputs::{DISPLAY_STATUS_LINE, series_index};
+use local_charts_market_core::Kline;
+use local_charts_pine::compiler::program::{InputSchema, InputValue, VisualOutput};
+use local_charts_pine::outputs::{DISPLAY_STATUS_LINE, series_index};
 use std::collections::HashMap;
 
 /// How long an input's text may be before it is cut.

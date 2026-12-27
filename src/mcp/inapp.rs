@@ -21,9 +21,9 @@
 
 use crate::mcp::bridge::BridgeClient;
 use crate::mcp::state::{ClientIdentity, McpShared};
-use crate::mcp::tools::DegenViewMcp;
+use crate::mcp::tools::LocalChartsMcp;
 use crate::model::mcp::InAppMode;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use rmcp::RoleServer;
 use rmcp::ServerHandler;
 use rmcp::ServiceExt;
@@ -56,10 +56,10 @@ const PIPE_BYTES: usize = 1 << 20;
 #[derive(Clone, Debug)]
 pub(super) struct InAppCaller(pub(super) ClientIdentity);
 
-/// A [`DegenViewMcp`] that answers one session of the built-in assistant.
+/// A [`LocalChartsMcp`] that answers one session of the built-in assistant.
 #[derive(Clone)]
 struct InAppServer {
-    inner: DegenViewMcp,
+    inner: LocalChartsMcp,
     identity: ClientIdentity,
 }
 
@@ -194,7 +194,7 @@ impl Session {
         let (commands, inbox) = unbounded_channel();
         let (ready, started) = sync_channel::<Result<(), String>>(1);
         let server = InAppServer {
-            inner: DegenViewMcp::new(bridge, shared.clone()),
+            inner: LocalChartsMcp::new(bridge, shared.clone()),
             identity: identity.clone(),
         };
         let thread = std::thread::Builder::new()

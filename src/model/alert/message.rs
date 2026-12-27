@@ -1,8 +1,8 @@
 //! Price-alert webhooks: the message a trigger posts. The `{{placeholder}}` rules themselves
-//! live in [`degenview_bars::alert_message`], which Pine's `alert()` shares.
+//! live in [`local_charts_bars::alert_message`], which Pine's `alert()` shares.
 
 use crate::model::alert::{AlertAsset, AlertTriggerEvent, PriceUnit};
-pub use degenview_bars::alert_message::*;
+pub use local_charts_bars::alert_message::*;
 
 /// The placeholders a price alert has a value for, which its editor offers. It watches a price and
 /// no bars, so the others a script's alert fills (`{{open}}`, `{{time}}`, `{{interval}}`, …) have
@@ -49,7 +49,7 @@ pub fn render_for_event(message: Option<&str>, event: &AlertTriggerEvent, now_ms
 mod tests {
     use super::*;
     use crate::model::alert::AlertCurrency;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     // 2024-05-01 13:45:30 UTC.
     const NOW: i64 = 1_714_571_130_000;

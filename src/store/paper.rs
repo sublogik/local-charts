@@ -164,7 +164,7 @@ mod tests {
             instrument: PaperInstrument::chart(
                 "BTCUSDT",
                 "BTCUSDT",
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
             ),
             side: PaperOrderSide::Buy,
             kind: PaperOrderType::Market,

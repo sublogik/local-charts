@@ -1,8 +1,8 @@
 //! MetaTrader stamps every bar with the broker's server time, written as if it were UTC. Brokers
 //! differ in what that clock is, and nothing in the terminal says which.
 
-use degenview_data_core::zone_rules;
-use degenview_market_core::market::bucket::ZoneRules;
+use local_charts_data_core::zone_rules;
+use local_charts_market_core::market::bucket::ZoneRules;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::{Mutex, PoisonError};

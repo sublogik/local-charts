@@ -845,7 +845,7 @@ fn row_menu(ui: &mut egui::Ui, key: &str, actions: &mut Vec<HoldingsAction>) {
 mod tests {
     use super::*;
     use crate::model::portfolio::PortfolioCurrency;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn holding(

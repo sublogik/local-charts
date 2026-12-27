@@ -19,15 +19,15 @@ use crate::ui::chart::symbol_picker::{self, ScriptPick, SymbolPicker};
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, sheet, size};
 use crate::ui::{theme, webhook::picker};
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
-use degenview_pine::builtins::alert::call::{AlertCallSite, AlertCapabilities};
-use degenview_pine::compiler::{
+use eframe::egui::{self, Id, Ui};
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
+use local_charts_pine::builtins::alert::call::{AlertCallSite, AlertCapabilities};
+use local_charts_pine::compiler::{
     self,
     program::{InputDefinition, InputSchema, InputValue},
 };
-use degenview_pine::inputs::values::{self, InputEdit, InputValues};
-use degenview_pine::syntax::token::{DiagnosticSeverity, Limits};
-use eframe::egui::{self, Id, Ui};
+use local_charts_pine::inputs::values::{self, InputEdit, InputValues};
+use local_charts_pine::syntax::token::{DiagnosticSeverity, Limits};
 
 const WIDTH: f32 = 480.0;
 /// With the script's inputs beside the rest of the form.
@@ -375,7 +375,7 @@ impl PineAlertEditorState {
         &self,
     ) -> Option<(
         InstrumentId,
-        degenview_market_core::market::session::SessionMode,
+        local_charts_market_core::market::session::SessionMode,
     )> {
         let (key, session) = session_choice::split(&self.draft.symbol_key);
         let (slug, symbol) = key.split_once(':')?;
@@ -425,7 +425,7 @@ impl PineAlertEditorState {
 
     fn subscriptions_repeat(&self) -> bool {
         let subscriptions =
-            degenview_market_core::lock::lock(&self.store).pine_subscriptions_cached();
+            local_charts_market_core::lock::lock(&self.store).pine_subscriptions_cached();
         let timeframe = Timeframe::parse(&self.draft.timeframe).expect("validated timeframe");
         let symbol_key = self.symbol_key_for(timeframe);
         subscriptions.iter().any(|alert| {
@@ -555,7 +555,7 @@ fn remap_condition(
 
 fn serves_timeframe(
     market: &InstrumentId,
-    session: degenview_market_core::market::session::SessionMode,
+    session: local_charts_market_core::market::session::SessionMode,
     timeframe: Timeframe,
 ) -> bool {
     match market.source {
@@ -2018,7 +2018,7 @@ alertcondition(close > open, "Rise", "Price moved up")"#;
                     let PineAlertEditorOutcome::Save(saved) = state.save() else {
                         panic!("the sheet saves");
                     };
-                    degenview_market_core::lock::lock(&state.store)
+                    local_charts_market_core::lock::lock(&state.store)
                         .insert_pine_alert(&saved)
                         .unwrap();
                     state.draft.id = saved.id.wrapping_add(1);

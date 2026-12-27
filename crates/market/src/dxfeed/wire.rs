@@ -2,8 +2,8 @@
 
 use crate::ports::dxlink::{Connection, Error};
 use crate::venue::socket::{Gate, Keepalive, Session};
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::grammar::dxfeed::{Class, class};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::grammar::dxfeed::{Class, class};
 use serde_json::{Value, json};
 use std::time::Duration;
 

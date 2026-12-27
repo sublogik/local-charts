@@ -1,17 +1,17 @@
 //! How fast data gets in and out of the series file.
 //!
-//! `cargo run --release -p degenview-data-sqlite --example bench -- <import|ticks|push>`
+//! `cargo run --release -p local-charts-data-sqlite --example bench -- <import|ticks|push>`
 //! (run one part at a time under `/usr/bin/time -l` for its peak memory)
 
-use degenview_data::detect::detect;
-use degenview_data::ingest::Ingest;
-use degenview_data::push::{Context, Permissions, Request, handle};
-use degenview_data_core::{
+use local_charts_data::detect::detect;
+use local_charts_data::ingest::Ingest;
+use local_charts_data::push::{Context, Permissions, Request, handle};
+use local_charts_data_core::{
     CandleCache, CandleQuery, DataKind, Observation, ObservationStore, StoreError, SymbolCode,
     SymbolDefinition, Values, candles, latest_value,
 };
-use degenview_data_sqlite::SqliteStore;
-use degenview_market_core::Timeframe;
+use local_charts_data_sqlite::SqliteStore;
+use local_charts_market_core::Timeframe;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::Instant;

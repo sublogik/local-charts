@@ -1,8 +1,8 @@
 //! Where each of Binance's two markets is served. Everything that differs between spot and the
 //! USDⓈ-M perpetuals is a value here, so the code that asks is the same for both.
 
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::Value;
 
 pub(crate) struct Endpoints {

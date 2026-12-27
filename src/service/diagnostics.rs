@@ -6,8 +6,8 @@
 //! stores at most `MAX_EVENTS` redacted entries in memory, and formats a GitHub-issue-ready
 //! Markdown report without keys, tokens, cookies, headers, emails, or local user paths.
 
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 use std::sync::LazyLock;

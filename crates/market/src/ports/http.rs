@@ -1,7 +1,7 @@
 //! How a venue asks the network: a GET, or a query it POSTs, and what to do when it fails.
 
 use crate::error::{ProviderError, Statuses};
-use degenview_market_core::Listing;
+use local_charts_market_core::Listing;
 
 /// Whether a failed request is asked once more.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

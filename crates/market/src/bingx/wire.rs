@@ -6,10 +6,10 @@ use super::BingX;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -32,7 +32,7 @@ pub(crate) fn native(id: &str) -> Option<(String, Market)> {
 
 /// The app's id of BingX's `symbol` (`BTC-USDT`) on `market`.
 pub(crate) fn id_of(symbol: &str, market: Market) -> String {
-    degenview_market_core::market::grammar::perpetual::join_market(
+    local_charts_market_core::market::grammar::perpetual::join_market(
         &symbol.to_uppercase().replace('-', ""),
         market,
     )

@@ -13,8 +13,8 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::bucket::next_bucket_start_ms;
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -128,7 +128,7 @@ mod tests {
     use crate::candles::plan;
     use crate::error::ErrorKind;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const MINUTE: i64 = 60_000;
 

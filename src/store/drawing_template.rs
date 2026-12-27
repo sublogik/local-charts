@@ -16,7 +16,7 @@ use crate::model::drawings::synced::Reach;
 use crate::model::drawings::template::{DrawingTemplate, TemplateBook, style_for};
 use crate::model::{CursorMode, DrawingStyle, Tool};
 use crate::store::{Document, SharedStore, Store};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

@@ -10,7 +10,7 @@ use crate::fixtures::run_script;
 use crate::runtime::session::Session;
 use crate::syntax::token::Limits;
 use crate::tests::bench::{self};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 use super::*;
 

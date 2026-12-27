@@ -9,7 +9,7 @@
 use super::*;
 use crate::i18n::tr_c;
 use crate::ui::pine::geometry::series_index;
-use degenview_pine::outputs::DISPLAY_DATA_WINDOW;
+use local_charts_pine::outputs::DISPLAY_DATA_WINDOW;
 use std::time::Duration;
 
 /// How long the button is held still before the tooltip appears (**ours**: TradingView documents

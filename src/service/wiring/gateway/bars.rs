@@ -6,17 +6,17 @@
 //! where the chart's oldest bar begins.
 
 use super::{Kind, Request, TwsGateway, wire_error};
-use degenview_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error, Stamp};
-use degenview_market_core::Timeframe;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::option;
-use degenview_market_core::market::session::SessionMode;
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::TradingHours;
 use ibapi::market_data::historical::{
     BarSize, BarTimestamp, HistoricalDataFrame, ToDuration, WhatToShow,
 };
 use ibapi::subscriptions::SubscriptionItem;
+use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error, Stamp};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::option;
+use local_charts_market_core::market::session::SessionMode;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,14 +82,16 @@ impl Patience {
 /// exchange schedule or grid rather than New York hours; US shares and options keep the regular,
 /// extended (`Hours23`), and overnight (`Hours24` outside `Hours23`) sessions.
 pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
-    if let Some(listing) = degenview_market_core::market::ibkr_listing::parse(ticker) {
+    if let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker) {
         if let Some(schedule) = listing.schedule() {
             return schedule.is_open(now_ms);
         }
-        if listing.grid() == degenview_market_core::market::bucket::Grid::Toronto {
-            return degenview_market_core::market::bucket::Grid::Toronto.is_trading(now_ms);
+        if listing.grid() == local_charts_market_core::market::bucket::Grid::Toronto {
+            return local_charts_market_core::market::bucket::Grid::Toronto.is_trading(now_ms);
         }
-        return degenview_market_core::market::session::is_weekday(now_ms.div_euclid(86_400_000));
+        return local_charts_market_core::market::session::is_weekday(
+            now_ms.div_euclid(86_400_000),
+        );
     }
     let exchange = SessionMode::Hours23.grid().is_trading(now_ms);
     match feed {
@@ -207,7 +209,7 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
 /// What `ticker` names to the program: an option contract by its OCC symbol, which is the
 /// program's local symbol with the root padded to six, else a share.
 pub(super) fn contract(ticker: &str) -> Contract {
-    if let Some(listing) = degenview_market_core::market::ibkr_listing::parse(ticker) {
+    if let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker) {
         return Contract {
             contract_id: listing.con_id,
             security_type: Some(SecurityType::Stock),

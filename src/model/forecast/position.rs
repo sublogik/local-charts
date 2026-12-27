@@ -11,7 +11,7 @@
 //! the wrong side of the entry, a zero distance) reports `None` for what it cannot say instead of a
 //! number that would mislead. Pure: no egui types.
 
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
 

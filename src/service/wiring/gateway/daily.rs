@@ -1,8 +1,8 @@
 //! Share the underlying regular-session daily pages of a stock between the chart,
 //! scripts and screener. Every page is private to a connected Gateway. A newer
 //! connection gets new slots even if the previous socket is still answering.
-use degenview_market::ports::gateway::{Bar, Error, Stamp};
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::gateway::{Bar, Error, Stamp};
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

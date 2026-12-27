@@ -14,9 +14,9 @@ use crate::service::fx::FxRateService;
 use crate::service::sound::Sounder;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::{self, SharedStore};
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -238,9 +238,9 @@ impl OwnData {
                 .filter(|a| a.is_active() && a.snapshot.is_some())
             {
                 let key = crate::model::chart::session_choice::split(&alert.symbol_key).0;
-                if let Some((source, symbol)) = degenview_market_core::market::venue::resolve(
+                if let Some((source, symbol)) = local_charts_market_core::market::venue::resolve(
                     key,
-                    degenview_market_core::DataSource::Alpaca,
+                    local_charts_market_core::DataSource::Alpaca,
                 ) {
                     symbols.extend(source.own_series(&symbol));
                 }
@@ -362,15 +362,15 @@ mod tests {
     use crate::service::alert::macos_notifications::Notifier;
     use crate::service::watchlist_quotes::{Config, QuoteProvider, Supply};
     use crate::store::Store;
-    use degenview_market::venue::quotes::{Outcome, QuoteRequest};
-    use degenview_market_core::{DataSource, InstrumentId, Listing};
+    use local_charts_market::venue::quotes::{Outcome, QuoteRequest};
+    use local_charts_market_core::{DataSource, InstrumentId, Listing};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     struct NoNetwork;
 
     impl QuoteProvider for NoNetwork {
-        fn supply(&self, _: degenview_market_core::Listing) -> Supply {
+        fn supply(&self, _: local_charts_market_core::Listing) -> Supply {
             Supply::Polled
         }
 
@@ -378,7 +378,7 @@ mod tests {
             &self,
             _: Listing,
             _: &[QuoteRequest],
-        ) -> Result<Outcome, degenview_market::error::ProviderError> {
+        ) -> Result<Outcome, local_charts_market::error::ProviderError> {
             Ok(Outcome::default())
         }
 

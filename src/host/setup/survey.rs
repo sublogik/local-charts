@@ -12,8 +12,8 @@ use crate::service::metatrader;
 use crate::service::tradingview;
 use crate::store::SharedStore;
 use crate::ui::settings::forms::FormInputs;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 
 /// The steps that are one key of a data source, and the source.
 const KEY_STEPS: [(StepKey, DataSource); 6] = [

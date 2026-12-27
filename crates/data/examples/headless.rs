@@ -1,14 +1,14 @@
 //! The crates without the app: a CSV goes in, candles come out.
 //!
-//! `cargo run -p degenview-data --example headless`
+//! `cargo run -p local-charts-data --example headless`
 
-use degenview_data::detect::detect;
-use degenview_data::ingest::Ingest;
-use degenview_data_core::{
+use local_charts_data::detect::detect;
+use local_charts_data::ingest::Ingest;
+use local_charts_data_core::{
     CandleQuery, DataKind, MemoryStore, Observation, ObservationStore, StoreError, SymbolCode,
     SymbolDefinition, candles,
 };
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use std::collections::BTreeMap;
 
 const CSV: &str = "\

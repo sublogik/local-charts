@@ -1,7 +1,7 @@
 //! What the field holds and which timeframe it points at. Pure: no drawing.
 
-use degenview_market_core::{TimeUnit, Timeframe, TimeframeParseError};
 use eframe::egui::{Pos2, Rect};
+use local_charts_market_core::{TimeUnit, Timeframe, TimeframeParseError};
 
 /// The field's text, read as a timeframe.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

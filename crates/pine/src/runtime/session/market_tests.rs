@@ -89,7 +89,7 @@ fn the_smallest_step_a_series_declares_is_the_one_scripts_read() {
 /// The bars of these tests are written in whole numbers, which say nothing of the exchange's step.
 #[test]
 fn a_futures_smallest_step_is_the_exchanges() {
-    use degenview_market_core::{DataSource, market::session::SessionMode};
+    use local_charts_market_core::{DataSource, market::session::SessionMode};
     let script = "//@version=6\nindicator(\"I\")\nplot(syminfo.mintick)\n";
     for (market, tick) in [("ES=F", 0.25), ("GC=F", 0.1), ("EURUSD=X", 0.000_01)] {
         let symbol = SymbolInfo::of_market(DataSource::Yahoo, market, SessionMode::Regular);
@@ -100,8 +100,8 @@ fn a_futures_smallest_step_is_the_exchanges() {
 /// MetaTrader's bars are cut on the broker's server clock, which no zone database names.
 #[test]
 fn a_brokers_clock_is_a_zone_scripts_can_hand_back() {
-    use degenview_market_core::market::bucket::{Grid, ZoneRules};
-    use degenview_market_core::market::metatrader;
+    use local_charts_market_core::market::bucket::{Grid, ZoneRules};
+    use local_charts_market_core::market::metatrader;
 
     // Two hours ahead of UTC, three from the tenth hour of the bars on.
     static CLOCK: ZoneRules = ZoneRules {

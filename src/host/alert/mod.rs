@@ -104,7 +104,7 @@ impl AlertHost {
         self.load_error.as_deref()
     }
 
-    pub fn active_instruments(&self) -> Vec<degenview_market_core::InstrumentId> {
+    pub fn active_instruments(&self) -> Vec<local_charts_market_core::InstrumentId> {
         self.engine
             .active_assets()
             .into_iter()
@@ -495,7 +495,7 @@ mod tests {
     fn fires_on(symbol: &str, age_secs: i64) -> bool {
         use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
         use crate::model::watchlist::quote::WatchlistQuote;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::{DataSource, InstrumentId};
 
         let now_ms = 10_000_000;
         let store = Store::open_in_memory().expect("open");
@@ -549,8 +549,8 @@ mod tests {
     fn an_alert_on_a_formula_fires_on_its_quote() {
         use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
         use crate::model::watchlist::quote::WatchlistQuote;
-        use degenview_market_core::market::quote::SourceQuote;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::market::quote::SourceQuote;
+        use local_charts_market_core::{DataSource, InstrumentId};
 
         let now_ms = 10_000_000;
         let store = Store::open_in_memory().expect("open");
@@ -597,8 +597,8 @@ mod tests {
     fn ibkr_delayed_untimed_and_close_only_quotes_do_not_fire_live_alerts() {
         use crate::model::alert::{AlertAsset, AlertCondition, PriceAlert};
         use crate::model::watchlist::quote::WatchlistQuote;
-        use degenview_market_core::market::quote::SourceQuote;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::market::quote::SourceQuote;
+        use local_charts_market_core::{DataSource, InstrumentId};
 
         // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (US regular session open).
         let now_ms = 1_797_435_090_000;
@@ -683,7 +683,7 @@ mod tests {
         };
         use crate::model::watchlist::quote::WatchlistQuote;
         use crate::service::sound::Sound;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::{DataSource, InstrumentId};
         use std::collections::HashMap;
         use std::sync::Mutex;
 

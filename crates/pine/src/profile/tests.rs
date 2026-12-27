@@ -9,7 +9,7 @@ use crate::fixtures::{bars, run_script};
 use crate::runtime::session::Session;
 use crate::syntax::token::Limits;
 use crate::tests::bench::{self};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 use super::clock::{Clock, MonotonicClock, SteppingClock};
 use super::session::StartError;
@@ -1130,8 +1130,8 @@ impl crate::runtime::support::SecurityDataProvider for SlowFetch {
         Some(bars(40, (key.interval * 1000.0) as i64))
     }
 
-    fn grid(&self, _symbol: &str) -> degenview_market_core::market::bucket::Grid {
-        degenview_market_core::market::bucket::Grid::UsEquities
+    fn grid(&self, _symbol: &str) -> local_charts_market_core::market::bucket::Grid {
+        local_charts_market_core::market::bucket::Grid::UsEquities
     }
 }
 
@@ -1166,7 +1166,7 @@ fn the_meter_forwards_every_request_and_counts_the_time() {
     // A profiled run cuts a market's buckets where the provider says, as any other run does.
     assert_eq!(
         meter.grid("X"),
-        degenview_market_core::market::bucket::Grid::UsEquities
+        local_charts_market_core::market::bucket::Grid::UsEquities
     );
 }
 

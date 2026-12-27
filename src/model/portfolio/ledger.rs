@@ -14,7 +14,7 @@ use crate::model::portfolio::{
     PortfolioLedgerSnapshot, PortfolioSource, PortfolioTransaction, normalize_name,
     unique_copy_name,
 };
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 pub struct PortfolioLedger {
     snapshot: PortfolioLedgerSnapshot,
@@ -480,7 +480,7 @@ mod tests {
         PortfolioAsset, PortfolioCurrency, PortfolioError, PortfolioLedgerSnapshot,
         PortfolioSnapshot, PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::{BTreeMap, HashMap};
 
     #[test]

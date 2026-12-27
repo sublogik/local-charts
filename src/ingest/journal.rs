@@ -1,8 +1,8 @@
 //! What became of each source's requests since the app started: for `/v1/diagnostics` and for the
 //! source's card in Settings, so that data that was refused does not just go missing.
 
-use degenview_data::push::ApiError;
-use degenview_market_core::lock::lock;
+use local_charts_data::push::ApiError;
+use local_charts_market_core::lock::lock;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;

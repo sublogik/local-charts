@@ -1,4 +1,4 @@
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::tabs::TabContent;
 use crate::service::alert::macos_notifications;
 use crate::service::sound::SystemSounder;
@@ -6,7 +6,7 @@ use eframe::egui;
 use std::sync::Arc;
 use std::time::Instant;
 
-impl DegenViewApp {
+impl LocalChartsApp {
     /// Keeps quotes coming for the market each chart tab shows, and repaints the tab windows
     /// when any quote moved. One owner asks for all of them, however many tabs and windows
     /// there are: the coordinator merges demand by market, so a market a sidebar, an alert or a
@@ -61,7 +61,7 @@ impl DegenViewApp {
     /// Plays the fill sound for paper orders this Mac filled since the last frame. A burst of fills
     /// is one sound, and one the user muted is none.
     pub(super) fn tick_paper_sound(&self) {
-        degenview_market_core::lock::lock(&self.paper).announce_fills(&SystemSounder);
+        local_charts_market_core::lock::lock(&self.paper).announce_fills(&SystemSounder);
     }
 
     /// Quits, but first lets each Pine Studio window ask about its unsaved scripts, one window

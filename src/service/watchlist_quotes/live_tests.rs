@@ -4,8 +4,8 @@
 use super::provider::{LiveProvider, QuoteProvider};
 use super::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::model::watchlist::quote::Freshness;
-use degenview_market::venue::quotes::QuoteRequest;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market::venue::quotes::QuoteRequest;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

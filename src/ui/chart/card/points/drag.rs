@@ -6,8 +6,8 @@ use super::super::scripts;
 use super::super::*;
 use super::markers::{HANDLE, Surface};
 use crate::model::MagnetMode;
-use degenview_pine::inputs::points::PointValue;
 use eframe::egui::{CursorIcon, PointerButton};
+use local_charts_pine::inputs::points::PointValue;
 
 /// How far (points) from a line or a handle the pointer takes it.
 const REACH: f32 = 4.0;

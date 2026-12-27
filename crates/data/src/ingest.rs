@@ -3,7 +3,7 @@
 
 use crate::decode::{DecodeError, Decoder, Format, Record};
 use crate::mapping::{Converter, Mapping, MappingError, RowError};
-use degenview_data_core::{DataKind, Observation, SymbolCode, SymbolDefinition};
+use local_charts_data_core::{DataKind, Observation, SymbolCode, SymbolDefinition};
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
 
@@ -337,7 +337,7 @@ mod tests {
     use super::*;
     use crate::mapping::ValueColumns;
     use crate::time::TimeFormat;
-    use degenview_data_core::{MemoryStore, ObservationStore, Range, Values};
+    use local_charts_data_core::{MemoryStore, ObservationStore, Range, Values};
     use std::convert::Infallible;
 
     fn code(text: &str) -> SymbolCode {
@@ -449,7 +449,7 @@ mod tests {
         mapping.time_format = TimeFormat::UnixMillis;
         let series = {
             let mut series = SymbolDefinition::new(code("BAR"), "s", DataKind::Candles);
-            series.resolution = Some(degenview_market_core::Timeframe::MINUTE_1);
+            series.resolution = Some(local_charts_market_core::Timeframe::MINUTE_1);
             series
         };
         let text = concat!(

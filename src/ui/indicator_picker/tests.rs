@@ -13,7 +13,7 @@ use crate::ui::chart::indicator_host::{
 };
 use crate::ui::pine::script_catalog::{self, sample};
 use crate::ui::render_tests::{Screen, gallery_dir};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::{Arc, Mutex};
 
 fn store() -> SharedStore {

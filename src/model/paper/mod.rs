@@ -18,10 +18,10 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::contract::ContractKind;
-use degenview_market_core::market::currency::is_dollar_quote;
-use degenview_market_core::market::session;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::contract::ContractKind;
+use local_charts_market_core::market::currency::is_dollar_quote;
+use local_charts_market_core::market::session;
 pub use note::PaperNote;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]

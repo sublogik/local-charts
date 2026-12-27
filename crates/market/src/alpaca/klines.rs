@@ -14,12 +14,12 @@ use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Pace, Request};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::bucket;
-use degenview_market_core::market::feed::AlpacaFeed;
-use degenview_market_core::market::option;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::bucket;
+use local_charts_market_core::market::feed::AlpacaFeed;
+use local_charts_market_core::market::option;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe, VenueSymbol};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -132,7 +132,7 @@ impl Series {
 
     /// The address of the newest bars from `start_ms`, without how many pages or where it ends.
     fn url(self, symbol: &str, bar: Timeframe, start_ms: i64, limit: usize) -> String {
-        let start = degenview_market_core::calendar::iso8601(start_ms);
+        let start = local_charts_market_core::calendar::iso8601(start_ms);
         let (timeframe, limit) = (token(bar), limit.clamp(1, MAX_BARS));
         match self {
             Self::Share(feed) => format!(
@@ -300,7 +300,7 @@ impl Alpaca {
             // enough: it is written as the second before.
             url.push_str(&format!(
                 "&end={}",
-                degenview_market_core::calendar::iso8601(end - 1)
+                local_charts_market_core::calendar::iso8601(end - 1)
             ));
         }
         // The same request again with each page's token, until there are enough bars or the
@@ -416,7 +416,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http;
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Alpaca, text)
@@ -531,7 +531,7 @@ mod tests {
         assert!(
             url.contains(&format!(
                 "&start={}",
-                degenview_market_core::calendar::iso8601(start)
+                local_charts_market_core::calendar::iso8601(start)
             )),
             "{url}"
         );
@@ -617,9 +617,9 @@ mod tests {
 
     #[test]
     fn folds_monthly_into_quarterly() {
-        let jan = degenview_market_core::calendar::days_from_civil(2026, 1, 1) * 86_400_000;
-        let feb = degenview_market_core::calendar::days_from_civil(2026, 2, 1) * 86_400_000;
-        let apr = degenview_market_core::calendar::days_from_civil(2026, 4, 1) * 86_400_000;
+        let jan = local_charts_market_core::calendar::days_from_civil(2026, 1, 1) * 86_400_000;
+        let feb = local_charts_market_core::calendar::days_from_civil(2026, 2, 1) * 86_400_000;
+        let apr = local_charts_market_core::calendar::days_from_civil(2026, 4, 1) * 86_400_000;
         let bars = vec![
             Kline {
                 open_time: jan,
@@ -658,7 +658,7 @@ mod tests {
     }
 
     fn day_ms(year: i64, month: i64, day: i64) -> i64 {
-        degenview_market_core::calendar::days_from_civil(year, month, day) * DAY_MS
+        local_charts_market_core::calendar::days_from_civil(year, month, day) * DAY_MS
     }
 
     fn one_bar(time: &str) -> String {

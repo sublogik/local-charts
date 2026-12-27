@@ -304,7 +304,7 @@ mod tests {
     use crate::model::portfolio::{
         PortfolioCurrency, PortfolioHolding, PortfolioTransaction, PortfolioTransactionType,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     const DAY: i64 = 86_400_000;
 

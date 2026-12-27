@@ -19,9 +19,9 @@ use crate::outputs::{
     TablePosition,
 };
 use crate::strategy::broker::Broker;
-use degenview_alert_core::PineAlertSignalKind;
-use degenview_bars::alert_message::AlertMessageContext;
-use degenview_market_core::Kline;
+use local_charts_alert_core::PineAlertSignalKind;
+use local_charts_bars::alert_message::AlertMessageContext;
+use local_charts_market_core::Kline;
 
 /// What is left of a deleted table. As on TradingView, a script can still ask something of its
 /// handle: `table.cell` and `table.clear` check the grid it had, and `table.set_position` deletes

@@ -8,10 +8,10 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::sheet_parts::{card_background, pill};
 use crate::ui::kit::{self, source_logo};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{
     self, Color32, CursorIcon, Id, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
+use local_charts_market_core::DataSource;
 
 const BAND_HEIGHT: f32 = 76.0;
 const ROW_HEIGHT: f32 = 60.0;

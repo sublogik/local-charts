@@ -5,8 +5,8 @@
 use super::Bybit;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::Value;
 
 /// How v5 divides its markets: what a REST request names as `category` and what a public socket has

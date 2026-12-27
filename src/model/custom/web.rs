@@ -2,14 +2,14 @@
 //! forms.
 
 use super::database::DatabaseForm;
-use degenview_data::database::{DatabaseError, DatabaseSettings};
-use degenview_data::decode::Format;
-use degenview_data::rest::{Auth, MIN_EVERY_SECS, Method, Pagination, RestError, RestSettings};
-use degenview_data::source::Connector;
-use degenview_data::stream::{
+use local_charts_data::database::{DatabaseError, DatabaseSettings};
+use local_charts_data::decode::Format;
+use local_charts_data::rest::{Auth, MIN_EVERY_SECS, Method, Pagination, RestError, RestSettings};
+use local_charts_data::source::Connector;
+use local_charts_data::stream::{
     Backfill, DEFAULT_HEARTBEAT_SECS, Heartbeat, Reply, SECRET, StreamSettings,
 };
-use degenview_data::time::{TimeFormat, TimeReader};
+use local_charts_data::time::{TimeFormat, TimeReader};
 use std::fmt;
 
 /// A secret as typed. It is never shown by `Debug` and never part of a definition.

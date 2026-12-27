@@ -3,9 +3,9 @@
 use super::*;
 use crate::service::screener::levels::Snapshot;
 use crate::ui::{kit, workspace::screener::ma};
-use degenview_market_core::market::session;
-use degenview_market_core::screener::ALL_MAS;
 use egui::{Color32, Ui, pos2, vec2};
+use local_charts_market_core::market::session;
+use local_charts_market_core::screener::ALL_MAS;
 
 pub(super) fn supported(id: &InstrumentId) -> bool {
     crate::model::screener::SOURCES.contains(&id.source) && id.source.is_us_stock(&id.symbol)
@@ -183,7 +183,7 @@ fn render(
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
     let closest = levels.closest(selected, *dollars);
-    let (year, month, day) = degenview_market_core::calendar::civil_from_days(levels.day);
+    let (year, month, day) = local_charts_market_core::calendar::civil_from_days(levels.day);
     let mins = (snapshot.fetched_ms + session::eastern_offset_ms(snapshot.fetched_ms))
         .div_euclid(60_000)
         .rem_euclid(1440);
@@ -415,9 +415,9 @@ fn render(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
-    use degenview_market_core::calendar::days_from_civil;
-    use degenview_market_core::screener::MovingAverages;
+    use local_charts_market_core::DataSource;
+    use local_charts_market_core::calendar::days_from_civil;
+    use local_charts_market_core::screener::MovingAverages;
 
     fn painted_words(output: &egui::FullOutput) -> Vec<String> {
         output

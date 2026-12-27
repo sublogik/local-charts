@@ -16,7 +16,7 @@ use axum::extract::{Request, State};
 use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use rmcp::model::NumberOrString;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};

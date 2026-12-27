@@ -1,4 +1,4 @@
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::tabs::{TabContent, TabState};
 use super::window::{doji_viewport_id, settings_viewport_id};
 use crate::host::mcp;
@@ -15,8 +15,8 @@ use crate::pine_studio::PineStudio;
 use crate::service::alert::macos_notifications;
 use crate::store::SharedStore;
 use crate::workspace::ChartWorkspace;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -321,7 +321,7 @@ impl McpState {
     }
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     /// Applies queued MCP Settings changes and runs the tool requests the server queued. Every
     /// request is checked again just before it runs (see `mcp::bridge::Request::run`).
     pub(super) fn tick_mcp(&mut self, ctx: &egui::Context) {

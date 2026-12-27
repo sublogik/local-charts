@@ -8,7 +8,7 @@
 //! program's request limits and the live feed that keeps the newest bars current; a venue words the
 //! question and reads the answer.
 
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 
 /// When a bar opened, as the program states it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

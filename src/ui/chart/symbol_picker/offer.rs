@@ -5,8 +5,8 @@
 use super::dashboards::{Tile, TilePick};
 use super::{Env, Item, PickKind, PickMode, search};
 use crate::model::portfolio::card::PortfolioCard;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::InstrumentId;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::InstrumentId;
 
 /// What Return does on a row.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -174,7 +174,7 @@ fn card(item: &Item) -> Option<&PortfolioCard> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn item() -> Item {
         Item::Market(SearchResult::new(DataSource::Binance, "BTCUSDT", "BTCUSDT"))

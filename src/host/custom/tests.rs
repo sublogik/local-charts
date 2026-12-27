@@ -93,11 +93,11 @@ fn a_key_stays_with_the_server_it_was_typed_for() {
         enabled: true,
         connector: Connector::Rest {
             request: settings.clone(),
-            format: degenview_data::decode::Format::Ndjson,
+            format: local_charts_data::decode::Format::Ndjson,
         },
-        mapping: degenview_data::mapping::Mapping::new(
+        mapping: local_charts_data::mapping::Mapping::new(
             "t",
-            degenview_data::mapping::ValueColumns::Ticks { price: "p".into() },
+            local_charts_data::mapping::ValueColumns::Ticks { price: "p".into() },
         ),
         aliases: Default::default(),
     };
@@ -147,8 +147,8 @@ fn a_stream_is_listened_to_for_a_moment_to_propose_how_to_read_it() {
 #[ignore = "prints timings for a person to read"]
 fn what_a_thousand_series_cost() {
     use crate::service::custom;
-    use degenview_data_core::DataKind;
-    use degenview_market_core::DataSource;
+    use local_charts_data_core::DataKind;
+    use local_charts_market_core::DataSource;
     let store = Store::open_in_memory().unwrap();
     let series: Vec<SymbolDefinition> = (0..1_000)
         .map(|n| {
@@ -165,9 +165,9 @@ fn what_a_thousand_series_cost() {
             register: true,
             delete: false,
         },
-        mapping: degenview_data::mapping::Mapping::new(
+        mapping: local_charts_data::mapping::Mapping::new(
             "t",
-            degenview_data::mapping::ValueColumns::Ticks { price: "p".into() },
+            local_charts_data::mapping::ValueColumns::Ticks { price: "p".into() },
         ),
         aliases: Default::default(),
     };
@@ -271,9 +271,9 @@ fn a_source_the_bridge_sends_to_keeps_its_token_on_a_second_click() {
     let mut definition = SymbolDefinition::new(
         SymbolCode::parse("MT5_EURUSD").unwrap(),
         "EURUSD",
-        degenview_data_core::DataKind::Candles,
+        local_charts_data_core::DataKind::Candles,
     );
-    definition.resolution = Some(degenview_market_core::Timeframe::DAY_1);
+    definition.resolution = Some(local_charts_market_core::Timeframe::DAY_1);
     let series = vec![definition];
     let _ = catalog::save(&store, source, series).unwrap();
 
@@ -299,7 +299,7 @@ fn saving_a_source_leaves_the_series_other_tests_made() {
     add_for_test(SymbolDefinition::new(
         code.clone(),
         "elsewhere",
-        degenview_data_core::DataKind::Ticks,
+        local_charts_data_core::DataKind::Ticks,
     ));
     let store = Store::open_in_memory().unwrap();
     let _ = push::metatrader(&store).unwrap();

@@ -8,8 +8,8 @@ use super::BingX;
 use super::klines::{Bar, interval, number, spot_channel_interval};
 use super::wire::{TOPICS_PER_CONNECTION, id_of, native, session};
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::Value;
 
 /// The market and candle a message holds, as the app names the market. `None` for what is not a

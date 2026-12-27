@@ -28,8 +28,8 @@ use crate::trading::model::{
     UnavailableKind, VenueInfo, VenueKind,
 };
 use crate::trading::task::Task;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 
 pub struct PaperBackend {
     host: Arc<Mutex<PaperHost>>,

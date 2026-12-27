@@ -3,9 +3,9 @@
 
 use crate::code::{FieldName, SymbolCode};
 use crate::zone::{ZoneError, zone_rules};
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::custom::CustomMarket;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::custom::CustomMarket;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -246,7 +246,7 @@ impl SymbolDefinition {
     }
 
     /// What the rest of an app asks about it as a market
-    /// ([`degenview_market_core::market::custom`]).
+    /// ([`local_charts_market_core::market::custom`]).
     pub fn market(&self) -> CustomMarket {
         CustomMarket {
             grid: self.grid(),

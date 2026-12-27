@@ -34,9 +34,9 @@ use crate::mcp::types::SourceVersion;
 use crate::model::pine::script::{LocalScript, ScriptDraft};
 use crate::store::scripts::ScriptStore;
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_pine::compiler;
-use degenview_pine::compiler::program::CompiledProgram;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
+use local_charts_pine::compiler;
+use local_charts_pine::compiler::program::CompiledProgram;
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 
 /// What the Pine tools hand the app thread, run in `host::mcp::pine`: what a chart's scripts
 /// computed (private to the chart, so only the app thread can read it), and changes to the

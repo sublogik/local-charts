@@ -8,8 +8,8 @@ use crate::ui::kit::{self, REGULAR, size};
 use crate::ui::settings::data_sources::{Action, words};
 use crate::ui::settings::window::{card, row, status_message};
 use crate::ui::theme;
-use degenview_data::rest::Method;
 use eframe::egui;
+use local_charts_data::rest::Method;
 
 /// What an address and a body may name, as written there.
 const PLACEHOLDERS: &str = "{since} {since_ms} {since_iso} {until} {page} {offset} {cursor}";

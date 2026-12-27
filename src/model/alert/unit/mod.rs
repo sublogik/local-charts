@@ -10,7 +10,7 @@ use crate::format::{group_thousands, in_currency};
 use crate::i18n::tr;
 use crate::model::PriceFormat;
 use crate::model::alert::{AlertAsset, AlertCurrency};
-use degenview_market_core::market::currency::is_dollar_quote;
+use local_charts_market_core::market::currency::is_dollar_quote;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

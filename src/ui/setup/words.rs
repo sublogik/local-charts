@@ -121,7 +121,7 @@ pub fn why(step: StepKey) -> &'static str {
             tr!("Oanda's markets need an account ID and an access token. A practice account works.")
         }
         StepKey::Tiingo => tr!(
-            "Tiingo's free plan covers forex pairs, metals and index CFDs. DegenView keeps the history it downloads on this computer, so it stays within the plan's limits."
+            "Tiingo's free plan covers forex pairs, metals and index CFDs. Local Charts keeps the history it downloads on this computer, so it stays within the plan's limits."
         ),
         StepKey::Schwab => Service::Schwab.about(),
         StepKey::Massive => Service::Massive.about(),
@@ -132,7 +132,7 @@ pub fn why(step: StepKey) -> &'static str {
             "Sentiment charts such as Fear and Greed and Altcoin Season come from CoinMarketCap. They work without a key; a free one raises the request limits."
         ),
         StepKey::MetaTrader => tr!(
-            "MetaTrader 5 is running on this computer. DegenView can chart your broker's symbols from it. It only reads: it never signs in or places orders."
+            "MetaTrader 5 is running on this computer. Local Charts can chart your broker's symbols from it. It only reads: it never signs in or places orders."
         ),
         StepKey::SecEdgar => tr!(
             "Use a valid contact email for SEC filings. Local Charts sends it directly to the SEC with EDGAR requests. You can skip this step."
@@ -195,7 +195,7 @@ pub fn benefits(step: StepKey) -> Vec<&'static str> {
 /// The welcome page's headline.
 pub fn welcome_title(occasion: Occasion) -> &'static str {
     match occasion {
-        Occasion::First => tr!("Welcome to DegenView"),
+        Occasion::First => tr!("Welcome to Local Charts"),
         Occasion::New => tr!("Something New to Set Up"),
         Occasion::Opened => tr!("Setup Assistant"),
     }
@@ -206,7 +206,7 @@ pub fn welcome_subtitle(occasion: Occasion) -> &'static str {
         Occasion::First => {
             tr!("A few free keys unlock more markets and features. Every step is optional.")
         }
-        Occasion::New => tr!("Since you last went through setup, DegenView added these."),
+        Occasion::New => tr!("Since you last went through setup, Local Charts added these."),
         Occasion::Opened => {
             tr!("Review what is set up and finish the rest. Every step is optional.")
         }
@@ -238,5 +238,5 @@ pub fn import_kinds() -> [(Icon, &'static str, &'static str); 3] {
 
 /// Said under the kinds: when the app looks into TradingView's data.
 pub fn import_reads_on_choice() -> &'static str {
-    tr!("DegenView reads TradingView’s data only when you choose to import.")
+    tr!("Local Charts reads TradingView’s data only when you choose to import.")
 }

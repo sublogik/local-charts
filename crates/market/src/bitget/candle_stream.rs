@@ -6,8 +6,8 @@ use super::Bitget;
 use super::klines::{channel_interval, parse_row};
 use super::wire::{instrument_type, listing, market_of, session};
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::market::grammar::perpetual::{join_market, split_market};
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::market::grammar::perpetual::{join_market, split_market};
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 
 /// `base` is the length the socket was asked for: a row does not say where its candle closes.

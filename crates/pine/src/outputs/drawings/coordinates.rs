@@ -9,7 +9,7 @@ use crate::outputs::{MISSING_INDEX, index_is_known, price_is_known};
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::syntax::token::{Diagnostic, SourceRange};
-use degenview_market_core::market::bucket::Calendar;
+use local_charts_market_core::market::bucket::Calendar;
 
 pub(super) fn is_time_anchored(bound: &HashMap<String, RuntimeValue>) -> bool {
     bound.get("xloc").and_then(RuntimeValue::text_value) == Some("xloc.bar_time")

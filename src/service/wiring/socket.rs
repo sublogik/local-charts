@@ -3,9 +3,9 @@
 //! pages would otherwise shake hands for each.
 
 use crate::service::net::ws::{self, Route};
-use degenview_market::ports::http::Error;
-use degenview_market::ports::socket::{Question, Socket};
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::http::Error;
+use local_charts_market::ports::socket::{Question, Socket};
+use local_charts_market_core::lock::lock;
 use std::io;
 use std::net::TcpStream;
 use std::sync::Mutex;

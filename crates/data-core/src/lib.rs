@@ -4,7 +4,7 @@
 //! host provides for them ([`ObservationStore`]).
 //!
 //! No I/O, no threads, no clock and no words for a person, so the same rules hold in the desktop
-//! app, a phone app and a browser. How data is fetched and decoded is `degenview-data`'s business.
+//! app, a phone app and a browser. How data is fetched and decoded is `local-charts-data`'s business.
 //! docs/custom-data.md.
 
 mod code;

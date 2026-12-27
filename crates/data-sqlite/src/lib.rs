@@ -1,4 +1,4 @@
-//! [`degenview_data_core::ObservationStore`] in a SQLite file of its own, apart from an app's
+//! [`local_charts_data_core::ObservationStore`] in a SQLite file of its own, apart from an app's
 //! settings: bulk data neither slows them nor is synced or backed up with them. docs/custom-data.md.
 //!
 //! - `series`: one row per code, with its revision and what it covers.
@@ -11,7 +11,7 @@ mod values;
 
 pub use query::{QueryError, query};
 
-use degenview_data_core::{
+use local_charts_data_core::{
     Change, Coverage, Observation, ObservationStore, Range, Scanned, StoreError, SymbolCode,
     WriteOutcome,
 };

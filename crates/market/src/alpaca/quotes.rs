@@ -17,16 +17,16 @@ use crate::error::{ProviderError, Scope};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::{iso8601, parse_iso8601};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::feed::AlpacaFeed;
-use degenview_market_core::market::option;
-use degenview_market_core::market::quote::{
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::{iso8601, parse_iso8601};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::feed::AlpacaFeed;
+use local_charts_market_core::market::option;
+use local_charts_market_core::market::quote::{
     ExtendedQuote, ExtendedSession, SourceQuote, VolumeKind,
 };
-use degenview_market_core::market::session;
+use local_charts_market_core::market::session;
 use serde_json::Value;
 use std::borrow::Borrow;
 use std::collections::HashMap;
@@ -380,10 +380,10 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "aapl"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "TSLA"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "ZERO"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "MISSING"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "aapl"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "TSLA"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "ZERO"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "MISSING"),
             ],
         )
         .unwrap();
@@ -408,7 +408,7 @@ mod tests {
                 "dailyBar":{{"c":358.68,"t":"{daily}"}},
                 "prevDailyBar":{{"c":355.58,"t":"{previous}"}}}}}}"#
         );
-        let request = QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "AAPL");
+        let request = QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "AAPL");
         parse(&body, &[request]).unwrap()["AAPL"].previous_day_price
     }
 
@@ -442,7 +442,7 @@ mod tests {
     fn a_symbol_with_no_trade_is_priced_and_compared_by_its_daily_bars() {
         let body = r#"{"AAPL":{"dailyBar":{"c":358.68,"t":"2026-11-27T05:00:00Z"},
             "prevDailyBar":{"c":355.58,"t":"2026-11-25T05:00:00Z"}}}"#;
-        let request = QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "AAPL");
+        let request = QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "AAPL");
         let quotes = parse(body, &[request]).unwrap();
         assert_eq!(quotes["AAPL"].price, 358.68);
         assert_eq!(quotes["AAPL"].previous_day_price, Some(355.58));
@@ -456,8 +456,8 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[
-                    QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "aapl"),
-                    QuoteRequest::plain(degenview_market_core::DataSource::Alpaca, "TSLA"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "aapl"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "TSLA"),
                 ],
             )
             .map(|fetched| fetched.outcome)

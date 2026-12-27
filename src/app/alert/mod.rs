@@ -10,7 +10,7 @@ mod window;
 
 pub(super) use fx::SharedFxRates;
 
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::now_ms;
 use super::tabs::TabContent;
 use crate::host::alert::AlertHost;
@@ -26,9 +26,9 @@ use crate::service::sound::SystemSounder;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
 use crate::ui::alert::banner::{self, SharedAlertBanner};
-use degenview_market_core::lock::lock;
 use eframe::egui;
 use fx::AlertFxFeed;
+use local_charts_market_core::lock::lock;
 use registration::{AlertRegistration, AlertRuntimeControl};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -214,7 +214,7 @@ impl AlertCoordinator {
     }
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     pub(super) fn tick_alerts(&mut self, ctx: &egui::Context) {
         let tabs = &self.tabs;
         self.alerts.tick(

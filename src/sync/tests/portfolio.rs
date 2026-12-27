@@ -12,7 +12,7 @@ use crate::sync::record::policy::EntityKind;
 use crate::sync::record::{RecordName, SCHEMA_VERSION, SyncRecord};
 use crate::sync::transport::TransportEvent;
 use crate::sync::transport::mock::MockCloud;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
@@ -759,7 +759,7 @@ fn the_portfolios_switch_holds_records_until_it_is_back_on() {
 fn a_portfolio_card_in_a_watchlist_follows_the_portfolio_to_the_other_mac() {
     use crate::model::portfolio::card::{CardKind, PortfolioCard};
     use crate::model::watchlist::{Watchlist, WatchlistEntry, WatchlistInstrument};
-    use degenview_market_core::InstrumentId;
+    use local_charts_market_core::InstrumentId;
 
     let (_cloud, mut a, mut b) = pair();
     // B already has its own portfolio 1, which a naive id would collide with.

@@ -9,7 +9,7 @@ use crate::compiler::program::SymbolInfo;
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::support::{ChartSpan, SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 const HOUR: i64 = 3_600_000;
 

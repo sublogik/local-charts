@@ -1,7 +1,7 @@
 use super::*;
-use degenview_data::decode::Format;
-use degenview_data::detect::detect;
-use degenview_data::source::Setup;
+use local_charts_data::decode::Format;
+use local_charts_data::detect::detect;
+use local_charts_data::source::Setup;
 
 fn file(path: &str) -> Connector {
     Connector::File {
@@ -123,7 +123,7 @@ fn rows_that_do_not_read_show_why_in_the_preview() {
 fn a_source_is_changed_without_losing_what_the_sheet_does_not_show() {
     let first = draft("fund.csv", CANDLES, &[]);
     let (source, mut series) = first.build("id").unwrap();
-    series[0].quote_side = degenview_data_core::QuoteSide::Bid;
+    series[0].quote_side = local_charts_data_core::QuoteSide::Bid;
     series[0].description = "Fund".into();
     series[0].retention_days = Some(30);
     let setup = Setup::of(&source, &series);
@@ -144,7 +144,7 @@ fn a_source_is_changed_without_losing_what_the_sheet_does_not_show() {
     let (changed, kept) = edit.build("id").unwrap();
     assert_eq!(changed.mapping, source.mapping);
     assert_eq!(kept[0].name, "Renamed");
-    assert_eq!(kept[0].quote_side, degenview_data_core::QuoteSide::Bid);
+    assert_eq!(kept[0].quote_side, local_charts_data_core::QuoteSide::Bid);
     assert_eq!(kept[0].retention_days, Some(30));
 
     let taken = [SymbolCode::parse("FUND").unwrap()].into();
@@ -185,7 +185,7 @@ fn changing_a_source_offers_the_series_the_file_now_has_too() {
 #[test]
 fn a_web_source_is_named_after_its_address_and_reread_when_that_changes() {
     let request = |url: &str| Connector::Rest {
-        request: degenview_data::rest::RestSettings {
+        request: local_charts_data::rest::RestSettings {
             url: url.to_owned(),
             every_secs: 60,
             ..Default::default()

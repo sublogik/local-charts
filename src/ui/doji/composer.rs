@@ -5,8 +5,8 @@ use crate::host::doji::DojiHost;
 use crate::i18n::{tr, tr_c};
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use degenview_doji::chat::{AttachError, MAX_FILE_BYTES, MAX_FILES, MAX_FILES_BYTES, Mode};
 use eframe::egui::{self, Align, FontId, Id, Key, Layout, Margin, Modifiers, Rect, Ui, vec2};
+use local_charts_doji::chat::{AttachError, MAX_FILE_BYTES, MAX_FILES, MAX_FILES_BYTES, Mode};
 
 /// The room the box and its row of controls take at the bottom of the window.
 pub(super) const HEIGHT: f32 = 112.0;

@@ -18,7 +18,7 @@ use crate::model::{Drawing, Tool};
 use crate::service::snapshot::raster::Scene;
 use crate::ui::chart::canvas::Restyle;
 use crate::ui::chart::snapshot_scene::{self, Images};
-use degenview_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::quote::ExtendedQuote;
 
 /// What a snapshot is made from besides the card itself: the data the workspace holds.
 pub struct SnapshotInput<'a> {

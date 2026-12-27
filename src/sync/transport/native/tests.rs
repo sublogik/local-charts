@@ -1,18 +1,18 @@
 use super::*;
 use crate::model::encoding::{base64_decode, base64_encode};
 use crate::sync::record::policy::EntityKind;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 
 #[test]
 fn commands_serialize_with_the_fields_the_bridge_reads() {
     let start: Value = serde_json::from_str(&command_json(&TransportCommand::Start {
-        zone: "DegenViewZone".into(),
+        zone: "Local ChartsZone".into(),
         engine_state: Some(vec![1, 2, 3]),
     }))
     .unwrap();
     assert_eq!(start["cmd"], "start");
-    assert_eq!(start["zone"], "DegenViewZone");
+    assert_eq!(start["zone"], "Local ChartsZone");
     assert_eq!(start["container"], crate::build_info::ICLOUD_CONTAINER);
     assert_eq!(start["engine_state"], "AQID");
     let fresh: Value = serde_json::from_str(&command_json(&TransportCommand::Start {

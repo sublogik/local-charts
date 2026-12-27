@@ -1,9 +1,9 @@
 //! A venue's prices for a watchlist: one batched request per round.
 
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::VenueSymbol;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::VenueSymbol;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
 use std::collections::{HashMap, HashSet};
 
 /// One market to price. `symbol` is the id the venue's quote call takes.
@@ -76,7 +76,7 @@ impl From<Outcome> for Fetched {
 #[cfg(any(test, feature = "test-support"))]
 impl QuoteRequest {
     /// A request for the market `symbol` names on `source`, on no chain.
-    pub fn plain(source: degenview_market_core::DataSource, symbol: &str) -> Self {
+    pub fn plain(source: local_charts_market_core::DataSource, symbol: &str) -> Self {
         Self {
             symbol: VenueSymbol::new(source, symbol),
             chain: None,

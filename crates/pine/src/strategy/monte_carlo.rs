@@ -184,7 +184,7 @@ mod tests {
             open_trades: Vec::new(),
             equity: Vec::new(),
             open_profit: 0.0,
-            chart: degenview_bars::ChartKind::Standard,
+            chart: local_charts_bars::ChartKind::Standard,
         }
     }
 

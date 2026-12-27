@@ -7,9 +7,9 @@ use crate::error::ProviderError;
 use crate::ports::credentials::AlpacaAuth;
 use crate::ports::http::Request;
 use crate::venue::search::{Cut, Found, SearchResult, StockListing, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::company_name;
-use degenview_market_core::market::option;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::company_name;
+use local_charts_market_core::market::option;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -53,7 +53,7 @@ impl SymbolSearch for Alpaca {
             })
             .map(|asset| {
                 SearchResult::new(
-                    degenview_market_core::DataSource::Alpaca,
+                    local_charts_market_core::DataSource::Alpaca,
                     format!(
                         "{}{}{}",
                         asset.symbol,

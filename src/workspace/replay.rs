@@ -10,9 +10,9 @@ use crate::model::{
 use crate::ui::ReplayGap;
 use crate::ui::replay::bar::{self, ReplayBarAction, ReplayBarInput};
 use crate::ui::replay::date_sheet::{self, ReplayDateSheetState};
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::bucket::Grid;
 use std::time::{Duration, Instant};
 
 /// The bars a replay steps through: whose they are and how they are cut.
@@ -526,7 +526,7 @@ mod tests {
     use super::*;
     use crate::model::ReplaySpeed;
     use crate::workspace::test_support::{candle, empty_workspace};
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn rig() -> (ChartWorkspace, u64) {
         let ctx = egui::Context::default();

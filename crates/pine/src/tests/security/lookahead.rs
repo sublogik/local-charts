@@ -11,7 +11,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::fixtures::{limits, run_script, symbol};
 use crate::runtime::session::Session;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey, SeriesDepth};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 pub(super) const HOUR: i64 = 3_600_000;
 const FOUR_HOURS: usize = 4;

@@ -7,7 +7,7 @@ use crate::model::SmallPrices;
 use crate::model::chart::price_format::MAX_DECIMALS;
 use crate::model::chart::value_format::ValueFormat;
 use crate::model::pine::command::ScriptCommand;
-use degenview_pine::outputs::{MarkerLocation, YLocation};
+use local_charts_pine::outputs::{MarkerLocation, YLocation};
 
 impl ChartCard {
     pub fn pine_instances(&self) -> &[PineInstance] {
@@ -515,8 +515,8 @@ pub(super) fn pane_labels(
     let mut gap = style.price_label_gap();
     let mut marks = Vec::new();
     for _ in 0..4 {
-        marks = degenview_chart_core::axis::price::marks(
-            &degenview_chart_core::axis::price::PriceAxis {
+        marks = local_charts_chart_core::axis::price::marks(
+            &local_charts_chart_core::axis::price::PriceAxis {
                 top: high,
                 bottom: low,
                 height: plot_height,

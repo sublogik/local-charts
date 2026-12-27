@@ -4,9 +4,9 @@ use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::SymbolSearch;
 use crate::venue::streams::QuoteStream;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::{Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::{Timeframe, VenueSymbol};
 
 const LIST: &str = "#STOCK::=TYPE,SYMBOL,DESCRIPTION\n\
     STOCK,AAPL,\"Apple Inc. - Common Stock, Class A\"\n\

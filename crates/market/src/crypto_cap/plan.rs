@@ -20,8 +20,8 @@
 //! a candle of hours or days shows the figure of now; only that reading is added.
 
 use super::interval::{Interval, Window};
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::bucket::{bucket_start_ms, next_bucket_start_ms};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::bucket::{bucket_start_ms, next_bucket_start_ms};
 
 /// The readings of one spacing a series takes: those after `after_ms` and up to `until_ms`.
 #[derive(Clone, Debug, PartialEq)]

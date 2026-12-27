@@ -9,7 +9,7 @@ use crate::model::forecast::volume_profile::{self, RowSize};
 use crate::model::indicators::VisibleProfile;
 use crate::ui::chart::series::snap_column;
 use crate::ui::chart::time_tag;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::market::bucket::Grid;
 
 /// Same bar-based approximation as a fixed-range profile, anchored to the plot edge.
 /// The chart has already cropped the range to its viewport and any replay cursor.

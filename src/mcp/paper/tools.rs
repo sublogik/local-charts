@@ -16,7 +16,9 @@ use crate::mcp::paper::{
     PaperTradesResult,
 };
 use crate::mcp::state::ClientIdentity;
-use crate::mcp::tools::{Caller, DegenViewMcp, McpSource, failure, invalid, parse_id, unexpected};
+use crate::mcp::tools::{
+    Caller, LocalChartsMcp, McpSource, failure, invalid, parse_id, unexpected,
+};
 use crate::model::mcp::Permission;
 use crate::model::paper::{
     PaperInstrument, PaperOrderChanges, PaperOrderRequest, PaperOrderSide, PaperOrderType,
@@ -283,7 +285,7 @@ fn page(params: &PaperHistoryParams) -> Result<(usize, usize), CallToolResult> {
     Ok((params.offset.unwrap_or(0) as usize, limit))
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     /// A write grant is not a read grant: the account (cash, equity, margin) goes back only to a
     /// credential that holds `paper.read` now, checked after the write ran.
     fn hide_unread_account(&self, client: &ClientIdentity, account: &mut Option<PaperAccountInfo>) {
@@ -294,7 +296,7 @@ impl DegenViewMcp {
 }
 
 #[tool_router(router = paper_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_list_paper_accounts",
         description = "List the paper-trading accounts (simulated money): name, currency, cash, equity, realized and unrealized profit and loss, margin and available funds, and which one is selected. An account another Mac runs says so in `run_by_another_mac`. Read-only: orders cannot be placed or changed over MCP.",
@@ -477,7 +479,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_modify_paper_order",
-        description = "Change a working paper order's quantity, limit price or stop price (only the ones that apply to its type). Returns the order afterwards and, if the credential also holds paper.read, the account. An order that has filled, been canceled or been rejected cannot be changed. An account another Mac runs is refused. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Change a working paper order's quantity, limit price or stop price (only the ones that apply to its type). Returns the order afterwards and, if the credential also holds paper.read, the account. An order that has filled, been canceled or been rejected cannot be changed. An account another Mac runs is refused. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -521,7 +523,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_cancel_paper_orders",
-        description = "Cancel working paper orders: the ones named in `order_ids` (up to 50), or with `all` every working order of the account. An order that is not the account's, or can no longer be canceled, is reported in `failures`; the rest are canceled. `nothing_to_do` when no order was working. An account another Mac runs is refused. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Cancel working paper orders: the ones named in `order_ids` (up to 50), or with `all` every working order of the account. An order that is not the account's, or can no longer be canceled, is reported in `failures`; the rest are canceled. `nothing_to_do` when no order was working. An account another Mac runs is refused. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -573,7 +575,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_close_paper_positions",
-        description = "Close paper positions at the market: the one in a given market (`source` + `symbol`), or with `all` every open position of the account. Each close is a market order against the position, so it needs a current price from an open chart of that market. A position that cannot be closed is reported in `failures`; the others still close. `nothing_to_do` when `all` and nothing is open. An account another Mac runs is refused. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Close paper positions at the market: the one in a given market (`source` + `symbol`), or with `all` every open position of the account. Each close is a market order against the position, so it needs a current price from an open chart of that market. A position that cannot be closed is reported in `failures`; the others still close. `nothing_to_do` when `all` and nothing is open. An account another Mac runs is refused. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,

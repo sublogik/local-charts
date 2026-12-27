@@ -1,7 +1,7 @@
 //! The user's MetaTrader 5 terminal, read and never written. It stamps with its broker's server
 //! clock; the host moves every time to UTC before it crosses this port.
 
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe};
 use std::sync::Arc;
 
 /// One of the terminal's symbols.

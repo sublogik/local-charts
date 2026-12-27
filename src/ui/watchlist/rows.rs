@@ -20,13 +20,13 @@ use crate::ui::watchlist::style::{
     self as style, CHART_GAP, CHART_WIDTH, COLUMN_GAP, LEADING_INSET, LOGO_GAP, ROW_HEIGHT_COMPACT,
     ROW_HEIGHT_WITH_SUBTITLE, SCROLL_BAR, TRAILING_INSET,
 };
-use degenview_market_core::market::option::OptionContract;
-use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
-use degenview_market_core::market::trend::Trend;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{
     self, Align2, Color32, FontId, Id, Pos2, Rect, Response, Sense, Stroke, Vec2, text::LayoutJob,
 };
+use local_charts_market_core::market::option::OptionContract;
+use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+use local_charts_market_core::market::trend::Trend;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::borrow::Cow;
 
 pub type QuoteLookup<'a> = &'a dyn Fn(&InstrumentId) -> Option<WatchlistQuote>;
@@ -980,7 +980,7 @@ pub fn empty_section_row(ui: &mut egui::Ui) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn item(source: DataSource, symbol: &str, name: &str, label: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(InstrumentId::new(source, symbol), name, label)

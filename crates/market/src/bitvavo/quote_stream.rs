@@ -6,7 +6,7 @@ use super::quotes::ticker;
 use super::{Bitvavo, HOST, SOCKET_URL};
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::decode::{Decoder, Format};
-use degenview_data_core::SymbolCode;
-use degenview_market_core::Timeframe;
+use local_charts_data_core::SymbolCode;
+use local_charts_market_core::Timeframe;
 
 fn definition(kind: DataKind) -> SymbolDefinition {
     SymbolDefinition::new(SymbolCode::parse("S").unwrap(), "import", kind)

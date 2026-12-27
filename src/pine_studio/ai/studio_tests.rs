@@ -1397,9 +1397,9 @@ fn claude_link(status: ClaudeStatus, reply: &'static str) -> Arc<ClaudeLink> {
             &mut self,
             _: &str,
             _: &std::sync::atomic::AtomicBool,
-            _: &mut dyn FnMut(degenview_doji::agent::Progress),
-        ) -> Result<degenview_doji::agent::Ended, degenview_doji::agent::ModelError> {
-            Ok(degenview_doji::agent::Ended {
+            _: &mut dyn FnMut(local_charts_doji::agent::Progress),
+        ) -> Result<local_charts_doji::agent::Ended, local_charts_doji::agent::ModelError> {
+            Ok(local_charts_doji::agent::Ended {
                 text: self.0.to_owned(),
                 truncated: false,
                 limit: None,

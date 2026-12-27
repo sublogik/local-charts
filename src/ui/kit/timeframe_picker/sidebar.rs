@@ -10,8 +10,8 @@ use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, HEADING_INSET, REGULAR, Segment, galley, galley_rows, size};
 use crate::ui::theme;
-use degenview_market_core::{TimeUnit, Timeframe};
 use eframe::egui::{self, Color32, Id, Key, Sense, Stroke, Ui, pos2, vec2};
+use local_charts_market_core::{TimeUnit, Timeframe};
 
 /// The sidebar's width.
 pub(super) const WIDTH: f32 = 264.0;

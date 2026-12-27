@@ -23,10 +23,10 @@ use crate::logs::{LogLevel, LogRequest};
 use crate::syntax::ast::{Argument, Expression, Statement};
 use crate::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
 use crate::time;
-use degenview_bars::session_choice;
-use degenview_bars::synthetic::ticker;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::{Calendar, Grid};
+use local_charts_bars::session_choice;
+use local_charts_bars::synthetic::ticker;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::{Calendar, Grid};
 
 /// How many `request.*` expressions may contain one another.
 const SECURITY_NESTING_LIMIT: usize = 3;
@@ -4080,7 +4080,7 @@ x = result.price"#;
         let stock_range = SymbolInfo {
             kind: "stock".to_owned(),
             grid: Grid::UsEquities,
-            chart: degenview_bars::ChartKind::Range,
+            chart: local_charts_bars::ChartKind::Range,
             ..SymbolInfo::default()
         };
         loaded_script(

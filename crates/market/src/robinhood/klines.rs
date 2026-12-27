@@ -20,10 +20,10 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::{Request, Retry};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::calendar::{iso8601, parse_iso8601};
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::bucket::{FoldPlan, next_bucket_start_ms};
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::calendar::{iso8601, parse_iso8601};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::bucket::{FoldPlan, next_bucket_start_ms};
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -297,7 +297,7 @@ mod tests {
     use crate::candles::plan;
     use crate::ports::fakes::Rig;
     use crate::venue::candles::TAIL_LIMIT;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const MINUTE: i64 = 60_000;
 
@@ -314,7 +314,7 @@ mod tests {
                 let at_ms = first_ms + at as i64 * step;
                 let seconds = at_ms.div_euclid(1_000);
                 let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-                let (year, month, day) = degenview_market_core::calendar::civil_from_days(days);
+                let (year, month, day) = local_charts_market_core::calendar::civil_from_days(days);
                 let time = format!(
                     "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
                     rest / 3_600,

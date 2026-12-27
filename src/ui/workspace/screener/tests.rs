@@ -1,7 +1,7 @@
 use super::*;
-use degenview_market_core::Kline;
-use degenview_market_core::screener::{Candidate, Cap, Metrics};
 use eframe::egui::{Event, Pos2, Rect, Shape};
+use local_charts_market_core::Kline;
+use local_charts_market_core::screener::{Candidate, Cap, Metrics};
 
 struct Rig {
     ctx: egui::Context,
@@ -223,7 +223,7 @@ fn windows_screener_screenshot_uses_sample_data_only() {
                 }
             })
             .collect::<Vec<_>>();
-        d.performance = degenview_market_core::screener::Performance::from_daily(&history);
+        d.performance = local_charts_market_core::screener::Performance::from_daily(&history);
         d.below_high = Some(1.0 + 26.0 * n());
         d.rsi = Some(34.0 + 40.0 * n());
         row.extended.day = Some(d.day);
@@ -247,10 +247,10 @@ fn windows_screener_screenshot_uses_sample_data_only() {
             rig.view.desk.browse = true;
             rig.view
                 .desk
-                .open(&rig.prefs, degenview_market_core::screener::Metric::Adr);
+                .open(&rig.prefs, local_charts_market_core::screener::Metric::Adr);
         }
         if pass == 15 {
-            use degenview_market_core::screener::{Interval, Metric};
+            use local_charts_market_core::screener::{Interval, Metric};
             let mut filters = rig.prefs.filters();
             let mut r = Metric::Rsi.suggested(rig.prefs.preset);
             r.interval = Interval::Week;
@@ -295,7 +295,7 @@ fn windows_screener_screenshot_uses_sample_data_only() {
 
 #[test]
 fn performance_periods_are_adjacent_and_copying_a_return_preserves_the_original() {
-    use degenview_market_core::screener::{Metric, Performance};
+    use local_charts_market_core::screener::{Metric, Performance};
     let mut rig = Rig::new(1740., 920.);
     rig.settle();
     rig.click(rig.word("Performance"));
@@ -376,7 +376,7 @@ fn the_filter_search_starts_ready_for_typing_and_refreshes_when_cleared() {
 
 #[test]
 fn a_filter_draft_can_be_cancelled_or_applied_then_removed_without_a_request() {
-    use degenview_market_core::screener::Metric;
+    use local_charts_market_core::screener::Metric;
     let mut rig = Rig::new(1560., 870.);
     rig.settle();
     let before = rig.prefs.clone();
@@ -411,7 +411,7 @@ fn a_filter_draft_can_be_cancelled_or_applied_then_removed_without_a_request() {
 
 #[test]
 fn quick_capitalization_accepts_mixed_case_and_escape_restores_the_value() {
-    use degenview_market_core::screener::Metric;
+    use local_charts_market_core::screener::Metric;
     let mut rig = Rig::new(1540., 900.);
     let key = |key| Event::Key {
         key,

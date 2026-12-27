@@ -1,7 +1,7 @@
 //! Noticing that a socket's login changed: a key saved, replaced or removed while the app runs.
 
-use degenview_market::venue::streams::QuoteStream;
-use degenview_market_core::DataSource;
+use local_charts_market::venue::streams::QuoteStream;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 /// What each streamed source's login was when the quote loop last looked
@@ -37,8 +37,8 @@ impl LoginWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::ports::fakes::Rig;
-    use degenview_market::venues::Venues;
+    use local_charts_market::ports::fakes::Rig;
+    use local_charts_market::venues::Venues;
 
     #[test]
     fn a_key_saved_replaced_or_removed_is_a_changed_login_and_nothing_else_is() {

@@ -41,21 +41,10 @@ const MIN_PANE_HEIGHT: f32 = 3.0 * HEIGHT;
 const OPACITY: f32 = 0.7;
 
 /// The icon, decoded once.
-fn edition_icon(local: bool) -> &'static Arc<ColorImage> {
-    static ICON: OnceLock<Arc<ColorImage>> = OnceLock::new();
+fn edition_icon(_local: bool) -> &'static Arc<ColorImage> {
     static LOCAL: OnceLock<Arc<ColorImage>> = OnceLock::new();
-    let (cell, bytes): (_, &[u8]) = if local {
-        (
-            &LOCAL,
-            include_bytes!("../../../../assets/brand/local-charts.png"),
-        )
-    } else {
-        (
-            &ICON,
-            include_bytes!("../../../../assets/brand/app_icon.png"),
-        )
-    };
-    cell.get_or_init(|| {
+    LOCAL.get_or_init(|| {
+        let bytes = include_bytes!("../../../../assets/brand/local-charts.png");
         let decoded = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
             .expect("the application icon is a PNG")
             .to_rgba8();
@@ -67,13 +56,13 @@ fn edition_icon(local: bool) -> &'static Arc<ColorImage> {
 /// The icon as a texture of `ctx`, uploaded once and kept with it: the mark is painted on every
 /// frame of every chart.
 pub(in crate::ui) fn icon_texture(ctx: &egui::Context) -> egui::TextureId {
-    let key = egui::Id::unique("degenview-app-icon-texture");
+    let key = egui::Id::unique("local-charts-app-icon-texture");
     // Not loaded inside `data_mut`: the texture manager is behind the same lock.
     if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
         return texture.id();
     }
     let texture = ctx.load_texture(
-        "degenview-app-icon",
+        "local-charts-app-icon",
         egui::ImageData::Color(Arc::clone(edition_icon(local_edition(ctx)))),
         TextureOptions::LINEAR,
     );

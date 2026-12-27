@@ -52,13 +52,35 @@ pub mod webhook;
 /// A store shared with the UI thread behind a mutex.
 pub type SharedStore = Arc<Mutex<Store>>;
 
+pub const DB_FILE: &str = "local-charts.sqlite";
+const LEGACY_DB_FILE: &str = "degenview.sqlite";
+
+/// Returns the database path in `dir`, migrating `degenview.sqlite` (plus WAL/SHM sidecars) to
+/// `local-charts.sqlite` on first run. If renaming fails, falls back to the legacy file so user
+/// data is never lost or masked by an empty database.
+pub fn resolve_db_path(dir: &std::path::Path) -> std::path::PathBuf {
+    let current = dir.join(DB_FILE);
+    let legacy = dir.join(LEGACY_DB_FILE);
+    if !current.exists() && legacy.exists() {
+        if std::fs::rename(&legacy, &current).is_ok() {
+            for suffix in ["-wal", "-shm"] {
+                let old_sidecar = dir.join(format!("{LEGACY_DB_FILE}{suffix}"));
+                if old_sidecar.exists() {
+                    let _ = std::fs::rename(&old_sidecar, dir.join(format!("{DB_FILE}{suffix}")));
+                }
+            }
+            return current;
+        }
+        return legacy;
+    }
+    current
+}
+
 /// Opens the app's on-disk store. A storage failure must be visible to the caller.
 pub fn open_default() -> Result<SharedStore, Box<dyn std::error::Error>> {
     let dir = crate::paths::data_dir().ok_or("cannot locate the application data directory")?;
     std::fs::create_dir_all(&dir)?;
-    Ok(Arc::new(Mutex::new(Store::open(
-        &dir.join("degenview.sqlite"),
-    )?)))
+    Ok(Arc::new(Mutex::new(Store::open(&resolve_db_path(&dir))?)))
 }
 
 /// A row in a document table: a stable id plus an ordered JSON payload.
@@ -835,5 +857,34 @@ mod tests {
             store.setting::<String>("half.written").is_none(),
             "the write before the failure must be rolled back"
         );
+    }
+
+    #[test]
+    fn resolve_db_path_migrates_legacy_file_without_losing_data() {
+        let dir =
+            std::env::temp_dir().join(format!("local-charts-db-migrate-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("dir");
+
+        // Fresh directory uses local-charts.sqlite directly.
+        assert_eq!(resolve_db_path(&dir), dir.join(DB_FILE));
+
+        // Legacy DB with saved data migrates seamlessly.
+        let legacy = dir.join(LEGACY_DB_FILE);
+        {
+            let store = Store::open(&legacy).expect("open legacy");
+            store.set_setting("migrated.check", &"ok").expect("write");
+        }
+        let resolved = resolve_db_path(&dir);
+        assert_eq!(resolved, dir.join(DB_FILE));
+        assert!(resolved.exists());
+        assert!(!legacy.exists());
+        let reopened = Store::open(&resolved).expect("reopen migrated");
+        assert_eq!(
+            reopened.setting::<String>("migrated.check").as_deref(),
+            Some("ok")
+        );
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -12,9 +12,9 @@ use crate::mcp::types::{
 };
 use crate::model::pine::script::{CompileStatus, ScriptId, ScriptType};
 use crate::store::scripts::{COMPILER_VERSION, ScriptStore, hash_source};
-use degenview_market_core::calendar::iso8601;
-use degenview_pine::compiler::program::ScriptType as DeclaredType;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticCategory, DiagnosticSeverity};
+use local_charts_market_core::calendar::iso8601;
+use local_charts_pine::compiler::program::ScriptType as DeclaredType;
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticCategory, DiagnosticSeverity};
 
 /// Diagnostics returned per compile.
 const MAX_DIAGNOSTICS: usize = 200;

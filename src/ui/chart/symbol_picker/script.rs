@@ -3,8 +3,8 @@
 //! markets a chart takes a script on ([`DataSource::takes_indicators`]).
 
 use super::{Env, Output, PickMode, SymbolPicker, quotes, search};
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 /// What the picker asked its host for.
 #[derive(Debug, PartialEq)]

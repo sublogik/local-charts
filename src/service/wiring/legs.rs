@@ -1,11 +1,11 @@
 //! A formula's legs are read as a chart reads them: through the series cache, each on the schedule
 //! of its own venue. A leg is never a formula, so this does not come back round.
 
-use degenview_market::error::ProviderError;
-use degenview_market::ports::legs::Legs;
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{Kline, VenueSymbol};
+use local_charts_market::error::ProviderError;
+use local_charts_market::ports::legs::Legs;
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{Kline, VenueSymbol};
 
 pub struct AppLegs;
 

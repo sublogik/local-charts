@@ -1,8 +1,8 @@
 //! The economies' names. The provider names many of them only by code.
 
 use crate::i18n::tr_c;
-use degenview_calendar::Country;
 use icu_normalizer::DecomposingNormalizerBorrowed;
+use local_charts_calendar::Country;
 
 /// What `name` is listed by: its letters without their accents, so Ägypten stands with the A's.
 pub fn sort_key(name: &str) -> String {

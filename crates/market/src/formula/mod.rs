@@ -1,4 +1,4 @@
-//! Formula markets (`degenview_market_core::market::formula`): a venue with no provider of its
+//! Formula markets (`local_charts_market_core::market::formula`): a venue with no provider of its
 //! own. Its candles are made from its legs', each asked of the venue it names ([`Legs`]) for the
 //! length and span its [`Plan`] says, and its watchlist price from the legs' daily candles.
 //!
@@ -32,10 +32,10 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use super::venue::search::{Found, SymbolSearch};
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::formula::{self, Formula as Expression, Plan};
-use degenview_market_core::market::quote::{OwnReading, SourceQuote};
-use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::formula::{self, Formula as Expression, Plan};
+use local_charts_market_core::market::quote::{OwnReading, SourceQuote};
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;

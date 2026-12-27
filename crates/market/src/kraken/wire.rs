@@ -5,7 +5,7 @@
 use super::{Kraken, PACE};
 use crate::error::{Asked, ErrorKind, ProviderError};
 use crate::ports::http::Request;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::Value;
 
 impl Kraken {

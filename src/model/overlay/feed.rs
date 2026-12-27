@@ -2,7 +2,7 @@
 //! frame) and whether they are loading. Pure; the workspace's `OverlayHub` produces these and the
 //! chart card only reads them.
 
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::sync::Arc;
 
 /// Where an overlay market's data stands.

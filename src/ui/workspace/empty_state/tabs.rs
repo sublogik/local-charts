@@ -6,9 +6,9 @@ use super::tiles::{self, Frame, Market};
 use crate::i18n::tr;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::well_known;
 use eframe::egui::{Id, Ui};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::well_known;
 
 /// Most columns of tiles; five fill the page's width the way the markets are named.
 const MAX_COLUMNS: usize = 5;
@@ -267,7 +267,7 @@ mod tests {
     use crate::model::watchlist::WatchlistInstrument;
     use crate::ui::chart::picker_kit::recents::RecentMarket;
     use crate::ui::workspace::empty_state::LayoutSummary;
-    use degenview_market_core::{InstrumentId, Timeframe};
+    use local_charts_market_core::{InstrumentId, Timeframe};
     use std::collections::HashMap;
 
     fn favorite() -> WatchlistInstrument {

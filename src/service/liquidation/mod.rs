@@ -8,12 +8,12 @@ use crate::service::notify::Notify;
 pub use crate::service::stream::Lease;
 use crate::service::stream::{Stream, Worker};
 use crate::service::venues;
-use degenview_market::venue::Venue;
-use degenview_market::venue::exchange::ExchangeVenue;
-use degenview_market::venue::flows::LiquidationParser;
-use degenview_market::venue::socket::Session;
-use degenview_market_core::liquidation::{Liquidation, Tape};
-use degenview_market_core::lock::lock;
+use local_charts_market::venue::Venue;
+use local_charts_market::venue::exchange::ExchangeVenue;
+use local_charts_market::venue::flows::LiquidationParser;
+use local_charts_market::venue::socket::Session;
+use local_charts_market_core::liquidation::{Liquidation, Tape};
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -78,8 +78,8 @@ fn add(tape: &Mutex<Tape>, liquidations: Vec<Liquidation>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::exchange::Exchange;
-    use degenview_market_core::liquidation::{MinSize, Side};
+    use local_charts_market_core::exchange::Exchange;
+    use local_charts_market_core::liquidation::{MinSize, Side};
     use std::time::Duration;
 
     fn liquidation() -> Liquidation {

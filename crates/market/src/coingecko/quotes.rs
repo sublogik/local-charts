@@ -6,9 +6,9 @@ use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{from_change_percent, json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -63,7 +63,7 @@ fn parse(
         quote.timestamp_ms = coin
             .get("last_updated")
             .and_then(Value::as_str)
-            .and_then(degenview_market_core::calendar::parse_iso8601);
+            .and_then(local_charts_market_core::calendar::parse_iso8601);
         quotes.insert(request.symbol.as_str().to_owned(), quote);
     }
     Ok(quotes)
@@ -86,9 +86,9 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::CoinGecko, "Bitcoin"),
-                QuoteRequest::plain(degenview_market_core::DataSource::CoinGecko, "dead"),
-                QuoteRequest::plain(degenview_market_core::DataSource::CoinGecko, "absent"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::CoinGecko, "Bitcoin"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::CoinGecko, "dead"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::CoinGecko, "absent"),
             ],
         )
         .unwrap();
@@ -109,8 +109,8 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[
-                    QuoteRequest::plain(degenview_market_core::DataSource::CoinGecko, "Bitcoin"),
-                    QuoteRequest::plain(degenview_market_core::DataSource::CoinGecko, "dead"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::CoinGecko, "Bitcoin"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::CoinGecko, "dead"),
                 ],
             )
             .expect("priced")
@@ -138,7 +138,7 @@ mod tests {
                 .fetch_quotes(
                     Market::Spot,
                     &[QuoteRequest::plain(
-                        degenview_market_core::DataSource::CoinGecko,
+                        local_charts_market_core::DataSource::CoinGecko,
                         "bitcoin",
                     )],
                 )

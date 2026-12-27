@@ -13,8 +13,8 @@ use crate::i18n::tr;
 use crate::model::chart::sync::{ChartSyncSettings, SyncHub};
 use crate::model::tab::link::{LinkKind, LinkOutbox, LinkSignal, Member};
 use crate::model::watchlist::WatchlistInstrument;
-use degenview_market_core::InstrumentId;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
 
 /// A symbol a group asked this tab to show, until it has proved it can load. If the first fetch
 /// fails with nothing on the chart, the tab goes back to what it showed and says so; the rest of
@@ -215,7 +215,7 @@ impl ChartWorkspace {
                 let previous = self.favorite_item(chart).name;
                 let before = Snapshot::market_of(chart);
                 let shows_it = chart.source == item.instrument.source
-                    && degenview_market_core::InstrumentId::new(chart.source, &chart.symbol)
+                    && local_charts_market_core::InstrumentId::new(chart.source, &chart.symbol)
                         .is_same_market(&item.instrument);
                 if !shows_it {
                     // A delivery moves no focus, even when it goes past the focused gauge.

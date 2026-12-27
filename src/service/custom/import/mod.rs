@@ -1,15 +1,15 @@
 //! One reading of a source's file into its series, and the writing every kind of reading shares.
 
-use degenview_data::columnar::{Ranges, Table};
-use degenview_data::database::DatabaseError;
-use degenview_data::decode::Format;
-use degenview_data::ingest::{Ingest, IngestError, Report};
-use degenview_data::rest::{LATE_MS, RestError};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{
+use local_charts_data::columnar::{Ranges, Table};
+use local_charts_data::database::DatabaseError;
+use local_charts_data::decode::Format;
+use local_charts_data::ingest::{Ingest, IngestError, Report};
+use local_charts_data::rest::{LATE_MS, RestError};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{
     Observation, ObservationStore, StoreError, SymbolCode, SymbolDefinition,
 };
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

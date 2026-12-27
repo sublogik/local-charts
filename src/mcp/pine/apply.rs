@@ -5,8 +5,10 @@ use super::{MAX_SOURCE_CHARS, compile_source, count, find_script};
 use crate::mcp::bridge::McpError;
 use crate::model::pine::script::ScriptType;
 use crate::store::scripts::ScriptStore;
-use degenview_pine::compiler::program::{CompiledProgram, InputValue, ScriptType as DeclaredType};
-use degenview_pine::syntax::token::DiagnosticSeverity;
+use local_charts_pine::compiler::program::{
+    CompiledProgram, InputValue, ScriptType as DeclaredType,
+};
+use local_charts_pine::syntax::token::DiagnosticSeverity;
 use std::collections::HashMap;
 
 fn compile_failure(program: &CompiledProgram, what: &str) -> McpError {

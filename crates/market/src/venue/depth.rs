@@ -3,8 +3,8 @@
 
 use crate::ports::http;
 use crate::venue::socket::Session;
-use degenview_market_core::depth::{BookSync, Event, Price, Snapshot};
-use degenview_market_core::exchange::Market;
+use local_charts_market_core::depth::{BookSync, Event, Price, Snapshot};
+use local_charts_market_core::exchange::Market;
 use serde_json::Value;
 
 /// An exchange whose order book the depth panel follows.

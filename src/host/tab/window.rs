@@ -4,7 +4,7 @@
 //! as deferred viewports with `'static` closures, so this is a cheap-to-clone handle on shared
 //! state. Pure edits (select, reorder, move) apply here at once; anything that needs the app's
 //! tab contents (new tab, close with an unsaved-script prompt) is queued as a [`TabRequest`] for
-//! `DegenViewApp::process_commands`.
+//! `LocalChartsApp::process_commands`.
 
 use crate::model::tab::desktop::{Desktop, Strip};
 use crate::model::tab::saved_window::{SavedWindow, WindowMode, WindowState};
@@ -14,8 +14,8 @@ use crate::model::tab::windows::{
 };
 use crate::ui::window::chrome;
 use crate::ui::window::tab_bar::{self, TabBarEvent};
-use degenview_market_core::lock::lock;
 use eframe::egui::{self, Pos2, Rect, Vec2, ViewportCommand, ViewportId, vec2};
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 

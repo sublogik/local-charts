@@ -41,7 +41,7 @@ fn main() {
                 );
             "assets/brand/local-charts.ico"
         } else {
-            "assets/brand/DegenView.ico"
+            "assets/brand/local-charts.ico"
         };
         println!("cargo:rerun-if-changed={icon}");
         resource

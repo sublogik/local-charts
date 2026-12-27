@@ -8,8 +8,8 @@ mod topics;
 use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Id, Key, Label, Layout, Ui, vec2};
+use local_charts_market_core::DataSource;
 use topics::Topic;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

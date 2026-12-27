@@ -733,7 +733,7 @@ mod tests {
     use super::*;
     use crate::i18n::Locale;
     use crate::ui::render_tests::Screen;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     /// The sound card is one place: a click on its header turns it on and opens it, the next folds
     /// it down to what is chosen, and the one after opens it again.
@@ -743,8 +743,8 @@ mod tests {
         use crate::ui::render_tests::Clicker;
         let mut draft = PriceAlertDraft::new(
             AlertAsset::new(
-                degenview_market_core::InstrumentId::new(
-                    degenview_market_core::DataSource::Binance,
+                local_charts_market_core::InstrumentId::new(
+                    local_charts_market_core::DataSource::Binance,
                     "BTCUSDT",
                 ),
                 "BTC",
@@ -948,7 +948,7 @@ mod tests {
         use crate::model::alert::{AlertSoundChoice, AlertSoundRepeat};
         use crate::ui::render_tests::{Screen, gallery_dir};
         use crate::ui::theme::AppTheme;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::{DataSource, InstrumentId};
         if gallery_dir().is_none() {
             return;
         }

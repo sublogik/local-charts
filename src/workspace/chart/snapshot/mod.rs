@@ -562,7 +562,7 @@ impl ChartWorkspace {
         if let Some(waiting) = &self.snapshot.consent {
             let message = crate::i18n::join_sentences(&[
                 tr!(
-                    "To share this chart, DegenView uploads its image to {destination}.",
+                    "To share this chart, Local Charts uploads its image to {destination}.",
                     destination = waiting.destination.label()
                 ),
                 waiting.destination.notice().to_owned(),
@@ -630,7 +630,7 @@ mod tests {
     use crate::service::keychain::snapshot_secrets::SnapshotSecrets;
     use crate::service::snapshot::export::ExportError;
     use crate::store::SharedStore;
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
     use std::path::{Path, PathBuf};
 
     #[derive(Default)]
@@ -797,7 +797,7 @@ mod tests {
         let mut rig = rig();
         assert!(!rig.workspace.include_snapshot_sidebar());
         rig.workspace.set_snapshot_sidebar(true);
-        let saved = degenview_market_core::lock::lock(&rig.workspace.store)
+        let saved = local_charts_market_core::lock::lock(&rig.workspace.store)
             .setting::<snapshot::SnapshotPrefs>(snapshot::SnapshotPrefs::KEY)
             .unwrap();
         assert!(saved.include_sidebar);
@@ -1353,7 +1353,8 @@ mod tests {
     /// instant, which just arrived, so it has a countdown.
     fn make_live(rig: &mut Rig) {
         let index = rig.workspace.chart_index(rig.chart_id).unwrap();
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::HOUR_1, NOW);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::HOUR_1, NOW);
         let chart = &mut rig.workspace.charts[index];
         chart.candles = vec![Kline {
             open_time: open,

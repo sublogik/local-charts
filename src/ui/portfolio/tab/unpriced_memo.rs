@@ -47,7 +47,7 @@ mod tests {
                 key: "binance:BTCUSDT".into(),
                 symbol: "BTC".into(),
                 name: "Bitcoin".into(),
-                source: degenview_market_core::DataSource::Binance,
+                source: local_charts_market_core::DataSource::Binance,
                 quote_currency: PortfolioCurrency::Usd,
                 metadata: HashMap::new(),
             },

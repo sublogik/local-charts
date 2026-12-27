@@ -3,7 +3,7 @@
 //! where it outlives a launch.
 
 use super::archive::Error;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 pub trait RequestLedger: Send + Sync {
     /// Records a request to `source` made at `at_ms`, by this process or another.

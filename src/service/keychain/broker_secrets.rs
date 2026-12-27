@@ -20,9 +20,13 @@ use degenview_brokers::{BrokerId, Credentials, SecretStore, SecretStoreError};
 
 use crate::service::keychain::api_keys::{KeyBackend, default_backend};
 use crate::service::keychain::webhook_secrets::Scope;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
-const SERVICE: &str = "es.nico.degenview.broker";
+const SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.Broker"
+} else {
+    "es.nico.degenview.broker"
+};
 const SCOPE: Scope = Scope {
     service: SERVICE,
     shared_group: false,

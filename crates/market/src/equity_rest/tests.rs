@@ -3,10 +3,10 @@ use crate::ports::fakes::{FixedClock, Rig};
 use crate::ports::http::Error;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::QuoteRequest;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::{Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::{Timeframe, VenueSymbol};
 use serde_json::json;
 
 const MINUTE: i64 = 60_000;

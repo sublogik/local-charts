@@ -5,11 +5,11 @@
 use super::token;
 use crate::service::custom::{catalog, library, push_writes, supervisor};
 use crate::store::{SharedStore, Store};
-use degenview_data::push::{ApiError, Permissions};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{ObservationStore, StoreError, SymbolCode, SymbolDefinition};
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::lock::lock;
+use local_charts_data::push::{ApiError, Permissions};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{ObservationStore, StoreError, SymbolCode, SymbolDefinition};
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::lock::lock;
 use std::sync::Arc;
 
 /// A push source as the server sees it.
@@ -62,7 +62,7 @@ pub(super) fn disabled() -> ApiError {
     ApiError::new(
         403,
         "source_disabled",
-        "this source is switched off in DegenView",
+        "this source is switched off in Local Charts",
     )
 }
 

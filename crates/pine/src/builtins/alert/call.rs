@@ -4,7 +4,7 @@ use super::frequency::AlertFrequency;
 use crate::syntax::ast::{Argument, Expression, Literal, Statement};
 use crate::syntax::traversal::for_each_call_with_args;
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
-use degenview_alert_core::{PineAlertSelector, PineAlertSignalKind};
+use local_charts_alert_core::{PineAlertSelector, PineAlertSignalKind};
 
 /// One `alert()` or `alertcondition()` call in a script's source.
 #[derive(Clone, Debug, Eq, PartialEq)]

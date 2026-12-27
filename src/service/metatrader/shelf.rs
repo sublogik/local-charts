@@ -2,8 +2,8 @@
 //! only where the user asks for it, per broker's server, and never read by alerts or scripts.
 
 use crate::service::cache::disk::{DiskCache, Kind, digest_name};
-use degenview_data::metatrader::ServerClock;
-use degenview_market_core::Kline;
+use local_charts_data::metatrader::ServerClock;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// Open time, close time, open, high, low, close, volume.

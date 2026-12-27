@@ -12,8 +12,8 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::oanda::OandaCredentials;
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::market::oanda::OandaCredentials;
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -117,7 +117,7 @@ fn candles_path(instrument: &str, bar: Timeframe, to_ms: Option<i64>, count: usi
     if let Some(to) = to_ms {
         path.push_str(&format!(
             "&to={}",
-            degenview_market_core::calendar::iso8601(to)
+            local_charts_market_core::calendar::iso8601(to)
         ));
     }
     path
@@ -154,7 +154,7 @@ fn parse_candle(row: &Value, bar: Timeframe) -> Result<Kline, ProviderError> {
     let open_time = row
         .get("time")
         .and_then(Value::as_str)
-        .and_then(degenview_market_core::calendar::parse_iso8601)
+        .and_then(local_charts_market_core::calendar::parse_iso8601)
         .ok_or_else(|| ProviderError::malformed(DataSource::Oanda, "invalid candle time"))?;
     let mid = row
         .get("mid")
@@ -190,7 +190,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http;
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Oanda, text)
@@ -212,8 +212,8 @@ mod tests {
         }"#;
         let candles = parse_candles(body, Timeframe::HOUR_1).expect("valid response");
         assert_eq!(candles.len(), 2, "the forming candle is kept");
-        let open =
-            degenview_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS + 13 * 3_600_000;
+        let open = local_charts_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS
+            + 13 * 3_600_000;
         assert_eq!(
             candles[0],
             Kline {
@@ -251,7 +251,7 @@ mod tests {
             .map(|back| {
                 format!(
                     r#"{{"time":"{}","volume":1,"complete":true,"mid":{{"o":"1","h":"1","l":"1","c":"1"}}}}"#,
-                    degenview_market_core::calendar::iso8601(to - back * 60_000)
+                    local_charts_market_core::calendar::iso8601(to - back * 60_000)
                 )
             })
             .collect();
@@ -265,7 +265,7 @@ mod tests {
     fn every_page_of_a_history_is_asked_with_the_login_it_was_given_and_it_is_looked_up_once() {
         let rig = Rig::new();
         rig.credentials.save_oanda(practice_login());
-        let end_ms = degenview_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS;
+        let end_ms = local_charts_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS;
         // Every page is full (one row more than wanted, for the cursor), so the pager goes back
         // for a second one.
         let first_page = MAX_PER_REQUEST as i64;
@@ -304,7 +304,7 @@ mod tests {
         }
         assert!(sent[0].url.ends_with(&format!(
             "&to={}",
-            degenview_market_core::calendar::iso8601(end_ms)
+            local_charts_market_core::calendar::iso8601(end_ms)
         )));
         assert_eq!(rig.credentials.oanda_lookups(), 1);
     }
@@ -345,7 +345,7 @@ mod tests {
         assert!(
             urls[0].ends_with(&format!(
                 "&count=4&to={}",
-                degenview_market_core::calendar::iso8601(Rig::NOON)
+                local_charts_market_core::calendar::iso8601(Rig::NOON)
             )),
             "{}",
             urls[0]
@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn a_candles_request_asks_for_mid_prices_of_the_granularity_on_the_utc_grid() {
-        let to = degenview_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS;
+        let to = local_charts_market_core::calendar::days_from_civil(2026, 10, 9) * DAY_MS;
         assert_eq!(
             candles_path("EUR_USD", Timeframe::HOUR_4, None, 500),
             "/instruments/EUR_USD/candles?price=M&granularity=H4&alignmentTimezone=UTC&dailyAlignment=0&weeklyAlignment=Monday&count=500"
@@ -407,7 +407,7 @@ mod tests {
             candles_path("XAU_USD", Timeframe::DAY_1, Some(to), 5_000),
             format!(
                 "/instruments/XAU_USD/candles?price=M&granularity=D&alignmentTimezone=UTC&dailyAlignment=0&weeklyAlignment=Monday&count=5000&to={}",
-                degenview_market_core::calendar::iso8601(to)
+                local_charts_market_core::calendar::iso8601(to)
             )
         );
         // The count is capped at what one request holds.

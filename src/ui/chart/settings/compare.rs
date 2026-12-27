@@ -657,8 +657,8 @@ mod tests {
     use crate::model::overlay::ScaleChoice;
     use crate::model::overlay::feed::OverlayFeed;
     use crate::ui::chart::settings::overlay::scale_hint;
-    use degenview_market_core::DataSource;
-    use degenview_market_core::InstrumentId;
+    use local_charts_market_core::DataSource;
+    use local_charts_market_core::InstrumentId;
 
     fn list_of(symbols: &[&str]) -> OverlayList {
         let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");

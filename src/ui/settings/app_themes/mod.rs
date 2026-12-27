@@ -91,7 +91,7 @@ pub fn page(
         None => page_shell(
             ui,
             section_of,
-            tr!("Choose how DegenView looks across every window and chart."),
+            tr!("Choose how Local Charts looks across every window and chart."),
             |ui| {
                 themes(ui, state, host, &view);
                 ui.add_space(22.0);

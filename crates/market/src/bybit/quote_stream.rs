@@ -9,7 +9,7 @@ use super::wire::Category;
 use super::{Bybit, KEEPALIVE};
 use crate::venue::socket::Session;
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -67,7 +67,7 @@ mod tests {
             .map(|text| VenueSymbol::new(DataSource::Bybit, text))
             .collect()
     }
-    use degenview_market_core::market::quote::VolumeKind;
+    use local_charts_market_core::market::quote::VolumeKind;
 
     #[test]
     fn every_product_is_its_own_subscribe_request() {

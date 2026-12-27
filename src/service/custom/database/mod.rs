@@ -1,6 +1,6 @@
 //! Asking a database: runs the source's query and hands its rows to the source's series.
-//! [`degenview_data::database`] says what a query may be; a SQLite file is read by
-//! `degenview-data-sqlite`, a PostgreSQL server by [`postgres`].
+//! [`local_charts_data::database`] says what a query may be; a SQLite file is read by
+//! `local-charts-data-sqlite`, a PostgreSQL server by [`postgres`].
 
 mod postgres;
 
@@ -8,10 +8,10 @@ mod postgres;
 mod tests;
 
 use super::import::{self, Gate, ImportError, Imported, Writer};
-use degenview_data::database::{self, DatabaseError, DatabaseSettings, Engine, MAX_ROWS, Query};
-use degenview_data::ingest::Ingest;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
+use local_charts_data::database::{self, DatabaseError, DatabaseSettings, Engine, MAX_ROWS, Query};
+use local_charts_data::ingest::Ingest;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
 use serde_json::Value;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -71,7 +71,7 @@ fn run(
             let (sql, values) = query.bound(since_ms, now);
             let until = Instant::now() + RUN_LIMIT;
             let mut table: Option<Table> = None;
-            let columns = degenview_data_sqlite::query(
+            let columns = local_charts_data_sqlite::query(
                 Path::new(path),
                 &sql,
                 &values,

@@ -1,10 +1,10 @@
 //! Candle clean-up shared by every provider, so one market looks the same whichever source serves
-//! it. Bucket boundaries, folds and gap filling are `degenview_market_core::market::bucket`.
+//! it. Bucket boundaries, folds and gap filling are `local_charts_market_core::market::bucket`.
 
 use crate::error::ProviderError;
-use degenview_market_core::VenueSymbol;
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::{Kline, Listing, Timeframe};
+use local_charts_market_core::VenueSymbol;
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::{Kline, Listing, Timeframe};
 
 /// [`plan`] for one known market, on the hours it keeps ([`VenueSymbol::plan`]).
 pub(crate) fn market_plan(
@@ -79,12 +79,12 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::venue::candles::CandleRequest;
     use crate::venues::Venues;
-    use degenview_market_core::{DataSource, VenueSymbol};
+    use local_charts_market_core::{DataSource, VenueSymbol};
 
     const DAY_MS: i64 = 86_400_000;
 
     fn day(year: i64, month: i64, date: i64) -> i64 {
-        degenview_market_core::calendar::days_from_civil(year, month, date) * DAY_MS
+        local_charts_market_core::calendar::days_from_civil(year, month, date) * DAY_MS
     }
 
     fn daily(start: i64, count: usize) -> Vec<Kline> {

@@ -4,9 +4,9 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
 
 const DAY: i64 = 86_400_000;

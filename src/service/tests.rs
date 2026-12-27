@@ -10,10 +10,10 @@ use DataSource::{
     KuCoin, Massive, MetaTrader, Mexc, Moex, Oanda, Okx, Polymarket, Robinhood, Schwab, Tiingo,
     TwelveData, Vci, Yahoo,
 };
-use degenview_market::error::ErrorKind;
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
+use local_charts_market::error::ErrorKind;
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
 
 #[test]
 fn only_polymarket_ranks_its_busiest_markets_for_the_app() {

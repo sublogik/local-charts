@@ -11,7 +11,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
 use degenview_brokers::model::ticket::parse_decimal;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 /// The height of a box the user types in or picks from.
 pub const FIELD_HEIGHT: f32 = 40.0;

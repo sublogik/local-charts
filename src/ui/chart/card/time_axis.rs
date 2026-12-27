@@ -1,7 +1,7 @@
 //! The time axis of a chart card: which bars carry a label and a vertical grid line, what the
 //! labels say and which are bold.
 //!
-//! The rules are `degenview_chart_core::axis::time`'s (TradingView's, ported). This keeps what they
+//! The rules are `local_charts_chart_core::axis::time`'s (TradingView's, ported). This keeps what they
 //! are worked out from between frames: the bars weighed once per set of bars, and the labels
 //! picked once per zoom.
 //!
@@ -16,10 +16,10 @@ use crate::i18n::{self, Locale};
 use crate::model::TimeFormat;
 use crate::model::chart::viewport::BarWidths;
 use crate::model::timezone;
-use degenview_chart_core::axis::time::{Cadence, Selection, TimeAxis};
-use degenview_market_core::TimeUnit;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::bucket::{Calendar, Grid};
+use local_charts_chart_core::axis::time::{Cadence, Selection, TimeAxis};
+use local_charts_market_core::TimeUnit;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::bucket::{Calendar, Grid};
 
 /// A label to draw: the slot it stands on, counted from the first bar shown, what it says, and whether it is bold.
 pub(super) struct TimeLabel {
@@ -313,7 +313,7 @@ fn local_seconds(opens: impl Iterator<Item = i64>, by_the_day: bool, grid: Grid)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::bucket::Grid;
+    use local_charts_market_core::market::bucket::Grid;
 
     #[test]
     fn the_times_to_come_are_kept_until_the_newest_bar_or_the_calendar_changes() {

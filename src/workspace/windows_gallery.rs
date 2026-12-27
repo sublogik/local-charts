@@ -5,8 +5,8 @@ use crate::host::paper::PaperHost;
 use crate::model::chart::ib_desk::{self, CandlePreset};
 use crate::model::timezone::{self, ChartTimezone};
 use crate::ui::render_tests::Screen;
-use degenview_market_core::Kline;
-use degenview_market_core::market::session::{SessionMode, close_ms, is_trading_day, open_ms};
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::session::{SessionMode, close_ms, is_trading_day, open_ms};
 
 const DAY: i64 = 86_400_000;
 const MINUTE: i64 = 60_000;
@@ -194,7 +194,7 @@ fn windows_workspace_screenshot_uses_sample_data_only() {
                 })
             });
             if pass >= 5 && ready {
-                assert!(!Screen::words(&output).iter().any(|s| s == "DegenView"));
+                assert!(!Screen::words(&output).iter().any(|s| s == "Local Charts"));
                 assert!(
                     Screen::words(&output)
                         .iter()

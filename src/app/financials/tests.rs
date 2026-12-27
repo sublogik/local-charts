@@ -1,13 +1,13 @@
 use super::*;
 use crate::service::watchlist_quotes::{Config, QuoteProvider, SIDEBAR_LEASE_MS, Supply};
-use degenview_market::error::ProviderError;
-use degenview_market::venue::quotes::{Outcome, QuoteRequest};
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::quotes::{Outcome, QuoteRequest};
+use local_charts_market_core::{DataSource, Listing};
 
 struct NoNetwork;
 
 impl QuoteProvider for NoNetwork {
-    fn supply(&self, _: degenview_market_core::Listing) -> Supply {
+    fn supply(&self, _: local_charts_market_core::Listing) -> Supply {
         Supply::Polled
     }
 

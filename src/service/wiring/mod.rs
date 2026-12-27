@@ -1,5 +1,5 @@
 //! What the app's venues run on: the real network, clock, Keychain, lookup cache and candle
-//! archive, behind the ports `degenview_market::ports` defines, and the one set of venues built
+//! archive, behind the ports `local_charts_market::ports` defines, and the one set of venues built
 //! with them.
 //!
 //! The venues are shared by every caller in `service` (`for_source`, the search, the chart, the
@@ -7,7 +7,7 @@
 //! built once, on first use. The module is private to `service`: the layers above reach a venue
 //! through a function of `service` (`for_source`, `cmc_test_connection`, ...), never through this.
 //! A venue is given its ports and names none of this, which is how a test gives it fakes
-//! (`degenview_market::ports::fakes`); the venues' crate cannot name it.
+//! (`local_charts_market::ports::fakes`); the venues' crate cannot name it.
 
 pub mod archive;
 mod cache;
@@ -21,9 +21,9 @@ mod socket;
 
 pub(crate) use cache::SharedLookups;
 
-use degenview_market::catalog::registry::Registry;
-use degenview_market::ports::context::MarketContext;
-use degenview_market::venues::Venues;
+use local_charts_market::catalog::registry::Registry;
+use local_charts_market::ports::context::MarketContext;
+use local_charts_market::venues::Venues;
 use std::sync::{Arc, OnceLock};
 
 /// The ports of the running app, and the registry its catalogs are added to.

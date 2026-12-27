@@ -6,7 +6,7 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::Pace;
 use crate::ports::socket::Question;
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::Value;
 use std::time::Duration;
 

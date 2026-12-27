@@ -10,8 +10,8 @@ use crate::format;
 use crate::i18n::{tr, tr_c};
 use crate::model::PriceFormat;
 use crate::model::watchlist::quote::compact_number;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::{Kline, Timeframe};
 
 /// How a column's numbers read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

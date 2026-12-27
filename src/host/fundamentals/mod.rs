@@ -3,10 +3,10 @@
 //! repaints the windows that asked since the last one.
 
 use degenview_fundamentals::{Fundamentals, Part, Priority, Snapshot, Symbol};
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::venue::exchange_ticker;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::venue::exchange_ticker;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -105,7 +105,7 @@ pub fn security(instrument: &InstrumentId) -> Option<Symbol> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn only_a_us_stock_has_a_security_behind_it() {
@@ -141,7 +141,7 @@ mod tests {
             transport: transport.clone(),
             alpaca: Arc::new(FakeAlpaca::new(false)),
             sec: Arc::new(FakeContact::new(false)),
-            product: "DegenView/test".into(),
+            product: "Local Charts/test".into(),
             clock: Arc::new(ManualClock::at(1_800_000_000_000)),
             on_change: Arc::new(|| {}),
         }));

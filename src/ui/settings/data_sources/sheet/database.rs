@@ -8,13 +8,13 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::data_sources::Action;
 use crate::ui::settings::window::{card, row, status_message};
-use degenview_data::database::is_local;
 use eframe::egui;
+use local_charts_data::database::is_local;
 
 pub(super) fn step(ui: &mut egui::Ui, open: &mut Sheet, actions: &mut Vec<Action>) {
     note(
         ui,
-        tr!("A query of your own, asked again and again. DegenView only ever reads."),
+        tr!("A query of your own, asked again and again. Local Charts only ever reads."),
     );
     let editing = open.editing();
     if open.from.is_some() && !editing {

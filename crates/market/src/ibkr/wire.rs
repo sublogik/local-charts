@@ -2,7 +2,7 @@
 
 use crate::error::{ErrorKind, ProviderError};
 use crate::ports::gateway::Error;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 /// The program's error code for a security it has no definition of.
 const NO_SECURITY_DEFINITION: i32 = 200;
@@ -16,7 +16,7 @@ const HISTORICAL_DATA: i32 = 162;
 
 /// How TWS writes the share `id` names: a class's dot is its space (`BRK.B` is `BRK B`).
 pub(super) fn ticker(id: &str) -> String {
-    if degenview_market_core::market::ibkr_listing::parse(id).is_some() {
+    if local_charts_market_core::market::ibkr_listing::parse(id).is_some() {
         return id.to_owned();
     }
     id.replace('.', " ")

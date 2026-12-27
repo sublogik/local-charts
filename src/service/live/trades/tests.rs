@@ -1,8 +1,8 @@
 use super::*;
 use crate::service::notify::counting::counter;
-use degenview_market::venue::socket::{Keepalive, Session};
-use degenview_market::venue::streams::TickParser;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market::venue::socket::{Keepalive, Session};
+use local_charts_market::venue::streams::TickParser;
+use local_charts_market_core::market::quote::SourceQuote;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
 
@@ -75,7 +75,9 @@ impl QuoteStream for Plan {
         self.allowance
     }
 
-    fn acknowledgements(&self) -> Option<degenview_market::venue::streams::AcknowledgementParser> {
+    fn acknowledgements(
+        &self,
+    ) -> Option<local_charts_market::venue::streams::AcknowledgementParser> {
         self.acknowledges.load(Ordering::SeqCst).then_some(|_| None)
     }
 }
@@ -832,8 +834,8 @@ fn a_reader_that_returns_at_once_finds_the_connection_still_open() {
 
 /// The venue's own connection on `hub`, signed in with the developer's keys; `None` without them.
 fn live_reader(hub: &'static TradeHub) -> Option<(TradeFeed, &'static dyn QuoteStream)> {
-    use degenview_market::ports::fakes::Rig;
-    use degenview_market::venues::Venues;
+    use local_charts_market::ports::fakes::Rig;
+    use local_charts_market::venues::Venues;
     let (Some(key), Some(secret)) = (
         std::env::var("DEGENVIEW_ALPACA_KEY_ID").ok(),
         std::env::var("DEGENVIEW_ALPACA_SECRET_KEY").ok(),
@@ -1026,7 +1028,7 @@ mod fake_alpaca {
                 if authed && mine.contains(&symbol) {
                     let ms = value[0]["ms"].as_i64().unwrap();
                     let price = value[0]["p"].as_f64().unwrap();
-                    let at = degenview_market_core::calendar::iso8601(ms);
+                    let at = local_charts_market_core::calendar::iso8601(ms);
                     let out = format!(
                         r#"[{{"T":"t","S":"{symbol}","p":{price},"s":10,"t":"{at}","c":["@"],"z":"C"}}]"#
                     );
@@ -1152,7 +1154,7 @@ mod fake_alpaca {
                         price: message["p"].as_f64()?,
                         timestamp_ms: message["t"]
                             .as_str()
-                            .and_then(degenview_market_core::calendar::parse_iso8601),
+                            .and_then(local_charts_market_core::calendar::parse_iso8601),
                         ..SourceQuote::default()
                     },
                 })
@@ -1220,12 +1222,12 @@ mod fake_alpaca {
         fn symbol_allowance(&self) -> Option<usize> {
             Some(self.allowance)
         }
-        fn refusals(&self) -> Option<degenview_market::venue::streams::RefusalParser> {
+        fn refusals(&self) -> Option<local_charts_market::venue::streams::RefusalParser> {
             Some(refusals)
         }
         fn acknowledgements(
             &self,
-        ) -> Option<degenview_market::venue::streams::AcknowledgementParser> {
+        ) -> Option<local_charts_market::venue::streams::AcknowledgementParser> {
             Some(acknowledgements)
         }
         fn change(&self, from: &[VenueSymbol], to: &[VenueSymbol]) -> Option<Vec<String>> {

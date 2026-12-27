@@ -400,7 +400,7 @@ mod tests {
     use super::*;
     use crate::service::fx::Conversion;
     use crate::service::work_queue::wait_until;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     struct FakeFx;

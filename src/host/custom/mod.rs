@@ -17,15 +17,15 @@ use crate::ui::settings::card::{StatusMessage, Words};
 use crate::ui::settings::data_sources::{
     Action, DetailView, From, Input, Sheet, SourceRow, State, Step, words,
 };
-use degenview_data::database::DatabaseSettings;
-use degenview_data::decode::MAX_DOCUMENT_BYTES;
-use degenview_data::detect::{Detection, PARQUET_START, detect, detect_lines, detect_table};
-use degenview_data::rest::RestSettings;
-use degenview_data::source::{Connector, Setup, SetupError, SourceDefinition};
-use degenview_data::stream::StreamSettings;
-use degenview_data_core::{SymbolCode, SymbolDefinition};
-use degenview_market::ports::series::SeriesLibrary;
 use eframe::egui;
+use local_charts_data::database::DatabaseSettings;
+use local_charts_data::decode::MAX_DOCUMENT_BYTES;
+use local_charts_data::detect::{Detection, PARQUET_START, detect, detect_lines, detect_table};
+use local_charts_data::rest::RestSettings;
+use local_charts_data::source::{Connector, Setup, SetupError, SourceDefinition};
+use local_charts_data::stream::StreamSettings;
+use local_charts_data_core::{SymbolCode, SymbolDefinition};
+use local_charts_market::ports::series::SeriesLibrary;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -476,7 +476,7 @@ fn read_setup(path: &Path) -> Result<Setup, String> {
     let text = file_dialog::read_text_up_to(path, SETUP_BYTES)?;
     Setup::parse(&text).map_err(|error| match error {
         SetupError::Newer(_) => {
-            tr!("This setup was saved by a newer version of DegenView.").to_owned()
+            tr!("This setup was saved by a newer version of Local Charts.").to_owned()
         }
         SetupError::Unreadable(error) => tr!("This is not a saved setup: {error}", error = error),
     })

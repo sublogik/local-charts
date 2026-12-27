@@ -4,7 +4,7 @@
 //! buttons. A favorite is always listed in the picker.
 
 use super::Store;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 
 /// Where the custom list is kept (`sync::record::policy` lists all three as portable settings).
 pub const PINNED_KEY: &str = "timeframePicker.pinned";
@@ -130,7 +130,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::TimeUnit;
+    use local_charts_market_core::TimeUnit;
 
     fn custom(count: u16, unit: TimeUnit) -> Timeframe {
         Timeframe::new(count, unit).expect("in range")

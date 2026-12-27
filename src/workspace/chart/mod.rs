@@ -27,15 +27,15 @@ use crate::service::metatrader::Opening;
 use crate::service::{self};
 use crate::ui::ReplayGap;
 use crate::ui::{ChartCard, SeriesLine};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market_core::market;
-use degenview_market_core::market::feed::SETTLED_POLL;
-use degenview_market_core::market::history::OlderHistory;
-use degenview_market_core::market::live::{LiveFold, LiveMark};
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, PmSeries, Timeframe};
 use drawing_sets::ChartDrawings;
 use eframe::egui;
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market_core::market;
+use local_charts_market_core::market::feed::SETTLED_POLL;
+use local_charts_market_core::market::history::OlderHistory;
+use local_charts_market_core::market::live::{LiveFold, LiveMark};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, PmSeries, Timeframe};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -1028,8 +1028,8 @@ pub(super) fn displayed_candles(candles: &[Kline], replay_ms: Option<i64>) -> &[
 mod tests {
     use super::*;
     use crate::workspace::test_support::candle;
-    use degenview_pine::compiler::NoLibraries;
-    use degenview_pine::runtime::execution::ExecutionController;
+    use local_charts_pine::compiler::NoLibraries;
+    use local_charts_pine::runtime::execution::ExecutionController;
 
     /// A chart holding `times`, with a request for older candles outstanding that answers `page`.
     fn chart_awaiting_older(times: &[i64], page: Result<Vec<Kline>, ProviderError>) -> Chart {
@@ -1054,7 +1054,8 @@ mod tests {
     /// second ago.
     fn live_chart() -> Chart {
         let mut chart = Chart::blank(1, "BTCUSDT", DataSource::Binance);
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_5, NOW);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_5, NOW);
         let mut newest = candle(open, 1.0);
         newest.close_time = open + 5 * 60_000 - 1;
         chart.candles = vec![newest];
@@ -1082,7 +1083,8 @@ mod tests {
         assert_eq!(seconds_left(&chart, Timeframe::MINUTE_1, false), None);
         // The answer for the new timeframe arrives: candles of one minute.
         chart.data_timeframe = Some(Timeframe::MINUTE_1);
-        let open = degenview_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, NOW);
+        let open =
+            local_charts_market_core::market::bucket::bucket_start_ms(Timeframe::MINUTE_1, NOW);
         let mut minute = candle(open, 1.0);
         minute.close_time = open + 60_000 - 1;
         chart.candles = vec![minute];
@@ -1103,7 +1105,7 @@ mod tests {
     fn a_failed_refresh_alone_does_not_hide_a_countdown_but_silence_does() {
         let mut chart = live_chart();
         chart.error = Some(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "down",
         ));
         assert!(seconds_left(&chart, Timeframe::MINUTE_5, false).is_some());
@@ -1170,12 +1172,12 @@ mod tests {
         assert_eq!(binance.refresh_after(MIDSESSION), REFRESH_INTERVAL);
         assert_eq!(dex.refresh_after(MIDSESSION), SLOW_REFRESH_INTERVAL);
         binance.error = Some(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "down",
         ));
         dex.error = Some(ProviderError::http(
             DataSource::DexScreener,
-            degenview_market::ports::http::Error::Status(429),
+            local_charts_market::ports::http::Error::Status(429),
         ));
         assert_eq!(binance.refresh_after(MIDSESSION), REFRESH_INTERVAL);
         assert_eq!(dex.refresh_after(MIDSESSION), SLOW_RETRY_INTERVAL);
@@ -1200,7 +1202,7 @@ mod tests {
         assert_eq!(kraken.refresh_after(MIDSESSION), SLOW_REFRESH_INTERVAL);
         kraken.error = Some(ProviderError::http(
             DataSource::Kraken,
-            degenview_market::ports::http::Error::Status(429),
+            local_charts_market::ports::http::Error::Status(429),
         ));
         assert_eq!(kraken.refresh_after(MIDSESSION), SLOW_RETRY_INTERVAL);
     }
@@ -1235,7 +1237,7 @@ mod tests {
         // Any other failure is retried as before, and a fetch for another timeframe or market
         // (which does not wait for this check) replaces the error with its own answer.
         chart.error = Some(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "down",
         ));
         assert!(chart.refresh_due());
@@ -1329,7 +1331,7 @@ mod tests {
         let mut chart = Chart::blank(1, symbol, DataSource::Formula);
         chart.last_fetch = Instant::now();
         assert!(!chart.refresh_due());
-        let code = degenview_data_core::SymbolCode::parse("CHART_LEG").unwrap();
+        let code = local_charts_data_core::SymbolCode::parse("CHART_LEG").unwrap();
         crate::service::custom::changes::note_for_test(&code, true);
         assert!(chart.refresh_due());
     }
@@ -1339,14 +1341,14 @@ mod tests {
         let mut chart = Chart::blank(1, "CHART_NEWS", DataSource::Custom);
         chart.last_fetch = Instant::now();
         assert!(!chart.refresh_due());
-        let code = degenview_data_core::SymbolCode::parse("CHART_NEWS").unwrap();
+        let code = local_charts_data_core::SymbolCode::parse("CHART_NEWS").unwrap();
         let store = {
-            use degenview_market::ports::series::SeriesLibrary;
+            use local_charts_market::ports::series::SeriesLibrary;
             crate::service::custom::library().observations().unwrap()
         };
-        let tick = degenview_data_core::Values::Tick { price: 1.0 };
+        let tick = local_charts_data_core::Values::Tick { price: 1.0 };
         store
-            .write(&code, &[degenview_data_core::Observation::at(1, tick)])
+            .write(&code, &[local_charts_data_core::Observation::at(1, tick)])
             .unwrap();
         assert!(chart.refresh_due(), "what arrived is read at once");
 
@@ -1391,8 +1393,8 @@ mod tests {
 
     #[test]
     fn a_series_gone_quiet_is_marked_and_no_longer_once_it_speaks() {
-        use degenview_data_core::{DataKind, Observation, SymbolCode, SymbolDefinition, Values};
-        use degenview_market::ports::series::SeriesLibrary;
+        use local_charts_data_core::{DataKind, Observation, SymbolCode, SymbolDefinition, Values};
+        use local_charts_market::ports::series::SeriesLibrary;
         let code = SymbolCode::parse("CHART_QUIET").unwrap();
         let mut definition = SymbolDefinition::new(code.clone(), "test", DataKind::Ticks);
         definition.stale_after_secs = Some(60);
@@ -1544,7 +1546,7 @@ mod tests {
         let mut chart = chart_awaiting_older(
             &[10, 11],
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
                 "offline",
             )),
         );

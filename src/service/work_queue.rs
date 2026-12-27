@@ -6,11 +6,11 @@
 //! [`Pending`] it returns; the job calls its [`Notify`] when it ends, so the answer is drawn at once.
 
 use crate::service::notify::Notify;
-use degenview_market::ports::http::Pace;
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::grammar::perpetual::split_market;
+use local_charts_market::ports::http::Pace;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::grammar::perpetual::split_market;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::Hash;

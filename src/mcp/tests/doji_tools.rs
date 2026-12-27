@@ -4,8 +4,8 @@
 use super::{ALL, Harness};
 use crate::mcp::doji_tools::DojiTools;
 use crate::model::mcp::default_in_app_permissions;
-use degenview_doji::agent::{self, Model, ModelError, Reply, Stop, ToolHost, ToolSpec};
-use degenview_doji::chat::{Block, Conversation, Message, Mode, ToolCall};
+use local_charts_doji::agent::{self, Model, ModelError, Reply, Stop, ToolHost, ToolSpec};
+use local_charts_doji::chat::{Block, Conversation, Message, Mode, ToolCall};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;

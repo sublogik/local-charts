@@ -1,8 +1,8 @@
 //! The extended-hours price of the workspace's stock charts, from the watchlist quote book.
 
 use super::super::*;
-use degenview_market_core::market::quote::ExtendedQuote;
-use degenview_market_core::market::session;
+use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::session;
 
 /// The quote-demand owner of workspace `workspace_id`'s stock charts: clear of the sidebar's (the
 /// tab id) and of the market states (`1 << 57`), the paper pricing (`1 << 60`), the symbol picker

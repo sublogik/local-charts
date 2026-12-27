@@ -23,12 +23,12 @@
 //! (the exchange's main dollar quote, then USD, USDT, USDC), then a pair before its perpetual, then
 //! the provider's own order.
 
-use degenview_market::venue::search::{Cut, Found, Order, SearchResult};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::currency::{DOLLAR_QUOTES, dollar_rank, is_dollar_quote};
-use degenview_market_core::market::search_text::normalize;
-use degenview_market_core::market::well_known::COINS;
+use local_charts_market::venue::search::{Cut, Found, Order, SearchResult};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::currency::{DOLLAR_QUOTES, dollar_rank, is_dollar_quote};
+use local_charts_market_core::market::search_text::normalize;
+use local_charts_market_core::market::well_known::COINS;
 
 /// What a venue found, in the order and as many as it says: its own order stands, or the hits are
 /// ranked by what it looked for, and the first `n` kept: of each kind of market, so the picker
@@ -321,8 +321,8 @@ fn tier(result: &SearchResult, needle: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource::{Alpaca, Binance, CoinGecko, Coinbase, DexScreener};
-    use degenview_market_core::market::{crypto_cap, index};
+    use local_charts_market_core::DataSource::{Alpaca, Binance, CoinGecko, Coinbase, DexScreener};
+    use local_charts_market_core::market::{crypto_cap, index};
 
     fn binance(base: &str, quote: &str) -> SearchResult {
         SearchResult::new(Binance, format!("{base}{quote}"), format!("{base}{quote}"))

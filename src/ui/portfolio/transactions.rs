@@ -22,8 +22,8 @@ use crate::ui::portfolio::grid::{
 use crate::ui::portfolio::statistics::activity_caption;
 use crate::ui::portfolio::table;
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Align2, Color32, Rect, Sense, Stroke, pos2, vec2};
+use local_charts_market_core::DataSource;
 use std::cmp::Ordering;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1229,7 +1229,7 @@ fn row_menu(ui: &mut egui::Ui, id: u64, actions: &mut Vec<TransactionAction>) {
 mod tests {
     use super::*;
     use crate::model::portfolio::{PortfolioCurrency, PortfolioSource};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn asset(ticker: &str, name: &str) -> PortfolioAsset {

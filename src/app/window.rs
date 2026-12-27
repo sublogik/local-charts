@@ -1,5 +1,5 @@
 use super::AppAction;
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::alert::SharedFxRates;
 use super::mcp::McpQuestions;
 use super::now_ms;
@@ -32,14 +32,14 @@ use crate::ui::shortcut;
 use crate::ui::theme;
 use crate::ui::window::tab_bar::{self, TabBar, TabView, WindowChoice};
 use crate::ui::window::update_sheet;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 
 /// The Settings window's viewport (the same id `sync_settings_viewport` opens it under).
 /// The viewport of the assistant's own window.
 pub(super) fn doji_viewport_id() -> egui::ViewportId {
-    egui::ViewportId::from_hash_of("degenview-doji")
+    egui::ViewportId::from_hash_of("local-charts-doji")
 }
 
 pub(super) fn settings_viewport_id() -> egui::ViewportId {
@@ -373,7 +373,7 @@ fn show_session_save_error(ctx: &egui::Context, env: &WindowEnv) {
         tint: kit::ORANGE,
         title: tr!("Couldn\u{2019}t Save Open Tabs"),
         message: tr!(
-            "DegenView couldn\u{2019}t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
+            "Local Charts couldn\u{2019}t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
         ),
     };
     let dismissed = kit::notice_with(ctx, egui::Id::unique("session-save-error"), &spec, |ui| {
@@ -419,7 +419,7 @@ fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView
         return;
     }
     let message = tr!(
-        "DegenView {version} is ready. DegenView will close and reopen.",
+        "Local Charts {version} is ready. Local Charts will close and reopen.",
         version = version
     );
     let outcome = kit::alert(
@@ -450,7 +450,7 @@ fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView
     }
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     pub(super) fn sync_viewports(&self, ctx: &egui::Context) {
         // What a script alert would watch: the focused chart's market.
         let chart_info = self

@@ -12,7 +12,7 @@ use crate::paging::{HistoryStart, Paging};
 use crate::ports::clock::Clock;
 use crate::ports::http::Http;
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::time::Duration;
 
 /// The most bars one chart request returns.

@@ -5,13 +5,13 @@
 //! that sign-in: `claude auth status` is read for how it would answer (`loggedIn`, `authMethod`,
 //! `apiProvider`, `subscriptionType`), and what is sent to Anthropic is sent by Claude Code itself, under the user's own
 //! subscription. A chat goes there and nowhere else ([`route`]). Claude Code's own
-//! tools are switched off ([`degenview_doji::claude::Launch::args`]); the tools it uses are
+//! tools are switched off ([`local_charts_doji::claude::Launch::args`]); the tools it uses are
 //! Doji's, over a private loopback address ([`crate::mcp::tool_proxy`]).
 
 mod route;
 
-use degenview_doji::agent::{Ended, ModelError, Progress};
-use degenview_doji::claude::{
+use local_charts_doji::agent::{Ended, ModelError, Progress};
+use local_charts_doji::claude::{
     self as stream, AuthStatus, Event, Launch, Parser, TOKEN_ENV, parse_auth_status, parse_version,
     version_is_supported,
 };

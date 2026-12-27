@@ -6,9 +6,9 @@ use crate::pine_studio::inputs;
 use crate::ui::kit::dialog::close_button;
 use crate::ui::kit::{self, sheet};
 use crate::ui::theme;
-use degenview_pine::compiler::program::InputSchema;
-use degenview_pine::inputs::values::{InputEdit, InputValues};
 use eframe::egui::{self, Id, ScrollArea};
+use local_charts_pine::compiler::program::InputSchema;
+use local_charts_pine::inputs::values::{InputEdit, InputValues};
 
 const WIDTH: f32 = 440.0;
 const MAX_LIST_HEIGHT: f32 = 360.0;

@@ -6,8 +6,8 @@ use super::depth::parse_trade;
 use super::{Bitvavo, HOST, SOCKET_URL};
 use crate::venue::flows::{Heard, TakerFlowStream, TradeParser};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::{ExchangeMarket, Market};
-use degenview_market_core::taker_flow::Trade;
+use local_charts_market_core::exchange::{ExchangeMarket, Market};
+use local_charts_market_core::taker_flow::Trade;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -74,8 +74,8 @@ impl TakerFlowStream for Bitvavo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::exchange::Exchange;
-    use degenview_market_core::taker_flow::Taker;
+    use local_charts_market_core::exchange::Exchange;
+    use local_charts_market_core::taker_flow::Taker;
 
     const VENUE: ExchangeMarket = ExchangeMarket::new(Exchange::Bitvavo, Market::Spot);
 

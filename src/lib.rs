@@ -23,7 +23,7 @@ mod trading;
 mod ui;
 mod workspace;
 
-use app::DegenViewApp;
+use app::LocalChartsApp;
 use eframe::egui;
 
 pub use crash_report::{install_panic_hook, note as note_startup};
@@ -56,7 +56,7 @@ pub fn run_gui_with(
     // before any tab, window or provider begins reading the new settings.
     if paths::PERSONAL
         && store::preferences::apply_pending(
-            &degenview_market_core::lock::lock(&store),
+            &local_charts_market_core::lock::lock(&store),
             ui::shortcut::custom::accept_import,
         )
         .is_err()
@@ -65,15 +65,15 @@ pub fn run_gui_with(
     }
     crash_report::note("database open");
     // Before the first request: every agent and live feed follows the saved network settings.
-    service::net::init(&degenview_market_core::lock::lock(&store));
+    service::net::init(&local_charts_market_core::lock::lock(&store));
     // Before the first window draws: every label is looked up in this language.
-    host::language::init(&degenview_market_core::lock::lock(&store));
+    host::language::init(&local_charts_market_core::lock::lock(&store));
     // Held until the app ends: the alert service reads data sources only while no app is open.
     // Without it the two may read one file twice, which changes nothing.
     let _open = paths::data_dir().and_then(|data| service::custom::away::AppOpen::say(&data).ok());
     // Before the first chart draws: it asks what each of the user's own series is.
     {
-        let store = degenview_market_core::lock::lock(&store);
+        let store = local_charts_market_core::lock::lock(&store);
         let series = store.data_series();
         service::custom::set_definitions(series.clone());
         service::custom::supervisor().apply(&store.data_sources(), &series);
@@ -81,19 +81,20 @@ pub fn run_gui_with(
     // Register the system time-zone offset provider and load the saved chart time zone.
     model::timezone::set_system_offset_provider(service::system::timezone::local_utc_offset_secs);
     model::timezone::set_active_timezone(
-        degenview_market_core::lock::lock(&store).chart_timezone(),
+        local_charts_market_core::lock::lock(&store).chart_timezone(),
     );
     // Before the first chart draws: how every chart writes dates and times.
     model::chart::moment_format::set_active(
-        degenview_market_core::lock::lock(&store).moment_format(),
+        local_charts_market_core::lock::lock(&store).moment_format(),
     );
     // Before the first watchlist price is shown: what a crypto or forex market's change is measured from.
     model::watchlist::daily_change::set_active(
-        degenview_market_core::lock::lock(&store).daily_change(),
+        local_charts_market_core::lock::lock(&store).daily_change(),
     );
     // Before the first chart loads: whether MetaTrader is read, and its broker's symbols and clock.
-    service::metatrader::bridge().configure(degenview_market_core::lock::lock(&store).metatrader());
-    service::dxfeed::link().configure(degenview_market_core::lock::lock(&store).dxfeed());
+    service::metatrader::bridge()
+        .configure(local_charts_market_core::lock::lock(&store).metatrader());
+    service::dxfeed::link().configure(local_charts_market_core::lock::lock(&store).dxfeed());
     // A database copied from another Mac becomes this Mac's own before anything reads its ids.
     host::sync::adopt_this_mac(&store);
     // A finished update leaves the previous app in a hidden folder until the new one has started.
@@ -105,11 +106,12 @@ pub fn run_gui_with(
     // drawn as it is, so it comes with its corners (`tools/round-icon.py`).
     #[cfg(target_os = "macos")]
     let icon = inset_macos_icon(eframe::icon_data::from_png_bytes(include_bytes!(
-        "../assets/brand/DegenView-512.png"
+        "../assets/brand/local-charts.png"
     ))?);
     #[cfg(not(target_os = "macos"))]
     let icon = ui::window::chrome::app_icon();
-    let graphics_prefs = host::settings::graphics::load(&degenview_market_core::lock::lock(&store));
+    let graphics_prefs =
+        host::settings::graphics::load(&local_charts_market_core::lock::lock(&store));
     graphics::start(graphics_prefs, |graphics| {
         // The window is built afresh for each try: `run_native` takes its options and the app's
         // constructor by value, and a try that fails before the renderer exists never calls it.
@@ -167,7 +169,7 @@ pub fn run_gui_with(
                 // Data of the user's own arrives on threads: an idle window draws it at once.
                 let window = creation.egui_ctx.clone();
                 service::custom::changes::set_waker(move || window.request_repaint());
-                Ok(Box::new(DegenViewApp::new(creation, store, sync)))
+                Ok(Box::new(LocalChartsApp::new(creation, store, sync)))
             }),
         );
         match result {

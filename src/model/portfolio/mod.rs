@@ -13,14 +13,14 @@ pub mod ledger;
 pub mod statistics;
 
 use crate::i18n::tr;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::exchange::Market;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::exchange::Market;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use degenview_market_core::DataSource;
 use gaps::UnpricedHistory;
+use local_charts_market_core::DataSource;
 
 /// The currency a portfolio or transaction is denominated in.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -482,7 +482,7 @@ mod tests {
             DataSource::Vci.price_currency("FPT"),
             PortfolioCurrency::Vnd.code()
         );
-        for index in degenview_market_core::market::grammar::vci::INDICES {
+        for index in local_charts_market_core::market::grammar::vci::INDICES {
             assert!(!holdable(DataSource::Vci, index), "{index}");
         }
         assert!(!holdable(DataSource::Vci, "VN30F1M"));

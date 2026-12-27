@@ -62,7 +62,7 @@ impl FetchError {
 pub fn request_url(link: &Link) -> String {
     format!(
         "https://{FETCH_HOST}/oembed?url={}&omit_script=true&dnt=true",
-        degenview_market::url::encode_component(&link.url())
+        local_charts_market::url::encode_component(&link.url())
     )
 }
 

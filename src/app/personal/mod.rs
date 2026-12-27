@@ -7,8 +7,8 @@ use crate::model::timezone::{self, ChartTimezone};
 use crate::service::ibkr::{CONNECTION_KEY, Connection};
 use crate::store::Store;
 use crate::workspace::PersistedWorkspace;
-use degenview_chart_core::grid::ChartColumn;
-use degenview_market_core::Timeframe;
+use local_charts_chart_core::grid::ChartColumn;
+use local_charts_market_core::Timeframe;
 
 #[cfg(test)]
 mod study_tests;

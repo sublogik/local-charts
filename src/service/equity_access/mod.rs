@@ -4,10 +4,10 @@ use super::keychain::api_keys::{self, ApiKeyStore};
 use super::net::schwab::exchange;
 use super::notify::Notify;
 use super::work_queue::{self, Pending};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::venue::candles::{CandleRequest, CandleSource};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -205,7 +205,7 @@ impl SchwabSession {
             );
             match e {
                 Failure::Network => error(ErrorKind::Transport(
-                    degenview_market::ports::http::Error::Network("Schwab OAuth".into()),
+                    local_charts_market::ports::http::Error::Network("Schwab OAuth".into()),
                 )),
                 _ => error(ErrorKind::Unauthorized),
             }

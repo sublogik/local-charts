@@ -4,10 +4,10 @@
 //! compiles against do.
 
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_pine::compiler;
-use degenview_pine::compiler::program::InputSchema;
-use degenview_pine::inputs::points::{self, PointInput};
-use degenview_pine::syntax::token::Limits;
+use local_charts_pine::compiler;
+use local_charts_pine::compiler::program::InputSchema;
+use local_charts_pine::inputs::points::{self, PointInput};
+use local_charts_pine::syntax::token::Limits;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;

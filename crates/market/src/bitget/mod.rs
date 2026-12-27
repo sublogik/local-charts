@@ -1,5 +1,5 @@
 //! Bitget spot and USDT-margined perpetuals. Public v2 endpoints, no key. A symbol says which
-//! market (`degenview_market_core::market::grammar::perpetual`).
+//! market (`local_charts_market_core::market::grammar::perpetual`).
 //!
 //! Its concerns are beside this file: `klines` (candles), `catalog` (its market lists and the
 //! search over them), `wire` (the envelope every answer comes in, how each market is addressed
@@ -24,8 +24,8 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::{SymbolSearch, TraditionalListings};
 use super::venue::streams::{CandleStream, QuoteStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 
 pub(crate) const BASE_URL: &str = "https://api.bitget.com/api/v2";

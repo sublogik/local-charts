@@ -3,12 +3,12 @@
 
 use super::super::{KlineSecurityDataProvider, SeriesHold};
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_market_core::{Kline, Timeframe};
-use degenview_pine::compiler::program::{ChartTheme, InputValue, SymbolInfo, VisualOutput};
-use degenview_pine::logs::LogBatch;
-use degenview_pine::runtime::execution::ExecutionController;
-use degenview_pine::syntax::token::{Diagnostic, Limits};
 use eframe::egui;
+use local_charts_market_core::{Kline, Timeframe};
+use local_charts_pine::compiler::program::{ChartTheme, InputValue, SymbolInfo, VisualOutput};
+use local_charts_pine::logs::LogBatch;
+use local_charts_pine::runtime::execution::ExecutionController;
+use local_charts_pine::syntax::token::{Diagnostic, Limits};
 use std::collections::HashMap;
 use std::sync::{
     Arc, Mutex,

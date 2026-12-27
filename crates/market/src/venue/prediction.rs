@@ -5,8 +5,8 @@ use crate::candles::normalize;
 use crate::venue::candles::NewestCandles;
 use crate::venue::quotes::{Outcome, QuoteRequest};
 use crate::venue::ticker::{CONSECUTIVE_FAILURES, symbols_of};
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{Kline, Timeframe};
 
 /// How many prediction markets one round prices.
 pub(crate) const BATCH: usize = 100;
@@ -92,7 +92,7 @@ pub(crate) fn quotes(candles: &dyn NewestCandles, requests: &[QuoteRequest]) -> 
 mod tests {
     use super::*;
     use crate::error::{ErrorKind, ProviderError};
-    use degenview_market_core::{DataSource, VenueSymbol};
+    use local_charts_market_core::{DataSource, VenueSymbol};
     use std::sync::Mutex;
 
     fn point(hours: i64, price: f64) -> Kline {

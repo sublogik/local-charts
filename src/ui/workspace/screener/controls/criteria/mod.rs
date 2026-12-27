@@ -5,7 +5,7 @@ use crate::model::screener::financial;
 use crate::ui::fundamentals::labels;
 use Comparison::*;
 use Metric::*;
-use degenview_market_core::screener::{
+use local_charts_market_core::screener::{
     Comparison, Field, Filters, MaProximity, Metric, Performance, ProximitySide, ProximityUnit,
     Rule,
 };
@@ -26,7 +26,7 @@ pub(in crate::ui::workspace::screener) struct Desk {
 struct Catalog {
     query: String,
     revision: u64,
-    preset: degenview_market_core::screener::Preset,
+    preset: local_charts_market_core::screener::Preset,
     ids: std::sync::Arc<[Metric]>,
 }
 pub(in crate::ui::workspace::screener) struct Draft {
@@ -43,9 +43,9 @@ impl Draft {
     fn sibling(
         &self,
         filters: &Filters,
-        preset: degenview_market_core::screener::Preset,
+        preset: local_charts_market_core::screener::Preset,
     ) -> Option<Rule> {
-        use degenview_market_core::screener::Interval::*;
+        use local_charts_market_core::screener::Interval::*;
         let id = self.id;
         let available = |r: &Rule| id.valid(*r) && !filters.contains(preset, r.field(id));
         if id.months() {
@@ -208,7 +208,7 @@ pub(in crate::ui::workspace::screener) fn title(id: Metric, r: Rule) -> String {
         let change = if matches!(id, Growth(_)) { " YoY" } else { "" };
         format!("{name}{change}{period}")
     } else if id == Candle {
-        let pattern = degenview_market_core::screener::PATTERNS
+        let pattern = local_charts_market_core::screener::PATTERNS
             .get(usize::from(r.period))
             .copied()
             .unwrap_or(name);

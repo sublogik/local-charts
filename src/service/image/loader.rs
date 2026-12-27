@@ -17,11 +17,11 @@
 
 use crate::service::cache::disk::{self, DiskCache, Kind, digest_name};
 use crate::service::work_queue;
-use degenview_market_core::lock::lock;
 use eframe::egui::{
     self,
     load::{Bytes, BytesLoadResult, BytesLoader, BytesPoll, LoadError},
 };
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};

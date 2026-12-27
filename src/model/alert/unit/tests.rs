@@ -1,5 +1,5 @@
 use super::*;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 
 fn asset(source: DataSource, symbol: &str) -> AlertAsset {
     AlertAsset::new(InstrumentId::new(source, symbol), "X", "X")

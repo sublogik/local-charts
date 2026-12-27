@@ -1,4 +1,5 @@
-# Original, scalable desktop mark. Re-run on Windows to regenerate both assets.
+﻿# Original, scalable desktop mark (candlestick-integrated rising-slant LC monogram — B2).
+# Re-run on Windows to regenerate both assets.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $brand = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\assets\brand')).Path
@@ -16,42 +17,38 @@ function New-ChartMark([int]$Size) {
     $bitmap = [Drawing.Bitmap]::new($Size, $Size)
     $g = [Drawing.Graphics]::FromImage($bitmap)
     $g.SmoothingMode = 'AntiAlias'
+    $g.PixelOffsetMode = 'HighQuality'
     $g.ScaleTransform($Size / 256.0, $Size / 256.0)
-    $base = New-RoundedPath 4 4 248 248 55
-    $brush = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(19,26,32))
-    $edge = [Drawing.Pen]::new([Drawing.Color]::FromArgb(63,79,87), 4)
-    $g.FillPath($brush, $base)
-    $g.DrawPath($edge, $base)
-    $mint = [Drawing.Color]::FromArgb(83,225,182)
-    $ink = [Drawing.Color]::FromArgb(239,247,246)
-    # The axes have equal arms and a 168 x 168 ink box (44..212).
-    # The usable square is 144 x 144, from (68,44) to (212,188).
-    # Centring a 108 x 108 candle group in it leaves 18 on every edge.
-    $axis = [Drawing.Pen]::new($ink, 24)
-    $axis.LineJoin = 'Round'
-    $axis.StartCap = $axis.EndCap = 'Round'
-    $g.DrawLines($axis, [Drawing.PointF[]]@(
-        [Drawing.PointF]::new(56,56), [Drawing.PointF]::new(56,200), [Drawing.PointF]::new(200,200)
+    $base = New-RoundedPath 6 6 244 244 54
+    $bg = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(11, 11, 13))
+    $g.FillPath($bg, $base)
+
+    $white = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255, 255, 255))
+    # Chunky geometric "L" (axis).
+    $g.FillPolygon($white, [Drawing.PointF[]]@(
+        [Drawing.PointF]::new(30, 72), [Drawing.PointF]::new(64, 72),
+        [Drawing.PointF]::new(64, 148), [Drawing.PointF]::new(106, 148),
+        [Drawing.PointF]::new(106, 184), [Drawing.PointF]::new(30, 184)
     ))
-    # 5:3 rise, 12 units of negative space between bodies and 12 units
-    # of exposed wick above and below. Optical hints keep the stem at small sizes.
-    $stem = [Math]::Max(10.0, 240.0 / $Size)
-    for ($i = 0; $i -lt 3; $i++) {
-        $x = 100 + 40 * $i
-        $y = 140 - 24 * $i
-        $brush.Color = $mint
-        $wick = New-RoundedPath ($x - $stem/2) ($y - 30) $stem 60 ($stem/2)
-        $body = New-RoundedPath ($x - 14) ($y - 18) 28 36 5
-        $g.FillPath($brush, $wick)
-        $g.FillPath($brush, $body)
-        $wick.Dispose()
-        $body.Dispose()
-    }
+    # Chunky rising slanted "C".
+    $g.FillPolygon($white, [Drawing.PointF[]]@(
+        [Drawing.PointF]::new(164, 72), [Drawing.PointF]::new(228, 72),
+        [Drawing.PointF]::new(215, 104), [Drawing.PointF]::new(182, 104),
+        [Drawing.PointF]::new(163, 152), [Drawing.PointF]::new(206, 152),
+        [Drawing.PointF]::new(193, 184), [Drawing.PointF]::new(120, 184)
+    ))
+
+    # Bullish emerald-mint (#26A69A) candlestick inside the L (optical wick hint for small sizes).
+    $mint = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(38, 166, 154))
+    $wickW = [Math]::Max(10.0, 256.0 / $Size)
+    $g.FillRectangle($mint, [float](92.0 - $wickW / 2.0), [float]60, [float]$wickW, [float]76)
+    $g.FillRectangle($mint, [float]78, [float]76, [float]28, [float]44)
+
+    $mint.Dispose()
+    $white.Dispose()
     $g.Dispose()
     $base.Dispose()
-    $brush.Dispose()
-    $edge.Dispose()
-    $axis.Dispose()
+    $bg.Dispose()
     $stream = [IO.MemoryStream]::new()
     $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
     $bitmap.Dispose()

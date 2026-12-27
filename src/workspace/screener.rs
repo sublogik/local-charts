@@ -10,9 +10,9 @@ use crate::service::screener::{Cache, Failure, Job, LIMIT, Progress, Screen, Uni
 use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
 use crate::ui::workspace::screener::{Action, Input, ScanDiff, View, screens};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -656,7 +656,8 @@ mod tests {
         assert!(
             tab.charts
                 .iter()
-                .all(|c| c.symbol == "NVDA" && c.source == degenview_market_core::DataSource::Ibkr)
+                .all(|c| c.symbol == "NVDA"
+                    && c.source == local_charts_market_core::DataSource::Ibkr)
         );
     }
 

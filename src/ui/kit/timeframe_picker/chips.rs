@@ -11,8 +11,8 @@ use crate::ui::kit::{
     ChipMark, HEADING_INSET, SEMIBOLD, StarredChip, galley, size, tile_chip_starred,
 };
 use crate::ui::theme;
-use degenview_market_core::{Section, Timeframe};
 use eframe::egui::{Rect, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::{Section, Timeframe};
 
 const HEADING_HEIGHT: f32 = 26.0;
 const HEADING_ICON: f32 = 13.0;

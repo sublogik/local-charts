@@ -4,7 +4,7 @@
 use super::Bitpanda;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Http, Request, Retry};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 
 const BASE_URL: &str = "https://api.fusion.bitpanda.com/v1";

@@ -1,8 +1,8 @@
 //! Properties every chart must keep, whatever its candle: no two labels overlap at any zoom, the
 //! labels say what the cadence allows, and the bold ones are the heaviest on screen.
 
-use degenview_chart_core::axis::time::{AxisLabel, Cadence, TimeAxis, hour24};
-use degenview_market_core::calendar::days_from_civil;
+use local_charts_chart_core::axis::time::{AxisLabel, Cadence, TimeAxis, hour24};
+use local_charts_market_core::calendar::days_from_civil;
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

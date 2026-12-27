@@ -1,4 +1,4 @@
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -204,7 +204,7 @@ pub fn geckoterminal() -> &'static RateLimiter {
 }
 
 /// Tiingo's free plan counts requests by the hour and the day, for the account: that budget is
-/// kept in the candle archive, which every process shares (`degenview_market::tiingo`). Here only
+/// kept in the candle archive, which every process shares (`local_charts_market::tiingo`). Here only
 /// a second between two requests, so a burst of downloads stays polite.
 pub fn tiingo() -> &'static RateLimiter {
     TIINGO.get_or_init(|| RateLimiter::new(Duration::from_secs(1)))

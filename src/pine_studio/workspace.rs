@@ -24,8 +24,8 @@ use crate::ui::kit;
 use crate::ui::kit::split::{self, Axis, DefaultLength, SplitSpec, SplitState};
 use crate::ui::pine::logs_view::centered;
 use crate::ui::theme;
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui::{self, Id, Ui, pos2};
+use local_charts_pine::syntax::token::Diagnostic;
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 

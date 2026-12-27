@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, atomic::AtomicBool};
 
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe};
 
 use super::session::{RunError, Session};
 use super::state::AlertEvent;
@@ -151,7 +151,7 @@ impl ExecutionController {
 
     /// Says how long the feed may still be changing a bar after its close, on top of the delay its
     /// market is published late by ([`SymbolInfo::data_delay_ms`]), see
-    /// [`DataSource::settle_delay_ms`](degenview_market_core::DataSource::settle_delay_ms). Without it a bar
+    /// [`DataSource::settle_delay_ms`](local_charts_market_core::DataSource::settle_delay_ms). Without it a bar
     /// closes by the clock, on the values it has then.
     pub fn with_settle_delay(mut self, delay_ms: Option<i64>) -> Self {
         self.settle_delay_ms = delay_ms;
@@ -758,7 +758,7 @@ mod tests {
         let mut controller = controller("//@version=6\nindicator(\"T\")\nplot(close)");
         let mut bars = history(4);
         for forming in &mut bars[2..] {
-            forming.close_time = degenview_bars::synthetic::UNCONFIRMED_CLOSE_TIME;
+            forming.close_time = local_charts_bars::synthetic::UNCONFIRMED_CLOSE_TIME;
         }
         controller.update(&bars, None, 200_000);
         bars[2].close = 5.0;

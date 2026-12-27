@@ -2,7 +2,7 @@ use super::*;
 use crate::model::editor_theme::SyntaxRole;
 use crate::pine_studio::editor::symbols;
 use crate::pine_studio::editor::syntax;
-use degenview_pine::syntax::token::DiagnosticSeverity;
+use local_charts_pine::syntax::token::DiagnosticSeverity;
 use std::collections::HashSet;
 
 /// The sample as a script that is meant to compile: without the two lines that carry diagnostics.
@@ -15,17 +15,17 @@ fn clean_sample() -> &'static str {
 
 #[test]
 fn the_sample_is_valid_pine_apart_from_its_two_marked_lines() {
-    let program = degenview_pine::compiler::compile(
+    let program = local_charts_pine::compiler::compile(
         clean_sample(),
-        degenview_pine::syntax::token::Limits::default(),
-        &degenview_pine::compiler::NoLibraries,
+        local_charts_pine::syntax::token::Limits::default(),
+        &local_charts_pine::compiler::NoLibraries,
     );
     assert!(program.diagnostics.is_empty(), "{:?}", program.diagnostics);
     // The line the preview marks as an error really is one.
-    let broken = degenview_pine::compiler::compile(
+    let broken = local_charts_pine::compiler::compile(
         SAMPLE,
-        degenview_pine::syntax::token::Limits::default(),
-        &degenview_pine::compiler::NoLibraries,
+        local_charts_pine::syntax::token::Limits::default(),
+        &local_charts_pine::compiler::NoLibraries,
     );
     assert!(
         broken

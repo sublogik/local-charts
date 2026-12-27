@@ -18,7 +18,7 @@ use crate::i18n::tr_n;
 use crate::pine_studio::debug::DebugFeed;
 use crate::pine_studio::profiler::marks::{ProfileMarks, count, duration, percent};
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_pine::profile::{
+use local_charts_pine::profile::{
     Completeness, Interruption, ProfileConfig, ProfileOutcome, ProfileReport, ProfileSession,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -264,8 +264,8 @@ fn describe(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Kline;
-    use degenview_pine::compiler::program::{ChartTheme, SymbolInfo};
+    use local_charts_market_core::Kline;
+    use local_charts_pine::compiler::program::{ChartTheme, SymbolInfo};
     use std::collections::HashMap;
 
     const LOOP: &str = "//@version=6\nindicator(\"T\")\ntotal = 0.0\nfor i = 0 to 49\n    total += math.sin(i)\nplot(total)\n";
@@ -297,7 +297,7 @@ mod tests {
             inputs: HashMap::new(),
             visible_range: None,
             theme: ChartTheme::DARK,
-            timeframe: Some(degenview_market_core::Timeframe::MINUTE_1),
+            timeframe: Some(local_charts_market_core::Timeframe::MINUTE_1),
             label: "TEST \u{b7} 1m".to_owned(),
         }
     }

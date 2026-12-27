@@ -19,9 +19,9 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::scroll::Beyond;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{self, Rect, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 impl SymbolPicker {
     /// The rows, or what stands in for them. Returns a pick.

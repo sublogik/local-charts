@@ -5,8 +5,8 @@
 
 use crate::i18n::tr;
 use crate::ui::theme;
-use degenview_pine::strategy::StrategyReport;
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Stroke};
+use local_charts_pine::strategy::StrategyReport;
 
 /// Number formatting for the strategy report, ported from the Swift `PineReportFormat`.
 pub struct PineReportFormat;
@@ -325,7 +325,7 @@ fn trade_list(ui: &mut egui::Ui, report: &StrategyReport, neutral: Color32) {
 }
 
 /// What hovering a trade says: its entry and exit ids, its size, and the comments of its orders.
-pub(crate) fn trade_summary(trade: &degenview_pine::strategy::Trade) -> String {
+pub(crate) fn trade_summary(trade: &local_charts_pine::strategy::Trade) -> String {
     let mut text = tr!(
         "{entry} \u{2192} {exit} \u{b7} qty {quantity}",
         entry = trade.entry_id,

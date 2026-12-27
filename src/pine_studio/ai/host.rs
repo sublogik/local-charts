@@ -22,9 +22,9 @@ use crate::service::llm::prefs::{AiMissing, AiPrefs};
 use crate::service::llm::{ChatRequest, HttpProvider, LlmProvider, ProviderKind};
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::doji::{claude_models, problem_text};
-use degenview_pine::compiler;
-use degenview_pine::syntax::token::{Diagnostic, Limits};
 use eframe::egui;
+use local_charts_pine::compiler;
+use local_charts_pine::syntax::token::{Diagnostic, Limits};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -489,7 +489,7 @@ impl PineStudio {
         let diagnostics = diagnostics_of(&merged);
         review.errors = diagnostics
             .iter()
-            .filter(|d| d.severity == degenview_pine::syntax::token::DiagnosticSeverity::Error)
+            .filter(|d| d.severity == local_charts_pine::syntax::token::DiagnosticSeverity::Error)
             .count();
         review.warnings = diagnostics.len() - review.errors;
     }

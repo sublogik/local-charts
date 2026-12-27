@@ -11,12 +11,12 @@ use super::{
 use crate::model::pine::script::CompileStatus;
 use crate::pine_studio::debug::marks::DebugMarks;
 use crate::pine_studio::profiler::marks::ProfileColumn;
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui::{
     self, Id,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
+use local_charts_pine::syntax::token::Diagnostic;
 use std::sync::Arc;
 use std::time::Instant;
 

@@ -1,11 +1,11 @@
 //! The pure part of `degenview_get_economic_events`: what a client asks of the economic calendar
 //! and what it gets back. The releases are the ones charts mark and the calendar panel lists
-//! (`degenview-calendar`); this filters them and writes them as a client reads them.
+//! (`local-charts-calendar`); this filters them and writes them as a client reads them.
 
 pub mod tools;
 
-use degenview_calendar::{EconomicEvent, Importance, biquote};
-use degenview_market_core::calendar::civil_from_days;
+use local_charts_calendar::{EconomicEvent, Importance, biquote};
+use local_charts_market_core::calendar::civil_from_days;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -209,7 +209,7 @@ pub fn result(query: &Query, releases: &[EconomicEvent], now_ms: i64) -> Economi
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_calendar::{Sector, Unit};
+    use local_charts_calendar::{Sector, Unit};
 
     fn release(at_ms: i64, country: &str, importance: Importance) -> EconomicEvent {
         EconomicEvent {

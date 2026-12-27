@@ -5,7 +5,7 @@
 //! them once, as one undo step.
 
 use super::*;
-use degenview_pine::runtime::session::Session;
+use local_charts_pine::runtime::session::Session;
 
 /// How far one press of Up or Down moves a table pinned to the screen, which has no price.
 const PINNED_STEP: f32 = 10.0;

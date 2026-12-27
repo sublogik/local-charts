@@ -14,9 +14,9 @@ use crate::pine_studio::PineStudio;
 use crate::pine_studio::commands::Cmd;
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::shortcut;
-use degenview_pine::compiler;
-use degenview_pine::debug::{DebugCommand, SourceMap};
-use degenview_pine::syntax::token::Limits;
+use local_charts_pine::compiler;
+use local_charts_pine::debug::{DebugCommand, SourceMap};
+use local_charts_pine::syntax::token::Limits;
 
 impl PineStudio {
     /// Once a frame, before anything is drawn: breakpoints follow the text, and the session's

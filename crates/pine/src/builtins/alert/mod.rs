@@ -16,10 +16,10 @@ use crate::runtime::types::BarFlags;
 use crate::runtime::value::RuntimeValue;
 use crate::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
 use crate::time::now_ms;
-use degenview_alert_core::PineAlertSignalKind;
-use degenview_bars::alert_message::{AlertMessageContext, render};
-use degenview_market_core::Kline;
 use frequency::AlertFrequency;
+use local_charts_alert_core::PineAlertSignalKind;
+use local_charts_bars::alert_message::{AlertMessageContext, render};
+use local_charts_market_core::Kline;
 
 const ALERT_LIMIT: usize = 200;
 

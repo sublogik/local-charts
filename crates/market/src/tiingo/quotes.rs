@@ -10,9 +10,9 @@ use super::Tiingo;
 use super::history::{QUOTE_GAP, series};
 use crate::error::ProviderError;
 use crate::venue::quotes::{Background, Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::market::session::forex;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::market::session::forex;
 use std::collections::HashMap;
 
 /// Quotes are read from disk: any number of pairs is one round.

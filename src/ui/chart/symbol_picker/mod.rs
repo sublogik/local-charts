@@ -39,9 +39,6 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::theme;
 use dashboards::{Tile, TilePick};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::market::option::Right;
-use degenview_market_core::{DataSource, InstrumentId};
 use detail::PreviewChart;
 use detail::action::Actions;
 use eframe::egui::text::{CCursor, CCursorRange};
@@ -51,6 +48,9 @@ use eframe::egui::{
 use footer::Footer;
 #[cfg(test)]
 use footer::market_label;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::market::option::Right;
+use local_charts_market_core::{DataSource, InstrumentId};
 use lookup::Lookup;
 use names::Names;
 use notice::Notice;

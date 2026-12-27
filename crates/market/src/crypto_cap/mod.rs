@@ -5,7 +5,7 @@
 //! That API is unofficial and undocumented, so it can change or go away, and it takes no key: these
 //! charts never read the Pro API key the gauges of [`crate::cmc`] use. Its readings are price
 //! samples, folded into candles the way CoinGecko's are
-//! ([`degenview_market_core::market::samples`]): five-minute readings serve candles of a whole
+//! ([`local_charts_market_core::market::samples`]): five-minute readings serve candles of a whole
 //! number of five minutes, hourly readings whole hours, daily readings whole days. There is no
 //! older-history paging: a chart asks for as many candles as it shows.
 //!
@@ -51,10 +51,12 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::market::crypto_cap::{self, CryptoCap as Index, Reading, with_tether};
-use degenview_market_core::market::samples;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use interval::{HISTORY_START_MS, Interval};
+use local_charts_market_core::market::crypto_cap::{
+    self, CryptoCap as Index, Reading, with_tether,
+};
+use local_charts_market_core::market::samples;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use plan::Span;
 use std::sync::Arc;
 

@@ -5,7 +5,9 @@
 use crate::mcp::alert::{AlertCommand, AlertCommandOutcome, AlertUpdate, NewAlert};
 use crate::mcp::bridge::{McpError, McpReply, REQUEST_TIMEOUT};
 use crate::mcp::state::ClientIdentity;
-use crate::mcp::tools::{Caller, DegenViewMcp, McpSource, failure, invalid, parse_id, unexpected};
+use crate::mcp::tools::{
+    Caller, LocalChartsMcp, McpSource, failure, invalid, parse_id, unexpected,
+};
 use crate::mcp::types::{
     AlertChangeResult, AlertChangeStatus, AlertInfo, AlertStatus, AlertsResult, CreateAlertResult,
     CreateAlertStatus, UpdateAlertResult, UpdateAlertStatus,
@@ -76,7 +78,7 @@ pub struct CreateAlertParams {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol, as for `degenview_add_chart`.
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
     pub condition: McpCondition,
     /// The trigger price as a plain decimal string in `currency` (the market's own quote when that
@@ -176,10 +178,10 @@ const SETTLE_POLLS: usize = 20;
 const SETTLE_INTERVAL: Duration = Duration::from_millis(100);
 
 #[tool_router(router = alert_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_list_price_alerts",
-        description = "List DegenView price alerts: market, condition, target price, currency, frequency, status (active, paused, triggered), note and timestamps. Webhook endpoints and their secrets are never included. Alerts only evaluate while DegenView is running.",
+        description = "List Local Charts price alerts: market, condition, target price, currency, frequency, status (active, paused, triggered), note and timestamps. Webhook endpoints and their secrets are never included. Alerts only evaluate while Local Charts is running.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -209,7 +211,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_create_price_alert",
-        description = "Create a price alert that fires when a market crosses a price: `crosses_above`, `crosses_below`, or `crosses` for either direction. Uses the same rules as the app's alert sheet; an identical existing alert is returned instead of a duplicate. The alert only evaluates while DegenView is running. Creating one may ask the user to allow notifications.",
+        description = "Create a price alert that fires when a market crosses a price: `crosses_above`, `crosses_below`, or `crosses` for either direction. Uses the same rules as the app's alert sheet; an identical existing alert is returned instead of a duplicate. The alert only evaluates while Local Charts is running. Creating one may ask the user to allow notifications.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -412,7 +414,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_delete_price_alert",
-        description = "Permanently delete a price alert. This cannot be undone. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Permanently delete a price alert. This cannot be undone. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -457,7 +459,7 @@ impl DegenViewMcp {
     }
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     /// The alert runtime applies queued changes on its own schedule. Looks for the change to
     /// show up (briefly), so a reply can say what is true now rather than only "queued".
     /// Returns the alert's entry (empty once deleted) as soon as `done` holds, `Ok(None)` if it

@@ -10,7 +10,7 @@ use crate::runtime::state::AlertEvent;
 use crate::runtime::support::RuntimeResult;
 use crate::runtime::types::{BarFlags, RuntimeContext};
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 impl Session {
     /// Runs `bars` as history and returns the output. Tests read a whole run through this; the

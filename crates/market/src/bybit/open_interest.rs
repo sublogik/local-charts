@@ -9,8 +9,8 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::open_interest::{Sample, SampleCache, Samples};
 use crate::ports::archive::CandleArchive;
 use crate::url::encode_component;
-use degenview_market_core::Timeframe;
-use degenview_market_core::exchange::Market;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::exchange::Market;
 use serde_json::Value;
 
 const PAGE: usize = 200;

@@ -6,9 +6,9 @@ use crate::model::ChartCanvas;
 use crate::model::chart::countdown::Countdown;
 use crate::model::chart::kind::ChartType;
 use crate::ui::theme;
-use degenview_market_core::DataSource;
-use degenview_market_core::Timeframe;
 use eframe::egui::Pos2;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::Timeframe;
 
 fn countdown(remaining_ms: i64) -> Countdown {
     Countdown {
@@ -423,7 +423,7 @@ mod placement {
 
 #[test]
 fn an_extended_price_has_its_own_tag_and_name_clear_of_the_last_prices() {
-    use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+    use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
     let mut harness = harness_with(None);
     let last = harness.candles.last().expect("candles").close;
     // On the last price itself, so its tag has to step aside.
@@ -456,7 +456,7 @@ fn an_extended_price_has_its_own_tag_and_name_clear_of_the_last_prices() {
 
 #[test]
 fn an_extended_price_far_from_the_candles_is_still_drawn() {
-    use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+    use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
     let mut harness = harness_with(None);
     let last = harness.candles.last().expect("candles").close;
     // An earnings move: well above anything on screen.

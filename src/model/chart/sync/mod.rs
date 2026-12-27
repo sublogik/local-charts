@@ -31,9 +31,9 @@
 //! Vertical state is not described by a [`HorizontalChange`], so it cannot be carried over.
 
 use crate::model::chart::viewport::{BarAxis, BarWidths, HorizontalViewport};
-use degenview_market_core::market::bucket::{Calendar, Grid};
-use degenview_market_core::market::session::forex;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::market::session::forex;
+use local_charts_market_core::{Kline, Timeframe};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

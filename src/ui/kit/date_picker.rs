@@ -12,11 +12,11 @@ use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, time_text::date_time_text};
 use crate::ui::theme;
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
 use eframe::egui::{
     self, Color32, CursorIcon, Galley, Id, PopupCloseBehavior, Pos2, Rect, Sense, Stroke,
     StrokeKind, Ui, Vec2, pos2, vec2,
 };
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 use std::sync::Arc;
 
 const CELL: Vec2 = Vec2::new(34.0, 28.0);

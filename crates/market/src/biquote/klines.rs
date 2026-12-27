@@ -17,9 +17,9 @@ use crate::ports::http::{Http, Request};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::calendar::{iso8601, parse_iso8601};
-use degenview_market_core::market::grammar::biquote::{self, Class};
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::calendar::{iso8601, parse_iso8601};
+use local_charts_market_core::market::grammar::biquote::{self, Class};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 

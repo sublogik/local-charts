@@ -8,7 +8,7 @@ use crate::url::encode_component;
 use crate::venue::search::{
     EventInfo, EventStats, Found, SearchResult, SymbolSearch, Trending, whole_dollars,
 };
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::Value;
 
 /// The search address for a trimmed query.
@@ -109,7 +109,7 @@ fn event_results(event: &Value) -> Vec<SearchResult> {
             etf: false,
             symbol: label.to_owned(),
             full_symbol: token_id,
-            source: degenview_market_core::DataSource::Polymarket,
+            source: local_charts_market_core::DataSource::Polymarket,
             price,
             event: Some(EventInfo {
                 title: event_title.to_owned(),
@@ -141,7 +141,7 @@ fn event_stats(event: &Value) -> EventStats {
         liquidity: whole_dollars(&event["liquidity"]),
         open_interest: whole_dollars(&event["openInterest"]),
         ends_at_ms: text("endDate")
-            .and_then(|date| degenview_market_core::calendar::parse_timestamp(&date)),
+            .and_then(|date| local_charts_market_core::calendar::parse_timestamp(&date)),
         category: None,
         about: text("description"),
     }
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(stats.about.as_deref(), Some("How the FED decides."));
         assert_eq!(
             stats.ends_at_ms,
-            degenview_market_core::calendar::parse_timestamp("2026-12-10 04:59")
+            local_charts_market_core::calendar::parse_timestamp("2026-12-10 04:59")
         );
         // An event that says nothing has nothing.
         let bare = super::event_results(&serde_json::json!({"markets": [

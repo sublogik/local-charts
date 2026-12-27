@@ -3,7 +3,7 @@ use crate::model::portfolio::gaps::{HistoryGap, UnpricedHistory};
 use crate::model::portfolio::{
     PortfolioAsset, PortfolioCurrency, PortfolioSnapshot, PortfolioTransaction,
 };
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 fn portfolio(id: u64) -> Portfolio {

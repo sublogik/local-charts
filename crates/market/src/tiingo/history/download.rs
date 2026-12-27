@@ -10,8 +10,8 @@ use super::retries::is_the_pairs_own;
 use super::{DAY_MS, HISTORY_START_MS, History, WINDOW_DAYS};
 use crate::error::ProviderError;
 use crate::ports::archive::{Coverage, Series};
-use degenview_market_core::calendar::iso8601;
-use degenview_market_core::market::session::forex;
+use local_charts_market_core::calendar::iso8601;
+use local_charts_market_core::market::session::forex;
 
 impl History {
     /// Downloads the half hours of `series` on the UTC days `first_day` to `last_day`, as of

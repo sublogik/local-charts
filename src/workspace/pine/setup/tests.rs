@@ -1,7 +1,7 @@
 use super::*;
 use crate::workspace::test_support::empty_workspace;
-use degenview_market_core::DataSource;
-use degenview_pine::compiler::program::InputValue;
+use local_charts_market_core::DataSource;
+use local_charts_pine::compiler::program::InputValue;
 
 const ASKS: &str = "//@version=6
 indicator(\"Range\", overlay = true)
@@ -212,7 +212,7 @@ fn escape_during_a_divider_drag_keeps_the_waiting_script() {
     let paper = Arc::new(Mutex::new(PaperHost::load(store)));
     workspace.charts[0].inbox = None;
     workspace.charts[0].candles = (0..100)
-        .map(|index| degenview_market_core::Kline {
+        .map(|index| local_charts_market_core::Kline {
             open_time: index * 3_600_000,
             close_time: (index + 1) * 3_600_000 - 1,
             open: 10.0,

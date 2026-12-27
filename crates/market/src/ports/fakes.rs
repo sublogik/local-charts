@@ -19,12 +19,12 @@ use crate::catalog::registry::Registry;
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::{CandleRequest, Span};
 use crate::venue::socket::Session;
-use degenview_data_core::{MemoryStore, ObservationStore, StoreError, SymbolDefinition};
-use degenview_market_core::VenueSymbol;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::oanda::OandaCredentials;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_data_core::{MemoryStore, ObservationStore, StoreError, SymbolDefinition};
+use local_charts_market_core::VenueSymbol;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::oanda::OandaCredentials;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -406,7 +406,7 @@ pub enum GatewayAsked {
     Bars {
         feed: gateway::BarFeed,
         ticker: String,
-        length: degenview_market_core::Timeframe,
+        length: local_charts_market_core::Timeframe,
         before_ms: Option<i64>,
         count: usize,
     },

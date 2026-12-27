@@ -6,9 +6,9 @@ use super::Kraken;
 use super::klines::interval;
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::bucket::next_bucket_start_ms;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 

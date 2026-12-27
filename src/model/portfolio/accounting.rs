@@ -311,7 +311,7 @@ mod tests {
         PortfolioAsset, PortfolioCurrency, PortfolioError, PortfolioQuote, PortfolioSource,
         PortfolioTransaction, PortfolioTransactionType,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::{HashMap, HashSet};
 
     fn asset(key: &str) -> PortfolioAsset {

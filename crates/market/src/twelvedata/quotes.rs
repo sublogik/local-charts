@@ -9,9 +9,9 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::Retry;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
 use serde_json::Value;
 use std::collections::HashMap;
 

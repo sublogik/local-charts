@@ -28,7 +28,7 @@ pub(in crate::ui) struct Header<'a> {
 /// A brand's own mark in `tile`, with a hairline around it.
 pub(in crate::ui) fn brand_mark(
     ui: &egui::Ui,
-    source: degenview_market_core::DataSource,
+    source: local_charts_market_core::DataSource,
     tile: egui::Rect,
 ) {
     kit::source_logo::paint(ui, source, tile);

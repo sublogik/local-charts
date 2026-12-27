@@ -7,8 +7,8 @@
 
 use crate::mcp::tool_proxy::ToolProxy;
 use crate::service::doji::claude::{self, Chat, Status};
-use degenview_doji::agent::{Ended, ModelError, Progress, ToolHost};
-use degenview_doji::chat::Mode;
+use local_charts_doji::agent::{Ended, ModelError, Progress, ToolHost};
+use local_charts_doji::chat::Mode;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -93,8 +93,8 @@ pub struct Running {
 
 /// What a new process is told of the chat so far, ahead of the next message: the words of the chat,
 /// not its tool calls. Empty for a chat that has only just begun.
-pub fn context(conversation: &degenview_doji::chat::Conversation) -> String {
-    use degenview_doji::chat::Role;
+pub fn context(conversation: &local_charts_doji::chat::Conversation) -> String {
+    use local_charts_doji::chat::Role;
     let mut turns = Vec::new();
     // What a request would be built from: cut to size, and without what the model declined.
     for message in &conversation.for_sending().messages {

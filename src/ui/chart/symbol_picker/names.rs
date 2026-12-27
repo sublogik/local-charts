@@ -4,10 +4,10 @@ use super::search::Backend;
 use crate::service::discovery::coin_index::CoinIndex;
 use crate::service::discovery::names::{Directory, Listed, Traditional};
 use crate::service::work_queue::{self, Pending};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::AssetNames;
 use eframe::egui;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::AssetNames;
 use std::sync::Arc;
 
 /// The names directory and the loads that fill it. Both are only read once per picker; until

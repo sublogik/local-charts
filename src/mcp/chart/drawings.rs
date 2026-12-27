@@ -10,7 +10,7 @@ use crate::mcp::types::parse_color;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::drawings::MAX_TEXT_CHARS;
 use crate::model::drawings::style::MAX_STROKE_WIDTH;
-use degenview_market_core::calendar::parse_timestamp;
+use local_charts_market_core::calendar::parse_timestamp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

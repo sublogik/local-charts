@@ -17,7 +17,7 @@ use crate::runtime::site_value::SiteValue;
 use crate::runtime::state::{AlertEvent, RuntimeState, SecuritySite};
 use crate::runtime::value::RuntimeValue;
 use crate::strategy::broker::Broker;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// What a checkpoint copies of a `RuntimeState`: what the script bounds (its names, its drawing
 /// limits, the alert cap) and, of what grows with the chart, only the part that does not (an

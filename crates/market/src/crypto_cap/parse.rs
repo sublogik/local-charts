@@ -2,9 +2,9 @@
 
 use crate::error::ProviderError;
 use crate::ports::http;
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::crypto_cap::{BITCOIN_ID, Reading, TetherCap};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::crypto_cap::{BITCOIN_ID, Reading, TetherCap};
 use serde_json::Value;
 
 /// The readings of a response, oldest first. A reading without a time or the figures an index is

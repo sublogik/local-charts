@@ -5,7 +5,7 @@ use super::TwelveData;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Http, Pace, Request, Retry};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, Ordering};
 

@@ -10,7 +10,7 @@ pub use presets::Starter;
 
 use crate::model::IndicatorConfig;
 use crate::model::pine::instance::PineInstance;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

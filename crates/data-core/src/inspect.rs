@@ -98,7 +98,7 @@ mod tests {
     use super::*;
     use crate::code::SymbolCode;
     use crate::observation::Values;
-    use degenview_market_core::Timeframe;
+    use local_charts_market_core::Timeframe;
 
     const HOUR: i64 = 3_600_000;
 

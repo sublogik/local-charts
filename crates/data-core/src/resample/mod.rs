@@ -16,8 +16,8 @@ use crate::definition::{DataKind, QuoteSide, SymbolDefinition};
 use crate::history;
 use crate::observation::{Observation, Scanned, Values};
 use crate::store::{ObservationStore, Range, StoreError};
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::{Kline, Timeframe};
 use thiserror::Error;
 
 /// The newest observations looked at for a series' value before the whole series is.

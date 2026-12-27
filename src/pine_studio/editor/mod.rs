@@ -32,13 +32,13 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::shortcut;
 use crate::ui::theme;
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui::{
     self, Align2, Event, FontId, Id, Key, Margin, Modifiers, Rect, RichText, Sense, Shape, Stroke,
     Ui, Vec2,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
 };
+use local_charts_pine::syntax::token::Diagnostic;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;

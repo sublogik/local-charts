@@ -21,8 +21,8 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::scroll::{Beyond, fade_edges};
 use crate::ui::kit::{self, sheet};
 use crate::ui::theme;
-use degenview_market_core::Timeframe;
 use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::Timeframe;
 use std::cmp::Ordering;
 use std::path::Path;
 

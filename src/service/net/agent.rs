@@ -12,7 +12,7 @@
 //! picks the agent again for each hop.
 
 use super::{current, dns};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 use ureq::config::ConfigBuilder;
 use ureq::http::{Response, Uri};

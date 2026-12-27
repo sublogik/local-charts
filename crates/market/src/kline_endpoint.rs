@@ -7,8 +7,8 @@ use super::candles::plan;
 use super::paging::{HistoryStart, Paging};
 use super::venue::candles::{CandleRequest, Span};
 use crate::error::ProviderError;
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 /// One exchange's REST kline endpoint.
 pub(crate) trait KlineEndpoint {

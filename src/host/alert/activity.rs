@@ -32,7 +32,7 @@ mod tests {
         AlertAsset, AlertCondition, AlertRuntimeCommand, AlertRuntimeCommandPayload, PriceAlert,
     };
     use crate::store::Store;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     const T0: i64 = 1_700_000_000_000;
 

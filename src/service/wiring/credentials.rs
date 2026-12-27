@@ -1,8 +1,8 @@
 use crate::service::keychain::api_keys::{
     self, AlpacaCredentialsStore, AlpacaSignInStore, ApiKeyStore, OandaCredentialsStore,
 };
-use degenview_market::ports::credentials::{AlpacaAuth, Credentials};
-use degenview_market_core::market::oanda::OandaCredentials;
+use local_charts_market::ports::credentials::{AlpacaAuth, Credentials};
+use local_charts_market_core::market::oanda::OandaCredentials;
 
 /// The login saved in Settings (the Keychain, or memory when it is turned off; Alpaca's sign-in
 /// or its keys), else the environment: `service::keychain::api_keys` holds the rules and the
@@ -61,18 +61,22 @@ impl<'a> KeychainCredentials<'a> {
 }
 
 impl Credentials for KeychainCredentials<'_> {
-    fn equity_configured(&self, source: degenview_market_core::DataSource) -> bool {
+    fn equity_configured(&self, source: local_charts_market_core::DataSource) -> bool {
         api_keys::sample_key(source).is_some_and(|s| s.configured == Some(true))
     }
 
     fn equity_token(
         &self,
-        source: degenview_market_core::DataSource,
-    ) -> Result<String, degenview_market::error::ProviderError> {
+        source: local_charts_market_core::DataSource,
+    ) -> Result<String, local_charts_market::error::ProviderError> {
         crate::service::equity_access::token(source)
     }
 
-    fn invalidate_equity_token(&self, source: degenview_market_core::DataSource, rejected: &str) {
+    fn invalidate_equity_token(
+        &self,
+        source: local_charts_market_core::DataSource,
+        rejected: &str,
+    ) {
         crate::service::equity_access::invalidate(source, rejected);
     }
 
@@ -84,7 +88,7 @@ impl Credentials for KeychainCredentials<'_> {
         // An atomic, never the Keychain: the quote engine asks this as it starts, on the frame
         // that builds the app. The environment's keys are what [`Self::alpaca`] would answer
         // with when no saved key is known.
-        let saved = api_keys::key_stamp(degenview_market_core::DataSource::Alpaca)
+        let saved = api_keys::key_stamp(local_charts_market_core::DataSource::Alpaca)
             .is_some_and(|stamp| stamp.configured == Some(true));
         let env = |name: &str| (self.env)(name).is_some_and(|value| !value.trim().is_empty());
         saved
@@ -96,7 +100,7 @@ impl Credentials for KeychainCredentials<'_> {
     fn alpaca_login_stamp(&self) -> u64 {
         // Atomics only. `revision` counts saves and removals; `configured` is what the first look
         // at the Keychain found (it is unknown until something has looked).
-        api_keys::key_stamp(degenview_market_core::DataSource::Alpaca).map_or(0, |stamp| {
+        api_keys::key_stamp(local_charts_market_core::DataSource::Alpaca).map_or(0, |stamp| {
             let looked = match stamp.configured {
                 None => 0,
                 Some(false) => 1,

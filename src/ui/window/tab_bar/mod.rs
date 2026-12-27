@@ -15,9 +15,9 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::shortcut;
 use crate::ui::theme;
-use degenview_market_core::InstrumentId;
 use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use geometry::close_rect;
+use local_charts_market_core::InstrumentId;
 use menu::menu_rows;
 use paint::{fade_edge, paint_feet, paint_outline};
 
@@ -44,11 +44,11 @@ const SETTINGS_BUTTON_WIDTH: f32 = 34.0;
 const LINK_BUTTON_WIDTH: f32 = 30.0;
 /// The user guide. Linked from Settings ▸ About on every platform and, on macOS, from the Help
 /// menu.
-pub const DOCS_URL: &str = "https://docs.degenview.app";
+pub const DOCS_URL: &str = "https://github.com/sublogik/local-charts#readme";
 /// The project's GitHub organisation and the website's support page (which has the Buy Me a Coffee
 /// link among other ways to help), linked from the strip's right end on every platform and, on
 /// macOS, from the Help menu too. Settings ▸ About reuses the same URL.
-pub const GITHUB_URL: &str = "https://github.com/degenview";
+pub const GITHUB_URL: &str = "https://github.com/sublogik/local-charts";
 pub const COFFEE_URL: &str = "https://degenview.app/support/";
 /// The hairline between two tabs at rest.
 const SEPARATOR_HEIGHT: f32 = 16.0;

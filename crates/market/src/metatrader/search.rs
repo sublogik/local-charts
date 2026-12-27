@@ -4,9 +4,9 @@ use super::{MetaTrader, failed};
 use crate::error::ProviderError;
 use crate::ports::terminal::TerminalSymbol;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::metatrader::Kind;
-use degenview_market_core::market::search_text::normalize;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::metatrader::Kind;
+use local_charts_market_core::market::search_text::normalize;
 
 /// A broker lists thousands of symbols; these many are ranked and shown.
 const HITS: usize = 30;

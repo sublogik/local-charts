@@ -28,10 +28,10 @@ use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::icons::Icon;
 use crate::ui::theme;
 pub use buttons::bar_buttons;
-use degenview_market_core::{Listing, Timeframe};
 use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use grid::{COLUMNS, Grid};
 use keys::Keys;
+use local_charts_market_core::{Listing, Timeframe};
 use state::{State, Typed};
 
 /// A chip's height.

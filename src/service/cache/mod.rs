@@ -11,12 +11,12 @@ pub mod disk;
 pub mod lookup;
 
 use crate::service::for_source;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::candles::TAIL_LIMIT;
-use degenview_market::venue::info::Caching;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::candles::TAIL_LIMIT;
+use local_charts_market::venue::info::Caching;
 #[cfg(test)]
-use degenview_market_core::DataSource;
-use degenview_market_core::{Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -207,7 +207,7 @@ fn store(key: &str, requested: u32, mut candles: Vec<Kline>, limit: u32) -> Vec<
 }
 
 /// Forgets every series of `source`: what was held of it is wrong.
-pub fn forget_source(source: degenview_market_core::DataSource) {
+pub fn forget_source(source: local_charts_market_core::DataSource) {
     let prefix = format!("{source:?}:");
     forget_where(|key| key.starts_with(&prefix));
 }
@@ -226,7 +226,7 @@ fn forget_where(forget: impl Fn(&str) -> bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::ports::http;
+    use local_charts_market::ports::http;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn candle(open_time: i64, close: f64) -> Kline {
@@ -343,7 +343,7 @@ mod tests {
             asked.lock().unwrap().push(limit);
             if limit == TAIL_LIMIT {
                 Err(ProviderError::refused(
-                    degenview_market_core::DataSource::Alpaca,
+                    local_charts_market_core::DataSource::Alpaca,
                     "No data in that window",
                 ))
             } else {

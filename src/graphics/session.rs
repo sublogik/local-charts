@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
 use super::ladder::Rung;
 use super::persist;

@@ -6,9 +6,9 @@ use crate::catalog::search::WIDE_HITS;
 use crate::error::ProviderError;
 use crate::ports::gateway::Share;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::company_name;
-use degenview_market_core::market::{ibkr_listing::Listing, option};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::company_name;
+use local_charts_market_core::market::{ibkr_listing::Listing, option};
 
 /// Existing US SMART watchlists and archives keep their original ids. All other listings
 /// use the broker's own contract identity, never a guess based on the spelling of a ticker.

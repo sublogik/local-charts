@@ -8,8 +8,8 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::time_text::date_text;
 use crate::ui::kit::{self, MEDIUM, SEMIBOLD, outline};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::DataSource;
 
 /// The height of the tabs' well and of the pull-down beside it.
 const CONTROL: f32 = 32.0;

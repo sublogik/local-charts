@@ -452,13 +452,13 @@ pub fn runtime_badge(
         (
             label,
             Tone::Good,
-            tr!("Alerts keep being checked when DegenView is closed."),
+            tr!("Alerts keep being checked when Local Charts is closed."),
         )
     } else {
         (
             tr!("Foreground evaluation only"),
             Tone::Warning,
-            tr!("Alerts are only checked while DegenView is open."),
+            tr!("Alerts are only checked while Local Charts is open."),
         )
     }
 }
@@ -1502,7 +1502,7 @@ fn history_row(
                     Sense::hover(),
                 )
                 .on_hover_text(tr!(
-                    "Seen late: the price crossed while DegenView was not watching."
+                    "Seen late: the price crossed while Local Charts was not watching."
                 ));
             width + 6.0
         },
@@ -1683,7 +1683,7 @@ fn clear_dialog(
 mod tests {
     use super::*;
     use crate::model::alert::{AlertCurrency, AlertDeliveryRecord, AlertNotificationPermission};
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn asset(symbol: &str, name: &str) -> AlertAsset {
         AlertAsset::new(

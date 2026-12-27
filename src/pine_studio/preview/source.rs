@@ -6,10 +6,10 @@ use crate::model::pine::script::ScriptType;
 use crate::pine_studio::workspace::PreviewInput;
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::PREVIEW_INSTANCE;
-use degenview_pine::compiler;
-use degenview_pine::compiler::program::VisualOutput;
-use degenview_pine::inputs::values::{self, InputEdit, InputValues};
-use degenview_pine::syntax::token::{DiagnosticSeverity, Limits};
+use local_charts_pine::compiler;
+use local_charts_pine::compiler::program::VisualOutput;
+use local_charts_pine::inputs::values::{self, InputEdit, InputValues};
+use local_charts_pine::syntax::token::{DiagnosticSeverity, Limits};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -18,7 +18,7 @@ impl PreviewState {
         &self,
     ) -> crate::ui::alert::pine_editor::PineAlertMarket {
         crate::ui::alert::pine_editor::PineAlertMarket {
-            symbol_key: degenview_market_core::InstrumentId::new(
+            symbol_key: local_charts_market_core::InstrumentId::new(
                 self.market.source,
                 &self.market.ticker,
             )
@@ -123,7 +123,7 @@ impl PreviewState {
     /// The runtime failure of the script on the chart, if its last run stopped early.
     pub(in crate::pine_studio) fn runtime_error(
         &self,
-    ) -> Option<&degenview_pine::syntax::token::Diagnostic> {
+    ) -> Option<&local_charts_pine::syntax::token::Diagnostic> {
         self.card.pine_error()
     }
 
@@ -132,7 +132,7 @@ impl PreviewState {
     pub(in crate::pine_studio) fn runtime_error_for(
         &self,
         source: &str,
-    ) -> Option<&degenview_pine::syntax::token::Diagnostic> {
+    ) -> Option<&local_charts_pine::syntax::token::Diagnostic> {
         if self.applied_source.as_deref() == Some(source) {
             self.runtime_error()
         } else {

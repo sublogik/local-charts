@@ -4,7 +4,7 @@ use super::Polymarket;
 use crate::error::ProviderError;
 use crate::venue::prediction::{self, BATCH};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
-use degenview_market_core::exchange::Market;
+use local_charts_market_core::exchange::Market;
 
 impl QuoteSource for Polymarket {
     fn batch_size(&self, _: Market) -> usize {
@@ -38,7 +38,7 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Polymarket,
+                    local_charts_market_core::DataSource::Polymarket,
                     "123",
                 )],
             )

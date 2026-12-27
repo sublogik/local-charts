@@ -1,11 +1,11 @@
 //! Bringing the tab's charts into one of the grid's named shapes: which charts stay, which go (once
 //! confirmed) and which are copied to fill the places left. The shapes and the choice of charts are
-//! `degenview_chart_core::grid`'s.
+//! `local_charts_chart_core::grid`'s.
 
 use crate::i18n::{tr, tr_n};
 use crate::workspace::ChartWorkspace;
-use degenview_chart_core::grid::{PRESET_GROUPS, Preset};
 use eframe::egui;
+use local_charts_chart_core::grid::{PRESET_GROUPS, Preset};
 
 impl ChartWorkspace {
     /// The preset the grid is in, if it is in one.

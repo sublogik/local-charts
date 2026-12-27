@@ -13,10 +13,10 @@ use crate::model::watchlist::quote::Direction;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_market_core::InstrumentId;
 use eframe::egui::{
     self, Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Ui, Vec2, pos2,
 };
+use local_charts_market_core::InstrumentId;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 

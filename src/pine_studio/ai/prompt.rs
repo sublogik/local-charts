@@ -10,8 +10,8 @@ use crate::i18n::tr;
 use crate::pine_studio::drawer;
 use crate::pine_studio::library::demo::BUNDLED;
 use crate::service::llm::ChatMessage;
-use degenview_pine::compiler::symbol_catalog;
-use degenview_pine::syntax::token::Diagnostic;
+use local_charts_pine::compiler::symbol_catalog;
+use local_charts_pine::syntax::token::Diagnostic;
 use serde::{Deserialize, Serialize};
 
 /// Same cap as the MCP server's script edits: a bigger script is a runaway, not a script.
@@ -403,7 +403,7 @@ fn without_script(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::service::llm::Role;
-    use degenview_pine::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
+    use local_charts_pine::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
 
     fn error(message: &str) -> Diagnostic {
         Diagnostic::error(

@@ -20,11 +20,11 @@ use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::connection_test::ConnectionTest;
 use crate::ui::settings::window::{card, section, status_message};
 use crate::ui::{kit, theme};
-use degenview_market::error::ProviderError;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
 use eframe::egui;
 use eframe::egui::collapsing_header::CollapsingState;
+use local_charts_market::error::ProviderError;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
 
 pub type AlpacaForm = CredentialForm<AlpacaCredentials>;
 pub type OandaForm = CredentialForm<OandaCredentials>;
@@ -557,7 +557,7 @@ pub(in crate::ui) fn optional_notice(ui: &mut egui::Ui) {
         theme::text_secondary(),
         tr!("A key is optional"),
         Some(tr!(
-            "CoinMarketCap works without an API key. Adding one gives DegenView higher API rate limits."
+            "CoinMarketCap works without an API key. Adding one gives Local Charts higher API rate limits."
         )),
         None,
     );
@@ -1082,7 +1082,7 @@ mod tests {
         );
         form.start_test(None, || {
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::CoinMarketCap,
+                local_charts_market_core::DataSource::CoinMarketCap,
                 "ignored: one test at a time",
             ))
         });
@@ -1095,8 +1095,8 @@ mod tests {
 
         form.start_test(None, || {
             Err(ProviderError::new(
-                degenview_market_core::DataSource::CoinMarketCap,
-                degenview_market::error::ErrorKind::Unauthorized,
+                local_charts_market_core::DataSource::CoinMarketCap,
+                local_charts_market::error::ErrorKind::Unauthorized,
             ))
         });
         wait_for_test(&mut form);

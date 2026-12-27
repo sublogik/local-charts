@@ -6,9 +6,9 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, PoolChains, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{from_change_percent, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -140,7 +140,7 @@ mod tests {
     use super::*;
     use crate::ports::fakes::{Rig, Sent};
     use crate::ports::http::Error;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const NOW: i64 = Rig::NOON;
 

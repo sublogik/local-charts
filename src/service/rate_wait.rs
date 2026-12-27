@@ -3,7 +3,7 @@
 //! person why.
 
 use crate::service::net::rate_limit;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::{DataSource, Listing};
 use std::time::{Duration, Instant};
 
 /// How much is left of the pause `venue`'s host asked this address for; `None` when it asked for

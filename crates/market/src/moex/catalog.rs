@@ -11,9 +11,9 @@ use crate::venue::search::{
     Cut, Found, NAME_SEPARATOR, NamedAssets, SearchResult, StockListing, SymbolSearch,
 };
 use crate::venue::ticker::json;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::grammar;
-use degenview_market_core::market::search_text::normalize;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::grammar;
+use local_charts_market_core::market::search_text::normalize;
 use serde::{Deserialize, Serialize};
 
 /// The exchange's name for the listing a stock's chart shows it on.

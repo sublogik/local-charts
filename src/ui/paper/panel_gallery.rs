@@ -13,8 +13,8 @@ use crate::ui::paper::tables::{
 };
 use crate::ui::render_tests::Screen;
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Vec2};
+use local_charts_market_core::DataSource;
 
 fn instrument(symbol: &str, name: &str, source: DataSource, tick: f64) -> PaperInstrument {
     let mut instrument = PaperInstrument::chart(symbol, name, source);

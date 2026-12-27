@@ -6,10 +6,10 @@ use crate::ports::http::{self, Retry};
 use crate::venue::candles::{CandleRequest, TAIL_LIMIT};
 use crate::venue::quotes::QuoteRequest;
 use crate::venue::search::{Cut, NAME_SEPARATOR, Order};
-use degenview_market_core::calendar::iso8601;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::bucket::bucket_start_ms;
-use degenview_market_core::market::crypto_cap::{
+use local_charts_market_core::calendar::iso8601;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::bucket::bucket_start_ms;
+use local_charts_market_core::market::crypto_cap::{
     CRYPTO_CAPS, Composition, Factors, TetherCap, Unit,
 };
 use std::time::Duration;

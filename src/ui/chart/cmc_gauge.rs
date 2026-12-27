@@ -4,12 +4,12 @@
 use crate::i18n::tr;
 use crate::ui::kit::{self, BOLD, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
-use degenview_market_core::market::cmc;
-use degenview_market_core::market::cmc::{Classification, LatestReading};
 use eframe::egui::{
     self, Align2, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2,
     text::LayoutJob, vec2,
 };
+use local_charts_market_core::market::cmc;
+use local_charts_market_core::market::cmc::{Classification, LatestReading};
 use std::f32::consts::PI;
 
 const RED: Color32 = kit::RED;
@@ -508,7 +508,7 @@ fn sparkline(ui: &Ui, painter: &Painter, rect: Rect, history: &[(i64, f64)]) {
 /// Epoch milliseconds → "Sep 27".
 fn date_label(epoch_ms: i64) -> String {
     let (year, month, day) =
-        degenview_market_core::calendar::civil_from_days(epoch_ms.div_euclid(86_400_000));
+        local_charts_market_core::calendar::civil_from_days(epoch_ms.div_euclid(86_400_000));
     crate::i18n::datetime::month_day(year, month, day)
 }
 

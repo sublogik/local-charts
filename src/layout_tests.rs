@@ -757,23 +757,27 @@ fn module_of(file: &str) -> Vec<String> {
 /// [`FORBIDDEN_IMPORTS`] these are paths of any crate, and a path counts however it is written (a
 /// `use`, a group, an alias or in the code). The service layer draws nothing: a job that wants a
 /// frame calls the [`Notify`](crate::service::notify::Notify) it was given. The layers below the
-/// service do not know the venues (`degenview_market`), as they do not know `service`. The views' use
+/// service do not know the venues (`local_charts_market`), as they do not know `service`. The views' use
 /// of the venues is [`VIEWS_MAY_NAME_OF_THE_MARKET`].
 const FORBIDDEN_PATHS: &[(&str, &[&str], &str)] = &[
     ("service", &["egui"], "call a Notify to ask for a frame"),
     ("service", &["eframe"], "call a Notify to ask for a frame"),
     (
         "crash_report",
-        &["degenview_market"],
+        &["local_charts_market"],
         VENUES_ARE_THE_SERVICES,
     ),
-    ("graphics", &["degenview_market"], VENUES_ARE_THE_SERVICES),
-    ("model", &["degenview_market"], VENUES_ARE_THE_SERVICES),
-    ("store", &["degenview_market"], VENUES_ARE_THE_SERVICES),
+    (
+        "graphics",
+        &["local_charts_market"],
+        VENUES_ARE_THE_SERVICES,
+    ),
+    ("model", &["local_charts_market"], VENUES_ARE_THE_SERVICES),
+    ("store", &["local_charts_market"], VENUES_ARE_THE_SERVICES),
 ];
 
 /// Why a layer below the service may not name the venues.
-const VENUES_ARE_THE_SERVICES: &str = "the venues are the services' to know: take the market's pure types from `degenview_market_core`";
+const VENUES_ARE_THE_SERVICES: &str = "the venues are the services' to know: take the market's pure types from `local_charts_market_core`";
 
 /// Uses of [`FORBIDDEN_PATHS`] that remain, as `(file under src/, path named)`. These hand egui
 /// the pictures it shows (decoded images, textures, image loaders, the Screenshot Studio's
@@ -813,18 +817,18 @@ fn reaches(path: &[String], target: &[&str]) -> bool {
 
 #[test]
 fn a_forbidden_path_is_found_however_it_is_written() {
-    let market = ["degenview_market"];
+    let market = ["local_charts_market"];
     let names = |source: &str| names_path(source, &module_of("ui/chart/mod.rs"), &market);
-    assert!(names("use degenview_market::cmc::LatestReading;"));
-    assert!(names("use degenview_market::{error, venue::Venue};"));
+    assert!(names("use local_charts_market::cmc::LatestReading;"));
+    assert!(names("use local_charts_market::{error, venue::Venue};"));
     assert!(names(
-        "use degenview_market as venues;\nfn f() { venues::fx(); }"
+        "use local_charts_market as venues;\nfn f() { venues::fx(); }"
     ));
-    assert!(names("fn f() { degenview_market::fx(); }"));
-    assert!(names("use degenview_market::*;"));
-    assert!(!names("#[cfg(test)]\nuse degenview_market::fx;"));
+    assert!(names("fn f() { local_charts_market::fx(); }"));
+    assert!(names("use local_charts_market::*;"));
+    assert!(!names("#[cfg(test)]\nuse local_charts_market::fx;"));
     assert!(!names("use crate::service::{ProviderError, fetch_klines};"));
-    assert!(!names("use degenview_market_core::market::cmc;"));
+    assert!(!names("use local_charts_market_core::market::cmc;"));
     // A bound that captures a lifetime is no import.
     assert!(!names(
         "fn f<'a>() -> impl Iterator<Item = u8> + use<'a> { x() }"
@@ -865,22 +869,22 @@ fn layers_name_only_what_they_may() {
     );
 }
 
-/// What the views may name of `degenview_market`: the types it defines for the answers they show (a
+/// What the views may name of `local_charts_market`: the types it defines for the answers they show (a
 /// search hit, a prediction market's event, why a provider failed) and for a request they make.
 /// The venues, their capabilities and their ports are the services' to know: a view asks a
 /// `service::` function, a host or `service::discovery`.
 const VIEWS_MAY_NAME_OF_THE_MARKET: &[&[&str]] = &[
-    &["degenview_market", "error", "ErrorKind"],
-    &["degenview_market", "error", "ProviderError"],
-    &["degenview_market", "venue", "candles", "CandleRequest"],
-    &["degenview_market", "venue", "candles", "Span"],
-    &["degenview_market", "venue", "options", "OptionChain"],
-    &["degenview_market", "venue", "options", "OptionQuote"],
-    &["degenview_market", "venue", "search", "EventInfo"],
-    &["degenview_market", "venue", "search", "EventStats"],
-    &["degenview_market", "venue", "search", "NAME_SEPARATOR"],
-    &["degenview_market", "venue", "search", "SearchResult"],
-    &["degenview_market", "venue", "search", "StockListing"],
+    &["local_charts_market", "error", "ErrorKind"],
+    &["local_charts_market", "error", "ProviderError"],
+    &["local_charts_market", "venue", "candles", "CandleRequest"],
+    &["local_charts_market", "venue", "candles", "Span"],
+    &["local_charts_market", "venue", "options", "OptionChain"],
+    &["local_charts_market", "venue", "options", "OptionQuote"],
+    &["local_charts_market", "venue", "search", "EventInfo"],
+    &["local_charts_market", "venue", "search", "EventStats"],
+    &["local_charts_market", "venue", "search", "NAME_SEPARATOR"],
+    &["local_charts_market", "venue", "search", "SearchResult"],
+    &["local_charts_market", "venue", "search", "StockListing"],
 ];
 
 /// Whether `path` is `allowed` or something inside it (a glob counts only when it is inside).
@@ -890,11 +894,11 @@ fn is_within(path: &[String], allowed: &[&str]) -> bool {
     head.len() >= allowed.len() && head[..allowed.len()] == *allowed
 }
 
-/// What `source`, a file of a view at `module`, names of `degenview_market` beyond
+/// What `source`, a file of a view at `module`, names of `local_charts_market` beyond
 /// [`VIEWS_MAY_NAME_OF_THE_MARKET`], as the paths are written. A glob is within an allowed type only
-/// when it is inside it, so `use degenview_market::*;` is never allowed.
+/// when it is inside it, so `use local_charts_market::*;` is never allowed.
 fn market_beyond_what_views_may_name(source: &str, module: &[String]) -> BTreeSet<String> {
-    let market = ["degenview_market"];
+    let market = ["local_charts_market"];
     survey(source, module)
         .named
         .into_iter()
@@ -934,28 +938,33 @@ fn a_view_naming_the_market_is_found_however_it_is_written() {
             .into_iter()
             .collect::<Vec<_>>()
     };
-    assert!(beyond("use degenview_market::error::ProviderError;").is_empty());
-    assert!(beyond("use degenview_market::{error::ErrorKind, venue::candles::Span};").is_empty());
-    assert!(beyond("fn f(e: degenview_market::venue::search::SearchResult) {}").is_empty());
-    assert_eq!(beyond("use degenview_market::*;"), ["degenview_market::*"]);
+    assert!(beyond("use local_charts_market::error::ProviderError;").is_empty());
+    assert!(
+        beyond("use local_charts_market::{error::ErrorKind, venue::candles::Span};").is_empty()
+    );
+    assert!(beyond("fn f(e: local_charts_market::venue::search::SearchResult) {}").is_empty());
     assert_eq!(
-        beyond("use degenview_market::venue::*;"),
-        ["degenview_market::venue::*"]
+        beyond("use local_charts_market::*;"),
+        ["local_charts_market::*"]
     );
     assert_eq!(
-        beyond("use degenview_market::venue::search::*;"),
-        ["degenview_market::venue::search::*"]
+        beyond("use local_charts_market::venue::*;"),
+        ["local_charts_market::venue::*"]
     );
     assert_eq!(
-        beyond("use degenview_market as venues;\nfn f() { venues::fx(); }"),
-        ["degenview_market", "degenview_market::fx"]
+        beyond("use local_charts_market::venue::search::*;"),
+        ["local_charts_market::venue::search::*"]
     );
     assert_eq!(
-        beyond("use degenview_market::cmc::LatestReading;"),
-        ["degenview_market::cmc::LatestReading"]
+        beyond("use local_charts_market as venues;\nfn f() { venues::fx(); }"),
+        ["local_charts_market", "local_charts_market::fx"]
     );
-    assert!(beyond("#[cfg(test)]\nuse degenview_market::venues::Venues;").is_empty());
-    assert!(beyond("use degenview_market_core::market::cmc;").is_empty());
+    assert_eq!(
+        beyond("use local_charts_market::cmc::LatestReading;"),
+        ["local_charts_market::cmc::LatestReading"]
+    );
+    assert!(beyond("#[cfg(test)]\nuse local_charts_market::venues::Venues;").is_empty());
+    assert!(beyond("use local_charts_market_core::market::cmc;").is_empty());
 }
 
 /// What the market crates (the pure types and the venues) may not name, and what a venue has
@@ -976,17 +985,22 @@ const MARKET_CRATES_NEVER_NAME: &[(&[&str], &str)] = &[
 const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
     ("alert-core", &["serde"]),
     // Chart kinds, the bars they construct and alert text: pure arithmetic over the market types.
-    ("bars", &["degenview-market-core", "serde", "serde_json"]),
+    ("bars", &["local-charts-market-core", "serde", "serde_json"]),
     // The economic calendar: the provider's JSON over a port the app implements.
     (
         "calendar",
-        &["degenview-market-core", "serde", "serde_json", "thiserror"],
+        &[
+            "local-charts-market-core",
+            "serde",
+            "serde_json",
+            "thiserror",
+        ],
     ),
     // The chart's axes and grid: pure arithmetic over a calendar, which the core already has,
     // and the saved form of the grid.
     (
         "chart-core",
-        &["degenview-market-core", "serde", "serde_json"],
+        &["local-charts-market-core", "serde", "serde_json"],
     ),
     // Formats and mapping: bytes in, observations out, on any target.
     (
@@ -995,8 +1009,8 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
             // Behind the `parquet` feature, which a browser build leaves off.
             "bytes",
             "parquet",
-            "degenview-data-core",
-            "degenview-market-core",
+            "local-charts-data-core",
+            "local-charts-market-core",
             "jiff",
             "serde",
             "serde_json",
@@ -1009,7 +1023,7 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
         "data-core",
         // jiff: the time zone database, pure Rust and built in, so it works in a browser too.
         &[
-            "degenview-market-core",
+            "local-charts-market-core",
             "jiff",
             "serde",
             "serde_json",
@@ -1021,9 +1035,9 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
         "data-sqlite",
         &[
             // For its benchmark only.
-            "degenview-data",
-            "degenview-data-core",
-            "degenview-market-core",
+            "local-charts-data",
+            "local-charts-data-core",
+            "local-charts-market-core",
             "rusqlite",
             "serde_json",
         ],
@@ -1034,8 +1048,8 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
     (
         "market",
         &[
-            "degenview-data-core",
-            "degenview-market-core",
+            "local-charts-data-core",
+            "local-charts-market-core",
             "serde",
             "serde_json",
             "thiserror",
@@ -1047,9 +1061,9 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
     (
         "pine",
         &[
-            "degenview-alert-core",
-            "degenview-bars",
-            "degenview-market-core",
+            "local-charts-alert-core",
+            "local-charts-bars",
+            "local-charts-market-core",
             "jiff",
             "serde",
             "serde_json",

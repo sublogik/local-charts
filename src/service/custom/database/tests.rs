@@ -5,10 +5,10 @@
 use super::*;
 use crate::service::custom::tests::{Scratch, wait_for};
 use crate::service::custom::{Refusal, Supervisor};
-use degenview_data::decode::Format;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data::time::TimeFormat;
-use degenview_data_core::{ConnectionState, DataKind, MemoryStore, Range, Values};
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data::time::TimeFormat;
+use local_charts_data_core::{ConnectionState, DataKind, MemoryStore, Range, Values};
 use rusqlite::Connection;
 
 fn database(rows: &[(i64, f64)]) -> Scratch {

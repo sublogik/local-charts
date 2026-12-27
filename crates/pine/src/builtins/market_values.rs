@@ -10,9 +10,9 @@ use crate::runtime::value::RuntimeValue;
 use crate::time;
 use crate::time::now_ms;
 use crate::time::trading_session::MarketSessions;
-use degenview_bars::ChartKind;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_bars::ChartKind;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 const MILLIS_PER_DAY: i64 = 86_400_000;
 
@@ -255,7 +255,7 @@ mod tests {
         // Sunday 29 Nov 2026, 22:30 UTC is 17:30 in New York: Monday 30 Nov's trading day, as
         // TradingView documents `time_tradingday` for EURUSD.
         let mut fixture = Fixture::new(1_795_991_400_000, 1_800.0);
-        fixture.symbol.grid = degenview_market_core::market::bucket::Grid::Forex;
+        fixture.symbol.grid = local_charts_market_core::market::bucket::Grid::Forex;
         assert_eq!(
             fixture.read("time_tradingday"),
             Some(RuntimeValue::Int(1_795_996_800_000))

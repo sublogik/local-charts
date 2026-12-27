@@ -1,5 +1,5 @@
 [package]
-name = "degenview-market"
+name = "local-charts-market"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -10,8 +10,8 @@ publish = false
 # The network, the clock, the credentials and the cache are ports (`ports`): nothing here opens a
 # socket, reads a file or draws.
 [dependencies]
-degenview-data-core.workspace = true
-degenview-market-core.workspace = true
+local-charts-data-core.workspace = true
+local-charts-market-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

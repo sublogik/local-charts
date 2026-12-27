@@ -15,8 +15,8 @@ use crate::model::portfolio::{
 use crate::model::watchlist::quote::Freshness;
 use crate::service::fx::{Conversion, FxRateService};
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -597,7 +597,7 @@ mod tests {
     use super::*;
     use crate::model::portfolio::{Portfolio, PortfolioSource, PortfolioTransactionType};
     use crate::model::watchlist::quote::WatchlistQuote;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     struct FakeFx;
 

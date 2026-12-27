@@ -24,15 +24,15 @@ use crate::model::overlay::{OverlayId, OverlayList};
 use crate::service::custom::changes::Version;
 use crate::service::provider_message;
 use crate::service::{self, LiveCandles};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market_core::market;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::feed::SETTLED_POLL;
-use degenview_market_core::market::history::OlderHistory;
-use degenview_market_core::market::live::{LiveFold, LiveMark};
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use eframe::egui;
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market_core::market;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::feed::SETTLED_POLL;
+use local_charts_market_core::market::history::OlderHistory;
+use local_charts_market_core::market::live::{LiveFold, LiveMark};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -103,13 +103,15 @@ impl OverlayBackend for ServiceBackend {
         timeframe: Timeframe,
         end_ms: i64,
     ) -> Result<Vec<Kline>, ProviderError> {
-        service::fetch_candles(&degenview_market::venue::candles::CandleRequest::between(
-            market,
-            timeframe,
-            0,
-            end_ms,
-            market::history::page(market.source()),
-        ))
+        service::fetch_candles(
+            &local_charts_market::venue::candles::CandleRequest::between(
+                market,
+                timeframe,
+                0,
+                end_ms,
+                market::history::page(market.source()),
+            ),
+        )
     }
 }
 

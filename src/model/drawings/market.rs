@@ -6,7 +6,7 @@
 //! A drawing that names none is dropped on reading.
 
 use super::{Drawing, FILED_FORMAT, MARKET_FORMAT, PANE_FORMAT, groups, lenient};
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;

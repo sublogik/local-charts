@@ -4,8 +4,8 @@ use crate::ports::terminal::{TerminalSymbol, Tick};
 use crate::venue::candles::{CandleRequest, CandleSource, KeptCandles};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::SymbolSearch;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
 
 const HOUR: i64 = 3_600_000;
 

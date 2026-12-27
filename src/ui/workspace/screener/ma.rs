@@ -1,8 +1,8 @@
 //! One legend, one precision policy and one distance convention in both the
 //! scanner and the stock details pane.
 use crate::ui::{kit, theme};
-use degenview_market_core::screener::{Distance, PERIODS};
 use eframe::egui::{Color32, Rect, Ui, pos2};
+use local_charts_market_core::screener::{Distance, PERIODS};
 
 pub(crate) fn name(i: usize) -> String {
     format!("{}{}", PERIODS[i % 4], ["D", "W", "M"][i / 4])

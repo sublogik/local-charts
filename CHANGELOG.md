@@ -4,6 +4,19 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.4.0 (2026-12-27)
+
+### New
+
+- Added a new geometric LC app icon and logo across the Windows executable, installer, taskbar, Settings and chart mark, and removed all legacy upstream logo and banner assets.
+- Local Charts now checks for updates automatically on startup, downloads verified updates in the background on fresh installs (still toggleable in Settings → About), and installs silently with no installer window when you click Restart to update.
+- Local Charts is now fully standalone with its own Local Charts branding across the app, all 7 translations, Rust workspace crates, packages and links to sublogik/local-charts (keeping upstream fork attribution credit).
+- Automatic lossless upgrade migration moves degenview.sqlite (and WAL/SHM sidecars) to local-charts.sqlite and copies existing Windows Credential Manager entries to LocalCharts.* on first read with zero data or key loss.
+
+### Fixed
+
+- Updated remaining in-app repository, documentation and startup/crash dialog references to Local Charts and removed the unused legacy upstream Windows installer script.
+
 ## 1.3.0 (2026-12-27)
 
 ### New

@@ -20,7 +20,7 @@ use crate::model::chart::canvas::{
     ScaleAppearance, ScaleTextSize, WatermarkAppearance, WatermarkMode,
 };
 use crate::model::chart::kind::LineDash;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 
 pub type TemplateId = u64;

@@ -3,7 +3,7 @@
 
 use super::{ApiError, MAX_OBSERVATIONS, invalid};
 use crate::time::{TimeFormat, TimeReader};
-use degenview_data_core::{
+use local_charts_data_core::{
     Availability, DataKind, FieldName, Observation, SymbolDefinition, Values,
 };
 use serde_json::{Map, Value, json};

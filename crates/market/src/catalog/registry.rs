@@ -5,7 +5,7 @@
 //! clearing one reaches only what was built from it.
 
 use super::Loaded;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex, Weak};
 
 /// The memory of a catalog, whatever it lists.
@@ -48,7 +48,7 @@ mod tests {
     use super::super::Catalog;
     use super::*;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::{DataSource, Listing};
+    use local_charts_market_core::{DataSource, Listing};
 
     fn catalog(rig: &Rig, namespace: &'static str) -> Catalog<String> {
         Catalog::new(Listing::spot(DataSource::Bybit), namespace, &rig.context())

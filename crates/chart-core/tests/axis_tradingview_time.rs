@@ -5,7 +5,7 @@
 //! TradingView weighs its first bar from the bar before it, which it does not hand out, so the first
 //! bar is left out of the comparison.
 
-use degenview_chart_core::axis::time::{Cadence, TimeAxis, hour24};
+use local_charts_chart_core::axis::time::{Cadence, TimeAxis, hour24};
 use std::collections::HashMap;
 
 const MONTHS: [&str; 12] = [
@@ -35,13 +35,13 @@ fn times(fixture: &Fixture) -> Vec<i64> {
             // Monthly candles open on the first of the month, which is not a fixed number of days.
             for _ in 0..count.parse::<usize>().unwrap() {
                 let (year, month, _) =
-                    degenview_market_core::calendar::civil_from_days(time / 86_400);
+                    local_charts_market_core::calendar::civil_from_days(time / 86_400);
                 let (year, month) = if month == 12 {
                     (year + 1, 1)
                 } else {
                     (year, month + 1)
                 };
-                time = degenview_market_core::calendar::days_from_civil(year, month, 1) * 86_400;
+                time = local_charts_market_core::calendar::days_from_civil(year, month, 1) * 86_400;
                 times.push(time);
             }
         } else if let Some(count) = token.strip_prefix('D') {

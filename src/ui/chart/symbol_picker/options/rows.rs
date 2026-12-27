@@ -12,14 +12,14 @@ use crate::i18n::{tr, tr_c, tr_n};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::theme;
-use degenview_market::venue::options::OptionQuote;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::option::{Right, strike_text};
-use degenview_market_core::market::option_price::{
+use eframe::egui::{self, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use local_charts_market::venue::options::OptionQuote;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::option::{Right, strike_text};
+use local_charts_market_core::market::option_price::{
     Priced, RISK_FREE_RATE, black_scholes, days_to_expiry, implied_volatility, mid_price,
     quoted_at_ms, years_to_expiry,
 };
-use eframe::egui::{self, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 pub const ROW_HEIGHT: f32 = 44.0;
 pub const BAR_HEIGHT: f32 = 44.0;
@@ -936,7 +936,7 @@ mod tests {
             Right::Put => "AAPL261218P00200000",
         };
         ContractRow {
-            result: degenview_market::venue::search::SearchResult::new(
+            result: local_charts_market::venue::search::SearchResult::new(
                 DataSource::Yahoo,
                 symbol.to_owned(),
                 symbol,
@@ -946,7 +946,7 @@ mod tests {
                 implied_volatility: volatility,
                 ..quote(None, None)
             },
-            expiry: degenview_market_core::market::option::parse(symbol)
+            expiry: local_charts_market_core::market::option::parse(symbol)
                 .expect("contract")
                 .expiry_day,
         }
@@ -956,8 +956,8 @@ mod tests {
     fn the_model_prices_a_contract_from_its_volatility_and_leaves_one_without_it_blank() {
         let expiry = contract(Right::Call, Some(0.25)).expiry;
         // A month before the close, on a share at the strike.
-        let now =
-            degenview_market_core::market::option_price::expiry_close_ms(expiry) - 30 * 86_400_000;
+        let now = local_charts_market_core::market::option_price::expiry_close_ms(expiry)
+            - 30 * 86_400_000;
         let call = modelled(
             &contract(Right::Call, Some(0.25)),
             Right::Call,
@@ -991,7 +991,7 @@ mod tests {
         assert_eq!(delta_text(-0.0004), "0.00");
         assert_eq!(delta_text(-0.594), "−0.59");
         // Past the close nothing is left to price.
-        let late = degenview_market_core::market::option_price::expiry_close_ms(expiry) + 1;
+        let late = local_charts_market_core::market::option_price::expiry_close_ms(expiry) + 1;
         assert!(
             modelled(
                 &contract(Right::Call, Some(0.25)),
@@ -1013,13 +1013,13 @@ mod tests {
 
     #[test]
     fn the_volatility_is_what_the_bid_and_ask_imply_else_what_the_source_quotes() {
-        use degenview_market_core::market::option_price::{black_scholes, expiry_close_ms};
+        use local_charts_market_core::market::option_price::{black_scholes, expiry_close_ms};
         let expiry = contract(Right::Call, None).expiry;
         // Mid-session a month out, so the model's clock is now.
         let now = expiry_close_ms(expiry) - 30 * 86_400_000;
         let now = now - (now.rem_euclid(86_400_000)) + 15 * 3_600_000;
         let years = (expiry_close_ms(expiry)
-            - degenview_market_core::market::option_price::quoted_at_ms(now))
+            - local_charts_market_core::market::option_price::quoted_at_ms(now))
             as f64
             / (365.0 * 86_400_000.0);
         let worth = black_scholes(Right::Call, 200.0, 200.0, years, 0.30, 0.04)
@@ -1058,7 +1058,7 @@ mod tests {
 
     #[test]
     fn the_bar_says_how_long_the_date_has_left() {
-        use degenview_market_core::market::option_price::expiry_close_ms;
+        use local_charts_market_core::market::option_price::expiry_close_ms;
         let day = contract(Right::Call, None).expiry;
         let close = expiry_close_ms(day);
         assert_eq!(expires(day, close - 1), "Expires today");

@@ -4,12 +4,12 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::SymbolSearch;
-use degenview_data_core::{
+use local_charts_data_core::{
     Availability, DataKind, FieldName, Observation, ObservationStore, SymbolCode, SymbolDefinition,
     Values,
 };
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;

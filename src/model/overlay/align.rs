@@ -13,7 +13,7 @@
 //! the chart holds.
 
 use crate::model::chart::kind::PriceSource;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::ops::Range;
 
 /// The values of one overlay on a run of the chart's bars, `None` where it has no candle.

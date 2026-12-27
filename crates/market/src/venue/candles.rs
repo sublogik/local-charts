@@ -1,7 +1,7 @@
 //! A venue's candles: one call, for the newest ones or for a span of time.
 
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
 
 /// Candles a refresh asks for when it only needs the end of a held series. Four is at least two
 /// whole buckets of a folded interval, so the oldest (cut by the request) can be dropped. A venue

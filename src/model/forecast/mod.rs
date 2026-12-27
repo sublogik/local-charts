@@ -4,4 +4,4 @@ pub mod ghost;
 pub mod measure;
 pub mod position;
 pub mod style;
-pub use degenview_bars::volume_profile;
+pub use local_charts_bars::volume_profile;

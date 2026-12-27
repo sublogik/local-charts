@@ -8,7 +8,7 @@ use crate::ports::http::Request;
 use crate::venue::search::{
     EventInfo, EventStats, Found, SearchResult, SymbolSearch, whole_dollars,
 };
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::Value;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -207,7 +207,7 @@ impl SymbolSearch for Kalshi {
                         etf: false,
                         symbol: label.to_owned(),
                         full_symbol: format!("{series_ticker}/{market_ticker}"),
-                        source: degenview_market_core::DataSource::Kalshi,
+                        source: local_charts_market_core::DataSource::Kalshi,
                         price,
                         event: Some(EventInfo {
                             title: event_title.clone(),
@@ -243,7 +243,7 @@ fn event_stats(event: &Value, markets: &[&Value]) -> EventStats {
         ends_at_ms: markets
             .iter()
             .filter_map(|market| market.get("close_time").and_then(Value::as_str))
-            .filter_map(degenview_market_core::calendar::parse_timestamp)
+            .filter_map(local_charts_market_core::calendar::parse_timestamp)
             .min(),
         category: event
             .get("category")
@@ -332,7 +332,7 @@ mod tests {
         assert_eq!(stats.category.as_deref(), Some("Economics"));
         assert_eq!(
             stats.ends_at_ms,
-            degenview_market_core::calendar::parse_timestamp("2026-11-30 00:00")
+            local_charts_market_core::calendar::parse_timestamp("2026-11-30 00:00")
         );
     }
 }

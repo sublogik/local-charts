@@ -14,7 +14,7 @@ use crate::pine_studio::PineStudio;
 use crate::pine_studio::commands::Cmd;
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::shortcut;
-use degenview_pine::profile::ProfileConfig;
+use local_charts_pine::profile::ProfileConfig;
 
 impl From<Action> for Cmd {
     fn from(action: Action) -> Self {

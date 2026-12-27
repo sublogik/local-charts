@@ -8,8 +8,8 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::hints::{Hint, WIDE_HINT_GAP, spaced_hint_row};
 use crate::ui::kit::{self, MEDIUM, REGULAR};
 use crate::ui::theme;
-use degenview_market::venue::search::SearchResult;
 use eframe::egui::{self, Color32, Rect, Ui, Vec2, pos2, vec2};
+use local_charts_market::venue::search::SearchResult;
 
 /// What the footer shows this frame.
 pub(super) struct Footer<'a> {

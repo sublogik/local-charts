@@ -6,13 +6,13 @@
 pub mod rows;
 
 use crate::service::work_queue::{self, Pending};
-use degenview_market::error::ProviderError;
-use degenview_market::venue::options::{OptionChain, OptionQuote};
-use degenview_market::venue::search::{NAME_SEPARATOR, SearchResult};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::option::{self, Right};
-use degenview_market_core::market::well_known;
 use eframe::egui;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::options::{OptionChain, OptionQuote};
+use local_charts_market::venue::search::{NAME_SEPARATOR, SearchResult};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::option::{self, Right};
+use local_charts_market_core::market::well_known;
 use std::collections::{BTreeMap, HashMap};
 
 /// The source asked where none was chosen: it needs no keys.

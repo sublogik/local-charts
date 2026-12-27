@@ -7,8 +7,8 @@
 
 use crate::error::{ErrorKind, ProviderError};
 use crate::ports::ledger::RequestLedger;
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 use std::sync::Arc;
 
 const DAY_MS: i64 = 86_400_000;

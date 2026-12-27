@@ -5,8 +5,8 @@ use crate::model::ChartSyncSettings;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::workspace::link_charts;
-use degenview_chart_core::grid;
 use eframe::egui::{self, Color32, Rect, Response, Sense, Stroke, Ui, Vec2, vec2};
+use local_charts_chart_core::grid;
 
 const ROW_HEIGHT: f32 = kit::MENU_ROW_HEIGHT + 5.0;
 

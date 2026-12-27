@@ -4,8 +4,8 @@
 
 use super::Sample;
 use crate::error::ProviderError;
-use degenview_market_core::Timeframe;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

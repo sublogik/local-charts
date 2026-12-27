@@ -3,9 +3,9 @@
 //! stock adapter. A weekly candle can straddle a month, so never manufacture
 //! a monthly close from the weekly bars currently on the screen.
 use super::{ChartSpan, InputValue, Kline, ProviderError, Timeframe, VenueSymbol};
-use degenview_market::error::ErrorKind;
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::market::session;
+use local_charts_market::error::ErrorKind;
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::market::session;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 const DAY: i64 = 86_400_000;

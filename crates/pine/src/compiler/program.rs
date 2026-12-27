@@ -13,8 +13,8 @@ use crate::runtime::state::AlertEvent;
 use crate::strategy::{StrategyReport, StrategySettings};
 use crate::syntax::ast::{Expression, Statement};
 use crate::{Diagnostic, ValueType};
-use degenview_alert_core::PineAlertSignalKind;
-use degenview_market_core::Kline;
+use local_charts_alert_core::PineAlertSignalKind;
+use local_charts_market_core::Kline;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ScriptType {
@@ -209,10 +209,10 @@ pub struct SymbolInfo {
     pub base_currency: Option<String>,
     /// How the chart the script runs on is drawn: `chart.is_*` reads this, and a script on a
     /// price-based chart is fed that chart's constructed bars.
-    pub chart: degenview_bars::ChartKind,
+    pub chart: local_charts_bars::ChartKind,
     /// Where the market cuts its buckets: a stock's intraday candles follow its session, so a
     /// higher timeframe of it closes where the session does.
-    pub grid: degenview_market_core::market::bucket::Grid,
+    pub grid: local_charts_market_core::market::bucket::Grid,
     /// How late the market's prices are published, 0 where they are current: the newest bar is
     /// still filling this long after the clock passed its close.
     pub data_delay_ms: i64,
@@ -233,9 +233,9 @@ pub struct SymbolInfo {
 impl SymbolInfo {
     /// The facts of `symbol` at `source` over the hours of `session`, on a chart of plain candles.
     pub fn of_market(
-        source: degenview_market_core::DataSource,
+        source: local_charts_market_core::DataSource,
         symbol: &str,
-        session: degenview_market_core::market::session::SessionMode,
+        session: local_charts_market_core::market::session::SessionMode,
     ) -> Self {
         Self {
             ticker: symbol.to_owned(),
@@ -251,13 +251,13 @@ impl SymbolInfo {
             min_contract: source.min_contract(symbol),
             simulates_orders: source.simulates_orders(symbol),
             point_in_time: source.is_point_in_time(symbol),
-            hours_follow_grid: source == degenview_market_core::DataSource::Custom,
+            hours_follow_grid: source == local_charts_market_core::DataSource::Custom,
             ..Self::default()
         }
     }
 
     /// Where the market cuts the chart's bars; `None` for a price-based chart.
-    pub fn bar_grid(&self) -> Option<degenview_market_core::market::bucket::Grid> {
+    pub fn bar_grid(&self) -> Option<local_charts_market_core::market::bucket::Grid> {
         // A price-based chart's bars are not the market's: its calendar says nothing of them.
         (!self.chart.is_price_based()).then_some(self.grid)
     }
@@ -277,8 +277,8 @@ impl Default for SymbolInfo {
             currency: "USD".to_owned(),
             kind: "crypto".to_owned(),
             base_currency: None,
-            chart: degenview_bars::ChartKind::Standard,
-            grid: degenview_market_core::market::bucket::Grid::Utc,
+            chart: local_charts_bars::ChartKind::Standard,
+            grid: local_charts_market_core::market::bucket::Grid::Utc,
             data_delay_ms: 0,
             min_tick: None,
             point_value: 1.0,
@@ -603,7 +603,7 @@ mod tests {
         use crate::Limits;
         use crate::compiler::{NoLibraries, compile};
         use crate::runtime::execution::ExecutionController;
-        use degenview_alert_core::PineAlertSelector;
+        use local_charts_alert_core::PineAlertSelector;
 
         let source = r#"//@version=6
 indicator("🔔")

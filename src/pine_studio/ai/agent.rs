@@ -9,7 +9,7 @@ use super::plan::Plan;
 use super::tools::{Outcome, ToolBox};
 use crate::i18n::tr;
 use crate::service::llm::{ChatMessage, ChatRequest, LlmError, LlmProvider, Stop, ToolResult};
-use degenview_doji::agent::Repeats;
+use local_charts_doji::agent::Repeats;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Calls to the model in one request. Each resends the whole conversation, so this bounds cost too.
@@ -199,7 +199,7 @@ mod tests {
     use super::*;
     use crate::pine_studio::ai::prompt::Mode;
     use crate::service::llm::mock::{MockProvider, Scripted};
-    use degenview_pine::syntax::token::Diagnostic;
+    use local_charts_pine::syntax::token::Diagnostic;
     use serde_json::json;
 
     fn clean(_: &str) -> Vec<Diagnostic> {

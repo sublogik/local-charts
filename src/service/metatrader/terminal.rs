@@ -3,7 +3,7 @@
 //! none of which is done (`layout_tests.rs` holds it to that).
 
 use super::{Fault, Raw, RawBar, RawSymbol, RawTick};
-use degenview_market_core::{TimeUnit, Timeframe};
+use local_charts_market_core::{TimeUnit, Timeframe};
 use metatrader5::client::{Client, ClientError};
 use metatrader5::constants::Timeframe as Period;
 use metatrader5::pipe::PipeTransport;

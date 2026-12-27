@@ -28,8 +28,8 @@ use crate::trading::model::{
 };
 use crate::ui::icons::{self, Icon};
 use crate::ui::{broker::badge, kit, theme};
-use degenview_market_core::DataSource;
 use form::FormContext;
+use local_charts_market_core::DataSource;
 pub use state::SheetState;
 
 /// What the focused chart knows of its market, for the top of the sheet: where its logo comes

@@ -4,9 +4,9 @@
 
 use crate::clock::now_ms;
 use crate::service::liquidation::{Lease, LiquidationFeed};
-use degenview_market_core::liquidation::{MinSize, Snapshot, Tape};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::liquidation::{MinSize, Snapshot, Tape};
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -92,8 +92,8 @@ fn snapshot(inner: &mut Inner, now_ms: i64, minimum: MinSize) -> Arc<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::exchange::Exchange;
-    use degenview_market_core::liquidation::{Liquidation, Side};
+    use local_charts_market_core::exchange::Exchange;
+    use local_charts_market_core::liquidation::{Liquidation, Side};
 
     const NOW: i64 = 5_000_000_000;
 

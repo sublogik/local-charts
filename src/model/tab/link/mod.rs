@@ -32,7 +32,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::model::chart::sync::{ChartSyncSettings, HorizontalChange};
 use crate::model::watchlist::WatchlistInstrument;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 
 /// Tabs are named by the same id the tab strip uses.
 pub type TabId = u64;

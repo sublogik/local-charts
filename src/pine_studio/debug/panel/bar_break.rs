@@ -12,7 +12,7 @@ use crate::pine_studio::debug::{DebugPanel, PanelAction, parse_bar_break};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_pine::debug::BarBreak;
+use local_charts_pine::debug::BarBreak;
 
 /// Where the armed stop lands among the chart's bars.
 enum Armed {

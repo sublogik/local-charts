@@ -10,8 +10,8 @@ use crate::model::DrawingStyle;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::forecast::style::ProfileVolume;
 use crate::model::pattern::bars::{BarsMode, BarsPattern};
-use degenview_market_core::Kline;
 use eframe::egui::{Vec2, pos2};
+use local_charts_market_core::Kline;
 
 fn built_on(
     tool: Tool,

@@ -222,7 +222,8 @@ impl Installer {
             // Only this explicit update path relaunches the app once setup succeeds.
             .args([
                 "/SP-",
-                "/SILENT",
+                "/VERYSILENT",
+                "/SUPPRESSMSGBOXES",
                 "/NORESTART",
                 "/NOCLOSEAPPLICATIONS",
                 "/LOCALCHARTSRESTART=1",

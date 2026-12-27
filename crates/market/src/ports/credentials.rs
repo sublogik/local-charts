@@ -2,7 +2,7 @@
 //! environment, as `service::keychain::api_keys` decides. A venue asks once per answer and passes
 //! what it was given down, so the pages of one history are all signed by one login.
 
-use degenview_market_core::market::oanda::OandaCredentials;
+use local_charts_market_core::market::oanda::OandaCredentials;
 
 /// How a request to Alpaca proves whose account it is: the key id and secret the user pasted in
 /// Settings, or the token Alpaca's sign-in gave DegenView. Alpaca takes either on every API it
@@ -58,18 +58,22 @@ impl std::fmt::Debug for AlpacaAuth {
 
 pub trait Credentials: Send + Sync {
     /// Only query the presence of the login on searches. Never refresh a token for a keystroke.
-    fn equity_configured(&self, source: degenview_market_core::DataSource) -> bool;
+    fn equity_configured(&self, source: local_charts_market_core::DataSource) -> bool;
 
     /// Access for the specified equity feed. The host owns authorization and refresh.
     fn equity_token(
         &self,
-        source: degenview_market_core::DataSource,
+        source: local_charts_market_core::DataSource,
     ) -> Result<String, crate::error::ProviderError>;
 
     /// Drops an in-memory access token for `source` after HTTP 401 so the next request refreshes
     /// instead of reusing a revoked or expired token. Compares against `rejected` so a concurrent
     /// refresh that already installed a newer token is preserved.
-    fn invalidate_equity_token(&self, _source: degenview_market_core::DataSource, _rejected: &str) {
+    fn invalidate_equity_token(
+        &self,
+        _source: local_charts_market_core::DataSource,
+        _rejected: &str,
+    ) {
     }
 
     /// What signs a request to Alpaca: the saved sign-in, else the saved keys.

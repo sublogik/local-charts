@@ -12,9 +12,9 @@ use crate::model::chart::sync::BarPeriod;
 use crate::ui::chart::time_tag;
 use crate::ui::kit::{click, loading};
 use crate::ui::paper::chart_trading::{MarkerMenu, PaperOverlayAction};
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::cmc::LatestReading;
-use degenview_pine::time::bucket::seconds_of;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::cmc::LatestReading;
+use local_charts_pine::time::bucket::seconds_of;
 use std::time::Duration;
 
 /// What one call to [`ChartCard::body`] draws and reports on.
@@ -83,7 +83,7 @@ pub(super) fn source_bar_seconds(
 /// Whether the card's body is a CoinMarketCap "Latest" gauge: it writes the reading itself, and
 /// draws no series.
 pub(super) fn draws_gauge(symbol: &str, source: DataSource) -> bool {
-    source == DataSource::CoinMarketCap && degenview_market_core::market::cmc::is_latest(symbol)
+    source == DataSource::CoinMarketCap && local_charts_market_core::market::cmc::is_latest(symbol)
 }
 
 impl ChartCard {
@@ -116,7 +116,10 @@ impl ChartCard {
             && args.candles.is_empty()
         {
             // Waiting for the terminal is not a failure: it shows the busy indicator, not an error.
-            if matches!(error.kind, degenview_market::error::ErrorKind::Downloading) {
+            if matches!(
+                error.kind,
+                local_charts_market::error::ErrorKind::Downloading
+            ) {
                 loading::message(
                     ui,
                     self.below_header(rect),
@@ -1142,7 +1145,7 @@ mod tests {
     fn constructed_bars_read_the_charts_timeframe_not_a_candle_cut_short_by_midnight() {
         // A 59 s chart's last candle of the day is 24 s long.
         let candles = [candle(0, 58_999), candle(86_376_000, 86_376_000 + 23_999)];
-        let timeframe = Timeframe::new(59, degenview_market_core::TimeUnit::Second).unwrap();
+        let timeframe = Timeframe::new(59, local_charts_market_core::TimeUnit::Second).unwrap();
         assert_eq!(
             source_bar_seconds(&candles, Some(timeframe), true),
             Some(59.0)
@@ -1158,7 +1161,7 @@ mod tests {
 
     #[test]
     fn a_stock_chart_hands_scripts_the_session_grid_and_every_other_market_the_utc_one() {
-        use degenview_market_core::market::bucket::Grid;
+        use local_charts_market_core::market::bucket::Grid;
         let grid = |source| symbol_info("X", source, ChartType::Candles, SessionMode::Regular).grid;
         assert_eq!(grid(DataSource::Alpaca), Grid::UsEquities);
         for source in [

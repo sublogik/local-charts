@@ -417,7 +417,7 @@ fn the_variables_of_a_stocks_daily_bar_show_the_time_the_script_reads() {
     let mut config = config(SCRIPT, 1);
     config.symbol = SymbolInfo {
         kind: "stock".to_owned(),
-        grid: degenview_market_core::market::bucket::Grid::UsEquities,
+        grid: local_charts_market_core::market::bucket::Grid::UsEquities,
         ..SymbolInfo::default()
     };
     config.bars[0].open_time = day;

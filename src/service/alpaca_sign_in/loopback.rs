@@ -129,7 +129,7 @@ fn respond(answer: Option<&Answer>) -> Vec<u8> {
     let (status, message) = match answer {
         Some(Answer::Grant(_)) => (
             "200 OK",
-            tr!("Return to DegenView to finish signing in. You can close this tab."),
+            tr!("Return to Local Charts to finish signing in. You can close this tab."),
         ),
         Some(Answer::Denied) => (
             "200 OK",

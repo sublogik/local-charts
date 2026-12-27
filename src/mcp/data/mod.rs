@@ -12,13 +12,13 @@ use crate::ingest::{self, Tally};
 use crate::mcp::bridge::McpError;
 use crate::mcp::confirm::{Confirm, Gate, Operation};
 use crate::service::custom::{Standing, library, push_writes, supervisor};
-use degenview_data::push::{self, ApiError};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{
+use local_charts_data::push::{self, ApiError};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{
     ConnectionState, ObservationStore, Range, StoreError, SymbolCode, SymbolDefinition,
 };
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::calendar::iso8601;
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::calendar::iso8601;
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -217,8 +217,10 @@ fn location(connector: &Connector) -> Option<String> {
         Connector::Rest { request, .. } => server(&request.url),
         Connector::Stream { stream, .. } => server(&stream.url),
         Connector::Database { database, .. } => Some(match &database.engine {
-            degenview_data::database::Engine::Sqlite { path } => format!("sqlite {}", name(path)),
-            degenview_data::database::Engine::Postgres { host, port, .. } => {
+            local_charts_data::database::Engine::Sqlite { path } => {
+                format!("sqlite {}", name(path))
+            }
+            local_charts_data::database::Engine::Postgres { host, port, .. } => {
                 format!("postgres {host}:{port}")
             }
         }),

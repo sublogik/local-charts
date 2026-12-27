@@ -1,8 +1,8 @@
 //! What the window shows of a chat: the transcript as a list of items, built from a conversation and
 //! kept up to date as a run reports progress.
 
-use degenview_doji::agent::{Ended, Limit, Progress};
-use degenview_doji::chat::{Block, Conversation, Role};
+use local_charts_doji::agent::{Ended, Limit, Progress};
+use local_charts_doji::chat::{Block, Conversation, Role};
 use std::collections::HashMap;
 
 /// The most of a tool's answer kept for the window to show when the step is opened, in characters.

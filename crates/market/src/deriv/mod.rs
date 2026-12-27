@@ -33,7 +33,7 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
 use super::venue::streams::{CandleStream, QuoteStream};
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 use std::time::Duration;
 

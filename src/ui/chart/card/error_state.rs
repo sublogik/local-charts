@@ -9,8 +9,8 @@ use crate::service::provider_message;
 use crate::ui::chart::symbol_picker::SettingsPage;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, loading, size};
-use degenview_market::error::ErrorKind;
 use eframe::egui::{Color32, FontId, Rect, Vec2, pos2, vec2};
+use local_charts_market::error::ErrorKind;
 use std::sync::Arc;
 
 /// What the person chose on a chart's error card; the workspace carries it out.
@@ -279,7 +279,7 @@ impl ChartCard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::ports::http;
+    use local_charts_market::ports::http;
 
     fn of(source: DataSource, kind: ErrorKind) -> Notice {
         notice(&ProviderError::new(source, kind))

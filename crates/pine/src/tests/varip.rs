@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::compiler::{LibraryResolver, NoLibraries};
 use crate::fixtures::{bars, limits, symbol};
 use crate::runtime::execution::ExecutionController;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 const HISTORY: usize = 3;
 
@@ -60,7 +60,7 @@ pub(super) fn live_run(
     )
     .expect("valid script")
     // As the chart does: candles with gaps do not tell their own length.
-    .with_timeframe(degenview_market_core::Timeframe::MINUTE_1);
+    .with_timeframe(local_charts_market_core::Timeframe::MINUTE_1);
     let last = |update: &crate::runtime::execution::ExecutionUpdate| -> Vec<f64> {
         assert!(update.error.is_none(), "{:?}", update.error);
         update

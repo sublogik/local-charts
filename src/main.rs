@@ -3,23 +3,23 @@
 
 fn main() {
     // Before anything else: a panic in a build with no console is otherwise invisible.
-    degenview::install_panic_hook(|message| {
+    local_charts::install_panic_hook(|message| {
         show_error(
             if cfg!(feature = "personal-ibkr") {
                 "Local Charts stopped unexpectedly"
             } else {
-                "DegenView stopped unexpectedly"
+                "Local Charts stopped unexpectedly"
             },
             message,
         )
     });
-    if let Err(error) = degenview::run_gui_with(icloud()) {
-        degenview::note_startup(&format!("failed: {error}"));
+    if let Err(error) = local_charts::run_gui_with(icloud()) {
+        local_charts::note_startup(&format!("failed: {error}"));
         show_error(
             if cfg!(feature = "personal-ibkr") {
                 "Local Charts failed to start"
             } else {
-                "DegenView failed to start"
+                "Local Charts failed to start"
             },
             &error.to_string(),
         );
@@ -31,7 +31,7 @@ fn main() {
 /// binary, rather than in the library: the background alert agent shares the library and must
 /// not link CloudKit.
 #[cfg(all(target_os = "macos", feature = "icloud"))]
-fn icloud() -> Option<std::sync::Arc<dyn degenview::TransportFactory>> {
+fn icloud() -> Option<std::sync::Arc<dyn local_charts::TransportFactory>> {
     use std::ffi::c_void;
 
     unsafe extern "C" {
@@ -47,18 +47,18 @@ fn icloud() -> Option<std::sync::Arc<dyn degenview::TransportFactory>> {
         fn dv_sync_server_modified(system_fields: *const u8, len: usize) -> i64;
     }
 
-    let api = degenview::NativeApi {
+    let api = local_charts::NativeApi {
         abi_version: dv_sync_abi_version,
         create: dv_sync_create,
         command: dv_sync_command,
         destroy: dv_sync_destroy,
         server_modified: dv_sync_server_modified,
     };
-    Some(std::sync::Arc::new(degenview::CloudKitFactory::new(api)))
+    Some(std::sync::Arc::new(local_charts::CloudKitFactory::new(api)))
 }
 
 #[cfg(not(all(target_os = "macos", feature = "icloud")))]
-fn icloud() -> Option<std::sync::Arc<dyn degenview::TransportFactory>> {
+fn icloud() -> Option<std::sync::Arc<dyn local_charts::TransportFactory>> {
     None
 }
 

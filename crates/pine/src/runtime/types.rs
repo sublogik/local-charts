@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::syntax::ast::{Blank, DeclarationMode, Expression, Parameter, Statement};
 use crate::syntax::traversal::blocks_within;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// How a block of statements ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

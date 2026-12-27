@@ -22,7 +22,7 @@ use crate::mcp::types::{
     UpdateAlertResult, UpdateAlertStatus, WorkspaceInfo,
 };
 use crate::model::mcp::{McpClient, Permission, PermissionSet};
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -114,7 +114,7 @@ const DAY: i64 = 86_400_000;
 
 /// Thirty daily bars, then whatever the tests draw on them.
 struct StubChart {
-    candles: Vec<degenview_market_core::Kline>,
+    candles: Vec<local_charts_market_core::Kline>,
     drawings: Vec<crate::model::Drawing>,
     next_id: u64,
 }
@@ -127,7 +127,7 @@ impl Default for StubChart {
                     // A zig-zag with a swing low every ten days (5, 15, 25) and shallower dips between.
                     let wave = [0.0, 2.0, 4.0, 2.0, 1.0, -3.0, 1.0, 3.0, 5.0, 4.0];
                     let base = 100.0 + wave[(day % 10) as usize] + day as f64 * 0.5;
-                    degenview_market_core::Kline {
+                    local_charts_market_core::Kline {
                         open_time: T0 + day * DAY,
                         close_time: T0 + (day + 1) * DAY - 1,
                         open: base,
@@ -895,7 +895,7 @@ fn stub_app(
                 workspace_id,
                 chart_id,
                 instrument: InstrumentId::new(
-                    degenview_market_core::DataSource::Binance,
+                    local_charts_market_core::DataSource::Binance,
                     "BTCUSDT",
                 ),
                 timeframe: "1D".into(),
@@ -1252,7 +1252,7 @@ fn stub_app(
                 instrument: "BINANCE:BTCUSDT".into(),
                 timeframe: "1D".into(),
                 bar_ms: 86_400_000,
-                session: degenview_market_core::market::session::SessionMode::Regular,
+                session: local_charts_market_core::market::session::SessionMode::Regular,
                 hours: crate::model::session_stats::MarketHours::Continuous,
             };
             crate::mcp::session_stats::session_stats(&meta, &chart.candles, &query)
@@ -1661,10 +1661,10 @@ fn a_bad_id_names_the_tool_that_lists_good_ones() {
 
 #[test]
 fn every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run() {
-    use crate::mcp::tools::{DegenViewMcp, required_permission};
+    use crate::mcp::tools::{LocalChartsMcp, required_permission};
     let shared = McpShared::new();
     let (bridge, _inbox) = crate::mcp::bridge::channel(shared.clone(), Arc::new(|| {}));
-    let routed = DegenViewMcp::new(bridge, shared).routed_tool_names();
+    let routed = LocalChartsMcp::new(bridge, shared).routed_tool_names();
     assert!(routed.len() >= 30, "{routed:?}");
     for name in &routed {
         assert!(
@@ -1696,7 +1696,7 @@ fn every_routed_tool_has_a_permission_and_an_unmapped_name_is_not_run() {
 /// credential can do, so it is made on purpose, never as a side effect of moving code.
 #[test]
 fn the_tool_list_and_its_permissions_are_pinned() {
-    use crate::mcp::tools::{DegenViewMcp, required_permission};
+    use crate::mcp::tools::{LocalChartsMcp, required_permission};
     const TOOLS: [(&str, &str); 70] = [
         ("degenview_add_chart", "charts.create"),
         ("degenview_add_data_observations", "data_sources.ingest"),
@@ -1783,7 +1783,7 @@ fn the_tool_list_and_its_permissions_are_pinned() {
     ];
     let shared = McpShared::new();
     let (bridge, _inbox) = crate::mcp::bridge::channel(shared.clone(), Arc::new(|| {}));
-    let mut routed = DegenViewMcp::new(bridge, shared).routed_tool_names();
+    let mut routed = LocalChartsMcp::new(bridge, shared).routed_tool_names();
     routed.sort();
     let found: Vec<(String, &str)> = routed
         .into_iter()
@@ -3567,7 +3567,7 @@ fn applying_scripts_has_its_own_permission() {
 
 #[test]
 fn a_saved_script_reaches_the_app_with_checked_inputs() {
-    use degenview_pine::compiler::program::InputValue;
+    use local_charts_pine::compiler::program::InputValue;
     let harness = Harness::start(&[("c1", "tok", APPLY_ONLY)]);
     let url = harness.url();
     let id = seed_script(&harness, "Good", GOOD_SCRIPT);
@@ -4229,7 +4229,7 @@ fn a_symbol_may_be_as_long_as_a_formula() {
         let tool = tools.iter().find(|tool| tool["name"] == name).expect(name);
         assert_eq!(
             tool["inputSchema"]["properties"]["symbol"]["maxLength"],
-            degenview_market_core::market::formula::MAX_BYTES,
+            local_charts_market_core::market::formula::MAX_BYTES,
             "{name}"
         );
     }

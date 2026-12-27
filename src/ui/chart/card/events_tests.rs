@@ -6,9 +6,9 @@ use super::snapshot_tests::{dumped, settled};
 use super::*;
 use crate::model::ChartCanvas;
 use crate::model::chart::canvas::ButtonVisibility;
-use degenview_calendar::EconomicEvent;
 use degenview_fundamentals::{CorporateActions, Day, Dividend, Payment, Split};
-use degenview_market_core::calendar::days_from_civil;
+use local_charts_calendar::EconomicEvent;
+use local_charts_market_core::calendar::days_from_civil;
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -358,7 +358,7 @@ fn a_release_popover_asks_for_the_calendar_at_its_day() {
     let (mut harness, _) = stock(ChartCanvas::default());
     harness.source = DataSource::Binance;
     let releases = two_releases(&harness.candles[281]);
-    let day = degenview_calendar::week::day_of(
+    let day = local_charts_calendar::week::day_of(
         &releases[0],
         crate::model::timezone::effective_offset_secs,
     );
@@ -848,7 +848,7 @@ fn a_press_on_a_marker_while_a_point_is_asked_picks_the_point() {
         pending: Vec::new(),
         pick: Some(PickView {
             script: 7,
-            axes: degenview_pine::inputs::points::PointAxes::Price("p".into()),
+            axes: local_charts_pine::inputs::points::PointAxes::Price("p".into()),
             pane: None,
             picked: Vec::new(),
             prompt: None,

@@ -105,7 +105,7 @@ fn fetch_into<T>(
                 if crate::paths::PERSONAL {
                     "Local-Charts"
                 } else {
-                    concat!("DegenView/", env!("CARGO_PKG_VERSION"))
+                    concat!("Local Charts/", env!("CARGO_PKG_VERSION"))
                 },
             )
             .call()

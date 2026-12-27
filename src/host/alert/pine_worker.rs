@@ -10,7 +10,7 @@ use crate::model::alert::pine::PineAlertState;
 use crate::service::alert::macos_notifications::Notifier;
 use crate::service::custom::away;
 use crate::store::SharedStore;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 

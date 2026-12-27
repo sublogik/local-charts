@@ -6,7 +6,7 @@
 //! so a burst of alerts that chose the same sound is heard once, not five times over.
 
 use super::AlertSound;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 

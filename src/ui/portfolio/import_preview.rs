@@ -504,7 +504,7 @@ fn status(ui: &mut Ui, importing: bool, preview: &CsvPreview) {
 mod tests {
     use super::*;
     use crate::model::portfolio::{PortfolioAsset, PortfolioSource, PortfolioTransactionType};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn transaction(id: u64, symbol: &str, timestamp: i64) -> PortfolioTransaction {

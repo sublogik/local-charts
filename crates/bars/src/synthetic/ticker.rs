@@ -10,7 +10,7 @@
 
 use super::{Construction, build_with};
 use crate::kind::{ConstructionSource, SizeMethod, SizeRule};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TickerModifier {

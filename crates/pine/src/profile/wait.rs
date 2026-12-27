@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::clock::Clock;
 use crate::runtime::support::{ChartSpan, SecurityDataProvider, SecurityKey};
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 pub struct WaitMeter {
     inner: Box<dyn SecurityDataProvider>,

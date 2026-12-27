@@ -1,7 +1,7 @@
 use super::login_of;
 use super::transport::NetTransport;
 use degenview_fundamentals::{AlpacaAuth, Request, Transport, TransportError};
-use degenview_market::ports::credentials::AlpacaAuth as SavedAuth;
+use local_charts_market::ports::credentials::AlpacaAuth as SavedAuth;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 

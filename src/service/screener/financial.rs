@@ -5,7 +5,7 @@ use crate::model::screener::financial::{field, period, valuation as valuation_ke
 use degenview_fundamentals::{
     Day, Part, PeriodKind, Priority, Snapshot, Symbol, ValuationInput, valuation,
 };
-use degenview_market_core::market::venue::exchange_ticker;
+use local_charts_market_core::market::venue::exchange_ticker;
 use std::time::{Duration, Instant};
 
 fn growth(recent: f64, previous: f64) -> Option<f64> {
@@ -102,7 +102,7 @@ impl Run {
         if f.active(p).any(|(id, r)| {
             id.financial()
                 && id
-                    .reading(m, degenview_market_core::screener::Cap::Unknown, r)
+                    .reading(m, local_charts_market_core::screener::Cap::Unknown, r)
                     .is_none()
         }) {
             lock(&self.updates).missing_financials += 1;

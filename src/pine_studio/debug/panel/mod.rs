@@ -24,13 +24,13 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::kit::split::{self, Axis, DefaultLength, SplitSpec, SplitState};
 use crate::ui::theme;
-use degenview_pine::debug::{
+use local_charts_pine::debug::{
     BarContext, BreakpointState, DebugCommand, DebugState, Outcome, StopReason,
 };
 
 pub use toolbar::panel_button;
 
-use degenview_market_core::calendar::civil_from_days;
+use local_charts_market_core::calendar::civil_from_days;
 use widgets::{ROW, flat_filter, icon_button, mono, placeholder, section_header};
 
 const CONTROLS_HEIGHT: f32 = 36.0;
@@ -390,7 +390,7 @@ fn bar_strip(ui: &mut Ui, rect: Rect, bar: &BarContext, label: &str, stopped: bo
             row.label(dim(format!(
                 "{} / {}",
                 request.symbol,
-                degenview_pine::debug::timeframe_label(request.interval_seconds)
+                local_charts_pine::debug::timeframe_label(request.interval_seconds)
             )));
             row.label(dim(tr!("chart bar {bar}", bar = request.chart_bar_index)));
         }
@@ -434,8 +434,8 @@ fn bar_strip(ui: &mut Ui, rect: Rect, bar: &BarContext, label: &str, stopped: bo
 }
 
 fn number(value: f64) -> String {
-    degenview_pine::builtins::number_format::text(
-        &degenview_pine::runtime::value::RuntimeValue::Float(value),
+    local_charts_pine::builtins::number_format::text(
+        &local_charts_pine::runtime::value::RuntimeValue::Float(value),
         0.01,
     )
 }
@@ -738,7 +738,7 @@ mod tests {
 
     #[test]
     fn a_picked_bar_round_trips_through_the_text_the_break_parses() {
-        use degenview_pine::debug::BarBreak;
+        use local_charts_pine::debug::BarBreak;
         for ms in [
             0,
             1_792_843_200_000,

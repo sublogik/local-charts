@@ -17,22 +17,22 @@ use crate::service::discovery::rank;
 use crate::service::discovery::trend::Fetch;
 use crate::service::work_queue::{self, Pending};
 use crate::service::{self};
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::NAME_SEPARATOR;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::contract::{self, ContractKind};
-use degenview_market_core::market::crypto_cap;
-use degenview_market_core::market::currency::is_dollar_quote;
-use degenview_market_core::market::deriv;
-use degenview_market_core::market::grammar;
-use degenview_market_core::market::grammar::biquote::Class;
-use degenview_market_core::market::grammar::dxfeed;
-use degenview_market_core::market::index;
-use degenview_market_core::market::metatrader::Kind;
-use degenview_market_core::market::well_known;
 use eframe::egui;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::NAME_SEPARATOR;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::contract::{self, ContractKind};
+use local_charts_market_core::market::crypto_cap;
+use local_charts_market_core::market::currency::is_dollar_quote;
+use local_charts_market_core::market::deriv;
+use local_charts_market_core::market::grammar;
+use local_charts_market_core::market::grammar::biquote::Class;
+use local_charts_market_core::market::grammar::dxfeed;
+use local_charts_market_core::market::index;
+use local_charts_market_core::market::metatrader::Kind;
+use local_charts_market_core::market::well_known;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -934,7 +934,7 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::error::ErrorKind;
+    use local_charts_market::error::ErrorKind;
 
     #[test]
     fn the_scopes_cover_their_own_markets() {
@@ -1178,7 +1178,7 @@ mod tests {
 
     #[test]
     fn a_terminals_market_is_listed_under_the_tab_of_its_kind() {
-        use degenview_market_core::market::metatrader::{TerminalMarket, publish_markets};
+        use local_charts_market_core::market::metatrader::{TerminalMarket, publish_markets};
         publish_markets(
             [
                 ("TABSHARE".to_owned(), Kind::Stock),

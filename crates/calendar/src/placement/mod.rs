@@ -5,9 +5,9 @@
 mod tests;
 
 use crate::EconomicEvent;
-use degenview_market_core::market::bucket::Calendar;
-use degenview_market_core::market::session::forex;
-use degenview_market_core::{Kline, TimeUnit};
+use local_charts_market_core::market::bucket::Calendar;
+use local_charts_market_core::market::session::forex;
+use local_charts_market_core::{Kline, TimeUnit};
 
 const DAY_MS: i64 = 86_400_000;
 

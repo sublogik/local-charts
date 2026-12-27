@@ -11,9 +11,9 @@ use super::klines::parse_candles;
 use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::Pace;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 

@@ -2,7 +2,7 @@
 
 use crate::format::in_currency;
 use crate::i18n::tr;
-use degenview_market_core::depth::{DepthMarket, Price, View};
+use local_charts_market_core::depth::{DepthMarket, Price, View};
 
 /// From which size a trade stands out on the tape.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

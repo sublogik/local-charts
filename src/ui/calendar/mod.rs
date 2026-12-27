@@ -8,8 +8,8 @@ pub mod release_popover;
 use crate::i18n::tr;
 use crate::service::image::icon;
 use crate::ui::{kit, theme};
-use degenview_calendar::{EconomicEvent, Importance};
 use eframe::egui::{self, Rect, Sense, Ui, Vec2, pos2};
+use local_charts_calendar::{EconomicEvent, Importance};
 
 const FLAG: f32 = 14.0;
 

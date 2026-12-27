@@ -494,7 +494,7 @@ fn row_menu(ui: &mut egui::Ui, id: u64, actions: &mut Vec<AssetDetailAction>) {
 mod tests {
     use super::*;
     use crate::model::portfolio::{PortfolioCurrency, PortfolioSource, PortfolioTransactionType};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn asset(key: &str) -> PortfolioAsset {

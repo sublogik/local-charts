@@ -8,7 +8,7 @@ use crate::compiler::program::SymbolInfo;
 use crate::logs::{HISTORICAL_LIMIT, LogEvent, LogHistory, LogLevel};
 use crate::runtime::execution::{ExecutionController, ExecutionUpdate};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 const MINUTE: i64 = 60_000;
 

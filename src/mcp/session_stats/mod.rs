@@ -8,8 +8,8 @@ use crate::mcp::bridge::McpError;
 use crate::model::session_stats::{
     self, Estimate, Filter, MarketHours, Outcome, Stats, Unavailable,
 };
-use degenview_market_core::Kline;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::session::SessionMode;
 use schemars::JsonSchema;
 use serde::Serialize;
 

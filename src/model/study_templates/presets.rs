@@ -2,7 +2,7 @@
 //! The source notes in docs/indicator-templates.md identify additions and limitations.
 use super::{Studies, library};
 use crate::i18n::tr;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]

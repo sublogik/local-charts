@@ -1,6 +1,6 @@
 //! The pure types of a market: data sources, timeframes, candles and the buckets they fold into,
 //! symbols, quotes, the order book, liquidations and taker flow. No I/O, no drawing, no words for a
-//! person and no network, so the venues (`degenview-market`) and the app both stand on it.
+//! person and no network, so the venues (`local-charts-market`) and the app both stand on it.
 //! docs/agent-guides/market-data.md.
 
 pub mod calendar;

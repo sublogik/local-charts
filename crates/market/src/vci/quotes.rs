@@ -15,11 +15,11 @@ use super::{BASE_URL, Vci};
 use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::contract;
-use degenview_market_core::market::grammar::vci::is_index;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::contract;
+use local_charts_market_core::market::grammar::vci::is_index;
+use local_charts_market_core::market::quote::SourceQuote;
 use std::collections::HashMap;
 
 impl QuoteSource for Vci {

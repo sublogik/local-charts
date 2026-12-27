@@ -14,7 +14,7 @@ use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::strategy::builtins;
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 impl Session {
     /// Keeps what a `varip` variable points at, the `varip` fields of every object, and what is

@@ -39,7 +39,7 @@ static DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {
     logo: Logo::Glyph(Glyph::Server),
     setup_steps: &[
         tr_noop!(
-            "Run DegenView Snapshots on a server you control, or any host that implements the same protocol."
+            "Run Local Charts Snapshots on a server you control, or any host that implements the same protocol."
         ),
         tr_noop!("Enter its upload address below. Add the access token if the host asks for one."),
     ],

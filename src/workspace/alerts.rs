@@ -9,8 +9,8 @@ use crate::ui::alert::editor::{self, PriceAlertEditorOutcome, PriceAlertEditorSt
 use crate::ui::alert::pine_editor::{
     self, PineAlertEditorOutcome, PineAlertEditorState, PineAlertMarket,
 };
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 /// A new price alert to start: the market, and the price a chart click suggests for it.
@@ -197,7 +197,8 @@ impl ChartWorkspace {
         ctx: &egui::Context,
     ) -> Option<WorkspaceAction> {
         let state = self.alerts.pine_editor.as_mut()?;
-        let endpoints = degenview_market_core::lock::lock(&self.store).webhook_endpoints_cached();
+        let endpoints =
+            local_charts_market_core::lock::lock(&self.store).webhook_endpoints_cached();
         match pine_editor::show_sheet(ctx, state, &endpoints)? {
             PineAlertEditorOutcome::Save(alert) => {
                 self.alerts.pine_editor = None;
@@ -238,7 +239,7 @@ impl ChartWorkspace {
     }
 
     pub fn alert_asset_for(symbol: &str, source: DataSource) -> AlertAsset {
-        let instrument = degenview_market_core::InstrumentId::new(source, symbol);
+        let instrument = local_charts_market_core::InstrumentId::new(source, symbol);
         let ticker = instrument.short_name(&source.base_asset(symbol));
         AlertAsset::new(instrument, ticker.clone(), ticker)
     }

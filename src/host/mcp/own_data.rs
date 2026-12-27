@@ -16,9 +16,9 @@ use crate::mcp::replay::ReplayRequest;
 use crate::mcp::snapshot::SnapshotCommand;
 use crate::mcp::types::{AlertInfo, PineAlertFailureStage, PineAlertInfo};
 use crate::model::alert::AlertId;
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 
 /// Refuses a command whose answer could carry the values of a chart that shows own data. Only

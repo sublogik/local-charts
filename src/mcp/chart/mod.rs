@@ -19,7 +19,7 @@ use crate::mcp::tools::{
 };
 use crate::model::ChartType;
 use crate::model::watchlist::WatchlistInstrument;
-use degenview_market_core::{InstrumentId, Timeframe};
+use local_charts_market_core::{InstrumentId, Timeframe};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChartCommand {

@@ -7,8 +7,8 @@
 //! of the reading, not of the time of the publishing. These are the only rules for that.
 
 use super::quote::{Freshness, evaluate_freshness, is_shut, maximum_age_secs};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session::SessionMode;
 
 /// A chart's newest close of its own market, with what judges whether it is still current.
 #[derive(Clone, Copy, Debug, PartialEq)]

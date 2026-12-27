@@ -1,6 +1,6 @@
 use super::*;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::screener::Cap;
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::screener::Cap;
 
 #[test]
 fn a_weekend_and_a_holiday_keep_the_latest_early_close() {
@@ -176,7 +176,7 @@ fn verify_long_listed_stock_with_gateway() {
 
 #[test]
 fn long_period_daily_studies_defer_to_phase_two_long_history() {
-    use degenview_market_core::screener::Rule;
+    use local_charts_market_core::screener::Rule;
 
     let preset = Preset::Liquid;
     assert_eq!(long_history(preset, &preset.defaults()), None);

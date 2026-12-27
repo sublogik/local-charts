@@ -1,8 +1,8 @@
 use crate::model::indicators::IndicatorConfig;
 use crate::model::pine::instance::PineInstance;
-use degenview_chart_core::grid::ColumnSizes;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Timeframe};
+use local_charts_chart_core::grid::ColumnSizes;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Timeframe};
 use serde::{Deserialize, Serialize};
 
 /// The per-chart configuration that participates in a layout fingerprint.

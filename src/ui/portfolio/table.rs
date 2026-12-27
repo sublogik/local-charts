@@ -5,9 +5,9 @@
 use crate::model::portfolio::PortfolioAsset;
 use crate::model::portfolio::format::Tone;
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::emblem;
 use eframe::egui::{self, Color32, RichText, Sense, Vec2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::emblem;
 
 pub fn tone_color(tone: Tone) -> Color32 {
     match tone {

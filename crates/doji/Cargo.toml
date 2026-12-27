@@ -1,5 +1,5 @@
 [package]
-name = "degenview-doji"
+name = "local-charts-doji"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

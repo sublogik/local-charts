@@ -5,8 +5,8 @@ use crate::model::chart::ib_desk::CandlePreset;
 use crate::ui::chart::symbol_picker::search::Scope;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, vec2};
+use local_charts_market_core::DataSource;
 
 const KEYED_FEEDS: [DataSource; 4] = [
     DataSource::Ibkr,

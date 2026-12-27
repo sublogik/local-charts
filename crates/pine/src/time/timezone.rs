@@ -6,10 +6,10 @@
 
 use std::sync::LazyLock;
 
-use degenview_market_core::market::bucket::ZoneRules;
-use degenview_market_core::market::metatrader;
 use jiff::Timestamp;
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone, TimeZoneDatabase};
+use local_charts_market_core::market::bucket::ZoneRules;
+use local_charts_market_core::market::metatrader;
 
 #[cfg(test)]
 use super::calendar;
@@ -189,7 +189,7 @@ mod tests {
     /// since the first daylight time, it must agree with the database scripts read.
     #[test]
     fn the_markets_new_york_clock_is_the_databases() {
-        use degenview_market_core::market::session::eastern_offset_ms;
+        use local_charts_market_core::market::session::eastern_offset_ms;
         let zone = resolve("America/New_York").unwrap();
         let mut at = utc(1918, 1, 1, 0, 0);
         while at < utc(2100, 1, 1, 0, 0) {

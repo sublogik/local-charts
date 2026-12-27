@@ -361,7 +361,7 @@ fn two_windows_profile_independently() {
 // MARK: What a profile is of
 
 /// A rig with a ready profile of `SOURCE` over `bars`.
-fn ready_on(tag: &str, bars: Vec<degenview_market_core::Kline>) -> Rig {
+fn ready_on(tag: &str, bars: Vec<local_charts_market_core::Kline>) -> Rig {
     let mut rig = Rig::new(tag);
     rig.set_source(SOURCE);
     rig.manager.preview.set_candles_for_test(bars);
@@ -434,7 +434,7 @@ fn the_theme_the_chart_is_drawn_on_is_part_of_what_a_profile_is_of() {
 
 #[test]
 fn the_same_ticker_on_another_source_is_another_profile() {
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     let mut rig = ready_on(
         "profiler-source",
         crate::pine_studio::debug::studio_tests::bars(45),
@@ -447,7 +447,7 @@ fn the_same_ticker_on_another_source_is_another_profile() {
 
 #[test]
 fn changing_an_input_makes_the_profile_stale() {
-    use degenview_pine::compiler::program::InputValue;
+    use local_charts_pine::compiler::program::InputValue;
     let mut rig = ready_on(
         "profiler-input",
         crate::pine_studio::debug::studio_tests::bars(45),
@@ -546,7 +546,7 @@ plot(close + x)
 
 #[test]
 fn a_failure_is_not_a_problem_once_an_input_or_the_data_has_changed() {
-    use degenview_pine::compiler::program::InputValue;
+    use local_charts_pine::compiler::program::InputValue;
     let mut rig = Rig::new("profiler-failure-fresh");
     rig.set_source(INPUT_FAILS);
     rig.manager.cmds.push(Cmd::ProfilerToggle);

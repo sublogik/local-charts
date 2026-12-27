@@ -11,7 +11,7 @@ pub mod scale;
 
 use crate::model::chart::kind::{LineDash, PriceSource};
 use crate::model::editor_theme::Rgba;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Identity of one overlay inside its chart. Assigned once and never changed; it is not an index.
@@ -397,7 +397,7 @@ impl<'a> IntoIterator for &'a OverlayList {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn market(symbol: &str) -> InstrumentId {
         InstrumentId::new(DataSource::Binance, symbol)

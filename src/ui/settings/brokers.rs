@@ -120,7 +120,7 @@ pub fn permission_rows(permissions: &Permissions) -> Vec<PermissionRow> {
 pub fn permission_advice(permissions: &Permissions) -> Option<&'static str> {
     if permissions.can_transfer {
         Some(tr!(
-            "This key can move funds. DegenView never moves funds and does not need that: create a key without the Transfer permission and use that instead."
+            "This key can move funds. Local Charts never moves funds and does not need that: create a key without the Transfer permission and use that instead."
         ))
     } else if !permissions.can_trade {
         Some(tr!(
@@ -317,7 +317,7 @@ fn broker_card(
         ui,
         &head,
         is_open,
-        |ui, tile| match degenview_market_core::DataSource::from_watchlist_slug(
+        |ui, tile| match local_charts_market_core::DataSource::from_watchlist_slug(
             descriptor.market_source,
         ) {
             // The broker's own mark, the logo its markets already wear on charts.
@@ -768,7 +768,7 @@ fn poll_operation(descriptor: &'static Descriptor, form: &mut BrokerForm) {
         // A broker that takes no key has nothing to keep: say so instead of "saved".
         (KeyOperation::Saving, Ok(())) if descriptor.credential_fields.is_empty() => {
             StatusMessage::ok(tr!(
-                "Connected. Nothing is saved: connect again after restarting DegenView."
+                "Connected. Nothing is saved: connect again after restarting Local Charts."
             ))
         }
         (KeyOperation::Saving, Ok(())) => StatusMessage::saved_securely(),

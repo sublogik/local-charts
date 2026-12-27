@@ -21,7 +21,7 @@ use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::syntax::ast::Argument;
 use crate::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// How many of the newest bars keep their footprint. A script reaches back with `fp[n]` within its
 /// `max_bars_back`, which is far less; a handle to a bar that has left reads as `na`.

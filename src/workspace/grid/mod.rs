@@ -17,10 +17,10 @@ use crate::ui::ViewMove;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::{card, drop, splitter};
 use crate::ui::{self, ChartCardAction, CrosshairInfo, DrawingFrame, PickKind, ReplayChartFrame};
-use degenview_chart_core::grid;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_chart_core::grid;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
 use std::collections::{HashMap, HashSet};
 
 /// A deferred mutation the grid collects while drawing, applied after the pass.
@@ -85,7 +85,10 @@ impl ChartWorkspace {
         let mut plan = if self.solo_chart
             && let Some(id) = self.resolved_focused_id()
         {
-            vec![degenview_chart_core::grid::ChartColumn::new(id, vec![id])]
+            vec![local_charts_chart_core::grid::ChartColumn::new(
+                id,
+                vec![id],
+            )]
         } else {
             self.columns.clone()
         };
@@ -1002,7 +1005,7 @@ pub(in crate::workspace) struct OverCharts {
 mod favorite_tests {
     use super::*;
     use crate::model::watchlist::{Watchlist, WatchlistInstrument};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn the_star_is_on_for_a_favorite_spelled_differently_from_the_chart() {

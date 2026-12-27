@@ -1,8 +1,8 @@
 use super::*;
-use degenview_data_core::{
+use local_charts_data_core::{
     CandleQuery, DataKind, FieldName, MemoryStore, SymbolDefinition, Values, candles,
 };
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use std::hash::{BuildHasher, RandomState};
 use std::path::PathBuf;
 
@@ -12,7 +12,10 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
         // Randomly keyed, so that tests and test runs beside each other get files of their own.
-        let name = format!("degenview-data-{:x}.sqlite", RandomState::new().hash_one(0));
+        let name = format!(
+            "local-charts-data-{:x}.sqlite",
+            RandomState::new().hash_one(0)
+        );
         Self(std::env::temp_dir().join(name))
     }
 

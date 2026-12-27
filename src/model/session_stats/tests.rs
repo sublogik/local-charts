@@ -1,5 +1,5 @@
 use super::*;
-use degenview_pine::time::calendar::make;
+use local_charts_pine::time::calendar::make;
 
 const HOUR: i64 = 3_600_000;
 
@@ -521,7 +521,7 @@ fn names_slugs_and_descriptions_round_trip() {
 
 #[test]
 fn a_yahoo_future_or_currency_pair_keeps_trading_days_where_its_stocks_keep_the_session() {
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     for (symbol, hours) in [
         ("AAPL", MarketHours::UsStock),
         ("^GSPC", MarketHours::UsStock),
@@ -551,7 +551,7 @@ fn a_yahoo_future_or_currency_pair_keeps_trading_days_where_its_stocks_keep_the_
         let hours = MarketHours::for_market(source, symbol);
         let grid = source.market_grid(symbol);
         let day = ms(2026, 11, 30, 0, 0);
-        let midnight = grid.bucket_start_ms(degenview_market_core::Timeframe::DAY_1, day);
+        let midnight = grid.bucket_start_ms(local_charts_market_core::Timeframe::DAY_1, day);
         assert!(midnight < day);
         for (start, length, intraday) in [(midnight, DAY_MS, false), (day + HOUR * 3, HOUR, true)] {
             let bars = [bar(start, length, 10., 11., 9., 10.)];
@@ -603,7 +603,7 @@ fn bars_before_and_after_the_rollover_belong_to_the_trading_days_they_are_cut_by
 
 #[test]
 fn alpaca_is_a_us_stock_and_crypto_is_continuous() {
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     assert_eq!(
         MarketHours::for_source(DataSource::Alpaca),
         MarketHours::UsStock
@@ -623,7 +623,7 @@ fn alpaca_is_a_us_stock_and_crypto_is_continuous() {
 /// Hourly extended bars: the 09:00 one opens on a pre-market price and trades into the session.
 #[test]
 fn extended_bars_that_cross_the_open_are_refused_and_finer_ones_are_cut_to_the_session() {
-    use degenview_market_core::market::session::SessionMode;
+    use local_charts_market_core::market::session::SessionMode;
     // Tuesday 24 November 2026, 04:00 New York, to 20:00.
     let start = 1_795_597_200_000;
     let day = |minutes: i64| -> Vec<Kline> {

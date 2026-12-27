@@ -11,10 +11,10 @@ use crate::ui::chart::picker_kit::artwork::result_icon;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::{kit::source_logo, theme};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::AssetNames;
 use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::AssetNames;
 
 pub const ROW_HEIGHT: f32 = 46.0;
 pub const TITLE_SIZE: f32 = 14.0;

@@ -5,13 +5,13 @@
 //! screen are read again for both; what was computed from the past (a script's earlier bars) only
 //! has to be redone for the second.
 
-use degenview_data_core::{
+use local_charts_data_core::{
     Change, Coverage, Observation, ObservationStore, Range, Scanned, SeriesRef, StoreError,
     SymbolCode, WriteOutcome,
 };
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
@@ -52,7 +52,7 @@ pub fn version(symbol: &str) -> Version {
 pub fn version_of(source: DataSource, symbol: &str) -> Version {
     // Another broker clock makes every bar read from MetaTrader wrong.
     if source == DataSource::MetaTrader {
-        let epoch = degenview_market_core::market::metatrader::epoch();
+        let epoch = local_charts_market_core::market::metatrader::epoch();
         return Version {
             any: epoch,
             restated: epoch,
@@ -235,7 +235,7 @@ impl ObservationStore for Announcing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_data_core::{MemoryStore, Values};
+    use local_charts_data_core::{MemoryStore, Values};
 
     #[test]
     fn appending_is_told_from_rewriting_the_past() {
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn a_value_held_for_later_is_seen_when_it_comes_due() {
-        use degenview_market::ports::series::SeriesLibrary;
+        use local_charts_market::ports::series::SeriesLibrary;
         let code = SymbolCode::parse("CHANGES_DUE").unwrap();
         let store = crate::service::custom::library().observations().unwrap();
         let later = Observation {

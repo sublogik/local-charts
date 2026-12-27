@@ -1,6 +1,6 @@
 use super::*;
 use crate::ports::fakes::Rig;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::Deserialize;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -82,7 +82,7 @@ fn a_relaunch_starts_from_the_persisted_list() {
         .get_for(
             EVERYONE,
             fixture.download(Err(ProviderError::refused(
-                degenview_market_core::DataSource::Bybit,
+                local_charts_market_core::DataSource::Bybit,
                 "must not be asked",
             ))),
         )
@@ -123,7 +123,7 @@ fn a_failed_refresh_serves_the_stale_list_and_backs_off() {
             .get_for(
                 EVERYONE,
                 fixture.download(Err(ProviderError::refused(
-                    degenview_market_core::DataSource::Bybit,
+                    local_charts_market_core::DataSource::Bybit,
                     "offline",
                 ))),
             )
@@ -145,14 +145,14 @@ fn with_nothing_cached_a_failure_is_an_error_and_is_retried() {
         .get_for(
             EVERYONE,
             fixture.download(Err(ProviderError::refused(
-                degenview_market_core::DataSource::Bybit,
+                local_charts_market_core::DataSource::Bybit,
                 "offline",
             ))),
         )
         .unwrap_err();
     assert_eq!(
         error,
-        ProviderError::refused(degenview_market_core::DataSource::Bybit, "offline")
+        ProviderError::refused(local_charts_market_core::DataSource::Bybit, "offline")
     );
     let items = catalog
         .get_for(EVERYONE, fixture.download(Ok(pairs(&["BTCUSDT"]))))
@@ -190,7 +190,7 @@ fn clearing_memory_makes_the_next_search_reload() {
         .get_for(
             EVERYONE,
             fixture.download(Err(ProviderError::refused(
-                degenview_market_core::DataSource::Bybit,
+                local_charts_market_core::DataSource::Bybit,
                 "not asked",
             ))),
         )
@@ -242,7 +242,7 @@ fn a_failed_look_for_a_market_is_an_error_and_leaves_the_list_its_day() {
     let offline = || {
         fixture.downloads.fetch_add(1, Ordering::SeqCst);
         Err(ProviderError::refused(
-            degenview_market_core::DataSource::Bybit,
+            local_charts_market_core::DataSource::Bybit,
             "offline",
         ))
     };
@@ -258,7 +258,7 @@ fn a_failed_look_for_a_market_is_an_error_and_leaves_the_list_its_day() {
     for _ in 0..3 {
         assert_eq!(
             ask("NEW").unwrap_err(),
-            ProviderError::refused(degenview_market_core::DataSource::Bybit, "offline")
+            ProviderError::refused(local_charts_market_core::DataSource::Bybit, "offline")
         );
     }
     assert_eq!(fixture.downloads(), 2);
@@ -282,14 +282,14 @@ fn a_stale_list_that_cannot_be_refreshed_does_not_say_a_market_is_unlisted() {
         |pair: &Pair| pair.0 == "NEW",
         || {
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Bybit,
+                local_charts_market_core::DataSource::Bybit,
                 "offline",
             ))
         },
     );
     assert_eq!(
         answer.unwrap_err(),
-        ProviderError::refused(degenview_market_core::DataSource::Bybit, "offline")
+        ProviderError::refused(local_charts_market_core::DataSource::Bybit, "offline")
     );
 }
 
@@ -331,14 +331,14 @@ fn a_failed_download_never_answers_with_another_owners_list() {
     let error = catalog
         .get_for("b", || {
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Bybit,
+                local_charts_market_core::DataSource::Bybit,
                 "offline",
             ))
         })
         .unwrap_err();
     assert_eq!(
         error,
-        ProviderError::refused(degenview_market_core::DataSource::Bybit, "offline")
+        ProviderError::refused(local_charts_market_core::DataSource::Bybit, "offline")
     );
 }
 
@@ -391,7 +391,7 @@ fn a_download_that_panics_counts_as_a_failed_attempt() {
             .get_for(
                 EVERYONE,
                 fixture.download(Err(ProviderError::refused(
-                    degenview_market_core::DataSource::Bybit,
+                    local_charts_market_core::DataSource::Bybit,
                     "must not be asked",
                 ))),
             )

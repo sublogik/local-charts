@@ -1,5 +1,5 @@
 [package]
-name = "degenview-data-core"
+name = "local-charts-data-core"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -10,7 +10,7 @@ publish = false
 # No I/O, no threads, no clock, no words for a person: storage is a trait the host implements, so
 # the crate builds for any target, a browser's included.
 [dependencies]
-degenview-market-core.workspace = true
+local-charts-market-core.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 # Time zones. Pure Rust with the database built in, so a browser build has them too.

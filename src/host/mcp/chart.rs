@@ -18,8 +18,8 @@ use crate::model::{ChartType, Drawing, DrawingCommand, IndicatorConfig};
 use crate::workspace::{
     ChartSummary, ChartTypeError, ChartWorkspace, IndicatorError, IndicatorOutcome, RemoveOutcome,
 };
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
 
 /// Runs a chart command on the app thread, on the workspace it names.
 pub fn run(

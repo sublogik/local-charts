@@ -15,8 +15,8 @@
 
 use super::LiveInbox;
 use crate::service::notify::Notify;
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};

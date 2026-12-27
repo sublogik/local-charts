@@ -1,5 +1,5 @@
 //! The data tools' changes, run on the app thread. Each goes through the push API's own rules
-//! (`degenview_data::push`), so a client is held to what a program with the source's token is,
+//! (`local_charts_data::push`), so a client is held to what a program with the source's token is,
 //! and to its MCP permission besides.
 
 use crate::host::mcp::confirmation;
@@ -8,9 +8,9 @@ use crate::mcp::confirm::Summary;
 use crate::mcp::data::{
     AddedResult, DataCommand, DataWorld, ReadResult, RegisteredResult, code_of, refusal, source_of,
 };
-use degenview_data::push::{self, ApiError, Context, Outcome, Permissions, Request};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::SymbolDefinition;
+use local_charts_data::push::{self, ApiError, Context, Outcome, Permissions, Request};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::SymbolDefinition;
 use serde_json::{Value, json};
 
 /// Runs `command`. `keep` stores a registered series and takes it into use.
@@ -82,7 +82,8 @@ pub fn run(
             let source = source_of(&sources, &source_id)?;
             if matches!(source.connector, Connector::Push { .. }) {
                 return Err(McpError::Unsupported(
-                    "This source is sent its data; there is nothing for DegenView to read".into(),
+                    "This source is sent its data; there is nothing for Local Charts to read"
+                        .into(),
                 ));
             }
             if !source.enabled || !world.read_now(&source.id) {
@@ -109,7 +110,7 @@ fn handle(
 ) -> Result<Outcome, McpError> {
     let Connector::Push { register, .. } = &source.connector else {
         return Err(McpError::Unsupported(
-            "Only a push source takes symbols and values; this one is read by DegenView".into(),
+            "Only a push source takes symbols and values; this one is read by Local Charts".into(),
         ));
     };
     if !source.enabled {

@@ -8,7 +8,7 @@ use crate::service::keychain::proxy_password::ProxyPasswordStore;
 use crate::service::net::current::apply_proxy;
 use crate::service::webhook::delivery::SecretStoreError;
 use crate::service::work_queue;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, LazyLock, Mutex};
 
 /// What the proxy's password is to become.

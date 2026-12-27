@@ -11,15 +11,15 @@ use crate::model::alert::pine::{
 use crate::model::chart::{session_choice, synthetic};
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::store::Store;
-use degenview_market::error::ProviderError;
-use degenview_market_core::Timeframe;
-use degenview_pine::Diagnostic;
-use degenview_pine::builtins::alert::frequency::AlertFrequency;
-use degenview_pine::compiler::program::SymbolInfo;
-use degenview_pine::runtime::execution::ExecutionController;
-use degenview_pine::runtime::state::AlertEvent;
-use degenview_pine::syntax::token::Limits;
-use degenview_pine::time::bucket::seconds_of;
+use local_charts_market::error::ProviderError;
+use local_charts_market_core::Timeframe;
+use local_charts_pine::Diagnostic;
+use local_charts_pine::builtins::alert::frequency::AlertFrequency;
+use local_charts_pine::compiler::program::SymbolInfo;
+use local_charts_pine::runtime::execution::ExecutionController;
+use local_charts_pine::runtime::state::AlertEvent;
+use local_charts_pine::syntax::token::Limits;
+use local_charts_pine::time::bucket::seconds_of;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
@@ -481,7 +481,7 @@ impl PineSubscriptionHost {
         &mut self,
         symbol_key: &str,
         timeframe: Timeframe,
-        bars: &[degenview_market_core::Kline],
+        bars: &[local_charts_market_core::Kline],
         now_ms: i64,
     ) -> Vec<(PineAlertSubscription, AlertEvent)> {
         let key = MarketKey::new(symbol_key, timeframe).expect("test market");
@@ -504,9 +504,9 @@ fn crashed(row: &PineAlertSubscription) -> ScriptFailure {
     );
     ScriptFailure::Runtime(Diagnostic::error(
         "PINE9999",
-        degenview_pine::DiagnosticCategory::Runtime,
+        local_charts_pine::DiagnosticCategory::Runtime,
         "The script stopped unexpectedly.",
-        degenview_pine::SourceRange::ZERO,
+        local_charts_pine::SourceRange::ZERO,
     ))
 }
 

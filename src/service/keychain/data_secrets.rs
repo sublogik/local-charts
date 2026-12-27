@@ -13,7 +13,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 
 const SCOPE: Scope = Scope {
-    service: "es.nico.degenview.data",
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.Data"
+    } else {
+        "es.nico.degenview.data"
+    },
     shared_group: true,
 };
 

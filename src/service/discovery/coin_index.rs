@@ -3,10 +3,10 @@
 //! (`CoinDirectory`); how long the ranking is kept, and when it is asked again, is decided here.
 
 use crate::service::cache::lookup;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::asset_name::sanitize;
-use degenview_market_core::market::coin::Coin;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::asset_name::sanitize;
+use local_charts_market_core::market::coin::Coin;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};

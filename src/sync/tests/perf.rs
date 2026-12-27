@@ -196,7 +196,7 @@ fn what_portfolios_and_paper_accounts_cost() {
                 key: "binance:BTCUSDT".into(),
                 symbol: "BTC".into(),
                 name: "Bitcoin".into(),
-                source: degenview_market_core::DataSource::Binance,
+                source: local_charts_market_core::DataSource::Binance,
                 quote_currency: PortfolioCurrency::Usd,
                 metadata: Default::default(),
             },
@@ -237,7 +237,7 @@ fn what_portfolios_and_paper_accounts_cost() {
     let instrument = crate::model::paper::PaperInstrument::chart(
         "BTCUSDT",
         "BTCUSDT",
-        degenview_market_core::DataSource::Binance,
+        local_charts_market_core::DataSource::Binance,
     );
     for n in 0..2_000u64 {
         snapshot.fills.push(PaperFill {

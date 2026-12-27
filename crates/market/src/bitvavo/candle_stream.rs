@@ -5,7 +5,7 @@ use super::klines::{interval, parse_row};
 use super::{Bitvavo, HOST, SOCKET_URL};
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 

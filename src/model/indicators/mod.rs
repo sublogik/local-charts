@@ -2,7 +2,7 @@ pub mod catalog;
 
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::Rgba;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 

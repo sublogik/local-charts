@@ -12,8 +12,8 @@
 use super::Yahoo;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Answer, Request, Retry};
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn a_handshake_the_host_refused_is_not_repeated_for_every_request_that_follows() {
         use crate::venue::quotes::{QuoteRequest, QuoteSource};
-        use degenview_market_core::exchange::Market;
+        use local_charts_market_core::exchange::Market;
         let rig = crate::ports::fakes::Rig::new();
         let yahoo = Yahoo::new(&rig.context());
         let requests = [QuoteRequest::plain(DataSource::Yahoo, "AAPL")];

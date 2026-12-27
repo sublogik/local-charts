@@ -37,7 +37,7 @@ impl Form {
             random[..16].copy_from_slice(&nanos.to_le_bytes());
         }
         let boundary = crate::model::encoding::hex(&random);
-        Self::with_boundary(format!("----DegenView{boundary}"))
+        Self::with_boundary(format!("----Local Charts{boundary}"))
     }
 
     fn with_boundary(boundary: String) -> Self {
@@ -135,7 +135,7 @@ Content-Type: image/png\r\n\
         assert_ne!(a.content_type(), b.content_type());
         assert!(
             a.content_type()
-                .starts_with("multipart/form-data; boundary=----DegenView")
+                .starts_with("multipart/form-data; boundary=----Local Charts")
         );
     }
 

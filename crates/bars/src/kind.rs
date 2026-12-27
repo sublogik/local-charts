@@ -10,7 +10,7 @@
 //! Pure: no egui types. Colours are `[r, g, b, a]` bytes; `None` follows the chart's up/down
 //! palette (and, for borders and wicks, the body colour).
 
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::{DataSource, Kline};
 use serde::{Deserialize, Serialize};
 
 /// A straight (unpremultiplied) RGBA colour.

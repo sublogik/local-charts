@@ -11,7 +11,7 @@ use crate::model::pine::logs_view::{LogsPrefs, SourceTarget};
 use crate::ui::Scrolled;
 use crate::ui::pine::logs_view::{self as logs_view, Feed, LogsAction, ScriptEntry};
 use crate::workspace::*;
-use degenview_pine::logs::{LogEvent, LogHistory};
+use local_charts_pine::logs::{LogEvent, LogHistory};
 
 const PREFS_KEY: &str = "pineLogs.prefs";
 

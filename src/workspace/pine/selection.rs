@@ -6,7 +6,7 @@ use crate::model::IndicatorKey;
 use crate::model::pine::command::{ScriptChange, ScriptCommand};
 use crate::ui::PointMove;
 use crate::workspace::ChartWorkspace;
-use degenview_pine::inputs::values;
+use local_charts_pine::inputs::values;
 
 impl ChartWorkspace {
     pub(in crate::workspace) fn select_indicator(&mut self, chart_id: u64, kind: IndicatorKey) {
@@ -115,9 +115,9 @@ mod tests {
     use crate::model::BuiltIn;
     use crate::model::pine::command::NewScript;
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::{DataSource, InstrumentId};
-    use degenview_pine::compiler::program::InputValue;
     use eframe::egui;
+    use local_charts_market_core::{DataSource, InstrumentId};
+    use local_charts_pine::compiler::program::InputValue;
 
     const SCRIPT: &str = "//@version=6\nindicator(\"R\", overlay = true)\n\
         from = input.time(0, \"From\")\nlevel = input.price(0, \"Level\")\nplot(close)";

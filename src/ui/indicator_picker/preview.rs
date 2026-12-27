@@ -9,11 +9,11 @@ use crate::model::pine::bundled;
 use crate::model::{BuiltIn, bollinger, ema, supertrend_flips};
 use crate::ui::pine::geometry::rgba;
 use crate::ui::theme;
-use degenview_market_core::Kline;
-use degenview_pine::compiler::program::{SymbolInfo, VisualOutput};
-use degenview_pine::outputs::{DISPLAY_PANE, MarkerLocation, PlotStyle};
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
+use local_charts_market_core::Kline;
+use local_charts_pine::compiler::program::{SymbolInfo, VisualOutput};
+use local_charts_pine::outputs::{DISPLAY_PANE, MarkerLocation, PlotStyle};
+use local_charts_pine::syntax::token::Diagnostic;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 

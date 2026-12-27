@@ -11,10 +11,10 @@ use super::plan::Plan;
 use super::tools::ToolBox;
 use crate::host::doji::{ClaudeLink, ClaudeStart};
 use crate::service::llm::{ChatMessage, LlmError, Role, ToolCall};
-use degenview_doji::agent::{
+use local_charts_doji::agent::{
     self as claude_loop, ModelError, Repeats, ToolHost, ToolOutcome, ToolSpec,
 };
-use degenview_doji::chat;
+use local_charts_doji::chat;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -231,7 +231,7 @@ mod tests {
     use super::*;
     use crate::host::doji::ClaudeDriver;
     use crate::service::doji::claude::Status;
-    use degenview_pine::syntax::token::Diagnostic;
+    use local_charts_pine::syntax::token::Diagnostic;
     use serde_json::{Value, json};
 
     const SCRIPT: &str = "//@version=6\nindicator(\"x\")\nlen = 14\nplot(close)\n";

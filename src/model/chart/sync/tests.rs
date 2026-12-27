@@ -1,8 +1,8 @@
 use super::*;
 use crate::model::chart::viewport::{BarAxis, MIN_VISIBLE};
-use degenview_market_core::TimeUnit;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::TimeUnit;
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::market::bucket::{Calendar, Grid};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;

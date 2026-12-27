@@ -10,7 +10,7 @@ use crate::service::keychain::api_keys;
 use degenview_fundamentals::{
     AlpacaAuth, AlpacaCredentials, AlpacaKeys, Config, Fundamentals, SecContact, SystemClock,
 };
-use degenview_market::ports::credentials::AlpacaAuth as SavedAuth;
+use local_charts_market::ports::credentials::AlpacaAuth as SavedAuth;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 
@@ -58,7 +58,7 @@ struct SavedContact;
 
 impl SecContact for SavedContact {
     fn contact(&self) -> Option<String> {
-        let saved = degenview_market_core::lock::read(&CONTACT).clone();
+        let saved = local_charts_market_core::lock::read(&CONTACT).clone();
         Some(saved)
             .filter(|contact| !contact.is_empty())
             .or_else(|| std::env::var(CONTACT_ENV).ok())
@@ -67,7 +67,7 @@ impl SecContact for SavedContact {
 
 /// Whether a SEC contact address is saved or set in the environment.
 pub fn contact_saved() -> bool {
-    !degenview_market_core::lock::read(&CONTACT).is_empty() || contact_in_environment()
+    !local_charts_market_core::lock::read(&CONTACT).is_empty() || contact_in_environment()
 }
 
 /// Whether the development environment variable holds a usable SEC contact address, which the
@@ -83,7 +83,7 @@ fn contact_valid(text: Option<&str>) -> bool {
 
 /// Takes the saved SEC contact address, empty for none, and lets what waited for it be asked.
 pub fn set_contact(contact: &str) {
-    contact.clone_into(&mut degenview_market_core::lock::write(&CONTACT));
+    contact.clone_into(&mut local_charts_market_core::lock::write(&CONTACT));
     if let Some(service) = RUNNING.get() {
         service.retry();
     }
@@ -99,7 +99,7 @@ pub fn start(directory: PathBuf, on_change: Arc<dyn Fn() + Send + Sync>) -> Fund
                 transport: Arc::new(transport::NetTransport),
                 alpaca: Arc::new(SavedKeys),
                 sec: Arc::new(SavedContact),
-                product: format!("DegenView/{}", crate::build_info::VERSION),
+                product: format!("Local Charts/{}", crate::build_info::VERSION),
                 clock: Arc::new(SystemClock),
                 on_change,
             })

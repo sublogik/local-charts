@@ -1,5 +1,5 @@
 //! The forming candle of a market, from the sockets of a venue that streams candles
-//! (`degenview_market::venue::streams`): an engine on the venues. A reader (a chart's workspace,
+//! (`local_charts_market::venue::streams`): an engine on the venues. A reader (a chart's workspace,
 //! the Pine alerts) opens a [`LiveFeed`] and applies what it finds in its inbox; the sockets
 //! behind it are shared by every reader of the same markets (`hub`). A venue whose account allows
 //! one connection and a few symbols (Alpaca's stock trades) has its own hub, `trades`.
@@ -9,9 +9,9 @@ pub(crate) mod trades;
 
 use crate::service::net::ws;
 use crate::service::notify::Notify;
-use degenview_market::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market::venue::streams::{CandleSockets, CandleStream};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -108,7 +108,7 @@ impl LiveFeed {
     /// What a break of the connection carrying `markets` leaves: a gap for them, in this feed.
     pub(crate) fn break_connection_for_test(&self, markets: &[&str]) {
         let source = self.listing.source;
-        degenview_market_core::lock::lock(&self.subscription.gaps)
+        local_charts_market_core::lock::lock(&self.subscription.gaps)
             .extend(markets.iter().map(|market| source.id_key(market)));
     }
 }

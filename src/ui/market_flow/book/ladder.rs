@@ -8,11 +8,11 @@ use crate::ui::accessibility;
 use crate::ui::kit::{self, size};
 use crate::ui::market_flow::money;
 use crate::ui::theme;
-use degenview_market_core::depth::{DepthSnapshot, Ladder, Price, Row, Scale};
-use degenview_market_core::taker_flow::Taker;
 use eframe::egui::{
     self, Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
 };
+use local_charts_market_core::depth::{DepthSnapshot, Ladder, Price, Row, Scale};
+use local_charts_market_core::taker_flow::Taker;
 
 const ROW_HEIGHT: f32 = 20.0;
 const HEADER_HEIGHT: f32 = 22.0;

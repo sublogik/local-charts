@@ -110,7 +110,7 @@ impl ImportError {
             Self::NotJson => tr!("That file is not valid JSON.").to_owned(),
             Self::NotAThemeFile => tr!("That file is not a DegenView editor theme.").to_owned(),
             Self::UnsupportedVersion(version) => tr!(
-                "That theme is version {version}; this version of DegenView reads version {current}. Update DegenView to import it.",
+                "That theme is version {version}; this version of Local Charts reads version {current}. Update Local Charts to import it.",
                 version = version,
                 current = VERSION
             ),

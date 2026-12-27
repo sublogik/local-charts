@@ -8,9 +8,9 @@ use crate::i18n::tr;
 use crate::model::pine::script::{ScriptDraft, ScriptType};
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::store::scripts::{COMPILER_VERSION, hash_source};
-use degenview_pine::compiler;
-use degenview_pine::syntax::token::Limits;
 use eframe::egui;
+use local_charts_pine::compiler;
+use local_charts_pine::syntax::token::Limits;
 use std::time::Instant;
 
 impl PineStudio {
@@ -252,12 +252,12 @@ impl PineStudio {
             let program =
                 compiler::compile(&open.editor.source, Limits::default(), &LibraryRegistry);
             open.has_alerts = program.is_valid()
-                && !degenview_pine::builtins::alert::call::call_sites(&program.statements)
+                && !local_charts_pine::builtins::alert::call::call_sites(&program.statements)
                     .is_empty();
             self.debug.set_map(
                 program
                     .is_valid()
-                    .then(|| degenview_pine::debug::SourceMap::build(&program.statements)),
+                    .then(|| local_charts_pine::debug::SourceMap::build(&program.statements)),
             );
         }
     }

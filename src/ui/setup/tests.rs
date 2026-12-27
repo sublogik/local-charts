@@ -681,7 +681,7 @@ pub(super) fn every_page() -> Vec<(String, Plan, StepSet)> {
 }
 
 /// Names that are data or products, which no catalog translates.
-const KNOWN: [&str; 15] = [
+const KNOWN: [&str; 16] = [
     "Alpaca",
     "Charles Schwab",
     "Trader API",
@@ -694,6 +694,7 @@ const KNOWN: [&str; 15] = [
     "SEC EDGAR",
     "MetaTrader 5",
     "TradingView",
+    "Local Charts",
     "DegenView",
     "iCloud",
     "name@example.com",

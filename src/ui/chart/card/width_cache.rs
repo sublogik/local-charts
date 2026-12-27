@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::model::chart::viewport::BarWidths;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 #[derive(Default)]
 pub(super) struct WidthCache(Mutex<Option<Weighed>>);

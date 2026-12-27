@@ -13,8 +13,8 @@ use crate::model::chart::canvas::{BackgroundMode, ButtonVisibility, LineAppearan
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::editor_theme::{Rgba as AppRgba, contrast::contrast_ratio};
 use crate::ui::theme;
-use degenview_pine::compiler::program::ChartTheme;
 use eframe::egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke};
+use local_charts_pine::compiler::program::ChartTheme;
 
 /// How the chart's backdrop is filled.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -304,7 +304,7 @@ impl CanvasStyle {
     /// The least distance between two price labels, which the horizontal grid and the price axis
     /// share: two and a half font sizes, as TradingView keeps them.
     pub fn price_label_gap(&self) -> f32 {
-        degenview_chart_core::axis::price::min_gap(self.price_size)
+        local_charts_chart_core::axis::price::min_gap(self.price_size)
     }
 }
 

@@ -41,19 +41,19 @@ use crate::ui::pine::chart_render::{self, HoverTarget, PineLayer};
 use crate::ui::pine::geometry::{OverlayExtent, VisibleBars, overlay_extent, script_future_bars};
 use crate::ui::replay::overlay::{self, ReplayChartFrame};
 use crate::ui::theme;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::StockListing;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, PmSeries, Timeframe};
-use degenview_pine::compiler::program::ChartTheme;
-use degenview_pine::compiler::program::{InputValue, SymbolInfo, VisualOutput};
-use degenview_pine::outputs::style_overrides::StyleRow;
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui::{
     self, Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Vec2,
 };
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::StockListing;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, PmSeries, Timeframe};
+use local_charts_pine::compiler::program::ChartTheme;
+use local_charts_pine::compiler::program::{InputValue, SymbolInfo, VisualOutput};
+use local_charts_pine::outputs::style_overrides::StyleRow;
+use local_charts_pine::syntax::token::Diagnostic;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
@@ -438,7 +438,7 @@ pub struct ChartCard {
     results: Vec<degenview_fundamentals::ResultsRelease>,
     /// The economic releases of every economy, and the ones this market's chart marks. Set each
     /// frame.
-    releases: Option<std::sync::Arc<Vec<degenview_calendar::EconomicEvent>>>,
+    releases: Option<std::sync::Arc<Vec<local_charts_calendar::EconomicEvent>>>,
     release_countries: Vec<&'static str>,
     /// A marker's menu asked for the Events page of the settings.
     events_settings_requested: bool,
@@ -1044,7 +1044,7 @@ impl ChartCard {
     pub(crate) fn pine_symbol_info(
         symbol: &str,
         source: DataSource,
-    ) -> degenview_pine::compiler::program::SymbolInfo {
+    ) -> local_charts_pine::compiler::program::SymbolInfo {
         body::symbol_info(symbol, source, ChartType::Candles, SessionMode::Regular)
     }
 

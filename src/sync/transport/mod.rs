@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn the_production_schema_error_is_recognised() {
         assert!(super::schema_not_deployed(
-            "Error saving record <CKRecordID: 0x1; recordName=watchlist.1> to server: Cannot create new type DegenViewSyncRecord in production schema"
+            "Error saving record <CKRecordID: 0x1; recordName=watchlist.1> to server: Cannot create new type Local ChartsSyncRecord in production schema"
         ));
         assert!(!super::schema_not_deployed(
             "The network connection was lost"

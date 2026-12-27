@@ -6,7 +6,7 @@ use crate::decode::Format;
 use crate::mapping::Mapping;
 use crate::rest::RestSettings;
 use crate::stream::StreamSettings;
-use degenview_data_core::{SymbolCode, SymbolDefinition};
+use local_charts_data_core::{SymbolCode, SymbolDefinition};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
@@ -175,7 +175,7 @@ fn enabled() -> bool {
 
 /// One place data comes from. The series it feeds name it ([`SymbolDefinition::source`]).
 ///
-/// [`SymbolDefinition::source`]: degenview_data_core::SymbolDefinition::source
+/// [`SymbolDefinition::source`]: local_charts_data_core::SymbolDefinition::source
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct SourceDefinition {
     pub id: String,
@@ -275,7 +275,7 @@ impl Setup {
 mod tests {
     use super::*;
     use crate::mapping::ValueColumns;
-    use degenview_data_core::DataKind;
+    use local_charts_data_core::DataKind;
 
     #[test]
     fn a_setup_travels_without_the_path_or_the_id() {

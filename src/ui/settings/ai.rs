@@ -215,7 +215,7 @@ impl AiSettingsState {
             self.status = Some(match store.save(kind, &self.key_input) {
                 Ok(()) => StatusMessage::saved_securely(),
                 Err(error) => StatusMessage::error(tr!(
-                    "The key could not be saved for later ({error}). It works until you quit DegenView.",
+                    "The key could not be saved for later ({error}). It works until you quit Local Charts.",
                     error = error.0
                 )),
             });
@@ -858,7 +858,7 @@ fn privacy_notice(ui: &mut egui::Ui, state: &AiSettingsState) {
         theme::text_secondary(),
         tr!("Your script is sent to the provider"),
         Some(&tr!(
-            "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. DegenView has no server in between, and you pay {provider} for the usage.",
+            "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. Local Charts has no server in between, and you pay {provider} for the usage.",
             provider = provider
         )),
         None,

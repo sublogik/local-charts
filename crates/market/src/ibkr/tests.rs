@@ -11,9 +11,9 @@ use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::options::{OptionChains, OptionQuote};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::{NAME_SEPARATOR, SymbolSearch};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 const MINUTE: i64 = 60_000;
 /// 09:30 New York on Friday 2026-11-13, the session's open.

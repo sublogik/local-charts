@@ -7,11 +7,11 @@ use crate::service::custom::import::sample;
 use crate::service::custom::tests::{Scratch, wait_for};
 use crate::service::custom::{Supervisor, add_for_test};
 use crate::store::Store;
-use degenview_data::detect::detect;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{DataKind, SymbolCode, SymbolDefinition};
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_data::detect::detect;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{DataKind, SymbolCode, SymbolDefinition};
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 const CSV: &str = "Date,Open,High,Low,Close,Volume\n\
     2024-03-04,10,12,9,11,100\n\

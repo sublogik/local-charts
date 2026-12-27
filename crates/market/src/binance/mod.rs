@@ -1,5 +1,5 @@
 //! Binance's REST market data, spot and USDⓈ-M perpetuals alike: a symbol says which
-//! (`degenview_market_core::market::grammar::perpetual`) and [`endpoints`] where that market is served.
+//! (`local_charts_market_core::market::grammar::perpetual`) and [`endpoints`] where that market is served.
 //!
 //! Its other capabilities are beside it: `quotes` (the 24-hour ticker), `candle_stream` (the
 //! combined kline socket), `depth`, `liquidations` and `taker_flow`.
@@ -31,8 +31,8 @@ use super::venue::streams::CandleStream;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::archive::CandleArchive;
 use catalog::Pair;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 
 pub(crate) use endpoints::{Endpoints, endpoints};

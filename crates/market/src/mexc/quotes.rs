@@ -7,9 +7,9 @@ use crate::error::{Asked, ProviderError};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use std::collections::HashMap;
 
 impl QuoteSource for Mexc {
@@ -86,11 +86,11 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Mexc, "BTCUSDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Mexc, "ETHBTC"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Mexc, "DEADUSDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Mexc, "NEWUSDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Mexc, "MISSINGUSDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Mexc, "BTCUSDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Mexc, "ETHBTC"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Mexc, "DEADUSDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Mexc, "NEWUSDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Mexc, "MISSINGUSDT"),
             ],
         )
         .unwrap();
@@ -143,7 +143,7 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Mexc,
+                    local_charts_market_core::DataSource::Mexc,
                     "BTCUSDT",
                 )],
             )

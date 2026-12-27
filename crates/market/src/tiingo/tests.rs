@@ -12,9 +12,9 @@ use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::SymbolSearch;
 use crate::venue::streams::QuoteStream;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 const DAY_MS: i64 = 86_400_000;
 const HOUR_MS: i64 = 3_600_000;
@@ -41,7 +41,7 @@ fn rows(start: i64, count: usize) -> String {
             let price = 1.0 + index as f64 / 1_000.0;
             format!(
                 r#"{{"date":"{}","ticker":"eurusd","open":{price},"high":{},"low":{},"close":{price}}}"#,
-                degenview_market_core::calendar::iso8601(open_time),
+                local_charts_market_core::calendar::iso8601(open_time),
                 price + 0.0005,
                 price - 0.0005,
             )

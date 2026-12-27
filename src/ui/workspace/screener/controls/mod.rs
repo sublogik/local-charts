@@ -2,8 +2,8 @@
 //! column tabs, moving-average selection and search stay local.
 use super::*;
 use crate::ui::icons::{self, Icon};
-use degenview_market_core::screener::ALL_MAS;
 use egui::{Color32, Rect, Response, Sense, Stroke, pos2};
+use local_charts_market_core::screener::ALL_MAS;
 pub(super) mod snapshot;
 
 pub(super) fn strip(ui: &mut Ui, height: f32) -> Rect {

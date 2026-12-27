@@ -4,7 +4,7 @@
 use super::config::{DohConfig, PRESETS, server_host};
 use super::wire::{self, A, AAAA, Records};
 use crate::service::net::agent;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Condvar, LazyLock, Mutex, mpsc};

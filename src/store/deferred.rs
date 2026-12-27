@@ -74,7 +74,7 @@ impl Deferred {
                     pending.remove(key);
                 }
             }
-            Err(error) => eprintln!("DegenView: could not save the setting {key}: {error}"),
+            Err(error) => eprintln!("Local Charts: could not save the setting {key}: {error}"),
         }
     }
 }

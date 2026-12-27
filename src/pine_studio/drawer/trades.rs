@@ -7,8 +7,8 @@ use crate::i18n::{tr, tr_n};
 use crate::ui::icons::{self, Icon};
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
-use degenview_pine::strategy::{StrategyReport, Trade};
 use eframe::egui::{Color32, Galley, Rect, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_pine::strategy::{StrategyReport, Trade};
 use std::sync::Arc;
 
 /// The most trades listed; the rest are counted under the list.

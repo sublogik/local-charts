@@ -4,7 +4,7 @@ use crate::runtime::containers::Object;
 use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::RefKind;
 use RuntimeValue::{Float, Int, Na, String as Str};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 fn bar(open_time: i64, close: f64) -> Kline {
     Kline {

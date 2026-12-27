@@ -17,7 +17,7 @@ use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::Pace;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::number;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::{Value, json};
 use std::time::Duration;
 

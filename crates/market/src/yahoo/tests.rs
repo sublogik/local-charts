@@ -5,8 +5,8 @@ use super::Yahoo;
 use crate::error::ErrorKind;
 use crate::ports::fakes::Rig;
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
 
 pub(super) fn venue(rig: &Rig) -> Yahoo {
     Yahoo::new(&rig.context())
@@ -182,7 +182,7 @@ fn no_cookie_or_no_crumb_is_a_refusal_in_words_and_a_429_a_rate_limit() {
 #[test]
 fn candles_go_out_bare_without_a_crumb() {
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
     let rig = Rig::new();
     rig.http.on("/v8/finance/chart/AAPL?", DAYS);
     venue(&rig)
@@ -203,7 +203,7 @@ const LONDON_CHART: &str = r#"{"chart":{"result":[{"meta":{"symbol":"VOD.L","cur
 #[test]
 fn london_shares_preserve_pence_and_reject_a_quote_in_pounds() {
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
     let rig = Rig::new();
     rig.http.on("/v8/finance/chart/VOD.L?", LONDON_CHART);
     let bars = venue(&rig)
@@ -235,7 +235,7 @@ fn london_shares_preserve_pence_and_reject_a_quote_in_pounds() {
 #[test]
 fn a_window_before_the_listing_is_an_empty_range_and_not_a_failure() {
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
     let rig = Rig::new();
     rig.http.on_raw(
         "/v8/finance/chart/RDDT?",

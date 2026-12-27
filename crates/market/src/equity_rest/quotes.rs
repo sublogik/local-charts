@@ -2,9 +2,9 @@
 use super::{Equities, valid_ticker};
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
-use degenview_market_core::market::session;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::market::session;
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

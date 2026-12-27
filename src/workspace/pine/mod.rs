@@ -21,10 +21,10 @@ use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};
 use crate::workspace::WorkspaceAction;
 use crate::workspace::pine::setup::AddOutcome;
-use degenview_market_core::lock::lock;
-use degenview_market_core::{InstrumentId, Timeframe};
-use degenview_pine::inputs::values::InputValues;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{InstrumentId, Timeframe};
+use local_charts_pine::inputs::values::InputValues;
 use std::collections::HashMap;
 
 /// What a script alert watches on `chart`: its market, over the hours it shows. An alert armed on
@@ -53,11 +53,11 @@ pub struct PineChartTarget {
 #[derive(Clone, Debug)]
 pub struct PineRunView {
     /// The last run's failure; the chart keeps showing the previous good output meanwhile.
-    pub error: Option<degenview_pine::syntax::token::Diagnostic>,
+    pub error: Option<local_charts_pine::syntax::token::Diagnostic>,
     pub bar_count: usize,
     pub is_strategy: bool,
     /// The backtest report, only when it was asked for (it can be large).
-    pub strategy: Option<degenview_pine::strategy::StrategyReport>,
+    pub strategy: Option<local_charts_pine::strategy::StrategyReport>,
 }
 
 /// One Pine script applied to a chart, with the context it runs in.
@@ -70,7 +70,7 @@ pub struct PineInstanceView {
     pub run: Option<PineRunView>,
     /// What the script lets the user restyle, whatever bars it last ran over; `None` until it has
     /// run.
-    pub style_rows: Option<Vec<degenview_pine::outputs::style_overrides::StyleRow>>,
+    pub style_rows: Option<Vec<local_charts_pine::outputs::style_overrides::StyleRow>>,
 }
 
 /// What [`ChartWorkspace::remove_indicator`] did.
@@ -664,12 +664,12 @@ fn bundled_script(indicator: &BundledIndicator) -> NewScript {
 mod tests {
     use super::*;
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     #[test]
     fn a_script_alert_names_the_hours_its_chart_shows() {
-        use degenview_market_core::market::session::SessionMode;
+        use local_charts_market_core::market::session::SessionMode;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(7);
         let apple = InstrumentId::new(DataSource::Alpaca, "AAPL");
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn agent_script_changes_are_undoable_and_only_real_changes_take_a_step() {
-        use degenview_pine::compiler::program::InputValue;
+        use local_charts_pine::compiler::program::InputValue;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(7);
         let btc = InstrumentId::new(DataSource::Binance, "BTCUSDT");
@@ -804,7 +804,7 @@ mod tests {
     #[test]
     fn mcp_chart_control_changes_timeframe_type_and_removes_charts() {
         use crate::model::ChartType;
-        use degenview_market_core::Timeframe;
+        use local_charts_market_core::Timeframe;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(5);
         let btc = workspace

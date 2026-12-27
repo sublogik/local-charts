@@ -7,14 +7,14 @@ use crate::mcp::bridge::{McpReply, REQUEST_TIMEOUT};
 use crate::mcp::chart::ChartCommand;
 use crate::mcp::chart::tools::require_login;
 use crate::mcp::tools::{
-    Caller, DegenViewMcp, McpSource, failure, invalid, parse_chart_id, parse_workspace_id,
+    Caller, LocalChartsMcp, McpSource, failure, invalid, parse_chart_id, parse_workspace_id,
     unexpected,
 };
 use crate::mcp::types::ChartInfo;
 use crate::model::ChartType;
 use crate::model::mcp::Permission;
 use crate::model::watchlist::text::market_item;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router};
@@ -81,7 +81,7 @@ pub struct SetSymbolParams {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol, written as for `degenview_add_chart`.
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
     /// A `workspace_id` from `degenview_list_workspaces`. Left out: the one in front (`active`).
     #[schemars(length(max = 20))]
@@ -126,7 +126,7 @@ pub fn chart_type_named(slug: &str) -> Option<ChartType> {
 }
 
 #[tool_router(router = chart_control_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_set_timeframe",
         description = "Move a workspace to another timeframe (a count and unit: s seconds, m minutes, h hours, D days, W weeks, M months, or 1Y; e.g. 30s, 15m, 4h, 1D, 2W, 3M). A source that has no such candle builds it from finer ones, or refuses the chart with its reason. Every chart in the workspace goes to this timeframe, replacing any timeframes the charts had of their own (the person's setting for unlinked timeframes stays as it was); those that change reload their candles and go back to the newest bars; replay re-bases. Candles and indicators read right after may still be loading: check the charts' `status` in degenview_list_charts. Answers `unchanged` when every chart is already on it.",

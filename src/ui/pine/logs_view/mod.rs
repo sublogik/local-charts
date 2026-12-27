@@ -14,11 +14,11 @@ use crate::model::pine::logs_view::{
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::time_text;
 use crate::ui::{accessibility, kit, theme};
-use degenview_pine::logs::{LogEvent, LogHistory, LogLevel};
 use eframe::egui::{
     self, Align, Color32, FontId, Layout, Rect, Sense, TextFormat, Ui, epaint::text::LayoutJob,
     pos2, vec2,
 };
+use local_charts_pine::logs::{LogEvent, LogHistory, LogLevel};
 use std::sync::Arc;
 
 const TITLE_HEIGHT: f32 = 44.0;

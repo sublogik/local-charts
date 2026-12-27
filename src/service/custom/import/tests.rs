@@ -1,6 +1,6 @@
 use super::*;
 use crate::service::custom::tests::{Scratch, flow_source};
-use degenview_data_core::{MemoryStore, ObservationStore, Range, SymbolDefinition};
+use local_charts_data_core::{MemoryStore, ObservationStore, Range, SymbolDefinition};
 
 #[test]
 fn a_file_is_read_in_and_read_again_without_repeating() {

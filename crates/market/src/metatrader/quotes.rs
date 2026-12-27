@@ -3,9 +3,9 @@
 use super::{MetaTrader, failed};
 use crate::error::ProviderError;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::Timeframe;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
 
 /// How long after its last tick a market still counts as trading: a quiet symbol ticks every few
 /// minutes.

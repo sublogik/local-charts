@@ -4,10 +4,10 @@ use crate::model::custom::{AuthKind, Draft, EngineKind, Form, PageKind};
 use crate::ui::render_tests::{Screen, gallery_dir};
 use crate::ui::settings::window::{SettingsSection, WINDOW_SIZE, page_shell};
 use crate::ui::theme::AppTheme;
-use degenview_data::decode::Format;
-use degenview_data::detect::detect;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data_core::{DataKind, SymbolCode, Values};
+use local_charts_data::decode::Format;
+use local_charts_data::detect::detect;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data_core::{DataKind, SymbolCode, Values};
 
 const CSV: &str = "Date,Open,High,Low,Close,Volume\n\
     2024-03-04,61200.5,62950,60800,62400,1200\n\
@@ -136,7 +136,7 @@ fn web_sheet(advanced: bool) -> Sheet {
     form.secret.0 = "not-a-real-key".to_owned();
     if advanced {
         sheet.advanced = true;
-        form.method = degenview_data::rest::Method::Post;
+        form.method = local_charts_data::rest::Method::Post;
         form.headers = vec![("Accept".to_owned(), "text/csv".to_owned())];
         form.pages = PageKind::Cursor;
         form.pointer = "/meta/next".to_owned();
@@ -183,7 +183,7 @@ fn database_sheet() -> Sheet {
 fn web_row() -> SourceRow {
     let mut row = row("api.example.com", ConnectionState::RateLimited, None, 0);
     row.source.connector = Connector::Rest {
-        request: degenview_data::rest::RestSettings {
+        request: local_charts_data::rest::RestSettings {
             url: "https://api.example.com/v1/funding?since={since}".to_owned(),
             every_secs: 60,
             ..Default::default()
@@ -282,8 +282,8 @@ fn detail_input() -> Input {
         .collect();
     let code = SymbolCode::parse("MY_FUND").unwrap();
     let mut definition = SymbolDefinition::new(code, "fund-nav.csv", DataKind::Candles);
-    definition.resolution = Some(degenview_market_core::Timeframe::DAY_1);
-    let inspection = degenview_data_core::inspect(&observations, &definition);
+    definition.resolution = Some(local_charts_market_core::Timeframe::DAY_1);
+    let inspection = local_charts_data_core::inspect(&observations, &definition);
     Input {
         rows: rows(),
         detail: Some(DetailInput {

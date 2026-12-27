@@ -12,8 +12,8 @@ use crate::store::Store;
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::window::tab_bar::TabBarEvent;
 use crate::workspace::ChartWorkspace;
-use degenview_market_core::{DataSource, Timeframe};
 use eframe::egui::{self, pos2, vec2};
+use local_charts_market_core::{DataSource, Timeframe};
 
 fn screens() -> Vec<[i32; 4]> {
     vec![[-1920, 0, 1920, 1080], [0, 0, 2560, 1440]]

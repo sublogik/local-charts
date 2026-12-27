@@ -17,7 +17,7 @@
 
 use crate::format::{COUNT_UNITS, group_thousands};
 use crate::i18n::tr;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 
 /// How a price under [`SMALL_BELOW`] is written.
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn a_market_says_for_itself_how_it_writes_its_prices() {
-        use degenview_market_core::DataSource::{Binance, CryptoCap, Oanda, Yahoo};
+        use local_charts_market_core::DataSource::{Binance, CryptoCap, Oanda, Yahoo};
         let total = PriceFormat::quoted(CryptoCap, "TOTAL");
         assert!(total.in_units && total.decimals.is_none());
         assert_eq!(total.format(1_736_116_730_239.0), "1.736T");

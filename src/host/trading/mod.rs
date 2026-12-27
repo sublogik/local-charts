@@ -28,7 +28,7 @@ use crate::trading::broker::backend::BrokerBackend;
 use crate::trading::model::VenueInfo;
 use crate::trading::paper::backend::PaperBackend;
 use crate::trading::task::Task;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
 /// The venues the user enabled, as their ids (`paper`, or a broker's id).
 pub const ENABLED_KEY: &str = "trading.enabled";

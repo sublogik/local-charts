@@ -108,7 +108,7 @@ To change a binding, open **Settings → Keyboard shortcuts**. Click an action, 
 
 **Upgrading from 1.0.0?** Use the [Windows installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) directly. Close Local Charts and install over the existing copy. Version 1.0.1 fixes a freeze in the update settings.
 
-In **1.1 and later**, press **Ctrl+,** and open **About**. Use **Check for Updates…** for a manual check, or turn on **Check GitHub in the background** and choose a 30-minute or daily schedule. Checks are off on a fresh install. Existing daily schedules stay daily. **Download updates automatically** is a separate opt-in.
+In **1.4 and later**, Local Charts checks GitHub once shortly after startup (and every 30 minutes while running), downloads verified updates in the background, and installs them silently with no setup window when you click **Restart to update**. You can pause or change the schedule anytime under **Settings → About** (**Ctrl+,**).
 
 A published stable release appears at the bottom left. Choose **Download update** if needed. Once the installer matches the SHA-256 digest from GitHub, choose **Restart to update**. Local Charts checks for unsaved scripts, saves the session, closes its windows and runs setup. Setup reopens Local Charts after a successful installation. You can dismiss the prompt and return to **About** later.
 

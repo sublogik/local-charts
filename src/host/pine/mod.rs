@@ -19,20 +19,20 @@ use crate::model::chart::session_choice;
 use crate::model::chart::synthetic::ticker;
 use crate::service::keychain::api_keys;
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::retry::while_transient;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::bucket::{FoldPlan, Grid};
-use degenview_market_core::market::venue;
-use degenview_market_core::{Kline, Timeframe, VenueSymbol};
-use degenview_pine::compiler;
-use degenview_pine::compiler::program::{InputValue, SymbolInfo, VisualOutput};
-use degenview_pine::runtime::session::{RunError, Session};
-use degenview_pine::runtime::support::{
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::retry::while_transient;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::venue;
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_pine::compiler;
+use local_charts_pine::compiler::program::{InputValue, SymbolInfo, VisualOutput};
+use local_charts_pine::runtime::session::{RunError, Session};
+use local_charts_pine::runtime::support::{
     ChartSpan, MAX_SERIES_CANDLES, SecurityDataProvider, SecurityKey, SeriesDepth,
 };
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
-use degenview_pine::time::bucket::timeframe_of;
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
+use local_charts_pine::time::bucket::timeframe_of;
 pub use security_cache::SeriesHold;
 use security_cache::{Reach, SeriesCache, is_finer};
 use std::cell::RefCell;
@@ -230,7 +230,7 @@ impl KlineSecurityDataProvider {
         };
         let candles = asking(|| {
             crate::service::fetch_candles(
-                &degenview_market::venue::candles::CandleRequest::between(
+                &local_charts_market::venue::candles::CandleRequest::between(
                     &venue_symbol,
                     plan.base(),
                     start,
@@ -387,7 +387,7 @@ impl KlineSecurityDataProvider {
 /// Whether `stock_history::read` applies to `market` at `timeframe`: only US IBKR stocks on
 /// daily, weekly, or monthly bars match its NYSE session calendar assumptions.
 fn uses_stock_history_fast_path(market: &VenueSymbol, timeframe: Timeframe) -> bool {
-    market.source() == degenview_market_core::DataSource::Ibkr
+    market.source() == local_charts_market_core::DataSource::Ibkr
         && market.source().is_us_stock(market.as_str())
         && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
 }
@@ -447,7 +447,7 @@ fn newest_before(
         || {
             asking(|| {
                 crate::service::fetch_candles(
-                    &degenview_market::venue::candles::CandleRequest::between(
+                    &local_charts_market::venue::candles::CandleRequest::between(
                         venue_symbol,
                         timeframe,
                         span.start,
@@ -459,7 +459,7 @@ fn newest_before(
         },
         || {
             noting_refusal(crate::service::fetch_candles(
-                &degenview_market::venue::candles::CandleRequest::latest(
+                &local_charts_market::venue::candles::CandleRequest::latest(
                     venue_symbol,
                     timeframe,
                     count,
@@ -569,13 +569,15 @@ struct Older {
 
 fn fetch_older(older: &Older) -> Result<Vec<Kline>, ProviderError> {
     asking(|| {
-        crate::service::fetch_candles(&degenview_market::venue::candles::CandleRequest::between(
-            &older.symbol,
-            older.timeframe,
-            older.span.start,
-            older.span.end,
-            older.count,
-        ))
+        crate::service::fetch_candles(
+            &local_charts_market::venue::candles::CandleRequest::between(
+                &older.symbol,
+                older.timeframe,
+                older.span.start,
+                older.span.end,
+                older.count,
+            ),
+        )
     })
 }
 
@@ -722,11 +724,11 @@ fn run_holding(
 
 #[cfg(test)]
 mod tests {
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn a_refusal_for_asking_too_often_is_kept_for_the_scripts_error_and_nothing_else_is() {
-        use degenview_market::error::{ErrorKind, ProviderError};
+        use local_charts_market::error::{ErrorKind, ProviderError};
         let limited = ProviderError::new(DataSource::Bybit, ErrorKind::RateLimited);
         super::REFUSED.set(None);
         assert_eq!(
@@ -742,7 +744,7 @@ mod tests {
     #[test]
     fn a_refusal_is_told_for_its_own_series_until_that_one_is_asked_again() {
         use super::{KlineSecurityDataProvider, SecurityDataProvider, SecurityKey, SeriesDepth};
-        use degenview_market::error::{ErrorKind, ProviderError};
+        use local_charts_market::error::{ErrorKind, ProviderError};
         let key = |interval| SecurityKey {
             symbol: "NOSUCHVENUE:THING".to_owned(),
             interval,
@@ -879,7 +881,7 @@ mod tests {
 
     #[test]
     fn the_fetch_starts_where_the_target_bucket_that_holds_the_window_opens() {
-        let fifty_nine = Timeframe::new(59, degenview_market_core::TimeUnit::Second).unwrap();
+        let fifty_nine = Timeframe::new(59, local_charts_market_core::TimeUnit::Second).unwrap();
         // 7,200 s is 2 s into a bucket that opened at 7,198 s.
         assert_eq!(intrabar_start(Grid::Utc, fifty_nine, TWO_AM), 7_198_000);
         assert_eq!(intrabar_start(Grid::Utc, fifty_nine, 7_198_000), 7_198_000);
@@ -887,7 +889,7 @@ mod tests {
 
     #[test]
     fn a_history_that_starts_inside_a_bucket_loses_that_fragment_not_its_first_seconds() {
-        let fifty_nine = Timeframe::new(59, degenview_market_core::TimeUnit::Second).unwrap();
+        let fifty_nine = Timeframe::new(59, local_charts_market_core::TimeUnit::Second).unwrap();
         let plan = DataSource::Okx.plan(fifty_nine).unwrap();
         // OKX's 1 s history begins at 02:00:00, 2 s after the bucket that holds it opened.
         let folded = fold_intrabars(plan, seconds(TWO_AM, 200));
@@ -922,8 +924,8 @@ mod tests {
     #[test]
     fn a_source_that_did_not_answer_gives_nothing_not_its_newest_candles() {
         let failed = ProviderError::http(
-            degenview_market_core::DataSource::Binance,
-            degenview_market::ports::http::Error::Status(503),
+            local_charts_market_core::DataSource::Binance,
+            local_charts_market::ports::http::Error::Status(503),
         );
         let got = intrabars_or_series(Err(failed), || panic!("the series is not asked for"));
         assert_eq!(got, None);

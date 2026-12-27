@@ -5,7 +5,7 @@
 use super::Mexc;
 use crate::error::{Asked, ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::Value;
 
 impl Mexc {

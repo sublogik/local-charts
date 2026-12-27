@@ -13,11 +13,11 @@ use crate::ui::chart::picker_kit::{self, art, results, widgets};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::well_known;
 use eframe::egui::{self, Color32, Id, Rect, Stroke, Ui, pos2, vec2};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::well_known;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -645,8 +645,8 @@ impl AssetPickerState {
 mod tests {
     use super::*;
     use crate::service::work_queue::wait_until;
-    use degenview_market::error::ErrorKind;
     use eframe::egui::Rect;
+    use local_charts_market::error::ErrorKind;
     use std::sync::Mutex;
 
     fn hit(source: DataSource, symbol: &str, full: &str) -> SearchResult {

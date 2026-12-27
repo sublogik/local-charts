@@ -14,8 +14,8 @@ use crate::ui::chart::card::PriceScale;
 use crate::ui::chart::series::{self, SeriesFrame};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_market_core::Kline;
 use eframe::egui::{Rect, Sense, Ui, vec2};
+use local_charts_market_core::Kline;
 
 const HEIGHT: f32 = 104.0;
 

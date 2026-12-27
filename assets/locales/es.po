@@ -286,8 +286,8 @@ msgid "Setup Assistant…"
 msgstr "Asistente de configuración…"
 
 #: src/ui/setup/words.rs
-msgid "Since you last went through setup, DegenView added these."
-msgstr "Desde la última vez que configuraste la app, DegenView ha añadido esto."
+msgid "Since you last went through setup, Local Charts added these."
+msgstr "Desde la última vez que configuraste la app, Local Charts ha añadido esto."
 
 #: src/ui/setup/words.rs
 msgid "Something New to Set Up"
@@ -306,8 +306,8 @@ msgid "The same setup on every Mac"
 msgstr "La misma configuración en todos tus Mac"
 
 #: src/ui/setup/words.rs
-msgid "Tiingo's free plan covers forex pairs, metals and index CFDs. DegenView keeps the history it downloads on this computer, so it stays within the plan's limits."
-msgstr "El plan gratuito de Tiingo incluye pares de divisas, metales y CFD sobre índices. DegenView guarda en este ordenador el historial que descarga, así que se mantiene dentro de los límites del plan."
+msgid "Tiingo's free plan covers forex pairs, metals and index CFDs. Local Charts keeps the history it downloads on this computer, so it stays within the plan's limits."
+msgstr "El plan gratuito de Tiingo incluye pares de divisas, metales y CFD sobre índices. Local Charts guarda en este ordenador el historial que descarga, así que se mantiene dentro de los límites del plan."
 
 #: src/ui/setup/words.rs
 msgid "US stocks and ETFs"
@@ -318,8 +318,8 @@ msgid "Watchlists, layouts, drawings, templates and scripts, the same on every M
 msgstr "Listas de seguimiento, diseños, dibujos, plantillas y scripts, iguales en todos tus Mac"
 
 #: src/ui/setup/words.rs
-msgid "Welcome to DegenView"
-msgstr "Te damos la bienvenida a DegenView"
+msgid "Welcome to Local Charts"
+msgstr "Te damos la bienvenida a Local Charts"
 
 #: src/ui/setup/step_page.rs
 msgid "What you get"
@@ -759,8 +759,8 @@ msgid "A quarter by"
 msgstr "Un cuarto en"
 
 #: src/ui/settings/data_sources/sheet/database.rs
-msgid "A query of your own, asked again and again. DegenView only ever reads."
-msgstr "Una consulta propia, que se ejecuta una y otra vez. DegenView solo lee."
+msgid "A query of your own, asked again and again. Local Charts only ever reads."
+msgstr "Una consulta propia, que se ejecuta una y otra vez. Local Charts solo lee."
 
 #: src/service/system/entitlements.rs
 msgid "A release build must not use iCloud's Development environment."
@@ -1442,12 +1442,12 @@ msgid "Alerts are not available for this chart."
 msgstr "Las alertas no están disponibles para este gráfico."
 
 #: src/ui/alert/center.rs
-msgid "Alerts are only checked while DegenView is open."
-msgstr "Las alertas solo se comprueban mientras DegenView está abierto."
+msgid "Alerts are only checked while Local Charts is open."
+msgstr "Las alertas solo se comprueban mientras Local Charts está abierto."
 
 #: src/ui/alert/center.rs
-msgid "Alerts keep being checked when DegenView is closed."
-msgstr "Las alertas se siguen comprobando con DegenView cerrado."
+msgid "Alerts keep being checked when Local Charts is closed."
+msgstr "Las alertas se siguen comprobando con Local Charts cerrado."
 
 #: src/ui/webhook/editor.rs
 msgid "Alerts post their message here over HTTP."
@@ -1462,8 +1462,8 @@ msgid "Alerts send their final message as the request body."
 msgstr "Las alertas envían su mensaje final como cuerpo de la solicitud."
 
 #: src/ui/alert/center.rs
-msgid "Alerts still fire and are logged here, but macOS will not show them. Allow DegenView in System Settings."
-msgstr "Las alertas siguen disparándose y se registran aquí, pero macOS no las mostrará. Permite DegenView en Ajustes del Sistema."
+msgid "Alerts still fire and are logged here, but macOS will not show them. Allow Local Charts in System Settings."
+msgstr "Las alertas siguen disparándose y se registran aquí, pero macOS no las mostrará. Permite Local Charts en Ajustes del Sistema."
 
 #: src/ui/webhook/editor.rs
 msgid "Alerts that use this webhook will post to it."
@@ -2918,8 +2918,8 @@ msgid "Can be used from other machines"
 msgstr "Se puede usar desde otros equipos"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
-msgid "Can change DegenView"
-msgstr "Puede modificar DegenView"
+msgid "Can change Local Charts"
+msgstr "Puede modificar Local Charts"
 
 #: src/ui/settings/brokers.rs
 msgid "Can place orders"
@@ -3265,8 +3265,8 @@ msgid "Changes apply immediately."
 msgstr "Los cambios se aplican al instante."
 
 #: src/ui/webhook/settings.rs
-msgid "Changes are turned off so nothing is overwritten. Restart DegenView to try again."
-msgstr "Los cambios están desactivados para no sobrescribir nada. Reinicia DegenView para volver a intentarlo."
+msgid "Changes are turned off so nothing is overwritten. Restart Local Charts to try again."
+msgstr "Los cambios están desactivados para no sobrescribir nada. Reinicia Local Charts para volver a intentarlo."
 
 #: src/ui/drawing/properties/mod.rs
 msgid "Changes show on the chart; OK keeps them"
@@ -3507,12 +3507,12 @@ msgid "Choose file…"
 msgstr "Elegir archivo…"
 
 #: src/ui/settings/window.rs
-msgid "Choose how DegenView delivers price alerts and check on background delivery."
-msgstr "Elige cómo entrega DegenView las alertas de precio y comprueba la entrega en segundo plano."
+msgid "Choose how Local Charts delivers price alerts and check on background delivery."
+msgstr "Elige cómo entrega Local Charts las alertas de precio y comprueba la entrega en segundo plano."
 
 #: src/ui/settings/window.rs
-msgid "Choose how DegenView looks across every window and chart."
-msgstr "Elige el aspecto de DegenView en todas las ventanas y gráficos."
+msgid "Choose how Local Charts looks across every window and chart."
+msgstr "Elige el aspecto de Local Charts en todas las ventanas y gráficos."
 
 #: src/ui/settings/sync.rs
 msgid "Choose how to combine data"
@@ -3904,8 +3904,8 @@ msgid "CoinMarketCap charts have no tradable price, so paper trading skips them.
 msgstr "Los gráficos de CoinMarketCap no tienen un precio operable, así que el trading simulado los omite."
 
 #: src/ui/settings/api_keys.rs
-msgid "CoinMarketCap works without an API key. Adding one gives DegenView higher API rate limits."
-msgstr "CoinMarketCap funciona sin clave de API. Añadir una da a DegenView límites de uso de la API más altos."
+msgid "CoinMarketCap works without an API key. Adding one gives Local Charts higher API rate limits."
+msgstr "CoinMarketCap funciona sin clave de API. Añadir una da a Local Charts límites de uso de la API más altos."
 
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Collapse Section"
@@ -4131,12 +4131,12 @@ msgid "Connect"
 msgstr "Conectar"
 
 #: src/ui/settings/window.rs
-msgid "Connect Alpaca to chart US stocks and ETFs in DegenView."
-msgstr "Conecta Alpaca para ver acciones y ETF de EE. UU. en los gráficos de DegenView."
+msgid "Connect Alpaca to chart US stocks and ETFs in Local Charts."
+msgstr "Conecta Alpaca para ver acciones y ETF de EE. UU. en los gráficos de Local Charts."
 
 #: src/ui/settings/window.rs
-msgid "Connect Oanda to chart forex, metals and index CFDs in DegenView."
-msgstr "Conecta Oanda para ver gráficos de divisas, metales y CFD sobre índices en DegenView."
+msgid "Connect Oanda to chart forex, metals and index CFDs in Local Charts."
+msgstr "Conecta Oanda para ver gráficos de divisas, metales y CFD sobre índices en Local Charts."
 
 #: src/ui/settings/window.rs
 msgid "Connect a broker to trade for real from your charts. Paper trading is separate."
@@ -4163,8 +4163,8 @@ msgid "Connected, but the key could not be saved, so it will be forgotten when y
 msgstr "Conectado, pero no se ha podido guardar la clave, así que se olvidará al salir. Una clave guardada antes puede seguir almacenada y volver a conectarse en el próximo inicio: {error}"
 
 #: src/ui/settings/brokers.rs
-msgid "Connected. Nothing is saved: connect again after restarting DegenView."
-msgstr "Conectado. No se guarda nada: vuelve a conectar tras reiniciar DegenView."
+msgid "Connected. Nothing is saved: connect again after restarting Local Charts."
+msgstr "Conectado. No se guarda nada: vuelve a conectar tras reiniciar Local Charts."
 
 #: src/ui/settings/data_sources/words.rs
 msgid "Connecting"
@@ -4406,8 +4406,8 @@ msgid "Copy the key name and the private key (shown once) into the fields below.
 msgstr "Copia el nombre de la clave y la clave privada (solo se muestra una vez) en los campos de abajo."
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. DegenView does not keep it and cannot show it again."
-msgstr "Copia el token ahora. DegenView no lo guarda y no puede volver a mostrarlo."
+msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
+msgstr "Copia el token ahora. Local Charts no lo guarda y no puede volver a mostrarlo."
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4554,20 +4554,20 @@ msgstr "No se han podido quitar las claves: {error}"
 #: src/platform.rs
 msgid ""
 "Could not replace the Keychain key, so nothing was changed ({error}). Delete "
-"the “{item}” item in Keychain Access, then restart DegenView."
-msgstr "No se ha podido sustituir la clave del Llavero, así que no se ha cambiado nada ({error}). Elimina el elemento “{item}” en Acceso a Llaveros y reinicia DegenView."
+"the “{item}” item in Keychain Access, then restart Local Charts."
+msgstr "No se ha podido sustituir la clave del Llavero, así que no se ha cambiado nada ({error}). Elimina el elemento “{item}” en Acceso a Llaveros y reinicia Local Charts."
 
 #: src/platform.rs
 msgid ""
 "Could not replace the key in Windows Credential Manager, so nothing was "
-"changed ({error}). Delete the “{item}” item there, then restart DegenView."
-msgstr "No se ha podido sustituir la clave en el Administrador de credenciales de Windows, así que no se ha cambiado nada ({error}). Elimina allí el elemento “{item}” y reinicia DegenView."
+"changed ({error}). Delete the “{item}” item there, then restart Local Charts."
+msgstr "No se ha podido sustituir la clave en el Administrador de credenciales de Windows, así que no se ha cambiado nada ({error}). Elimina allí el elemento “{item}” y reinicia Local Charts."
 
 #: src/platform.rs
 msgid ""
 "Could not replace the key in secure storage, so nothing was changed ({error})."
-" Delete the “{item}” item in your keyring, then restart DegenView."
-msgstr "No se ha podido sustituir la clave en el almacenamiento seguro, así que no se ha cambiado nada ({error}). Elimina el elemento “{item}” de tu llavero y reinicia DegenView."
+" Delete the “{item}” item in your keyring, then restart Local Charts."
+msgstr "No se ha podido sustituir la clave en el almacenamiento seguro, así que no se ha cambiado nada ({error}). Elimina el elemento “{item}” de tu llavero y reinicia Local Charts."
 
 #: src/host/sync/mod.rs
 msgid "Could not save changes from iCloud: {error}"
@@ -4662,8 +4662,8 @@ msgid "Could not use this Apple Account: {error}"
 msgstr "No se ha podido usar esta cuenta de Apple: {error}"
 
 #: src/service/update/install/portable_binary.rs
-msgid "Could not wait for the previous DegenView to exit (wait returned {code})."
-msgstr "No se ha podido esperar a que se cierre el DegenView anterior (wait ha devuelto {code})."
+msgid "Could not wait for the previous Local Charts to exit (wait returned {code})."
+msgstr "No se ha podido esperar a que se cierre el Local Charts anterior (wait ha devuelto {code})."
 
 #: src/service/system/file_dialog.rs
 msgid "Could not write {path}: {error}"
@@ -4690,8 +4690,8 @@ msgid "Couldn't refresh · showing the last result ({error})"
 msgstr "No se ha podido actualizar · se muestra el último resultado ({error})"
 
 #: src/ui/settings/about.rs
-msgid "Couldn't update to DegenView {version}"
-msgstr "No se ha podido actualizar a DegenView {version}"
+msgid "Couldn't update to Local Charts {version}"
+msgstr "No se ha podido actualizar a Local Charts {version}"
 
 #: src/model/watchlist/mod.rs src/workspace/watchlist.rs
 msgid "Couldn’t Save"
@@ -5195,84 +5195,84 @@ msgid "DegenView Snapshots on GitHub"
 msgstr "DegenView Snapshots en GitHub"
 
 #: src/ui/settings/snapshots.rs
-msgid "DegenView asks before the first upload to a host, and never uploads on its own."
-msgstr "DegenView pregunta antes de la primera subida a un host y nunca sube nada por su cuenta."
+msgid "Local Charts asks before the first upload to a host, and never uploads on its own."
+msgstr "Local Charts pregunta antes de la primera subida a un host y nunca sube nada por su cuenta."
 
 #: src/ui/settings/storage.rs
-msgid "DegenView could not find a folder to cache in, so nothing is saved between launches."
-msgstr "DegenView no encontró ninguna carpeta para la caché, así que no se guarda nada entre ejecuciones."
+msgid "Local Charts could not find a folder to cache in, so nothing is saved between launches."
+msgstr "Local Charts no encontró ninguna carpeta para la caché, así que no se guarda nada entre ejecuciones."
 
 #: src/app/window.rs
-msgid "DegenView couldn’t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
-msgstr "DegenView no ha podido guardar qué pestañas están abiertas, así que puede que no se reabran tras reiniciar. Sigue intentándolo en segundo plano."
+msgid "Local Charts couldn’t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
+msgstr "Local Charts no ha podido guardar qué pestañas están abiertas, así que puede que no se reabran tras reiniciar. Sigue intentándolo en segundo plano."
 
 #: src/service/update/install/mod.rs
-msgid "DegenView is missing from {target} and the previous version is in {old}. Move it back, then try the update again."
-msgstr "Falta DegenView en {target} y la versión anterior está en {old}. Devuélvela a su sitio y vuelve a intentar la actualización."
+msgid "Local Charts is missing from {target} and the previous version is in {old}. Move it back, then try the update again."
+msgstr "Falta Local Charts en {target} y la versión anterior está en {old}. Devuélvela a su sitio y vuelve a intentar la actualización."
 
 #: src/ui/settings/sync.rs
-msgid "DegenView is not allowed to use iCloud"
-msgstr "DegenView no tiene permiso para usar iCloud"
+msgid "Local Charts is not allowed to use iCloud"
+msgstr "Local Charts no tiene permiso para usar iCloud"
 
 #: src/service/update/install/app_bundle.rs
-msgid "DegenView is not running from an app bundle."
-msgstr "DegenView no se está ejecutando desde un paquete de app."
+msgid "Local Charts is not running from an app bundle."
+msgstr "Local Charts no se está ejecutando desde un paquete de app."
 
 #: src/ui/settings/about.rs
-msgid "DegenView is up to date"
-msgstr "DegenView está actualizado"
+msgid "Local Charts is up to date"
+msgstr "Local Charts está actualizado"
 
 #: src/ui/snapshot_studio/window/toolbar.rs
-msgid "DegenView mark"
-msgstr "Marca de DegenView"
+msgid "Local Charts mark"
+msgstr "Marca de Local Charts"
 
 #: src/native_bridge/mod.rs
 msgid "DegenView on GitHub"
 msgstr "DegenView en GitHub"
 
 #: src/model/webhook/policy.rs
-msgid "DegenView sets this header itself."
-msgstr "DegenView establece este encabezado por su cuenta."
+msgid "Local Charts sets this header itself."
+msgstr "Local Charts establece este encabezado por su cuenta."
 
 #: src/ui/settings/window.rs
-msgid "DegenView will close and reopen."
-msgstr "DegenView se cerrará y se volverá a abrir."
+msgid "Local Charts will close and reopen."
+msgstr "Local Charts se cerrará y se volverá a abrir."
 
 #: src/ui/settings/about.rs
-msgid "DegenView {version} is available"
-msgstr "DegenView {version} está disponible"
+msgid "Local Charts {version} is available"
+msgstr "Local Charts {version} está disponible"
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available."
-msgstr "DegenView {version} está disponible."
+msgid "Local Charts {version} is available."
+msgstr "Local Charts {version} está disponible."
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available. Click to see what changed."
-msgstr "DegenView {version} está disponible. Haz clic para ver qué ha cambiado."
+msgid "Local Charts {version} is available. Click to see what changed."
+msgstr "Local Charts {version} está disponible. Haz clic para ver qué ha cambiado."
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available. {note}"
-msgstr "DegenView {version} está disponible. {note}"
+msgid "Local Charts {version} is available. {note}"
+msgstr "Local Charts {version} está disponible. {note}"
 
 #: src/ui/settings/about.rs
-msgid "DegenView {version} is ready"
-msgstr "DegenView {version} está listo"
+msgid "Local Charts {version} is ready"
+msgstr "Local Charts {version} está listo"
 
 #: src/app/window.rs
-msgid "DegenView {version} is ready. DegenView will close and reopen."
-msgstr "DegenView {version} está listo. DegenView se cerrará y se volverá a abrir."
+msgid "Local Charts {version} is ready. Local Charts will close and reopen."
+msgstr "Local Charts {version} está listo. Local Charts se cerrará y se volverá a abrir."
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is ready. Restart to finish updating."
-msgstr "DegenView {version} está listo. Reinicia para terminar de actualizar."
+msgid "Local Charts {version} is ready. Restart to finish updating."
+msgstr "Local Charts {version} está listo. Reinicia para terminar de actualizar."
 
 #: src/ui/settings/sync.rs
-msgid "DegenView's data in iCloud was deleted"
-msgstr "Los datos de DegenView en iCloud se eliminaron"
+msgid "Local Charts's data in iCloud was deleted"
+msgstr "Los datos de Local Charts en iCloud se eliminaron"
 
 #: src/ui/settings/sync.rs
-msgid "DegenView's data was deleted from iCloud"
-msgstr "Los datos de DegenView se eliminaron de iCloud"
+msgid "Local Charts's data was deleted from iCloud"
+msgstr "Los datos de Local Charts se eliminaron de iCloud"
 
 #: src/ui/drawing/properties/levels.rs
 msgid "Degree"
@@ -5351,8 +5351,8 @@ msgid "Delete alert at {price}"
 msgstr "Eliminar alerta en {price}"
 
 #: src/ui/settings/sync.rs
-msgid "Delete all DegenView data from iCloud?"
-msgstr "¿Eliminar todos los datos de DegenView de iCloud?"
+msgid "Delete all Local Charts data from iCloud?"
+msgstr "¿Eliminar todos los datos de Local Charts de iCloud?"
 
 #: src/ui/drawing/layer/menu.rs
 msgid "Delete column"
@@ -5440,8 +5440,8 @@ msgid "Delete…"
 msgstr "Eliminar…"
 
 #: src/ui/settings/mcp/server.rs
-msgid "Deleting alerts, charts, drawings or watchlists, saving over a script, and every paper order wait for your approval in DegenView. On unless you turn it off. A credential with remote access is asked about every change, whatever this says."
-msgstr "Eliminar alertas, gráficos, dibujos o listas de seguimiento, sobrescribir un script y cada orden simulada esperan tu aprobación en DegenView. Activado salvo que lo desactives. A una credencial con acceso remoto se le pregunta por cada cambio, diga lo que diga este ajuste."
+msgid "Deleting alerts, charts, drawings or watchlists, saving over a script, and every paper order wait for your approval in Local Charts. On unless you turn it off. A credential with remote access is asked about every change, whatever this says."
+msgstr "Eliminar alertas, gráficos, dibujos o listas de seguimiento, sobrescribir un script y cada orden simulada esperan tu aprobación en Local Charts. Activado salvo que lo desactives. A una credencial con acceso remoto se le pregunta por cada cambio, diga lo que diga este ajuste."
 
 #: src/ui/settings/sync.rs
 msgid "Deleting…"
@@ -5565,22 +5565,22 @@ msgid "Disconnected"
 msgstr "Desconectado"
 
 #: src/ui/settings/brokers.rs
-msgid "Disconnected, but the key could NOT be removed from this Mac and will connect again when DegenView starts. Remove it in your keychain, or try again: {error}"
-msgstr "Desconectado, pero la clave NO se pudo quitar de este Mac y volverá a conectarse al iniciar DegenView. Quítala en tu llavero o vuelve a intentarlo: {error}"
+msgid "Disconnected, but the key could NOT be removed from this Mac and will connect again when Local Charts starts. Remove it in your keychain, or try again: {error}"
+msgstr "Desconectado, pero la clave NO se pudo quitar de este Mac y volverá a conectarse al iniciar Local Charts. Quítala en tu llavero o vuelve a intentarlo: {error}"
 
 #: src/platform.rs
 msgid ""
 "Disconnected, but the key could NOT be removed from this computer and will "
-"connect again when DegenView starts. Remove it in Windows Credential Manager, "
+"connect again when Local Charts starts. Remove it in Windows Credential Manager, "
 "or try again: {error}"
-msgstr "Desconectado, pero la clave NO se pudo quitar de este ordenador y volverá a conectarse al iniciar DegenView. Quítala en el Administrador de credenciales de Windows o vuelve a intentarlo: {error}"
+msgstr "Desconectado, pero la clave NO se pudo quitar de este ordenador y volverá a conectarse al iniciar Local Charts. Quítala en el Administrador de credenciales de Windows o vuelve a intentarlo: {error}"
 
 #: src/platform.rs
 msgid ""
 "Disconnected, but the key could NOT be removed from this computer and will "
-"connect again when DegenView starts. Remove it in your keyring, or try again: "
+"connect again when Local Charts starts. Remove it in your keyring, or try again: "
 "{error}"
-msgstr "Desconectado, pero la clave NO se pudo quitar de este ordenador y volverá a conectarse al iniciar DegenView. Quítala en tu llavero o vuelve a intentarlo: {error}"
+msgstr "Desconectado, pero la clave NO se pudo quitar de este ordenador y volverá a conectarse al iniciar Local Charts. Quítala en tu llavero o vuelve a intentarlo: {error}"
 
 #: src/ui/settings/brokers.rs
 msgid "Disconnected."
@@ -5621,8 +5621,8 @@ msgid "Distance of the close below the recent high, 0 to -100."
 msgstr "Distancia del cierre por debajo del máximo reciente, de 0 a -100."
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Transfer. DegenView never moves funds and does not need it."
-msgstr "No marques Transfer. DegenView nunca mueve fondos y no lo necesita."
+msgid "Do not tick Transfer. Local Charts never moves funds and does not need it."
+msgstr "No marques Transfer. Local Charts nunca mueve fondos y no lo necesita."
 
 #: src/ui/settings/about.rs
 msgid "Documentation"
@@ -5726,8 +5726,8 @@ msgid "Downloading the new version…"
 msgstr "Descargando la nueva versión…"
 
 #: src/service/update/install/app_bundle.rs
-msgid "Drag DegenView from the disk image to the Applications folder first."
-msgstr "Antes, arrastra DegenView de la imagen de disco a la carpeta Aplicaciones."
+msgid "Drag Local Charts from the disk image to the Applications folder first."
+msgstr "Antes, arrastra Local Charts de la imagen de disco a la carpeta Aplicaciones."
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Drag across the bars on the chart (Esc cancels)"
@@ -8866,8 +8866,8 @@ msgid "Ichimoku Kinko Hyo draws a conversion and a base line and a cloud between
 msgstr "Ichimoku Kinko Hyo dibuja una línea de conversión, una línea base y una nube entre dos líneas adelantadas. Un precio sobre la nube es alcista, bajo ella es bajista y dentro indica indecisión. La línea retrasada es el precio de cierre, desplazado hacia atrás la misma distancia."
 
 #: src/ui/settings/window.rs
-msgid "If the background item is disabled or unavailable, alerts keep evaluating while DegenView is open."
-msgstr "Si el elemento en segundo plano está desactivado o no disponible, las alertas se siguen evaluando mientras DegenView está abierto."
+msgid "If the background item is disabled or unavailable, alerts keep evaluating while Local Charts is open."
+msgstr "Si el elemento en segundo plano está desactivado o no disponible, las alertas se siguen evaluando mientras Local Charts está abierto."
 
 #: src/model/drawings/tool.rs src/ui/drawing/properties/mod.rs
 msgid "Image"
@@ -9342,8 +9342,8 @@ msgid "Keep your watchlists, layouts, drawings, templates, scripts, portfolios a
 msgstr "Mantén iguales tus listas de seguimiento, diseños, dibujos, plantillas, scripts, carteras y trading simulado en todos tus Mac."
 
 #: src/ui/settings/window.rs
-msgid "Keeps alerts evaluating while DegenView is closed."
-msgstr "Mantiene las alertas evaluándose mientras DegenView está cerrado."
+msgid "Keeps alerts evaluating while Local Charts is closed."
+msgstr "Mantiene las alertas evaluándose mientras Local Charts está cerrado."
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keeps images for ever"
@@ -9488,8 +9488,8 @@ msgid "Large"
 msgstr "Grande"
 
 #: src/model/chart/snapshot/studio.rs
-msgid "Larger labels, a title block and the DegenView mark"
-msgstr "Etiquetas más grandes, un bloque de título y la marca de DegenView"
+msgid "Larger labels, a title block and the Local Charts mark"
+msgstr "Etiquetas más grandes, un bloque de título y la marca de Local Charts"
 
 #: src/ui/portfolio/holdings.rs
 msgid "Largest · {name} {share}"
@@ -9668,24 +9668,24 @@ msgid "An interrupted read then goes on where it stopped instead of starting ove
 msgstr "Así, una lectura interrumpida continúa donde se quedó en vez de empezar de nuevo."
 
 #: src/ui/settings/window.rs
-msgid "Let AI assistants and automation on this Mac inspect DegenView, with permissions you control."
-msgstr "Permite que asistentes de IA y automatizaciones de este Mac inspeccionen DegenView, con permisos que controlas tú."
+msgid "Let AI assistants and automation on this Mac inspect Local Charts, with permissions you control."
+msgstr "Permite que asistentes de IA y automatizaciones de este Mac inspeccionen Local Charts, con permisos que controlas tú."
 
 #: src/platform.rs
 msgid ""
-"Let AI assistants and automation on this computer inspect DegenView, with "
+"Let AI assistants and automation on this computer inspect Local Charts, with "
 "permissions you control."
-msgstr "Permite que asistentes de IA y automatizaciones de este ordenador inspeccionen DegenView, con permisos que controlas tú."
+msgstr "Permite que asistentes de IA y automatizaciones de este ordenador inspeccionen Local Charts, con permisos que controlas tú."
 
 #: src/ui/settings/mcp/server.rs
-msgid "Lets AI assistants and automation on this Mac inspect DegenView, within the permissions below. Off until you turn it on."
-msgstr "Permite que asistentes de IA y automatizaciones de este Mac inspeccionen DegenView, dentro de los permisos de abajo. Desactivado hasta que lo actives."
+msgid "Lets AI assistants and automation on this Mac inspect Local Charts, within the permissions below. Off until you turn it on."
+msgstr "Permite que asistentes de IA y automatizaciones de este Mac inspeccionen Local Charts, dentro de los permisos de abajo. Desactivado hasta que lo actives."
 
 #: src/platform.rs
 msgid ""
-"Lets AI assistants and automation on this computer inspect DegenView, within "
+"Lets AI assistants and automation on this computer inspect Local Charts, within "
 "the permissions below. Off until you turn it on."
-msgstr "Permite que asistentes de IA y automatizaciones de este ordenador inspeccionen DegenView, dentro de los permisos de abajo. Desactivado hasta que lo actives."
+msgstr "Permite que asistentes de IA y automatizaciones de este ordenador inspeccionen Local Charts, dentro de los permisos de abajo. Desactivado hasta que lo actives."
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Level"
@@ -10729,8 +10729,8 @@ msgid "More to explore"
 msgstr "Más para explorar"
 
 #: src/service/update/install/app_bundle.rs
-msgid "Move DegenView to the Applications folder first."
-msgstr "Antes, mueve DegenView a la carpeta Aplicaciones."
+msgid "Move Local Charts to the Applications folder first."
+msgstr "Antes, mueve Local Charts a la carpeta Aplicaciones."
 
 #: src/ui/chart/settings/scripts/rows.rs
 msgid "Move Down"
@@ -11706,8 +11706,8 @@ msgid "Not allowed"
 msgstr "No permitido"
 
 #: src/model/watchlist/text.rs
-msgid "Not an index DegenView charts"
-msgstr "No es un índice que DegenView muestre"
+msgid "Not an index Local Charts charts"
+msgstr "No es un índice que Local Charts muestre"
 
 #: src/pine_studio/ai/host.rs
 msgid "Not applied automatically: {reason}"
@@ -12176,8 +12176,8 @@ msgid "One order is being edited; try again in a moment."
 msgstr "Una orden se está editando; vuelve a intentarlo en un momento."
 
 #: src/ui/watchlist/sidebar/modals.rs
-msgid "One symbol per line as SOURCE:SYMBOL, for example BINANCE:BTCUSDT or COINBASE:ETH-USD. Lines starting with ### become sections. A single comma-separated line from TradingView is read too; markets DegenView has no provider for are skipped."
-msgstr "Un símbolo por línea con el formato FUENTE:SÍMBOLO, por ejemplo BINANCE:BTCUSDT o COINBASE:ETH-USD. Las líneas que empiezan por ### se convierten en secciones. También se lee una sola línea separada por comas de TradingView; se omiten los mercados para los que DegenView no tiene proveedor."
+msgid "One symbol per line as SOURCE:SYMBOL, for example BINANCE:BTCUSDT or COINBASE:ETH-USD. Lines starting with ### become sections. A single comma-separated line from TradingView is read too; markets Local Charts has no provider for are skipped."
+msgstr "Un símbolo por línea con el formato FUENTE:SÍMBOLO, por ejemplo BINANCE:BTCUSDT o COINBASE:ETH-USD. Las líneas que empiezan por ### se convierten en secciones. También se lee una sola línea separada por comas de TradingView; se omiten los mercados para los que Local Charts no tiene proveedor."
 
 #: src/model/market/timeframe/mod.rs
 msgid "One-hour candles"
@@ -14220,8 +14220,8 @@ msgid "Removed from iCloud"
 msgstr "Eliminado de iCloud"
 
 #: src/ui/settings/sync.rs
-msgid "Removes everything DegenView stored in your iCloud and turns sync off. Your data on this Mac is kept."
-msgstr "Elimina todo lo que DegenView guardó en tu iCloud y desactiva la sincronización. Tus datos en este Mac se conservan."
+msgid "Removes everything Local Charts stored in your iCloud and turns sync off. Your data on this Mac is kept."
+msgstr "Elimina todo lo que Local Charts guardó en tu iCloud y desactiva la sincronización. Tus datos en este Mac se conservan."
 
 #: src/ui/settings/data_sources/mod.rs
 msgid "Remove…"
@@ -14550,8 +14550,8 @@ msgid "Restart"
 msgstr "Reiniciar"
 
 #: src/ui/settings/about.rs
-msgid "Restart DegenView to finish updating."
-msgstr "Reinicia DegenView para terminar de actualizar."
+msgid "Restart Local Charts to finish updating."
+msgstr "Reinicia Local Charts para terminar de actualizar."
 
 #: src/app/window.rs src/ui/settings/window.rs
 msgid "Restart Now"
@@ -14855,12 +14855,12 @@ msgid "Run"
 msgstr "Tramo"
 
 #: src/service/snapshot/providers/self_hosted.rs
-msgid "Run DegenView Snapshots on a server you control, or any host that implements the same protocol."
-msgstr "Ejecuta DegenView Snapshots en un servidor que controles, o en cualquier servidor que implemente el mismo protocolo."
+msgid "Run Local Charts Snapshots on a server you control, or any host that implements the same protocol."
+msgstr "Ejecuta Local Charts Snapshots en un servidor que controles, o en cualquier servidor que implemente el mismo protocolo."
 
 #: src/service/system/sandbox.rs
-msgid "Run flatpak update if you installed from the DegenView repository, or download the new .flatpak from the release page."
-msgstr "Ejecuta flatpak update si lo instalaste desde el repositorio de DegenView, o descarga el nuevo .flatpak desde la página de la versión."
+msgid "Run flatpak update if you installed from the Local Charts repository, or download the new .flatpak from the release page."
+msgstr "Ejecuta flatpak update si lo instalaste desde el repositorio de Local Charts, o descarga el nuevo .flatpak desde la página de la versión."
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Run it on to the edge of the chart."
@@ -15109,8 +15109,8 @@ msgid "Saving or copying an image never uploads anything."
 msgstr "Guardar o copiar una imagen nunca sube nada."
 
 #: src/ui/settings/snapshots.rs
-msgid "Saving or copying an image never uploads anything. Sharing uploads the image to the host that is on, and DegenView asks once before the first upload to each. A host's Test button sends a one-pixel image to check the settings."
-msgstr "Guardar o copiar una imagen nunca sube nada. Compartir sube la imagen al host que esté activado, y DegenView pregunta una vez antes de la primera subida a cada uno. El botón Prueba de un host envía una imagen de un píxel para comprobar los ajustes."
+msgid "Saving or copying an image never uploads anything. Sharing uploads the image to the host that is on, and Local Charts asks once before the first upload to each. A host's Test button sends a one-pixel image to check the settings."
+msgstr "Guardar o copiar una imagen nunca sube nada. Compartir sube la imagen al host que esté activado, y Local Charts pregunta una vez antes de la primera subida a cada uno. El botón Prueba de un host envía una imagen de un píxel para comprobar los ajustes."
 
 #: src/ui/settings/data_sources/sheet.rs
 msgid "Saving reads the file again from scratch: what was imported before is replaced."
@@ -15383,8 +15383,8 @@ msgid "See where its time goes, line by line."
 msgstr "Mira dónde se va su tiempo, línea a línea."
 
 #: src/ui/alert/center.rs
-msgid "Seen late: the price crossed while DegenView was not watching."
-msgstr "Detectada tarde: el precio cruzó mientras DegenView no vigilaba."
+msgid "Seen late: the price crossed while Local Charts was not watching."
+msgstr "Detectada tarde: el precio cruzó mientras Local Charts no vigilaba."
 
 #: src/ui/replay/bar.rs
 msgid "Select"
@@ -15520,8 +15520,8 @@ msgid "Send behind chart"
 msgstr "Enviar detrás del gráfico"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Send data to DegenView"
-msgstr "Enviar datos a DegenView"
+msgid "Send data to Local Charts"
+msgstr "Enviar datos a Local Charts"
 
 #: src/ui/webhook/editor.rs
 msgid "Send in a custom header…"
@@ -15625,8 +15625,8 @@ msgid "Set a level to create the alert."
 msgstr "Fija un nivel para crear la alerta."
 
 #: src/ui/setup/progress.rs
-msgid "New in DegenView"
-msgstr "Novedad en DegenView"
+msgid "New in Local Charts"
+msgstr "Novedad en Local Charts"
 
 #: src/ui/setup/finish_page.rs src/ui/setup/step_page.rs src/ui/setup/welcome_page.rs
 msgctxt "setup status"
@@ -15772,8 +15772,8 @@ msgid "Show Watchlists"
 msgstr "Mostrar listas de seguimiento"
 
 #: src/ui/settings/window.rs
-msgid "Show alerts inside DegenView while the app is open."
-msgstr "Muestra las alertas dentro de DegenView mientras la app está abierta."
+msgid "Show alerts inside Local Charts while the app is open."
+msgstr "Muestra las alertas dentro de Local Charts mientras la app está abierta."
 
 #: src/ui/chart/settings/compare.rs
 msgid "Show all"
@@ -16103,19 +16103,19 @@ msgstr "Este servidor respondió con el estado HTTP {status}. Revisa su URL."
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server cannot be reached. Until it can, DegenView cannot look up names."
-msgstr "No se puede acceder a este servidor. Mientras tanto, DegenView no puede resolver nombres."
+"This server cannot be reached. Until it can, Local Charts cannot look up names."
+msgstr "No se puede acceder a este servidor. Mientras tanto, Local Charts no puede resolver nombres."
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server did not answer in time. Until it does, DegenView cannot look up "
+"This server did not answer in time. Until it does, Local Charts cannot look up "
 "names."
-msgstr "Este servidor no respondió a tiempo. Mientras no responda, DegenView no puede resolver nombres."
+msgstr "Este servidor no respondió a tiempo. Mientras no responda, Local Charts no puede resolver nombres."
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server needs HTTP/2, which DegenView does not speak. Choose another one."
-msgstr "Este servidor necesita HTTP/2, que DegenView no admite. Elige otro."
+"This server needs HTTP/2, which Local Charts does not speak. Choose another one."
+msgstr "Este servidor necesita HTTP/2, que Local Charts no admite. Elige otro."
 
 #: src/ui/settings/network/dns.rs
 msgid "This server's answer cannot be used. Check its URL."
@@ -16772,8 +16772,8 @@ msgid "Symbol: {symbol}. Search for another"
 msgstr "Símbolo: {symbol}. Buscar otro"
 
 #: src/ui/settings/sync.rs
-msgid "Sync DegenView data with iCloud"
-msgstr "Sincronizar datos de DegenView con iCloud"
+msgid "Sync Local Charts data with iCloud"
+msgstr "Sincronizar datos de Local Charts con iCloud"
 
 #: src/ui/settings/sync.rs
 msgid "Sync Now"
@@ -17147,8 +17147,8 @@ msgid "That theme has no name."
 msgstr "Ese tema no tiene nombre."
 
 #: src/model/editor_theme/codec/mod.rs
-msgid "That theme is version {version}; this version of DegenView reads version {current}. Update DegenView to import it."
-msgstr "Ese tema es de la versión {version}; esta versión de DegenView lee la versión {current}. Actualiza DegenView para importarlo."
+msgid "That theme is version {version}; this version of Local Charts reads version {current}. Update Local Charts to import it."
+msgstr "Ese tema es de la versión {version}; esta versión de Local Charts lee la versión {current}. Actualiza Local Charts para importarlo."
 
 #: src/model/editor_theme/theme/mod.rs
 msgid "That theme no longer exists."
@@ -17175,8 +17175,8 @@ msgid "The CoinMarketCap CSV is empty."
 msgstr "El CSV de CoinMarketCap está vacío."
 
 #: src/host/mcp/mod.rs
-msgid "The Keychain key that protects the saved MCP credentials could not be read, so the server stays off. Restart DegenView to try again."
-msgstr "No se ha podido leer la clave del Llavero que protege las credenciales de MCP guardadas, así que el servidor sigue apagado. Reinicia DegenView para volver a intentarlo."
+msgid "The Keychain key that protects the saved MCP credentials could not be read, so the server stays off. Restart Local Charts to try again."
+msgstr "No se ha podido leer la clave del Llavero que protege las credenciales de MCP guardadas, así que el servidor sigue apagado. Reinicia Local Charts para volver a intentarlo."
 
 #: src/host/mcp/mod.rs
 msgid "The Keychain key that protects the saved MCP credentials is missing, so they cannot be trusted. The server stays off."
@@ -17490,12 +17490,12 @@ msgid "The download is incomplete."
 msgstr "La descarga está incompleta."
 
 #: src/service/update/archive.rs
-msgid "The download is not a DegenView app ({problem})."
-msgstr "La descarga no es una app de DegenView ({problem})."
+msgid "The download is not a Local Charts app ({problem})."
+msgstr "La descarga no es una app de Local Charts ({problem})."
 
 #: src/service/update/archive.rs
-msgid "The download is not a DegenView app."
-msgstr "La descarga no es una app de DegenView."
+msgid "The download is not a Local Charts app."
+msgstr "La descarga no es una app de Local Charts."
 
 #: src/service/update/archive.rs
 msgid "The download is not a valid archive."
@@ -17595,14 +17595,14 @@ msgid "The journal is empty"
 msgstr "El diario está vacío"
 
 #: src/ui/settings/ai.rs
-msgid "The key could not be saved for later ({error}). It works until you quit DegenView."
-msgstr "No se ha podido guardar la clave para más adelante ({error}). Funciona hasta que salgas de DegenView."
+msgid "The key could not be saved for later ({error}). It works until you quit Local Charts."
+msgstr "No se ha podido guardar la clave para más adelante ({error}). Funciona hasta que salgas de Local Charts."
 
 #: src/platform.rs
 msgid ""
 "The key in secure storage that protects the saved MCP credentials could not be"
-" read, so the server stays off. Restart DegenView to try again."
-msgstr "No se ha podido leer la clave del almacenamiento seguro que protege las credenciales de MCP guardadas, así que el servidor sigue apagado. Reinicia DegenView para volver a intentarlo."
+" read, so the server stays off. Restart Local Charts to try again."
+msgstr "No se ha podido leer la clave del almacenamiento seguro que protege las credenciales de MCP guardadas, así que el servidor sigue apagado. Reinicia Local Charts para volver a intentarlo."
 
 #: src/platform.rs
 msgid ""
@@ -17793,8 +17793,8 @@ msgid "The paper account could not be read from this computer's database."
 msgstr "No se ha podido leer la cuenta simulada de la base de datos de este ordenador."
 
 #: src/host/settings/mod.rs
-msgid "The password could not be saved for later ({error}). It works until you quit DegenView."
-msgstr "No se ha podido guardar la contraseña para más adelante ({error}). Funciona hasta que salgas de DegenView."
+msgid "The password could not be saved for later ({error}). It works until you quit Local Charts."
+msgstr "No se ha podido guardar la contraseña para más adelante ({error}). Funciona hasta que salgas de Local Charts."
 
 #: src/workspace/drawing/content.rs
 msgid "The picture could not be read."
@@ -17845,8 +17845,8 @@ msgid "The preview is unavailable: the link may be deleted or private."
 msgstr "La vista previa no está disponible: puede que el enlace se haya eliminado o sea privado."
 
 #: src/service/update/install/portable_binary.rs
-msgid "The previous DegenView is still running. Close it, then open DegenView again."
-msgstr "El DegenView anterior sigue en ejecución. Ciérralo y vuelve a abrir DegenView."
+msgid "The previous Local Charts is still running. Close it, then open Local Charts again."
+msgstr "El Local Charts anterior sigue en ejecución. Ciérralo y vuelve a abrir Local Charts."
 
 #: src/ui/chart/settings/canvas.rs
 msgid "The price and time axes."
@@ -17923,12 +17923,12 @@ msgstr "El mismo tamaño, velas distintas."
 #: src/platform.rs
 msgid ""
 "The saved MCP credentials do not match the seal kept in secure storage, so "
-"they were changed outside DegenView. The server stays off."
-msgstr "Las credenciales de MCP guardadas no coinciden con el sello guardado en el almacenamiento seguro, así que se han modificado fuera de DegenView. El servidor sigue apagado."
+"they were changed outside Local Charts. The server stays off."
+msgstr "Las credenciales de MCP guardadas no coinciden con el sello guardado en el almacenamiento seguro, así que se han modificado fuera de Local Charts. El servidor sigue apagado."
 
 #: src/host/mcp/mod.rs
-msgid "The saved MCP credentials do not match the seal kept in the Keychain, so they were changed outside DegenView. The server stays off."
-msgstr "Las credenciales de MCP guardadas no coinciden con el sello guardado en el Llavero, así que se han modificado fuera de DegenView. El servidor sigue apagado."
+msgid "The saved MCP credentials do not match the seal kept in the Keychain, so they were changed outside Local Charts. The server stays off."
+msgstr "Las credenciales de MCP guardadas no coinciden con el sello guardado en el Llavero, así que se han modificado fuera de Local Charts. El servidor sigue apagado."
 
 #: src/host/mcp/confirmation.rs
 msgid "The saved source is overwritten and cannot be undone from here."
@@ -18368,12 +18368,12 @@ msgid "This chart's prices are constructed, not market prices. Use a candle or l
 msgstr "Los precios de este gráfico son construidos, no precios de mercado. Usa un gráfico de velas o de líneas."
 
 #: src/service/system/entitlements.rs
-msgid "This copy of DegenView is not signed for iCloud. Install a release downloaded from the DegenView website."
-msgstr "Esta copia de DegenView no está firmada para iCloud. Instala una versión descargada del sitio web de DegenView."
+msgid "This copy of Local Charts is not signed for iCloud. Install a release downloaded from the Local Charts website."
+msgstr "Esta copia de Local Charts no está firmada para iCloud. Instala una versión descargada del sitio web de Local Charts."
 
 #: src/service/update/code_signature.rs
-msgid "This copy of DegenView is not signed with a Developer ID, so it cannot update itself."
-msgstr "Esta copia de DegenView no está firmada con un Developer ID, así que no puede actualizarse sola."
+msgid "This copy of Local Charts is not signed with a Developer ID, so it cannot update itself."
+msgstr "Esta copia de Local Charts no está firmada con un Developer ID, así que no puede actualizarse sola."
 
 #: src/mcp/confirm.rs
 msgid "This credential can be used from another machine, so it asks first."
@@ -18408,8 +18408,8 @@ msgid "This is the editor itself. Click in it, select text or press ⌘F to see 
 msgstr "Este es el propio editor. Haz clic en él, selecciona texto o pulsa ⌘F para ver más del tema."
 
 #: src/ui/settings/brokers.rs
-msgid "This key can move funds. DegenView never moves funds and does not need that: create a key without the Transfer permission and use that instead."
-msgstr "Esta clave puede mover fondos. DegenView nunca mueve fondos y no lo necesita: crea una clave sin el permiso de transferencia y usa esa."
+msgid "This key can move funds. Local Charts never moves funds and does not need that: create a key without the Transfer permission and use that instead."
+msgstr "Esta clave puede mover fondos. Local Charts nunca mueve fondos y no lo necesita: crea una clave sin el permiso de transferencia y usa esa."
 
 #: src/model/broker/chart.rs
 msgid "This key can view but not trade."
@@ -18447,8 +18447,8 @@ msgstr[0] "Esto elimina definitivamente la cartera y su {count} transacción. No
 msgstr[1] "Esto elimina definitivamente la cartera y sus {count} transacciones. No se puede deshacer."
 
 #: src/ui/settings/sync.rs
-msgid "This permanently removes what DegenView synced to your private iCloud storage."
-msgstr "Esto elimina de forma permanente lo que DegenView sincronizó con tu almacenamiento privado de iCloud."
+msgid "This permanently removes what Local Charts synced to your private iCloud storage."
+msgstr "Esto elimina de forma permanente lo que Local Charts sincronizó con tu almacenamiento privado de iCloud."
 
 #: src/pine_studio/profiler/ui.rs
 msgid "This profile is of earlier inputs or data. Its lines still match the editor."
@@ -18529,12 +18529,12 @@ msgid "This server does not accept tools, so Doji answered without them."
 msgstr "Este servidor no admite herramientas, así que Doji ha respondido sin ellas."
 
 #: src/host/custom/mod.rs
-msgid "This setup was saved by a newer version of DegenView."
-msgstr "Esta configuración la guardó una versión más reciente de DegenView."
+msgid "This setup was saved by a newer version of Local Charts."
+msgstr "Esta configuración la guardó una versión más reciente de Local Charts."
 
 #: src/host/snapshot/mod.rs
-msgid "This snapshot host is not in this version of DegenView. Choose another in Settings ▸ Snapshots."
-msgstr "Este servidor de capturas no está en esta versión de DegenView. Elige otro en Ajustes ▸ Capturas."
+msgid "This snapshot host is not in this version of Local Charts. Choose another in Settings ▸ Snapshots."
+msgstr "Este servidor de capturas no está en esta versión de Local Charts. Elige otro en Ajustes ▸ Capturas."
 
 #: src/model/chart/kind.rs
 msgid "This source reports no volume"
@@ -18579,8 +18579,8 @@ msgid "Three quarters by"
 msgstr "Tres cuartos en"
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick View, and Trade only if you want to place orders from DegenView."
-msgstr "Marca View y, solo si quieres enviar órdenes desde DegenView, también Trade."
+msgid "Tick View, and Trade only if you want to place orders from Local Charts."
+msgstr "Marca View y, solo si quieres enviar órdenes desde Local Charts, también Trade."
 
 #: src/ui/portfolio/asset_picker.rs
 msgid "Ticker symbol (e.g. BTC or PEPE)"
@@ -18681,12 +18681,12 @@ msgid "To add a symbol and send it a value:"
 msgstr "Para añadir un símbolo y enviarle un valor:"
 
 #: src/workspace/chart/snapshot/mod.rs
-msgid "To share this chart, DegenView uploads its image to {destination}."
-msgstr "Para compartir este gráfico, DegenView sube su imagen a {destination}."
+msgid "To share this chart, Local Charts uploads its image to {destination}."
+msgstr "Para compartir este gráfico, Local Charts sube su imagen a {destination}."
 
 #: src/ui/drawing/content/sheet.rs
-msgid "To show its text and the author's picture, DegenView sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts."
-msgstr "Para mostrar su texto y la foto del autor, DegenView envía el enlace de esta publicación a {host}, pide al servicio de incrustación de X la foto del autor y la descarga del servidor de imágenes de X. Las pocas líneas y la imagen que recibe se guardan en la tarjeta. No se envía nada más: ni cuenta, ni cookies, ni nada sobre tus gráficos."
+msgid "To show its text and the author's picture, Local Charts sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts."
+msgstr "Para mostrar su texto y la foto del autor, Local Charts envía el enlace de esta publicación a {host}, pide al servicio de incrustación de X la foto del autor y la descarga del servidor de imágenes de X. Las pocas líneas y la imagen que recibe se guardan en la tarjeta. No se envía nada más: ni cuenta, ni cookies, ni nada sobre tus gráficos."
 
 #: src/model/alert/feed.rs src/model/mcp/activity.rs
 msgid "Today"
@@ -19284,8 +19284,8 @@ msgid "Update"
 msgstr "Actualizar"
 
 #: src/model/chart/object_tree.rs
-msgid "Update DegenView to see it"
-msgstr "Actualiza DegenView para verlo"
+msgid "Update Local Charts to see it"
+msgstr "Actualiza Local Charts para verlo"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Update Template"
@@ -19300,8 +19300,8 @@ msgid "Update from this chart"
 msgstr "Actualizar desde este gráfico"
 
 #: src/ui/window/update_sheet/mod.rs
-msgid "Update to DegenView {version}"
-msgstr "Actualizar a DegenView {version}"
+msgid "Update to Local Charts {version}"
+msgstr "Actualizar a Local Charts {version}"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Update “{name}”?"
@@ -19317,8 +19317,8 @@ msgstr "Plantilla “{name}” actualizada desde este gráfico."
 
 #: src/service/update/install/app_bundle.rs
 #: src/service/update/install/portable_binary.rs
-msgid "Updated, but could not restart: {error}. Reopen DegenView."
-msgstr "Actualizada, pero no se ha podido reiniciar: {error}. Vuelve a abrir DegenView."
+msgid "Updated, but could not restart: {error}. Reopen Local Charts."
+msgstr "Actualizada, pero no se ha podido reiniciar: {error}. Vuelve a abrir Local Charts."
 
 #: src/ui/settings/about.rs
 msgid "Update…"
@@ -19329,8 +19329,8 @@ msgid "Updating"
 msgstr "Actualizando"
 
 #: src/ui/settings/about.rs
-msgid "Updating DegenView…"
-msgstr "Actualizando DegenView…"
+msgid "Updating Local Charts…"
+msgstr "Actualizando Local Charts…"
 
 #: src/ui/window/update_indicator.rs
 msgid "Updating {percent}%"
@@ -19700,8 +19700,8 @@ msgid "View balances and orders"
 msgstr "Ver saldos y órdenes"
 
 #: src/ui/settings/broker_words.rs
-msgid "View lets DegenView read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
-msgstr "View permite a DegenView leer saldos y órdenes. Trade le permite enviar y cancelar órdenes. Transfer nunca hace falta."
+msgid "View lets Local Charts read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
+msgstr "View permite a Local Charts leer saldos y órdenes. Trade le permite enviar y cancelar órdenes. Transfer nunca hace falta."
 
 #: src/ui/settings/brokers.rs
 msgid "View only"
@@ -20016,24 +20016,24 @@ msgid "What a chart tab shows. The layout name and the price follow the tab's fo
 msgstr "Lo que muestra una pestaña de gráfico. El nombre del diseño y el precio siguen al gráfico activo de la pestaña."
 
 #: src/ui/mcp/activity.rs
-msgid "What connected clients asked DegenView to do, newest first. Kept on this Mac only, and holds ids and results, never what a request contained."
-msgstr "Lo que los clientes conectados pidieron a DegenView, de más reciente a más antiguo. Solo se guarda en este Mac y contiene ids y resultados, nunca el contenido de una solicitud."
+msgid "What connected clients asked Local Charts to do, newest first. Kept on this Mac only, and holds ids and results, never what a request contained."
+msgstr "Lo que los clientes conectados pidieron a Local Charts, de más reciente a más antiguo. Solo se guarda en este Mac y contiene ids y resultados, nunca el contenido de una solicitud."
 
 #: src/platform.rs
 msgid ""
-"What connected clients asked DegenView to do, newest first. Kept on this "
+"What connected clients asked Local Charts to do, newest first. Kept on this "
 "computer only, and holds ids and results, never what a request contained."
-msgstr "Lo que los clientes conectados pidieron a DegenView, de más reciente a más antiguo. Solo se guarda en este ordenador y contiene ids y resultados, nunca el contenido de una solicitud."
+msgstr "Lo que los clientes conectados pidieron a Local Charts, de más reciente a más antiguo. Solo se guarda en este ordenador y contiene ids y resultados, nunca el contenido de una solicitud."
 
 #: src/ui/mcp/activity.rs
-msgid "What connected clients asked DegenView to do. Kept on this Mac only; it holds ids and results, never what a request contained."
-msgstr "Lo que los clientes conectados pidieron a DegenView. Solo se guarda en este Mac; contiene ids y resultados, nunca el contenido de una solicitud."
+msgid "What connected clients asked Local Charts to do. Kept on this Mac only; it holds ids and results, never what a request contained."
+msgstr "Lo que los clientes conectados pidieron a Local Charts. Solo se guarda en este Mac; contiene ids y resultados, nunca el contenido de una solicitud."
 
 #: src/platform.rs
 msgid ""
-"What connected clients asked DegenView to do. Kept on this computer only; it "
+"What connected clients asked Local Charts to do. Kept on this computer only; it "
 "holds ids and results, never what a request contained."
-msgstr "Lo que los clientes conectados pidieron a DegenView. Solo se guarda en este ordenador; contiene ids y resultados, nunca el contenido de una solicitud."
+msgstr "Lo que los clientes conectados pidieron a Local Charts. Solo se guarda en este ordenador; contiene ids y resultados, nunca el contenido de una solicitud."
 
 #: src/pine_studio/ai/panel.rs
 msgid "What could go wrong with this logic?"
@@ -20080,8 +20080,8 @@ msgid "When it happens"
 msgstr "Cuándo ocurre"
 
 #: src/ui/settings/ai.rs
-msgid "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. DegenView has no server in between, and you pay {provider} for the usage."
-msgstr "Cuando pides un cambio a Doji, el script abierto y tu mensaje se envían a {provider} con tu clave. DegenView no tiene ningún servidor intermedio y el uso lo pagas a {provider}."
+msgid "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. Local Charts has no server in between, and you pay {provider} for the usage."
+msgstr "Cuando pides un cambio a Doji, el script abierto y tu mensaje se envían a {provider} con tu clave. Local Charts no tiene ningún servidor intermedio y el uso lo pagas a {provider}."
 
 #: src/ui/settings/snapshots.rs
 msgid "Where Copy link, Open in new tab and Tweet image upload a snapshot. Turn one on to share; only one is used at a time."
@@ -20311,8 +20311,8 @@ msgid "You"
 msgstr "Tú"
 
 #: src/ui/settings/snapshots.rs
-msgid "You agreed to upload to {hosts}. DegenView asks again for any other host."
-msgstr "Aceptaste subir a {hosts}. DegenView vuelve a preguntar para cualquier otro host."
+msgid "You agreed to upload to {hosts}. Local Charts asks again for any other host."
+msgstr "Aceptaste subir a {hosts}. Local Charts vuelve a preguntar para cualquier otro host."
 
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
@@ -20357,8 +20357,8 @@ msgid "Your changes will be lost if you close this tab without saving."
 msgstr "Perderás tus cambios si cierras esta pestaña sin guardar."
 
 #: src/pine_studio/library/unsaved.rs
-msgid "Your changes will be lost if you quit DegenView without saving."
-msgstr "Perderás tus cambios si sales de DegenView sin guardar."
+msgid "Your changes will be lost if you quit Local Charts without saving."
+msgstr "Perderás tus cambios si sales de Local Charts sin guardar."
 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Your changes will be lost if you switch layouts without saving."
@@ -20370,8 +20370,8 @@ msgid "Your data"
 msgstr "Tus datos"
 
 #: src/ui/settings/sync.rs
-msgid "Your data is stored in your private iCloud storage for DegenView, tied to your Apple Account. Pine scripts are synced as written, so remove any secrets you pasted into them."
-msgstr "Tus datos se guardan en tu almacenamiento privado de iCloud para DegenView, vinculado a tu cuenta de Apple. Los scripts de Pine se sincronizan tal cual están escritos, así que quita cualquier secreto que hayas pegado en ellos."
+msgid "Your data is stored in your private iCloud storage for Local Charts, tied to your Apple Account. Pine scripts are synced as written, so remove any secrets you pasted into them."
+msgstr "Tus datos se guardan en tu almacenamiento privado de iCloud para Local Charts, vinculado a tu cuenta de Apple. Los scripts de Pine se sincronizan tal cual están escritos, así que quita cualquier secreto que hayas pegado en ellos."
 
 #: src/ui/settings/sync.rs
 msgid "Your other Macs"
@@ -20386,8 +20386,8 @@ msgid "Your own data series cannot be traded, so paper trading skips them."
 msgstr "Tus propias series de datos no se pueden operar, así que el trading simulado las omite."
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Your own programs send data to DegenView while it is open. Only programs on this computer can reach it, and only with the source's token."
-msgstr "Tus propios programas envían datos a DegenView mientras está abierto. Solo los programas de este equipo pueden acceder, y solo con el token de la fuente."
+msgid "Your own programs send data to Local Charts while it is open. Only programs on this computer can reach it, and only with the source's token."
+msgstr "Tus propios programas envían datos a Local Charts mientras está abierto. Solo los programas de este equipo pueden acceder, y solo con el token de la fuente."
 
 #: src/ui/portfolio/empty.rs
 msgid "Your portfolio at a glance"
@@ -20614,24 +20614,24 @@ msgid "iCloud Sync did not start: could not set up this Mac ({error})."
 msgstr "La sincronización con iCloud no se ha iniciado: no se ha podido configurar este Mac ({error})."
 
 #: src/host/sync/mod.rs
-msgid "iCloud Sync is not included in this build of DegenView."
-msgstr "La sincronización con iCloud no está incluida en esta compilación de DegenView."
+msgid "iCloud Sync is not included in this build of Local Charts."
+msgstr "La sincronización con iCloud no está incluida en esta compilación de Local Charts."
 
 #: src/ui/settings/sync.rs
 msgid "iCloud Sync isn't available"
 msgstr "La sincronización con iCloud no está disponible"
 
 #: src/ui/settings/sync.rs
-msgid "iCloud already has DegenView data"
-msgstr "iCloud ya tiene datos de DegenView"
+msgid "iCloud already has Local Charts data"
+msgstr "iCloud ya tiene datos de Local Charts"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud environment"
 msgstr "Entorno de iCloud"
 
 #: src/ui/settings/sync.rs
-msgid "iCloud has no DegenView data yet"
-msgstr "iCloud aún no tiene datos de DegenView"
+msgid "iCloud has no Local Charts data yet"
+msgstr "iCloud aún no tiene datos de Local Charts"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud has {cloud} from {count} Mac. This Mac has {local}."
@@ -21881,12 +21881,12 @@ msgid "{folder} is not writable."
 msgstr "No se puede escribir en {folder}."
 
 #: src/service/update/install/portable_binary.rs
-msgid "{folder} is not writable. Install DegenView in a folder you own, such as ~/.local/bin."
-msgstr "No se puede escribir en {folder}. Instala DegenView en una carpeta tuya, como ~/.local/bin."
+msgid "{folder} is not writable. Install Local Charts in a folder you own, such as ~/.local/bin."
+msgstr "No se puede escribir en {folder}. Instala Local Charts en una carpeta tuya, como ~/.local/bin."
 
 #: src/service/update/install/portable_binary.rs
-msgid "{folder} is not writable. Move DegenView to a folder you own, such as Documents."
-msgstr "No se puede escribir en {folder}. Mueve DegenView a una carpeta tuya, como Documentos."
+msgid "{folder} is not writable. Move Local Charts to a folder you own, such as Documents."
+msgstr "No se puede escribir en {folder}. Mueve Local Charts a una carpeta tuya, como Documentos."
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "{from} to {to}"
@@ -22350,8 +22350,8 @@ msgid "{provider} refused your API key. Check it in Settings"
 msgstr "{provider} ha rechazado tu clave de API. Revísala en Ajustes"
 
 #: src/service/provider_message.rs
-msgid "{provider} sent an answer DegenView could not read"
-msgstr "{provider} envió una respuesta que DegenView no pudo leer"
+msgid "{provider} sent an answer Local Charts could not read"
+msgstr "{provider} envió una respuesta que Local Charts no pudo leer"
 
 #: src/ui/portfolio/empty.rs
 msgid "{quantity} at {price}"
@@ -23565,14 +23565,14 @@ msgctxt "what the image shows"
 msgid "Area"
 msgstr "Área"
 
-msgid "A chart type DegenView doesn’t draw: your usual one is used"
-msgstr "Un tipo de gráfico que DegenView no dibuja: se usa el habitual"
+msgid "A chart type Local Charts doesn’t draw: your usual one is used"
+msgstr "Un tipo de gráfico que Local Charts no dibuja: se usa el habitual"
 
-msgid "A symbol from an exchange DegenView doesn’t have is matched to the same pair elsewhere. Change or skip any of them."
-msgstr "Un símbolo de un exchange que DegenView no tiene se empareja con el mismo par en otro. Cambia u omite cualquiera."
+msgid "A symbol from an exchange Local Charts doesn’t have is matched to the same pair elsewhere. Change or skip any of them."
+msgstr "Un símbolo de un exchange que Local Charts no tiene se empareja con el mismo par en otro. Cambia u omite cualquiera."
 
-msgid "Added to DegenView"
-msgstr "Añadido a DegenView"
+msgid "Added to Local Charts"
+msgstr "Añadido a Local Charts"
 
 msgid "Charts"
 msgstr "Gráficos"
@@ -23823,10 +23823,10 @@ msgid_plural "{count} symbols that don’t fit in one watchlist"
 msgstr[0] "{count} símbolo que no cabe en una lista de seguimiento"
 msgstr[1] "{count} símbolos que no caben en una lista de seguimiento"
 
-msgid "{count} Fibonacci or Gann drawing uses DegenView’s levels"
-msgid_plural "{count} Fibonacci or Gann drawings use DegenView’s levels"
-msgstr[0] "{count} dibujo de Fibonacci o Gann usa los niveles de DegenView"
-msgstr[1] "{count} dibujos de Fibonacci o Gann usan los niveles de DegenView"
+msgid "{count} Fibonacci or Gann drawing uses Local Charts’s levels"
+msgid_plural "{count} Fibonacci or Gann drawings use Local Charts’s levels"
+msgstr[0] "{count} dibujo de Fibonacci o Gann usa los niveles de Local Charts"
+msgstr[1] "{count} dibujos de Fibonacci o Gann usan los niveles de Local Charts"
 
 #: src/ui/window/chrome.rs
 msgctxt "window button"
@@ -23926,16 +23926,16 @@ msgstr "Incompleto"
 msgid "History Unavailable"
 msgstr "Historial no disponible"
 
-msgid "Prices for {assets} could not be loaded, so this history leaves it out. DegenView tries again later."
-msgid_plural "Prices for {assets} could not be loaded, so this history leaves them out. DegenView tries again later."
-msgstr[0] "No se han podido cargar los precios de {assets}, así que este historial no lo incluye. DegenView vuelve a intentarlo más tarde."
-msgstr[1] "No se han podido cargar los precios de {assets}, así que este historial no los incluye. DegenView vuelve a intentarlo más tarde."
+msgid "Prices for {assets} could not be loaded, so this history leaves it out. Local Charts tries again later."
+msgid_plural "Prices for {assets} could not be loaded, so this history leaves them out. Local Charts tries again later."
+msgstr[0] "No se han podido cargar los precios de {assets}, así que este historial no lo incluye. Local Charts vuelve a intentarlo más tarde."
+msgstr[1] "No se han podido cargar los precios de {assets}, así que este historial no los incluye. Local Charts vuelve a intentarlo más tarde."
 
 msgid "{market} on {venue}"
 msgstr "{market} en {venue}"
 
-msgid "{venue} could not give prices for {assets}. DegenView tries again later."
-msgstr "{venue} no ha podido dar los precios de {assets}. DegenView vuelve a intentarlo más tarde."
+msgid "{venue} could not give prices for {assets}. Local Charts tries again later."
+msgstr "{venue} no ha podido dar los precios de {assets}. Local Charts vuelve a intentarlo más tarde."
 
 msgid "{venue} has no daily prices for {assets}. Remap it in Holdings."
 msgid_plural "{venue} has no daily prices for {assets}. Remap them in Holdings."
@@ -23945,13 +23945,13 @@ msgstr[1] "{venue} no tiene precios diarios de {assets}. Reasígnalos en Tenenci
 msgid "{venue} refused the request for {assets}. Check your key and plan in Settings."
 msgstr "{venue} ha rechazado la solicitud de {assets}. Revisa tu clave y tu plan en Ajustes."
 
-msgid "{venue} refused the request for {assets}: it is not available in every country, and it refuses a client that asks too often. DegenView tries again later."
-msgstr "{venue} ha rechazado la solicitud de {assets}: no está disponible en todos los países y rechaza a los clientes que consultan con demasiada frecuencia. DegenView vuelve a intentarlo más tarde."
+msgid "{venue} refused the request for {assets}: it is not available in every country, and it refuses a client that asks too often. Local Charts tries again later."
+msgstr "{venue} ha rechazado la solicitud de {assets}: no está disponible en todos los países y rechaza a los clientes que consultan con demasiada frecuencia. Local Charts vuelve a intentarlo más tarde."
 
-msgid "Prices for {assets} could only be loaded from {date} on, so this history leaves it out before then. DegenView tries again later."
-msgid_plural "Prices for {assets} could only be loaded from {date} on, so this history leaves them out before then. DegenView tries again later."
-msgstr[0] "Los precios de {assets} solo se han podido cargar desde el {date}, así que este historial no lo incluye antes de esa fecha. DegenView vuelve a intentarlo más tarde."
-msgstr[1] "Los precios de {assets} solo se han podido cargar desde el {date}, así que este historial no los incluye antes de esa fecha. DegenView vuelve a intentarlo más tarde."
+msgid "Prices for {assets} could only be loaded from {date} on, so this history leaves it out before then. Local Charts tries again later."
+msgid_plural "Prices for {assets} could only be loaded from {date} on, so this history leaves them out before then. Local Charts tries again later."
+msgstr[0] "Los precios de {assets} solo se han podido cargar desde el {date}, así que este historial no lo incluye antes de esa fecha. Local Charts vuelve a intentarlo más tarde."
+msgstr[1] "Los precios de {assets} solo se han podido cargar desde el {date}, así que este historial no los incluye antes de esa fecha. Local Charts vuelve a intentarlo más tarde."
 
 #: src/ui/market_flow/flow.rs
 msgid "{venue} does not list this market."
@@ -24134,8 +24134,8 @@ msgid "{provider} is limiting requests. Trying again shortly."
 msgstr "{provider} está limitando las solicitudes. Se volverá a intentar en breve."
 
 #: src/ui/fundamentals/message.rs
-msgid "{provider} sent an answer DegenView cannot read."
-msgstr "{provider} envió una respuesta que DegenView no puede leer."
+msgid "{provider} sent an answer Local Charts cannot read."
+msgstr "{provider} envió una respuesta que Local Charts no puede leer."
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Announcement date"
@@ -25000,8 +25000,8 @@ msgid "PAPER position of {quantity} {symbol} removed with no profit or loss: it 
 msgstr "Posición simulada de {quantity} {symbol} eliminada sin ganancias ni pérdidas: cotiza en {quote}, que una cuenta en {currency} no puede contabilizar"
 
 #: src/ui/settings/window.rs
-msgid "Configure the proxy and DNS resolver DegenView uses for network connections."
-msgstr "Configura el proxy y el resolvedor DNS que DegenView usa para las conexiones de red."
+msgid "Configure the proxy and DNS resolver Local Charts uses for network connections."
+msgstr "Configura el proxy y el resolvedor DNS que Local Charts usa para las conexiones de red."
 
 #: src/ui/settings/network/mod.rs
 msgid "DNS over HTTPS"
@@ -25155,8 +25155,8 @@ msgid "Only change this if the app fails to start or still feels wrong."
 msgstr "Cambia esto solo si la app no arranca o sigue sin ir bien."
 
 #: src/ui/settings/graphics.rs
-msgid "Restart DegenView to use the new graphics API."
-msgstr "Reinicia DegenView para usar la nueva API gráfica."
+msgid "Restart Local Charts to use the new graphics API."
+msgstr "Reinicia Local Charts para usar la nueva API gráfica."
 
 #: src/ui/settings/graphics.rs
 msgid "This computer"
@@ -25179,8 +25179,8 @@ msgid "Graphics"
 msgstr "Gráficos"
 
 #: src/ui/settings/window.rs
-msgid "If the mouse feels sticky inside DegenView, try turning VSync off."
-msgstr "Si el ratón se siente pegajoso dentro de DegenView, prueba a desactivar VSync."
+msgid "If the mouse feels sticky inside Local Charts, try turning VSync off."
+msgstr "Si el ratón se siente pegajoso dentro de Local Charts, prueba a desactivar VSync."
 
 #: src/graphics/prefs.rs
 msgid "Automatic"
@@ -25203,8 +25203,8 @@ msgid "Not a custom data symbol like CUSTOM:NAME or CUSTOM:NAME.FIELD"
 msgstr "No es un símbolo de datos propios como CUSTOM:NAME o CUSTOM:NAME.FIELD"
 
 #: src/model/watchlist/text.rs
-msgid "Not a future or currency pair DegenView charts"
-msgstr "No es un futuro ni un par de divisas que DegenView muestre"
+msgid "Not a future or currency pair Local Charts charts"
+msgstr "No es un futuro ni un par de divisas que Local Charts muestre"
 
 #: src/model/session_stats/mod.rs
 msgid "Trading days"
@@ -25261,8 +25261,8 @@ msgid "Use a valid contact email for SEC filings. Local Charts sends it directly
 msgstr "Usa un correo de contacto válido para los informes de la SEC. Local Charts lo envía directamente a la SEC con las consultas a EDGAR. Puedes omitir este paso."
 
 #: src/ui/settings/sec_edgar.rs
-msgid "DegenView sends this to sec.gov with each request, and nowhere else."
-msgstr "DegenView lo envía a sec.gov en cada solicitud, y a ningún otro sitio."
+msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
+msgstr "Local Charts lo envía a sec.gov en cada solicitud, y a ningún otro sitio."
 
 #: src/ui/settings/sec_edgar.rs
 msgid "EDGAR provides company filings without an account or key. Use a valid email address. The app sends it directly to the SEC with each EDGAR request."
@@ -25325,8 +25325,8 @@ msgid "Open the CoinMarketCap sign-up"
 msgstr "Abrir el registro de CoinMarketCap"
 
 #: src/ui/setup/words.rs
-msgid "DegenView reads TradingView’s data only when you choose to import."
-msgstr "DegenView solo lee los datos de TradingView cuando eliges importar."
+msgid "Local Charts reads TradingView’s data only when you choose to import."
+msgstr "Local Charts solo lee los datos de TradingView cuando eliges importar."
 
 #: src/ui/setup/words.rs
 msgid "Layouts and drawings"
@@ -25732,32 +25732,32 @@ msgid "Alpaca did not accept the sign-in for market data: {reason}"
 msgstr "Alpaca no aceptó el inicio de sesión para datos de mercado: {reason}"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Alpaca did not give DegenView access."
-msgstr "Alpaca no dio acceso a DegenView."
+msgid "Alpaca did not give Local Charts access."
+msgstr "Alpaca no dio acceso a Local Charts."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Alpaca refused the sign-in. Try again."
 msgstr "Alpaca rechazó el inicio de sesión. Vuelve a intentarlo."
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Approve DegenView in the browser window that opened."
-msgstr "Aprueba DegenView en la ventana del navegador que se abrió."
+msgid "Approve Local Charts in the browser window that opened."
+msgstr "Aprueba Local Charts en la ventana del navegador que se abrió."
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Authorize DegenView"
-msgstr "Autorizar a DegenView"
+msgid "Authorize Local Charts"
+msgstr "Autorizar a Local Charts"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Before authorizing, learn more about DegenView."
-msgstr "Antes de autorizar, conoce más sobre DegenView."
+msgid "Before authorizing, learn more about Local Charts."
+msgstr "Antes de autorizar, conoce más sobre Local Charts."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid ""
-"By allowing DegenView to access your Alpaca account, you are granting "
-"DegenView access to your account information and authorization to place "
+"By allowing Local Charts to access your Alpaca account, you are granting "
+"Local Charts access to your account information and authorization to place "
 "transactions in your account at your direction. Alpaca does not warrant or "
-"guarantee that DegenView will work as advertised or expected."
-msgstr "Al permitir que DegenView acceda a tu cuenta de Alpaca, le concedes acceso a la información de tu cuenta y autorización para realizar operaciones en ella siguiendo tus instrucciones. Alpaca no garantiza que DegenView funcione como se anuncia o se espera."
+"guarantee that Local Charts will work as advertised or expected."
+msgstr "Al permitir que Local Charts acceda a tu cuenta de Alpaca, le concedes acceso a la información de tu cuenta y autorización para realizar operaciones en ella siguiendo tus instrucciones. Alpaca no garantiza que Local Charts funcione como se anuncia o se espera."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Connect with Alpaca"
@@ -25780,8 +25780,8 @@ msgid "Could not sign out: {error}"
 msgstr "No se pudo cerrar la sesión: {error}"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "DegenView could not start the sign-in on this computer."
-msgstr "DegenView no pudo empezar el inicio de sesión en este ordenador."
+msgid "Local Charts could not start the sign-in on this computer."
+msgstr "Local Charts no pudo empezar el inicio de sesión en este ordenador."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "DegenView's sign-in service answered with an error ({status})."
@@ -25796,8 +25796,8 @@ msgid "Open Alpaca Connect"
 msgstr "Abrir Alpaca Connect"
 
 #: src/service/alpaca_sign_in/loopback.rs
-msgid "Return to DegenView to finish signing in. You can close this tab."
-msgstr "Vuelve a DegenView para terminar de iniciar sesión. Puedes cerrar esta pestaña."
+msgid "Return to Local Charts to finish signing in. You can close this tab."
+msgstr "Vuelve a Local Charts para terminar de iniciar sesión. Puedes cerrar esta pestaña."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Sign Out"
@@ -25825,8 +25825,8 @@ msgstr "Se canceló el inicio de sesión con Alpaca. Puedes cerrar esta pestaña
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid ""
-"Signing out does not remove DegenView from your Connected Apps at Alpaca."
-msgstr "Al cerrar la sesión, DegenView sigue en tus aplicaciones conectadas de Alpaca."
+"Signing out does not remove Local Charts from your Connected Apps at Alpaca."
+msgstr "Al cerrar la sesión, Local Charts sigue en tus aplicaciones conectadas de Alpaca."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "The sign-in expired. Try again."
@@ -25841,8 +25841,8 @@ msgid "Waiting for Alpaca"
 msgstr "Esperando a Alpaca"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "DegenView never sees your Alpaca password."
-msgstr "DegenView nunca ve tu contraseña de Alpaca."
+msgid "Local Charts never sees your Alpaca password."
+msgstr "Local Charts nunca ve tu contraseña de Alpaca."
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "Sign in on Alpaca's website instead of copying API keys."
@@ -25865,12 +25865,12 @@ msgid "Create an API key and choose System generated (HMAC). Other key types are
 msgstr "Crea una clave API y elige System generated (HMAC). No se admiten otros tipos de clave."
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from DegenView."
-msgstr "Marca Enable Reading y, solo si quieres enviar órdenes desde DegenView, también Enable Spot & Margin Trading."
+msgid "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from Local Charts."
+msgstr "Marca Enable Reading y, solo si quieres enviar órdenes desde Local Charts, también Enable Spot & Margin Trading."
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Enable Withdrawals or any transfer permission. DegenView never moves funds and does not need them."
-msgstr "No marques Enable Withdrawals ni ningún permiso de transferencia. DegenView nunca mueve fondos y no los necesita."
+msgid "Do not tick Enable Withdrawals or any transfer permission. Local Charts never moves funds and does not need them."
+msgstr "No marques Enable Withdrawals ni ningún permiso de transferencia. Local Charts nunca mueve fondos y no los necesita."
 
 #: src/ui/settings/broker_words.rs
 msgid "Under IP access restrictions, restrict the key to this computer's public IP address. Binance then refuses the key anywhere else."
@@ -25881,8 +25881,8 @@ msgid "Copy the API key and the secret key (shown once) into the fields below."
 msgstr "Copia la clave API y la clave secreta (solo se muestra una vez) en los campos de abajo."
 
 #: src/ui/settings/broker_words.rs
-msgid "Reading lets DegenView read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
-msgstr "Reading permite a DegenView leer saldos y órdenes. Spot & Margin Trading le permite enviar y cancelar órdenes spot. Nunca hacen falta los retiros ni las transferencias."
+msgid "Reading lets Local Charts read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
+msgstr "Reading permite a Local Charts leer saldos y órdenes. Spot & Margin Trading le permite enviar y cancelar órdenes spot. Nunca hacen falta los retiros ni las transferencias."
 
 #: src/ui/settings/broker_words.rs
 msgid "API key"
@@ -26011,16 +26011,16 @@ msgid "Sign in to kraken.com and open the API settings of your account (Settings
 msgstr "Inicia sesión en kraken.com y abre los ajustes de API de tu cuenta (Settings y luego API)."
 
 #: src/ui/settings/broker_words.rs
-msgid "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: DegenView reads balances, orders and fills with them."
-msgstr "Crea una clave API. Marca Query Funds, Query open orders & trades y Query closed orders & trades: con ellos DegenView lee saldos, órdenes y ejecuciones."
+msgid "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: Local Charts reads balances, orders and fills with them."
+msgstr "Crea una clave API. Marca Query Funds, Query open orders & trades y Query closed orders & trades: con ellos Local Charts lee saldos, órdenes y ejecuciones."
 
 #: src/ui/settings/broker_words.rs
-msgid "To place orders from DegenView also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface DegenView cannot follow an order live, so it does not trade with the key."
-msgstr "Para enviar órdenes desde DegenView, marca también Create & modify orders y Cancel & close orders, y en WebSocket interface elige On. Sin WebSocket interface, DegenView no puede seguir una orden en vivo, así que no opera con la clave."
+msgid "To place orders from Local Charts also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface Local Charts cannot follow an order live, so it does not trade with the key."
+msgstr "Para enviar órdenes desde Local Charts, marca también Create & modify orders y Cancel & close orders, y en WebSocket interface elige On. Sin WebSocket interface, Local Charts no puede seguir una orden en vivo, así que no opera con la clave."
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. DegenView never moves funds and does not need them."
-msgstr "No marques Deposit funds, Withdraw funds ni Earn funds, ni ningún permiso para añadir o cambiar direcciones de retiro. DegenView nunca mueve fondos y no los necesita."
+msgid "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. Local Charts never moves funds and does not need them."
+msgstr "No marques Deposit funds, Withdraw funds ni Earn funds, ni ningún permiso para añadir o cambiar direcciones de retiro. Local Charts nunca mueve fondos y no los necesita."
 
 #: src/ui/settings/broker_words.rs
 msgid "Under IP address restriction, enter this computer's public IP address. Kraken then refuses the key anywhere else. Give the key an expiry date if you can."
@@ -26031,8 +26031,8 @@ msgid "Copy the API key and the private key (shown once) into the fields below."
 msgstr "Copia la clave API y la clave privada (solo se muestra una vez) en los campos de abajo."
 
 #: src/ui/settings/broker_words.rs
-msgid "Query Funds, Query open orders & trades and Query closed orders & trades let DegenView read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
-msgstr "Query Funds, Query open orders & trades y Query closed orders & trades permiten a DegenView leer saldos, órdenes y ejecuciones. Create & modify orders y Cancel & close orders le permiten enviar, cambiar y cancelar órdenes spot, y WebSocket interface le permite seguirlas en vivo. Nunca hacen falta Deposit, Withdraw ni Earn."
+msgid "Query Funds, Query open orders & trades and Query closed orders & trades let Local Charts read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
+msgstr "Query Funds, Query open orders & trades y Query closed orders & trades permiten a Local Charts leer saldos, órdenes y ejecuciones. Create & modify orders y Cancel & close orders le permiten enviar, cambiar y cancelar órdenes spot, y WebSocket interface le permite seguirlas en vivo. Nunca hacen falta Deposit, Withdraw ni Earn."
 
 #: src/ui/settings/broker_words.rs
 msgid "56 characters, ending in a letter or digit"
@@ -26255,12 +26255,12 @@ msgid "Create an API key for trading (not a demo key). Choose a passphrase and k
 msgstr "Crea una clave API para operar (no una clave de demo). Elige una frase de contraseña y guárdala: OKX la pide en cada solicitud y no puede volver a mostrarla."
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick Read. Tick Trade only if you want to place orders from DegenView."
-msgstr "Marca Read. Marca Trade solo si quieres enviar órdenes desde DegenView."
+msgid "Tick Read. Tick Trade only if you want to place orders from Local Charts."
+msgstr "Marca Read. Marca Trade solo si quieres enviar órdenes desde Local Charts."
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Withdraw. DegenView never moves funds and does not need it."
-msgstr "No marques Withdraw. DegenView nunca mueve fondos y no lo necesita."
+msgid "Do not tick Withdraw. Local Charts never moves funds and does not need it."
+msgstr "No marques Withdraw. Local Charts nunca mueve fondos y no lo necesita."
 
 #: src/ui/settings/broker_words.rs
 msgid "Under IP access, link the key to this computer's public IP address. OKX then refuses the key anywhere else; OKX may also delete a key that has no IP address after a period of not being used."
@@ -26271,8 +26271,8 @@ msgid "Copy the API key, the secret key (shown once) and the passphrase into the
 msgstr "Copia la clave API, la clave secreta (solo se muestra una vez) y la frase de contraseña en los campos de abajo."
 
 #: src/ui/settings/broker_words.rs
-msgid "Read lets DegenView read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
-msgstr "Read permite a DegenView leer saldos y órdenes. Trade le permite enviar, cambiar y cancelar órdenes spot. Nunca hace falta Withdraw."
+msgid "Read lets Local Charts read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
+msgstr "Read permite a Local Charts leer saldos y órdenes. Trade le permite enviar, cambiar y cancelar órdenes spot. Nunca hace falta Withdraw."
 
 #: src/ui/settings/broker_words.rs
 msgid "Passphrase"
@@ -26311,12 +26311,12 @@ msgid "Log in to your account in MetaTrader 5"
 msgstr "Inicia sesión con tu cuenta en MetaTrader 5"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "In the bridge, set the DegenView address to http://127.0.0.1:{port}."
-msgstr "En el bridge, pon la dirección de DegenView en http://127.0.0.1:{port}."
+msgid "In the bridge, set the Local Charts address to http://127.0.0.1:{port}."
+msgstr "En el bridge, pon la dirección de Local Charts en http://127.0.0.1:{port}."
 
 #: src/ui/settings/data_sources/push.rs
-msgid "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and DegenView."
-msgstr "Un solo archivo, nada que instalar. Funciona en Windows, en el ordenador donde se ejecutan MetaTrader 5 y DegenView."
+msgid "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and Local Charts."
+msgstr "Un solo archivo, nada que instalar. Funciona en Windows, en el ordenador donde se ejecutan MetaTrader 5 y Local Charts."
 
 #: src/ui/settings/data_sources/push.rs
 msgid "Paste this token into the bridge and press Start"
@@ -26371,8 +26371,8 @@ msgid "A SQLite file or a PostgreSQL server, read with a query."
 msgstr "Un archivo SQLite o un servidor PostgreSQL, leído con una consulta."
 
 #: src/ui/settings/data_sources/kinds.rs
-msgid "Data your own programs send to DegenView."
-msgstr "Datos que sus propios programas envían a DegenView."
+msgid "Data your own programs send to Local Charts."
+msgstr "Datos que sus propios programas envían a Local Charts."
 
 #: src/ui/settings/data_sources/kinds.rs
 msgid "Live prices from your MetaTrader 5 account, through a small bridge app."
@@ -26391,10 +26391,10 @@ msgid "A multicast address cannot be listened on"
 msgstr "No se puede escuchar en una dirección multicast"
 
 #: src/mcp/transport/tls.rs
-msgid "Another DegenView has held {path} for {count} second; try again in a moment"
-msgid_plural "Another DegenView has held {path} for {count} seconds; try again in a moment"
-msgstr[0] "Otra instancia de DegenView lleva {count} segundo usando {path}; inténtalo de nuevo en un momento"
-msgstr[1] "Otra instancia de DegenView lleva {count} segundos usando {path}; inténtalo de nuevo en un momento"
+msgid "Another Local Charts has held {path} for {count} second; try again in a moment"
+msgid_plural "Another Local Charts has held {path} for {count} seconds; try again in a moment"
+msgstr[0] "Otra instancia de Local Charts lleva {count} segundo usando {path}; inténtalo de nuevo en un momento"
+msgstr[1] "Otra instancia de Local Charts lleva {count} segundos usando {path}; inténtalo de nuevo en un momento"
 
 #: src/host/mcp/mod.rs
 msgid "At most {count} client is supported"
@@ -26955,8 +26955,8 @@ msgid "Paste both into the fields below. Orders placed here use simulated money:
 msgstr "Pega ambos en los campos de abajo. Las órdenes de aquí usan dinero simulado: no se compra ni se vende nada real."
 
 #: src/ui/settings/broker_words.rs
-msgid "Alpaca's keys all read and trade; none can be restricted, and none can move funds. DegenView only places orders you review and confirm."
-msgstr "Todas las claves de Alpaca leen y operan; ninguna se puede restringir y ninguna puede mover fondos. DegenView solo envía órdenes que tú revisas y confirmas."
+msgid "Alpaca's keys all read and trade; none can be restricted, and none can move funds. Local Charts only places orders you review and confirm."
+msgstr "Todas las claves de Alpaca leen y operan; ninguna se puede restringir y ninguna puede mover fondos. Local Charts solo envía órdenes que tú revisas y confirmas."
 
 #: src/ui/settings/broker_words.rs
 msgid "Paper keys read and trade the paper account only. No real money is involved."
@@ -26995,8 +26995,8 @@ msgid "Sign in to bitvavo.com and open Settings, then API (account.bitvavo.com/u
 msgstr "Inicia sesión en bitvavo.com y abre Ajustes y después API (account.bitvavo.com/user/api)."
 
 #: src/ui/settings/broker_words.rs
-msgid "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: DegenView never moves funds, and a key that cannot withdraw cannot be used to empty the account."
-msgstr "Crea una clave API nueva. Marca View y Trade digital assets. No marques Withdraw digital assets: DegenView nunca mueve fondos, y una clave que no puede retirar no sirve para vaciar la cuenta."
+msgid "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: Local Charts never moves funds, and a key that cannot withdraw cannot be used to empty the account."
+msgstr "Crea una clave API nueva. Marca View y Trade digital assets. No marques Withdraw digital assets: Local Charts nunca mueve fondos, y una clave que no puede retirar no sirve para vaciar la cuenta."
 
 #: src/ui/settings/broker_words.rs
 msgid "If you restrict the key to certain IP addresses, add the address of this computer, or Bitvavo refuses every request."
@@ -27007,8 +27007,8 @@ msgid "Copy the API key and the API secret now. Bitvavo shows the secret only on
 msgstr "Copia ahora la clave API y el secreto API. Bitvavo muestra el secreto una sola vez."
 
 #: src/ui/settings/broker_words.rs
-msgid "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: DegenView does not use it."
-msgstr "Hacen falta View y Trade digital assets (Bitvavo solo muestra órdenes y operaciones a una clave que puede operar). No marques nunca Withdraw digital assets: DegenView no lo usa."
+msgid "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: Local Charts does not use it."
+msgstr "Hacen falta View y Trade digital assets (Bitvavo solo muestra órdenes y operaciones a una clave que puede operar). No marques nunca Withdraw digital assets: Local Charts no lo usa."
 
 #: src/ui/settings/broker_words.rs
 msgid "API secret"
@@ -27452,8 +27452,8 @@ msgid "Sign in to robinhood.com in a web browser, open your crypto account setti
 msgstr "Inicia sesión en robinhood.com en un navegador, abre los ajustes de tu cuenta de criptomonedas (robinhood.com/account/crypto) y elige Add key."
 
 #: src/ui/settings/broker_words.rs
-msgid "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from DegenView, and tell DegenView below which placing action you enabled: with fee tiers or without."
-msgstr "Pega la clave pública y activa las acciones para leer cuentas, posiciones, órdenes, productos y cotizaciones. Activa el envío y la cancelación de órdenes solo si quieres operar desde DegenView, e indica abajo a DegenView qué acción de envío activaste: con niveles de comisión o sin ellos."
+msgid "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from Local Charts, and tell Local Charts below which placing action you enabled: with fee tiers or without."
+msgstr "Pega la clave pública y activa las acciones para leer cuentas, posiciones, órdenes, productos y cotizaciones. Activa el envío y la cancelación de órdenes solo si quieres operar desde Local Charts, e indica abajo a Local Charts qué acción de envío activaste: con niveles de comisión o sin ellos."
 
 #: src/ui/settings/broker_words.rs
 msgid "Copy the API key Robinhood shows you."
@@ -27464,8 +27464,8 @@ msgid "Paste the API key and your private key into the fields below. The private
 msgstr "Pega la clave API y tu clave privada en los campos de abajo. La clave privada nunca sale de este equipo."
 
 #: src/ui/settings/broker_words.rs
-msgid "Reading lets DegenView read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
-msgstr "La lectura permite a DegenView consultar saldos y órdenes. El envío y la cancelación de órdenes le permiten operar. La Crypto Trading API no puede sacar dinero ni criptomonedas de la cuenta."
+msgid "Reading lets Local Charts read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
+msgstr "La lectura permite a Local Charts consultar saldos y órdenes. El envío y la cancelación de órdenes le permiten operar. La Crypto Trading API no puede sacar dinero ni criptomonedas de la cuenta."
 
 #: src/ui/settings/broker_words.rs
 msgid "Orders the key may place"
@@ -27918,11 +27918,11 @@ msgstr "Una clave creada en la pestaña Fusion; se muestra una sola vez"
 msgid "Copy the key Bitpanda shows you, once, and paste it below."
 msgstr "Copia la clave que Bitpanda te muestra, una sola vez, y pégala abajo."
 
-msgid "Create a key with the Read scope. Add the Trade scope only if you want to trade from DegenView. Leave Transfer off."
-msgstr "Crea una clave con el permiso «Read». Añade «Trade» solo si quieres operar desde DegenView. Deja «Transfer» desactivado."
+msgid "Create a key with the Read scope. Add the Trade scope only if you want to trade from Local Charts. Leave Transfer off."
+msgstr "Crea una clave con el permiso «Read». Añade «Trade» solo si quieres operar desde Local Charts. Deja «Transfer» desactivado."
 
-msgid "Read lets DegenView read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: DegenView never moves money. A key lasts a year at most."
-msgstr "«Read» permite a DegenView leer saldos, órdenes y precios. «Trade» le permite enviar y cancelar órdenes. Deja «Transfer» desactivado: DegenView nunca mueve dinero. Una clave dura como máximo un año."
+msgid "Read lets Local Charts read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: Local Charts never moves money. A key lasts a year at most."
+msgstr "«Read» permite a Local Charts leer saldos, órdenes y precios. «Trade» le permite enviar y cancelar órdenes. Deja «Transfer» desactivado: Local Charts nunca mueve dinero. Una clave dura como máximo un año."
 
 msgid "Sign in to Bitpanda in a web browser and open API Keys in your account settings (app.bitpanda.com/my-account/apikey)."
 msgstr "Inicia sesión en Bitpanda en un navegador y abre las claves de API en los ajustes de tu cuenta (app.bitpanda.com/my-account/apikey)."
@@ -28108,9 +28108,9 @@ msgstr "Las velas se cargan al abrir y desplazar un gráfico"
 #: src/ui/settings/metatrader.rs
 msgid ""
 "Charts and prices of your broker's symbols, from the terminal running on this "
-"computer. DegenView only reads: it never signs in, starts the terminal or "
+"computer. Local Charts only reads: it never signs in, starts the terminal or "
 "places orders."
-msgstr "Gráficos y precios de los símbolos de tu bróker, desde el terminal que se ejecuta en este equipo. DegenView solo lee: nunca inicia sesión, ni arranca el terminal, ni envía órdenes."
+msgstr "Gráficos y precios de los símbolos de tu bróker, desde el terminal que se ejecuta en este equipo. Local Charts solo lee: nunca inicia sesión, ni arranca el terminal, ni envía órdenes."
 
 #: src/ui/settings/metatrader.rs
 msgid "Connected, but the terminal is not signed in to its broker"
@@ -28148,9 +28148,9 @@ msgstr "MetaTrader 5 está descargando este historial. Aparecerá en un momento"
 
 #: src/ui/setup/words.rs
 msgid ""
-"MetaTrader 5 is running on this computer. DegenView can chart your broker's "
+"MetaTrader 5 is running on this computer. Local Charts can chart your broker's "
 "symbols from it. It only reads: it never signs in or places orders."
-msgstr "MetaTrader 5 se está ejecutando en este equipo. DegenView puede mostrar en gráficos los símbolos de tu bróker desde él. Solo lee: nunca inicia sesión ni envía órdenes."
+msgstr "MetaTrader 5 se está ejecutando en este equipo. Local Charts puede mostrar en gráficos los símbolos de tu bróker desde él. Solo lee: nunca inicia sesión ni envía órdenes."
 
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is still starting"
@@ -28263,17 +28263,17 @@ msgstr "Inicia sesión en bybit.com y abre Account > API. Solo funciona el bybit
 msgid "Create a System-generated API key (HMAC). Self-generated (RSA) keys are not supported."
 msgstr "Crea una clave API System-generated (HMAC). No se admiten las claves generadas por ti (RSA)."
 
-msgid "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from DegenView."
-msgstr "Elige Read-Only, o Read-Write y marca Spot Trade si quieres colocar órdenes desde DegenView."
+msgid "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from Local Charts."
+msgstr "Elige Read-Only, o Read-Write y marca Spot Trade si quieres colocar órdenes desde Local Charts."
 
-msgid "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. DegenView never moves funds and does not need them."
-msgstr "No marques Withdrawal, Account Transfer ni Subaccount Transfer. DegenView nunca mueve fondos y no los necesita."
+msgid "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. Local Charts never moves funds and does not need them."
+msgstr "No marques Withdrawal, Account Transfer ni Subaccount Transfer. Local Charts nunca mueve fondos y no los necesita."
 
 msgid "Under IP restrictions, link the key to this computer's public IP address. Bybit then refuses the key anywhere else, and expires keys that have no IP address after a while."
 msgstr "En IP restrictions, vincula la clave a la dirección IP pública de este ordenador. Bybit rechazará entonces la clave desde cualquier otro sitio y hace caducar al cabo de un tiempo las claves sin dirección IP."
 
-msgid "Read-Only lets DegenView read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "Read-Only permite a DegenView leer saldos y órdenes. Read-Write con Spot Trade le permite colocar, modificar y cancelar órdenes spot. Los permisos de retirada y transferencia nunca hacen falta."
+msgid "Read-Only lets Local Charts read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "Read-Only permite a Local Charts leer saldos y órdenes. Read-Write con Spot Trade le permite colocar, modificar y cancelar órdenes spot. Los permisos de retirada y transferencia nunca hacen falta."
 
 msgid "Shown on the API page of your account"
 msgstr "Aparece en la página de API de tu cuenta"
@@ -28307,12 +28307,12 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "En sus ajustes, abre API ▸ Settings y activa Enable ActiveX and Socket Clients."
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: DegenView only reads prices and never places orders."
-msgstr "Deja activado Read-Only API: DegenView solo lee precios y nunca envía órdenes."
+msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
+msgstr "Deja activado Read-Only API: Local Charts solo lee precios y nunca envía órdenes."
 
 #: src/ui/settings/ibkr.rs
-msgid "The first time DegenView connects, the program may ask you to accept it."
-msgstr "La primera vez que DegenView se conecte, puede que el programa te pida aceptarlo."
+msgid "The first time Local Charts connects, the program may ask you to accept it."
+msgstr "La primera vez que Local Charts se conecte, puede que el programa te pida aceptarlo."
 
 #: src/ui/settings/ibkr.rs
 msgid "Where the program listens"
@@ -28331,8 +28331,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "Déjalo vacío para buscar en 7496, 7497, 4001 y 4002, los puertos de los dos programas."
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. DegenView holds no key or password for Interactive Brokers."
-msgstr "Los gráficos y los precios vienen de los datos de mercado del programa: en tiempo real donde tu cuenta de Interactive Brokers tiene la suscripción, con retraso en el resto. Acciones y fondos de EE. UU., sesión regular. DegenView no guarda ninguna clave ni contraseña de Interactive Brokers."
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
+msgstr "Los gráficos y los precios vienen de los datos de mercado del programa: en tiempo real donde tu cuenta de Interactive Brokers tiene la suscripción, con retraso en el resto. Acciones y fondos de EE. UU., sesión regular. Local Charts no guarda ninguna clave ni contraseña de Interactive Brokers."
 
 #: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
@@ -28423,17 +28423,17 @@ msgstr "Inicia sesión en bingx.com y abre la página de gestión de API de tu c
 msgid "Create a new API key. BingX makes a new key read-only: it can read balances and orders and nothing else."
 msgstr "Crea una clave de API nueva. BingX crea las claves nuevas solo de lectura: pueden leer saldos y órdenes y nada más."
 
-msgid "To place orders from DegenView, also enable spot trading for the key. Leave futures trading off: DegenView trades spot only."
-msgstr "Para colocar órdenes desde DegenView, activa también el trading spot para la clave. Deja desactivado el trading de futuros: DegenView opera solo en spot."
+msgid "To place orders from Local Charts, also enable spot trading for the key. Leave futures trading off: Local Charts trades spot only."
+msgstr "Para colocar órdenes desde Local Charts, activa también el trading spot para la clave. Deja desactivado el trading de futuros: Local Charts opera solo en spot."
 
-msgid "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. DegenView never moves funds and does not need them."
-msgstr "No actives los retiros, las transferencias universales (entre cuentas) ni las transferencias internas. DegenView nunca mueve fondos y no las necesita."
+msgid "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. Local Charts never moves funds and does not need them."
+msgstr "No actives los retiros, las transferencias universales (entre cuentas) ni las transferencias internas. Local Charts nunca mueve fondos y no las necesita."
 
 msgid "Restrict the key to this computer's public IP address. BingX then refuses the key from anywhere else."
 msgstr "Restringe la clave a la dirección IP pública de este ordenador. BingX rechazará entonces la clave desde cualquier otro sitio."
 
-msgid "Read-only lets DegenView read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "Solo lectura permite a DegenView leer saldos y órdenes. Activar el trading spot le permite colocar y cancelar órdenes spot. Nunca hacen falta los permisos de retiro ni de transferencia."
+msgid "Read-only lets Local Charts read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "Solo lectura permite a Local Charts leer saldos y órdenes. Activar el trading spot le permite colocar y cancelar órdenes spot. Nunca hacen falta los permisos de retiro ni de transferencia."
 
 msgid "Shown on the API management page of your account"
 msgstr "Aparece en la página de gestión de API de tu cuenta"
@@ -28441,11 +28441,11 @@ msgstr "Aparece en la página de gestión de API de tu cuenta"
 msgid "Windows Notifications"
 msgstr "Notificaciones de Windows"
 
-msgid "Send alerts as Windows notifications while DegenView is open."
-msgstr "Enviar las alertas como notificaciones de Windows mientras DegenView está abierto."
+msgid "Send alerts as Windows notifications while Local Charts is open."
+msgstr "Enviar las alertas como notificaciones de Windows mientras Local Charts está abierto."
 
-msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for DegenView in Windows Settings."
-msgstr "Las alertas se siguen activando y se registran aquí, pero Windows no las mostrará. Activa las notificaciones de DegenView en la Configuración de Windows."
+msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
+msgstr "Las alertas se siguen activando y se registran aquí, pero Windows no las mostrará. Activa las notificaciones de Local Charts en la Configuración de Windows."
 
 #: src/native_bridge/mod.rs
 msgid "Check for Updates…"
@@ -28468,8 +28468,8 @@ msgid "Stocks, forex, metals and coins"
 msgstr "Acciones, divisas, metales y monedas"
 
 #: src/ui/settings/window.rs
-msgid "Connect the services DegenView reads market data and company filings from."
-msgstr "Conecta los servicios de los que DegenView obtiene datos de mercado y documentos de empresas."
+msgid "Connect the services Local Charts reads market data and company filings from."
+msgstr "Conecta los servicios de los que Local Charts obtiene datos de mercado y documentos de empresas."
 
 #: src/ui/settings/market_data.rs
 msgid "Recommended"
@@ -28547,12 +28547,12 @@ msgid "Sign in to bitget.com and open API key management. Create a system-genera
 msgstr "Inicia sesión en bitget.com y abre la gestión de claves de API. Crea una clave de API generada por el sistema y elige una frase de contraseña."
 
 #: src/ui/settings/broker_words.rs
-msgid "Give the key read-only access to Unified account management and Unified account trade. To place orders from DegenView, make Unified account trade read and write."
-msgstr "Da a la clave acceso de solo lectura a «Unified account management» y «Unified account trade». Para enviar órdenes desde DegenView, pon «Unified account trade» en lectura y escritura."
+msgid "Give the key read-only access to Unified account management and Unified account trade. To place orders from Local Charts, make Unified account trade read and write."
+msgstr "Da a la clave acceso de solo lectura a «Unified account management» y «Unified account trade». Para enviar órdenes desde Local Charts, pon «Unified account trade» en lectura y escritura."
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not enable withdrawals or transfers. DegenView never moves funds and does not need them."
-msgstr "No actives retiradas ni transferencias. DegenView nunca mueve fondos y no las necesita."
+msgid "Do not enable withdrawals or transfers. Local Charts never moves funds and does not need them."
+msgstr "No actives retiradas ni transferencias. Local Charts nunca mueve fondos y no las necesita."
 
 #: src/ui/settings/broker_words.rs
 msgid "Bind the key to this computer's public IP address. Bitget then refuses the key from anywhere else."
@@ -28563,8 +28563,8 @@ msgid "Copy the API key, the secret key (shown once) and your passphrase into th
 msgstr "Copia la clave de API, la clave secreta (se muestra una sola vez) y tu frase de contraseña en los campos de abajo."
 
 #: src/ui/settings/broker_words.rs
-msgid "Read-only lets DegenView read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "Solo lectura permite a DegenView leer saldos y órdenes. Operar con lectura y escritura le permite enviar, modificar y cancelar órdenes spot. Los permisos de retirada y transferencia nunca son necesarios."
+msgid "Read-only lets Local Charts read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "Solo lectura permite a Local Charts leer saldos y órdenes. Operar con lectura y escritura le permite enviar, modificar y cancelar órdenes spot. Los permisos de retirada y transferencia nunca son necesarios."
 
 #: src/ui/settings/broker_words.rs
 msgid "Shown on the API key management page of your account"

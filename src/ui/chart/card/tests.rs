@@ -12,7 +12,7 @@ fn contained_center_keeps_an_item_inside_the_bounds() {
 #[test]
 fn the_refresh_warning_names_rate_limits() {
     use super::{DataSource, ProviderError, refresh_warning_text};
-    use degenview_market::ports::http;
+    use local_charts_market::ports::http;
     let source = DataSource::CoinMarketCap;
     let limited = ProviderError::http(source, http::Error::Status(429));
     assert_eq!(
@@ -157,9 +157,9 @@ fn scale_price_chart_only_fits_the_candles_and_leaves_a_script_off_the_scale() {
         future_bars: 10,
         values: vec![10.0],
         markers: vec![crate::ui::pine::geometry::ShownMarker {
-            location: degenview_pine::outputs::MarkerLocation::AboveBar,
-            shape: degenview_pine::outputs::MarkerShape::Square,
-            size: degenview_pine::outputs::Size::Huge,
+            location: local_charts_pine::outputs::MarkerLocation::AboveBar,
+            shape: local_charts_pine::outputs::MarkerShape::Square,
+            size: local_charts_pine::outputs::Size::Huge,
             character: false,
             lines: 0,
         }],
@@ -233,9 +233,9 @@ fn room_for_markers_is_added_over_the_highest_price_by_its_share_of_the_plot() {
     let before = bare.scale.y(highest);
     // A huge square over its bar: 75 points to its centre, half its 51, and 3 past it.
     let huge = crate::ui::pine::geometry::ShownMarker {
-        location: degenview_pine::outputs::MarkerLocation::AboveBar,
-        shape: degenview_pine::outputs::MarkerShape::Square,
-        size: degenview_pine::outputs::Size::Huge,
+        location: local_charts_pine::outputs::MarkerLocation::AboveBar,
+        shape: local_charts_pine::outputs::MarkerShape::Square,
+        size: local_charts_pine::outputs::Size::Huge,
         character: false,
         lines: 0,
     };
@@ -252,9 +252,9 @@ fn room_for_markers_is_added_over_the_highest_price_by_its_share_of_the_plot() {
     assert!((low(&roomy) - low(&bare)).abs() < 0.5);
     // A `label.new` bubble asks too, and beside a marker the larger of the two counts.
     let bubble = crate::ui::pine::geometry::ShownLabel {
-        style: degenview_pine::outputs::LabelStyle::LabelDown,
-        size: degenview_pine::outputs::Size::Huge,
-        yloc: degenview_pine::outputs::YLocation::Price,
+        style: local_charts_pine::outputs::LabelStyle::LabelDown,
+        size: local_charts_pine::outputs::Size::Huge,
+        yloc: local_charts_pine::outputs::YLocation::Price,
     };
     card.script_extent.labels = vec![bubble];
     assert_eq!(
@@ -285,8 +285,8 @@ fn room_for_markers_is_added_over_the_highest_price_by_its_share_of_the_plot() {
 #[test]
 fn a_script_panes_scale_makes_room_for_its_markers() {
     use crate::ui::pine::geometry::VisibleBars;
-    use degenview_pine::compiler::program::VisualOutput;
-    use degenview_pine::outputs::{
+    use local_charts_pine::compiler::program::VisualOutput;
+    use local_charts_pine::outputs::{
         DISPLAY_PANE, MarkerKind, MarkerLocation, MarkerOutput, MarkerShape, Size,
     };
     let marker = |location| MarkerOutput {
@@ -743,7 +743,7 @@ fn a_card_with_no_workspace_does_what_its_pane_buttons_ask() {
 
 #[test]
 fn a_stock_header_reads_company_timeframe_and_exchange() {
-    use degenview_market::venue::search::StockListing;
+    use local_charts_market::venue::search::StockListing;
     let mut card = ChartCard::default();
     card.set_timeframe(Timeframe::DAY_1);
     // Until the listing is known the header is the ticker and the timeframe.
@@ -777,7 +777,7 @@ fn only_a_price_series_has_a_timeframe_after_its_name() {
     assert!(card.header_contexts(DataSource::Polymarket).is_empty());
     assert!(card.header_contexts(DataSource::CoinMarketCap).is_empty());
     // A stock's listing never names another venue's market.
-    card.set_listing(Some(degenview_market::venue::search::StockListing {
+    card.set_listing(Some(local_charts_market::venue::search::StockListing {
         company: "Apple Inc.".to_owned(),
         exchange: Some("NASDAQ".to_owned()),
     }));
@@ -816,7 +816,7 @@ fn stock_header_frame(
     company: &str,
 ) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
     use crate::ui::render_tests::Screen;
-    use degenview_market::venue::search::StockListing;
+    use local_charts_market::venue::search::StockListing;
     let mut card = ChartCard::default();
     card.set_timeframe(Timeframe::DAY_1);
     card.set_listing(Some(StockListing {
@@ -1074,7 +1074,7 @@ fn a_removed_script_releases_what_was_compiled_for_it() {
 #[test]
 fn only_a_cmc_series_writes_its_value_under_the_title() {
     use crate::ui::render_tests::Screen;
-    use degenview_market_core::market::cmc;
+    use local_charts_market_core::market::cmc;
     let candles = [point(0, 56.0)];
     for (symbol, _) in cmc::CHART_TYPES {
         let card = ChartCard::default();
@@ -1107,7 +1107,7 @@ fn only_a_cmc_series_writes_its_value_under_the_title() {
 #[test]
 fn a_cmc_gauge_stays_clear_of_the_header() {
     use crate::ui::render_tests::Screen;
-    use degenview_market_core::market::cmc::{self, Classification, LatestReading};
+    use local_charts_market_core::market::cmc::{self, Classification, LatestReading};
     let reading = LatestReading {
         value: 56.0,
         taken_ms: 90 * 86_400_000,

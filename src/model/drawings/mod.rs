@@ -34,7 +34,7 @@ use crate::model::pattern::PatternKind;
 use crate::model::pattern::bars::BarsPattern;
 use crate::model::pattern::cycle::CycleKind;
 use crate::model::pattern::elliott::WaveKind;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 

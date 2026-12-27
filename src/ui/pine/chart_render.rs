@@ -23,19 +23,19 @@ use crate::ui::pine::geometry::{
     extended_line, faded, is_visible, label_font_size, label_layout, polyline_points, rgba,
     series_index,
 };
-use degenview_market_core::Kline;
-use degenview_pine::compiler::program::VisualOutput;
-use degenview_pine::outputs::{
-    DISPLAY_PANE, FillAnchors, FillGradient, FillOutput, FontFamily, LabelOutput, LabelStyle,
-    LineExtend, LineOutput, MarkerLocation, MarkerOutput, MarkerShape, PlotOutput, PlotStyle, Size,
-    TableOutput, TextAlign, YLocation,
-};
-use degenview_pine::strategy::StrategyReport;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, Vec2,
     epaint::{Mesh, Vertex, WHITE_UV},
     text::LayoutJob,
 };
+use local_charts_market_core::Kline;
+use local_charts_pine::compiler::program::VisualOutput;
+use local_charts_pine::outputs::{
+    DISPLAY_PANE, FillAnchors, FillGradient, FillOutput, FontFamily, LabelOutput, LabelStyle,
+    LineExtend, LineOutput, MarkerLocation, MarkerOutput, MarkerShape, PlotOutput, PlotStyle, Size,
+    TableOutput, TextAlign, YLocation,
+};
+use local_charts_pine::strategy::StrategyReport;
 
 /// Profit and loss colours, shared with the strategy report.
 pub const WIN_COLOR: u32 = 0x26a6_9aff;
@@ -699,7 +699,7 @@ impl PineLayer<'_> {
         &self,
         painter: &Painter,
         x: f32,
-        bar: &degenview_pine::outputs::CandleBar,
+        bar: &local_charts_pine::outputs::CandleBar,
         extremes: (f64, f64),
     ) {
         let Some(color) = bar.color.filter(|c| is_visible(*c)) else {
@@ -1899,7 +1899,7 @@ fn draw_table(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::outputs::{
+    use local_charts_pine::outputs::{
         BoxOutput, ColorOutput, FillOutput, HorizontalLine, LabelOutput, LabelStyle, LineExtend,
         LineOutput, LineStyle, LinefillOutput, MarkerKind, MarkerOutput, Size, TableCell,
         TablePosition, TextAlign, YLocation,
@@ -2139,7 +2139,7 @@ mod tests {
         });
         output.lines.push(LineOutput {
             id: 2,
-            x1: degenview_pine::outputs::MISSING_INDEX,
+            x1: local_charts_pine::outputs::MISSING_INDEX,
             y1: 100.0,
             x2: 4,
             y2: 110.0,
@@ -2428,7 +2428,7 @@ mod tests {
 
     #[test]
     fn arrows_draw_for_non_zero_values_with_a_visible_color() {
-        use degenview_pine::outputs::{ArrowOutput, DISPLAY_ALL};
+        use local_charts_pine::outputs::{ArrowOutput, DISPLAY_ALL};
         let candles = candles(4);
         let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
         let mut output = VisualOutput {
@@ -3491,10 +3491,10 @@ mod tests {
     #[ignore = "writes pictures only when DEGENVIEW_GALLERY_DIR is set"]
     fn gallery_fillgaps() {
         use crate::ui::render_tests::{Screen, gallery_dir};
-        use degenview_pine::compiler::program::SymbolInfo;
-        use degenview_pine::compiler::{self, NoLibraries};
-        use degenview_pine::runtime::session::Session;
-        use degenview_pine::syntax::token::Limits;
+        use local_charts_pine::compiler::program::SymbolInfo;
+        use local_charts_pine::compiler::{self, NoLibraries};
+        use local_charts_pine::runtime::session::Session;
+        use local_charts_pine::syntax::token::Limits;
         if gallery_dir().is_none() {
             return;
         }
@@ -3743,7 +3743,7 @@ mod tests {
 
     #[test]
     fn strategy_trades_draw_connectors_arrows_and_dots() {
-        use degenview_pine::strategy::{OpenTrade, StrategyReport, StrategySettings, Trade};
+        use local_charts_pine::strategy::{OpenTrade, StrategyReport, StrategySettings, Trade};
         let candles = candles(5);
         let (x, y) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
         let mut output = empty();
@@ -3799,7 +3799,7 @@ mod tests {
 
     #[test]
     fn what_hangs_off_a_candle_follows_the_price_axis_and_the_scripts_own_values_its_own_scale() {
-        use degenview_pine::strategy::{StrategyReport, StrategySettings, Trade};
+        use local_charts_pine::strategy::{StrategyReport, StrategySettings, Trade};
         let candles = candles(3);
         let (x, price) = (x_of as fn(i64) -> f32, y_of as fn(f64) -> f32);
         let own = own_y as fn(f64) -> f32;
@@ -3896,7 +3896,7 @@ mod tests {
     }
 
     fn one_candle_output(bar_style: bool, color: Option<u32>, border: Option<u32>) -> VisualOutput {
-        use degenview_pine::outputs::{CandleBar, CandleOutput, DISPLAY_ALL};
+        use local_charts_pine::outputs::{CandleBar, CandleOutput, DISPLAY_ALL};
         let mut output = VisualOutput {
             bar_count: 1,
             ..empty()
@@ -4243,10 +4243,10 @@ mod tests {
 
     #[test]
     fn what_offset_pushes_past_the_last_bar_is_drawn_there() {
-        use degenview_pine::compiler::program::SymbolInfo;
-        use degenview_pine::compiler::{self, NoLibraries};
-        use degenview_pine::runtime::session::Session;
-        use degenview_pine::syntax::token::Limits;
+        use local_charts_pine::compiler::program::SymbolInfo;
+        use local_charts_pine::compiler::{self, NoLibraries};
+        use local_charts_pine::runtime::session::Session;
+        use local_charts_pine::syntax::token::Limits;
         let source = "//@version=6\nindicator(\"A\", overlay = true)\n\
              a = plot(close, offset = 3)\nb = plot(close + 5, offset = 3)\n\
              fill(a, b, color.blue)\nfill(a, b, color.red, fillgaps = true)\n\

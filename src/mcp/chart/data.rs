@@ -18,10 +18,10 @@ use crate::model::chart::session_choice;
 use crate::model::drawings::style::DrawingStyle;
 use crate::model::drawings::synced::Reach;
 use crate::model::{Anchor, ChartType, Drawing, DrawingCommand, Tool};
-use degenview_market_core::Timeframe;
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{InstrumentId, Kline};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{InstrumentId, Kline};
 
 /// Bars returned when the caller does not say.
 pub const DEFAULT_CANDLES: usize = 200;
@@ -68,7 +68,7 @@ pub struct CandleMeta {
 
 impl CandleMeta {
     /// The market time the candles have reached by `now_ms`
-    /// ([`DataSource::market_time_ms`](degenview_market_core::DataSource::market_time_ms)).
+    /// ([`DataSource::market_time_ms`](local_charts_market_core::DataSource::market_time_ms)).
     pub fn market_time_ms(&self) -> i64 {
         self.instrument
             .source
@@ -486,7 +486,7 @@ pub fn plan_edit(
     })?;
     if current.locked() {
         return Err(McpError::Conflict(format!(
-            "Drawing {} is locked; unlock it in DegenView first",
+            "Drawing {} is locked; unlock it in Local Charts first",
             edit.drawing_id
         )));
     }
@@ -553,7 +553,7 @@ pub fn plan_remove(existing: &[Drawing], ids: &[u64]) -> Result<Vec<DrawingComma
             })?;
         if drawing.locked() {
             return Err(McpError::Conflict(format!(
-                "Drawing {id} is locked; unlock it in DegenView first. Nothing was removed"
+                "Drawing {id} is locked; unlock it in Local Charts first. Nothing was removed"
             )));
         }
         seen.push(*id);
@@ -565,7 +565,7 @@ pub fn plan_remove(existing: &[Drawing], ids: &[u64]) -> Result<Vec<DrawingComma
 mod tests {
     use super::*;
     use crate::mcp::chart::drawings::StylePatch;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     const DAY: i64 = 86_400_000;
     /// 2025-10-20T00:00:00Z.

@@ -4,8 +4,8 @@
 //! identity rather than a ticker; DEX pairs last.
 
 use crate::model::portfolio::{PortfolioAsset, PortfolioCurrency};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 /// A portfolio asset for a search hit: `"<source>:<full symbol>"`, priced in the pair's quote

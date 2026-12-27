@@ -492,7 +492,7 @@ pub struct PaperChangeResult {
 mod tests {
     use super::*;
     use crate::model::paper::PaperInstrument;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn instrument() -> PaperInstrument {
         PaperInstrument {

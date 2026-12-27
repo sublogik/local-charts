@@ -6,11 +6,11 @@
 use super::venues;
 use crate::service::discovery::rank::settle;
 use crate::service::{fetch_candles, fetch_klines};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::ports::dxlink::DxLink;
-use degenview_market::venue::candles::{CandleRequest, CandleSource, TAIL_LIMIT};
-use degenview_market::venue::search::{SearchResult, SymbolSearch};
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::ports::dxlink::DxLink;
+use local_charts_market::venue::candles::{CandleRequest, CandleSource, TAIL_LIMIT};
+use local_charts_market::venue::search::{SearchResult, SymbolSearch};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 fn symbol(source: DataSource, text: &str) -> VenueSymbol {
     VenueSymbol::new(source, text)
@@ -62,7 +62,7 @@ fn live_yahoo_serves_the_start_of_history_of_any_market() {
         ("AAPL", Timeframe::MINUTE_30),
     ] {
         let market = symbol(DataSource::Yahoo, text);
-        let end = degenview_market_core::calendar::days_from_civil(2026, 12, 1) * 86_400_000;
+        let end = local_charts_market_core::calendar::days_from_civil(2026, 12, 1) * 86_400_000;
         let page = fetch_candles(&CandleRequest::between(&market, timeframe, 0, end, 20_000))
             .unwrap_or_else(|error| panic!("{text} {timeframe}: {error:?}"));
         assert!(!page.is_empty(), "{text} {timeframe}");
@@ -124,8 +124,8 @@ fn live_okx_serves_candles_pairs_and_a_chart_of_every_native() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_serves_stock_candles_search_and_prices_through_its_cookie_and_crumb() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let yahoo = &venues().yahoo;
     let hits = search(yahoo, "apple").expect("search");
     println!(
@@ -292,7 +292,7 @@ fn live_yahoo_serves_hours_of_futures_and_pairs_natively() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_serves_hours_of_shares_natively() {
-    use degenview_market_core::market::bucket::Grid;
+    use local_charts_market_core::market::bucket::Grid;
     const HOUR: i64 = 3_600_000;
     const DAY: i64 = 86_400_000;
     let now = std::time::SystemTime::now()
@@ -429,9 +429,9 @@ fn live_yahoo_serves_hours_of_shares_natively() {
         // Half days too old for the half hours (2025-11-28, 2025-12-24, 2025-07-03): the session's
         // last hour opens at 12:30 and ends at the 13:00 close, and no bar is stamped 13:00.
         for (month, date) in [(7, 3), (11, 28), (12, 24)] {
-            let day = degenview_market_core::calendar::days_from_civil(2025, month, date);
+            let day = local_charts_market_core::calendar::days_from_civil(2025, month, date);
             let at = |hour: i64, minute: i64| {
-                degenview_market_core::market::session::local_instant(
+                local_charts_market_core::market::session::local_instant(
                     day,
                     (hour * 60 + minute) * 60_000,
                 )
@@ -454,8 +454,8 @@ fn live_yahoo_serves_hours_of_shares_natively() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_serves_toronto_listings() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let yahoo = &venues().yahoo;
     for (query, wanted) in [("RY.TO", "RY.TO"), ("VDY", "VDY.TO"), ("Fortis", "FTS.TO")] {
         let hits = search(yahoo, query).expect("search");
@@ -487,8 +487,8 @@ fn live_yahoo_serves_toronto_listings() {
 #[ignore = "needs the network"]
 fn live_yahoo_lists_an_option_chain_and_charts_one_of_its_contracts() {
     use crate::service::option_chain;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let chain = option_chain(DataSource::Yahoo, "AAPL", None).expect("chain");
     println!(
         "price {:?}, {} dates, nearest {:?}, {} calls, {} puts",
@@ -702,10 +702,10 @@ fn live_yahoo_prints_raw_answers() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_handles_concurrent_first_requests() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let context = super::context();
-    let yahoo = std::sync::Arc::new(degenview_market::venues::Venues::new(&context));
+    let yahoo = std::sync::Arc::new(local_charts_market::venues::Venues::new(&context));
     let handles: Vec<_> = (0..8)
         .map(|_| {
             let venues = std::sync::Arc::clone(&yahoo);
@@ -733,8 +733,8 @@ fn live_yahoo_handles_concurrent_first_requests() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_burst_of_requests() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let n: usize = std::env::var("DEGENVIEW_BURST")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -787,8 +787,8 @@ fn live_yahoo_burst_of_requests() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_soak_at_the_apps_own_pace() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let secs: u64 = std::env::var("DEGENVIEW_SOAK_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -879,8 +879,8 @@ fn live_yahoo_newest_bars() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_heavy_session() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let secs: u64 = std::env::var("DEGENVIEW_SOAK_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -960,11 +960,11 @@ fn live_yahoo_heavy_session() {
 fn live_bybit_serves_its_inverse_perpetuals_beside_the_linear_ones() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::Listing;
-    use degenview_market_core::exchange::Market;
-    use degenview_market_core::market::quote::VolumeKind;
+    use local_charts_market::venue::Venue;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::Listing;
+    use local_charts_market_core::exchange::Market;
+    use local_charts_market_core::market::quote::VolumeKind;
 
     let bybit = &venues().bybit;
     let hits = search(bybit, "BTCUSD.P").expect("search");
@@ -1210,8 +1210,8 @@ fn live_bingx_serves_candles_pairs_and_every_native_of_both_markets() {
             .unwrap_err();
         assert_eq!(error.kind, ErrorKind::UnknownSymbol, "{name}");
     }
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     for (market, names) in [
         (Market::Spot, ["BTCUSDT", "NOPEUSDT"]),
         (Market::Perpetual, ["BTCUSDT.P", "NOPEUSDT.P"]),
@@ -1444,9 +1444,9 @@ fn live_alpaca_follows_its_page_tokens() {
 #[test]
 #[ignore = "needs the network"]
 fn live_robinhood_serves_candles_pairs_and_prices() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market::venue::search::NamedAssets;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market::venue::search::NamedAssets;
+    use local_charts_market_core::exchange::Market;
     let robinhood = &venues().robinhood;
     let source = DataSource::Robinhood;
     let hits = search(robinhood, "btcusd").expect("search");
@@ -1531,9 +1531,9 @@ fn live_robinhood_serves_candles_pairs_and_prices() {
 #[test]
 #[ignore = "needs the network"]
 fn live_kucoin_serves_candles_pairs_history_and_prices() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market::venue::search::NamedAssets;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market::venue::search::NamedAssets;
+    use local_charts_market_core::exchange::Market;
     let kucoin = &venues().kucoin;
     let source = DataSource::KuCoin;
     let hits = search(kucoin, "btc-usdt").expect("search");
@@ -1607,8 +1607,8 @@ fn live_kucoin_serves_candles_pairs_history_and_prices() {
 fn live_kucoin_streams_the_forming_candle_of_every_native_length() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
     use std::time::{Duration, Instant};
 
     let stream = venues().kucoin.candle_stream().expect("a candle stream");
@@ -1653,8 +1653,8 @@ fn live_kucoin_streams_the_forming_candle_of_every_native_length() {
 fn live_bitvavo_streams_the_forming_candle_of_every_streamed_length() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
     use std::time::{Duration, Instant};
 
     let stream = venues().bitvavo.candle_stream().expect("a candle stream");
@@ -1707,8 +1707,8 @@ fn live_bitvavo_streams_the_forming_candle_of_every_streamed_length() {
 #[test]
 #[ignore = "needs the network"]
 fn live_hyperliquid_serves_perpetuals_spot_pairs_search_and_prices() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let hyperliquid = &venues().hyperliquid;
     for query in ["btc", "hype", "s&p 500", "nasdaq", "purr"] {
         let hits = search(hyperliquid, query).expect("search");
@@ -1806,9 +1806,9 @@ fn live_hyperliquid_serves_perpetuals_spot_pairs_search_and_prices() {
 fn live_hyperliquid_hub_drops_an_unlisted_market_and_rebuilds_without_a_gap() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
+    use local_charts_market_core::exchange::Market;
     use std::time::{Duration, Instant};
 
     let stream = venues()
@@ -1912,8 +1912,8 @@ impl Drop for CuttingProxy {
 fn live_binance_hub_reports_a_gap_when_the_connection_is_cut_and_recovers() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
     use std::time::{Duration, Instant};
 
     let Some(_proxy) = CuttingProxy::connect() else {
@@ -1958,8 +1958,8 @@ fn live_binance_hub_reports_a_gap_when_the_connection_is_cut_and_recovers() {
 fn live_mexc_hub_gaps_only_the_markets_of_the_cut_connection() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
     use std::time::{Duration, Instant};
 
     let Some(_proxy) = CuttingProxy::connect() else {
@@ -2013,9 +2013,9 @@ fn live_mexc_hub_gaps_only_the_markets_of_the_cut_connection() {
 fn live_hyperliquid_streams_candles_and_prices() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
+    use local_charts_market_core::exchange::Market;
     use std::time::{Duration, Instant};
 
     let hyperliquid = &venues().hyperliquid;
@@ -2220,7 +2220,7 @@ fn live_gate_serves_candles_pairs_and_every_native() {
 #[test]
 #[ignore = "needs the network"]
 fn live_sources_cut_the_same_buckets() {
-    use degenview_market_core::DataSource::{
+    use local_charts_market_core::DataSource::{
         Binance, Bitget, Bitvavo, Bybit, Coinbase, DexScreener, Gate, Kraken, KuCoin, Mexc, Okx,
     };
     let pool = "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640";
@@ -2428,9 +2428,9 @@ fn live_tiingo_streams_the_forming_half_hour_of_a_pair() {
     use crate::service::keychain::api_keys::TIINGO_API_KEY_ENV;
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market_core::Listing;
-    use degenview_market_core::market::session::forex;
+    use local_charts_market::venue::Venue;
+    use local_charts_market_core::Listing;
+    use local_charts_market_core::market::session::forex;
     if std::env::var(TIINGO_API_KEY_ENV).is_err() || !forex::is_open(crate::clock::now_ms()) {
         return;
     }
@@ -2461,7 +2461,7 @@ fn live_tiingo_streams_the_forming_half_hour_of_a_pair() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_cuts_vix_on_its_own_day() {
-    use degenview_market_core::market::session;
+    use local_charts_market_core::market::session;
     for (timeframe, minutes) in [(Timeframe::MINUTE_30, 30), (Timeframe::HOUR_1, 60)] {
         let candles = fetch_klines(DataSource::Yahoo, "^VIX", timeframe, 200).expect("candles");
         assert!(candles.len() > 60, "{}", candles.len());
@@ -2513,8 +2513,8 @@ fn live_yahoo_serves_vix_days() {
 #[test]
 #[ignore = "needs the network and an open US session"]
 fn live_yahoo_quotes_are_as_late_as_declared() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let symbols = [
         "^RUT", "^NYA", "^OEX", "^MID", "^VIX", "^GSPC", "^NDX", "^DJI", "AAPL", "ES=F", "GC=F",
         "ZC=F", "USDCHF=X",
@@ -2525,7 +2525,7 @@ fn live_yahoo_quotes_are_as_late_as_declared() {
         .collect();
     let now = crate::clock::now_ms();
     // A shut market's quote is as old as its close, which says nothing about the delay.
-    let grid = degenview_market_core::market::bucket::Grid::UsEquities;
+    let grid = local_charts_market_core::market::bucket::Grid::UsEquities;
     if !grid.is_open(now) || !grid.is_open(now - 30 * 60_000) {
         println!("skipped: New York is shut, or has only just opened");
         return;
@@ -2552,10 +2552,10 @@ fn live_yahoo_quotes_are_as_late_as_declared() {
 #[ignore = "needs the network and an Oanda login in DEGENVIEW_OANDA_ACCOUNT_ID and DEGENVIEW_OANDA_ACCESS_TOKEN"]
 fn live_oanda_answers_for_every_market_it_quotes_without_trading_it() {
     use crate::service::keychain::api_keys::{OANDA_ACCESS_TOKEN_ENV, OANDA_ACCOUNT_ID_ENV};
-    use degenview_market::venue::Venue;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
-    use degenview_market_core::market::oanda::QUOTED_MARKETS;
+    use local_charts_market::venue::Venue;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
+    use local_charts_market_core::market::oanda::QUOTED_MARKETS;
     if std::env::var(OANDA_ACCOUNT_ID_ENV).is_err()
         || std::env::var(OANDA_ACCESS_TOKEN_ENV).is_err()
     {
@@ -2604,8 +2604,8 @@ fn live_oanda_answers_for_every_market_it_quotes_without_trading_it() {
 #[test]
 #[ignore = "needs the network"]
 fn live_biquote_searches_charts_and_quotes_every_kind_of_market() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let biquote = &venues().biquote;
     for (typed, id) in [
         ("eur/usd", "EURUSD"),
@@ -2656,8 +2656,8 @@ fn live_biquote_searches_charts_and_quotes_every_kind_of_market() {
 #[test]
 #[ignore = "needs the network"]
 fn live_vci_serves_candles_search_and_quotes() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let vci = &venues().vci;
     for (typed, id) in [("fpt", "FPT"), ("vnindex", "VNINDEX")] {
         let hits = search(vci, typed).expect(typed);
@@ -2684,7 +2684,7 @@ fn live_vci_serves_candles_search_and_quotes() {
         }
     }
     // Every index future has candles, and a quote from the contract its name means now.
-    let futures: Vec<&str> = degenview_market_core::market::contract::listed_by(DataSource::Vci)
+    let futures: Vec<&str> = local_charts_market_core::market::contract::listed_by(DataSource::Vci)
         .map(|future| future.symbol)
         .collect();
     for id in &futures {
@@ -2729,8 +2729,8 @@ fn live_vci_serves_candles_search_and_quotes() {
 #[test]
 #[ignore = "needs the network"]
 fn live_moex_serves_candles_search_and_quotes() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     let moex = &venues().moex;
     for typed in ["sber", "сбербанк", "gazprom"] {
         let hits = search(moex, typed).expect(typed);
@@ -2790,7 +2790,7 @@ fn live_moex_serves_candles_search_and_quotes() {
         .expect_err("unknown");
     assert_eq!(
         error.kind,
-        degenview_market::error::ErrorKind::UnknownSymbol
+        local_charts_market::error::ErrorKind::UnknownSymbol
     );
     let asked: Vec<_> = ["SBER", "GAZP", "NOSUCHSHARE"]
         .map(|id| QuoteRequest::plain(DataSource::Moex, id))
@@ -2808,7 +2808,7 @@ fn live_moex_serves_candles_search_and_quotes() {
 #[test]
 #[ignore = "needs the network"]
 fn live_bitstamp_serves_candles_pairs_quotes_and_every_native() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
 
     let bitstamp = &venues().bitstamp;
     let hits = search(bitstamp, "btc/usd").expect("search");
@@ -2844,7 +2844,7 @@ fn live_bitstamp_serves_candles_pairs_quotes_and_every_native() {
     assert!(first.first().expect("a day").open_time < 1_320_000_000_000);
     let quotes = bitstamp
         .fetch_quotes(
-            degenview_market_core::exchange::Market::Spot,
+            local_charts_market_core::exchange::Market::Spot,
             &["BTCUSD", "BTCEUR"].map(|id| QuoteRequest {
                 symbol: symbol(DataSource::Bitstamp, id),
                 chain: None,
@@ -2909,7 +2909,7 @@ fn live_alpaca_lists_an_option_chain_and_charts_one_of_its_contracts() {
 #[test]
 #[ignore = "needs the network and takes minutes"]
 fn live_crypto_cap_join_steps() {
-    use degenview_market_core::market::crypto_cap::CRYPTO_CAPS;
+    use local_charts_market_core::market::crypto_cap::CRYPTO_CAPS;
     let source = DataSource::CryptoCap;
     let minutes: u64 = std::env::var("DEGENVIEW_JOIN_MINUTES")
         .ok()
@@ -2951,9 +2951,9 @@ fn live_crypto_cap_join_steps() {
 #[test]
 #[ignore = "needs the network"]
 fn live_crypto_cap_serves_every_index_at_five_minutes_one_hour_and_one_day() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
-    use degenview_market_core::market::crypto_cap::CRYPTO_CAPS;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
+    use local_charts_market_core::market::crypto_cap::CRYPTO_CAPS;
     let crypto_cap = &venues().crypto_cap;
     let source = DataSource::CryptoCap;
     let timeframes = [
@@ -3067,7 +3067,7 @@ fn live_crypto_cap_serves_every_index_at_five_minutes_one_hour_and_one_day() {
 #[test]
 #[ignore = "needs the network"]
 fn live_polymarket_serves_a_price_line_from_the_data_api() {
-    use degenview_market::venue::search::Trending;
+    use local_charts_market::venue::search::Trending;
     let polymarket = &venues().polymarket;
     let token = polymarket
         .fetch_trending(5)
@@ -3094,8 +3094,8 @@ fn live_polymarket_serves_a_price_line_from_the_data_api() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_serves_saudi_listings() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     const HOUR: i64 = 3_600_000;
     const DAY: i64 = 86_400_000;
     let yahoo = &venues().yahoo;
@@ -3176,10 +3176,10 @@ fn live_yahoo_serves_saudi_listings() {
 fn live_deriv_serves_candles_search_quotes_and_its_candle_stream() {
     use crate::service::live::LiveFeed;
     use crate::service::notify::Notify;
-    use degenview_market::venue::Venue;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::Listing;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::Venue;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::Listing;
+    use local_charts_market_core::exchange::Market;
     use std::time::{Duration, Instant};
 
     let deriv = &venues().deriv;
@@ -3251,8 +3251,8 @@ fn live_deriv_serves_candles_search_quotes_and_its_candle_stream() {
 #[test]
 #[ignore = "needs the network"]
 fn live_yahoo_serves_colombian_listings() {
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     const HOUR: i64 = 3_600_000;
     const DAY: i64 = 86_400_000;
     let yahoo = &venues().yahoo;
@@ -3286,7 +3286,9 @@ fn live_yahoo_serves_colombian_listings() {
             assert!(
                 candles.iter().all(|bar| {
                     let new_york = bar.open_time
-                        + degenview_market_core::market::session::eastern_offset_ms(bar.open_time);
+                        + local_charts_market_core::market::session::eastern_offset_ms(
+                            bar.open_time,
+                        );
                     (9 * HOUR + HOUR / 2..=16 * HOUR).contains(&new_york.rem_euclid(DAY))
                 }),
                 "{native}: a bar outside the session"
@@ -3321,8 +3323,8 @@ fn live_yahoo_serves_colombian_listings() {
 #[ignore = "needs the network and a Twelve Data key in DEGENVIEW_TWELVEDATA_API_KEY"]
 fn live_twelve_data_serves_a_share_a_pair_and_a_coin() {
     use crate::service::keychain::api_keys::TWELVEDATA_API_KEY_ENV;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market_core::exchange::Market;
     if std::env::var(TWELVEDATA_API_KEY_ENV).is_err() {
         return;
     }
@@ -3384,10 +3386,10 @@ fn live_twelve_data_serves_a_share_a_pair_and_a_coin() {
 #[test]
 #[ignore = "needs the network: dxFeed's public demo"]
 fn live_dxfeed_demo_serves_candles_search_quotes_and_a_live_candle() {
-    use degenview_market::venue::Venue;
-    use degenview_market::venue::quotes::{QuoteRequest, QuoteSource};
-    use degenview_market::venue::streams::CandleStream;
-    use degenview_market_core::exchange::Market;
+    use local_charts_market::venue::Venue;
+    use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+    use local_charts_market::venue::streams::CandleStream;
+    use local_charts_market_core::exchange::Market;
 
     crate::service::dxfeed::link().configure(crate::model::dxfeed::Settings {
         enabled: true,
@@ -3476,7 +3478,7 @@ fn live_dxfeed_demo_serves_candles_search_quotes_and_a_live_candle() {
         std::time::Duration::from_secs(8),
         &mut |text| {
             updates.extend((sockets.parse)(
-                degenview_market::venue::socket::Frame::Text(text),
+                local_charts_market::venue::socket::Frame::Text(text),
             ));
             !updates.is_empty()
         },
@@ -3488,8 +3490,8 @@ fn live_dxfeed_demo_serves_candles_search_quotes_and_a_live_candle() {
 #[test]
 #[ignore = "network"]
 fn live_open_interest_has_candles_a_price_and_a_search_hit() {
-    use degenview_market::venue::candles::CandleRequest;
-    use degenview_market::venue::quotes::QuoteRequest;
+    use local_charts_market::venue::candles::CandleRequest;
+    use local_charts_market::venue::quotes::QuoteRequest;
     let now = crate::clock::now_ms();
     for source in [DataSource::Binance, DataSource::Bybit] {
         let venue = venues().venue(source);
@@ -3529,7 +3531,7 @@ fn live_open_interest_has_candles_a_price_and_a_search_hit() {
             .quotes()
             .expect("quotes")
             .fetch_quotes(
-                degenview_market_core::exchange::Market::Perpetual,
+                local_charts_market_core::exchange::Market::Perpetual,
                 &[
                     QuoteRequest {
                         symbol: symbol.clone(),
@@ -3555,7 +3557,7 @@ fn live_open_interest_has_candles_a_price_and_a_search_hit() {
             .quotes()
             .expect("quotes")
             .fetch_quotes(
-                degenview_market_core::exchange::Market::Perpetual,
+                local_charts_market_core::exchange::Market::Perpetual,
                 &[QuoteRequest {
                     symbol: unknown,
                     chain: None,

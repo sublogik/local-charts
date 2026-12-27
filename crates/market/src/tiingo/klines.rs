@@ -10,7 +10,7 @@ use super::history::{CHART_GAP, HISTORY_START_MS, series};
 use crate::candles::plan;
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::{CandleRequest, CandleSource, KeptCandles, Span};
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::{DataSource, Kline};
 
 /// Whether an answer may download what it lacks.
 #[derive(Clone, Copy, Eq, PartialEq)]

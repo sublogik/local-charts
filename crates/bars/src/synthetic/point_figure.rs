@@ -14,7 +14,7 @@
 
 use super::{BarShape, SyntheticBar, price_path};
 use crate::kind::ConstructionSource;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 struct Column {
     rising: bool,

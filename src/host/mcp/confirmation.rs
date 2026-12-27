@@ -189,10 +189,10 @@ pub fn gate_command(
                 Err(McpError::ConfirmationRequired(info))
             }
             Err(OpenError::ClientFull) => Err(McpError::ResourceLimit(
-                "Too many approvals from this client are waiting. Ask the user to answer them in DegenView first".into(),
+                "Too many approvals from this client are waiting. Ask the user to answer them in Local Charts first".into(),
             )),
             Err(OpenError::Full) => Err(McpError::ResourceLimit(
-                "Too many approvals are waiting in DegenView. Ask the user to answer them first".into(),
+                "Too many approvals are waiting in Local Charts. Ask the user to answer them first".into(),
             )),
         }
     };
@@ -1019,7 +1019,7 @@ mod tests {
         let change = || {
             McpCommand::Chart(ChartCommand::SetTimeframe {
                 workspace_id: 1,
-                timeframe: degenview_market_core::Timeframe::DAY_1,
+                timeframe: local_charts_market_core::Timeframe::DAY_1,
             })
         };
         let described = || Ok(Summary::new(Operation::ChangeTimeframe, "Day"));
@@ -1059,7 +1059,7 @@ mod tests {
         let now = Instant::now();
         let change = McpCommand::Chart(ChartCommand::SetTimeframe {
             workspace_id: 1,
-            timeframe: degenview_market_core::Timeframe::DAY_1,
+            timeframe: local_charts_market_core::Timeframe::DAY_1,
         });
         let described = || Ok(Summary::new(Operation::ChangeTimeframe, "Day"));
         assert!(matches!(
@@ -1101,7 +1101,7 @@ mod tests {
     #[test]
     fn taking_markets_and_sections_out_names_both_and_holds_to_them() {
         use crate::model::watchlist::WatchlistInstrument;
-        use degenview_market_core::{DataSource, InstrumentId};
+        use local_charts_market_core::{DataSource, InstrumentId};
         let shared = crate::store::SharedStore::new(std::sync::Mutex::new(
             crate::store::Store::open_in_memory().expect("store"),
         ));

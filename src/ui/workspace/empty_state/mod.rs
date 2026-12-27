@@ -15,9 +15,9 @@ use crate::ui::chart::picker_kit::recents::RecentMarket;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_market_core::market::trend::Trend;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{self, Color32, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use local_charts_market_core::market::trend::Trend;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 
 /// Widest the tabs' content grows.
@@ -315,7 +315,7 @@ fn launcher(ui: &mut Ui) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Timeframe;
+    use local_charts_market_core::Timeframe;
 
     fn favorite(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument {
@@ -485,7 +485,7 @@ mod tests {
 
     #[test]
     fn suggestions_always_include_stocks() {
-        use degenview_market_core::market::well_known;
+        use local_charts_market_core::market::well_known;
         let trends = HashMap::new();
         let input = EmptyStateInput {
             favorites: &[],
@@ -540,7 +540,7 @@ mod tests {
     fn gallery_of_the_page() {
         use crate::ui::render_tests::{Screen, gallery_dir};
         use crate::ui::theme::AppTheme;
-        use degenview_market_core::market::well_known;
+        use local_charts_market_core::market::well_known;
         if gallery_dir().is_none() {
             return;
         }

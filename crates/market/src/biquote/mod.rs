@@ -20,7 +20,7 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::{NamedAssets, SymbolSearch};
 use super::venue::streams::{CandleStream, QuoteStream};
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 
 const BASE_URL: &str = "https://biquote.io/api";

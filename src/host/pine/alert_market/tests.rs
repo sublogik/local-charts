@@ -1,7 +1,7 @@
 use super::*;
 use crate::service::chart_series::ChartPublisher;
-use degenview_market_core::Kline;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::Kline;
+use local_charts_market_core::lock::lock;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 

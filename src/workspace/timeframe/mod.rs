@@ -9,8 +9,8 @@ use super::chart::Chart;
 use crate::model::ChartSyncSettings;
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::workspace::interval_jump::{self, IntervalJump};
-use degenview_market_core::{InstrumentId, Listing, Timeframe};
 use eframe::egui;
+use local_charts_market_core::{InstrumentId, Listing, Timeframe};
 
 impl Chart {
     /// The timeframe this chart is on, in a tab whose shared one is `shared`.

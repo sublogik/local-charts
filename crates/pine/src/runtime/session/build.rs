@@ -19,7 +19,7 @@ use crate::strategy::broker::Broker;
 use crate::syntax::ast::{DeclarationMode, Expression, Statement};
 use crate::syntax::rename;
 use crate::syntax::traversal::for_each_statement_mut;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::market::bucket::Grid;
 
 impl Session {
     #[allow(clippy::too_many_arguments)]

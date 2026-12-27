@@ -218,7 +218,7 @@ mod tests {
         PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
     };
     use crate::store::sync::Load;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn syncing_store() -> Store {

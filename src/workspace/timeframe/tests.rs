@@ -2,8 +2,8 @@ use super::*;
 use crate::model::portfolio::card::{CardKind, PortfolioCard};
 use crate::model::{ReplayCommand, ReplayStart};
 use crate::workspace::test_support::{candle, empty_workspace};
-use degenview_market::error::ProviderError;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market::error::ProviderError;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 const HOUR: i64 = 3_600_000;
 const UNLINKED: ChartSyncSettings = ChartSyncSettings {
@@ -342,7 +342,7 @@ fn the_picker_warns_only_of_charts_a_pick_would_change() {
 fn answer(
     workspace: &mut ChartWorkspace,
     index: usize,
-    candles: Vec<degenview_market_core::Kline>,
+    candles: Vec<local_charts_market_core::Kline>,
 ) {
     let chart = &mut workspace.charts[index];
     chart.inbox = None;
@@ -350,7 +350,7 @@ fn answer(
     chart.candles = candles;
 }
 
-fn series(step: i64, from: i64, to: i64) -> Vec<degenview_market_core::Kline> {
+fn series(step: i64, from: i64, to: i64) -> Vec<local_charts_market_core::Kline> {
     (from..to).map(|n| candle(n * step, 1.0)).collect()
 }
 

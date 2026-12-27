@@ -4,10 +4,10 @@ use super::*;
 use crate::ingest::Tally;
 use crate::mcp::data::DataWorld;
 use crate::service::custom::Standing;
-use degenview_data::mapping::Mapping;
-use degenview_data::push::ApiError;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{
+use local_charts_data::mapping::Mapping;
+use local_charts_data::push::ApiError;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{
     DataKind, MemoryStore, ObservationStore, StoreError, SymbolCode, SymbolDefinition,
 };
 use std::collections::BTreeMap;
@@ -59,7 +59,7 @@ fn world() -> Arc<World> {
                 "web",
                 Connector::Rest {
                     request,
-                    format: degenview_data::decode::Format::Ndjson,
+                    format: local_charts_data::decode::Format::Ndjson,
                 },
             ),
         ],
@@ -182,7 +182,7 @@ fn a_search_of_every_source_includes_own_data_only_with_the_permission() {
             asked
                 .lock()
                 .unwrap()
-                .contains(&degenview_market_core::DataSource::Custom),
+                .contains(&local_charts_market_core::DataSource::Custom),
             searched
         );
     }

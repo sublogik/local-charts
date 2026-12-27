@@ -13,10 +13,10 @@ use crate::mcp::types::FearGreedClass;
 use crate::model::watchlist::quote::{ChangeBasis, Freshness, WatchlistQuote};
 use crate::model::watchlist::{Watchlist, WatchlistEntry, WatchlistInstrument};
 use crate::store::watchlist::ListChanges;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::market::cmc::{Classification, LatestReading};
-use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession, VolumeKind};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::market::cmc::{Classification, LatestReading};
+use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession, VolumeKind};
+use local_charts_market_core::{DataSource, InstrumentId};
 use schemars::JsonSchema;
 use serde::Serialize;
 

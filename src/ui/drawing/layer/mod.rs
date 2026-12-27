@@ -66,9 +66,9 @@ use crate::model::{
 };
 use crate::ui::chart::card::PriceScale;
 use crate::ui::kit::click;
-use degenview_market_core::{Kline, Timeframe};
 use edit::{BoxHandle, Part};
 use eframe::egui::{self, Color32, CursorIcon, Painter, PointerButton, Pos2, Rect, Response};
+use local_charts_market_core::{Kline, Timeframe};
 use shape::Screen;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};

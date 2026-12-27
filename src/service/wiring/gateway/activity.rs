@@ -1,7 +1,7 @@
 //! Process-local Gateway activity. This counts calls from this adapter, never
 //! positions, symbols, another application, Gateway RAM or billable lines.
-use degenview_market::ports::gateway::Error;
-use degenview_market_core::lock::lock;
+use local_charts_market::ports::gateway::Error;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -79,7 +79,7 @@ impl Meter {
         state.counts.connections += 1;
         drop(state);
         crate::service::diagnostics::record_provider(
-            degenview_market_core::DataSource::Ibkr,
+            local_charts_market_core::DataSource::Ibkr,
             "gateway",
             "connected",
             "",
@@ -151,7 +151,7 @@ impl Meter {
         drop(state);
         if let Error::Refused { code, message } = &error {
             crate::service::diagnostics::record_provider(
-                degenview_market_core::DataSource::Ibkr,
+                local_charts_market_core::DataSource::Ibkr,
                 "refused",
                 &format!("code {code}"),
                 message,

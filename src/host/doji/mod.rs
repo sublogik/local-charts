@@ -2,7 +2,7 @@
 //! window is in front. This owns the conversation, its saved history, the request on its own
 //! thread and what the window shows; the window (`ui`) only draws it and reports clicks.
 //!
-//! A request runs `degenview_doji::agent::run` over two ports built here: the model (an API key the
+//! A request runs `local_charts_doji::agent::run` over two ports built here: the model (an API key the
 //! user saved in Settings ▸ AI, through `service::doji`) and the tools (the in-process MCP session,
 //! `mcp::doji_tools`). The thread gets a copy of the conversation and hands it back when it ends,
 //! even when it was stopped, so no tool call is left without its answer.
@@ -22,12 +22,14 @@ use crate::service::llm::prefs::{AiMissing, AiPrefs};
 use crate::service::llm::{HttpProvider, ProviderKind};
 use crate::store::SharedStore;
 use crate::store::frame_cache::ChangeCached;
-use degenview_doji::agent::{self, Ended, Limit, MAX_STEPS, Model, ModelError, Progress, ToolHost};
-use degenview_doji::chat::{
+use local_charts_doji::agent::{
+    self, Ended, Limit, MAX_STEPS, Model, ModelError, Progress, ToolHost,
+};
+use local_charts_doji::chat::{
     AttachError, Attachment, Conversation, Message, Mode, ToolCall, ToolResult,
 };
-use degenview_doji::history::History;
-use degenview_doji::prompt;
+use local_charts_doji::history::History;
+use local_charts_doji::prompt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -439,7 +441,7 @@ impl DojiHost {
                 .filter(|meta| meta.is_file())
                 .map(|meta| meta.len())
                 .ok_or_else(|| AttachError::NotText(name.clone()))?;
-            if length > degenview_doji::chat::MAX_FILE_BYTES as u64 {
+            if length > local_charts_doji::chat::MAX_FILE_BYTES as u64 {
                 return Err(AttachError::TooLarge {
                     name: name.clone(),
                     bytes: usize::try_from(length).unwrap_or(usize::MAX),

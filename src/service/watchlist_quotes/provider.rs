@@ -3,12 +3,12 @@
 
 use crate::model::watchlist::daily_change::{DailyChange, day_reference, reference_candles};
 use crate::service::{wiring, work_queue};
-use degenview_market::error::ProviderError;
-use degenview_market::venue::Venue;
-use degenview_market::venue::quotes::{Background, Outcome, QuoteRequest};
-use degenview_market::venues::Venues;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, InstrumentId, Listing};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::Venue;
+use local_charts_market::venue::quotes::{Background, Outcome, QuoteRequest};
+use local_charts_market::venues::Venues;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, InstrumentId, Listing};
 
 /// How a source's prices reach the engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -175,8 +175,8 @@ impl QuoteProvider for LiveProvider<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::ports::fakes::Rig;
-    use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+    use local_charts_market::ports::fakes::Rig;
+    use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
     use std::sync::Mutex;
 
     const PRICING: &str = r#"{"prices":[{"instrument":"EUR_USD","bids":[{"price":"1.0850"}],"asks":[{"price":"1.0852"}],"time":"2026-11-16T12:00:00Z"}]}"#;

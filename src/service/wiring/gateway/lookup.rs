@@ -1,13 +1,15 @@
 //! Searching shares and the latest prices.
 
 use super::{TwsGateway, wire_error};
-use degenview_market::ports::gateway::{BarFeed, Error, MarketDataKind, Price, PriceBasis, Share};
-use degenview_market_core::lock::lock;
 use ibapi::contracts::tick_types::TickType;
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::MarketDataType;
 use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
+use local_charts_market::ports::gateway::{
+    BarFeed, Error, MarketDataKind, Price, PriceBasis, Share,
+};
+use local_charts_market_core::lock::lock;
 use std::time::{Duration, Instant};
 
 /// IBKR permits one matching-symbol request per second across this connection.

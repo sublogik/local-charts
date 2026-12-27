@@ -16,9 +16,9 @@ use crate::ui::kit::{self, BOLD, REGULAR, SEMIBOLD, size};
 use crate::ui::shortcut;
 use crate::ui::theme;
 use crate::ui::workspace::grid::menu::{self as grid_menu, GridMenu};
-use degenview_chart_core::grid;
-use degenview_market_core::{DataSource, Listing, Timeframe};
 use eframe::egui::{self, Color32, Id, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_chart_core::grid;
+use local_charts_market_core::{DataSource, Listing, Timeframe};
 use std::sync::Arc;
 
 pub struct ToolbarInput<'a> {
@@ -851,7 +851,7 @@ fn layout_row(ui: &mut Ui, id: u64, name: &str, current: bool) -> Option<LayoutR
 mod tests {
     use super::*;
     use crate::ui::kit::bar::{EDGE, HEIGHT};
-    use degenview_market_core::exchange::Market;
+    use local_charts_market_core::exchange::Market;
 
     const BINANCE_SPOT: [Listing; 1] = [Listing::new(DataSource::Binance, Market::Spot)];
 
@@ -1373,7 +1373,7 @@ mod tests {
     fn a_timeframe_typed_in_the_picker_asks_to_chart_it() {
         let layouts = Vec::new();
         let input = input(&layouts, true);
-        let custom = Timeframe::new(22, degenview_market_core::TimeUnit::Minute).unwrap();
+        let custom = Timeframe::new(22, local_charts_market_core::TimeUnit::Minute).unwrap();
         assert_eq!(
             through_the_picker(&input, "22m", egui::Modifiers::NONE),
             vec![ToolbarAction::SetTimeframe(custom)]
@@ -1384,7 +1384,7 @@ mod tests {
     fn shift_return_in_the_picker_asks_to_chart_and_add_it() {
         let layouts = Vec::new();
         let input = input(&layouts, true);
-        let custom = Timeframe::new(7, degenview_market_core::TimeUnit::Hour).unwrap();
+        let custom = Timeframe::new(7, local_charts_market_core::TimeUnit::Hour).unwrap();
         assert_eq!(
             through_the_picker(&input, "7h", egui::Modifiers::SHIFT),
             vec![ToolbarAction::KeepAndSetTimeframe(custom)]
@@ -1690,7 +1690,7 @@ mod tests {
     #[ignore = "writes images for a person to look at"]
     fn gallery_of_the_timeframe_picker() {
         use crate::ui::render_tests::{Screen, gallery_dir};
-        use degenview_market_core::TimeUnit;
+        use local_charts_market_core::TimeUnit;
         if gallery_dir().is_none() {
             return;
         }

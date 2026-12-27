@@ -4,7 +4,7 @@
 //! A venue is built with the ports it uses (`ports`: the network, the clock, the credentials, the
 //! lookup cache and the archive) and calls nothing global, so it runs offline on recorded answers; the app supplies
 //! the real ports and runs the sockets a venue describes (`venue::socket`). The pure types a venue is
-//! built from, with no I/O, are in `degenview-market-core`. Neither crate draws or writes words for a
+//! built from, with no I/O, are in `local-charts-market-core`. Neither crate draws or writes words for a
 //! person. docs/agent-guides/market-data.md.
 
 mod alpaca;

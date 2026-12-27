@@ -4,8 +4,8 @@ use crate::model::chart::appearance::{FACTORY_BEARISH, FACTORY_BULLISH};
 use crate::model::chart::canvas::WatermarkMode;
 use crate::model::study_templates::Starter;
 use crate::model::{ChartAppearance, ChartType, PersistedChart};
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Timeframe};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Timeframe};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

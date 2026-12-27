@@ -5,9 +5,9 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::{NamedAssets, SymbolSearch};
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 fn venue(rig: &Rig) -> Biquote {
     Biquote::new(&rig.context())

@@ -15,11 +15,11 @@
 use super::symbols::{Kind, SymbolTable};
 use crate::model::editor_theme::SyntaxRole;
 use crate::ui::editor_appearance::Appearance;
-use degenview_pine::compiler::is_named_constant;
-use degenview_pine::compiler::symbol_catalog as catalog;
-use degenview_pine::syntax::lexer::Lexer;
-use degenview_pine::syntax::token::{Token, TokenKind};
 use eframe::egui::{Color32, FontId, TextFormat, text::LayoutJob};
+use local_charts_pine::compiler::is_named_constant;
+use local_charts_pine::compiler::symbol_catalog as catalog;
+use local_charts_pine::syntax::lexer::Lexer;
+use local_charts_pine::syntax::token::{Token, TokenKind};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::OnceLock;

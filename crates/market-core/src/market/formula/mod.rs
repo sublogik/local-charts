@@ -4,7 +4,7 @@
 //! [`DataSource::Formula`], whose id is the formula's canonical text.
 //!
 //! Pure: reading and writing the text (`parse`), and making candles out of the legs' (`bars`).
-//! Fetching them is the formula venue's (`degenview_market::formula`).
+//! Fetching them is the formula venue's (`local_charts_market::formula`).
 //!
 //! **Operators and symbols that hold them.** Exchanges write `-` and `/` inside their own ids
 //! (`COINBASE:BTC-USD`, `KRAKEN:BTC/USD`, `YAHOO:BRK-B`, `COINGECKO:wrapped-bitcoin`), so after a

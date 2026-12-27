@@ -7,10 +7,10 @@ use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, REGULAR, size};
 use crate::ui::theme;
-use degenview_pine::outputs::style_overrides::{
+use eframe::egui::{self, Align, Id, Layout, Margin, Rect, Sense, Ui, UiBuilder, vec2};
+use local_charts_pine::outputs::style_overrides::{
     StyleAttribute, StyleKind, StyleOverrides, StyleRow,
 };
-use eframe::egui::{self, Align, Id, Layout, Margin, Rect, Sense, Ui, UiBuilder, vec2};
 use std::collections::HashMap;
 
 const ROW_HEIGHT: f32 = 36.0;

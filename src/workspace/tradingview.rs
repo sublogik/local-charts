@@ -71,8 +71,8 @@ mod tests {
     use crate::model::tradingview::plan::{self, Mappings, Market, Match, Selection, Taken};
     use crate::model::tradingview::{fixtures, parse};
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::DataSource;
     use eframe::egui;
+    use local_charts_market_core::DataSource;
 
     /// What the import writes is what opening it gives back: nothing is dropped or rewritten on
     /// the way into a workspace, which would lose it at the next save.
@@ -125,7 +125,7 @@ mod tests {
         };
 
         let mut workspace = empty_workspace(1);
-        degenview_market_core::lock::lock(&workspace.store)
+        local_charts_market_core::lock::lock(&workspace.store)
             .replace_saved_views(std::slice::from_ref(&view))
             .unwrap();
         workspace.request_open_saved_view(view.id, &egui::Context::default());

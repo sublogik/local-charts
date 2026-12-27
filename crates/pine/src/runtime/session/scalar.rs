@@ -12,7 +12,7 @@ use crate::syntax::ast::Argument;
 use crate::time::bucket::timeframe_of;
 use crate::time::timezone::{self, Zone};
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
-use degenview_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::market::bucket::{Calendar, Grid};
 
 /// The `timezone` argument of a call that gives one, at position `index` or by name: `""` for `na`.
 fn given_zone<'a>(arguments: &[Argument], bound: &'a Bound, index: usize) -> Option<&'a str> {

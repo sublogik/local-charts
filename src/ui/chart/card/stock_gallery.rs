@@ -5,8 +5,8 @@ use crate::model::chart::ib_desk;
 use crate::model::chart::snapshot::{SnapshotDimensions, SnapshotScale};
 use crate::model::{ChartCanvas, ChartType};
 use crate::service::snapshot::{export, raster};
-use degenview_market_core::{DataSource, Kline, Timeframe};
 use eframe::egui::{Color32, ColorImage, Vec2};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::path::Path;
 
 fn stock(tf: Timeframe, bars: Vec<Kline>, size: Vec2, visible: usize, studies: bool) -> Harness {
@@ -124,9 +124,9 @@ fn png(dir: &Path, name: &str, image: &ColorImage) {
 fn stock_charts_with_gateway_history() {
     use crate::model::timezone::{self, ChartTimezone};
     use crate::service::ibkr;
-    use degenview_market::venue::candles::CandleRequest;
-    use degenview_market_core::VenueSymbol;
-    use degenview_market_core::market::session::SessionMode;
+    use local_charts_market::venue::candles::CandleRequest;
+    use local_charts_market_core::VenueSymbol;
+    use local_charts_market_core::market::session::SessionMode;
     use std::time::{Duration, Instant};
     let dir = std::env::var_os("DEGENVIEW_GALLERY_DIR").expect("choose a local gallery");
     let dir = Path::new(&dir);

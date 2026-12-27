@@ -11,8 +11,8 @@ use super::quotes::context_quote;
 use super::wire::{MAX_SUBSCRIPTIONS, channel_message, message, session};
 use crate::venue::socket::Session;
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 

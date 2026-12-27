@@ -221,7 +221,7 @@ mod tests {
         use crate::model::watchlist::WatchlistInstrument;
         use crate::model::watchlist::quote::{ChangeBasis, WatchlistQuote};
         use crate::ui::render_tests::Screen;
-        use degenview_market_core::lock::lock;
+        use local_charts_market_core::lock::lock;
 
         let now = crate::clock::now_ms();
         let mut workspace = empty_workspace(1);

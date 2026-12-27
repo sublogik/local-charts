@@ -121,7 +121,7 @@ pub fn body(
         tr!("Nothing is uploaded until you turn a host on"),
         Some(tr!(
             "Saving or copying an image never uploads anything. Sharing uploads the image to the \
-             host that is on, and DegenView asks once before the first upload to each. A host's \
+             host that is on, and Local Charts asks once before the first upload to each. A host's \
              Test button sends a one-pixel image to check the settings."
         )),
         None,
@@ -233,11 +233,11 @@ fn sharing_badge(ui: &mut egui::Ui, input: &SnapshotsInput) {
 /// The privacy card's words: which destinations the user has agreed to upload to.
 fn approved_hint(consented: &[String]) -> String {
     if consented.is_empty() {
-        tr!("DegenView asks before the first upload to a host, and never uploads on its own.")
+        tr!("Local Charts asks before the first upload to a host, and never uploads on its own.")
             .to_owned()
     } else {
         tr!(
-            "You agreed to upload to {hosts}. DegenView asks again for any other host.",
+            "You agreed to upload to {hosts}. Local Charts asks again for any other host.",
             hosts = crate::i18n::join_list(consented)
         )
     }

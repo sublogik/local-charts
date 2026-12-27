@@ -4,8 +4,8 @@
 use super::Oanda;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Http, Request, Retry};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
 use std::sync::Arc;
 
 /// What the statuses of a request that names instruments mean at Oanda (candles, pricing): a 400

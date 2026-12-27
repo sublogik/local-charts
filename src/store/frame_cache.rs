@@ -15,7 +15,7 @@ use crate::model::indicators::catalog::EntryKey;
 use crate::model::webhook::WebhookEndpoint;
 use crate::store::drawing_template::DrawingPrefs;
 use crate::store::pine::PineAlertHistoryEvent;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -97,7 +97,7 @@ impl<K: std::hash::Hash + Eq, V: Clone> ChangeCachedMap<K, V> {
 #[derive(Default)]
 pub(crate) struct FrameCaches {
     /// The calendar panel's filters.
-    pub(super) calendar_filters: ChangeCached<degenview_calendar::week::Filters>,
+    pub(super) calendar_filters: ChangeCached<local_charts_calendar::week::Filters>,
     /// The saved-layout index the workspace toolbar shows (`Store::layout_index`).
     pub(super) layout_index: ChangeCached<super::chart::saved_view::LayoutIndex>,
     /// The Settings and Alerts windows list the script alerts every frame.
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn a_remote_change_applied_by_sync_is_seen() {
         use crate::model::SavedView;
-        use degenview_market_core::Timeframe;
+        use local_charts_market_core::Timeframe;
         let store = Store::open_in_memory().expect("open");
         assert!(store.layout_index().layouts.is_empty());
         let view = SavedView {

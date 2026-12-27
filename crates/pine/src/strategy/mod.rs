@@ -229,7 +229,7 @@ pub struct StrategyReport {
     pub open_profit: f64,
     /// The chart the strategy ran on. On a price-based chart its orders filled at that chart's
     /// constructed prices, which are not prices anyone traded at.
-    pub chart: degenview_bars::ChartKind,
+    pub chart: local_charts_bars::ChartKind,
 }
 
 impl StrategyReport {

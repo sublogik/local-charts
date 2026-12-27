@@ -9,7 +9,7 @@ use super::dns::{DohConfig, SystemNames};
 use super::proxy::{self, ProxyConfig, ProxyMode, Resolved, Status};
 use crate::service::keychain::proxy_password::ProxyPasswordStore;
 use crate::store::Store;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 

@@ -1,12 +1,12 @@
 use super::*;
 use crate::service::custom::{HistoryFailure, Supervisor, library, tests::wait_for};
-use degenview_data::decode::Format;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data::rest::{Auth, RestSettings};
-use degenview_data::stream::{Backfill, Heartbeat, Reply};
-use degenview_data::time::TimeFormat;
-use degenview_data_core::{ConnectionState, DataKind, Range};
-use degenview_market::ports::series::SeriesLibrary;
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data::rest::{Auth, RestSettings};
+use local_charts_data::stream::{Backfill, Heartbeat, Reply};
+use local_charts_data::time::TimeFormat;
+use local_charts_data_core::{ConnectionState, DataKind, Range};
+use local_charts_market::ports::series::SeriesLibrary;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::Mutex;
@@ -453,7 +453,7 @@ const DXFEED_DEMO: &str = "wss://demo.dxfeed.com/market-data/dxlink-ws";
 fn dxfeed(code: &str, heartbeat: bool) -> (SourceDefinition, SymbolDefinition) {
     let mut series =
         SymbolDefinition::new(SymbolCode::parse(code).unwrap(), code, DataKind::Candles);
-    series.resolution = Some(degenview_market_core::Timeframe::MINUTE_5);
+    series.resolution = Some(local_charts_market_core::Timeframe::MINUTE_5);
     series.has_volume = true;
     let mut mapping = Mapping::new(
         "time",

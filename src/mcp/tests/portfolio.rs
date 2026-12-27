@@ -8,7 +8,7 @@ use crate::model::portfolio::{
     PortfolioAsset, PortfolioCurrency, PortfolioTransaction, PortfolioTransactionType,
 };
 use crate::model::watchlist::new_id;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 

@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::pine::instance::StoredInput;
-use degenview_pine::compiler::compile;
-use degenview_pine::syntax::token::Limits;
+use local_charts_pine::compiler::compile;
+use local_charts_pine::syntax::token::Limits;
 use std::collections::HashSet;
 
 #[test]

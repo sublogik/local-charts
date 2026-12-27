@@ -35,7 +35,7 @@ pub enum TagError {
     #[error("This release's tag is not signed.")]
     Unsigned,
     /// Signed, but GitHub does not accept the signature or the tagger is not the maintainer.
-    #[error("This release's tag is not signed by the DegenView maintainer.")]
+    #[error("This release's tag is not signed by the Local Charts maintainer.")]
     NotTrusted,
     /// Signed, but for a different tag or a non-commit target.
     #[error("This release's tag signature belongs to another tag.")]

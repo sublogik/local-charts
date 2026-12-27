@@ -19,8 +19,8 @@ use crate::ui::kit::dialog;
 use crate::ui::kit::sheet;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_market_core::lock::lock;
 use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Ui, vec2};
+use local_charts_market_core::lock::lock;
 use std::time::{Duration, Instant};
 
 const DIALOG_WIDTH: f32 = 460.0;

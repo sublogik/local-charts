@@ -15,7 +15,7 @@ use crate::model::drawings::synced::{FIRST_ID, Reach, SyncedDrawing};
 use crate::model::drawings::{apply_commands, moved_by};
 use crate::model::{Drawing, DrawingCommand};
 use crate::workspace::drawing::is_ruler;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use std::collections::{HashMap, HashSet};
 
 /// Whether a drawing is shared between charts, which its id says.
@@ -505,8 +505,8 @@ mod tests {
         chart_with_drawings, drawing_ids, empty_workspace, rectangle,
     };
     use crate::workspace::{Chart, ChartWorkspace};
-    use degenview_market_core::DataSource;
     use eframe::egui;
+    use local_charts_market_core::DataSource;
 
     fn show(workspace: &mut ChartWorkspace, chart: u64, source: DataSource, symbol: &str) {
         let item = WatchlistInstrument::from_market(source, symbol, symbol);

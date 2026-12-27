@@ -18,7 +18,7 @@ use super::venue::candles::Candles;
 use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::{SymbolSearch, Trending};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 
 const GAMMA_BASE: &str = "https://gamma-api.polymarket.com";

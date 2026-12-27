@@ -2,7 +2,7 @@ use super::*;
 use crate::detect::detect_table;
 use crate::ingest::Ingest;
 use crate::mapping::ValueColumns;
-use degenview_data_core::{
+use local_charts_data_core::{
     DataKind, MemoryStore, ObservationStore, Range, SymbolCode, SymbolDefinition, Values,
 };
 use parquet::basic::{BrotliLevel, Compression, GzipLevel, ZstdLevel};

@@ -18,8 +18,8 @@ use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use degenview_doji::agent::ToolHost;
-use degenview_doji::chat::ToolCall;
+use local_charts_doji::agent::ToolHost;
+use local_charts_doji::chat::ToolCall;
 use rmcp::RoleServer;
 use rmcp::ServerHandler;
 use rmcp::model::{

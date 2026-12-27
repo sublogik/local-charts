@@ -242,7 +242,7 @@ mod tests {
         PaperAccountSettings, PaperCurrency, PaperOrderRequest, PaperOrderSide, PaperOrderType,
         PaperQuote, PaperTimeInForce,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     /// A snapshot the engine built: one account, a filled order, a position and a working order.
     fn sound() -> PaperTradingSnapshot {

@@ -7,9 +7,9 @@ use crate::clock::now_ms;
 use crate::host::lease_map::{LeaseMap, Running};
 use crate::host::memo::Memo;
 use crate::service::depth::{DepthFeed, new_record};
-use degenview_market_core::depth::{DepthMarket, DepthRecord, DepthSnapshot, View};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::depth::{DepthMarket, DepthRecord, DepthSnapshot, View};
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -88,7 +88,7 @@ fn snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::depth::{
+    use local_charts_market_core::depth::{
         BookEvent, Event, Levels, Link, Price, Snapshot, SnapshotAndDeltas,
     };
 

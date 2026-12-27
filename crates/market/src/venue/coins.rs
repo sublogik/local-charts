@@ -2,7 +2,7 @@
 //! they look like.
 
 use crate::error::ProviderError;
-use degenview_market_core::market::coin::Coin;
+use local_charts_market_core::market::coin::Coin;
 
 /// A venue that ranks the coins it lists by market cap.
 pub trait CoinDirectory: Send + Sync {

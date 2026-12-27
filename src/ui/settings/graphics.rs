@@ -175,9 +175,11 @@ fn tuning(
                 if state.draft.backend != input.started_with {
                     ui.add_space(8.0);
                     ui.label(
-                        egui::RichText::new(tr!("Restart DegenView to use the new graphics API."))
-                            .size(kit::size::CAPTION)
-                            .color(theme::text_secondary()),
+                        egui::RichText::new(tr!(
+                            "Restart Local Charts to use the new graphics API."
+                        ))
+                        .size(kit::size::CAPTION)
+                        .color(theme::text_secondary()),
                     );
                 }
             },
@@ -312,7 +314,7 @@ mod tests {
 
     #[test]
     fn the_restart_note_shows_while_the_saved_api_differs_from_the_running_one() {
-        let note = "Restart DegenView to use the new graphics API.";
+        let note = "Restart Local Charts to use the new graphics API.";
         let mut state = GraphicsState {
             ..GraphicsState::default()
         };

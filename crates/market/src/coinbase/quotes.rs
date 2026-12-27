@@ -6,9 +6,9 @@ use crate::error::{ProviderError, Scope};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{CONSECUTIVE_FAILURES, number, symbols_of};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -128,7 +128,7 @@ mod tests {
     fn fetch(rig: &Rig, symbols: &[&str]) -> Outcome {
         let requests: Vec<QuoteRequest> = symbols
             .iter()
-            .map(|s| QuoteRequest::plain(degenview_market_core::DataSource::Coinbase, s))
+            .map(|s| QuoteRequest::plain(local_charts_market_core::DataSource::Coinbase, s))
             .collect();
         Coinbase::new(&rig.context()).fetch(&requests)
     }

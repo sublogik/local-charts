@@ -22,7 +22,7 @@ use eframe::egui;
 
 /// The page where DegenView's documentation explains what signing in does.
 const LEARN_MORE_URL: &str =
-    "https://docs.degenview.app/markets/data-sources#set-up-alpaca-for-stocks";
+    "https://github.com/sublogik/local-charts/blob/main/docs/stock-data-sources.md";
 /// Where a user takes DegenView's access away at Alpaca.
 const CONNECTED_APPS_URL: &str = "https://app.alpaca.markets/connect";
 
@@ -115,10 +115,12 @@ impl SignInForm {
 /// What a failed sign-in says. Every end of an attempt but the user's own cancelling gets a line.
 fn failure_message(failure: &Failure) -> String {
     match failure {
-        Failure::Denied => tr!("Alpaca did not give DegenView access.").to_owned(),
+        Failure::Denied => tr!("Alpaca did not give Local Charts access.").to_owned(),
         Failure::TimedOut => tr!("The sign-in was not approved in time. Try again.").to_owned(),
         Failure::Cancelled => String::new(),
-        Failure::Local => tr!("DegenView could not start the sign-in on this computer.").to_owned(),
+        Failure::Local => {
+            tr!("Local Charts could not start the sign-in on this computer.").to_owned()
+        }
         Failure::Network => tr!("Could not reach DegenView's sign-in service.").to_owned(),
         Failure::Service(status) => tr!(
             "DegenView's sign-in service answered with an error ({status}).",
@@ -175,7 +177,7 @@ pub(in crate::ui) fn sign_in_section(
                     ui.add(
                         egui::Label::new(kit::text(
                             tr!(
-                                "Signing out does not remove DegenView from your Connected Apps at Alpaca."
+                                "Signing out does not remove Local Charts from your Connected Apps at Alpaca."
                             ),
                             kit::size::CAPTION + 0.5,
                             kit::REGULAR,
@@ -240,11 +242,13 @@ pub(in crate::ui) fn option_body(ui: &mut egui::Ui, content: impl FnOnce(&mut eg
 fn hint(form: &SignInForm, keys_saved: bool) -> Vec<&'static str> {
     let keys_stay = tr!("Your saved API keys stay, and are used again if you sign out.");
     let mut lines = match (form.attempt.is_some(), form.signed_in) {
-        (true, _) => vec![tr!("Approve DegenView in the browser window that opened.")],
+        (true, _) => vec![tr!(
+            "Approve Local Charts in the browser window that opened."
+        )],
         (false, true) => vec![tr!("Stock data, dividends and splits use this sign-in.")],
         (false, false) => vec![
             tr!("Sign in on Alpaca's website instead of copying API keys."),
-            tr!("DegenView never sees your Alpaca password."),
+            tr!("Local Charts never sees your Alpaca password."),
         ],
     };
     if keys_saved && form.attempt.is_none() {
@@ -276,9 +280,9 @@ fn disclosure(ctx: &egui::Context, form: &mut SignInForm) {
     let mut spec = Dialog::new(
         Icon::CheckmarkSeal,
         kit::ORANGE,
-        tr!("Authorize DegenView"),
+        tr!("Authorize Local Charts"),
         tr!(
-            "By allowing DegenView to access your Alpaca account, you are granting DegenView access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that DegenView will work as advertised or expected."
+            "By allowing Local Charts to access your Alpaca account, you are granting Local Charts access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that Local Charts will work as advertised or expected."
         ),
         tr!("Continue to Alpaca"),
     );
@@ -290,7 +294,7 @@ fn disclosure(ctx: &egui::Context, form: &mut SignInForm) {
         |ui| {
             ui.add_space(8.0);
             let learn_more = kit::text(
-                tr!("Before authorizing, learn more about DegenView."),
+                tr!("Before authorizing, learn more about Local Charts."),
                 kit::size::BODY,
                 kit::REGULAR,
                 theme::text_secondary(),
@@ -315,8 +319,8 @@ fn disclosure(ctx: &egui::Context, form: &mut SignInForm) {
 mod tests {
     use super::*;
     use crate::service::keychain::api_keys::MemoryBackend;
-    use degenview_market::error::{ErrorKind, ProviderError};
-    use degenview_market_core::DataSource;
+    use local_charts_market::error::{ErrorKind, ProviderError};
+    use local_charts_market_core::DataSource;
 
     fn store() -> AlpacaSignInStore {
         AlpacaSignInStore::with_backend(Box::new(MemoryBackend::default()))
@@ -417,11 +421,11 @@ mod tests {
     fn the_disclosure_is_alpacas_text_with_the_apps_name() {
         // Alpaca Connect's wording (the application review asks for it as it is), minus its
         // title, which the dialog shows as its own.
-        let required = "By allowing DegenView to access your Alpaca account, you are granting DegenView access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that DegenView will work as advertised or expected.";
+        let required = "By allowing Local Charts to access your Alpaca account, you are granting Local Charts access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that Local Charts will work as advertised or expected.";
         let source = include_str!("alpaca_sign_in.rs");
         assert!(source.contains(required));
-        assert!(source.contains("tr!(\"Authorize DegenView\")"));
-        assert!(source.contains("Before authorizing, learn more about DegenView."));
+        assert!(source.contains("tr!(\"Authorize Local Charts\")"));
+        assert!(source.contains("Before authorizing, learn more about Local Charts."));
     }
 
     /// The card in each state, in both themes; with `DEGENVIEW_GALLERY_DIR` set they are written out

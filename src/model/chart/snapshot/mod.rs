@@ -175,7 +175,7 @@ fn name_part(text: &str, fallback: &str) -> String {
 fn stamp(epoch_ms: i64, offset_secs: i64) -> String {
     let local = epoch_ms.div_euclid(1_000) + offset_secs;
     let (year, month, day) =
-        degenview_market_core::calendar::civil_from_days(local.div_euclid(86_400));
+        local_charts_market_core::calendar::civil_from_days(local.div_euclid(86_400));
     let seconds = local.rem_euclid(86_400);
     format!(
         "{year:04}-{month:02}-{day:02}_{:02}{:02}",

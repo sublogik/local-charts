@@ -5,8 +5,8 @@
 
 use crate::i18n::tr;
 use crate::ui::theme;
-use degenview_chart_core::grid::{self, ChartColumn, MIN_COLUMN_WIDTH, MIN_ROW_HEIGHT};
 use eframe::egui::{self, CursorIcon, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2};
+use local_charts_chart_core::grid::{self, ChartColumn, MIN_COLUMN_WIDTH, MIN_ROW_HEIGHT};
 
 /// How far either side of an edge the pointer still grabs it.
 const GRAB: f32 = 3.0;

@@ -9,11 +9,11 @@ use eframe::egui::{Ui, vec2};
 use crate::pine_studio::drawer;
 use crate::pine_studio::profiler::Status;
 use crate::ui::render_tests::{Screen, gallery_dir};
-use degenview_pine::builtins::alert::frequency::AlertFrequency;
-use degenview_pine::compiler::program::VisualOutput;
-use degenview_pine::runtime::state::AlertEvent;
-use degenview_pine::strategy::{StrategyReport, Trade};
-use degenview_pine::syntax::token::{
+use local_charts_pine::builtins::alert::frequency::AlertFrequency;
+use local_charts_pine::compiler::program::VisualOutput;
+use local_charts_pine::runtime::state::AlertEvent;
+use local_charts_pine::strategy::{StrategyReport, Trade};
+use local_charts_pine::syntax::token::{
     Diagnostic, DiagnosticCategory, DiagnosticSeverity, SourcePosition, SourceRange,
 };
 
@@ -131,7 +131,7 @@ fn alert(id: usize, live: bool) -> AlertEvent {
     AlertEvent {
         id,
         site: 0,
-        kind: degenview_alert_core::PineAlertSignalKind::AlertCall,
+        kind: local_charts_alert_core::PineAlertSignalKind::AlertCall,
         signal_site: 0,
         context: None,
         bar: id,
@@ -168,7 +168,7 @@ fn strategy_of(profits: impl Iterator<Item = f64>) -> StrategyReport {
         })
         .collect();
     StrategyReport {
-        settings: degenview_pine::strategy::StrategySettings {
+        settings: local_charts_pine::strategy::StrategySettings {
             initial_capital: capital,
             ..Default::default()
         },
@@ -185,8 +185,8 @@ fn strategy_of(profits: impl Iterator<Item = f64>) -> StrategyReport {
 fn the_report_figures_are_named_for_a_screen_reader() {
     use crate::ui::accessibility::AccessNodes;
     use crate::ui::pine::report::PineReportFormat;
-    use degenview_pine::strategy::monte_carlo::MonteCarlo;
     use eframe::egui::{Context, Pos2, RawInput, Rect};
+    use local_charts_pine::strategy::monte_carlo::MonteCarlo;
 
     let report = strategy(24);
     let simulated = MonteCarlo::run(&report).unwrap();
@@ -427,7 +427,7 @@ fn finished_profile() -> crate::pine_studio::profiler::Profile {
     let body =
         "sq(x) =>\n    x * x\ntotal = 0.0\nfor i = 1 to 20\n    total += sq(i)\nplot(total)\n";
     let source = format!("//@version=6\nindicator(\"T\")\n{body}");
-    let report = degenview_pine::profile::support::report(body, 40, 1_000);
+    let report = local_charts_pine::profile::support::report(body, 40, 1_000);
     Profile::new(
         ProfileKey::new("demo", &source, RunIdentity::for_test()),
         "BTCUSDT \u{b7} 1H".to_owned(),

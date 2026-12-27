@@ -8,8 +8,8 @@
 
 use crate::i18n::tr;
 use crate::model::chart::kind::ChartType;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::time::Duration;
 
 #[cfg(test)]

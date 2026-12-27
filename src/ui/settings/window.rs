@@ -24,8 +24,8 @@ use crate::ui::webhook::settings::{
     self, WebhookSettingsAction, WebhookSettingsInput, WebhookSettingsState,
 };
 use crate::ui::{kit, settings::card, theme};
-use degenview_market_core::Listing;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use local_charts_market_core::Listing;
 
 pub const SIDEBAR_WIDTH: f32 = 224.0;
 /// The Settings window: the sidebar and a 616-point page.
@@ -349,7 +349,7 @@ impl NotificationSwitch {
                 tr!("Evaluate armed alerts and deliver them when their conditions are met.")
             }
             Self::Sound => tr!("Play an alert sound when a notification is delivered."),
-            Self::InAppBanners => tr!("Show alerts inside DegenView while the app is open."),
+            Self::InAppBanners => tr!("Show alerts inside Local Charts while the app is open."),
             Self::MacosNotifications => platform::desktop_notifications_hint(),
         }
     }
@@ -531,7 +531,7 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                tr!("If the mouse feels sticky inside DegenView, try turning VSync off."),
+                tr!("If the mouse feels sticky inside Local Charts, try turning VSync off."),
                 |ui| {
                     crate::ui::settings::graphics::body(
                         ui,
@@ -559,7 +559,9 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                tr!("Connect the services DegenView reads market data and company filings from."),
+                tr!(
+                    "Connect the services Local Charts reads market data and company filings from."
+                ),
                 |ui| {
                     asked = market_data::body(
                         ui,
@@ -664,7 +666,9 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                tr!("Configure the proxy and DNS resolver DegenView uses for network connections."),
+                tr!(
+                    "Configure the proxy and DNS resolver Local Charts uses for network connections."
+                ),
                 |ui| {
                     crate::ui::settings::network::body(
                         ui,
@@ -680,7 +684,9 @@ pub fn show(
             page_shell(
                 &mut page,
                 section,
-                tr!("Choose how DegenView delivers price alerts and check on background delivery."),
+                tr!(
+                    "Choose how Local Charts delivers price alerts and check on background delivery."
+                ),
                 |ui| notifications_page(ui, input, &mut actions),
             );
         }
@@ -774,7 +780,7 @@ fn ask_to_restart(
             icon: Icon::Cycle,
             tint: kit::ORANGE,
             title: tr!("Restart to change the language?"),
-            message: tr!("DegenView will close and reopen."),
+            message: tr!("Local Charts will close and reopen."),
             accept: tr!("Restart Now"),
             dismiss: tr!("Later"),
             cautious: false,
@@ -1024,7 +1030,7 @@ fn notifications_page(ui: &mut egui::Ui, input: &SettingsInput, actions: &mut Ve
     section(
         ui,
         tr!("Background agent"),
-        Some(tr!("Keeps alerts evaluating while DegenView is closed.")),
+        Some(tr!("Keeps alerts evaluating while Local Charts is closed.")),
         |ui| {
             let health = input.health;
             card(ui, |ui| {
@@ -1107,7 +1113,7 @@ fn notifications_page(ui: &mut egui::Ui, input: &SettingsInput, actions: &mut Ve
             ui.add_space(10.0);
             ui.add(
                 egui::Label::new(kit::text(
-                    tr!("If the background item is disabled or unavailable, alerts keep evaluating while DegenView is open."),
+                    tr!("If the background item is disabled or unavailable, alerts keep evaluating while Local Charts is open."),
                     kit::size::CAPTION + 0.5,
                     kit::REGULAR,
                     theme::text_secondary(),

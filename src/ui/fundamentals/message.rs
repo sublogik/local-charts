@@ -57,7 +57,7 @@ pub fn error(error: &Error) -> String {
             provider = provider
         ),
         Error::Malformed { provider, .. } => tr!(
-            "{provider} sent an answer DegenView cannot read.",
+            "{provider} sent an answer Local Charts cannot read.",
             provider = provider
         ),
         Error::Cache(detail) => tr!("Could not use the local cache: {detail}", detail = detail),

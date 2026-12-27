@@ -15,7 +15,7 @@
 //!   and nothing ever overlaps. A level in which too many marks collide is dropped altogether.
 //! * Labels of the heaviest weight on screen are **bold**, the lighter ones regular.
 
-use degenview_market_core::calendar::civil_from_days;
+use local_charts_market_core::calendar::civil_from_days;
 use std::collections::HashMap;
 
 /// The weights of a mark. A bar's weight is the biggest of these that changed, and the hour and

@@ -4,9 +4,9 @@
 use crate::service::keychain::data_secrets::DataSecrets;
 use crate::service::webhook::delivery::SecretStoreError;
 use crate::store::Store;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{DefinitionError, StoreError, SymbolCode, SymbolDefinition};
-use degenview_market::ports::series::SeriesLibrary;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{DefinitionError, StoreError, SymbolCode, SymbolDefinition};
+use local_charts_market::ports::series::SeriesLibrary;
 use std::collections::BTreeSet;
 use thiserror::Error;
 

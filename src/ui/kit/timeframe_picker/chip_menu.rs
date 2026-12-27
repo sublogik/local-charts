@@ -12,8 +12,8 @@ use super::super::{
 use crate::i18n::tr;
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::icons::Icon;
-use degenview_market_core::Timeframe;
 use eframe::egui::{self, Pos2, Response, Ui};
+use local_charts_market_core::Timeframe;
 
 /// The menu that opens at the pointer on a right-click of `chip`; `at` is where it is open, if it
 /// is, and is where a right-click opens it. What was chosen this frame.

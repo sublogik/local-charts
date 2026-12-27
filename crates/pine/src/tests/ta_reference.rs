@@ -772,7 +772,7 @@ plot(plus)
 /// decimals; `None` is `na`).
 #[test]
 fn the_true_range_family_matches_tradingview_on_its_first_bars() {
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
     let ohlc: [(f64, f64, f64, f64); 9] = [
         (78354.01, 78523.0, 78354.01, 78454.97),
         (78454.98, 78472.58, 78266.0, 78279.93),
@@ -1009,7 +1009,7 @@ plot(adx)
 /// pins); nothing in the documentation says what it is, so it is left as it was.
 #[test]
 fn the_true_range_family_matches_tradingview_over_eighty_bars() {
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
     let text = include_str!("data/tradingview-true-range-family.log");
     let parse = |t: &str| -> f64 {
         if t == "NaN" {
@@ -1182,7 +1182,7 @@ plot(wantedDirection)
 /// `ta.kc(close, 20, 1.5, true)`, `ta.dmi(7, 20)`, `ta.dmi(14, 9)` and `ta.supertrend(3, 10)`.
 #[test]
 fn the_true_range_family_matches_tradingview_with_other_inputs_and_deeper_history() {
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
     let text = include_str!("data/tradingview-true-range-inputs.log");
     let parse = |t: &str| -> f64 {
         if t == "NaN" {
@@ -1557,13 +1557,13 @@ fn logged_number(text: &str) -> f64 {
 }
 
 /// The `A` lines of a TradingView log as bars (open, high, low, close, volume), five minutes apart.
-pub(super) fn logged_bars(text: &str) -> Vec<degenview_market_core::Kline> {
+pub(super) fn logged_bars(text: &str) -> Vec<local_charts_market_core::Kline> {
     text.lines()
         .filter(|line| line.starts_with('A'))
         .enumerate()
         .map(|(index, line)| {
             let parts: Vec<f64> = line.split_whitespace().skip(1).map(logged_number).collect();
-            degenview_market_core::Kline {
+            local_charts_market_core::Kline {
                 open_time: 1_000_000 + index as i64 * 300_000,
                 close_time: 1_000_000 + (index as i64 + 1) * 300_000,
                 open: parts[0],
@@ -1592,7 +1592,7 @@ pub(super) fn logged_rows(text: &str, tag: char) -> Vec<(usize, Vec<f64>)> {
 /// decimals TradingView prints. `columns` names the plots.
 pub(super) fn assert_matches_log(
     source: &str,
-    data: &[degenview_market_core::Kline],
+    data: &[local_charts_market_core::Kline],
     columns: &[(&str, &str)],
     rows: &[(usize, Vec<f64>)],
 ) {
@@ -1900,14 +1900,14 @@ const GAP_WINDOW_COLUMNS: [(&str, &str); 16] = [
 ];
 
 /// A log whose rows are `close volume <values> time`, one per bar, as bars and rows.
-fn timed_log(text: &str) -> (Vec<degenview_market_core::Kline>, Vec<(usize, Vec<f64>)>) {
+fn timed_log(text: &str) -> (Vec<local_charts_market_core::Kline>, Vec<(usize, Vec<f64>)>) {
     let mut data = Vec::new();
     let mut rows = Vec::new();
     for (bar, line) in text.lines().enumerate() {
         let mut parts: Vec<f64> = line.split_whitespace().skip(1).map(logged_number).collect();
         let open_time = parts.pop().expect("a time") as i64;
         let (close, volume) = (parts[0], parts[1]);
-        data.push(degenview_market_core::Kline {
+        data.push(local_charts_market_core::Kline {
             open_time,
             close_time: open_time + 3_600_000 - 1,
             open: close,
@@ -2238,7 +2238,7 @@ fn crosses_over_missing_values_match_tradingview() {
     for (bar, line) in text.lines().enumerate() {
         let parts: Vec<f64> = line.split_whitespace().skip(1).map(logged_number).collect();
         let (open, close) = (parts[0], parts[1]);
-        data.push(degenview_market_core::Kline {
+        data.push(local_charts_market_core::Kline {
             open_time: 1_000_000 + bar as i64 * 3_600_000,
             close_time: 1_000_000 + (bar as i64 + 1) * 3_600_000,
             open,
@@ -2452,7 +2452,7 @@ fn a_live_bar_that_loses_and_regains_its_source_leaves_no_trace() {
         .enumerate()
     {
         let mut snapshot = candles.clone();
-        snapshot.push(degenview_market_core::Kline {
+        snapshot.push(local_charts_market_core::Kline {
             close,
             high: close.max(live.open),
             low: close.min(live.open),

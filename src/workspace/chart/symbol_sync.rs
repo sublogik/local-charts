@@ -7,8 +7,8 @@ use super::{Chart, MarketState};
 use crate::model::IndicatorConfig;
 use crate::workspace::ChartWorkspace;
 use crate::workspace::undo::Snapshot;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 impl Chart {
     /// Whether the chart takes part in linked symbols.
@@ -106,9 +106,9 @@ mod tests {
     use crate::model::watchlist::WatchlistInstrument;
     use crate::workspace::ChartWorkspace;
     use crate::workspace::test_support::{chart_with_drawings, drawing_ids, empty_workspace};
-    use degenview_market::error::ProviderError;
-    use degenview_market_core::DataSource;
     use eframe::egui;
+    use local_charts_market::error::ProviderError;
+    use local_charts_market_core::DataSource;
 
     fn row(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument::from_market(DataSource::Binance, symbol, symbol)

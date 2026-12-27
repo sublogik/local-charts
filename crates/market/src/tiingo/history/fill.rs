@@ -4,7 +4,7 @@
 use super::retries::is_the_pairs_own;
 use super::{DAY_MS, HISTORY_START_MS, History, WINDOW_DAYS, series};
 use crate::error::ProviderError;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::time::Duration;
 
 /// How long the fill leaves a pair whose download failed on its own before trying it again.

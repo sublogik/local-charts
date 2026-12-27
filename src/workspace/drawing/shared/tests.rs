@@ -6,8 +6,8 @@ use crate::workspace::PersistedWorkspace;
 use crate::workspace::test_support::{
     chart_with_drawings, drawing_ids, empty_workspace, rectangle,
 };
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 /// A workspace whose new drawings are shared as `mode`, with one chart holding `own`.
 fn sharing(mode: Reach, own: &[u64]) -> (ChartWorkspace, u64) {

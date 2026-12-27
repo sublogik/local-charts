@@ -29,12 +29,12 @@ use crate::ui::kit::{self, BOLD, MEDIUM, REGULAR, SEMIBOLD, galley_rows};
 use crate::ui::{kit::source_logo, theme};
 use action::Actions;
 pub use chart::PreviewChart;
-use degenview_market::venue::search::{EventStats, SearchResult};
-use degenview_market_core::market::asset_name::AssetNames;
-use degenview_market_core::market::option;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{Color32, Pos2, Rect, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
 use layout::PAD;
+use local_charts_market::venue::search::{EventStats, SearchResult};
+use local_charts_market_core::market::asset_name::AssetNames;
+use local_charts_market_core::market::option;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 /// The artwork of a prediction market, and of a crypto or stock market.
 const ICON: f32 = 40.0;

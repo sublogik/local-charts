@@ -1,11 +1,11 @@
 //! The lines venues note about failures nobody was waiting on
-//! (`degenview_market::ports::diagnostics`), appended to `market.log` in the data directory and
+//! (`local_charts_market::ports::diagnostics`), appended to `market.log` in the data directory and
 //! written to stderr. A log that grows past [`MAX_BYTES`] becomes `market.log.1`, replacing the
 //! one before. Tests write no file.
 
-use degenview_market::ports::diagnostics::Diagnostics;
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::iso8601;
+use local_charts_market::ports::diagnostics::Diagnostics;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::iso8601;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
@@ -27,7 +27,7 @@ impl Diagnostics for LogFile {
             source.watchlist_slug()
         );
         eprintln!("{line}");
-        let _writing = degenview_market_core::lock::lock(&self.writing);
+        let _writing = local_charts_market_core::lock::lock(&self.writing);
         if cfg!(test) {
             return;
         }
@@ -55,7 +55,8 @@ mod tests {
 
     #[test]
     fn lines_are_appended_and_a_full_log_is_set_aside() {
-        let dir = std::env::temp_dir().join(format!("degenview-market-log-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("local-charts-market-log-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(FILE_NAME);
         append(&path, "one", 8).unwrap();

@@ -7,9 +7,9 @@
 
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::service::screener::levels;
-use degenview_market_core::market::session;
-use degenview_market_core::screener::MovingAverages;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::market::session;
+use local_charts_market_core::screener::MovingAverages;
+use local_charts_market_core::{DataSource, InstrumentId};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 

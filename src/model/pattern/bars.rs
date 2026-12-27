@@ -10,7 +10,7 @@
 
 use crate::i18n::tr;
 use crate::model::drawings::Anchor;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// The most bars one pattern keeps: a longer selection keeps its first `MAX_BARS`.

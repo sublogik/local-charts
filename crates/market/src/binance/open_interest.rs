@@ -6,7 +6,7 @@ use crate::open_interest::{Sample, SampleCache, Samples};
 use crate::ports::archive::CandleArchive;
 use crate::ports::http::{Pace, Request};
 use crate::url::encode_component;
-use degenview_market_core::{Listing, Timeframe};
+use local_charts_market_core::{Listing, Timeframe};
 use serde_json::Value;
 
 const URL: &str = "https://fapi.binance.com/futures/data/openInterestHist";

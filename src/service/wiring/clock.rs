@@ -1,4 +1,4 @@
-use degenview_market::ports::clock::Clock;
+use local_charts_market::ports::clock::Clock;
 
 pub struct SystemClock;
 

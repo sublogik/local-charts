@@ -1,6 +1,82 @@
 {
   "versions": [
     {
+      "version": "1.4.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Added a new geometric LC app icon and logo across the Windows executable, installer, taskbar, Settings and chart mark, and removed all legacy upstream logo and banner assets.",
+            "de": "Neues geometrisches LC-App-Symbol und -Logo für Windows-Programm, Installer, Taskleiste, Einstellungen und Chart-Markierung; alle alten Upstream-Logos und -Banner wurden entfernt.",
+            "es": "Se añadió un nuevo icono y logotipo geométrico LC en el ejecutable de Windows, instalador, barra de tareas, ajustes y marca del gráfico, y se eliminaron los logotipos y banners antiguos.",
+            "hi": "Windows निष्पादन योग्य फ़ाइल, इंस्टॉलर, टास्कबार, सेटिंग्स और चार्ट मार्क में नया ज्यामितीय LC ऐप आइकन और लोगो जोड़ा गया तथा सभी पुराने लोगो व बैनर हटाए गए।",
+            "pl": "Dodano nową geometryczną ikonę i logo LC w pliku wykonywalnym Windows, instalatorze, pasku zadań, ustawieniach i znaku wykresu oraz usunięto stare logotypy i banery.",
+            "ru": "Добавлены новая геометрическая иконка и логотип LC в исполняемый файл Windows, установщик, панель задач, настройки и метку графика; старые логотипы и баннеры удалены.",
+            "zh-Hant": "全新幾何風格 LC 應用程式圖示與標誌已套用於 Windows 執行檔、安裝程式、工作列、設定與圖表浮水印，並移除所有舊版標誌與橫幅。",
+            "zh": "全新几何风格 LC 应用图标与标志已应用于 Windows 可执行文件、安装程序、任务栏、设置与图表水印，并移除了所有旧版标志与横幅。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Local Charts now checks for updates automatically on startup, downloads verified updates in the background on fresh installs (still toggleable in Settings → About), and installs silently with no installer window when you click Restart to update.",
+            "de": "Local Charts sucht nun beim Start automatisch nach Updates, lädt verifizierte Updates bei Neuinstallationen im Hintergrund herunter (weiterhin abschaltbar unter Einstellungen → Über) und installiert sie nach Klick auf „Neu starten zum Aktualisieren“ lautlos ohne Installer-Fenster.",
+            "es": "Local Charts ahora busca actualizaciones automáticamente al iniciar, descarga las actualizaciones verificadas en segundo plano en instalaciones nuevas (desactivable en Ajustes → Acerca de) e instala en silencio sin ventana del instalador al pulsar Reiniciar para actualizar.",
+            "hi": "Local Charts अब स्टार्टअप पर स्वचालित रूप से अपडेट जाँचता है, नई स्थापनाओं में सत्यापित अपडेट पृष्ठभूमि में डाउनलोड करता है (सेटिंग्स → परिचय में टॉगल किया जा सकता है) और रीस्टार्ट करने पर बिना इंस्टॉलर विंडो के चुपचाप इंस्टॉल करता है।",
+            "pl": "Local Charts sprawdza teraz aktualizacje automatycznie przy uruchomieniu, pobiera zweryfikowane aktualizacje w tle w nowych instalacjach (można to zmienić w Ustawienia → O programie) i instaluje je cicho bez okna instalatora po kliknięciu Uruchom ponownie, aby zaktualizować.",
+            "ru": "Local Charts теперь автоматически проверяет обновления при запуске, скачивает проверенные обновления в фоновом режиме на новых установках (переключается в Настройки → О программе) и тихо устанавливает их без окна установщика при нажатии «Перезапустить для обновления».",
+            "zh-Hant": "Local Charts 現於啟動時自動檢查更新、在全新安裝上於背景下載已驗證的更新（仍可在「設定 → 關於」調整），並在點擊「重新啟動以更新」時靜默安裝而不顯示安裝視窗。",
+            "zh": "Local Charts 现于启动时自动检查更新、在全新安装中后台下载已验证的更新（仍可在“设置 → 关于”中切换），并在点击“重启以更新”时静默安装，不弹出安装窗口。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Local Charts is now fully standalone with its own Local Charts branding across the app, all 7 translations, Rust workspace crates, packages and links to sublogik/local-charts (keeping upstream fork attribution credit).",
+            "de": "Local Charts ist jetzt vollständig eigenständig mit eigenem Local-Charts-Branding in der App, allen 7 Übersetzungen, Rust-Workspace-Crates, Paketen und Links zu sublogik/local-charts (unter Beibehaltung der Upstream-Danksagung).",
+            "es": "Local Charts ahora es totalmente independiente con marca propia en la aplicación, las 7 traducciones, los crates y paquetes Rust y los enlaces a sublogik/local-charts (manteniendo el crédito del proyecto original).",
+            "hi": "Local Charts अब ऐप, सभी 7 अनुवादों, Rust वर्कस्पेस क्रेट्स, पैकेजों और sublogik/local-charts लिंक में अपने Local Charts ब्रांडिंग के साथ पूरी तरह स्वतंत्र है (मूल फ़ॉर्क का श्रेय सुरक्षित रखते हुए)।",
+            "pl": "Local Charts jest teraz w pełni samodzielną aplikacją z własną marką w programie, wszystkich 7 tłumaczeniach, pakietach i crate'ach Rust oraz linkach do sublogik/local-charts (z zachowaniem informacji o autorach pierwowzoru).",
+            "ru": "Local Charts теперь полностью самостоятелен с собственным брендингом в приложении, всех 7 переводах, крейтах и пакетах Rust и ссылках на sublogik/local-charts (с сохранением благодарности авторам исходного проекта).",
+            "zh-Hant": "Local Charts 現已完全獨立，在應用程式、全部 7 種語言翻譯、Rust 工作區 crate、套件與 sublogik/local-charts 連結皆使用 Local Charts 品牌（保留原始分支致謝）。",
+            "zh": "Local Charts 现已完全独立，在应用、全部 7 种语言翻译、Rust 工作区 crate、包及 sublogik/local-charts 链接中均使用 Local Charts 品牌（保留原始分支致谢）。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Automatic lossless upgrade migration moves degenview.sqlite (and WAL/SHM sidecars) to local-charts.sqlite and copies existing Windows Credential Manager entries to LocalCharts.* on first read with zero data or key loss.",
+            "de": "Eine automatische, verlustfreie Upgrade-Migration verschiebt degenview.sqlite (samt WAL/SHM-Dateien) nach local-charts.sqlite und kopiert vorhandene Windows-Anmeldeinformationsverwaltungseinträge beim ersten Lesen nach LocalCharts.* ohne Daten- oder Schlüsselverlust.",
+            "es": "La migración automática sin pérdidas traslada degenview.sqlite (y los archivos WAL/SHM) a local-charts.sqlite y copia las entradas existentes del Administrador de credenciales de Windows a LocalCharts.* en la primera lectura sin perder datos ni claves.",
+            "hi": "स्वचालित डेटा-सुरक्षित अपग्रेड माइग्रेशन degenview.sqlite (और WAL/SHM फ़ाइलों) को local-charts.sqlite में ले जाता है और पहली बार पढ़ने पर मौजूदा Windows Credential Manager प्रविष्टियों को बिना किसी डेटा या कुंजी हानि के LocalCharts.* में कॉपी करता है।",
+            "pl": "Automatyczna bezstratna migracja podczas aktualizacji przenosi degenview.sqlite (oraz pliki WAL/SHM) do local-charts.sqlite i kopiuje istniejące wpisy Menedżera poświadczeń Windows do LocalCharts.* przy pierwszym odczycie bez utraty danych ani kluczy.",
+            "ru": "Автоматическая миграция без потерь переносит degenview.sqlite (и файлы WAL/SHM) в local-charts.sqlite и при первом чтении копирует существующие записи диспетчера учётных данных Windows в LocalCharts.* без потери данных и ключей.",
+            "zh-Hant": "自動無損升級移轉會將 degenview.sqlite（含 WAL/SHM 附檔）更名為 local-charts.sqlite，並在首次讀取時將現有 Windows 認證管理員項目複製為 LocalCharts.*，不遺失任何資料或金鑰。",
+            "zh": "自动无损升级迁移会将 degenview.sqlite（含 WAL/SHM 附带文件）迁移为 local-charts.sqlite，并在首次读取时将现有 Windows 凭据管理器条目复制为 LocalCharts.*，不会丢失任何数据或密钥。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Updated remaining in-app repository, documentation and startup/crash dialog references to Local Charts and removed the unused legacy upstream Windows installer script.",
+            "de": "Verbleibende Repository-, Dokumentations- und Start-/Absturzdialog-Verweise in der App wurden auf Local Charts aktualisiert und das nicht mehr benötigte ältere Windows-Installationsskript entfernt.",
+            "es": "Se actualizaron las referencias restantes de repositorio, documentación y diálogos de inicio o fallo a Local Charts y se eliminó el antiguo script de instalación de Windows sin uso.",
+            "hi": "ऐप के शेष रिपॉज़िटरी, दस्तावेज़ीकरण और स्टार्टअप/क्रैश संवाद संदर्भों को Local Charts पर अपडेट किया गया और अप्रयुक्त पुरानी Windows इंस्टॉलर स्क्रिप्ट हटा दी गई।",
+            "pl": "Zaktualizowano pozostałe odniesienia do repozytorium, dokumentacji oraz okien uruchamiania i błędów na Local Charts oraz usunięto nieużywany stary skrypt instalatora Windows.",
+            "ru": "Оставшиеся ссылки на репозиторий, документацию и диалоги запуска/сбоев обновлены на Local Charts, а неиспользуемый старый скрипт установщика Windows удалён.",
+            "zh-Hant": "已將應用程式中剩餘的儲存庫、文件與啟動／當機對話框名稱更新為 Local Charts，並移除未使用的舊版 Windows 安裝腳本。",
+            "zh": "已将应用中剩余的仓库、文档和启动/崩溃对话框名称更新为 Local Charts，并移除未使用的旧版 Windows 安装脚本。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.3.0",
       "date": "2026-12-27",
       "changes": [

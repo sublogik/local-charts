@@ -6,8 +6,8 @@ use super::PreviewState;
 use crate::ui::PREVIEW_INSTANCE;
 use crate::ui::chart::indicator_action::Action;
 use crate::ui::pine::settings_popover::{Outcome, PineSettingsPopover};
-use degenview_pine::inputs::values::{self, InputValues};
 use eframe::egui::{self, Rect};
+use local_charts_pine::inputs::values::{self, InputValues};
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -44,7 +44,7 @@ impl PreviewState {
         let mut popover = PineSettingsPopover::open(super::chart::CHART_ID, instance, rows, anchor);
         popover.set_undockable();
         if let Some(shared) = &self.shared {
-            let store = degenview_market_core::lock::lock(shared);
+            let store = local_charts_market_core::lock::lock(shared);
             popover.set_compact(store.script_inputs_compact());
             popover.set_auto_apply(store.script_inputs_auto_apply());
         }
@@ -63,7 +63,7 @@ impl PreviewState {
         let (compact, auto_apply) = (popover.is_compact(), popover.is_auto_apply());
         let outcome = popover.show(ctx);
         if let Some(shared) = &self.shared {
-            let store = degenview_market_core::lock::lock(shared);
+            let store = local_charts_market_core::lock::lock(shared);
             if popover.is_compact() != compact {
                 let _ = store.set_script_inputs_compact(popover.is_compact());
             }

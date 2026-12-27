@@ -10,7 +10,7 @@ use crate::runtime::session::{RunError, Session};
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::runtime::value::RuntimeValue;
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 const MINUTE: i64 = 60_000;
 

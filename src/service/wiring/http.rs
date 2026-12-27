@@ -1,7 +1,7 @@
 use crate::service::net::http::{self, AnyTurn, MAX_BODY_BYTES, Turn};
 use crate::service::net::rate_limit::{self, HostPause, RateLimiter};
 use crate::service::work_queue;
-use degenview_market::ports::http::{Answer, Error, Http, Pace, Request, Retry};
+use local_charts_market::ports::http::{Answer, Error, Http, Pace, Request, Retry};
 use std::time::{Duration, Instant};
 
 /// `service::net::http`: its agent, proxy setting, timeout, body limit and retry, and the hosts'

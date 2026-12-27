@@ -42,9 +42,9 @@ use crate::ports::archive::{CandleArchive, Coverage, Series};
 use crate::ports::clock::Clock;
 use crate::ports::diagnostics::Diagnostics;
 use crate::ports::ledger::RequestLedger;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::session::forex;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::session::forex;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::sync::Arc;
 use std::time::Duration;
 

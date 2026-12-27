@@ -21,13 +21,13 @@
 
 use crate::service::cache::lookup::{self, Hit, LookupCache};
 use crate::service::discovery::coin_index;
-use degenview_market::venue::coins::CoinDirectory;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::crypto_cap::Art;
-use degenview_market_core::market::emblem::Mark;
-use degenview_market_core::market::grammar::biquote::Class;
-use degenview_market_core::market::yahoo_listing;
+use local_charts_market::venue::coins::CoinDirectory;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::crypto_cap::Art;
+use local_charts_market_core::market::emblem::Mark;
+use local_charts_market_core::market::grammar::biquote::Class;
+use local_charts_market_core::market::yahoo_listing;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -135,7 +135,7 @@ pub fn flag_url(mark: Mark) -> Option<String> {
 pub fn country_flag_url(code: &str) -> String {
     format!(
         "{FLAGS}/{}.svg",
-        degenview_market_core::market::emblem::country_flag(code)
+        local_charts_market_core::market::emblem::country_flag(code)
     )
 }
 

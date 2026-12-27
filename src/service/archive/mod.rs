@@ -1,4 +1,4 @@
-//! The background fill of the candles kept for good (`degenview_market::ports::archive`): while the
+//! The background fill of the candles kept for good (`local_charts_market::ports::archive`): while the
 //! app runs and the person has switched it on (Settings ▸ Market Data ▸ Tiingo, off until then), the history of Tiingo's main pairs is downloaded one window at a time
 //! (`Tiingo::fill_history`) back to January 2020. The venue keeps the step inside the free plan (it
 //! leaves a share of the hour's requests to what a person opens and stops for the month once the
@@ -8,9 +8,9 @@
 //! The thread runs in the app, not in the alert agent, and stops with it.
 
 use crate::service::wiring;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::tiingo::Filled;
-use degenview_market_core::DataSource;
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::tiingo::Filled;
+use local_charts_market_core::DataSource;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -124,7 +124,7 @@ fn pause_after(outcome: &Result<Filled, ProviderError>) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn deleted_history_is_forgotten_even_when_the_file_does_not_shrink() {

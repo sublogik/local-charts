@@ -8,9 +8,9 @@ use crate::model::portfolio::card::{CardKind, PortfolioCard};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::snapshot::select_tests::{Rig, SIZE};
 use crate::workspace::test_support::{empty_workspace, rectangle};
-use degenview_chart_core::grid::{PRESETS, reading_order};
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{PointerButton, Pos2, pos2, vec2};
+use local_charts_chart_core::grid::{PRESETS, reading_order};
+use local_charts_market_core::{DataSource, InstrumentId};
 
 /// A drawn grid that a screen reader can be asked about.
 fn rig(symbols: &[&str]) -> Rig {

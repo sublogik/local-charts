@@ -5,11 +5,11 @@
 
 use crate::error::ProviderError;
 use crate::venue::search::{Cut, Found, SearchResult};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::market::search_text::normalize;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::market::search_text::normalize;
 use std::sync::Arc;
 
 /// How many hits one venue keeps once they are ranked, so the dollar markets are never cut off by

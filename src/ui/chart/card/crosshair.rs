@@ -5,7 +5,7 @@ use crate::i18n::{tr, tr_c};
 use crate::model::app_theme::AppColor;
 use crate::model::chart::viewport::zoom::Slots;
 use crate::ui::chart::time_tag;
-use degenview_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::market::bucket::{Calendar, Grid};
 
 /// A part of the chart the crosshair's lines run through.
 #[derive(Clone, Copy, PartialEq)]
@@ -341,7 +341,7 @@ impl ChartCard {
             for output in pine
                 .candles
                 .iter()
-                .filter(|output| output.display & degenview_pine::outputs::DISPLAY_PANE != 0)
+                .filter(|output| output.display & local_charts_pine::outputs::DISPLAY_PANE != 0)
             {
                 let Some(bar) = crate::ui::pine::geometry::series_index(
                     output.bars.len(),

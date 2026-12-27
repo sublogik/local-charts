@@ -10,10 +10,10 @@
 use crate::service::keychain::key_standing::{KeyStamp, KeyStanding};
 use crate::service::keychain::webhook_secrets::{Scope, is_disabled, platform};
 use crate::service::webhook::delivery::SecretStoreError;
-use degenview_market::ports::credentials::AlpacaAuth;
-use degenview_market_core::DataSource;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+use local_charts_market::ports::credentials::AlpacaAuth;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, OnceLock};
 
@@ -24,12 +24,32 @@ const ALPACA_SERVICE: &str = if crate::paths::PERSONAL {
 };
 const ALPACA_ACCOUNT: &str = "credentials-v1";
 const ALPACA_SIGN_IN_ACCOUNT: &str = "sign-in-v1";
-const OANDA_SERVICE: &str = "es.nico.degenview.oanda";
+const OANDA_SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.Oanda"
+} else {
+    "es.nico.degenview.oanda"
+};
 const OANDA_ACCOUNT: &str = "credentials-v1";
-const CMC_SERVICE: &str = "es.nico.degenview.coinmarketcap";
-const TIINGO_SERVICE: &str = "es.nico.degenview.tiingo";
-const BITPANDA_SERVICE: &str = "es.nico.degenview.bitpanda-data";
-const TWELVEDATA_SERVICE: &str = "es.nico.degenview.twelvedata";
+const CMC_SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.CoinMarketCap"
+} else {
+    "es.nico.degenview.coinmarketcap"
+};
+const TIINGO_SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.Tiingo"
+} else {
+    "es.nico.degenview.tiingo"
+};
+const BITPANDA_SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.BitpandaData"
+} else {
+    "es.nico.degenview.bitpanda-data"
+};
+const TWELVEDATA_SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.TwelveData"
+} else {
+    "es.nico.degenview.twelvedata"
+};
 /// The account every single-key item is saved under.
 const API_KEY_ACCOUNT: &str = "api-key-v1";
 

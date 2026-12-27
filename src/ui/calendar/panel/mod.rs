@@ -10,10 +10,10 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::kit::date_picker;
 use crate::ui::theme;
-use degenview_calendar::week::{self, Filters};
-use degenview_calendar::{Country, EconomicEvent, Sector};
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
 use eframe::egui::{self, Align, Id, Layout, Rect, Sense, Ui, Vec2, vec2};
+use local_charts_calendar::week::{self, Filters};
+use local_charts_calendar::{Country, EconomicEvent, Sector};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 
 const TOOLBAR_HEIGHT: f32 = 44.0;
 const WEEK_HEIGHT: f32 = 36.0;
@@ -584,7 +584,7 @@ mod tests {
         use crate::model::timezone::{ChartTimezone, with_timezone};
         use crate::store::Store;
         use crate::ui::render_tests::Clicker;
-        use degenview_calendar::Importance::{High, Low, Medium};
+        use local_charts_calendar::Importance::{High, Low, Medium};
         with_timezone(ChartTimezone::NewYork, || {
             let data = [
                 (0, 13, 30, "Core CPI m/m", High, Some(0.3), Some(0.2), true),
@@ -642,7 +642,7 @@ mod tests {
                             actual,
                             forecast,
                             prior: forecast.map(|v| if percent { v - 0.1 } else { v + 4. }),
-                            unit: degenview_calendar::Unit {
+                            unit: local_charts_calendar::Unit {
                                 percent,
                                 scale: if percent { None } else { Some('K') },
                             },

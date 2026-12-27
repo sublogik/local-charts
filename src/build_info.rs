@@ -30,11 +30,7 @@ pub const NAME: &str = if LOCAL_CHARTS {
 /// The PNG of the app icon with its corners rounded, shared by the window icon and Windows
 /// notifications.
 #[cfg(not(target_os = "macos"))]
-pub const APP_ICON_PNG: &[u8] = if LOCAL_CHARTS {
-    include_bytes!("../assets/brand/local-charts.png")
-} else {
-    include_bytes!("../assets/brand/DegenView-512-rounded.png")
-};
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/brand/local-charts.png");
 /// The CloudKit container iCloud Sync uses, as the signed entitlements name it.
 pub const ICLOUD_CONTAINER: &str = "iCloud.es.nico.degenview";
 

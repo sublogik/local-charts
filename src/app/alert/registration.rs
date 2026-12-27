@@ -13,7 +13,7 @@ use crate::model::alert::{
 use crate::service::alert::background_service::{BackgroundAlertService, NativeServiceStatus};
 use crate::service::alert::macos_notifications::Notifier;
 use crate::store::Store;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 

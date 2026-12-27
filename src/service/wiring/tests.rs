@@ -1,5 +1,5 @@
 use super::*;
-use degenview_market::ports::cache::CacheStore;
+use local_charts_market::ports::cache::CacheStore;
 use std::time::Duration;
 
 #[test]
@@ -33,7 +33,7 @@ mod transport {
     use super::super::http::{HostTurn, is_held, limiter, send, weight};
     use crate::service::net::http::{self, MAX_BODY_BYTES, Turn};
     use crate::service::net::rate_limit::{self, HostPause};
-    use degenview_market::ports::http::{Error, Pace, Request, Retry};
+    use local_charts_market::ports::http::{Error, Pace, Request, Retry};
     use std::cell::{Cell, RefCell};
     use std::time::{Duration, Instant};
 
@@ -341,8 +341,8 @@ mod credentials {
         AlpacaCredentials, AlpacaCredentialsStore, AlpacaSignIn, AlpacaSignInStore, ApiKeyStore,
         BITPANDA_KEY, CMC_KEY, MemoryBackend, OandaCredentialsStore, TIINGO_KEY, TWELVEDATA_KEY,
     };
-    use degenview_market::ports::credentials::{AlpacaAuth, Credentials};
-    use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+    use local_charts_market::ports::credentials::{AlpacaAuth, Credentials};
+    use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
 
     struct Stores {
         alpaca: AlpacaCredentialsStore,

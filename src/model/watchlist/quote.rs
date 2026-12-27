@@ -4,12 +4,12 @@
 use crate::format::{COUNT_UNITS, in_currency};
 use crate::i18n::{tr, tr_c};
 use crate::model::PriceFormat;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::crypto_cap;
-use degenview_market_core::market::custom;
-use degenview_market_core::market::quote::{ExtendedQuote, OwnReading, SourceQuote, VolumeKind};
-use degenview_market_core::market::session::{self, SessionMode, forex};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::crypto_cap;
+use local_charts_market_core::market::custom;
+use local_charts_market_core::market::quote::{ExtendedQuote, OwnReading, SourceQuote, VolumeKind};
+use local_charts_market_core::market::session::{self, SessionMode, forex};
 
 /// Text for a value the provider did not supply.
 pub const MISSING: &str = "–";
@@ -750,7 +750,7 @@ fn trimmed(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::quote::ExtendedSession;
+    use local_charts_market_core::market::quote::ExtendedSession;
 
     const DAY_MS: i64 = 86_400_000;
 
@@ -937,7 +937,7 @@ mod tests {
 
     #[test]
     fn data_asked_for_at_the_settled_pace_still_counts_as_current() {
-        let settled = degenview_market_core::market::feed::SETTLED_POLL.as_secs() as i64;
+        let settled = local_charts_market_core::market::feed::SETTLED_POLL.as_secs() as i64;
         // Paper trading refuses an order on a price older than the first, and drops a stock's
         // price altogether past the second. Five seconds are left for the request itself.
         assert!(settled + 5 <= crate::model::paper::engine::QUOTE_MAX_AGE_MS / 1_000);
@@ -1031,7 +1031,7 @@ mod tests {
         let judged_at = 2_000_000_000_000;
         let market = |age_secs: i64| crate::model::alert::MarketQuote {
             asset: crate::model::alert::AlertAsset::new(
-                degenview_market_core::InstrumentId::new(source, "TOTAL"),
+                local_charts_market_core::InstrumentId::new(source, "TOTAL"),
                 "TOTAL",
                 "TOTAL",
             ),
@@ -1139,7 +1139,7 @@ mod tests {
 
     #[test]
     fn a_kept_price_is_as_old_as_its_own_time_not_as_its_arrival() {
-        use degenview_market_core::calendar::parse_iso8601;
+        use local_charts_market_core::calendar::parse_iso8601;
         let at = |text: &str| parse_iso8601(text).unwrap();
         let wednesday = at("2026-12-02T12:00:00Z");
         let read = |source, priced_at| {
@@ -1384,7 +1384,7 @@ mod tests {
     /// and the grains keep long ones.
     #[test]
     fn a_future_is_shut_between_its_sessions() {
-        use degenview_market_core::calendar::parse_iso8601;
+        use local_charts_market_core::calendar::parse_iso8601;
         // Wednesday 2 December 2026: New York is five hours behind UTC.
         let at = |text: &str| parse_iso8601(&format!("2026-12-02T{text}:00Z")).unwrap();
         for (time, symbol, freshness) in [

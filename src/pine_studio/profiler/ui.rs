@@ -25,7 +25,7 @@ use crate::ui::kit::bar;
 use crate::ui::pine::logs_view::{centered, intro, step};
 use crate::ui::shortcut;
 use crate::ui::theme;
-use degenview_pine::profile::RegionKind;
+use local_charts_pine::profile::RegionKind;
 
 const ROW_HEIGHT: f32 = 26.0;
 

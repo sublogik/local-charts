@@ -1,5 +1,5 @@
 use super::AppAction;
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::window::WindowEnv;
 use crate::host::tab::link::TabLinkHost;
 use crate::host::tab::title::TabTitleHost;
@@ -15,9 +15,9 @@ use crate::ui::icons::Icon;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
-use degenview_market_core::InstrumentId;
-use degenview_market_core::Timeframe;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::Timeframe;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -627,7 +627,7 @@ impl TabState {
     }
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     /// A tab with no chart: it opens on the empty page, as a new Swift tab does.
     /// Adds an empty chart tab and returns its id.
     pub(super) fn add_tab(&mut self, window: Option<WindowId>) -> u64 {
@@ -677,7 +677,7 @@ impl DegenViewApp {
         ctx: &egui::Context,
     ) {
         let (key, session) = crate::model::chart::session_choice::split(symbol_key);
-        if let Some((source, symbol)) = degenview_market_core::market::venue::resolve(
+        if let Some((source, symbol)) = local_charts_market_core::market::venue::resolve(
             key,
             crate::service::keychain::api_keys::stock_source(),
         ) && let Ok(timeframe) = Timeframe::parse(timeframe)
@@ -693,7 +693,7 @@ impl DegenViewApp {
         item: WatchlistInstrument,
         context: Option<(
             Timeframe,
-            degenview_market_core::market::session::SessionMode,
+            local_charts_market_core::market::session::SessionMode,
         )>,
         ctx: &egui::Context,
     ) {

@@ -3,7 +3,7 @@
 
 use super::Store;
 use crate::model::doji::{DojiPrefs, HISTORY_KEY, PREFS_KEY, WINDOW_KEY, WindowPrefs};
-use degenview_doji::history::History;
+use local_charts_doji::history::History;
 
 impl Store {
     pub fn doji_prefs(&self) -> DojiPrefs {
@@ -37,7 +37,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_doji::chat::{Conversation, Message, Mode};
+    use local_charts_doji::chat::{Conversation, Message, Mode};
 
     fn store() -> Store {
         Store::open_in_memory().expect("store")

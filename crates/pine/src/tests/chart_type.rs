@@ -8,11 +8,11 @@ use crate::runtime::execution::ExecutionController;
 use crate::runtime::session::Session;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_bars::ChartKind;
-use degenview_bars::kind::{ConstructionSource, SizeMethod, SizeRule};
-use degenview_bars::synthetic::ticker::{self, TickerModifier};
-use degenview_bars::synthetic::{Construction, build_with};
-use degenview_market_core::Kline;
+use local_charts_bars::ChartKind;
+use local_charts_bars::kind::{ConstructionSource, SizeMethod, SizeRule};
+use local_charts_bars::synthetic::ticker::{self, TickerModifier};
+use local_charts_bars::synthetic::{Construction, build_with};
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 
 const HOUR: i64 = 3_600_000;

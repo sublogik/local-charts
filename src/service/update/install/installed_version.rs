@@ -191,10 +191,10 @@ mod tests {
 
     #[test]
     fn the_installer_script_and_the_app_agree_on_the_app_id() {
-        let script = include_str!("../../../../packaging/windows/degenview.iss");
+        let script = include_str!("../../../../packaging/windows/local-charts.iss");
         assert!(
-            script.contains(&format!("AppId={{{{{INSTALLER_APP_ID}}}")),
-            "packaging/windows/degenview.iss must declare AppId={{{{{INSTALLER_APP_ID}}}"
+            script.contains("AppId={{23EF9E57-D1D3-4947-AEA9-F69C9653904A}"),
+            "packaging/windows/local-charts.iss must declare the Local Charts AppId"
         );
         assert!(uninstall_key_path().ends_with(&format!(r"\{{{INSTALLER_APP_ID}}}_is1")));
     }

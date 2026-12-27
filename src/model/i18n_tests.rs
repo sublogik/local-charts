@@ -27,8 +27,8 @@ use crate::model::watchlist::WatchlistError;
 use crate::model::webhook::WebhookDeliveryError;
 use crate::model::webhook::policy::url_message;
 use degenview_brokers::OrderStatus;
-use degenview_market_core::DataSource;
-use degenview_market_core::Timeframe;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::Timeframe;
 
 fn pseudo<R>(body: impl FnOnce() -> R) -> R {
     with_locale(Locale::PSEUDO, body)
@@ -66,7 +66,8 @@ fn alert_wording_follows_the_language() {
     follows_the_language(|| Direction::Crossing.blurb().to_owned());
     follows_the_language(|| Direction::Rises.blurb().to_owned());
     follows_the_language(|| {
-        frequency_name(degenview_pine::builtins::alert::frequency::AlertFrequency::All).to_owned()
+        frequency_name(local_charts_pine::builtins::alert::frequency::AlertFrequency::All)
+            .to_owned()
     });
     follows_the_language(|| AlertCurrency::Eur.display_name().to_owned());
 }

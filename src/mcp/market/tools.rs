@@ -16,7 +16,7 @@ use crate::mcp::market::{
 };
 use crate::mcp::state::ClientIdentity;
 use crate::mcp::tools::{
-    Caller, DegenViewMcp, McpSource, alpaca_configured, failure, invalid, oanda_configured,
+    Caller, LocalChartsMcp, McpSource, alpaca_configured, failure, invalid, oanda_configured,
     parse_id, unexpected, unless_abandoned,
 };
 use crate::model::mcp::Permission;
@@ -25,7 +25,7 @@ use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::model::watchlist::text::market_item;
 use crate::service::provider_message;
 use crate::store::watchlist::{ListChanges, Place};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router};
@@ -97,7 +97,7 @@ pub struct MarketRef {
     /// `BTCUSDT.P` is its USDⓈ-M perpetual, which has no 1s candles),
     /// `BTC-USD` (coinbase), `BTC-USDT` (okx), `BTC/USD` (kraken), `BTCUSDT` (bybit; `BTCUSDT.P` is its linear perpetual, `BTCUSD.P` its inverse one), `BTCUSDT` (bitget; `BTCUSDT.P` is its USDT perpetual), `BTCUSDT` (bingx; `BTCUSDT.P` is its USDT perpetual), `BTC_USDT` (gateio), `BTCUSDT` (mexc), `BTC-EUR` (bitvavo), `BTCUSD` (bitstamp), `BTC-USD` (robinhood), `BTC-EUR` (bitpanda), `AAPL`, `EUR/USD` or `BTC/USD` (twelvedata), `bitcoin` (coingecko), `chain/address` (dexscreener), `AAPL`
     /// (alpaca), `FPT` or `VNINDEX` (vci), `TOTAL` or `BTC.D` (cryptocap).
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
 }
 
@@ -132,7 +132,7 @@ pub struct MarketCandlesParams {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol, as `degenview_search_symbols` returns it.
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
     /// The bar length: a count and a unit (s seconds, m minutes, h hours, D days, W weeks, M months, or 1Y),
     /// for example 15m, 4h, 1D, 2W, 3M.
@@ -201,7 +201,7 @@ pub struct AddMarket {
     /// The market data provider.
     pub source: McpSource,
     /// The provider's own symbol, as `degenview_search_symbols` returns it.
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
     /// The section to put it in: its id (a section entry's `entry_id`) or its title (case ignored), including
     /// one made by `add_sections` in the same call. Omit for the end of the list.
@@ -214,7 +214,7 @@ pub struct AddMarket {
 #[serde(deny_unknown_fields)]
 pub struct MoveMarket {
     pub source: McpSource,
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
     /// The section to move it to (its id or title). Omit to move it to the top of the
     /// list, ahead of every section.
@@ -475,7 +475,7 @@ fn search_all(
     oanda_ready: bool,
 ) -> Vec<(
     McpSource,
-    Result<Vec<degenview_market::venue::search::SearchResult>, String>,
+    Result<Vec<local_charts_market::venue::search::SearchResult>, String>,
 )> {
     std::thread::scope(|scope| {
         let handles: Vec<_> = sources
@@ -487,14 +487,14 @@ fn search_all(
                     if data == DataSource::Alpaca && !alpaca_ready {
                         return (
                             source,
-                            Err("Alpaca needs a login: connect it in DegenView Settings > Market Data > Alpaca"
+                            Err("Alpaca needs a login: connect it in Local Charts Settings > Market Data > Alpaca"
                                 .to_owned()),
                         );
                     }
                     if data == DataSource::Oanda && !oanda_ready {
                         return (
                             source,
-                            Err("Oanda needs API credentials: add them in DegenView Settings > Market Data > Oanda"
+                            Err("Oanda needs API credentials: add them in Local Charts Settings > Market Data > Oanda"
                                 .to_owned()),
                         );
                     }
@@ -519,7 +519,7 @@ fn search_all(
 }
 
 #[tool_router(router = market_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_search_symbols",
         description = "Search the market data providers for symbols by ticker or name. Returns, per hit, the `source` and `symbol` to pass to degenview_add_chart, degenview_get_quotes, degenview_create_price_alert and the watchlist tools, plus how the app labels it. Searches Binance, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, Gate.io, MEXC, Bitvavo, Bitstamp, Robinhood, Hyperliquid, CoinGecko, DEXScreener, Yahoo Finance stocks, indices, futures and currency pairs, biquote (currencies, metals, indices, shares and coins; indicative prices), Deriv's synthetic indices (source `deriv`: `R_75` is Volatility 75 Index, `1HZ100V`, `BOOM1000`, `CRASH500`, `stpRNG`; codes are case-sensitive; no volume), the crypto market caps (source `cryptocap`: `TOTAL`, `TOTAL2`, `TOTAL3`, `BTC.D`, `ETH.D`, `USDT.D`; CoinMarketCap's unofficial website data) and (once connected) Alpaca stocks, Oanda and Tiingo forex, Twelve Data US stocks and ETFs, forex, metals and coins (`AAPL`, `EUR/USD`, `BTC/USD`) and Bitpanda Fusion crypto (`BTC-EUR`) side by side. Binance, Bybit and Bitget hits ending in `.P` (`BTCUSDT.P`) are perpetual futures, priced apart from the spot pair: linear (USDⓈ-M on Binance, USDT-margined on Bitget), except Bybit's `USD` ones (`BTCUSD.P`), which are inverse (coin-margined, volume in USD). Hyperliquid names are case-sensitive, as it lists them: perpetuals `BTC`, `kPEPE` and, on dexes others deploy, `xyz:SP500` (S&P 500); spot pairs `PURR/USDC` or numbered like `@107`; a provider that fails is reported in `source_errors` while the others still answer. Hits only prove the provider lists the market; ask degenview_get_quotes for a price.",
@@ -750,7 +750,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_get_fear_greed",
-        description = "Read CoinMarketCap's Crypto Fear & Greed Index, the same figure as the app's CoinMarketCap gauge: the current value (0 extreme fear to 100 extreme greed), its classification (`extreme_fear`, `fear`, `neutral`, `greed`, `extreme_greed`), when it was taken, the readings a day, a week and a month earlier, and the daily readings of the last `days` days (default 30, max 365; 0 for none) oldest first as rows under `columns` (time, value) with their low, high and average. The index updates about once a day and responses are kept for an hour. Works without a CoinMarketCap API key at lower rate limits; a key saved in DegenView Settings is used when present. Not a price: it does not belong to any market, so pass no symbol.",
+        description = "Read CoinMarketCap's Crypto Fear & Greed Index, the same figure as the app's CoinMarketCap gauge: the current value (0 extreme fear to 100 extreme greed), its classification (`extreme_fear`, `fear`, `neutral`, `greed`, `extreme_greed`), when it was taken, the readings a day, a week and a month earlier, and the daily readings of the last `days` days (default 30, max 365; 0 for none) oldest first as rows under `columns` (time, value) with their low, high and average. The index updates about once a day and responses are kept for an hour. Works without a CoinMarketCap API key at lower rate limits; a key saved in Local Charts Settings is used when present. Not a price: it does not belong to any market, so pass no symbol.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -974,7 +974,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_delete_watchlist",
-        description = "Permanently delete a watchlist and its markets and sections. This cannot be undone from here. Favorites (is_favorites) cannot be deleted. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Permanently delete a watchlist and its markets and sections. This cannot be undone from here. Favorites (is_favorites) cannot be deleted. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -997,7 +997,7 @@ impl DegenViewMcp {
     }
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     async fn change_watchlist(
         &self,
         client: &ClientIdentity,
@@ -1086,7 +1086,7 @@ impl DegenViewMcp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::quote::SourceQuote;
+    use local_charts_market_core::market::quote::SourceQuote;
 
     fn market(source: McpSource, symbol: &str) -> MarketRef {
         MarketRef {

@@ -4,8 +4,8 @@
 
 use super::PreviewState;
 use crate::ui::ChartCardAction;
-use degenview_market_core::Kline;
 use eframe::egui::{self, Rect, Ui, vec2};
+use local_charts_market_core::Kline;
 
 /// The room between the header and the chart area's edges.
 pub(super) const HEADER_PADDING: f32 = 4.0;

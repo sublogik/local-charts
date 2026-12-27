@@ -368,7 +368,7 @@ fn gallery_of_the_dialogs() {
                 icon: Icon::Cycle,
                 tint: theme::ORANGE,
                 title: "Restart to finish updating?",
-                message: "DegenView 0.6.0 is ready. DegenView will close and reopen.",
+                message: "Local Charts 0.6.0 is ready. Local Charts will close and reopen.",
                 accept: "Restart Now",
                 dismiss: "Later",
                 ..spec()

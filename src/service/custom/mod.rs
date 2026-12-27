@@ -1,6 +1,6 @@
 //! The user's own series in the running app: their descriptions, which the settings database keeps
 //! and `load` reads, and their observations in `custom-data.sqlite` beside it, opened on first use.
-//! The `custom` venue reads both through [`degenview_market::ports::series`]. [`catalog`] changes
+//! The `custom` venue reads both through [`local_charts_market::ports::series`]. [`catalog`] changes
 //! what there is, [`supervisor`] reads the sources' data in, [`import`] one file at a time,
 //! [`web`], [`stream`] and [`database`] what a server answers or sends or a database holds, [`changes`] says what is new, and [`away`] reads for alerts while the app is closed.
 //! docs/custom-data.md.
@@ -14,10 +14,10 @@ pub mod stream;
 mod supervisor;
 pub mod web;
 
-use degenview_data_core::{ObservationStore, StoreError, SymbolDefinition};
-use degenview_market::ports::series::SeriesLibrary;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::custom;
+use local_charts_data_core::{ObservationStore, StoreError, SymbolDefinition};
+use local_charts_market::ports::series::SeriesLibrary;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::custom;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 #[cfg(test)]
@@ -74,7 +74,10 @@ pub fn set_definitions(definitions: Vec<SymbolDefinition>) {
 /// What a change to one store comes to in the list every test of the process shares: its series
 /// are added or replaced, and those it dropped are taken away.
 #[cfg(test)]
-pub fn change_for_test(series: Vec<SymbolDefinition>, dropped: &[degenview_data_core::SymbolCode]) {
+pub fn change_for_test(
+    series: Vec<SymbolDefinition>,
+    dropped: &[local_charts_data_core::SymbolCode],
+) {
     series.into_iter().for_each(add_for_test);
     let library = library();
     let mut definitions = lock(&library.definitions);
@@ -118,14 +121,14 @@ fn open() -> Result<Arc<dyn ObservationStore>, StoreError> {
     let dir = crate::paths::data_dir()
         .ok_or_else(|| StoreError("cannot locate the application data directory".to_owned()))?;
     std::fs::create_dir_all(&dir).map_err(|error| StoreError(error.to_string()))?;
-    let store = degenview_data_sqlite::SqliteStore::open(&dir.join("custom-data.sqlite"))?;
+    let store = local_charts_data_sqlite::SqliteStore::open(&dir.join("custom-data.sqlite"))?;
     Ok(Arc::new(store))
 }
 
 /// Tests keep observations in memory, so they never touch a person's data.
 #[cfg(test)]
 fn open() -> Result<Arc<dyn ObservationStore>, StoreError> {
-    Ok(Arc::new(degenview_data_core::MemoryStore::new()))
+    Ok(Arc::new(local_charts_data_core::MemoryStore::new()))
 }
 
 #[cfg(test)]

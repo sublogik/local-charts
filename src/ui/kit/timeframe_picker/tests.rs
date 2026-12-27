@@ -2,9 +2,9 @@ use super::grid::{COLUMNS, Grid, Step, title};
 use super::state::{State, Typed};
 use super::*;
 use crate::store::timeframe_picker::TimeframeEdit;
-use degenview_market_core::{Section, TimeUnit, TimeframeParseError};
 use eframe::egui::accesskit::{Action, ActionRequest, NodeId, TreeId};
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect, pos2};
+use local_charts_market_core::{Section, TimeUnit, TimeframeParseError};
 use std::collections::HashMap;
 
 fn custom(count: u16, unit: TimeUnit) -> Timeframe {

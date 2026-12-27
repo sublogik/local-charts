@@ -1,7 +1,7 @@
 //! A snapshot is a table of values as published. It has no connection to a
 //! broker and does not impute prices, multiply percentages or convert currencies.
 use super::amount::parse_number;
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
 use std::collections::BTreeMap;
 
 pub fn missing(s: &str) -> bool {

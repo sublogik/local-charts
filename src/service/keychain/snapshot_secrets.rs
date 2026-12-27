@@ -15,11 +15,15 @@ use crate::service::keychain::api_keys::{KeyBackend, default_backend};
 use crate::service::keychain::webhook_secrets::Scope;
 use crate::service::snapshot::providers::{FieldSpec, SecretPresence, Secrets, SnapshotProvider};
 use crate::service::webhook::delivery::SecretStoreError;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-const SERVICE: &str = "es.nico.degenview.snapshots";
+const SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.Snapshots"
+} else {
+    "es.nico.degenview.snapshots"
+};
 const SCOPE: Scope = Scope {
     service: SERVICE,
     shared_group: false,

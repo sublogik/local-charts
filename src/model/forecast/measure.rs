@@ -7,7 +7,7 @@
 //! no egui types.
 
 use crate::model::drawings::tool::Tool;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// Which measurer a [`Geometry::Measure`](crate::model::drawings::Geometry::Measure) is.

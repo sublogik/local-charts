@@ -175,7 +175,7 @@ begin
   if (CurUninstallStep <> usPostUninstall) or UninstallSilent then exit;
   Dir := ExpandConstant('{localappdata}\Local Charts');
   if not DirExists(Dir) then Dir := ExpandConstant('{localappdata}\IB Charts');
-  if not FileExists(Dir + '\degenview.sqlite') then exit;
+  if (not FileExists(Dir + '\local-charts.sqlite')) and (not FileExists(Dir + '\degenview.sqlite')) then exit;
   if MsgBox(CustomMessage('RemoveProfile'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then exit;
   Complete := PlainTree(Dir, 0);
   if Complete then Complete := DelTree(Dir, True, True, True);

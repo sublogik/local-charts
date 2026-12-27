@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::model::{CursorMode, DrawingStyle, Visibility, VisibilityRow};
-use degenview_market_core::Kline;
 use eframe::egui::{Event, Key, Modifiers, RawInput, Sense, pos2, vec2};
+use local_charts_market_core::Kline;
 use menu::Action;
 
 mod card_tests;

@@ -8,8 +8,8 @@ use crate::service::alert::macos_notifications::Notifier;
 use crate::service::keychain::webhook_secrets::KeychainWebhookSecretStore;
 use crate::service::webhook::delivery::{self, Mode, UreqTransport, WebhookTransport};
 use crate::store::SharedStore;
-use degenview_market_core::lock::lock;
-use degenview_pine::runtime::state::AlertEvent;
+use local_charts_market_core::lock::lock;
+use local_charts_pine::runtime::state::AlertEvent;
 use std::sync::{Arc, Mutex, mpsc};
 
 /// Webhook requests in flight at once, and queued behind them. A request that finds the queue
@@ -259,7 +259,7 @@ fn pine_alert_dedupe_key(
     alert: &AlertEvent,
 ) -> Option<String> {
     use crate::model::alert::pine::{PineAlertFrequency, PineAlertSelector};
-    use degenview_pine::builtins::alert::frequency::AlertFrequency;
+    use local_charts_pine::builtins::alert::frequency::AlertFrequency;
     let snapshot = subscription.snapshot.as_ref()?;
     let every_update = match snapshot.selector {
         PineAlertSelector::Condition(_) => matches!(
@@ -292,8 +292,8 @@ mod tests {
         PineAlertFrequency, PineAlertSelector, PineAlertSnapshot, PineAlertState,
     };
     use crate::store::Store;
-    use degenview_market_core::{Kline, Timeframe};
-    use degenview_pine::builtins::alert::frequency::AlertFrequency;
+    use local_charts_market_core::{Kline, Timeframe};
+    use local_charts_pine::builtins::alert::frequency::AlertFrequency;
     use std::sync::Mutex;
 
     #[derive(Default)]
@@ -412,7 +412,7 @@ alert("dynamic", alert.freq_all)"#;
         AlertEvent {
             id: 1,
             site: 3,
-            kind: degenview_alert_core::PineAlertSignalKind::AlertCall,
+            kind: local_charts_alert_core::PineAlertSignalKind::AlertCall,
             signal_site: 40,
             context: None,
             bar: 4,

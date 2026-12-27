@@ -4,10 +4,10 @@
 
 use crate::error::ProviderError;
 use crate::venue::ticker::{json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::market::bucket::{Grid, MOSCOW_ZONE};
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::market::bucket::{Grid, MOSCOW_ZONE};
+use local_charts_market_core::{Kline, Timeframe};
 use serde_json::Value;
 
 /// The service's `interval` for one of this venue's own candle lengths.

@@ -1,10 +1,10 @@
 //! What an exchange's public sockets give beyond a chart's candles: its liquidations and its
-//! trades (its order book is `depth`). Only the exchanges of `degenview_market_core::exchange::Exchange` have them.
+//! trades (its order book is `depth`). Only the exchanges of `local_charts_market_core::exchange::Exchange` have them.
 
 use crate::venue::socket::Session;
-use degenview_market_core::exchange::{ExchangeMarket, Market};
-use degenview_market_core::liquidation::Liquidation;
-use degenview_market_core::taker_flow::Trade;
+use local_charts_market_core::exchange::{ExchangeMarket, Market};
+use local_charts_market_core::liquidation::Liquidation;
+use local_charts_market_core::taker_flow::Trade;
 
 /// Turns one message of a liquidation socket into liquidations.
 pub type LiquidationParser = fn(&str) -> Vec<Liquidation>;

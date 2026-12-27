@@ -10,10 +10,10 @@ use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::syntax::ast::Argument;
 use crate::syntax::token::{Diagnostic, SourceRange};
-use degenview_bars::session_choice;
-use degenview_bars::synthetic::ticker;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_bars::session_choice;
+use local_charts_bars::synthetic::ticker;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::SessionMode;
 
 /// `request.*` functions that return a series from a feed the app has no access to.
 pub const UNAVAILABLE_FEEDS: [&str; 8] = [
@@ -225,8 +225,8 @@ impl Session {
         arguments: &[Argument],
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
-        use degenview_bars::kind::{ConstructionSource, SizeRule};
-        use degenview_bars::synthetic::ticker::TickerModifier;
+        use local_charts_bars::kind::{ConstructionSource, SizeRule};
+        use local_charts_bars::synthetic::ticker::TickerModifier;
 
         let symbol = match self.arg_value(arguments, 0, Some("symbol"), context)? {
             RuntimeValue::String(symbol) => symbol,

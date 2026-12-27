@@ -9,8 +9,8 @@ use crate::compiler::program::Overload;
 use crate::compiler::program::{CompiledProgram, Import};
 use crate::syntax::ast::Blank;
 use crate::syntax::ast::{EnumMember, Expression, Parameter, Statement, TypeField};
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 /// What `Session::evaluate` returns: the output and every bar's flags.
 #[cfg(any(test, feature = "test-support"))]

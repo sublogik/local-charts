@@ -17,11 +17,11 @@ use crate::venue::streams::{
     CandleSockets, CandleStream, QuoteStream, StreamTick, TickFinisher, TickParser, see_price,
 };
 use crate::venue::ticker::number;
-use degenview_market_core::calendar::parse_iso8601;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::grammar::biquote;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::calendar::parse_iso8601;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::grammar::biquote;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

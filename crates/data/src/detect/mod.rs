@@ -4,8 +4,8 @@
 use crate::decode::{Cell, DecodeError, Decoder, Format, Record};
 use crate::mapping::{Mapping, ValueColumns, number};
 use crate::time::{TimeFormat, TimeReader};
-use degenview_data_core::{DataKind, FieldName};
-use degenview_market_core::{TimeUnit, Timeframe};
+use local_charts_data_core::{DataKind, FieldName};
+use local_charts_market_core::{TimeUnit, Timeframe};
 use serde_json::Value;
 use thiserror::Error;
 

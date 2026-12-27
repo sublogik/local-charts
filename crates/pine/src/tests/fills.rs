@@ -5,7 +5,7 @@
 use crate::Limits;
 use crate::compiler::{self, NoLibraries, program::SymbolInfo};
 use crate::runtime::session::Session;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 
 /// Bars of a market with a 0.01 tick, with room for five entries on a side.

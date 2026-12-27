@@ -5,7 +5,7 @@ use crate::mcp::types::{EditAction, EditStatus, ScriptKind, Severity};
 use crate::model::pine::script::ScriptType;
 use crate::model::watchlist::new_id;
 use crate::store::scripts::hash_source;
-use degenview_pine::compiler::program::InputValue;
+use local_charts_pine::compiler::program::InputValue;
 use std::collections::HashMap;
 use std::path::PathBuf;
 

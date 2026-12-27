@@ -8,8 +8,8 @@ use crate::ui::{kit, theme};
 use degenview_fundamentals::{
     CompanyFilings, CorporateActions, Day, Dividend, ResultsRelease, Split,
 };
-use degenview_market_core::market::session;
 use eframe::egui::{Align, Layout, Ui};
+use local_charts_market_core::market::session;
 
 /// How wide the popover is.
 pub const WIDTH: f32 = 248.0;
@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn a_release_on_a_holiday_found_the_market_closed() {
         // Good Friday, 3 April 2026, at noon in New York.
-        let noon = degenview_market_core::calendar::days_from_civil(2026, 4, 3) * 86_400_000
+        let noon = local_charts_market_core::calendar::days_from_civil(2026, 4, 3) * 86_400_000
             + 16 * 3_600_000;
         assert_eq!(session_part(noon), "Market closed");
     }

@@ -9,8 +9,8 @@ use crate::model::ChartType;
 use crate::model::chart::sync::{
     BarPeriod, ChartSyncSettings, HorizontalChange, SyncHub, TimeAxis,
 };
-use degenview_market_core::market::bucket::Calendar;
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::market::bucket::Calendar;
+use local_charts_market_core::{DataSource, Kline};
 
 impl ChartCard {
     /// Whether this chart takes part in linked navigation.

@@ -2,9 +2,9 @@ use super::ladder::{lines, rows_in, stack_figure};
 use super::*;
 use crate::ui::market_flow::tests::{feed, first_view, live_depth, waiting_depth};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
-use degenview_market_core::depth::{DepthMarket, Price, Row, View, market_of};
 use eframe::egui;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::depth::{DepthMarket, Price, Row, View, market_of};
 
 #[test]
 fn a_price_is_written_with_its_places_and_grouped() {
@@ -193,7 +193,7 @@ fn the_mode_says_what_is_missing_instead_of_an_empty_ladder() {
         BookBody { feed: None },
         BookBody {
             feed: Some(feed(&waiting_depth(
-                degenview_market_core::depth::Link::Connecting,
+                local_charts_market_core::depth::Link::Connecting,
             ))),
         },
     ] {
@@ -212,7 +212,7 @@ fn the_footnote_says_where_the_book_is_from_and_since_when_it_traded() {
     let note = footnote_text(feed(&depth));
     assert!(note.starts_with("BTCUSDT, Binance spot."), "{note}");
     assert!(note.contains("Traded since "), "{note}");
-    let quiet = waiting_depth(degenview_market_core::depth::Link::Live);
+    let quiet = waiting_depth(local_charts_market_core::depth::Link::Live);
     assert!(footnote_text(feed(&quiet)).contains("No trades yet."));
 }
 

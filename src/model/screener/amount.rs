@@ -1,5 +1,5 @@
 //! Shared unit handling for the editor, inline amounts and imported columns.
-use degenview_market_core::screener::Metric;
+use local_charts_market_core::screener::Metric;
 
 pub fn plain(n: f64) -> String {
     if n == 0. {

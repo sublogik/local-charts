@@ -10,8 +10,8 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::SymbolSearch;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 fn venue(rig: &Rig) -> Vci {
     Vci::new(&rig.context())
@@ -175,9 +175,9 @@ fn a_board_row_reads_match_and_reference_prices() {
 
 #[test]
 fn the_headline_indices_are_among_the_indices() {
-    for (ticker, _) in degenview_market_core::market::grammar::vci::HEADLINE_INDICES {
+    for (ticker, _) in local_charts_market_core::market::grammar::vci::HEADLINE_INDICES {
         assert!(
-            degenview_market_core::market::grammar::vci::INDICES.contains(&ticker),
+            local_charts_market_core::market::grammar::vci::INDICES.contains(&ticker),
             "{ticker}"
         );
     }

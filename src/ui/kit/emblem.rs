@@ -4,11 +4,11 @@
 
 use super::{BOLD, galley_on, window};
 use crate::service::image::icon;
-use degenview_market_core::market::emblem::{Emblem, Mark};
 use eframe::egui::{
     self, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, TextureId, Ui, Vec2, epaint,
     load::TexturePoll, pos2, vec2,
 };
+use local_charts_market_core::market::emblem::{Emblem, Mark};
 
 /// A disc's width as a share of the emblem's, where there are two.
 const PAIRED: f32 = 0.7;

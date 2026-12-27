@@ -1,11 +1,11 @@
 //! Registering a series and describing one.
 
 use super::{ApiError, Context, MAX_SYMBOLS, Outcome};
-use degenview_data_core::{
+use local_charts_data_core::{
     Availability, Classification, DataKind, FieldName, QuoteSide, SessionCalendar, SymbolCode,
     SymbolDefinition,
 };
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use serde::Deserialize;
 use serde_json::{Value, json};
 

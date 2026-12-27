@@ -6,7 +6,7 @@ use super::{CandleQuery, Folded, ReadError};
 use crate::code::FieldName;
 use crate::definition::SymbolDefinition;
 use crate::store::ObservationStore;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The most readings kept: more than the charts and scripts a person has open on their own data.

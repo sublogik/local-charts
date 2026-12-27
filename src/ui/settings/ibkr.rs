@@ -13,8 +13,8 @@ use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::connection_test::ConnectionTest;
 use crate::ui::settings::window::{card, section, status_message};
 use crate::ui::{kit, theme};
-use degenview_market::error::ProviderError;
 use eframe::egui;
+use local_charts_market::error::ProviderError;
 
 #[derive(Default)]
 pub struct IbkrState {
@@ -97,10 +97,10 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrState, saved: &Connection) -> Opt
                     "In its settings, open API ▸ Settings and turn on Enable ActiveX and Socket Clients."
                 ))
                 .detail(tr!(
-                    "Leave Read-Only API on: DegenView only reads prices and never places orders."
+                    "Leave Read-Only API on: Local Charts only reads prices and never places orders."
                 )),
                 Step::new(tr!(
-                    "The first time DegenView connects, the program may ask you to accept it."
+                    "The first time Local Charts connects, the program may ask you to accept it."
                 )),
             ],
             None,
@@ -164,7 +164,7 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrState, saved: &Connection) -> Opt
     ui.add(
         egui::Label::new(kit::text(
             tr!(
-                "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. DegenView holds no key or password for Interactive Brokers."
+                "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
             ),
             kit::size::CALLOUT,
             kit::REGULAR,

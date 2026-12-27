@@ -9,8 +9,8 @@ use crate::ui::kit::matching::{self, RowAction, RowState, Tally};
 use crate::ui::kit::{self, ticker_icon};
 use crate::ui::theme;
 use crate::ui::tradingview::{Action, Content, section_title, words};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Color32, Id, Layout, Rect, Ui, Vec2, pos2};
+use local_charts_market_core::DataSource;
 
 /// Where a symbol row's market starts: TradingView's names run longer than a CSV's tickers.
 const TARGET_LEFT: f32 = 300.0;
@@ -76,7 +76,7 @@ pub(super) fn show(
     ui.add(
         egui::Label::new(kit::text(
             tr!(
-                "A symbol from an exchange DegenView doesn\u{2019}t have is matched to the same \
+                "A symbol from an exchange Local Charts doesn\u{2019}t have is matched to the same \
                  pair elsewhere. Change or skip any of them."
             ),
             kit::size::SUBHEADLINE,

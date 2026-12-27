@@ -7,8 +7,8 @@ use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, size, time_text};
 use crate::ui::settings::window::{card, row, section, status_message};
 use crate::ui::theme;
-use degenview_data_core::{Observation, Values};
 use eframe::egui::{self, Vec2};
+use local_charts_data_core::{Observation, Values};
 
 /// Observations listed, newest first.
 pub const LISTED: usize = 50;
@@ -321,7 +321,7 @@ fn start(ui: &mut egui::Ui, detail: &DetailInput) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_data_core::Values;
+    use local_charts_data_core::Values;
 
     #[test]
     fn long_numbers_do_not_widen_what_holds_them() {

@@ -15,9 +15,9 @@ use crate::service::keychain::key_standing::KeyStamp;
 use crate::service::notify::Notify;
 use crate::service::work_queue::{self, PendingMap};
 use crate::store::watchlist::WatchlistStore;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::StockListing;
-use degenview_market_core::InstrumentId;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::StockListing;
+use local_charts_market_core::InstrumentId;
 use std::collections::HashMap;
 
 /// How long a failed lookup is left alone.
@@ -189,7 +189,7 @@ mod tests {
     fn no_key(_: DataSource, _: &str) -> Answer {
         Err(ProviderError::new(
             DataSource::Alpaca,
-            degenview_market::error::ErrorKind::MissingKey,
+            local_charts_market::error::ErrorKind::MissingKey,
         ))
     }
 

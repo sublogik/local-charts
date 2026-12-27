@@ -25,8 +25,8 @@ use crate::service::work_queue::{self, Pending};
 use crate::store::SharedStore;
 use crate::store::frame_cache::ChangeCached;
 use crate::ui::setup::{self, SetupAction, SetupView};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 
 /// `setting`: the steps the assistant has shown, as the saved names of `StepKey::key`. This

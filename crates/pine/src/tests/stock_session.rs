@@ -8,8 +8,8 @@ use crate::compiler::program::SymbolInfo;
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 use std::collections::HashMap;
 
 const MINUTE: i64 = 60_000;
@@ -221,7 +221,8 @@ fn a_scripts_four_hour_candle_is_the_charts_own_four_hour_candle() {
     }
     let candles = Grid::UsEquities.fold(
         &bars,
-        degenview_market_core::Timeframe::new(4, degenview_market_core::TimeUnit::Hour).unwrap(),
+        local_charts_market_core::Timeframe::new(4, local_charts_market_core::TimeUnit::Hour)
+            .unwrap(),
         false,
     );
     assert_eq!(candles.len(), 4, "two sessions of two candles");

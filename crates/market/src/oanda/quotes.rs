@@ -12,12 +12,12 @@ use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, Span};
 use crate::venue::quotes::{Background, Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -144,7 +144,7 @@ fn parse(
                     timestamp_ms: price
                         .pointer("/time")
                         .and_then(Value::as_str)
-                        .and_then(degenview_market_core::calendar::parse_iso8601),
+                        .and_then(local_charts_market_core::calendar::parse_iso8601),
                     ..SourceQuote::default()
                 },
             );
@@ -283,11 +283,11 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "eur_usd"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "XAU_USD"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "HALTED"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "NOLEVELS"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "ABSENT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "eur_usd"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "XAU_USD"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "HALTED"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "NOLEVELS"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "ABSENT"),
             ],
         )
         .unwrap();
@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(
             quotes["EUR_USD"].timestamp_ms,
             Some(
-                degenview_market_core::calendar::days_from_civil(2026, 10, 9) * 86_400_000
+                local_charts_market_core::calendar::days_from_civil(2026, 10, 9) * 86_400_000
                     + 13 * 3_600_000
             )
         );
@@ -307,7 +307,7 @@ mod tests {
             parse(
                 "not json",
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Oanda,
+                    local_charts_market_core::DataSource::Oanda,
                     "EUR_USD"
                 )]
             )
@@ -317,7 +317,7 @@ mod tests {
             parse(
                 r#"{"errorMessage":"bad"}"#,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Oanda,
+                    local_charts_market_core::DataSource::Oanda,
                     "EUR_USD"
                 )]
             )
@@ -328,7 +328,8 @@ mod tests {
 
     #[test]
     fn the_day_ago_reference_requests_the_hour_covering_the_cutoff() {
-        let hour = degenview_market_core::calendar::parse_iso8601("2026-11-25T17:00:00Z").unwrap();
+        let hour =
+            local_charts_market_core::calendar::parse_iso8601("2026-11-25T17:00:00Z").unwrap();
         let now = hour + 24 * HOUR_MS + 123_456;
         let reference = day_ago_reference(now, |start, end| {
             assert_eq!((start, end), (hour, hour + HOUR_MS));
@@ -348,7 +349,8 @@ mod tests {
 
     #[test]
     fn a_closed_hour_has_no_reference_and_is_not_fetched_again() {
-        let now = degenview_market_core::calendar::parse_iso8601("2026-11-29T23:00:00Z").unwrap();
+        let now =
+            local_charts_market_core::calendar::parse_iso8601("2026-11-29T23:00:00Z").unwrap();
         let reference = day_ago_reference(now, |_, _| Ok(Vec::new())).unwrap();
         assert_eq!(reference.price, None);
         let mut references = DayAgoReferences::default();
@@ -362,7 +364,7 @@ mod tests {
                 .stale(
                     OandaEnvironment::Live,
                     &[QuoteRequest::plain(
-                        degenview_market_core::DataSource::Oanda,
+                        local_charts_market_core::DataSource::Oanda,
                         "EUR_USD"
                     )],
                     now + 1
@@ -388,9 +390,9 @@ mod tests {
     #[test]
     fn the_publication_path_reads_only_the_cache_and_the_rest_is_stale() {
         let requests = vec![
-            QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "EUR_USD"),
-            QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "SPX500_USD"),
-            QuoteRequest::plain(degenview_market_core::DataSource::Oanda, "NOQUOTE"),
+            QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "EUR_USD"),
+            QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "SPX500_USD"),
+            QuoteRequest::plain(local_charts_market_core::DataSource::Oanda, "NOQUOTE"),
         ];
         let mut quotes: HashMap<String, SourceQuote> = requests
             .iter()
@@ -434,7 +436,7 @@ mod tests {
     fn a_reference_serves_only_the_environment_it_was_read_from() {
         let now = 25 * HOUR_MS;
         let requests = vec![QuoteRequest::plain(
-            degenview_market_core::DataSource::Oanda,
+            local_charts_market_core::DataSource::Oanda,
             "EUR_USD",
         )];
         let mut references = DayAgoReferences::default();
@@ -469,7 +471,7 @@ mod tests {
         oanda.fetch_quotes(
             Market::Spot,
             &[QuoteRequest::plain(
-                degenview_market_core::DataSource::Oanda,
+                local_charts_market_core::DataSource::Oanda,
                 "EUR_USD",
             )],
         )
@@ -539,7 +541,7 @@ mod tests {
             "/instruments/EUR_USD/candles?",
             &format!(
                 r#"{{"candles":[{{"time":"{}","volume":1,"complete":true,"mid":{{"o":"1.05","h":"1.06","l":"1.04","c":"1.05"}}}}]}}"#,
-                degenview_market_core::calendar::iso8601(cutoff)
+                local_charts_market_core::calendar::iso8601(cutoff)
             ),
         );
         first.background.take().expect("a refresh").run();

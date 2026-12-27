@@ -41,14 +41,14 @@ use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::shortcut;
 use crate::ui::theme;
 use commands::Cmd;
-use degenview_pine::compiler;
-use degenview_pine::syntax::token::Limits;
 use editor::EditorState;
 use eframe::egui::{self, Ui};
 use library::picker::Picker;
 use library::prefs::LayoutPrefs;
 pub use library::unsaved::{ExitDecision, ExitReason};
 use library::unsaved::{ExitPrompt, UnsavedChoice, UnsavedScript};
+use local_charts_pine::compiler;
+use local_charts_pine::syntax::token::Limits;
 use migrate_swift::swift_scripts_dir;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -72,7 +72,7 @@ pub enum PineStudioAction {
     SavePineAlert(Box<PineAlertSubscription>),
     /// Open the market provider's credential settings.
     OpenAlpacaSettings,
-    OpenStockSettings(degenview_market_core::DataSource),
+    OpenStockSettings(local_charts_market_core::DataSource),
     OpenOandaSettings,
     OpenTiingoSettings,
     OpenBitpandaSettings,

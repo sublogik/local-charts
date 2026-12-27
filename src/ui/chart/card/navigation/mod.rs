@@ -19,8 +19,8 @@ use crate::model::chart::viewport::{
     VerticalViewport,
 };
 use crate::ui::chart::buttons::NavAction;
-use degenview_market_core::Kline;
 use eframe::egui::{self, CursorIcon, Pos2, Rect, Response};
+use local_charts_market_core::Kline;
 
 /// How the price axis drag maps points to a stretch: this many points double or halve the range.
 const AXIS_POINTS_PER_DOUBLING: f32 = 120.0;

@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::overlay::OverlayList;
 use crate::workspace::test_support::candle;
-use degenview_market_core::market::feed::SETTLED_POLL;
+use local_charts_market_core::market::feed::SETTLED_POLL;
 use std::sync::Mutex;
 
 const HOUR: i64 = 3_600_000;
@@ -47,7 +47,7 @@ impl OverlayBackend for Fake {
 
     fn klines(
         &self,
-        market: &degenview_market_core::VenueSymbol,
+        market: &local_charts_market_core::VenueSymbol,
         _: Timeframe,
         _: u32,
     ) -> Result<LiveCandles, ProviderError> {
@@ -64,7 +64,7 @@ impl OverlayBackend for Fake {
 
     fn page(
         &self,
-        market: &degenview_market_core::VenueSymbol,
+        market: &local_charts_market_core::VenueSymbol,
         _: Timeframe,
         end: i64,
     ) -> Result<Vec<Kline>, ProviderError> {
@@ -268,7 +268,7 @@ fn one_failing_market_does_not_touch_the_others_and_is_retried_later() {
     fake.answer(
         "BADUSDT",
         Err(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "no such market",
         )),
     );

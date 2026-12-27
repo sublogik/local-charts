@@ -12,13 +12,13 @@ use super::{
 use crate::model::editor_theme::{SurfaceColor, SyntaxRole};
 use crate::ui::editor_appearance::{Appearance, EditorFont};
 use crate::ui::theme;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use eframe::egui::{
     self, Align, Align2, Margin, Rect, Shape, Stroke, SurrenderFocusOn, TextBuffer, Ui, UiBuilder,
     Vec2,
     text::{CCursor, CCursorRange},
     text_edit::{TextEditOutput, TextEditState},
 };
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::time::Duration;

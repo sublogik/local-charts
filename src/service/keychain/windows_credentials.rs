@@ -242,6 +242,26 @@ mod os {
 
 // MARK: The platform seam
 
+/// Maps a `LocalCharts.*` Windows Credential Manager service name to its pre-1.4.0 legacy target
+/// so upgrades migrate saved credentials transparently without prompting or losing keys.
+fn legacy_service(service: &str) -> Option<&'static str> {
+    match service {
+        "LocalCharts.Oanda" => Some("es.nico.degenview.oanda"),
+        "LocalCharts.CoinMarketCap" => Some("es.nico.degenview.coinmarketcap"),
+        "LocalCharts.Tiingo" => Some("es.nico.degenview.tiingo"),
+        "LocalCharts.BitpandaData" => Some("es.nico.degenview.bitpanda-data"),
+        "LocalCharts.TwelveData" => Some("es.nico.degenview.twelvedata"),
+        "LocalCharts.AI" => Some("es.nico.degenview.ai"),
+        "LocalCharts.Broker" => Some("es.nico.degenview.broker"),
+        "LocalCharts.Data" => Some("es.nico.degenview.data"),
+        "LocalCharts.MCP" => Some("es.nico.degenview.mcp"),
+        "LocalCharts.Network" => Some("es.nico.degenview.network"),
+        "LocalCharts.Snapshots" => Some("es.nico.degenview.snapshots"),
+        "LocalCharts.Webhook" => Some("es.nico.degenview.webhook"),
+        _ => None,
+    }
+}
+
 #[cfg(windows)]
 mod seam {
     use super::*;
@@ -261,6 +281,16 @@ mod seam {
                 decode_blob(&blob.0)
             }
             os::Fetched::Missing => {
+                if let Some(legacy) = legacy_service(scope.service)
+                    && let Some(old_name) = target_name(legacy, account)
+                    && let os::Fetched::Found(blob) = os::fetch(&wide(&old_name))
+                {
+                    let value = decode_blob(&blob.0);
+                    if let Some(secret) = &value {
+                        let _ = write(scope, account, secret);
+                    }
+                    return value;
+                }
                 cache().set(&name, false, Instant::now());
                 None
             }
@@ -282,6 +312,13 @@ mod seam {
                 true
             }
             os::Fetched::Missing => {
+                if let Some(legacy) = legacy_service(scope.service)
+                    && let Some(old_name) = target_name(legacy, account)
+                    && matches!(os::fetch(&wide(&old_name)), os::Fetched::Found(_))
+                {
+                    cache().set(&name, true, now);
+                    return true;
+                }
                 cache().set(&name, false, now);
                 false
             }
@@ -315,7 +352,15 @@ mod seam {
                 "That credential name cannot be used on Windows.".to_owned(),
             ));
         };
-        match os::remove(&wide(&name)) {
+        let first = os::remove(&wide(&name));
+        let legacy_result = if let Some(legacy) = legacy_service(scope.service)
+            && let Some(old_name) = target_name(legacy, account)
+        {
+            os::remove(&wide(&old_name))
+        } else {
+            Ok(())
+        };
+        match first.and(legacy_result) {
             Ok(()) => {
                 cache().set(&name, false, Instant::now());
                 Ok(())
@@ -343,6 +388,59 @@ mod tests {
             target_name("es.nico.degenview.webhook", "endpoint-3").as_deref(),
             Some("es.nico.degenview.webhook/endpoint-3")
         );
+    }
+
+    #[test]
+    fn legacy_service_maps_all_migrated_local_charts_targets() {
+        assert_eq!(
+            legacy_service("LocalCharts.Oanda"),
+            Some("es.nico.degenview.oanda")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.CoinMarketCap"),
+            Some("es.nico.degenview.coinmarketcap")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Tiingo"),
+            Some("es.nico.degenview.tiingo")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.BitpandaData"),
+            Some("es.nico.degenview.bitpanda-data")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.TwelveData"),
+            Some("es.nico.degenview.twelvedata")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.AI"),
+            Some("es.nico.degenview.ai")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Broker"),
+            Some("es.nico.degenview.broker")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Data"),
+            Some("es.nico.degenview.data")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.MCP"),
+            Some("es.nico.degenview.mcp")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Network"),
+            Some("es.nico.degenview.network")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Snapshots"),
+            Some("es.nico.degenview.snapshots")
+        );
+        assert_eq!(
+            legacy_service("LocalCharts.Webhook"),
+            Some("es.nico.degenview.webhook")
+        );
+        assert_eq!(legacy_service("LocalCharts.Unknown"), None);
     }
 
     #[test]

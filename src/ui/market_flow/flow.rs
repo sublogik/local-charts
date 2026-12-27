@@ -8,10 +8,10 @@ use crate::model::labels;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_market_core::taker_flow::{
+use eframe::egui::{self, Align, Color32, Layout, Rect, Sense, Ui, pos2, vec2};
+use local_charts_market_core::taker_flow::{
     HOUR_MS, MINUTE_MS, MINUTES, Observed, Snapshot, Spans, Volumes, full,
 };
-use eframe::egui::{self, Align, Color32, Layout, Rect, Sense, Ui, pos2, vec2};
 
 const BAR_HEIGHT: f32 = 4.0;
 const CHART_HEIGHT: f32 = 72.0;

@@ -7,9 +7,9 @@ use crate::model::custom::Secret;
 use crate::service::custom::catalog;
 use crate::store::Store;
 use crate::ui::settings::data_sources::{Preset, PushRow, PushSheet};
-use degenview_data::mapping::Mapping;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::SourceStatus;
+use local_charts_data::mapping::Mapping;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::SourceStatus;
 use std::collections::BTreeMap;
 
 pub(super) fn blank(store: &Store) -> PushSheet {

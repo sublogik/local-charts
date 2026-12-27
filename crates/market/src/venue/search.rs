@@ -1,10 +1,10 @@
 //! What a venue says about the markets it lists, apart from their candles and prices.
 
 use crate::error::ProviderError;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::asset_name::AssetNames;
-use degenview_market_core::market::traditional::TraditionalAsset;
-use degenview_market_core::{DataSource, InstrumentId, PmSeries};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::asset_name::AssetNames;
+use local_charts_market_core::market::traditional::TraditionalAsset;
+use local_charts_market_core::{DataSource, InstrumentId, PmSeries};
 use std::collections::HashMap;
 
 /// A search hit on one provider: a display label, the provider's own id, and the

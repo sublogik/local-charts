@@ -15,7 +15,7 @@
 //! rate and the bands scale with the price.
 
 use crate::model::chart::kind::PriceSource;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// The fitted line of a run of bars.
 #[derive(Clone, Copy, Debug, PartialEq)]

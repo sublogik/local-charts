@@ -12,8 +12,8 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::number;
-use degenview_market_core::market::bucket::next_bucket_start_ms;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -105,7 +105,7 @@ mod tests {
     use crate::error::ErrorKind;
     use crate::ports::fakes::Rig;
     use crate::ports::http::Error;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     /// 2026-11-16 00:00 UTC: the rig's clock is at its noon.
     const MIDNIGHT: i64 = 1_794_787_200_000;

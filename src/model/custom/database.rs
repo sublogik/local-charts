@@ -1,8 +1,8 @@
 //! A database being set up: where it is and what to ask it, as typed.
 
 use super::web::{self, Asked, FormProblem, Secret};
-use degenview_data::database::{DatabaseSettings, Engine};
-use degenview_data::rest::MIN_EVERY_SECS;
+use local_charts_data::database::{DatabaseSettings, Engine};
+use local_charts_data::rest::MIN_EVERY_SECS;
 
 const POSTGRES_PORT: u16 = 5432;
 
@@ -133,7 +133,7 @@ impl DatabaseForm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_data::database::DatabaseError;
+    use local_charts_data::database::DatabaseError;
 
     #[test]
     fn a_form_reads_back_as_the_database_it_was_made_from() {

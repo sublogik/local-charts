@@ -3,8 +3,8 @@
 //! what it subscribes to, how it is probed) is the venue's [`Session`]; this runs it.
 
 use super::{current, proxy};
-use degenview_market::venue::socket::{Frame, Keepalive, Session};
-use degenview_market_core::lock::lock;
+use local_charts_market::venue::socket::{Frame, Keepalive, Session};
+use local_charts_market_core::lock::lock;
 use std::io;
 use std::net::TcpStream;
 use std::sync::Mutex;

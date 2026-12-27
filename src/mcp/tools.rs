@@ -36,7 +36,7 @@ use crate::mcp::zero::unsign_zeros;
 use crate::model::BuiltIn;
 use crate::model::mcp::{McpAuditOutcome, Missing, Permission, is_in_app_client};
 use crate::model::pine::bundled;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use rmcp::handler::server::common::{AsRequestContext, FromContextPart};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::model::{
@@ -345,13 +345,13 @@ pub(super) fn unexpected() -> CallToolResult {
 }
 
 #[derive(Clone)]
-pub struct DegenViewMcp {
+pub struct LocalChartsMcp {
     pub(super) bridge: BridgeClient,
     pub(super) shared: Arc<McpShared>,
     tool_router: ToolRouter<Self>,
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     /// Each domain routes its own tools; this is where they are put together.
     pub fn new(bridge: BridgeClient, shared: Arc<McpShared>) -> Self {
         Self {
@@ -416,7 +416,7 @@ impl Stop {
     }
 }
 
-impl DegenViewMcp {
+impl LocalChartsMcp {
     /// Checks a call's permission and runs it, stopping it if the client leaves or cancels.
     async fn run_tool(
         &self,
@@ -671,7 +671,7 @@ fn with_permission(mut tool: Tool, permission: Permission, granted: bool) -> Too
     tool.description = Some(match tool.description.take() {
         Some(text) => {
             // Keep protocol tool IDs stable. Only rename the app in static help text.
-            let help = text.replace("DegenView", crate::build_info::NAME);
+            let help = text.replace("Local Charts", crate::build_info::NAME);
             format!("{help} {needs}").into()
         }
         None => needs.into(),
@@ -686,7 +686,7 @@ fn with_permission(mut tool: Tool, permission: Permission, granted: bool) -> Too
 }
 
 #[tool_handler(router = self.tool_router)]
-impl ServerHandler for DegenViewMcp {
+impl ServerHandler for LocalChartsMcp {
     fn get_info(&self) -> rmcp::model::ServerConfig {
         let app = crate::build_info::NAME;
         rmcp::model::ServerConfig::new(rmcp::model::ServerCapabilities::builder().enable_tools().build())

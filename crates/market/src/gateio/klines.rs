@@ -8,8 +8,8 @@ use crate::error::ProviderError;
 use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::bucket::next_bucket_start_ms;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -175,7 +175,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http::{self, Retry};
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Gate, text)

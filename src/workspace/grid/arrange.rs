@@ -1,8 +1,8 @@
-//! Which card is where. The rules are `degenview_chart_core::grid`'s; this names the workspace's
+//! Which card is where. The rules are `local_charts_chart_core::grid`'s; this names the workspace's
 //! columns and its id counter to them.
 
 use crate::workspace::ChartWorkspace;
-use degenview_chart_core::grid;
+use local_charts_chart_core::grid;
 
 impl ChartWorkspace {
     /// Gives a chart just added its place in the grid.

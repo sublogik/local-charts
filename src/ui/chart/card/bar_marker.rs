@@ -10,9 +10,9 @@ use crate::model::chart::canvas::COLLAPSED_PANE_HEIGHT;
 use crate::ui::chart::canvas::{self, CanvasStyle};
 use crate::ui::chart::time_tag;
 use crate::ui::theme;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui::{Painter, Rect, Stroke};
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 use std::time::{Duration, Instant};
 
 /// How long the marker stays up.
@@ -125,7 +125,7 @@ impl ChartCard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Timeframe;
+    use local_charts_market_core::Timeframe;
 
     fn candles(count: i64) -> Vec<Kline> {
         (0..count)
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn linked_charts_are_told_about_the_scroll() {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let bars = candles(500);
         let mut card = ChartCard::default();
         card.scroll_to_time(100 * 3_600_000, &bars);
@@ -250,7 +250,7 @@ mod tests {
             .constructed_series(
                 &bars,
                 ChartType::Renko,
-                ("BTCUSDT", degenview_market_core::DataSource::Binance),
+                ("BTCUSDT", local_charts_market_core::DataSource::Binance),
             )
             .expect("renko builds bars");
         assert_ne!(built.klines.len(), bars.len(), "the series differ");

@@ -16,7 +16,7 @@
 
 use super::{BarShape, Pending, SyntheticBar, price_path, tolerance};
 use crate::kind::ConstructionSource;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 #[derive(Clone, Copy)]
 struct Brick {

@@ -39,8 +39,8 @@ use super::vci::Vci;
 use super::venue::Venue;
 use super::venue::exchange::ExchangeVenue;
 use super::yahoo::Yahoo;
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Exchange;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Exchange;
 
 pub struct Venues {
     pub alpaca: Alpaca,

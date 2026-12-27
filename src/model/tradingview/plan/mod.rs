@@ -19,8 +19,8 @@ use crate::model::tradingview::drawing::RawDrawing;
 use crate::model::tradingview::placement::Spot;
 use crate::model::watchlist::{MAX_NAME_CHARS, Watchlist, WatchlistInstrument};
 use crate::model::{ChartAppearance, PersistedChart};
-use degenview_chart_core::grid::ChartColumn;
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
+use local_charts_chart_core::grid::ChartColumn;
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The prices worked out for [`Selection::spots`]; `None` is a spot that has none.

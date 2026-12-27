@@ -12,8 +12,8 @@ use crate::pine_studio::commands::Cmd;
 use crate::store::SharedStore;
 use crate::ui::pine::logs_view::{self as view, Feed, LogsAction, LogsState, ScriptEntry};
 use crate::ui::{PREVIEW_INSTANCE, Scrolled};
-use degenview_pine::logs::LogHistory;
 use eframe::egui::Ui;
+use local_charts_pine::logs::LogHistory;
 use std::cell::RefCell;
 
 const PREFS_KEY: &str = "pineLogs.prefs";
@@ -169,7 +169,7 @@ impl PineStudio {
         }
     }
 
-    fn logged(&self, sequence: u64) -> Option<degenview_pine::logs::LogEvent> {
+    fn logged(&self, sequence: u64) -> Option<local_charts_pine::logs::LogEvent> {
         if self.debug.has_logs() {
             return self
                 .debug

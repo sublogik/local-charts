@@ -2,8 +2,8 @@ use super::view::{StepState, ToolStep};
 use super::*;
 use crate::service::llm::prefs::AiPrefs;
 use crate::store::Store;
-use degenview_doji::agent::{Reply, Stop, ToolOutcome, ToolSpec};
-use degenview_doji::chat::ToolCall;
+use local_charts_doji::agent::{Reply, Stop, ToolOutcome, ToolSpec};
+use local_charts_doji::chat::ToolCall;
 use serde_json::json;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -709,7 +709,7 @@ fn a_file_that_is_not_text_or_too_large_is_refused_and_never_attached() {
         f.host.attach_error(),
         Some(&AttachError::NotText("chart.png".to_owned()))
     );
-    let big = vec![b'x'; degenview_doji::chat::MAX_FILE_BYTES + 1];
+    let big = vec![b'x'; local_charts_doji::chat::MAX_FILE_BYTES + 1];
     f.host.attach_path(&scratch_file("big.txt", &big));
     assert!(matches!(
         f.host.attach_error(),

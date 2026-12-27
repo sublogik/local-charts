@@ -8,8 +8,8 @@ use crate::store::{
     SharedStore,
     preferences::{self, Backup},
 };
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
@@ -32,12 +32,14 @@ pub struct Plan {
 }
 impl Plan {
     fn read(db: &crate::store::Store) -> Self {
-        let enabled = db.setting::<bool>(AUTO).unwrap_or(false);
+        let explicit = db.setting::<bool>(AUTO);
+        let enabled = explicit.unwrap_or(true);
         Self {
             enabled,
-            // New users see the shorter interval when they first enable checks.
-            frequent: db.setting::<bool>(FREQUENT).unwrap_or(!enabled),
-            download: enabled && db.setting::<bool>(DOWNLOAD).unwrap_or(false),
+            // Fresh installs check on startup, then every 30 min, and download in the background.
+            // Legacy installs that explicitly set AUTO without FREQUENT keep their daily, manual choice.
+            frequent: db.setting::<bool>(FREQUENT).unwrap_or(explicit.is_none()),
+            download: enabled && db.setting::<bool>(DOWNLOAD).unwrap_or(explicit.is_none()),
         }
     }
     fn write(self, db: &crate::store::Store) -> rusqlite::Result<()> {
@@ -145,9 +147,10 @@ impl Desktop {
         if staged {
             s.status = Task::Staged;
         }
+        // Check once shortly after startup when background updates are enabled.
         s.next = plan
-            .delay(crate::clock::now_ms(), last)
-            .map(|delay| Instant::now() + delay.max(Duration::from_secs(15)));
+            .enabled
+            .then(|| Instant::now() + Duration::from_secs(5));
     }
     pub fn view(&self) -> Display {
         let s = lock(&self.0);
@@ -583,23 +586,17 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_desktop_never_contacts_github_by_itself() {
+    fn a_fresh_desktop_checks_on_startup_and_turning_it_off_stops_all_checks() {
         let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
         let host = Desktop::default();
         host.connect(&db);
         let ctx = egui::Context::default();
         host.tick(&ctx);
-        assert!(!host.view().checking);
-        assert!(!host.view().plan.enabled);
+        let plan = host.view().plan;
+        assert!(plan.enabled && plan.frequent && plan.download);
+        assert!(lock(&host.0).next.is_some());
         assert!(!host.arm());
         assert!(host.launch().is_ok());
-        host.configure(
-            Plan {
-                enabled: true,
-                ..Default::default()
-            },
-            &ctx,
-        );
         host.configure(Plan::default(), &ctx);
         host.tick(&ctx);
         assert_eq!(lock(&db).setting::<bool>(AUTO), Some(false));

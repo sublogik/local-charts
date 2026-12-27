@@ -4,7 +4,7 @@
 //! A drawing that is not shared stays in its chart's [`super::market::MarketDrawings`].
 
 use super::{Drawing, lenient, market};
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Synced drawings are numbered from here: above any counter of a chart's own drawings, so the two

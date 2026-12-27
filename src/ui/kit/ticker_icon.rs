@@ -3,11 +3,11 @@
 
 use super::{BOLD, emblem, galley_on, source_logo, window};
 use crate::service::image::icon;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::emblem as marks;
-use degenview_market_core::market::grammar::biquote::Class;
-use degenview_market_core::market::metatrader::Kind;
 use eframe::egui::{self, Color32, CornerRadius, FontId, Painter, Rect, Ui, Vec2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::emblem as marks;
+use local_charts_market_core::market::grammar::biquote::Class;
+use local_charts_market_core::market::metatrader::Kind;
 
 /// A coin, company or market logo in a circle; a hue-seeded monogram until (or unless) the
 /// shared icon cache resolves one. Crypto shares one lookup per base asset.

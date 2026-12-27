@@ -11,11 +11,11 @@ use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, sheet, size};
 use crate::ui::settings::window::{card, row, status_message};
 use crate::ui::theme;
-use degenview_data::source::{Connector, Setup, SourceDefinition};
-use degenview_data::time::TimeFormat;
-use degenview_data_core::{Classification, DataKind, SessionCalendar};
-use degenview_market_core::Timeframe;
 use eframe::egui::{self, Id, Vec2};
+use local_charts_data::source::{Connector, Setup, SourceDefinition};
+use local_charts_data::time::TimeFormat;
+use local_charts_data_core::{Classification, DataKind, SessionCalendar};
+use local_charts_market_core::Timeframe;
 
 const WIDTH: f32 = 600.0;
 const HEIGHT: f32 = 500.0;
@@ -972,8 +972,8 @@ fn series_step(ui: &mut egui::Ui, open: &mut Sheet) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_data::mapping::{Mapping, ValueColumns};
-    use degenview_data::source::Connector;
+    use local_charts_data::mapping::{Mapping, ValueColumns};
+    use local_charts_data::source::Connector;
 
     #[test]
     fn a_source_being_changed_says_so_before_anything_is_asked() {

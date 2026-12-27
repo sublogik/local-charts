@@ -7,11 +7,11 @@ use crate::mcp::bridge::McpError;
 use crate::mcp::types::{EditAction, EditStatus, PineEditResult};
 use crate::model::pine::script::{LocalScript, ScriptDraft, ScriptType};
 use crate::store::scripts::{ScriptStore, ScriptStoreError, declared_type, hash_source};
-use degenview_pine::syntax::token::DiagnosticSeverity;
+use local_charts_pine::syntax::token::DiagnosticSeverity;
 
 fn changed_on_disk() -> McpError {
     McpError::Conflict(
-        "The script's file was changed outside DegenView after it was opened, so nothing was saved. Resolve it in Pine Studio (keep the file's text or your editor's), then read the script again and retry".into(),
+        "The script's file was changed outside Local Charts after it was opened, so nothing was saved. Resolve it in Pine Studio (keep the file's text or your editor's), then read the script again and retry".into(),
     )
 }
 

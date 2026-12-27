@@ -4,7 +4,7 @@
 //! so a restored chart needs no script store to run it.
 
 use crate::model::pine::script::SavedScript;
-use degenview_pine::compiler::program::InputValue;
+use local_charts_pine::compiler::program::InputValue;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;

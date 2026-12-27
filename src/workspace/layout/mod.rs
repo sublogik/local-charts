@@ -18,9 +18,9 @@ use crate::model::{ChartConfig, ChartStudies, ChartSyncSettings, LayoutSnapshot,
 use crate::ui::workspace::layout_prompts::{
     self, NameOutcome, NamePrompt, PendingLayout, UnsavedChoice,
 };
-use degenview_chart_core::grid;
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui;
+use local_charts_chart_core::grid;
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
 
 impl ChartWorkspace {
     pub fn persisted(&self) -> PersistedWorkspace {
@@ -736,8 +736,8 @@ mod tests {
     use crate::workspace::test_support::{
         chart_with_drawings, drawing_ids, empty_workspace, rectangle, unreadable,
     };
-    use degenview_market_core::lock::lock;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::lock::lock;
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     /// What another Mac's edit looks like once iCloud Sync has stored it: the saved layout's
     /// drawings for one chart replaced.
@@ -1748,7 +1748,7 @@ mod tests {
 
     #[test]
     fn adding_a_chart_to_a_linked_workspace_leaves_existing_panes_alone() {
-        use degenview_market::venue::search::SearchResult;
+        use local_charts_market::venue::search::SearchResult;
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(1);
         workspace.add_chart_with_symbol("BTCUSDT", DataSource::Binance, &ctx);

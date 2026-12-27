@@ -8,7 +8,7 @@ use crate::runtime::execution::ExecutionController;
 use crate::runtime::session::Session;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -77,7 +77,7 @@ fn a_month_of_31_days_takes_its_last_day_and_closes_on_the_first() {
         None,
     )
     .expect("compiles")
-    .with_timeframe(degenview_market_core::Timeframe::MONTH_1);
+    .with_timeframe(local_charts_market_core::Timeframe::MONTH_1);
     let update = chart.update(&months, None, APR_1_2024 + DAY);
     assert!(update.error.is_none(), "{:?}", update.error);
     let plot = |index: usize| -> Vec<f64> {
@@ -149,7 +149,7 @@ fn session(asked: &Arc<AtomicUsize>, failing: usize, gives: Option<Vec<Kline>>) 
         })),
         None,
     );
-    session.configured_timeframe = Some(degenview_market_core::Timeframe::HOUR_1);
+    session.configured_timeframe = Some(local_charts_market_core::Timeframe::HOUR_1);
     session
 }
 

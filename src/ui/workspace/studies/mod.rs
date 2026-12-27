@@ -10,8 +10,8 @@ use crate::model::study_templates::{
     Book, Choice, LibraryItem, NameError, Starter, Studies, Study, library,
 };
 use crate::ui::pine::settings_popover::PineSettingsPopover;
-use degenview_market_core::Timeframe;
-use degenview_pine::outputs::style_overrides::StyleRow;
+use local_charts_market_core::Timeframe;
+use local_charts_pine::outputs::style_overrides::StyleRow;
 use std::sync::Arc;
 
 pub enum Target {

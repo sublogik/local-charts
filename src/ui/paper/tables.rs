@@ -768,7 +768,7 @@ pub fn footer_note(tab: PaperTab, facts: &FooterFacts) -> String {
 mod tests {
     use super::*;
     use crate::model::paper::{PaperOrder, PaperOrderEventKind, PaperOrderRole, PaperOrderStatus};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn the_side_column_holds_its_tags_in_every_language() {

@@ -1,4 +1,4 @@
-//! The tools of the built-in assistant as `degenview-doji` sees them: the tool list a model is
+//! The tools of the built-in assistant as `local-charts-doji` sees them: the tool list a model is
 //! offered, and a call run through the in-process session ([`inapp::Session`]), so each one passes
 //! every check an MCP client's does.
 //!
@@ -10,8 +10,8 @@
 
 use super::inapp::{Session, SessionError};
 use crate::model::mcp::InAppMode;
-use degenview_doji::agent::{ToolHost, ToolOutcome, ToolSpec};
-use degenview_doji::chat::{Image, Mode, ToolCall};
+use local_charts_doji::agent::{ToolHost, ToolOutcome, ToolSpec};
+use local_charts_doji::chat::{Image, Mode, ToolCall};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
 

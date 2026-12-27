@@ -15,15 +15,15 @@ use crate::ui::kit::popover::{self, Placement};
 use crate::ui::kit::{self, SEMIBOLD};
 use crate::ui::settings::card;
 use crate::ui::theme;
-use degenview_pine::compiler;
-use degenview_pine::compiler::program::InputSchema;
-use degenview_pine::inputs::values::{self, InputValues};
-use degenview_pine::outputs::style_overrides::{StyleOverrides, StyleRow};
-use degenview_pine::syntax::token::Limits;
 use eframe::egui::{
     self, Align, Context, CursorIcon, Id, Label, Layout, Rect, ScrollArea, Sense, Ui, UiBuilder,
     Vec2, vec2,
 };
+use local_charts_pine::compiler;
+use local_charts_pine::compiler::program::InputSchema;
+use local_charts_pine::inputs::values::{self, InputValues};
+use local_charts_pine::outputs::style_overrides::{StyleOverrides, StyleRow};
+use local_charts_pine::syntax::token::Limits;
 use std::collections::HashMap;
 
 const WIDTH: f32 = 480.0;
@@ -172,7 +172,7 @@ impl PineSettingsPopover {
     pub(crate) fn edit_for_test(
         &mut self,
         name: &str,
-        value: degenview_pine::compiler::program::InputValue,
+        value: local_charts_pine::compiler::program::InputValue,
     ) {
         self.inputs.insert(name.to_owned(), value);
     }
@@ -570,9 +570,9 @@ fn rebase<V: Clone + PartialEq>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::compiler::program::InputValue;
-    use degenview_pine::outputs::style_overrides::StyleKind;
     use eframe::egui::{self, pos2, vec2};
+    use local_charts_pine::compiler::program::InputValue;
+    use local_charts_pine::outputs::style_overrides::StyleKind;
 
     fn instance(source: &str) -> PineInstance {
         PineInstance::new(1, None, "Test", source)

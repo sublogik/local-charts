@@ -2,9 +2,9 @@
 pub mod amount;
 pub mod financial;
 pub mod snapshot;
-use degenview_market_core::DataSource;
-use degenview_market_core::screener::Field;
-use degenview_market_core::screener::{
+use local_charts_market_core::DataSource;
+use local_charts_market_core::screener::Field;
+use local_charts_market_core::screener::{
     Candidate, Cap, Comparison, Filters, Metric, Preset, parse_list,
 };
 use serde::{Deserialize, Serialize};
@@ -137,7 +137,7 @@ impl Default for Preferences {
             source: DataSource::Ibkr,
             custom: false,
             extended: true,
-            selected_mas: degenview_market_core::screener::ALL_MAS,
+            selected_mas: local_charts_market_core::screener::ALL_MAS,
             ma_dollars: false,
             sort_column: None,
             sort_ascending: None,

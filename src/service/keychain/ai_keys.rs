@@ -9,11 +9,15 @@ use crate::service::keychain::cached_secret::CachedSecret;
 use crate::service::keychain::webhook_secrets::Scope;
 use crate::service::llm::ProviderKind;
 use crate::service::webhook::delivery::SecretStoreError;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-const SERVICE: &str = "es.nico.degenview.ai";
+const SERVICE: &str = if crate::paths::PERSONAL {
+    "LocalCharts.AI"
+} else {
+    "es.nico.degenview.ai"
+};
 const SCOPE: Scope = Scope {
     service: SERVICE,
     shared_group: false,

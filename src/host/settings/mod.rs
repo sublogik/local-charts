@@ -188,8 +188,8 @@ impl SettingsHost {
         self.open_service(Service::Alpaca);
     }
 
-    pub fn open_stock_feed(&mut self, source: degenview_market_core::DataSource) {
-        use degenview_market_core::DataSource;
+    pub fn open_stock_feed(&mut self, source: local_charts_market_core::DataSource) {
+        use local_charts_market_core::DataSource;
         match source {
             DataSource::Ibkr => self.open_service(Service::Ibkr),
             DataSource::Schwab => self.open_service(Service::Schwab),
@@ -518,7 +518,7 @@ impl SettingsHost {
             if check_is_due(self.metatrader_check.as_mut(), Duration::from_secs(3)) {
                 let asked = bridge.clone();
                 let check = work_queue::start_for(
-                    degenview_market_core::DataSource::MetaTrader,
+                    local_charts_market_core::DataSource::MetaTrader,
                     None,
                     move || {
                         asked.check();
@@ -541,7 +541,7 @@ impl SettingsHost {
         self.state.network.status = Some(match report {
             ApplyReport::PasswordSaved => StatusMessage::saved_securely(),
             ApplyReport::PasswordNotKept(error) => StatusMessage::error(tr!(
-                "The password could not be saved for later ({error}). It works until you quit DegenView.",
+                "The password could not be saved for later ({error}). It works until you quit Local Charts.",
                 error = error.0
             )),
         });
@@ -688,7 +688,7 @@ impl SettingsHost {
             TiingoAction::SetBackground(on) => {
                 // The switch shows what is read back, so a write that failed puts it back.
                 if let Err(error) = store.set_setting(archive::SETTING_KEY, &on) {
-                    eprintln!("DegenView: could not save the Tiingo download switch: {error}");
+                    eprintln!("Local Charts: could not save the Tiingo download switch: {error}");
                 } else {
                     archive::set_enabled(on);
                 }

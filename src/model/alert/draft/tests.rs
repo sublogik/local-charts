@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::alert::message::{DEFAULT_PRICE_ALERT_TEMPLATE, render};
 use crate::model::alert::{AlertCurrency, AlertSound, AlertSoundChoice, AlertSoundRepeat};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 
 fn asset() -> AlertAsset {
@@ -375,7 +375,7 @@ fn the_webhook_preview_renders_with_this_alerts_own_market() {
 }
 
 fn series(code: &str, stale_after_secs: Option<u64>) -> PriceAlertDraft {
-    use degenview_market_core::market::custom::{CustomMarket, set};
+    use local_charts_market_core::market::custom::{CustomMarket, set};
     set(
         code,
         CustomMarket {

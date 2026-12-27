@@ -47,8 +47,8 @@ impl Prepared {
     pub(crate) fn for_test() -> Self {
         Self {
             exe: PathBuf::from("/home/me/.local/bin/degenview"),
-            staging: PathBuf::from("/home/me/.local/bin/.DegenView-update"),
-            new_exe: PathBuf::from("/home/me/.local/bin/.DegenView-update/new/degenview"),
+            staging: PathBuf::from("/home/me/.local/bin/.Local Charts-update"),
+            new_exe: PathBuf::from("/home/me/.local/bin/.Local Charts-update/new/degenview"),
         }
     }
 }
@@ -88,7 +88,10 @@ fn target_for(exe: &Path, source_root: &Path) -> Result<PathBuf, String> {
         && exe
             .file_stem()
             .and_then(|s| s.to_str())
-            .and_then(|name| name.strip_prefix("degenview-"))
+            .and_then(|name| {
+                name.strip_prefix("local_charts-")
+                    .or_else(|| name.strip_prefix("degenview-"))
+            })
             .is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
     if crate::paths::PERSONAL || cargo_dependency || exe.starts_with(source_root) {
         return Err(tr!("A development build does not update itself.").to_owned());
@@ -97,12 +100,12 @@ fn target_for(exe: &Path, source_root: &Path) -> Result<PathBuf, String> {
     if !is_writable(parent) {
         return Err(if cfg!(windows) {
             tr!(
-                "{folder} is not writable. Move DegenView to a folder you own, such as Documents.",
+                "{folder} is not writable. Move Local Charts to a folder you own, such as Documents.",
                 folder = parent.display()
             )
         } else {
             tr!(
-                "{folder} is not writable. Install DegenView in a folder you own, such as ~/.local/bin.",
+                "{folder} is not writable. Install Local Charts in a folder you own, such as ~/.local/bin.",
                 folder = parent.display()
             )
         });
@@ -197,7 +200,7 @@ pub fn apply(prepared: &Prepared) -> Result<(), String> {
 pub fn relaunch(prepared: &Prepared) -> Result<(), String> {
     spawn_relaunch(&prepared.exe).map_err(|error| {
         tr!(
-            "Updated, but could not restart: {error}. Reopen DegenView.",
+            "Updated, but could not restart: {error}. Reopen Local Charts.",
             error = error
         )
     })
@@ -338,7 +341,7 @@ fn predecessor_pid(args: impl Iterator<Item = OsString>) -> Option<u32> {
 
 /// What the new process says when the one it replaces never exited.
 fn predecessor_running() -> &'static str {
-    tr!("The previous DegenView is still running. Close it, then open DegenView again.")
+    tr!("The previous Local Charts is still running. Close it, then open Local Charts again.")
 }
 
 /// Run first thing at startup: when an update started this process, waits (at most
@@ -377,7 +380,7 @@ fn wait_for_pid(pid: u32, millis: u32) -> Result<(), String> {
         WAIT_OBJECT_0 => Ok(()),
         WAIT_TIMEOUT => Err(predecessor_running().to_owned()),
         other => Err(tr!(
-            "Could not wait for the previous DegenView to exit (wait returned {code}).",
+            "Could not wait for the previous Local Charts to exit (wait returned {code}).",
             code = format!("{other:#x}")
         )),
     }

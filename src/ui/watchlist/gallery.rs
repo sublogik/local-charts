@@ -11,11 +11,11 @@ use crate::ui::render_tests::Screen;
 use crate::ui::theme;
 use crate::ui::watchlist::sidebar::{self, WatchlistSidebarInput, WatchlistSidebarState};
 use crate::ui::watchlist::style;
-use degenview_market_core::DataSource;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
-use degenview_market_core::market::trend::Trend;
 use eframe::egui::{self, Vec2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+use local_charts_market_core::market::trend::Trend;
 use std::collections::HashMap;
 
 /// Symbol, name as a search hit gives it, price, day's change, volume, and the month's drift.

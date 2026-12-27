@@ -9,11 +9,11 @@ use super::venue::search::{Found, SymbolSearch};
 use crate::candles::downsample;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::venue::search::SearchResult;
-use degenview_market_core::market::cmc::{
+use local_charts_market_core::market::cmc::{
     ALTCOIN_HISTORICAL, ALTCOIN_LATEST, CHART_TYPES, Classification, FEAR_GREED_HISTORICAL,
     FEAR_GREED_LATEST, LatestReading,
 };
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -445,7 +445,7 @@ fn parse_date(text: &str) -> Option<i64> {
         .next()?
         .parse()
         .ok()?;
-    let days = degenview_market_core::calendar::days_from_civil(year, month, day);
+    let days = local_charts_market_core::calendar::days_from_civil(year, month, day);
     Some((days * 86_400 + hour * 3_600 + minute * 60 + second) * 1_000)
 }
 
@@ -455,7 +455,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http;
     use crate::venue::search::{Cut, Order};
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::CoinMarketCap, text)

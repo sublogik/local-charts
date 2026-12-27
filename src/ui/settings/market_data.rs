@@ -12,8 +12,8 @@ use crate::ui::settings::forms::{FormAction, FormInputs, KeyForms};
 use crate::ui::settings::tiingo::{self, TiingoAction, TiingoState};
 use crate::ui::settings::{dxfeed, fold_card, ibkr, sec_edgar};
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 /// One service on the page.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -137,9 +137,9 @@ impl Service {
     /// What the unfolded card says first.
     pub(in crate::ui) fn about(self) -> &'static str {
         match self {
-            Self::Alpaca => tr!("Connect Alpaca to chart US stocks and ETFs in DegenView."),
+            Self::Alpaca => tr!("Connect Alpaca to chart US stocks and ETFs in Local Charts."),
             Self::Oanda => {
-                tr!("Connect Oanda to chart forex, metals and index CFDs in DegenView.")
+                tr!("Connect Oanda to chart forex, metals and index CFDs in Local Charts.")
             }
             Self::Tiingo => tr!(
                 "Connect Tiingo's free plan to chart forex pairs, metals and index CFDs, with their history kept on this computer."
@@ -390,7 +390,7 @@ mod tests {
                         page_shell(
                             &mut shell,
                             SettingsSection::MarketData,
-                            "Connect the services DegenView reads market data and company filings from.",
+                            "Connect the services Local Charts reads market data and company filings from.",
                             |ui| {
                                 body(
                                     ui,

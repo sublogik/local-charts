@@ -15,9 +15,9 @@ pub mod unit;
 pub use unit::{FxRates, PriceUnit};
 
 use crate::model::watchlist::new_id;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::OwnReading;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::OwnReading;
+use local_charts_market_core::{DataSource, InstrumentId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 pub type AlertId = u64;

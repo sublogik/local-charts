@@ -4,8 +4,8 @@
 //! however it ends.
 
 use super::supervisor::Supervisor;
-use degenview_data::source::SourceDefinition;
-use degenview_data_core::{SeriesRef, SymbolDefinition};
+use local_charts_data::source::SourceDefinition;
+use local_charts_data_core::{SeriesRef, SymbolDefinition};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::Path;
@@ -97,10 +97,10 @@ impl AwayReader {
 mod tests {
     use super::*;
     use crate::service::custom::tests::{Scratch, flow_source, wait_for};
-    use degenview_data::decode::Format;
-    use degenview_data::mapping::{Mapping, ValueColumns};
-    use degenview_data::source::Connector;
-    use degenview_data_core::{ConnectionState, DataKind, SymbolCode};
+    use local_charts_data::decode::Format;
+    use local_charts_data::mapping::{Mapping, ValueColumns};
+    use local_charts_data::source::Connector;
+    use local_charts_data_core::{ConnectionState, DataKind, SymbolCode};
 
     #[test]
     fn the_app_is_open_while_anyone_says_so() {

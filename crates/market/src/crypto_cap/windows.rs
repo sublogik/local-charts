@@ -8,7 +8,7 @@
 use super::interval::{Interval, Window};
 use crate::error::ProviderError;
 use crate::ports::cache::CacheStore;
-use degenview_market_core::market::crypto_cap::{Reading, TetherCap};
+use local_charts_market_core::market::crypto_cap::{Reading, TetherCap};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::time::Duration;

@@ -1,7 +1,7 @@
 //! The names in the system's hosts file. A DNS server knows nothing of them, so the system looks
 //! them up. Read on the worker about to connect, again when the file changed.
 
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::PathBuf;

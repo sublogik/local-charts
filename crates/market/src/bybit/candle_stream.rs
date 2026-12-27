@@ -8,9 +8,9 @@ use super::wire::Category;
 use super::{Bybit, KEEPALIVE};
 use crate::venue::socket::Session;
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar::perpetual::{join_market, split_market};
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar::perpetual::{join_market, split_market};
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 

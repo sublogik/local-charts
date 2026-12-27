@@ -2,13 +2,13 @@
 //! market. A pair is split only at a known quote currency; a venue no provider serves, and a
 //! derivative, are reported as such and left for the user to map.
 
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::crypto_cap;
-use degenview_market_core::market::grammar;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::market::venue;
-use degenview_market_core::market::yahoo_listing;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::crypto_cap;
+use local_charts_market_core::market::grammar;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::market::venue;
+use local_charts_market_core::market::yahoo_listing;
 use std::fmt;
 
 /// What a chart, drawing or watchlist row names, upper-cased: usually `COINBASE:BTCUSD`. Anything

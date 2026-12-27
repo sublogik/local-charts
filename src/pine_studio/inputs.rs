@@ -8,11 +8,13 @@ use crate::ui::icons::Icon;
 use crate::ui::kit::StepDirection as Direction;
 use crate::ui::settings::card;
 use crate::ui::theme;
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
-use degenview_pine::compiler::program::{InputControl, InputDefinition, InputSchema, InputValue};
-use degenview_pine::inputs::values::{InputEdit, InputValues};
-use degenview_pine::syntax::token::ValueType;
 use eframe::egui::{self, Align, FontId, Id, Layout, Margin, Ui, vec2};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_pine::compiler::program::{
+    InputControl, InputDefinition, InputSchema, InputValue,
+};
+use local_charts_pine::inputs::values::{InputEdit, InputValues};
+use local_charts_pine::syntax::token::ValueType;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -650,7 +652,8 @@ fn timeframes() -> Vec<(&'static str, String)> {
 
 /// Whether a session input holds a session Pine can read (an empty one is the chart's own).
 fn session_is_valid(text: &str) -> bool {
-    text.is_empty() || degenview_pine::time::trading_session::TradingSession::parse(text).is_some()
+    text.is_empty()
+        || local_charts_pine::time::trading_session::TradingSession::parse(text).is_some()
 }
 
 /// `labels`, plus `current` when it matches none of them, so the picker has something to show.
@@ -1223,7 +1226,7 @@ mod tests {
             step: None,
             options: None,
             option_titles: None,
-            display: degenview_pine::outputs::DISPLAY_ALL,
+            display: local_charts_pine::outputs::DISPLAY_ALL,
             active: None,
         }
     }
@@ -1469,7 +1472,7 @@ mod tests {
         let mut stored: Vec<&str> = timeframes().iter().map(|(stored, _)| *stored).collect();
         for text in &stored {
             assert!(
-                text.is_empty() || degenview_pine::time::seconds_of_timeframe(text).is_some(),
+                text.is_empty() || local_charts_pine::time::seconds_of_timeframe(text).is_some(),
                 "{text}"
             );
         }
@@ -1485,7 +1488,7 @@ mod tests {
     fn every_source_input_offers_resolves_as_a_series() {
         for name in SOURCES {
             assert!(
-                degenview_pine::check::builtin_types::identifier(name)
+                local_charts_pine::check::builtin_types::identifier(name)
                     .kind()
                     .is_some(),
                 "{name}"
@@ -1577,15 +1580,15 @@ mod tests {
 
     #[test]
     fn a_greyed_out_input_cannot_be_changed_and_an_active_one_can() {
-        let switch = |active: Option<degenview_pine::syntax::ast::Expression>| InputSchema {
+        let switch = |active: Option<local_charts_pine::syntax::ast::Expression>| InputSchema {
             inputs: vec![InputDefinition {
                 active,
                 ..def("flag", ValueType::Bool, InputValue::Bool(true), None)
             }],
         };
-        let locked = degenview_pine::syntax::ast::Expression::Literal(
-            degenview_pine::syntax::ast::Literal::Bool(false),
-            degenview_pine::syntax::token::SourceRange::ZERO,
+        let locked = local_charts_pine::syntax::ast::Expression::Literal(
+            local_charts_pine::syntax::ast::Literal::Bool(false),
+            local_charts_pine::syntax::token::SourceRange::ZERO,
         );
         let values = InputValues::default();
         assert_eq!(
@@ -2084,9 +2087,9 @@ mod tests {
 
     #[test]
     fn inline_row_honors_per_input_active_state() {
-        let locked = degenview_pine::syntax::ast::Expression::Literal(
-            degenview_pine::syntax::ast::Literal::Bool(false),
-            degenview_pine::syntax::token::SourceRange::ZERO,
+        let locked = local_charts_pine::syntax::ast::Expression::Literal(
+            local_charts_pine::syntax::ast::Literal::Bool(false),
+            local_charts_pine::syntax::token::SourceRange::ZERO,
         );
         let schema = InputSchema {
             inputs: vec![
@@ -2195,10 +2198,10 @@ h = input.color(color.blue, "", inline = "r", group = "G")
 i = input.string("text", "Text", inline = "r", group = "G")
 plot(close)
 "#;
-        let program = degenview_pine::compiler::compile(
+        let program = local_charts_pine::compiler::compile(
             source,
-            degenview_pine::syntax::token::Limits::default(),
-            &degenview_pine::compiler::NoLibraries,
+            local_charts_pine::syntax::token::Limits::default(),
+            &local_charts_pine::compiler::NoLibraries,
         );
         assert!(program.is_valid(), "{:?}", program.diagnostics);
         for compact in [false, true] {
@@ -2247,10 +2250,10 @@ t     = input.time(1709994600000, "Start", inline = "pt", group = "Anchor")
 p     = input.price(100.5, "Price", inline = "pt", group = "Anchor")
 plot(close)
 "#;
-        let program = degenview_pine::compiler::compile(
+        let program = local_charts_pine::compiler::compile(
             source,
-            degenview_pine::syntax::token::Limits::default(),
-            &degenview_pine::compiler::NoLibraries,
+            local_charts_pine::syntax::token::Limits::default(),
+            &local_charts_pine::compiler::NoLibraries,
         );
         assert!(program.is_valid(), "{:?}", program.diagnostics);
         for (theme_name, app_theme) in [

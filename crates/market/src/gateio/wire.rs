@@ -5,7 +5,7 @@
 use super::Gate;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 impl Gate {
     /// A request, with Gate.io's refusals told apart from a network failure: its statuses mean

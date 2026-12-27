@@ -3,8 +3,8 @@
 
 use super::{PreviewMarket, PreviewState};
 use crate::ui::chart::symbol_picker::ScriptPick;
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 impl PreviewState {
     /// Opens the picker, searching for the market on the preview.

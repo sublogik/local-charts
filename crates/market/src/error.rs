@@ -3,7 +3,7 @@
 //! reads are written where they are shown (`service::provider_message`), in the language in use.
 
 use crate::ports::http;
-use degenview_market_core::{DataSource, Listing, Timeframe};
+use local_charts_market_core::{DataSource, Listing, Timeframe};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProviderError {

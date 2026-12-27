@@ -212,16 +212,16 @@ fn check(ui: &mut egui::Ui, input: &NetworkInput, actions: &mut Vec<NetworkActio
 pub(super) fn failure(error: &DnsError) -> String {
     match error {
         DnsError::Unreachable(_) => {
-            tr!("This server cannot be reached. Until it can, DegenView cannot look up names.")
+            tr!("This server cannot be reached. Until it can, Local Charts cannot look up names.")
                 .to_owned()
         }
         DnsError::TimedOut => tr!(
-            "This server did not answer in time. Until it does, DegenView cannot look up names."
+            "This server did not answer in time. Until it does, Local Charts cannot look up names."
         )
         .to_owned(),
         // "HTTP Version Not Supported": the app's client speaks HTTP/1.1 only.
         DnsError::Status(505) => {
-            tr!("This server needs HTTP/2, which DegenView does not speak. Choose another one.")
+            tr!("This server needs HTTP/2, which Local Charts does not speak. Choose another one.")
                 .to_owned()
         }
         DnsError::Status(status) => tr!(

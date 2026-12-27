@@ -4,8 +4,8 @@ use super::interval::{Interval, Window};
 use super::{PACE, parse};
 use crate::error::ProviderError;
 use crate::ports::http::{Http, Request, Retry};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::crypto_cap::{Reading, TetherCap};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::crypto_cap::{Reading, TetherCap};
 
 const URL: &str = "https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/historical";
 

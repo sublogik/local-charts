@@ -4,8 +4,8 @@ use crate::model::Tool;
 use crate::ui::ViewMove;
 use crate::ui::workspace::tool_sidebar::{self, ToolSidebarAction};
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 impl ChartWorkspace {
     pub(in crate::workspace) fn show_tool_rail(

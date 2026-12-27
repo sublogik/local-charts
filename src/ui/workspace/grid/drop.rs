@@ -7,8 +7,8 @@ use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_chart_core::grid;
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Shape, Stroke, Ui, pos2, vec2};
+use local_charts_chart_core::grid;
 use std::time::{Duration, Instant};
 
 /// Width of the right-edge strip while a chart is dragged (Swift `gridNewColumnDropWidth`).

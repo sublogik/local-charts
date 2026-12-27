@@ -22,9 +22,9 @@ use crate::model::labels;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::kit::time_text::clock_time_seconds;
-use degenview_market_core::depth::{DepthSnapshot, Link, Price};
-use degenview_market_core::exchange::ExchangeMarket;
 use eframe::egui::Ui;
+use local_charts_market_core::depth::{DepthSnapshot, Link, Price};
+use local_charts_market_core::exchange::ExchangeMarket;
 
 /// `price` written with exactly `decimals` places and thousands grouped, as a chart prints a price.
 fn price_text(price: Price, decimals: u8) -> String {

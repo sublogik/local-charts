@@ -201,9 +201,9 @@ pub fn extract_exe(bytes: &[u8], dest_dir: &Path) -> Result<std::path::PathBuf, 
     }
     let mut entry = archive
         .by_name(EXE_NAME)
-        .map_err(|_| tr!("The download is not a DegenView app.").to_owned())?;
+        .map_err(|_| tr!("The download is not a Local Charts app.").to_owned())?;
     if !entry.is_file() || entry.size() > MAX_UNPACKED_BYTES {
-        return Err(tr!("The download is not a DegenView app.").to_owned());
+        return Err(tr!("The download is not a Local Charts app.").to_owned());
     }
     std::fs::create_dir_all(dest_dir).map_err(|error| failed(&error))?;
     let dest = dest_dir.join(EXE_NAME);
@@ -232,7 +232,7 @@ const fn expected_machine() -> u16 {
 fn pe_machine(exe: &Path) -> Result<u16, String> {
     use std::io::{Read, Seek, SeekFrom};
 
-    let not_degenview = || tr!("The download is not a DegenView app.").to_owned();
+    let not_degenview = || tr!("The download is not a Local Charts app.").to_owned();
     let mut file = std::fs::File::open(exe).map_err(|_| not_degenview())?;
     let mut dos = [0u8; 64];
     file.read_exact(&mut dos).map_err(|_| not_degenview())?;
@@ -289,7 +289,7 @@ fn extract_tar_gz_binary_within(
     let failed = |error: &dyn std::fmt::Display| {
         tr!("Could not unpack the download: {error}", error = error)
     };
-    let not_degenview = || tr!("The download is not a DegenView app.").to_owned();
+    let not_degenview = || tr!("The download is not a Local Charts app.").to_owned();
     if bytes.get(..2) != Some(&[0x1f, 0x8b]) {
         return Err(tr!("The download is not a valid archive.").to_owned());
     }
@@ -346,7 +346,7 @@ const fn expected_elf_machine() -> u16 {
 fn elf_machine(path: &Path) -> Result<u16, String> {
     use std::io::Read;
 
-    let not_degenview = || tr!("The download is not a DegenView app.").to_owned();
+    let not_degenview = || tr!("The download is not a Local Charts app.").to_owned();
     let mut header = [0u8; 20];
     std::fs::File::open(path)
         .and_then(|mut file| file.read_exact(&mut header))
@@ -375,7 +375,7 @@ pub fn check_elf(path: &Path) -> Result<(), String> {
 /// The unpacked bundle must be exactly DegenView: both of its executables with our bundle ids, no
 /// other launchable file, and no link that leaves the bundle.
 pub fn check_bundle(app: &Path) -> Result<(), String> {
-    let not_degenview = || tr!("The download is not a DegenView app.").to_owned();
+    let not_degenview = || tr!("The download is not a Local Charts app.").to_owned();
     let helper = app.join(HELPER_APP);
     let declares = |bundle: &Path, id: &str| {
         std::fs::read_to_string(bundle.join("Contents/Info.plist"))
@@ -394,7 +394,7 @@ pub fn check_bundle(app: &Path) -> Result<(), String> {
     let expected = [main_executable, helper_executable];
     inspect(app, app, &expected).map_err(|problem| {
         tr!(
-            "The download is not a DegenView app ({problem}).",
+            "The download is not a Local Charts app ({problem}).",
             problem = problem
         )
     })

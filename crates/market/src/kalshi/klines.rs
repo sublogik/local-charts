@@ -8,8 +8,8 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::Request;
 use crate::venue::candles::NewestCandles;
 use crate::venue::prediction::replace_last_price;
-use degenview_market_core::market::{grammar, line};
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::market::{grammar, line};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use serde_json::Value;
 
 /// The candlestick periods Kalshi serves, in minutes.
@@ -119,7 +119,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http::{self, Retry};
     use crate::venue::candles::NewestCandles;
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Kalshi, text)

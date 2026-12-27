@@ -6,9 +6,9 @@
 
 pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
 use crate::store::Store;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 /// Paint the newest whole weekly or monthly buckets as soon as one history
 /// page arrives. The normal refresh can reuse this page while filling the

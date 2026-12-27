@@ -8,8 +8,8 @@ use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::{NAME_SEPARATOR, SymbolSearch};
 use crate::venue::socket::{Frame, Keepalive};
 use crate::venue::streams::{CandleStream, QuoteStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 
 /// The rig's clock in epoch seconds.

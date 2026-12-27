@@ -36,8 +36,8 @@
 
 use super::{CryptoCap, Interval, rest, windows};
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::crypto_cap::{Composition, Factors, Reading};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::crypto_cap::{Composition, Factors, Reading};
 use std::time::Duration;
 
 /// Where the composition is kept, apart from the windows of the history.

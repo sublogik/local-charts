@@ -9,7 +9,7 @@ use crate::mcp::chart::drawings::{
     StylePatch, TimeArg, parse_drawing_id, parse_time,
 };
 use crate::mcp::tools::{
-    Caller, DegenViewMcp, McpIndicator, McpSource, alpaca_configured, failure, invalid,
+    Caller, LocalChartsMcp, McpIndicator, McpSource, alpaca_configured, failure, invalid,
     oanda_configured, parse_chart_id, parse_workspace_id, tiingo_configured, twelvedata_configured,
     unexpected,
 };
@@ -20,7 +20,7 @@ use crate::mcp::types::{
 use crate::model::EMA_PERIODS;
 use crate::model::mcp::Permission;
 use crate::model::watchlist::text::validate_market;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router};
@@ -96,7 +96,7 @@ pub struct AddChartParams {
     pub source: McpSource,
     /// The provider's own symbol: `BTCUSDT` (binance), `BTC-USD` (coinbase), `bitcoin`
     /// (coingecko), `chain/address` (dexscreener), `AAPL` (alpaca).
-    #[schemars(length(min = 1, max = degenview_market_core::market::formula::MAX_BYTES))]
+    #[schemars(length(min = 1, max = local_charts_market_core::market::formula::MAX_BYTES))]
     pub symbol: String,
 }
 
@@ -161,30 +161,31 @@ pub struct DeleteDrawingsParams {
 pub(in crate::mcp) async fn require_login(source: DataSource) -> Result<(), CallToolResult> {
     if source == DataSource::Alpaca && !alpaca_configured().await {
         return Err(failure(&McpError::Unsupported(
-            "Alpaca needs a login: connect it in DegenView Settings > Market Data > Alpaca".into(),
+            "Alpaca needs a login: connect it in Local Charts Settings > Market Data > Alpaca"
+                .into(),
         )));
     }
     if source == DataSource::Oanda && !oanda_configured().await {
         return Err(failure(&McpError::Unsupported(
-            "Oanda needs API credentials: add them in DegenView Settings > Market Data > Oanda"
+            "Oanda needs API credentials: add them in Local Charts Settings > Market Data > Oanda"
                 .into(),
         )));
     }
     if source == DataSource::Tiingo && !tiingo_configured().await {
         return Err(failure(&McpError::Unsupported(
-            "Tiingo needs a token: add it in DegenView Settings > Market Data > Tiingo".into(),
+            "Tiingo needs a token: add it in Local Charts Settings > Market Data > Tiingo".into(),
         )));
     }
     if source == DataSource::TwelveData && !twelvedata_configured().await {
         return Err(failure(&McpError::Unsupported(
-            "Twelve Data needs an API key: add it in DegenView Settings > Market Data > Twelve Data".into(),
+            "Twelve Data needs an API key: add it in Local Charts Settings > Market Data > Twelve Data".into(),
         )));
     }
     Ok(())
 }
 
 #[tool_router(router = chart_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_list_workspaces",
         description = "List DegenView chart workspaces (one per tab). Returns each workspace's stable id, title, chart count and focused chart's timeframe (charts may each have their own: see degenview_list_charts), and which one is active. Use a workspace_id with the other chart tools.",
@@ -249,7 +250,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_list_indicators",
-        description = "List the built-in chart indicators DegenView supports: id, where it draws, which chart types it works on, and its parameters with defaults and allowed values.",
+        description = "List the built-in chart indicators Local Charts supports: id, where it draws, which chart types it works on, and its parameters with defaults and allowed values.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -569,7 +570,7 @@ impl DegenViewMcp {
 
     #[tool(
         name = "degenview_delete_drawings",
-        description = "Remove drawings from a chart (up to 50). All or none: if any id is unknown or locked, nothing is removed. A synced drawing goes from every chart that shows it. The user can undo the removal in the app. Asks the user to approve it in DegenView first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
+        description = "Remove drawings from a chart (up to 50). All or none: if any id is unknown or locked, nothing is removed. A synced drawing goes from every chart that shows it. The user can undo the removal in the app. Asks the user to approve it in Local Charts first: the first call answers CONFIRMATION_REQUIRED with a confirmation_id and changes nothing; once the user has approved, repeat the exact same call (any change to the arguments is a new question). If the user declines you get CONFIRMATION_DENIED: do not retry it.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,

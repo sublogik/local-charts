@@ -8,7 +8,7 @@
 //! not one of the archive. Candles a socket built stand beyond the coverage until a download
 //! replaces them.
 
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 
 /// A market's candles of one length.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

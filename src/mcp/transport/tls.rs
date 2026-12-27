@@ -74,7 +74,7 @@ impl TlsIdentity {
         let mut params = CertificateParams::new(vec![address.to_string()])
             .map_err(|error| tr!("Could not make a certificate: {error}", error = error))?;
         let mut name = DistinguishedName::new();
-        name.push(DnType::CommonName, "DegenView MCP");
+        name.push(DnType::CommonName, "Local Charts MCP");
         params.distinguished_name = name;
         params.is_ca = IsCa::ExplicitNoCa;
         params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
@@ -272,8 +272,8 @@ fn lock_dir(dir: &Path, wait: std::time::Duration) -> Result<std::fs::File, Stri
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(tr_n!(
                     wait.as_secs().max(1),
-                    "Another DegenView has held {path} for {count} second; try again in a moment",
-                    "Another DegenView has held {path} for {count} seconds; try again in a moment",
+                    "Another Local Charts has held {path} for {count} second; try again in a moment",
+                    "Another Local Charts has held {path} for {count} seconds; try again in a moment",
                     path = path.display()
                 ));
             }
@@ -713,7 +713,7 @@ mod tests {
         let error = load_or_create_within(&dir, address(), std::time::Duration::from_millis(200))
             .unwrap_err();
         assert!(
-            error.contains("Another DegenView") && error.contains(LOCK_FILE_NAME),
+            error.contains("Another Local Charts") && error.contains(LOCK_FILE_NAME),
             "{error}"
         );
         assert!(

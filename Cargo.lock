@@ -1232,116 +1232,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
-name = "degenview"
-version = "0.6.0-rc.61"
-dependencies = [
- "arboard",
- "axum",
- "base64 0.22.1",
- "block2 0.6.2",
- "brotli-decompressor",
- "degenview-alert-core",
- "degenview-bars",
- "degenview-brokers",
- "degenview-calendar",
- "degenview-chart-core",
- "degenview-data",
- "degenview-data-core",
- "degenview-data-sqlite",
- "degenview-doji",
- "degenview-eframe",
- "degenview-fundamentals",
- "degenview-market",
- "degenview-market-core",
- "degenview-pine",
- "egui",
- "egui_extras",
- "egui_system_font_provider",
- "ferrocat-po",
- "flate2",
- "futures-util",
- "getrandom 0.4.3",
- "hmac 0.12.1",
- "http",
- "hyper",
- "hyper-util",
- "ibapi",
- "icu_calendar",
- "icu_datetime",
- "icu_list",
- "icu_locale",
- "icu_locale_core",
- "icu_normalizer",
- "icu_plurals",
- "icu_time",
- "image",
- "jiff",
- "libc",
- "metatrader5",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "objc2-service-management",
- "objc2-user-notifications 0.3.2",
- "oo7",
- "parquet",
- "proc-macro2",
- "prost",
- "rcgen",
- "regex",
- "rfd",
- "rmcp",
- "rusqlite",
- "rustls-native-certs",
- "rustls-webpki",
- "ruzstd",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "similar",
- "subtle",
- "syn 3.0.10",
- "sys-locale",
- "tar",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-postgres",
- "tokio-rustls",
- "tokio-util",
- "tower",
- "ttf-parser",
- "tungstenite",
- "unicode-segmentation",
- "ureq",
- "url",
- "windows",
- "windows-sys 0.61.2",
- "winit",
- "winresource",
- "writeable",
- "x11rb 0.14.0",
- "zip",
-]
-
-[[package]]
-name = "degenview-alert-core"
-version = "0.0.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "degenview-bars"
-version = "0.0.0"
-dependencies = [
- "degenview-market-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "degenview-brokers"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1356,71 +1246,6 @@ dependencies = [
  "serde_json",
  "tungstenite",
  "ureq",
-]
-
-[[package]]
-name = "degenview-calendar"
-version = "0.0.0"
-dependencies = [
- "degenview-market-core",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "degenview-chart-core"
-version = "0.0.0"
-dependencies = [
- "degenview-market-core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "degenview-data"
-version = "0.0.0"
-dependencies = [
- "bytes",
- "degenview-data-core",
- "degenview-market-core",
- "jiff",
- "parquet",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "url",
-]
-
-[[package]]
-name = "degenview-data-core"
-version = "0.0.0"
-dependencies = [
- "degenview-market-core",
- "jiff",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "degenview-data-sqlite"
-version = "0.0.0"
-dependencies = [
- "degenview-data",
- "degenview-data-core",
- "degenview-market-core",
- "rusqlite",
- "serde_json",
-]
-
-[[package]]
-name = "degenview-doji"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1468,39 +1293,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddad8c3e49c08a3c0d320bc88d8df97630586607c0960ef119366cd79fa490e4"
 dependencies = [
  "rusqlite",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "degenview-market"
-version = "0.0.0"
-dependencies = [
- "degenview-data-core",
- "degenview-market-core",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "degenview-market-core"
-version = "0.0.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "degenview-pine"
-version = "0.0.0"
-dependencies = [
- "degenview-alert-core",
- "degenview-bars",
- "degenview-market-core",
- "jiff",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3239,6 +3031,214 @@ name = "litrs"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
+
+[[package]]
+name = "local-charts"
+version = "0.6.0-rc.61"
+dependencies = [
+ "arboard",
+ "axum",
+ "base64 0.22.1",
+ "block2 0.6.2",
+ "brotli-decompressor",
+ "degenview-brokers",
+ "degenview-eframe",
+ "degenview-fundamentals",
+ "egui",
+ "egui_extras",
+ "egui_system_font_provider",
+ "ferrocat-po",
+ "flate2",
+ "futures-util",
+ "getrandom 0.4.3",
+ "hmac 0.12.1",
+ "http",
+ "hyper",
+ "hyper-util",
+ "ibapi",
+ "icu_calendar",
+ "icu_datetime",
+ "icu_list",
+ "icu_locale",
+ "icu_locale_core",
+ "icu_normalizer",
+ "icu_plurals",
+ "icu_time",
+ "image",
+ "jiff",
+ "libc",
+ "local-charts-alert-core",
+ "local-charts-bars",
+ "local-charts-calendar",
+ "local-charts-chart-core",
+ "local-charts-data",
+ "local-charts-data-core",
+ "local-charts-data-sqlite",
+ "local-charts-doji",
+ "local-charts-market",
+ "local-charts-market-core",
+ "local-charts-pine",
+ "metatrader5",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-service-management",
+ "objc2-user-notifications 0.3.2",
+ "oo7",
+ "parquet",
+ "proc-macro2",
+ "prost",
+ "rcgen",
+ "regex",
+ "rfd",
+ "rmcp",
+ "rusqlite",
+ "rustls-native-certs",
+ "rustls-webpki",
+ "ruzstd",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "similar",
+ "subtle",
+ "syn 3.0.10",
+ "sys-locale",
+ "tar",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-postgres",
+ "tokio-rustls",
+ "tokio-util",
+ "tower",
+ "ttf-parser",
+ "tungstenite",
+ "unicode-segmentation",
+ "ureq",
+ "url",
+ "windows",
+ "windows-sys 0.61.2",
+ "winit",
+ "winresource",
+ "writeable",
+ "x11rb 0.14.0",
+ "zip",
+]
+
+[[package]]
+name = "local-charts-alert-core"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "local-charts-bars"
+version = "0.0.0"
+dependencies = [
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "local-charts-calendar"
+version = "0.0.0"
+dependencies = [
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-chart-core"
+version = "0.0.0"
+dependencies = [
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "local-charts-data"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "jiff",
+ "local-charts-data-core",
+ "local-charts-market-core",
+ "parquet",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "url",
+]
+
+[[package]]
+name = "local-charts-data-core"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-data-sqlite"
+version = "0.0.0"
+dependencies = [
+ "local-charts-data",
+ "local-charts-data-core",
+ "local-charts-market-core",
+ "rusqlite",
+ "serde_json",
+]
+
+[[package]]
+name = "local-charts-doji"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-market"
+version = "0.0.0"
+dependencies = [
+ "local-charts-data-core",
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-market-core"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-pine"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "local-charts-alert-core",
+ "local-charts-bars",
+ "local-charts-market-core",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "lock_api"

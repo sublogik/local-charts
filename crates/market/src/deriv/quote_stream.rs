@@ -7,8 +7,8 @@ use super::wire::{carried, pushed, session};
 use crate::venue::socket::Session;
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
 use crate::venue::ticker::number;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::json;
 
 /// The first markets the connection has room for; the polls price the rest.

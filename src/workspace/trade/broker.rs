@@ -287,8 +287,8 @@ mod tests {
     use crate::host::trading::TradingHub;
     use crate::model::broker::venue::TradingVenue;
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::lock::lock;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::lock::lock;
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     const ID: BrokerId = BrokerId::new("coinbase");
 

@@ -19,9 +19,9 @@ pub mod extra;
 
 use crate::runtime::rewind::Log;
 use crate::runtime::value::RuntimeValue;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
 use extra::derived;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 /// A value that exists and where on the chart it came ([`State::advance`]).
 #[derive(Clone, Copy, Debug, PartialEq)]

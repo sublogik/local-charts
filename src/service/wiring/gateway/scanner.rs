@@ -1,12 +1,12 @@
 //! One snapshot of a US scanner. IB sends contracts, not quote fields. Release the
 //! subscription before asking for any historical data or company names.
 use super::{TwsGateway, bars, lookup, wire_error};
-use degenview_market::ports::gateway::Error;
-use degenview_market_core::DataSource;
-use degenview_market_core::screener::{Candidate, Cap, Filters, Interval, Metric, Preset};
 use ibapi::contracts::{SecurityType, TagValue};
 use ibapi::scanner::ScannerSubscription;
 use ibapi::subscriptions::SubscriptionItem;
+use local_charts_market::ports::gateway::Error;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::screener::{Candidate, Cap, Filters, Interval, Metric, Preset};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn weekly_return_filters_never_send_monthly_scanner_tags() {
-        use degenview_market_core::screener::{Comparison, Rule};
+        use local_charts_market_core::screener::{Comparison, Rule};
 
         for period in [1, 3, 6, 12] {
             let preset = Preset::Liquid;
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn monthly_return_tags_are_order_independent_and_ignore_weekly_siblings() {
-        use degenview_market_core::screener::{Comparison, Rule};
+        use local_charts_market_core::screener::{Comparison, Rule};
 
         let preset = Preset::Liquid;
         let weekly = Rule {
@@ -298,7 +298,7 @@ mod tests {
 
     #[test]
     fn market_cap_tag_only_emits_for_floor_comparisons() {
-        use degenview_market_core::screener::{Comparison, Rule};
+        use local_charts_market_core::screener::{Comparison, Rule};
 
         let preset = Preset::Liquid;
         for (comparison, expects_tag) in [

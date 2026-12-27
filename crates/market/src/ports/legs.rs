@@ -3,8 +3,8 @@
 
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::CandleRequest;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{Kline, VenueSymbol};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{Kline, VenueSymbol};
 
 pub trait Legs: Send + Sync {
     /// The candles `request` names from the venue of its symbol, oldest first and normalised.

@@ -37,7 +37,7 @@ try {
     }
     $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
     $feature = if ($Share) { 'share-desktop' } else { 'personal-ibkr' }
-    cargo build --locked --release --features $feature --bin degenview --target-dir $target --jobs $Jobs
+    cargo build --locked --release --features $feature --bin local-charts --target-dir $target --jobs $Jobs
     if ($LASTEXITCODE -ne 0) { throw 'The Rust build failed. The previous executable has been kept.' }
     $folder = if ($Share) { 'target\share-payload' } else { 'dist' }
     $out = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot $folder)
@@ -45,7 +45,7 @@ try {
     $inUse = Get-Process -Name 'Local Charts' -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -eq $exe }
     if ($inUse) { throw 'Close Local Charts and run the build again to replace the executable.' }
-    $built = Join-Path $target 'release\degenview.exe'
+    $built = Join-Path $target 'release\local-charts.exe'
     $info = (Get-Item -LiteralPath $built).VersionInfo
     $edition = if ($Share) { 'Provider selection at first launch' } else { 'Personal Gateway layout' }
     if ($info.ProductName -ne 'Local Charts' -or $info.FileDescription -ne 'Local Charts' -or

@@ -2,10 +2,10 @@
 //! indicator picker draws its previews from. Each result is handed over as it finishes, so a frame
 //! never waits for a script.
 
-use degenview_market_core::Kline;
-use degenview_pine::compiler::program::{SymbolInfo, VisualOutput};
-use degenview_pine::syntax::token::Diagnostic;
 use eframe::egui;
+use local_charts_market_core::Kline;
+use local_charts_pine::compiler::program::{SymbolInfo, VisualOutput};
+use local_charts_pine::syntax::token::Diagnostic;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};

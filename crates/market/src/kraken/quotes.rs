@@ -6,9 +6,9 @@ use crate::error::{Asked, ProviderError};
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use std::collections::HashMap;
 
 impl QuoteSource for Kraken {
@@ -101,10 +101,10 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "BTC/USD"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "ETH/BTC"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "DEAD/USD"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "MISSING/USD"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "BTC/USD"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "ETH/BTC"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "DEAD/USD"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "MISSING/USD"),
             ],
             Rig::NOON,
         )
@@ -153,8 +153,8 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[
-                    QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "BTC/USD"),
-                    QuoteRequest::plain(degenview_market_core::DataSource::Kraken, "ETH/USD"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "BTC/USD"),
+                    QuoteRequest::plain(local_charts_market_core::DataSource::Kraken, "ETH/USD"),
                 ],
             )
             .expect("priced")
@@ -182,7 +182,7 @@ mod tests {
                 .fetch_quotes(
                     Market::Spot,
                     &[QuoteRequest::plain(
-                        degenview_market_core::DataSource::Kraken,
+                        local_charts_market_core::DataSource::Kraken,
                         "BTC/USD",
                     )],
                 )

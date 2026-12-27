@@ -6,9 +6,9 @@
 use super::hash_source;
 use super::registry::LibraryRegistry;
 use crate::model::pine::script::{CompileStatus, LocalScript, SavedScript, ScriptType};
-use degenview_market_core::lock::lock;
-use degenview_pine::compiler;
-use degenview_pine::syntax::token::Limits;
+use local_charts_market_core::lock::lock;
+use local_charts_pine::compiler;
+use local_charts_pine::syntax::token::Limits;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 

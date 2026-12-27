@@ -23,7 +23,7 @@ use crate::sync::engine::scripts::scan_scripts;
 use crate::sync::record::policy::Category;
 use crate::sync::record::scripts::{NoScripts, ScriptCache, ScriptSink};
 use crate::sync::transport::{EventSink, SyncTransport, TransportEvent, TransportFactory};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -368,7 +368,7 @@ impl SyncHost {
     ) -> Self {
         let unavailable = match &factory {
             None => {
-                Some(tr!("iCloud Sync is not included in this build of DegenView.").to_string())
+                Some(tr!("iCloud Sync is not included in this build of Local Charts.").to_string())
             }
             Some(factory) => factory.environment().err(),
         };
@@ -1150,7 +1150,7 @@ pub fn adopt_this_mac(store: &SharedStore) {
         return;
     }
     if let Err(error) = account::check_device_identity(&store, hardware_id().as_deref()) {
-        eprintln!("DegenView: could not check which Mac this database belongs to: {error}");
+        eprintln!("Local Charts: could not check which Mac this database belongs to: {error}");
     }
 }
 

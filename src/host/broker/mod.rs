@@ -43,7 +43,7 @@ use crate::service::net::proxy::BrokerNetwork;
 use crate::service::work_queue::{self, Pending};
 use crate::store::SharedStore;
 use crate::trading::task::Task;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
 /// The setting that holds submissions sent and not yet confirmed.
 pub const PENDING_KEY: &str = "broker.pending";

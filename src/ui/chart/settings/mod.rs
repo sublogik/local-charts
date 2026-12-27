@@ -27,10 +27,10 @@ use crate::ui::kit::sheet;
 use crate::ui::kit::{self, TabItem};
 use crate::ui::theme;
 use appearance::appearance_page;
-use degenview_calendar::concern;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Id, Layout, Margin, Rect, Sense, Ui, Vec2, vec2};
 use indicators::indicators_page;
+use local_charts_calendar::concern;
+use local_charts_market_core::DataSource;
 use scripts::scripts_page;
 
 /// Swift's ideal sheet width.

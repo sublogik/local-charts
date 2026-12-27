@@ -18,8 +18,8 @@ use crate::ui::kit::{
 use crate::ui::portfolio::empty;
 use crate::ui::portfolio::history_notice;
 use crate::ui::theme;
-use degenview_market_core::calendar::civil_from_days;
 use eframe::egui::{self, Align2, Color32, FontId, Mesh, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use local_charts_market_core::calendar::civil_from_days;
 use std::f32::consts::{PI, TAU};
 
 // MARK: Allocation
@@ -753,7 +753,7 @@ pub fn show_history(ui: &mut egui::Ui, input: &HistoryInput, height: f32) {
 mod tests {
     use super::*;
     use crate::model::portfolio::PortfolioAsset;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn holding(ticker: &str, allocation: f64, value: Option<f64>) -> PortfolioHolding {

@@ -515,7 +515,7 @@ impl TicketDraft {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn btc() -> PaperInstrument {
         let mut instrument = PaperInstrument::chart("BTCUSDT", "BTC/USDT", DataSource::Binance);

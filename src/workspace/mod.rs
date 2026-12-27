@@ -33,14 +33,14 @@ use alerts::AlertUi;
 use chart::context::ContextState;
 use chart::snapshot::SnapshotState;
 use chart::{Chart, displayed_candles};
-use degenview_chart_core::grid::{ChartColumn, resolved as resolved_columns};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, InstrumentId, Listing, Timeframe};
 use drawing::is_lockable;
 use drawing::tools::DrawingTools;
 use eframe::egui;
 use empty_page::EmptyPageCache;
 use layout::session::LayoutSession;
+use local_charts_chart_core::grid::{ChartColumn, resolved as resolved_columns};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, InstrumentId, Listing, Timeframe};
 pub use pine::setup::AddOutcome;
 use replay::ReplayState;
 use serde::{Deserialize, Serialize};
@@ -302,7 +302,7 @@ pub struct ChartWorkspace {
     /// The chart a header ✕ asked to remove, awaiting confirmation.
     removing_chart: Option<u64>,
     /// A grid preset that closes charts; waiting for the confirmation.
-    applying_preset: Option<degenview_chart_core::grid::Preset>,
+    applying_preset: Option<local_charts_chart_core::grid::Preset>,
     screener: screener::Panel,
     studies: studies::Panel,
     help: crate::ui::workspace::help::Help,
@@ -973,8 +973,8 @@ mod tests {
     #[test]
     fn closing_the_sidebar_stops_its_quote_demand_at_once() {
         let workspace = empty_workspace(1);
-        let btc = degenview_market_core::InstrumentId::new(
-            degenview_market_core::DataSource::Binance,
+        let btc = local_charts_market_core::InstrumentId::new(
+            local_charts_market_core::DataSource::Binance,
             "BTCUSDT",
         );
         workspace

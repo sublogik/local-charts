@@ -13,9 +13,9 @@ use crate::ports::clock::Clock;
 use crate::ports::http::{Http, Request, Retry};
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::json;
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::market::bucket::MOSCOW_ZONE;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::market::bucket::MOSCOW_ZONE;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::time::Duration;
 
 const DAY_MS: i64 = 86_400_000;

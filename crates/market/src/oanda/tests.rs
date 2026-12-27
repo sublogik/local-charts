@@ -5,8 +5,8 @@ use crate::error::ErrorKind;
 use crate::ports::fakes::Rig;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::search::SymbolSearch;
-use degenview_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market_core::market::oanda::{OandaCredentials, OandaEnvironment};
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 pub(super) fn practice_login() -> OandaCredentials {
     OandaCredentials {

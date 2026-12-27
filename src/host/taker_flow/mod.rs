@@ -7,11 +7,11 @@ use crate::clock::now_ms;
 use crate::host::lease_map::{LeaseMap, Running};
 use crate::host::memo::Memo;
 use crate::service::taker_flow::{EuroRate, TakerFlowFeed, lists_traditional};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Exchange;
-use degenview_market_core::lock::lock;
-use degenview_market_core::taker_flow::{Flow, FlowAsset, Snapshot, perpetual_of};
 use eframe::egui;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Exchange;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::taker_flow::{Flow, FlowAsset, Snapshot, perpetual_of};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -115,8 +115,8 @@ fn snapshot(record: &Mutex<Flow>, cache: &mut Memo<Made, Snapshot>, now_ms: i64)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
-    use degenview_market_core::taker_flow::{Taker, Trade};
+    use local_charts_market_core::exchange::{Exchange, ExchangeMarket, Market};
+    use local_charts_market_core::taker_flow::{Taker, Trade};
 
     const NOW: i64 = 5_000_000_000;
 

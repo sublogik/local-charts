@@ -1,11 +1,11 @@
-//! The economic calendar's requests; [`degenview_calendar::biquote`] reads the answers. Through
+//! The economic calendar's requests; [`local_charts_calendar::biquote`] reads the answers. Through
 //! `service::net`, so the proxy setting applies.
 
 #[cfg(test)]
 mod tests;
 
 use crate::service::net::http::{self, Retry};
-use degenview_calendar::{Country, EconomicEvent, Error, biquote};
+use local_charts_calendar::{Country, EconomicEvent, Error, biquote};
 
 fn get(url: &str) -> Result<String, Error> {
     http::get_text(url, &[], Retry::Transient).map_err(|error| Error::Fetch(error.to_string()))

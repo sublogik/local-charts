@@ -138,7 +138,7 @@ mod tests {
         for broker in registry::all() {
             let descriptor = broker.descriptor();
             let source =
-                degenview_market_core::DataSource::from_watchlist_slug(descriptor.market_source);
+                local_charts_market_core::DataSource::from_watchlist_slug(descriptor.market_source);
             assert!(
                 source.is_some(),
                 "{} names the market source {:?}, which the app does not chart",
@@ -159,7 +159,7 @@ mod tests {
         // chart's market carries, and both name one source.
         let source = broker.descriptor().market_source;
         assert!(
-            degenview_market_core::DataSource::Bitvavo
+            local_charts_market_core::DataSource::Bitvavo
                 .watchlist_slug()
                 .eq_ignore_ascii_case(source)
         );

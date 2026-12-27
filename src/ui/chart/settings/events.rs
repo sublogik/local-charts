@@ -12,8 +12,8 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::card;
 use crate::ui::theme;
-use degenview_calendar::concern::{self, Offer};
 use eframe::egui::Ui;
+use local_charts_calendar::concern::{self, Offer};
 
 pub(super) fn events_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
     card::section_title(

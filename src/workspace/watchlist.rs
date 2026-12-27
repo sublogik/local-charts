@@ -16,10 +16,10 @@ use crate::ui::watchlist::sidebar::{
     self, WatchlistAction, WatchlistSidebarInput, WatchlistSidebarState,
 };
 use degenview_fundamentals::{Part, Priority};
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::session;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::session;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -833,8 +833,8 @@ mod tests {
     use crate::store::{SharedStore, Store};
     use crate::workspace::ChartWorkspace;
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::{DataSource, InstrumentId};
     use eframe::egui;
+    use local_charts_market_core::{DataSource, InstrumentId};
     use std::sync::{Arc, Mutex};
 
     fn frame(
@@ -882,15 +882,15 @@ mod tests {
         );
         let (entry, list) = (
             item.id,
-            degenview_market_core::lock::lock(&workspace.watchlist).lists()[0].id,
+            local_charts_market_core::lock::lock(&workspace.watchlist).lists()[0].id,
         );
         let add = |workspace: &ChartWorkspace| {
-            degenview_market_core::lock::lock(&workspace.watchlist)
+            local_charts_market_core::lock::lock(&workspace.watchlist)
                 .add_to_list(list, item.clone())
                 .unwrap();
         };
         let entries = |workspace: &ChartWorkspace| {
-            degenview_market_core::lock::lock(&workspace.watchlist).lists()[0]
+            local_charts_market_core::lock::lock(&workspace.watchlist).lists()[0]
                 .instruments()
                 .count()
         };
@@ -938,10 +938,10 @@ mod tests {
         use super::reprice_regular_session;
         use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
         use crate::service::screener::levels::Snapshot;
-        use degenview_market_core::calendar::days_from_civil;
-        use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
-        use degenview_market_core::market::session;
-        use degenview_market_core::screener::MovingAverages;
+        use local_charts_market_core::calendar::days_from_civil;
+        use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+        use local_charts_market_core::market::session;
+        use local_charts_market_core::screener::MovingAverages;
 
         let day = days_from_civil(2026, 6, 17);
         let fetched_ms = session::open_ms(day) + 3_600_000; // 10:30 ET

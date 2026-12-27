@@ -7,8 +7,8 @@ use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, number};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -100,7 +100,7 @@ fn parse(market: Market, body: &str, requests: &[QuoteRequest]) -> Result<Outcom
 mod tests {
     use super::*;
     use crate::ports::fakes::{Rig, Sent};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn request(symbol: &str) -> QuoteRequest {
         QuoteRequest::plain(DataSource::BingX, symbol)

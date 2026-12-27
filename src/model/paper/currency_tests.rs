@@ -1,6 +1,6 @@
 //! Paper converts nothing: an account books only prices in its own money.
 
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 use super::engine::PaperTradingEngine;
 use super::*;

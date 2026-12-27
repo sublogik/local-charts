@@ -4,7 +4,7 @@
 use super::Bitvavo;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 impl Bitvavo {
     /// A request, with Bitvavo's refusals told apart from a network failure: its statuses mean

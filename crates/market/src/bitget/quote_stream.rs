@@ -6,9 +6,9 @@ use super::quotes::ticker;
 use super::wire::{instrument_type, market_of, session};
 use crate::venue::socket::Session;
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar::perpetual::{join_market, split_market};
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar::perpetual::{join_market, split_market};
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 
 /// `{"arg":{"instType":"SPOT","channel":"ticker","instId":"ETHUSDT"},"data":[{"instId":"ETHUSDT",

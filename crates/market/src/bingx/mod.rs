@@ -1,5 +1,5 @@
 //! BingX spot and USDT-margined perpetual swaps. Public endpoints, no key. A symbol says which
-//! market (`degenview_market_core::market::grammar::perpetual`): `BTCUSDT` is the spot pair and
+//! market (`local_charts_market_core::market::grammar::perpetual`): `BTCUSDT` is the spot pair and
 //! `BTCUSDT.P` its perpetual, as on Binance, Bybit and Bitget. BingX itself writes both
 //! `BTC-USDT` (`wire::native`).
 //!
@@ -26,8 +26,8 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::{SymbolSearch, TraditionalListings};
 use super::venue::streams::{CandleStream, QuoteStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -4,9 +4,9 @@
 
 use super::super::*;
 use crate::service::keychain::api_keys::alpaca_credentials;
-use degenview_market_core::VenueSymbol;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::VenueSymbol;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::SessionMode;
 
 impl Chart {
     /// Takes up the hours the chart shows at `timeframe`, which a fetch for it asks for.
@@ -118,7 +118,7 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use crate::workspace::test_support::{candle, empty_workspace};
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn rig(ctx: &egui::Context, source: DataSource, symbol: &str) -> (ChartWorkspace, u64) {
         let mut workspace = empty_workspace(1);

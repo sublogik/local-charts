@@ -24,7 +24,7 @@ use crate::compiler::program::{BarEvent, BarPhase, VisualOutput};
 use crate::fixtures::{MINUTE_MS, START_MS, bars, compile, limits, run_script, symbol};
 use crate::runtime::execution::ExecutionController;
 use crate::runtime::session::Session;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 fn mix(hash: &mut u64, bits: u64) {
     *hash ^= bits;

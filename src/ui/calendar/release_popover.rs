@@ -7,10 +7,10 @@ use crate::model::chart::moment_format;
 use crate::model::timezone::effective_offset_secs;
 use crate::ui::chart::time_tag;
 use crate::ui::{kit, theme};
-use degenview_calendar::{EconomicEvent, Importance, week};
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui::{self, Align, Layout, Ui};
+use local_charts_calendar::{EconomicEvent, Importance, week};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::bucket::Grid;
 
 /// How wide the popover is.
 pub const WIDTH: f32 = 248.0;

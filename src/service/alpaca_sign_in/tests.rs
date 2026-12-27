@@ -78,8 +78,8 @@ impl Steps for Fake {
         self.checked.lock().unwrap().push(access_token.to_owned());
         if self.refuse_check {
             return Err(Failure::NotAccepted(ProviderError::new(
-                degenview_market_core::DataSource::Alpaca,
-                degenview_market::error::ErrorKind::Unauthorized,
+                local_charts_market_core::DataSource::Alpaca,
+                local_charts_market::error::ErrorKind::Unauthorized,
             )));
         }
         Ok(())

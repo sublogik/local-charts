@@ -13,8 +13,8 @@ use crate::ui::portfolio::statistics::{self, StatisticsInput};
 use crate::ui::portfolio::transactions::{self, Projection, TransactionsInput, TransactionsState};
 use crate::ui::render_tests::Screen;
 use crate::ui::{icons::Icon, kit::header_controls, theme};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, vec2};
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 const NOW: i64 = 1_790_000_000_000;
@@ -685,7 +685,7 @@ fn portfolio_gallery_asset_picker() {
             ] {
                 crate::ui::chart::picker_kit::recents::record_recent(
                     &mut recents,
-                    &degenview_market::venue::search::SearchResult {
+                    &local_charts_market::venue::search::SearchResult {
                         etf: false,
                         symbol: symbol.into(),
                         full_symbol: full.into(),

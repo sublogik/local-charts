@@ -5,8 +5,8 @@ use super::{Alpaca, BARS_URL};
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::credentials::AlpacaAuth;
 use crate::ports::http::{Request, Retry};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::feed::AlpacaFeed;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::feed::AlpacaFeed;
 
 impl Alpaca {
     /// What signs a request: the saved sign-in, else the saved keys.

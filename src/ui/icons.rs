@@ -2,11 +2,11 @@
 //! on a 16×16 grid, scaled to the target rect and tinted with one colour, so they stay crisp at
 //! any DPI and need no font or image loader.
 
-use degenview_market_core::market::quote::ExtendedSession;
 use eframe::egui::{
     Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind,
     Ui, Vec2, epaint::PathShape, pos2, vec2,
 };
+use local_charts_market_core::market::quote::ExtendedSession;
 
 /// The glyph set the app draws.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

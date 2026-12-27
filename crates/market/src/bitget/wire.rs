@@ -6,8 +6,8 @@ use super::Bitget;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::Request;
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::{Value, json};
 use std::time::Duration;
 

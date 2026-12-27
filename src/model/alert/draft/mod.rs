@@ -12,8 +12,8 @@ use crate::model::alert::{
 use crate::model::labels;
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote, maximum_age_secs};
 use crate::model::webhook::EndpointId;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::custom;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::custom;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {

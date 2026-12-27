@@ -6,10 +6,10 @@ use crate::i18n::tr;
 use crate::model::MomentFormat;
 use crate::ui::chart::canvas::CanvasStyle;
 use crate::ui::kit::fit::keep_within;
-use degenview_market_core::Timeframe;
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Vec2};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::market::bucket::Grid;
 
 /// Between the date and the time of day.
 const GAP: &str = "   ";

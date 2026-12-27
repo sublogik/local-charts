@@ -5,8 +5,8 @@
 //! on a fixed grid (a whole number of days from the epoch), so a window that is over is the same
 //! request for ever and can be kept.
 
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::samples;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::samples;
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -106,7 +106,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::crypto_cap::FINEST_SPACING_MS;
+    use local_charts_market_core::market::crypto_cap::FINEST_SPACING_MS;
 
     fn interval(timeframe: &str) -> Option<Interval> {
         Interval::for_timeframe(Timeframe::parse(timeframe).unwrap())

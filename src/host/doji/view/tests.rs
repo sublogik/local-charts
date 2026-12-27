@@ -1,5 +1,5 @@
 use super::*;
-use degenview_doji::chat::{Message, ToolCall, ToolResult};
+use local_charts_doji::chat::{Message, ToolCall, ToolResult};
 use serde_json::json;
 
 fn call(id: &str) -> ToolCall {

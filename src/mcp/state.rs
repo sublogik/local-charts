@@ -16,11 +16,11 @@ use crate::model::mcp::{
 };
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::store::scripts::ScriptStore;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::{lock, read, write};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::{lock, read, write};
 use std::collections::HashMap;
 #[cfg(test)]
 use std::net::IpAddr;
@@ -41,16 +41,16 @@ pub type CandleFetch = Arc<
     dyn Fn(
             DataSource,
             &str,
-            degenview_market_core::Timeframe,
+            local_charts_market_core::Timeframe,
             u32,
-        ) -> Result<Vec<degenview_market_core::Kline>, ProviderError>
+        ) -> Result<Vec<local_charts_market_core::Kline>, ProviderError>
         + Send
         + Sync,
 >;
 
 /// Reads the Fear & Greed Index: `(with_history)`. Replaceable so tests never reach the network.
 pub type FearGreedFetch = Arc<
-    dyn Fn(bool) -> Result<degenview_market_core::market::cmc::LatestReading, ProviderError>
+    dyn Fn(bool) -> Result<local_charts_market_core::market::cmc::LatestReading, ProviderError>
         + Send
         + Sync,
 >;
@@ -64,7 +64,8 @@ pub type CalendarFetch = Arc<
             i64,
             bool,
             &dyn Fn() -> bool,
-        ) -> Result<Vec<degenview_calendar::EconomicEvent>, degenview_calendar::Error>
+        )
+            -> Result<Vec<local_charts_calendar::EconomicEvent>, local_charts_calendar::Error>
         + Send
         + Sync,
 >;

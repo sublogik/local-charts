@@ -11,10 +11,10 @@ use crate::service::{keychain::api_keys, provider_message};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{Tone, time_text::relative_time};
 use crate::ui::{accessibility, kit, theme};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::market::venue;
 use eframe::egui::{self, Id, Pos2, Rect, Sense, Vec2};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::market::venue;
 
 pub struct ScriptAlertRow {
     pub id: u64,

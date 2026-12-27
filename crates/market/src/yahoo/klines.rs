@@ -44,12 +44,12 @@ use super::wire::{
 use crate::candles::market_plan;
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
-use degenview_market_core::market::bucket::{FoldPlan, Grid};
-use degenview_market_core::market::contract::ContractKind;
-use degenview_market_core::market::schedule::Schedule;
-use degenview_market_core::market::session::{self, forex};
-use degenview_market_core::market::yahoo_listing;
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::contract::ContractKind;
+use local_charts_market_core::market::schedule::Schedule;
+use local_charts_market_core::market::session::{self, forex};
+use local_charts_market_core::market::yahoo_listing;
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::ops::Range;
 
@@ -642,7 +642,7 @@ fn open_ms(timeframe: Timeframe, grid: Grid, symbol: &str, stamp_ms: i64) -> i64
     } else if timeframe.is_intraday() {
         stamp_ms - stamp_ms.rem_euclid(timeframe.nominal_ms())
     } else if grid == Grid::WeekdayUtc {
-        degenview_market_core::market::yahoo_listing::day_open_ms(symbol, stamp_ms)
+        local_charts_market_core::market::yahoo_listing::day_open_ms(symbol, stamp_ms)
             .unwrap_or(stamp_ms)
     } else if grid.is_forex_day() {
         grid.dated_ms(stamp_ms)
@@ -799,7 +799,7 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::venue::candles::CandleRequest;
     use crate::yahoo::tests::{DAYS, MINUTES, venue};
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Yahoo, text)
@@ -884,7 +884,7 @@ mod tests {
         "volume":[9830567,20015813]}]}}],"error":null}}"#;
         let bars = parse_bars(body, Timeframe::DAY_1, i64::MAX).expect("bars");
         // Monday 14 and Tuesday 15 December at 00:00 in Bogotá, 05:00 UTC (14:30 UTC is 09:30).
-        let monday = degenview_market_core::calendar::days_from_civil(2026, 12, 14) * DAY_MS;
+        let monday = local_charts_market_core::calendar::days_from_civil(2026, 12, 14) * DAY_MS;
         assert_eq!(bars[0].open_time, monday + 5 * 3_600_000);
         assert_eq!(bars[1].open_time, bars[0].open_time + DAY_MS);
         assert_eq!(bars[0].close_time, bars[1].open_time - 1);
@@ -936,7 +936,7 @@ mod tests {
         take_session_close_print(
             &mut bars,
             Timeframe::MINUTE_30,
-            &degenview_market_core::market::schedule::TADAWUL,
+            &local_charts_market_core::market::schedule::TADAWUL,
         );
         assert!(bars.is_empty());
     }
@@ -977,7 +977,7 @@ mod tests {
 
     #[test]
     fn native_exchange_dates_match_the_broker_and_auction_volume_survives() {
-        let monday = degenview_market_core::calendar::days_from_civil(2026, 12, 14) * DAY_MS;
+        let monday = local_charts_market_core::calendar::days_from_civil(2026, 12, 14) * DAY_MS;
         let seoul = market_body("000660.KS", "EQUITY", "KRW", &[monday / 1000]);
         let bars = parse_bars(&seoul, Timeframe::DAY_1, i64::MAX).unwrap();
         let grid = DataSource::Ibkr.market_grid("000660@KRX.KRW.123456");
@@ -1100,7 +1100,7 @@ mod tests {
     /// trades, whatever its hours (the grains trade 88 hours of a week, a pair 120).
     #[test]
     fn a_window_reaches_back_over_as_many_hours_as_the_market_trades() {
-        use degenview_market_core::market::contract::CONTRACTS;
+        use local_charts_market_core::market::contract::CONTRACTS;
         let now = 1_797_000_000_000;
         for contract in &CONTRACTS {
             for timeframe in [Timeframe::HOUR_1, Timeframe::MINUTE_30] {
@@ -1849,7 +1849,7 @@ mod tests {
     /// folded from half hours (the extended hours: a share's regular ones are Yahoo's own).
     #[test]
     fn an_hour_that_lost_its_first_half_at_the_end_of_the_reach_is_not_shown() {
-        use degenview_market_core::market::session::SessionMode;
+        use local_charts_market_core::market::session::SessionMode;
         let half = Timeframe::MINUTE_30.nominal_ms();
         // 15:00 UTC, where an hour of the extended hours opens, is 59 days after another.
         let now = Rig::NOON + 3 * 3_600_000;
@@ -2172,7 +2172,7 @@ mod tests {
 
     #[test]
     fn only_a_chart_of_the_extended_hours_asks_for_the_pre_and_post_market() {
-        use degenview_market_core::market::session::SessionMode;
+        use local_charts_market_core::market::session::SessionMode;
         for (session, asked) in [
             (SessionMode::Regular, "includePrePost=false"),
             (SessionMode::Extended, "includePrePost=true"),
@@ -2281,7 +2281,7 @@ mod tests {
     /// close, the 09:30 one between), nor a Toronto, European or index market's: half hours.
     #[test]
     fn hours_outside_the_regular_session_of_a_share_are_asked_for_as_half_hours() {
-        use degenview_market_core::market::session::SessionMode;
+        use local_charts_market_core::market::session::SessionMode;
         for (text, kind, session, asked) in [
             (
                 "AAPL",

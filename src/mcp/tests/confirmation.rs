@@ -300,7 +300,7 @@ fn a_dry_run_is_never_asked_about() {
     use crate::model::paper::{PaperInstrument, PaperOrderRequest};
     let instrument: PaperInstrument = serde_json::from_value(json!({
         "key": "BINANCE:BTCUSDT",
-        "source": serde_json::to_value(degenview_market_core::DataSource::Binance).unwrap(),
+        "source": serde_json::to_value(local_charts_market_core::DataSource::Binance).unwrap(),
     }))
     .unwrap();
     let request = Box::new(PaperOrderRequest {
@@ -340,7 +340,7 @@ mod summaries {
         PaperAccountSettings, PaperCurrency, PaperInstrument, PaperOrderChanges, PaperOrderRequest,
         PaperOrderSide, PaperOrderType, PaperQuote, PaperTimeInForce,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn instrument() -> PaperInstrument {
         PaperInstrument::chart("BTCUSDT", "Bitcoin", DataSource::Binance)

@@ -1,12 +1,12 @@
-use super::DegenViewApp;
+use super::LocalChartsApp;
 
 use super::tabs::TabContent;
 use super::tabs::TabSlot;
 use crate::pine_studio::PineStudio;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 
-impl DegenViewApp {
+impl LocalChartsApp {
     /// The focused tab's Pine Studio, if that is what has the keyboard, for the Edit menu.
     pub(super) fn with_focused_pine_studio<R>(
         &self,
@@ -137,7 +137,7 @@ impl DegenViewApp {
                 {
                     continue;
                 }
-                let program = degenview_pine::compiler::compile(
+                let program = local_charts_pine::compiler::compile(
                     &row.source,
                     Default::default(),
                     &crate::store::scripts::registry::LibraryRegistry,

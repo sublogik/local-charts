@@ -2,8 +2,8 @@
 //! open, blue after the close, purple through the night. A chart of regular hours has none.
 
 use super::*;
-use degenview_market_core::market::quote::ExtendedSession;
-use degenview_market_core::market::session;
+use local_charts_market_core::market::quote::ExtendedSession;
+use local_charts_market_core::market::session;
 use std::ops::Range;
 
 /// How strong the tint is: TradingView's 92 % transparency.
@@ -55,7 +55,7 @@ impl ChartCard {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::session::local_instant;
+    use local_charts_market_core::market::session::local_instant;
 
     /// Monday, 7 December 2026.
     const DAY: i64 = 20_794;

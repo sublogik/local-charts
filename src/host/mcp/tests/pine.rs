@@ -3,14 +3,14 @@ use super::*;
 use crate::host::pine::subscription::PineSubscriptionHost;
 use crate::mcp::types::PineAlertFailureStage;
 use crate::model::pine::command::NewScript;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 use crate::model::alert::pine::{PineAlertSnapshot, PineAlertState, PineAlertSubscription};
 use crate::model::pine::instance::{PineInstance, StoredInput};
 use crate::workspace::PineRunView;
-use degenview_pine::outputs::style_overrides::{StyleKind, StyleRow};
-use degenview_pine::strategy::{OpenTrade, StrategyReport, StrategySettings, Trade};
-use degenview_pine::syntax::token::{
+use local_charts_pine::outputs::style_overrides::{StyleKind, StyleRow};
+use local_charts_pine::strategy::{OpenTrade, StrategyReport, StrategySettings, Trade};
+use local_charts_pine::syntax::token::{
     Diagnostic, DiagnosticCategory, DiagnosticSeverity, SourceRange,
 };
 
@@ -21,7 +21,7 @@ pub(super) fn empty_workspace(id: u64) -> ChartWorkspace {
     let book = WatchlistQuoteBook::default();
     ChartWorkspace::empty(
         id,
-        degenview_market_core::Timeframe::DAY_1,
+        local_charts_market_core::Timeframe::DAY_1,
         Arc::new(Mutex::new(WatchlistStore::new(store.clone()))),
         book.clone(),
         WatchlistQuoteCoordinator::new(book, Arc::new(|| {})),
@@ -94,7 +94,7 @@ fn view(run: Option<PineRunView>) -> PineInstanceView {
     PineInstanceView {
         chart_id: 2,
         instrument: InstrumentId::new(DataSource::Binance, "BTCUSDT"),
-        timeframe: degenview_market_core::Timeframe::DAY_1,
+        timeframe: local_charts_market_core::Timeframe::DAY_1,
         instance,
         run,
         style_rows,
@@ -587,9 +587,9 @@ fn script_alert_subscriptions_are_listed_without_webhooks_or_invented_history() 
 #[test]
 fn the_alert_list_carries_the_newest_fifty_trigger_events_and_no_message() {
     use crate::store::pine::PineAlertHistoryEvent;
-    use degenview_alert_core::PineAlertSignalKind;
-    use degenview_pine::builtins::alert::frequency::AlertFrequency;
-    use degenview_pine::runtime::state::AlertEvent;
+    use local_charts_alert_core::PineAlertSignalKind;
+    use local_charts_pine::builtins::alert::frequency::AlertFrequency;
+    use local_charts_pine::runtime::state::AlertEvent;
 
     let store = Store::open_in_memory().expect("open");
     let alert = PineAlertSubscription {
@@ -651,8 +651,8 @@ fn the_alert_list_carries_the_newest_fifty_trigger_events_and_no_message() {
     attach_recent_events(&mut result, &store);
     assert!(result.event_history_available);
     assert_eq!(result.recent_events.len(), 50);
-    let newest = degenview_market_core::calendar::iso8601(NOW + 60_000);
-    let oldest_kept = degenview_market_core::calendar::iso8601(NOW + 11_000);
+    let newest = local_charts_market_core::calendar::iso8601(NOW + 60_000);
+    let oldest_kept = local_charts_market_core::calendar::iso8601(NOW + 11_000);
     assert!(
         result.recent_events[0].starts_with(&newest),
         "{:?}",
@@ -707,7 +707,7 @@ fn an_active_script_alert_that_cannot_run_is_listed_with_why() {
     }];
     alert_runs.run_with_test_bars(
         "binance:BTCUSDT",
-        degenview_market_core::Timeframe::HOUR_1,
+        local_charts_market_core::Timeframe::HOUR_1,
         &bars,
         NOW,
     );

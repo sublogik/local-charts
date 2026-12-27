@@ -7,10 +7,10 @@ use crate::model::pine::command::NewScript;
 use crate::store::{SharedStore, Store};
 use crate::ui::render_tests::{Screen, gallery_dir};
 use crate::workspace::test_support::empty_workspace;
-use degenview_market_core::{DataSource, Kline};
-use degenview_pine::compiler::program::InputValue;
 use eframe::egui::epaint::Shape;
 use eframe::egui::{self, Event, FullOutput, Key, Modifiers, PointerButton, Pos2, vec2};
+use local_charts_market_core::{DataSource, Kline};
+use local_charts_pine::compiler::program::InputValue;
 use std::sync::{Arc, Mutex};
 
 const HOUR: i64 = 3_600_000;

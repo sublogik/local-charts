@@ -3,12 +3,12 @@
 use crate::i18n::tr;
 use crate::model::custom::{AuthKind, FormProblem, PageKind, Problem, Role};
 use crate::ui::kit::Tone;
-use degenview_data::database::DatabaseError;
-use degenview_data::decode::Format;
-use degenview_data::mapping::{MappingError, RowError};
-use degenview_data::rest::RestError;
-use degenview_data::time::{TimeError, TimeFormat};
-use degenview_data_core::{
+use local_charts_data::database::DatabaseError;
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{MappingError, RowError};
+use local_charts_data::rest::RestError;
+use local_charts_data::time::{TimeError, TimeFormat};
+use local_charts_data_core::{
     Classification, ConnectionState, DataKind, DefinitionError, ObservationError, SessionCalendar,
     SourceStatus,
 };

@@ -1,12 +1,12 @@
 use super::*;
 use crate::ui::render_tests::Screen;
-use degenview_market_core::depth::{
+use local_charts_market_core::depth::{
     BookEvent, Delta, DepthRecord, DepthSnapshot, DiffStream, Event, Levels, Price,
     Snapshot as BookSnapshot, Trade as DepthTrade, View,
 };
-use degenview_market_core::exchange::{Exchange, ExchangeMarket};
-use degenview_market_core::liquidation::Tape;
-use degenview_market_core::taker_flow::{Flow, Taker, Trade};
+use local_charts_market_core::exchange::{Exchange, ExchangeMarket};
+use local_charts_market_core::liquidation::Tape;
+use local_charts_market_core::taker_flow::{Flow, Taker, Trade};
 
 const NOW: i64 = 1_795_000_000_000;
 
@@ -176,9 +176,9 @@ pub(in crate::ui::market_flow) fn live_book() -> DepthRecord {
                 price: Price::from_units(at),
                 size,
                 taker: if buy {
-                    degenview_market_core::taker_flow::Taker::Buy
+                    local_charts_market_core::taker_flow::Taker::Buy
                 } else {
-                    degenview_market_core::taker_flow::Taker::Sell
+                    local_charts_market_core::taker_flow::Taker::Sell
                 },
             }),
             NOW - 60_000 + second * 1_000,
@@ -214,7 +214,7 @@ pub(in crate::ui::market_flow) fn first_view() -> View {
 
 /// Depth that has no book to show, for a link that is `connecting`, dropped or unlisted.
 pub(in crate::ui::market_flow) fn waiting_depth(
-    link: degenview_market_core::depth::Link,
+    link: local_charts_market_core::depth::Link,
 ) -> DepthSnapshot {
     DepthSnapshot::waiting(link, Some(price("0.01")))
 }
@@ -223,7 +223,7 @@ pub(in crate::ui::market_flow) fn feed(snapshot: &DepthSnapshot) -> BookFeed<'_>
     BookFeed {
         venue: ExchangeMarket {
             exchange: Exchange::Binance,
-            market: degenview_market_core::exchange::Market::Spot,
+            market: local_charts_market_core::exchange::Market::Spot,
         },
         symbol: "BTCUSDT",
         quote: Some("USDT"),
@@ -269,9 +269,9 @@ fn the_panel_draws_every_state_of_every_mode() {
         centre: Some(price("58300")),
         ..first_view()
     });
-    let connecting = waiting_depth(degenview_market_core::depth::Link::Connecting);
-    let reconnecting = waiting_depth(degenview_market_core::depth::Link::Reconnecting);
-    let unlisted = waiting_depth(degenview_market_core::depth::Link::Unlisted);
+    let connecting = waiting_depth(local_charts_market_core::depth::Link::Connecting);
+    let reconnecting = waiting_depth(local_charts_market_core::depth::Link::Reconnecting);
+    let unlisted = waiting_depth(local_charts_market_core::depth::Link::Unlisted);
     let bodies = [
         Body::Liquidations(&Snapshot::default()),
         Body::Liquidations(&filtered),
@@ -330,9 +330,9 @@ fn every_word_of_the_panel_is_translated_and_fits_in_the_pseudo_locale() {
     let flow = busy_flow();
     let partial = partial_flow();
     let quiet = taker_flow::Snapshot::default();
-    let connecting = waiting_depth(degenview_market_core::depth::Link::Connecting);
-    let reconnecting = waiting_depth(degenview_market_core::depth::Link::Reconnecting);
-    let unlisted = waiting_depth(degenview_market_core::depth::Link::Unlisted);
+    let connecting = waiting_depth(local_charts_market_core::depth::Link::Connecting);
+    let reconnecting = waiting_depth(local_charts_market_core::depth::Link::Reconnecting);
+    let unlisted = waiting_depth(local_charts_market_core::depth::Link::Unlisted);
     let live_view = settled_depth(
         vec2(280.0, 640.0),
         &mut MarketFlowState::default(),
@@ -424,7 +424,7 @@ fn every_word_of_the_panel_is_translated_and_fits_in_the_pseudo_locale() {
 fn the_labels_of_the_panel_follow_the_language() {
     use crate::i18n::{Locale, with_locale};
     use crate::model::labels;
-    use degenview_market_core::exchange::ExchangeMarket;
+    use local_charts_market_core::exchange::ExchangeMarket;
     assert_eq!(side_name(Side::Long), "Long");
     assert_eq!(labels::min_size(MinSize::HundredThousand), "$100K and up");
     assert_eq!(
@@ -466,9 +466,9 @@ fn gallery_of_the_panel() {
             ..view
         })
     };
-    let connecting = waiting_depth(degenview_market_core::depth::Link::Connecting);
-    let reconnecting = waiting_depth(degenview_market_core::depth::Link::Reconnecting);
-    let unlisted = waiting_depth(degenview_market_core::depth::Link::Unlisted);
+    let connecting = waiting_depth(local_charts_market_core::depth::Link::Connecting);
+    let reconnecting = waiting_depth(local_charts_market_core::depth::Link::Reconnecting);
+    let unlisted = waiting_depth(local_charts_market_core::depth::Link::Unlisted);
     let cases: Vec<(&str, Mode, MinSize, Body<'_>)> = vec![
         (
             "busy",

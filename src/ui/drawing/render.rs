@@ -5,9 +5,9 @@
 use crate::i18n::{tr, tr_n};
 use crate::model::{Anchor, PriceFormat};
 use crate::ui::theme;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Calendar;
 use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Calendar;
 
 pub const HANDLE_RADIUS: f32 = 4.5;
 

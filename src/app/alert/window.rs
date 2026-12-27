@@ -22,8 +22,8 @@ use crate::ui::alert::pine_editor::{
     self, PineAlertEditorOutcome, PineAlertEditorState, PineAlertMarket,
 };
 use crate::ui::alert::script_list::ScriptAlertRow;
-use degenview_market_core::{DataSource, lock::lock};
 use eframe::egui;
+use local_charts_market_core::{DataSource, lock::lock};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 

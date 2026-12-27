@@ -3,8 +3,8 @@ use crate::model::ReplayStatus;
 use crate::model::pine::logs_view::{Levels, SearchOptions};
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::ChartCard;
-use degenview_pine::logs::LogLevel;
 use eframe::egui::Context;
+use local_charts_pine::logs::LogLevel;
 
 fn workspace_on(store: &SharedStore) -> ChartWorkspace {
     let book = WatchlistQuoteBook::default();
@@ -188,7 +188,7 @@ fn the_options_are_never_synced() {
 // MARK: Navigation
 
 fn written_at(range_offset: usize, library: Option<&str>, bar_time_ms: i64) -> LogEvent {
-    let mut range = degenview_pine::SourceRange::ZERO;
+    let mut range = local_charts_pine::SourceRange::ZERO;
     range.start.offset = range_offset;
     LogEvent {
         sequence: 1,
@@ -244,9 +244,9 @@ fn a_script_that_did_not_come_from_a_saved_one_says_so() {
     assert!(source_target(&saved_instance(None), &written_at(0, None, 0)).is_err());
 }
 
-fn hourly(count: i64) -> Vec<degenview_market_core::Kline> {
+fn hourly(count: i64) -> Vec<local_charts_market_core::Kline> {
     (0..count)
-        .map(|index| degenview_market_core::Kline {
+        .map(|index| local_charts_market_core::Kline {
             open_time: (1_000 + index) * 3_600_000,
             close_time: (1_001 + index) * 3_600_000 - 1,
             open: 100.0,

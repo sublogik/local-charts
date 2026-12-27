@@ -93,7 +93,7 @@ fn a_live_tick_tells_the_clock() {
 /// The one-hour bars a terminal keeping `clock` holds of a currency pair, which trades from 17:00
 /// New York on Sunday to 17:00 on Friday.
 fn hours(clock: ServerClock, from: &str, weeks: i64) -> Vec<i64> {
-    let new_york = degenview_data_core::zone_rules("America/New_York").unwrap();
+    let new_york = local_charts_data_core::zone_rules("America/New_York").unwrap();
     let sunday = utc(from);
     (0..weeks)
         .flat_map(|week| {

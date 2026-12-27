@@ -4,21 +4,21 @@
 use crate::model::pine::instance::PineInstance;
 use crate::model::study_templates::known_source;
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::{DataSource, Kline, Timeframe};
-use degenview_pine::compiler::{
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
+use local_charts_pine::compiler::{
     compile,
     program::{SymbolInfo, VisualOutput},
 };
-use degenview_pine::outputs::style_overrides::{StyleRow, style_rows};
-use degenview_pine::runtime::session::Session;
-use degenview_pine::runtime::support::{SecurityDataProvider, SecurityKey};
-use degenview_pine::syntax::token::Limits;
-use degenview_pine::time::bucket::timeframe_of;
+use local_charts_pine::outputs::style_overrides::{StyleRow, style_rows};
+use local_charts_pine::runtime::session::Session;
+use local_charts_pine::runtime::support::{SecurityDataProvider, SecurityKey};
+use local_charts_pine::syntax::token::Limits;
+use local_charts_pine::time::bucket::timeframe_of;
 
 fn candles(tf: Timeframe) -> Vec<Kline> {
-    let end = degenview_market_core::calendar::days_from_civil(2024, 6, 1) * 86_400_000;
+    let end = local_charts_market_core::calendar::days_from_civil(2024, 6, 1) * 86_400_000;
     let offset = if tf == Timeframe::MONTH_1 { 400 } else { 290 };
     let mut at = Grid::UsEquities.bucket_start_ms(tf, end - tf.nominal_ms() * offset);
     let mut series = vec![];
@@ -165,7 +165,7 @@ mod tests {
                 near(value, close(n, len))
             }
         }
-        let jan = degenview_market_core::calendar::days_from_civil(2024, 1, 1) * 86_400_000;
+        let jan = local_charts_market_core::calendar::days_from_civil(2024, 1, 1) * 86_400_000;
         let (pv, v) = bars
             .iter()
             .filter(|b| b.open_time >= jan)

@@ -5,9 +5,9 @@ use crate::mcp::confirm::{Operation, Summary};
 use crate::model::doji::Source;
 use crate::store::{SharedStore, Store};
 use crate::ui::render_tests::{Clicker, Screen};
-use degenview_doji::agent::{Model, ModelError, Reply, Stop, ToolHost, ToolOutcome, ToolSpec};
-use degenview_doji::chat::{Conversation, Mode, ToolCall};
 use eframe::egui::{self, Rect, Vec2, pos2, vec2};
+use local_charts_doji::agent::{Model, ModelError, Reply, Stop, ToolHost, ToolOutcome, ToolSpec};
+use local_charts_doji::chat::{Conversation, Mode, ToolCall};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -308,7 +308,7 @@ fn a_message_is_sent_with_the_button_and_answered_in_the_chat() {
     let mut f = fixture();
     *f.host.draft() = "hello doji".into();
     // With as many files as a message takes, the button is still there to be clicked.
-    for index in 0..degenview_doji::chat::MAX_FILES {
+    for index in 0..local_charts_doji::chat::MAX_FILES {
         let name = format!("my_trades_of_the_year_{index}.csv");
         f.host.attach_path(&temp_file(&name, b"a\n"));
     }
@@ -361,7 +361,7 @@ fn a_full_message_in_the_least_window_leaves_the_setup_button_to_click() {
         ..crate::model::doji::WindowPrefs::default()
     });
     *f.problem.lock().unwrap() = Some(Problem::Key(crate::service::llm::ProviderKind::OpenAi));
-    for index in 0..degenview_doji::chat::MAX_FILES {
+    for index in 0..local_charts_doji::chat::MAX_FILES {
         let name = format!("my_trades_of_the_year_{index}.csv");
         f.host.attach_path(&temp_file(&name, b"a\n"));
     }

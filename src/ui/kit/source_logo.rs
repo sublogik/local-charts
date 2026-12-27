@@ -1,8 +1,8 @@
 //! A data source's logo, the same artwork the Swift app ships in its asset catalog, bundled into
 //! the binary so it draws without a network round trip.
 
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Color32, ImageSource, Rect, Shape, Ui, Vec2};
+use local_charts_market_core::DataSource;
 
 fn source(source: DataSource) -> ImageSource<'static> {
     match source {

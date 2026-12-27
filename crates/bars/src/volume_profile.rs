@@ -13,7 +13,7 @@
 //! Pure: no egui types, nothing read but the slice of bars it is given.
 
 use crate::kind::PriceSource;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// The most rows a profile is built with, however many are asked for.

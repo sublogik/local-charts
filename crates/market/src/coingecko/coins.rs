@@ -8,8 +8,8 @@ use crate::ports::http::Request;
 use crate::url::encode_component;
 use crate::venue::coins::CoinDirectory;
 use crate::venue::ticker::json;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::coin::Coin;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::coin::Coin;
 use serde_json::Value;
 
 impl CoinDirectory for CoinGecko {

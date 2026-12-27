@@ -1,6 +1,6 @@
 use super::*;
 use crate::service::cache::disk::DiskCache;
-use degenview_market::ports::fakes::{FixedClock, MemoryCache};
+use local_charts_market::ports::fakes::{FixedClock, MemoryCache};
 use std::cell::RefCell;
 
 const HOUR_S: i64 = 3_600;
@@ -176,7 +176,7 @@ fn bar(time: i64) -> RawBar {
 
 /// A year of a currency pair's one-hour bars as a terminal on `clock` holds them.
 fn year(clock: ServerClock) -> Vec<RawBar> {
-    let new_york = degenview_data_core::zone_rules("America/New_York").unwrap();
+    let new_york = local_charts_data_core::zone_rules("America/New_York").unwrap();
     (0..52)
         .flat_map(|week| {
             let sunday = utc("2026-01-04T00:00:00Z") + week * 7 * 24 * HOUR_S;

@@ -3,7 +3,7 @@
 //! ended, who is downloading it and whether a quote round has already handed it back.
 
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

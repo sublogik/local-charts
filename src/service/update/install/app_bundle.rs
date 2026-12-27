@@ -28,7 +28,7 @@ impl Prepared {
     pub(crate) fn for_test() -> Self {
         Self {
             app: PathBuf::from("/Applications/DegenView.app"),
-            staging: PathBuf::from("/Applications/.DegenView-update"),
+            staging: PathBuf::from("/Applications/.Local Charts-update"),
             new_app: PathBuf::from("/Applications/.DegenView-update/new/DegenView.app"),
         }
     }
@@ -49,12 +49,12 @@ pub fn install_target() -> Result<PathBuf, String> {
         .and_then(|exe| exe.canonicalize())
         .map_err(|error| error.to_string())?;
     let app = bundle_for_executable(&exe)
-        .ok_or_else(|| tr!("DegenView is not running from an app bundle.").to_owned())?;
+        .ok_or_else(|| tr!("Local Charts is not running from an app bundle.").to_owned())?;
     if app
         .components()
         .any(|part| part.as_os_str() == "AppTranslocation")
     {
-        return Err(tr!("Move DegenView to the Applications folder first.").to_owned());
+        return Err(tr!("Move Local Charts to the Applications folder first.").to_owned());
     }
     let parent = app.parent().ok_or(tr!("The app has no parent folder."))?;
     if !is_writable(parent) {
@@ -70,7 +70,7 @@ pub fn install_target() -> Result<PathBuf, String> {
 /// disk image it was downloaded in, which the user fixes by dragging it to Applications.
 fn not_writable_message(app: &Path, parent: &Path) -> String {
     if app.starts_with("/Volumes") {
-        return tr!("Drag DegenView from the disk image to the Applications folder first.")
+        return tr!("Drag Local Charts from the disk image to the Applications folder first.")
             .to_owned();
     }
     tr!("{folder} is not writable.", folder = parent.display())
@@ -169,7 +169,7 @@ pub fn relaunch(prepared: &Prepared) -> Result<(), String> {
     spawn_relaunch(Relaunch::Bundle(&prepared.app)).map_err(|error| {
         // Without the helper nobody would reopen the app; the new bundle is in place regardless.
         tr!(
-            "Updated, but could not restart: {error}. Reopen DegenView.",
+            "Updated, but could not restart: {error}. Reopen Local Charts.",
             error = error
         )
     })
@@ -395,7 +395,7 @@ mod tests {
         };
         swap(&prepared).unwrap();
         assert_eq!(
-            fs::read_to_string(app.join("Contents/MacOS/DegenView")).unwrap(),
+            fs::read_to_string(app.join("Contents/MacOS/Local Charts")).unwrap(),
             "new"
         );
         assert_eq!(
@@ -403,7 +403,7 @@ mod tests {
                 staging
                     .join("old")
                     .join(APP_NAME)
-                    .join("Contents/MacOS/DegenView")
+                    .join("Contents/MacOS/Local Charts")
             )
             .unwrap(),
             "old"
@@ -424,7 +424,7 @@ mod tests {
         };
         assert!(swap(&prepared).is_err());
         assert_eq!(
-            fs::read_to_string(app.join("Contents/MacOS/DegenView")).unwrap(),
+            fs::read_to_string(app.join("Contents/MacOS/Local Charts")).unwrap(),
             "old"
         );
         let _ = fs::remove_dir_all(root);
@@ -451,7 +451,7 @@ mod tests {
         // The download must be signed by the installed app's team, so this needs a signed install.
         let installed = Path::new("/Applications/DegenView.app");
         let Ok(team_id) = code_signature::team_id(installed) else {
-            eprintln!("skipped: no Developer ID signed DegenView in /Applications");
+            eprintln!("skipped: no Developer ID signed Local Charts in /Applications");
             return;
         };
         let root = scratch("live");
@@ -463,7 +463,7 @@ mod tests {
         assert!(archive::check_bundle(&prepared.new_app).is_ok());
         swap(&prepared).unwrap();
         assert_ne!(
-            fs::read(app.join("Contents/MacOS/DegenView")).unwrap(),
+            fs::read(app.join("Contents/MacOS/Local Charts")).unwrap(),
             b"old"
         );
         let _ = fs::remove_dir_all(root);

@@ -97,7 +97,7 @@ fn indicators_scripts_and_drawings_are_listed_in_sections() {
 #[test]
 fn compared_markets_are_listed_after_the_symbol_in_the_order_the_list_holds_them() {
     use crate::model::overlay::OverlayCommand;
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
     let config = IndicatorConfig::default();
     let main = InstrumentId::new(DataSource::Binance, "BTCUSDT");
     let mut overlays = OverlayList::new();
@@ -400,7 +400,7 @@ fn a_drawing_from_a_newer_version_is_listed_by_the_id_it_was_saved_with_and_noth
         .find(|row| row.key == Key::Drawing(9))
         .expect("listed");
     assert_eq!(row.label, "From a newer version 1");
-    assert_eq!(row.detail, "Update DegenView to see it");
+    assert_eq!(row.detail, "Update Local Charts to see it");
     // It cannot be hidden, locked, restyled or given a tool's icon: only deleted.
     assert_eq!((row.shown, row.locked, row.tool), (None, None, None));
     // It sits where it was stacked, and the drawings around it are numbered as before.

@@ -56,7 +56,7 @@ pub(super) fn show(ui: &mut Ui, height: f32, summary: &Summary, actions: &mut Ve
         }
         ui.add_space(18.0);
         let title = if whole {
-            tr!("Added to DegenView")
+            tr!("Added to Local Charts")
         } else {
             tr!("Nothing Was Added")
         };

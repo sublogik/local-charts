@@ -11,8 +11,8 @@ use crate::ports::http::Error as HttpError;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::{Order, SymbolSearch};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 
 const HOUR: i64 = 3_600_000;
 /// Monday 2026-12-14 00:00 UTC.

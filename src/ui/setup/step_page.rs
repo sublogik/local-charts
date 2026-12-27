@@ -15,8 +15,8 @@ use crate::ui::settings::forms::{FormAction, KeyForms};
 use crate::ui::settings::window::{card, section};
 use crate::ui::settings::{api_keys, art, sec_edgar, sync};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, vec2};
+use local_charts_market_core::DataSource;
 
 /// The Settings picture's card starts this far left of its box so it lines up with the body's left
 /// edge.

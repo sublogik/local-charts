@@ -11,12 +11,12 @@ use crate::service::notify::Notify;
 pub use crate::service::stream::Lease;
 use crate::service::stream::{Stream, Worker};
 use crate::service::{for_exchange, for_source};
-use degenview_market::venue::flows::{Heard, TradeParser};
-use degenview_market::venue::socket::Session;
-use degenview_market_core::exchange::{Exchange, ExchangeMarket, FlowCurrency, Market};
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::grammar::perpetual::join_market;
-use degenview_market_core::taker_flow::{Flow, FlowAsset, Trade};
+use local_charts_market::venue::flows::{Heard, TradeParser};
+use local_charts_market::venue::socket::Session;
+use local_charts_market_core::exchange::{Exchange, ExchangeMarket, FlowCurrency, Market};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::grammar::perpetual::join_market;
+use local_charts_market_core::taker_flow::{Flow, FlowAsset, Trade};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -216,8 +216,8 @@ fn add(flow: &Mutex<Flow>, trades: Vec<Trade>, rate: f64) -> bool {
 mod tests {
     use super::*;
     use crate::model::labels;
-    use degenview_market_core::DataSource;
-    use degenview_market_core::taker_flow::Taker;
+    use local_charts_market_core::DataSource;
+    use local_charts_market_core::taker_flow::Taker;
     use std::time::Duration;
 
     #[test]

@@ -5,11 +5,11 @@
 use super::bars::Patience;
 use super::fake_tws::{CLIENT_ID_IN_USE, FakeTws, NO_SECURITY_DEFINITION, PACING_VIOLATION};
 use super::{Connection, TwsGateway};
-use degenview_market::ports::gateway::{
+use local_charts_market::ports::gateway::{
     Bar, BarFeed, BarsRequest, Error, Gateway, MarketDataKind, PriceBasis, Stamp,
 };
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::option::{self, Right};
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::option::{self, Right};
 use std::time::{Duration, Instant};
 
 /// Wednesday 2026-12-16 10:31:30 in New York: an hour into a session, no holiday near.
@@ -954,8 +954,8 @@ fn a_missing_history_reply_times_out_and_frees_the_page() {
 fn weekly_desk_over_simulated_gateway() {
     use crate::host::pine::chart::{ChartFrame, ChartRuns, Series};
     use crate::model::study_templates::Starter;
-    use degenview_market_core::{DataSource, market::session::SessionMode};
-    use degenview_pine::compiler::program::SymbolInfo;
+    use local_charts_market_core::{DataSource, market::session::SessionMode};
+    use local_charts_pine::compiler::program::SymbolInfo;
 
     let (fake, _) = rig();
     if std::env::var_os("LOCAL_CHARTS_CURRENT_CLOCK").is_some() {
@@ -970,7 +970,7 @@ fn weekly_desk_over_simulated_gateway() {
     let start = Instant::now();
     let check = |tf: Timeframe| {
         let ctx = eframe::egui::Context::default();
-        let market = degenview_market_core::VenueSymbol::new(DataSource::Ibkr, "SPY")
+        let market = local_charts_market_core::VenueSymbol::new(DataSource::Ibkr, "SPY")
             .in_session(SessionMode::Hours24)
             .for_timeframe(tf);
         let first = crate::service::ibkr::first_history(&market, tf, 500)
@@ -1095,7 +1095,7 @@ fn weekly_desk_over_simulated_gateway() {
 
 #[test]
 fn a_krw_contract_round_trips_through_symbol_search_bars_and_a_single_quote() {
-    use degenview_market_core::market::ibkr_listing::Listing;
+    use local_charts_market_core::market::ibkr_listing::Listing;
     let (fake, gateway) = rig();
     let found = gateway.search("HYNIX").unwrap();
     assert_eq!(found.len(), 1);

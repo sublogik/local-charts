@@ -4,10 +4,10 @@
 use super::{CANDLE_LIMIT, MARKET_KEY, PreviewMarket, PreviewState, TIMEFRAME_KEY};
 use crate::service::work_queue;
 use crate::service::{self};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market_core::market::history;
-use degenview_market_core::{Kline, Timeframe};
 use eframe::egui;
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market_core::market::history;
+use local_charts_market_core::{Kline, Timeframe};
 use std::time::Instant;
 
 impl PreviewState {

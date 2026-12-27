@@ -1,11 +1,11 @@
 //! Optional read-only integration test. No account or order requests. Only the counts and
 //! time boundaries of a completed session are checked, never print prices or save them.
 use super::{Connection, TwsGateway};
-use degenview_market::ports::fakes::{FixedClock, Rig};
-use degenview_market::venue::candles::{CandleRequest, CandleSource};
-use degenview_market::venues::Venues;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_market::ports::fakes::{FixedClock, Rig};
+use local_charts_market::venue::candles::{CandleRequest, CandleSource};
+use local_charts_market::venues::Venues;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 use std::sync::Arc;
 
 #[test]

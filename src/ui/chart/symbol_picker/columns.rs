@@ -6,8 +6,8 @@ use super::search::{PREDICTION_PROVIDERS, PROVIDERS, market_kind};
 use crate::i18n::tr;
 use crate::ui::kit::{self, MEDIUM, REGULAR};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::Ui;
+use local_charts_market_core::DataSource;
 
 /// From a row's left edge to its artwork, and from the last mark to its right edge.
 pub const PAD: f32 = 12.0;

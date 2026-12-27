@@ -11,11 +11,11 @@ use crate::model::portfolio::Portfolio;
 use crate::model::portfolio::card::{CardKind, PortfolioCard};
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme;
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::cmc::CHART_TYPES;
-use degenview_market_core::market::search_text::normalize;
 use eframe::egui::{Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::cmc::CHART_TYPES;
+use local_charts_market_core::market::search_text::normalize;
 
 /// Icon and description per entry of [`CHART_TYPES`], in the same order.
 fn gauge_details() -> [(Icon, &'static str); 4] {

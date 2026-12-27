@@ -7,17 +7,17 @@ mod web;
 pub use database::{DatabaseForm, EngineKind};
 pub use web::{Asked, AuthKind, Form, FormProblem, PageKind, Secret, WebForm};
 
-use degenview_data::database::Engine;
-use degenview_data::decode::{Columns, Format, Record};
-use degenview_data::detect::Detection;
-use degenview_data::mapping::{Converter, Mapping, MappingError, RowError, ValueColumns};
-use degenview_data::source::{Connector, Setup, SourceDefinition};
-use degenview_data::time::TimeFormat;
-use degenview_data_core::{
+use local_charts_data::database::Engine;
+use local_charts_data::decode::{Columns, Format, Record};
+use local_charts_data::detect::Detection;
+use local_charts_data::mapping::{Converter, Mapping, MappingError, RowError, ValueColumns};
+use local_charts_data::source::{Connector, Setup, SourceDefinition};
+use local_charts_data::time::TimeFormat;
+use local_charts_data_core::{
     Availability, Classification, DataKind, DefinitionError, FieldName, NameError, Observation,
     SessionCalendar, SymbolCode, SymbolDefinition,
 };
-use degenview_market_core::Timeframe;
+use local_charts_market_core::Timeframe;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 

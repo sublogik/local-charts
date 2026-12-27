@@ -19,8 +19,8 @@ use crate::model::alert::{
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::store::{SharedStore, Store};
 use crate::workspace::ChartWorkspace;
-use degenview_market_core::decimal::without_float_noise;
 use eframe::egui;
+use local_charts_market_core::decimal::without_float_noise;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
@@ -282,9 +282,9 @@ pub fn alert_info(alert: &PriceAlert, last_triggered_ms: Option<i64>) -> AlertIn
         },
         note: alert.note.clone(),
         sends_to_webhooks: !alert.webhook_endpoint_ids.is_empty(),
-        created_at: degenview_market_core::calendar::iso8601(alert.created_at_ms),
-        updated_at: degenview_market_core::calendar::iso8601(alert.updated_at_ms),
-        last_triggered_at: last_triggered_ms.map(degenview_market_core::calendar::iso8601),
+        created_at: local_charts_market_core::calendar::iso8601(alert.created_at_ms),
+        updated_at: local_charts_market_core::calendar::iso8601(alert.updated_at_ms),
+        last_triggered_at: last_triggered_ms.map(local_charts_market_core::calendar::iso8601),
     }
 }
 
@@ -437,7 +437,7 @@ pub fn plan_update_alert(
     );
     if existing.condition.target().is_none() {
         return Err(McpError::Unsupported(
-            "This alert uses a condition this version of DegenView does not support".into(),
+            "This alert uses a condition this version of Local Charts does not support".into(),
         ));
     }
     if percentage
@@ -519,7 +519,7 @@ pub fn plan_pause_alert(
     let alert = find_alert(host, id)?;
     if alert.state == AlertState::Unsupported {
         return Err(McpError::Unsupported(
-            "This alert uses a condition this version of DegenView does not support".into(),
+            "This alert uses a condition this version of Local Charts does not support".into(),
         ));
     }
     let already = if paused {

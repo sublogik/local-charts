@@ -28,7 +28,7 @@ pub fn while_transient<T>(
 mod tests {
     use super::*;
     use crate::ports::http;
-    use degenview_market_core::{DataSource, Timeframe};
+    use local_charts_market_core::{DataSource, Timeframe};
 
     const NO_WAIT: [Duration; 2] = [Duration::ZERO; 2];
 

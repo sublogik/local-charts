@@ -9,8 +9,8 @@ use crate::model::tab::link::{LinkColor, LinkSignal};
 use crate::model::{ReplayCommand, ReplayStart};
 use crate::workspace::test_support::{candle, empty_workspace};
 use crate::workspace::{ChartWorkspace, PersistedWorkspace};
-use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId, Timeframe};
 use std::collections::BTreeMap;
 
 struct Dice(u64);

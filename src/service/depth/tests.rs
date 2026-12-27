@@ -1,10 +1,10 @@
 use super::*;
-use degenview_market::venue::depth::Sessions;
-use degenview_market::venue::socket::{Keepalive, Session};
-use degenview_market_core::depth::{
+use local_charts_market::venue::depth::Sessions;
+use local_charts_market::venue::socket::{Keepalive, Session};
+use local_charts_market_core::depth::{
     BookSync, Delta, DiffStream, Levels, Link, Price, Snapshot, SnapshotAndDeltas, View,
 };
-use degenview_market_core::exchange::{Exchange, ExchangeMarket, Market};
+use local_charts_market_core::exchange::{Exchange, ExchangeMarket, Market};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn price(text: &str) -> Price {

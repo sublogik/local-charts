@@ -15,13 +15,13 @@ use crate::mcp::fundamentals::{
     DEFAULT_PERIODS, FundamentalsResult, MAX_PERIODS, Period, Request, Section,
 };
 use crate::mcp::market::source_id;
-use crate::mcp::tools::{Caller, DegenViewMcp, McpSource, failure, invalid};
+use crate::mcp::tools::{Caller, LocalChartsMcp, McpSource, failure, invalid};
 use crate::mcp::transport::REQUEST_DEADLINE;
 use crate::model::chart::events::new_york;
 use crate::model::mcp::Permission;
 use crate::model::watchlist::text::market_item;
 use degenview_fundamentals::Priority;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::CallToolResult;
 use rmcp::{tool, tool_router};
@@ -115,7 +115,7 @@ fn wait(seconds: Option<u32>) -> Result<Duration, CallToolResult> {
 }
 
 #[tool_router(router = fundamentals_router, vis = "pub(in crate::mcp)")]
-impl DegenViewMcp {
+impl LocalChartsMcp {
     #[tool(
         name = "degenview_get_fundamentals",
         description = "Read a US stock's company data, the figures the app's Financials window shows, with no chart needed. Ask for `sections`: `overview` (latest revenue, net income, diluted EPS, book value per share, margins, returns, debt to equity: each a fiscal year or the twelve months ending with a quarter, never one quarter; `fiscal_part` is set for the latter), `income`, `balance_sheet`, `cash_flow` and `ratios` (each a table: `columns` are periods, oldest first, and every row has `values` and year-on-year `growth` aligned to them, null where nothing was reported), `earnings` (each results release: when it became public, diluted EPS and revenue as that report first stated them), `dividends` (the regular dividend summed up, the dividends and the splits) and `filings` (the newest SEC filings with links). `period` is `quarter`, `year` or `trailing_twelve_months`; `max_periods` (default 8, max 20) is how many columns or list items. Money figures are in `currency`, as the company reports them, in whole units, not thousands; `percent` figures are percents (25 is a quarter), `times` plain multiples. A figure not reported is null, never zero, and a metric a company does not report is absent. The data is SEC EDGAR's filings and XBRL facts plus Alpaca's corporate actions, so it can trail a company's newest report (`behind` says so). The app downloads what is not cached: a first look at a company can take several seconds, and a section still loading after `wait_seconds` has status `loading`: ask again for it. A section that cannot be had has status `unavailable` with a `reason` and a `note` saying what to do (an Alpaca login under Settings > Market Data > Alpaca; an SEC contact address under Settings > Market Data > SEC EDGAR). Only a US stock or fund (an alpaca or yahoo market) has company data; any other market answers UNSUPPORTED.",

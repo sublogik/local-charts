@@ -296,7 +296,7 @@ impl Writer {
             let id = drawing.stored_id();
             let number = self.unreadable.partition_point(|other| *other < id) + 1;
             return (id != 0).then(|| Row {
-                detail: tr!("Update DegenView to see it").to_owned(),
+                detail: tr!("Update Local Charts to see it").to_owned(),
                 depth,
                 ..Row::plain(
                     Key::Drawing(id),

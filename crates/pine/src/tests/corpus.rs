@@ -15,7 +15,7 @@ use crate::compiler::{self, LibraryResolver};
 use crate::runtime::session::{RunError, Session};
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 #[derive(Deserialize)]
 struct ManifestEntry {

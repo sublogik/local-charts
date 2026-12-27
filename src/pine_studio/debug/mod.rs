@@ -22,15 +22,15 @@ use std::time::Duration;
 
 use crate::i18n::tr;
 use crate::store::SharedStore;
-use degenview_market_core::{Kline, Timeframe};
-use degenview_pine::Diagnostic;
-use degenview_pine::compiler::program::{ChartTheme, InputValue, SymbolInfo};
-use degenview_pine::debug::{
+use local_charts_market_core::{Kline, Timeframe};
+use local_charts_pine::Diagnostic;
+use local_charts_pine::compiler::program::{ChartTheme, InputValue, SymbolInfo};
+use local_charts_pine::debug::{
     BarBreak, BarContext, BreakpointState, BreakpointStatus, DebugCommand, DebugConfig, DebugEvent,
     DebugSession, DebugState, FrameInfo, HitRule, Outcome, PausedSnapshot, SourceMap, StopReason,
     ValueRef, Variable, VariableGroup, WatchRow, Watched, compile_breakpoints, parse_expression,
 };
-use degenview_pine::logs::LogHistory;
+use local_charts_pine::logs::LogHistory;
 
 use marks::{BreakpointMark, DebugMarks, GutterEvent, MarkKind, StopMark};
 use state::{DebugStates, KEY, ScriptDebugState, StoredBreakpoint};
@@ -585,7 +585,7 @@ impl DebugPanel {
         source: &str,
         feed: DebugFeed,
         mode: StartMode,
-        libraries: Box<dyn degenview_pine::compiler::LibraryResolver + Send>,
+        libraries: Box<dyn local_charts_pine::compiler::LibraryResolver + Send>,
         wake: Arc<dyn Fn() + Send + Sync>,
     ) {
         self.end_session();
@@ -810,7 +810,7 @@ impl DebugPanel {
     /// compiled script has no code there.
     fn allow_line(&mut self, line: usize) -> bool {
         if let Some(map) = &self.map
-            && let degenview_pine::debug::LineResolution::NotExecutable(reason) =
+            && let local_charts_pine::debug::LineResolution::NotExecutable(reason) =
                 map.resolve_line(line)
         {
             self.notice = Some(Notice {
@@ -1033,9 +1033,11 @@ impl DebugPanel {
         if start == 0 && shown.loaded.contains_key(reference) {
             return;
         }
-        if let Some(token) =
-            session.request_expand(reference.clone(), start, degenview_pine::debug::PAGE_LIMIT)
-        {
+        if let Some(token) = session.request_expand(
+            reference.clone(),
+            start,
+            local_charts_pine::debug::PAGE_LIMIT,
+        ) {
             shown.requested.insert(reference.clone());
             self.pending.insert(
                 token,

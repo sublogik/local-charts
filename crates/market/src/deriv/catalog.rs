@@ -6,8 +6,8 @@ use super::Deriv;
 use crate::error::ProviderError;
 use crate::ports::http::Pace;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::search_text::normalize;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::search_text::normalize;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 

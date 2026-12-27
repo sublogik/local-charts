@@ -19,8 +19,8 @@ use crate::ui::{
     chart::picker_kit::{art, widgets},
     kit,
 };
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Color32, Id, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::DataSource;
 use std::collections::{HashMap, HashSet};
 
 pub const SIZE: Vec2 = Vec2::new(720.0, 680.0);
@@ -696,7 +696,7 @@ mod tests {
     use super::*;
     use crate::model::portfolio::csv::preview_coinmarketcap;
     use crate::ui::kit::matching::{TallyKind, matched_title, tally_legend};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     const CMC: &str = "Date (UTC),Token,Type,Price,Amount,Total value,Fee,Fee currency,Notes\n\
         2024-03-05 14:30:00,BTC,Buy,60000,0.5,30000,--,,\n\

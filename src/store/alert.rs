@@ -141,7 +141,7 @@ mod tests {
         AlertAsset, AlertCondition, AlertEventOrigin, AlertRuntimeCommandPayload,
         AlertTriggerEvent, PriceUnit,
     };
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn asset() -> AlertAsset {
         AlertAsset::new(

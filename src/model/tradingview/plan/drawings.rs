@@ -13,7 +13,7 @@ use crate::model::tradingview::convert::{self, Unsupported};
 use crate::model::tradingview::drawing::RawDrawing;
 use crate::model::tradingview::library::{Library, TvGroup};
 use crate::model::tradingview::placement::Spot;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use std::collections::{BTreeMap, HashSet};
 
 /// A drawing to be stored on its own, for every chart of its market to show.

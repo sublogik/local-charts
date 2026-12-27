@@ -147,7 +147,7 @@ mod platform {
     define_class!(
         // SAFETY: NSObject has no subclassing requirements and this class owns no ivars.
         #[unsafe(super = NSObject)]
-        #[name = "DegenViewNotificationDelegate"]
+        #[name = "Local ChartsNotificationDelegate"]
         #[ivars = ()]
         struct NotificationDelegate;
 
@@ -577,11 +577,7 @@ mod tests {
     /// `register_app_id` wrote.
     #[test]
     fn the_uninstaller_removes_the_notification_registration() {
-        let script = include_str!("../../../packaging/windows/degenview.iss");
-        let key = format!(
-            r"Software\Classes\AppUserModelId\{}",
-            crate::build_info::APP_ID
-        );
-        assert!(script.contains(&key));
+        let script = include_str!("../../../packaging/windows/local-charts.iss");
+        assert!(script.contains(r"Software\Classes\AppUserModelId\LocalCharts.Desktop"));
     }
 }

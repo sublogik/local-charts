@@ -9,7 +9,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::runtime::session::Session;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 pub const START_MS: i64 = 1_700_000_000_000;
 pub const MINUTE_MS: i64 = 60_000;

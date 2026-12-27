@@ -69,8 +69,8 @@ impl Gate {
 
 impl GatedBackend {
     fn hold(&self) {
-        let _ = degenview_market_core::lock::lock(&self.entered).send(());
-        let _ = degenview_market_core::lock::lock(&self.release).recv_timeout(HOLD);
+        let _ = local_charts_market_core::lock::lock(&self.entered).send(());
+        let _ = local_charts_market_core::lock::lock(&self.release).recv_timeout(HOLD);
     }
 }
 

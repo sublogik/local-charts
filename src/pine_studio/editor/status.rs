@@ -8,10 +8,10 @@ use crate::model::pine::script::CompileStatus;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, size};
 use crate::ui::theme;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use eframe::egui::{
     self, Align, Color32, Rect, Response, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2,
 };
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 
 /// "No problems", "1 warning", "2 errors" — the chip's text and look.
 pub fn status_chip(status: CompileStatus, diagnostics: &[Diagnostic]) -> (Icon, Color32, String) {

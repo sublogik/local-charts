@@ -4,7 +4,7 @@
 use super::super::{ChartCard, frame::FrameData, view::Eased};
 use super::{BarAxis, ChartViewport, HorizontalViewport, Navigation, PriceRange, egui};
 use crate::model::chart::viewport::ease::{DURATION, HorizontalEase, cubic_out};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// A zoom in motion. The card draws `ease` at `progress`; `destination` is the viewport the
 /// zoom set, and any other change to the viewport ends the motion.

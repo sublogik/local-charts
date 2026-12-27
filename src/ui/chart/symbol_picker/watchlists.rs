@@ -3,9 +3,9 @@
 
 use super::search::opens_as_market;
 use crate::model::watchlist::{Watchlist, WatchlistInstrument};
-use degenview_market::venue::search::{NAME_SEPARATOR, SearchResult};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::search_text::normalize;
+use local_charts_market::venue::search::{NAME_SEPARATOR, SearchResult};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::search_text::normalize;
 
 /// One watchlist and the markets of it the picker can open.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,7 +98,7 @@ pub fn matches(result: &SearchResult, query: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::InstrumentId;
+    use local_charts_market_core::InstrumentId;
 
     fn item(source: DataSource, id: &str, name: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(InstrumentId::new(source, id), name, "")

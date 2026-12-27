@@ -9,7 +9,7 @@
 
 use super::history::{DAY_MS, RebuiltHistory, ZoneOffset, start_of_day, within_the_calendar};
 use super::{PortfolioAsset, PortfolioHolding, PortfolioLedgerSnapshot};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -638,7 +638,7 @@ mod tests {
     use HistoryGap::{
         Blocked, CutShort, Denied, NoKey, NotListed, Refused, StartsLate, Unreachable,
     };
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn gaps(list: &[(&str, HistoryGap)]) -> BTreeMap<String, HistoryGap> {
         list.iter()

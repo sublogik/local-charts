@@ -21,9 +21,9 @@ use crate::ui::{PendingScript, PickView, SetupEvent, SetupView};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::Chart;
 use crate::workspace::undo::Snapshot;
-use degenview_market_core::InstrumentId;
-use degenview_pine::inputs::points::{PointAxes, PointInput};
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_pine::inputs::points::{PointAxes, PointInput};
 use std::collections::VecDeque;
 use std::sync::Arc;
 

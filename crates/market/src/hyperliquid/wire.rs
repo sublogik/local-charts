@@ -9,8 +9,8 @@ use super::Hyperliquid;
 use crate::error::{ErrorKind, ProviderError};
 use crate::ports::http::{self, Request};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::{Value, json};
 use std::time::Duration;
 

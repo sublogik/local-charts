@@ -11,7 +11,7 @@ use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -131,7 +131,7 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const BARS: &str = r#"[
         {"timestamp":1794826800,"open":101,"high":103,"low":100,"close":102,"volume":0},

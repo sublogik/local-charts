@@ -3,11 +3,11 @@
 
 use crate::service::LiveCandles;
 use crate::service::custom::changes;
-use degenview_market::error::ProviderError;
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::history;
-use degenview_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::history;
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};

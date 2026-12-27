@@ -3,16 +3,16 @@
 use super::ib_desk;
 use crate::model::chart::session_choice;
 use crate::store::scripts::registry::LibraryRegistry;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::{DataSource, Kline, Timeframe};
-use degenview_pine::compiler::{compile, program::SymbolInfo};
-use degenview_pine::outputs::PlotStyle;
-use degenview_pine::runtime::session::Session;
-use degenview_pine::runtime::support::{SecurityDataProvider, SecurityKey};
-use degenview_pine::syntax::token::Limits;
-use degenview_pine::time::bucket::timeframe_of;
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
+use local_charts_pine::compiler::{compile, program::SymbolInfo};
+use local_charts_pine::outputs::PlotStyle;
+use local_charts_pine::runtime::session::Session;
+use local_charts_pine::runtime::support::{SecurityDataProvider, SecurityKey};
+use local_charts_pine::syntax::token::Limits;
+use local_charts_pine::time::bucket::timeframe_of;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -160,8 +160,8 @@ fn all_twelve_fixed_averages_follow_their_own_closes_on_every_view() {
 fn populated_fixed_averages_through_the_real_chart_provider() {
     use crate::host::pine::KlineSecurityDataProvider;
     use crate::service::ibkr;
-    use degenview_market::venue::candles::CandleRequest;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market::venue::candles::CandleRequest;
+    use local_charts_market_core::VenueSymbol;
 
     // Process-local, never stored. This test is run on its own, outside the normal suite.
     ibkr::apply(ibkr::Connection {

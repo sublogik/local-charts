@@ -1,6 +1,6 @@
 use super::*;
 use crate::service::llm::mock::{MockProvider, Scripted};
-use degenview_doji::chat::{Image, Message, ToolResult};
+use local_charts_doji::chat::{Image, Message, ToolResult};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -259,7 +259,7 @@ fn a_long_chat_is_cut_before_it_is_sent() {
         .map(|r| r.content.as_str())
         .collect();
     assert_eq!(answers.len(), 10);
-    assert_eq!(answers[0], degenview_doji::chat::REMOVED_RESULT);
+    assert_eq!(answers[0], local_charts_doji::chat::REMOVED_RESULT);
     assert_eq!(answers[9].len(), 60_000);
 }
 

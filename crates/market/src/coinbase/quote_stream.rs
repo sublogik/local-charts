@@ -5,8 +5,8 @@ use super::Coinbase;
 use super::quotes::volume;
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -49,7 +49,7 @@ fn parse_tick(text: &str) -> Option<StreamTick> {
         timestamp_ms: value
             .get("time")
             .and_then(Value::as_str)
-            .and_then(degenview_market_core::calendar::parse_iso8601),
+            .and_then(local_charts_market_core::calendar::parse_iso8601),
         ..SourceQuote::default()
     };
     if let Some(base) = number("volume_24h") {
@@ -82,7 +82,7 @@ mod tests {
             .map(|text| VenueSymbol::new(DataSource::Coinbase, text))
             .collect()
     }
-    use degenview_market_core::market::quote::VolumeKind;
+    use local_charts_market_core::market::quote::VolumeKind;
 
     #[test]
     fn parses_a_ticker_message_and_ignores_the_rest() {

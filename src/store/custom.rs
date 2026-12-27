@@ -2,8 +2,8 @@
 //! (`service::custom`); all of it stays on this computer.
 
 use super::{Document, Store};
-use degenview_data::source::SourceDefinition;
-use degenview_data_core::SymbolDefinition;
+use local_charts_data::source::SourceDefinition;
+use local_charts_data_core::SymbolDefinition;
 
 const SERIES: &str = "data_series";
 const SOURCES: &str = "data_source";
@@ -45,10 +45,10 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_data::decode::Format;
-    use degenview_data::mapping::{Mapping, ValueColumns};
-    use degenview_data::source::Connector;
-    use degenview_data_core::{DataKind, SymbolCode};
+    use local_charts_data::decode::Format;
+    use local_charts_data::mapping::{Mapping, ValueColumns};
+    use local_charts_data::source::Connector;
+    use local_charts_data_core::{DataKind, SymbolCode};
 
     #[test]
     fn sources_and_series_are_kept_in_their_order_with_everything_they_say() {

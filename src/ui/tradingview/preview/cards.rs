@@ -10,8 +10,8 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, ticker_icon};
 use crate::ui::theme;
 use crate::ui::tradingview::{Action, pictures, words};
-use degenview_market_core::{InstrumentId, Timeframe};
 use eframe::egui::{self, Align, Color32, Id, Layout, Sense, Stroke, Ui, Vec2, vec2};
+use local_charts_market_core::{InstrumentId, Timeframe};
 use std::collections::HashSet;
 
 const PICTURE: Vec2 = Vec2::new(68.0, 44.0);

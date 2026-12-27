@@ -18,11 +18,11 @@ use crate::ui::chart::card::{
 };
 use crate::ui::chart::snapshot_scene::Images;
 use crate::ui::kit;
-use degenview_market_core::market::emblem::{self, Emblem, Mark};
-use degenview_market_core::market::quote::ExtendedQuote;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{DataSource, Kline, Timeframe};
 use eframe::egui::{self, ColorImage, Rect, Vec2, load::ImagePoll, load::SizeHint};
+use local_charts_market_core::market::emblem::{self, Emblem, Mark};
+use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::sync::Arc;
 
 /// The width, in pixels, a logo is asked for: a vector logo is drawn at this size, a bitmap one

@@ -17,10 +17,10 @@ pub(in crate::service) mod provider;
 pub(in crate::service) mod quote_stream;
 
 pub use book::WatchlistQuoteBook;
-use degenview_market_core::lock::lock;
 pub use engine::Config;
 #[cfg(test)]
 pub use engine::SIDEBAR_LEASE_MS;
+use local_charts_market_core::lock::lock;
 pub use provider::QuoteProvider;
 #[cfg(test)]
 pub use provider::Supply;
@@ -30,9 +30,9 @@ use crate::model::alert::AlertProviderHealth;
 use crate::service::live::trades::{self, TradeFeed, Want};
 use crate::service::notify::Notify;
 use crate::service::venues;
-use degenview_market::venue::streams::{QuoteStream, StreamTick};
-use degenview_market_core::{DataSource, InstrumentId};
 use engine::Engine;
+use local_charts_market::venue::streams::{QuoteStream, StreamTick};
+use local_charts_market_core::{DataSource, InstrumentId};
 use login::LoginWatch;
 use provider::LiveProvider;
 use quote_stream::QuoteSocket;

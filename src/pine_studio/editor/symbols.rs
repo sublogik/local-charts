@@ -25,11 +25,11 @@
 //!   completion, and a name it cannot type is left untyped, never guessed.
 
 use crate::i18n::tr;
-use degenview_pine::check::builtin_overloads::{self, Callee};
-use degenview_pine::check::identifier_rules;
-use degenview_pine::compiler::symbol_catalog;
-use degenview_pine::syntax::lexer::Lexer;
-use degenview_pine::syntax::token::{Token, TokenKind};
+use local_charts_pine::check::builtin_overloads::{self, Callee};
+use local_charts_pine::check::identifier_rules;
+use local_charts_pine::compiler::symbol_catalog;
+use local_charts_pine::syntax::lexer::Lexer;
+use local_charts_pine::syntax::token::{Token, TokenKind};
 use std::collections::HashMap;
 use std::ops::Range;
 

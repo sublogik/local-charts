@@ -9,13 +9,13 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::window::{update_indicator, update_sheet};
 use crate::ui::{kit, theme};
-use degenview_market_core::calendar::civil_from_days;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::calendar::civil_from_days;
 use std::time::{Duration, UNIX_EPOCH};
 
 pub const NAME: &str = crate::build_info::NAME;
 pub const LICENSE: &str = "GPL-3.0-only";
-pub const REPOSITORY_URL: &str = "https://github.com/degenview/degenview";
+pub const REPOSITORY_URL: &str = "https://github.com/sublogik/local-charts";
 pub const DONATION_URL: &str = crate::ui::window::tab_bar::COFFEE_URL;
 pub const DOCS_URL: &str = crate::ui::window::tab_bar::DOCS_URL;
 
@@ -190,7 +190,7 @@ pub fn show(ui: &mut Ui, updates: &UpdateHost) -> Outcome {
                                     "Local Charts · GitHub",
                                     crate::service::update::desktop::PROJECT,
                                 );
-                                kit::open_button(ui, "DegenView · GitHub", REPOSITORY_URL);
+                                kit::open_button(ui, "Local Charts · GitHub", REPOSITORY_URL);
                             });
                         } else {
                             group(ui, |ui| {
@@ -274,7 +274,7 @@ fn card(view: &UpdateView) -> Card {
             Glyph::Spinner,
         ),
         Phase::UpToDate => (
-            tr!("DegenView is up to date").to_owned(),
+            tr!("Local Charts is up to date").to_owned(),
             tr!(
                 "You're on the latest version, {version}.",
                 version = VERSION
@@ -283,28 +283,31 @@ fn card(view: &UpdateView) -> Card {
             Glyph::Icon(Icon::Check),
         ),
         Phase::Available { version, note, .. } => (
-            tr!("DegenView {version} is available", version = version),
+            tr!("Local Charts {version} is available", version = version),
             note.clone()
                 .unwrap_or_else(|| tr!("You're on version {version}.", version = VERSION)),
             kit::ORANGE,
             Glyph::Icon(Icon::ArrowUp),
         ),
         Phase::Installing(progress) => (
-            tr!("Updating DegenView…").to_owned(),
+            tr!("Updating Local Charts…").to_owned(),
             progress.stage.label().to_owned(),
             kit::ORANGE,
             Glyph::Spinner,
         ),
         Phase::Ready { version } => (
-            tr!("DegenView {version} is ready", version = version),
-            tr!("Restart DegenView to finish updating.").to_owned(),
+            tr!("Local Charts {version} is ready", version = version),
+            tr!("Restart Local Charts to finish updating.").to_owned(),
             kit::ORANGE,
             Glyph::Icon(Icon::Cycle),
         ),
         Phase::InstallFailed {
             version, message, ..
         } => (
-            tr!("Couldn't update to DegenView {version}", version = version),
+            tr!(
+                "Couldn't update to Local Charts {version}",
+                version = version
+            ),
             message.clone(),
             kit::RED,
             Glyph::Mark("!"),
@@ -837,11 +840,9 @@ fn header(ui: &mut Ui, build: Option<i64>) {
         .as_shape(icon.shrink(8.0), 14.0),
     );
     // Rounded like a macOS app icon.
-    egui::Image::new(if crate::build_info::LOCAL_CHARTS {
-        egui::include_image!("../../../assets/brand/local-charts.png")
-    } else {
-        egui::include_image!("../../../assets/brand/app_icon.png")
-    })
+    egui::Image::new(egui::include_image!(
+        "../../../assets/brand/local-charts.png"
+    ))
     .fit_to_exact_size(icon.size())
     .corner_radius(16.0)
     .paint_at(ui, icon);
@@ -1188,7 +1189,7 @@ mod tests {
             url: String::new(),
             message: "Checksum mismatch.".to_owned(),
         }));
-        assert_eq!(failed.headline, "Couldn't update to DegenView 9.9.9");
+        assert_eq!(failed.headline, "Couldn't update to Local Charts 9.9.9");
         assert_eq!(failed.detail, "Checksum mismatch.");
         assert_eq!(failed.tint, kit::RED);
         assert_eq!(card(&view(Phase::UpToDate)).tint, UP_TO_DATE);

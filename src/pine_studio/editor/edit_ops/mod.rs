@@ -3,8 +3,8 @@
 //! (in `char` indices, what egui's cursor counts) and returns one contiguous [`Edit`], or `None`
 //! to let the text field handle the input normally.
 
-use degenview_pine::syntax::lexer::{Lexer, once_opens_block};
-use degenview_pine::syntax::token::TokenKind;
+use local_charts_pine::syntax::lexer::{Lexer, once_opens_block};
+use local_charts_pine::syntax::token::TokenKind;
 use std::ops::Range;
 
 pub const UNIT: &str = "    ";

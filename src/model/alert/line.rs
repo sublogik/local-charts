@@ -7,7 +7,7 @@
 use crate::model::alert::{AlertCondition, AlertId, AlertState, FxRates, PriceAlert, Way};
 use crate::model::chart::context::{AlertSide, alert_side};
 use crate::model::paper::ticket::rounded_to_increment;
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 
 /// One alert on one chart.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,7 +84,7 @@ mod tests {
     use super::*;
     use crate::model::alert::{AlertAsset, AlertCondition};
     use crate::model::alert::{AlertCurrency, PriceUnit};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     use std::collections::HashMap;
 
     fn market(symbol: &str) -> InstrumentId {

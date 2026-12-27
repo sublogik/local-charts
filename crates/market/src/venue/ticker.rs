@@ -4,8 +4,8 @@
 
 use crate::error::ProviderError;
 use crate::venue::quotes::QuoteRequest;
-use degenview_market_core::Listing;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::Listing;
+use local_charts_market_core::market::quote::SourceQuote;
 use serde_json::Value;
 
 /// How many answers in a row may fail before a venue stops asking: the endpoint is down, and the

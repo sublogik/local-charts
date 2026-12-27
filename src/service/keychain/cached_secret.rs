@@ -11,7 +11,7 @@
 use crate::service::keychain::api_keys::KeyBackend;
 use crate::service::keychain::webhook_secrets::Scope;
 use crate::service::webhook::delivery::SecretStoreError;
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 
 #[derive(Default)]

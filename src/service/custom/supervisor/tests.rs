@@ -1,6 +1,6 @@
 use super::*;
 use crate::service::custom::tests::{Scratch, flow_source, wait_for};
-use degenview_data_core::{Observation, Range, Values};
+use local_charts_data_core::{Observation, Range, Values};
 
 fn stored(series: &SymbolDefinition) -> usize {
     crate::service::custom::library()

@@ -4,7 +4,7 @@
 //!
 //! The Pine engine reads these and nothing else of the app's domain, so the two never import each
 //! other. Pure logic: no I/O, no drawing, no clock and no words for a person (the names are
-//! `model::labels` in the app). Bars, timeframes, buckets and sources are in `degenview-market-core`.
+//! `model::labels` in the app). Bars, timeframes, buckets and sources are in `local-charts-market-core`.
 
 pub mod alert_message;
 pub mod kind;

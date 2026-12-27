@@ -9,8 +9,8 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::sheet;
 use crate::ui::kit::{self, Confirm, ConfirmOutcome};
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Key};
+use local_charts_market_core::DataSource;
 
 /// Every Pine Studio sheet is this wide, as the layout sheets are.
 const SHEET_WIDTH: f32 = 420.0;
@@ -180,7 +180,8 @@ impl PineStudio {
         ctx: &egui::Context,
         mut state: Box<PineAlertEditorState>,
     ) -> Option<Sheet> {
-        let endpoints = degenview_market_core::lock::lock(&self.shared).webhook_endpoints_cached();
+        let endpoints =
+            local_charts_market_core::lock::lock(&self.shared).webhook_endpoints_cached();
         match pine_editor::show_sheet(ctx, &mut state, &endpoints) {
             Some(PineAlertEditorOutcome::Save(alert)) => {
                 self.actions.push(PineStudioAction::SavePineAlert(alert));

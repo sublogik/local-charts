@@ -8,8 +8,8 @@ use crate::ui::kit;
 use crate::ui::settings::card;
 use crate::ui::settings::window::{section, status_message};
 use crate::ui::theme;
-use degenview_data::metatrader::ServerClock;
 use eframe::egui;
+use local_charts_data::metatrader::ServerClock;
 
 /// What the page asks the host to do.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -115,7 +115,7 @@ pub(in crate::ui) fn enable(ui: &mut egui::Ui, enabled: bool) -> Option<bool> {
         Icon::BarChart,
         tr!("Read MetaTrader 5"),
         Some(tr!(
-            "Charts and prices of your broker's symbols, from the terminal running on this computer. DegenView only reads: it never signs in, starts the terminal or places orders."
+            "Charts and prices of your broker's symbols, from the terminal running on this computer. Local Charts only reads: it never signs in, starts the terminal or places orders."
         )),
         |ui| {
             card::switch(ui, &mut wanted);

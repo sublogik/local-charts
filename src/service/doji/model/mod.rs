@@ -1,12 +1,12 @@
-//! Doji's model port over `service::llm`: the conversation of `degenview-doji` becomes a request to
+//! Doji's model port over `service::llm`: the conversation of `local-charts-doji` becomes a request to
 //! OpenAI, Anthropic or an OpenAI-compatible server, and the reply becomes a turn.
 
 use crate::service::llm::{
     ChatMessage, ChatRequest, LlmError, LlmProvider, ProviderKind, Role, Stop as WireStop,
     ToolCall as WireCall, ToolImage, ToolResult as WireResult, ToolSpec as WireSpec,
 };
-use degenview_doji::agent::{Malformed, Model, ModelError, Reply, Stop, ToolSpec, Turn};
-use degenview_doji::chat::{Block, Conversation, Role as ChatRole, ToolCall};
+use local_charts_doji::agent::{Malformed, Model, ModelError, Reply, Stop, ToolSpec, Turn};
+use local_charts_doji::chat::{Block, Conversation, Role as ChatRole, ToolCall};
 use std::sync::atomic::AtomicBool;
 
 /// Room for a long answer and for a reasoning model's thinking, which counts against the limit.
@@ -171,7 +171,7 @@ fn to_wire(conversation: &Conversation, pictures: bool) -> Vec<ChatMessage> {
         .collect()
 }
 
-fn wire_result(result: &degenview_doji::chat::ToolResult, pictures: bool) -> WireResult {
+fn wire_result(result: &local_charts_doji::chat::ToolResult, pictures: bool) -> WireResult {
     let mut content = result.content.clone();
     let images = if pictures {
         result

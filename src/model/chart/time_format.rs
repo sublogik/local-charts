@@ -5,7 +5,7 @@
 //! 24-hour clock.
 
 use crate::i18n::tr;
-use degenview_chart_core::axis::time::hour24;
+use local_charts_chart_core::axis::time::hour24;
 use serde::{Deserialize, Serialize};
 
 /// How a chart writes the time of day on the crosshair, the time tags and the time axis.

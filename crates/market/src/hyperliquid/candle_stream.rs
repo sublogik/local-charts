@@ -8,8 +8,8 @@ use super::klines::{interval, parse_candle};
 use super::wire::{MAX_SUBSCRIPTIONS, channel_message, session};
 use crate::venue::socket::Session;
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::json;
 
 /// `None` when Hyperliquid has no candle of `base`.

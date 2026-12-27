@@ -13,9 +13,9 @@ use crate::ui::chart::picker_kit::widgets;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, REGULAR, SEMIBOLD, dialog};
 use crate::ui::theme;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Id, Rect, Stroke, Ui, Vec2, pos2, vec2};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market_core::DataSource;
 
 const OFFER_DISMISSED_KEY: &str = "symbolPicker.alpacaOfferDismissed";
 

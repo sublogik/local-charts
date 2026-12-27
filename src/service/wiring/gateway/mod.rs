@@ -28,12 +28,12 @@ pub use activity::Activity;
 use activity::{Kind, Meter, Request};
 pub use config::{Connection, KEY as CONNECTION_KEY, MAX_RESERVED_LINES};
 
-use degenview_market::ports::gateway::{
-    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
-};
-use degenview_market_core::lock::lock;
 use ibapi::client::blocking::Client;
 use ibapi::market_data::MarketDataType;
+use local_charts_market::ports::gateway::{
+    Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,
+};
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

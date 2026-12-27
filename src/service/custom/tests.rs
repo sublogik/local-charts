@@ -2,12 +2,12 @@
 
 use super::*;
 use crate::model::watchlist::quote::{Freshness, evaluate_freshness, maximum_price_age_secs};
-use degenview_data::decode::Format;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{DataKind, Observation, SymbolCode, Values};
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::{DataSource, Timeframe, VenueSymbol};
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{DataKind, Observation, SymbolCode, Values};
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::{DataSource, Timeframe, VenueSymbol};
 use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

@@ -2,8 +2,8 @@
 //! Unix milliseconds and the same open/high/low/close/volume semantics.
 use crate::candles::normalize;
 use crate::error::{ErrorKind, ProviderError};
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

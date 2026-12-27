@@ -1,12 +1,12 @@
 //! What the user chose for Doji, the built-in assistant. Saved as the local `doji.prefs` setting: it
 //! says what the assistant may do on this Mac, so it never syncs.
 
-use degenview_doji::chat::Mode;
+use local_charts_doji::chat::Mode;
 use serde::{Deserialize, Serialize};
 
 /// The key of [`DojiPrefs`].
 pub const PREFS_KEY: &str = "doji.prefs";
-/// The key of the saved chats (`degenview_doji::history::History`, as its own JSON text).
+/// The key of the saved chats (`local_charts_doji::history::History`, as its own JSON text).
 pub const HISTORY_KEY: &str = "doji.history";
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

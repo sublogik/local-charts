@@ -6,7 +6,7 @@
 
 use super::date_format::DateFormat;
 use super::time_format::TimeFormat;
-use degenview_market_core::lock::{read, write};
+use local_charts_market_core::lock::{read, write};
 use serde::{Deserialize, Serialize};
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicU64, Ordering};

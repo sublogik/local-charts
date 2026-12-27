@@ -7,15 +7,15 @@ use crate::service::watchlist_quotes::{
     Config, QuoteAccess, QuoteProvider, Supply, WatchlistQuoteBook, WatchlistQuoteCoordinator,
 };
 use crate::ui::render_tests::{Screen, gallery_dir};
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::ports::http;
-use degenview_market::venue::options::{OptionChain, OptionQuote};
-use degenview_market::venue::quotes::{Outcome, QuoteRequest};
-use degenview_market::venue::search::EventInfo;
-use degenview_market_core::Listing;
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::market::option;
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::ports::http;
+use local_charts_market::venue::options::{OptionChain, OptionQuote};
+use local_charts_market::venue::quotes::{Outcome, QuoteRequest};
+use local_charts_market::venue::search::EventInfo;
+use local_charts_market_core::Listing;
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::market::option;
+use local_charts_market_core::{Kline, Timeframe};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -96,7 +96,7 @@ fn stub_search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, Pro
             chance(DataSource::Kalshi, "Fed rate", "Below 5%", Some(0.3)),
         ]),
         (DataSource::Kalshi, "boom") => Err(ProviderError::refused(
-            degenview_market_core::DataSource::Kalshi,
+            local_charts_market_core::DataSource::Kalshi,
             "Kalshi is down",
         )),
         _ => Ok(Vec::new()),
@@ -111,7 +111,7 @@ fn chance(source: DataSource, event: &str, label: &str, chance: Option<f64>) -> 
         event: Some(EventInfo {
             title: event.into(),
             stats: Box::new(if event == "Fed decision" {
-                degenview_market::venue::search::EventStats {
+                local_charts_market::venue::search::EventStats {
                     volume: Some(31_625_167),
                     volume_24h: Some(4_615_988),
                     liquidity: Some(1_834_558),
@@ -124,7 +124,7 @@ fn chance(source: DataSource, event: &str, label: &str, chance: Option<f64>) -> 
                     ),
                 }
             } else {
-                degenview_market::venue::search::EventStats::default()
+                local_charts_market::venue::search::EventStats::default()
             }),
             ..EventInfo::default()
         }),
@@ -1665,7 +1665,7 @@ fn an_index_replaces_the_chart_like_a_market_and_a_view_adds_a_card() {
     assert_eq!(result.source, DataSource::CoinMarketCap);
     assert_eq!(
         result.full_symbol,
-        degenview_market_core::market::cmc::CHART_TYPES[0].0
+        local_charts_market_core::market::cmc::CHART_TYPES[0].0
     );
     assert!(recents::load_recents(&rig.store.lock().unwrap()).is_empty());
 
@@ -2561,7 +2561,7 @@ fn the_futures_tab_offers_the_known_futures_only_while_the_box_is_empty() {
     rig.picker.set_scope(Scope::Futures);
     rig.settle();
     let names = rig.names();
-    use degenview_market_core::market::contract::{CONTRACTS, ContractKind};
+    use local_charts_market_core::market::contract::{CONTRACTS, ContractKind};
     let futures = CONTRACTS
         .iter()
         .filter(|contract| contract.kind == ContractKind::Future)

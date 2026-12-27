@@ -1,7 +1,7 @@
 //! The file's tables. The file is kept for good and outlives builds: raise [`VERSION`] when a
 //! table changes and bring an older file up to it here.
 
-use degenview_data_core::StoreError;
+use local_charts_data_core::StoreError;
 use rusqlite::{Connection, TransactionBehavior};
 
 /// The layout of the tables, stamped in `PRAGMA user_version`.

@@ -7,8 +7,8 @@ use crate::mcp::market::{
 };
 use crate::model::watchlist::{Watchlist, WatchlistError, WatchlistInstrument};
 use crate::store::watchlist::{ListChanges, ListEdit, Place, WatchlistStore};
-use degenview_market_core::InstrumentId;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
 use std::sync::{Mutex, MutexGuard};
 
 fn lock(watchlists: &Mutex<WatchlistStore>) -> Result<MutexGuard<'_, WatchlistStore>, McpError> {

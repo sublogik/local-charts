@@ -4,8 +4,8 @@
 
 use super::calendar::Components;
 use crate::compiler::program::SymbolInfo;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session::{self, Exchanges};
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session::{self, Exchanges};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -270,8 +270,8 @@ impl MarketSessions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::market::bucket::ZoneRules;
-    use degenview_market_core::{TimeUnit, Timeframe};
+    use local_charts_market_core::market::bucket::ZoneRules;
+    use local_charts_market_core::{TimeUnit, Timeframe};
 
     fn at(hour: i64, minute: i64, weekday: i64) -> Components {
         Components {
@@ -585,8 +585,8 @@ mod tests {
     /// 27 November 2026 closes New York at 13:00 and not Toronto.
     #[test]
     fn toronto_keeps_its_own_half_days_and_no_extended_hours() {
-        use degenview_market_core::calendar::days_from_civil;
-        use degenview_market_core::market::session::local_instant;
+        use local_charts_market_core::calendar::days_from_civil;
+        use local_charts_market_core::market::session::local_instant;
         let at = |month, day, hour: i64| {
             local_instant(days_from_civil(2026, month, day), hour * 3_600_000)
         };

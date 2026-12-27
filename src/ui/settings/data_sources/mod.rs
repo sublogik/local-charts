@@ -21,13 +21,13 @@ use crate::ui::kit::{self, REGULAR, SEMIBOLD, size, time_text};
 use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::window::{card, status_message, status_message_height};
 use crate::ui::theme;
-use degenview_data::mapping::RowError;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{
-    ConnectionState, Inspection, Observation, SourceStatus, SymbolDefinition,
-};
 use eframe::egui::{self, Id};
 use kinds::Kind;
+use local_charts_data::mapping::RowError;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{
+    ConnectionState, Inspection, Observation, SourceStatus, SymbolDefinition,
+};
 
 /// One source as the page shows it.
 #[derive(Clone, Debug)]

@@ -1,5 +1,5 @@
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::market::currency::is_dollar_quote;
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::market::currency::is_dollar_quote;
 
 /// `amount` as a sum of `quote`: the sign of a dollar (or a coin pegged to one), euro or pound
 /// before it, any other currency's code after it, and nothing when the market names none.
@@ -110,7 +110,7 @@ mod tests {
             // Seconds are not written, so compare at minute precision.
             let minute = ms - ms.rem_euclid(60_000);
             assert_eq!(
-                degenview_market_core::calendar::parse_timestamp(&super::timestamp(ms)),
+                local_charts_market_core::calendar::parse_timestamp(&super::timestamp(ms)),
                 Some(minute),
                 "{ms}"
             );
@@ -123,7 +123,7 @@ mod tests {
         assert_eq!(super::timestamp(ms), "2023-11-14 22:13");
         assert_eq!(super::timestamp_seconds(ms), "2023-11-14 22:13:42");
         assert_eq!(
-            degenview_market_core::calendar::parse_timestamp("2023-11-14 22:13:42"),
+            local_charts_market_core::calendar::parse_timestamp("2023-11-14 22:13:42"),
             Some(ms)
         );
     }

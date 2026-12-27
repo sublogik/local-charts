@@ -16,12 +16,12 @@ use crate::ui::fundamentals::financials::Place;
 use crate::ui::icons::Icon;
 use crate::ui::kit::popover;
 use crate::ui::{accessibility, kit, theme};
-use degenview_calendar::EconomicEvent;
-use degenview_calendar::concern::{self, Offer};
 use degenview_fundamentals::{CompanyFilings, CorporateActions, Day, Filing, ResultsRelease};
-use degenview_market_core::market::bucket::{Calendar, Grid};
-use degenview_market_core::market::emblem::{Emblem, Mark};
 use eframe::egui::{self, Id, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2};
+use local_charts_calendar::EconomicEvent;
+use local_charts_calendar::concern::{self, Offer};
+use local_charts_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::market::emblem::{Emblem, Mark};
 use std::borrow::Cow;
 use std::sync::Arc;
 

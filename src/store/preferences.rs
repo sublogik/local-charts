@@ -12,7 +12,7 @@ use crate::model::screener::Preferences;
 use crate::model::study_templates::{Book, Choice, Starter, Studies, library};
 use crate::model::timezone::ChartTimezone;
 use crate::model::{IndicatorConfig, MomentFormat};
-use degenview_market_core::screener::ALL_MAS;
+use local_charts_market_core::screener::ALL_MAS;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -203,7 +203,7 @@ settings! {
     indicators:Vec<String> => super::indicator_picker::FAVORITES_KEY,
     tools:FavoriteTools=>super::drawing_favorites::KEY,
     toolbar:BarPrefs=>super::drawing_favorites::BAR_KEY,
-    calendar:degenview_calendar::week::Filters=>super::calendar::KEY,
+    calendar:local_charts_calendar::week::Filters=>super::calendar::KEY,
     shortcuts:crate::model::shortcuts::Overrides=>crate::model::shortcuts::SETTING,
 }
 
@@ -241,7 +241,7 @@ impl Backup {
                 || screen.columns.iter().any(|col| match col {
                     crate::model::screener::Column::Sma(i) => *i >= 12,
                     crate::model::screener::Column::ReturnAt(i) => {
-                        *i >= degenview_market_core::screener::Performance::LABELS.len()
+                        *i >= local_charts_market_core::screener::Performance::LABELS.len()
                     }
                     crate::model::screener::Column::Study(_) => true,
                     _ => false,
@@ -364,13 +364,13 @@ mod tests {
     use super::*;
     use crate::model::pine::instance::PineInstance;
     use crate::model::shortcuts::{SETTING, Stroke};
-    use degenview_calendar::week::Filters;
+    use local_charts_calendar::week::Filters;
 
     // Only the command router can check whether a binding is usable.
     fn take_window_shortcut(map: &Overrides) -> bool {
         map.keys().all(|k| k == "COPY_WINDOW")
     }
-    use degenview_market_core::{DataSource, Timeframe};
+    use local_charts_market_core::{DataSource, Timeframe};
     #[test]
     fn only_selected_choices_cross_profiles_and_the_original_book_remains() {
         let from = Store::open_in_memory().unwrap();

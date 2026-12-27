@@ -16,8 +16,8 @@ use crate::model::ChartAppearance;
 use crate::model::app_theme::{AppBuiltIn, AppColor, AppPalette};
 use crate::model::chart::look::Palette;
 use crate::model::editor_theme::{Rgba, contrast::contrast_ratio};
-use degenview_market_core::market::quote::ExtendedSession;
 use eframe::egui::{self, Color32};
+use local_charts_market_core::market::quote::ExtendedSession;
 
 pub use crate::model::app_theme::{AppTheme, THEME_KEY};
 

@@ -14,10 +14,10 @@ use crate::venue::streams::{
     CandleSockets, CandleStream, QuoteStream, StreamTick, TickParser, see_price,
 };
 use crate::venue::ticker::number;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::bucket::{bucket_start_ms, next_bucket_start_ms};
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::bucket::{bucket_start_ms, next_bucket_start_ms};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

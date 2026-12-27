@@ -1,4 +1,4 @@
-//! Listening to a WebSocket: connects the way [`degenview_data::stream`] says, hands what arrives
+//! Listening to a WebSocket: connects the way [`local_charts_data::stream`] says, hands what arrives
 //! to the source's series, and asks for the history after a gap.
 //!
 //! One thread reads the socket and writes, so a store that cannot keep up slows the reading, and
@@ -7,12 +7,12 @@
 use super::import::{Gate, ImportError, Imported, Writer};
 use super::web;
 use crate::service::net::ws;
-use degenview_data::ingest::{Ingest, Span};
-use degenview_data::rest::RestError;
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data::stream::{FollowUp, Heartbeat, Listener, StreamSettings, common_shape};
-use degenview_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
-use degenview_market::venue::socket::Keepalive;
+use local_charts_data::ingest::{Ingest, Span};
+use local_charts_data::rest::RestError;
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data::stream::{FollowUp, Heartbeat, Listener, StreamSettings, common_shape};
+use local_charts_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
+use local_charts_market::venue::socket::Keepalive;
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};

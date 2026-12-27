@@ -6,8 +6,8 @@ use crate::candles::plan;
 use crate::error::ProviderError;
 use crate::ports::http::Request;
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::{DataSource, Kline};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -164,12 +164,12 @@ fn page_url(id: &str, granularity: i64, window: Option<(i64, i64)>, now_ms: i64)
     match window {
         Some((start, end)) => format!(
             "{url}&start={}&end={}",
-            degenview_market_core::calendar::iso8601(start),
-            degenview_market_core::calendar::iso8601(end)
+            local_charts_market_core::calendar::iso8601(start),
+            local_charts_market_core::calendar::iso8601(end)
         ),
         None => format!(
             "{url}&end={}",
-            degenview_market_core::calendar::iso8601(now_ms)
+            local_charts_market_core::calendar::iso8601(now_ms)
         ),
     }
 }
@@ -234,8 +234,8 @@ mod tests {
     use crate::ports::fakes::Rig;
     use crate::ports::http::{self, Retry};
     use crate::venue::candles::{CandleRequest, CandleSource};
-    use degenview_market_core::market::bucket;
-    use degenview_market_core::{Timeframe, VenueSymbol};
+    use local_charts_market_core::market::bucket;
+    use local_charts_market_core::{Timeframe, VenueSymbol};
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Coinbase, text)
@@ -275,7 +275,7 @@ mod tests {
             sent[0].url,
             format!(
                 "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&end={}",
-                degenview_market_core::calendar::iso8601(NOON)
+                local_charts_market_core::calendar::iso8601(NOON)
             )
         );
         assert_eq!(sent[0].retry, Retry::Transient);
@@ -305,12 +305,12 @@ mod tests {
             [
                 format!(
                     "{base}&end={}",
-                    degenview_market_core::calendar::iso8601(NOON)
+                    local_charts_market_core::calendar::iso8601(NOON)
                 ),
                 format!(
                     "{base}&start={}&end={}",
-                    degenview_market_core::calendar::iso8601(oldest - PAGE_BUCKETS * HOUR),
-                    degenview_market_core::calendar::iso8601(oldest)
+                    local_charts_market_core::calendar::iso8601(oldest - PAGE_BUCKETS * HOUR),
+                    local_charts_market_core::calendar::iso8601(oldest)
                 ),
             ]
         );
@@ -336,8 +336,8 @@ mod tests {
             rig.http.urls(),
             [format!(
                 "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600&start={}&end={}",
-                degenview_market_core::calendar::iso8601(start),
-                degenview_market_core::calendar::iso8601(end)
+                local_charts_market_core::calendar::iso8601(start),
+                local_charts_market_core::calendar::iso8601(end)
             )]
         );
         assert_eq!(candles.len(), 3);
@@ -359,7 +359,7 @@ mod tests {
         assert!(
             url.ends_with(&format!(
                 "&end={}",
-                degenview_market_core::calendar::iso8601(NOON + HOUR)
+                local_charts_market_core::calendar::iso8601(NOON + HOUR)
             )),
             "{url}"
         );
@@ -448,7 +448,8 @@ mod tests {
 
     #[test]
     fn hourly_candles_fold_into_four_hour_candles_on_utc_boundaries() {
-        let midnight = degenview_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
+        let midnight =
+            local_charts_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
         let hour = 3_600_000;
         // 01:00 to 08:00: the 00:00 bar is partial, 04:00 is whole, 08:00 is partial.
         let hourly: Vec<Kline> = (1..=8)
@@ -472,7 +473,8 @@ mod tests {
 
     #[test]
     fn quarter_hours_fold_into_half_hours() {
-        let midnight = degenview_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
+        let midnight =
+            local_charts_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
         let quarter = 900_000;
         let candles: Vec<Kline> = (0..4)
             .map(|index| candle(midnight + index * quarter, quarter, 10.0 + index as f64))
@@ -487,8 +489,8 @@ mod tests {
     #[test]
     fn folds_daily_into_weekly_on_monday_boundaries() {
         // 2026-10-05 is a Monday; 2026-10-06 is Tuesday.
-        let monday = degenview_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
-        let tuesday = degenview_market_core::calendar::days_from_civil(2026, 10, 6) * 86_400_000;
+        let monday = local_charts_market_core::calendar::days_from_civil(2026, 10, 5) * 86_400_000;
+        let tuesday = local_charts_market_core::calendar::days_from_civil(2026, 10, 6) * 86_400_000;
         let daily = vec![
             Kline {
                 open_time: monday,

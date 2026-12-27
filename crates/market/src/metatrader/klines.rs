@@ -4,8 +4,8 @@
 use super::{MetaTrader, failed};
 use crate::error::{ErrorKind, ProviderError};
 use crate::venue::candles::{CandleRequest, CandleSource, KeptCandles, Span};
-use degenview_market_core::market::bucket::FoldPlan;
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::{DataSource, Kline};
 
 impl CandleSource for MetaTrader {
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {

@@ -16,8 +16,8 @@ use crate::paging::{HistoryStart, Paging};
 use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::{json, number};
-use degenview_market_core::calendar::{civil_from_days, days_from_civil};
-use degenview_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -193,7 +193,7 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const HOURS: &str = r#"{"meta":{"symbol":"AAPL"},"status":"ok","values":[
         {"datetime":"2026-12-21 19:30:00","open":"340.86","high":"341.79","low":"340.75","close":"341.61","volume":"2629860"},

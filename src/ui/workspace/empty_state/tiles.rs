@@ -7,9 +7,9 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit::sparkline::{self, ChangeText};
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_market_core::market::trend::Trend;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::market::trend::Trend;
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 
 /// Space between tiles.

@@ -12,8 +12,8 @@ use crate::ui::indicator_picker::{
     Then, Wording, YOURS, family_sections,
 };
 use crate::ui::pine::script_catalog;
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 /// The chart an indicator would be added to.
 #[derive(Clone, Debug, PartialEq)]

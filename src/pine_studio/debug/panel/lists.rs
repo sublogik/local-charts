@@ -8,7 +8,7 @@ use crate::pine_studio::debug::{BreakpointEdit, DebugPanel, HitKind, PanelAction
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_pine::debug::{
+use local_charts_pine::debug::{
     BreakpointState, FrameKind, Template, Variable, WatchRow, Watched, parse_expression,
 };
 
@@ -423,8 +423,8 @@ pub fn breakpoints(
     }
 }
 
-fn hits_text(rule: degenview_pine::debug::HitRule) -> Option<String> {
-    use degenview_pine::debug::HitRule;
+fn hits_text(rule: local_charts_pine::debug::HitRule) -> Option<String> {
+    use local_charts_pine::debug::HitRule;
     match rule {
         HitRule::Always => None,
         HitRule::Equals(n) => Some(tr!("hit #{n}", n = n)),

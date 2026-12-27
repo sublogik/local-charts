@@ -343,7 +343,7 @@ fn the_network_page_draws_in_every_mode_and_both_themes() {
                     page_shell(
                         &mut page,
                         SettingsSection::Network,
-                        crate::i18n::tr!("Configure the proxy and DNS resolver DegenView uses for network connections."),
+                        crate::i18n::tr!("Configure the proxy and DNS resolver Local Charts uses for network connections."),
                         |ui| {
                             body(
                                 ui,
@@ -420,7 +420,7 @@ fn the_network_page_draws_in_the_pseudo_locale() {
                         &mut page,
                         SettingsSection::Network,
                         crate::i18n::tr!(
-                            "Configure the proxy and DNS resolver DegenView uses for network connections."
+                            "Configure the proxy and DNS resolver Local Charts uses for network connections."
                         ),
                         |ui| {
                             body(
@@ -515,7 +515,7 @@ fn the_dns_card_draws_in_every_state_and_both_themes() {
                         &mut page,
                         SettingsSection::Network,
                         crate::i18n::tr!(
-                            "Configure the proxy and DNS resolver DegenView uses for network connections."
+                            "Configure the proxy and DNS resolver Local Charts uses for network connections."
                         ),
                         |ui| {
                             body(

@@ -3,10 +3,10 @@
 use super::*;
 use crate::ui::editor_appearance::RestorePublished;
 use crate::ui::theme::{self, AppTheme, RestoreDefaultTheme};
-use degenview_pine::syntax::token::DiagnosticSeverity;
-use degenview_pine::syntax::token::{DiagnosticCategory, SourcePosition, SourceRange};
 use eframe::egui::Color32;
 use eframe::egui::epaint::ClippedShape;
+use local_charts_pine::syntax::token::DiagnosticSeverity;
+use local_charts_pine::syntax::token::{DiagnosticCategory, SourcePosition, SourceRange};
 
 const SCRIPT: &str = "//@version=6\nindicator(\"x\")\nlen = 14\nplot(close)\n";
 

@@ -10,9 +10,9 @@ pub mod text;
 
 use crate::clock::now_ms;
 use crate::i18n::{tr, tr_c};
-use degenview_market_core::market::asset_name::company_name;
-use degenview_market_core::market::{crypto_cap, well_known};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::market::asset_name::company_name;
+use local_charts_market_core::market::{crypto_cap, well_known};
+use local_charts_market_core::{DataSource, InstrumentId};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1158,7 +1158,7 @@ mod tests {
     }
 
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn item(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(

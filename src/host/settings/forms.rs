@@ -15,7 +15,7 @@ use crate::store::frame_cache::ChangeCached;
 use crate::ui::settings::ai::AiAction;
 use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::forms::{FormAction, FormInputs, KeyForms};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 

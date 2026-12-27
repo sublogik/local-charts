@@ -5,7 +5,7 @@
 use super::{HALF_HOUR, Tiingo, wire};
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
 use std::time::Duration;
 
 const LISTINGS: [Listing; 1] = [Listing::spot(DataSource::Tiingo)];

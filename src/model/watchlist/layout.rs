@@ -10,7 +10,7 @@ use crate::model::watchlist::{
     EntryId, Watchlist, WatchlistEntry, WatchlistFlag, WatchlistInstrument, WatchlistSection,
     WatchlistSort, WatchlistSortKey,
 };
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -376,7 +376,7 @@ pub fn resolve_section_move(
 mod tests {
     use super::*;
     use crate::model::watchlist::quote::Freshness;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn item(symbol: &str) -> WatchlistInstrument {
         WatchlistInstrument::new(
@@ -542,7 +542,7 @@ mod tests {
 
     #[test]
     fn extended_hours_sort_keeps_markets_without_one_last() {
-        use degenview_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+        use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
         let (list, _) = sample();
         let quotes = |id: &InstrumentId| {
             let price = match id.symbol.as_str() {

@@ -9,7 +9,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::fixtures::symbol;
 use crate::runtime::session::RunError;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey, SeriesDepth};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// Canned candles by key, for a provider that serves exactly what a test asks for.
 #[derive(Clone, Default)]

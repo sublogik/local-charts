@@ -10,7 +10,7 @@ use crate::service::work_queue::{JOB_DEADLINE, wait_until};
 use crate::store::scripts::ScriptStore;
 use crate::store::watchlist::WatchlistStore;
 use crate::store::{SharedStore, Store};
-use degenview_market::venue::search::SearchResult;
+use local_charts_market::venue::search::SearchResult;
 use std::sync::Mutex;
 
 /// A data folder holding the fixtures' documents.
@@ -66,12 +66,12 @@ fn folder_of(scratch: &Scratch, documents: Vec<parse::Fetched>) -> PathBuf {
 /// The providers as they answer without an Alpaca key: Yahoo Finance lists the stocks.
 fn search() -> Arc<Search> {
     Arc::new(|source, query| {
-        use degenview_market_core::DataSource;
+        use local_charts_market_core::DataSource;
         let listed: &[&str] = match source {
             DataSource::Alpaca => {
                 return Err(ProviderError::new(
                     source,
-                    degenview_market::error::ErrorKind::MissingKey,
+                    local_charts_market::error::ErrorKind::MissingKey,
                 ));
             }
             DataSource::Yahoo => &["AAPL"],
@@ -91,7 +91,7 @@ fn search() -> Arc<Search> {
 /// A day of candles whose bar at the post's time runs from 90 to 110, in a range of 80 to 180.
 fn candles() -> Arc<Candles> {
     Arc::new(|spot| {
-        let bar = |offset: i64, low: f64, high: f64| degenview_market_core::Kline {
+        let bar = |offset: i64, low: f64, high: f64| local_charts_market_core::Kline {
             open_time: spot.time_ms + offset * spot.timeframe.nominal_ms(),
             close_time: spot.time_ms + (offset + 1) * spot.timeframe.nominal_ms() - 1,
             open: low,
@@ -268,7 +268,7 @@ fn groups_and_drawing_names_arrive_in_the_saved_layout() {
     }
     let views = targets.store.lock().unwrap().saved_views();
     let chart = &views[0].charts[0];
-    let key = degenview_market_core::InstrumentId::new(chart.source, &chart.symbol).key();
+    let key = local_charts_market_core::InstrumentId::new(chart.source, &chart.symbol).key();
     assert_eq!(
         shape(&groups::build(chart.drawings.get(&key))),
         "Levels[Weekly[Entry] -] Loose"
@@ -538,7 +538,7 @@ fn everything_imported_is_accepted_by_sync() {
     let mut mappings = Mappings::default();
     for (symbol, _) in selection.symbols(&library) {
         let market = Market {
-            source: degenview_market_core::DataSource::Binance,
+            source: local_charts_market_core::DataSource::Binance,
             symbol: symbol.to_string(),
             name: long.clone(),
             image_url: None,
@@ -637,7 +637,7 @@ fn post_price(import: &TradingViewImport) -> Option<f64> {
     use crate::model::drawings::Geometry;
     let plan = review(import).plan.as_ref()?;
     plan.layouts[0].charts.iter().find_map(|chart| {
-        let key = degenview_market_core::InstrumentId::new(chart.source, &chart.symbol).key();
+        let key = local_charts_market_core::InstrumentId::new(chart.source, &chart.symbol).key();
         chart
             .drawings
             .get(&key)
@@ -901,7 +901,7 @@ fn a_stock_without_an_alpaca_key_is_matched_on_yahoo() {
     };
     assert_eq!(
         (market.source, market.symbol.as_str()),
-        (degenview_market_core::DataSource::Yahoo, "AAPL")
+        (local_charts_market_core::DataSource::Yahoo, "AAPL")
     );
     assert!(needs_key);
 }
@@ -981,7 +981,7 @@ fn live_us_stocks_without_an_alpaca_key_match_on_yahoo() {
     assert!(unmatched.is_empty(), "{unmatched:#?}");
     for (text, name) in [("NYSE:BRK.B", "BRK-B"), ("NYSE:BF.B", "BF-B")] {
         let market = mappings.market(&tv(text)).expect(text);
-        if market.source == degenview_market_core::DataSource::Yahoo {
+        if market.source == local_charts_market_core::DataSource::Yahoo {
             assert_eq!(market.symbol, name);
         }
     }

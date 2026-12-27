@@ -14,8 +14,8 @@ use crate::ui::kit::search_box::compact_search_box;
 use crate::ui::kit::timeframe_picker::warning;
 use crate::ui::kit::{self, MenuRow, REGULAR, SEMIBOLD, size};
 use crate::ui::theme;
-use degenview_market_core::{Listing, TimeUnit, Timeframe, TimeframeParseError};
 use eframe::egui::{self, Event, FocusDirection, Id, Key, Modifiers, Ui, vec2};
+use local_charts_market_core::{Listing, TimeUnit, Timeframe, TimeframeParseError};
 
 /// The box's content, inside its margin.
 const WIDTH: f32 = 286.0;

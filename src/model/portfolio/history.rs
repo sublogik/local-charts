@@ -11,7 +11,7 @@ use crate::model::portfolio::{
     PortfolioAsset, PortfolioLedgerSnapshot, PortfolioQuote, PortfolioSnapshot,
     PortfolioTransaction,
 };
-use degenview_market_core::{DataSource, Kline};
+use local_charts_market_core::{DataSource, Kline};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub const DAY_MS: i64 = 86_400_000;
@@ -447,7 +447,7 @@ mod tests {
     use super::*;
     use crate::model::portfolio::gaps::UnpricedHistory;
     use crate::model::portfolio::{PortfolioCurrency, PortfolioSource, PortfolioTransactionType};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn asset() -> PortfolioAsset {
         PortfolioAsset {

@@ -16,7 +16,7 @@ use super::venue::candles::Candles;
 use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::{PoolChains, QuoteSource};
 use super::venue::search::SymbolSearch;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::time::Duration;
 

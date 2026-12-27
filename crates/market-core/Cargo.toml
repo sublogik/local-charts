@@ -1,5 +1,5 @@
 [package]
-name = "degenview-market-core"
+name = "local-charts-market-core"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

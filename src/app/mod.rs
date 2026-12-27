@@ -54,9 +54,9 @@ use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::workspace::ChartWorkspace;
-use degenview_market_core::Timeframe;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -86,7 +86,7 @@ enum AppAction {
     OpenSetupAssistant,
     /// Open Settings on the Alpaca page.
     OpenAlpacaSettings,
-    OpenStockSettings(degenview_market_core::DataSource),
+    OpenStockSettings(local_charts_market_core::DataSource),
     OpenSecSettings,
     OpenDesktopUpdates,
     /// Open Settings on the Oanda page.
@@ -110,7 +110,7 @@ enum AppAction {
     OpenAlerts,
     /// Show a stock's financials.
     OpenFinancials(
-        degenview_market_core::InstrumentId,
+        local_charts_market_core::InstrumentId,
         Option<crate::ui::fundamentals::financials::Place>,
     ),
     /// The price-alert sheet in a chart window saved an alert.
@@ -147,7 +147,7 @@ enum AppAction {
     },
 }
 
-pub struct DegenViewApp {
+pub struct LocalChartsApp {
     tabs: TabState,
     store: SharedStore,
     watchlist: Arc<Mutex<WatchlistStore>>,
@@ -208,7 +208,7 @@ pub struct DegenViewApp {
     graphics_prefs: crate::graphics::prefs::GraphicsPrefs,
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     pub fn new(
         creation: &eframe::CreationContext<'_>,
         store: SharedStore,
@@ -551,7 +551,7 @@ impl DegenViewApp {
     }
 }
 
-impl eframe::App for DegenViewApp {
+impl eframe::App for LocalChartsApp {
     /// Clear where windows round their corners (`ui::window::corners`); otherwise eframe's default.
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         if crate::ui::window::chrome::rounded_corners() {
@@ -651,7 +651,7 @@ impl eframe::App for DegenViewApp {
     }
 }
 
-impl DegenViewApp {
+impl LocalChartsApp {
     /// Called both by eframe and before our explicit exit command. Saving
     /// must not depend on the timer or on eframe having a storage backend.
     fn flush_desktop(&mut self) -> bool {

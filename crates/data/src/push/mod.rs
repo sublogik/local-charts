@@ -10,7 +10,7 @@ mod symbols;
 pub use observations::describe_observation;
 pub use symbols::describe;
 
-use degenview_data_core::{
+use local_charts_data_core::{
     Observation, ObservationStore, StoreError, SymbolCode, SymbolDefinition,
 };
 use serde_json::{Value, json};
@@ -209,7 +209,7 @@ fn availability(code: &SymbolCode, store: &dyn ObservationStore) -> Result<Value
 fn written(
     code: &SymbolCode,
     accepted: usize,
-    outcome: degenview_data_core::WriteOutcome,
+    outcome: local_charts_data_core::WriteOutcome,
 ) -> Outcome {
     Outcome::Wrote {
         code: code.clone(),

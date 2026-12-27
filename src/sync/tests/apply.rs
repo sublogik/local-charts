@@ -7,7 +7,7 @@ use crate::model::watchlist::{Watchlist, WatchlistEntry, WatchlistInstrument};
 use crate::sync::engine::core::Phase;
 use crate::sync::record::policy::EntityKind;
 use crate::sync::transport::mock::MockCloud;
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 use serde_json::{Value, json};
 
 pub(in crate::sync) fn watchlist(
@@ -2956,7 +2956,7 @@ fn an_older_mac_costs_an_unlinked_layout_nothing_and_makes_no_conflicts() {
         let view = read_by_the_app(mac).remove(0);
         (view.sync.timeframe, view.charts[1].timeframe)
     };
-    let hour = Some(degenview_market_core::Timeframe::HOUR_1);
+    let hour = Some(local_charts_market_core::Timeframe::HOUR_1);
     assert_eq!(own(&a), (false, hour));
 
     for name in ["Renamed", "Renamed again"] {

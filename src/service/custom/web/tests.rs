@@ -1,12 +1,12 @@
 use super::*;
 use crate::service::custom::{library, tests::wait_for};
 use crate::service::keychain::data_secrets::DataSecrets;
-use degenview_data::decode::Format;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data::rest::{Auth, Pagination, RestError};
-use degenview_data::time::TimeFormat;
-use degenview_data_core::{ConnectionState, DataKind, Range};
-use degenview_market::ports::series::SeriesLibrary;
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data::rest::{Auth, Pagination, RestError};
+use local_charts_data::time::TimeFormat;
+use local_charts_data_core::{ConnectionState, DataKind, Range};
+use local_charts_market::ports::series::SeriesLibrary;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};

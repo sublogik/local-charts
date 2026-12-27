@@ -3,8 +3,8 @@
 
 use super::{OpenTrade, StrategyReport, StrategySettings, Trade};
 use crate::runtime::rewind::Log;
-use degenview_market_core::Kline;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
 
 pub const EPSILON: f64 = 1e-12;
 const MAX_FILLS_PER_SEGMENT: usize = 64;
@@ -668,7 +668,7 @@ impl Broker {
             open_trades: self.open_trades.clone(),
             equity: self.equity_curve.to_vec(),
             open_profit: self.open_profit(self.last_close) - self.open_entry_commission(),
-            chart: degenview_bars::ChartKind::Standard,
+            chart: local_charts_bars::ChartKind::Standard,
         }
     }
 

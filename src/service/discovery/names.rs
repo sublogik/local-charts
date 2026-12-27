@@ -3,13 +3,13 @@
 //! stocks, forex or DEX pools, whose tickers mean something else.
 
 use super::coin_index::{self, CoinIndex};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::{
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::{
     AssetNames, company_name, currency_name, sanitize,
 };
-use degenview_market_core::market::traditional::TraditionalAsset;
-use degenview_market_core::market::well_known;
+use local_charts_market_core::market::traditional::TraditionalAsset;
+use local_charts_market_core::market::well_known;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ static STOCK_COMPANIES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Str
 
 /// Keeps the company of every stock among `hits`.
 pub fn remember_stock_companies(hits: &[SearchResult]) {
-    let mut held = degenview_market_core::lock::lock(&STOCK_COMPANIES);
+    let mut held = local_charts_market_core::lock::lock(&STOCK_COMPANIES);
     for hit in hits
         .iter()
         .filter(|hit| hit.source.is_named_by_listing(&hit.full_symbol))
@@ -35,7 +35,7 @@ pub fn remember_stock_companies(hits: &[SearchResult]) {
 /// future or currency pair of that id.
 pub fn stock_company(source: DataSource, ticker: &str) -> Option<String> {
     let ticker = ticker.trim().to_uppercase();
-    degenview_market_core::lock::lock(&STOCK_COMPANIES)
+    local_charts_market_core::lock::lock(&STOCK_COMPANIES)
         .get(&ticker)
         .cloned()
         .or_else(|| well_known::company(&ticker).map(str::to_owned))
@@ -279,7 +279,7 @@ fn title_case(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market::venue::search::NAME_SEPARATOR;
+    use local_charts_market::venue::search::NAME_SEPARATOR;
 
     fn directory() -> Directory {
         Directory {

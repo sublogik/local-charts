@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::model::tab::link::{LinkColor, LinkTable, LinkToggles};
 use crate::store::{SharedStore, Store};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
 #[derive(Clone, Default)]
 pub struct TabLinkHost {

@@ -25,7 +25,7 @@ use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::store::SharedStore;
 use crate::store::Store;
 use crate::workspace::{ChartWorkspace, PineInstanceView};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};

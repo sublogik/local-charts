@@ -5,7 +5,7 @@ use super::{BASE_URL, Bitstamp};
 use crate::catalog::search::{self, ListedMarket};
 use crate::error::ProviderError;
 use crate::venue::search::{Found, SymbolSearch};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

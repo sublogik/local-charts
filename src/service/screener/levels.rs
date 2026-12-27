@@ -2,12 +2,12 @@
 //! Keep the averages and seven reference closes, releasing all raw history after calculation.
 use super::{DAY, last_closed_day};
 use crate::service::fetch_candles;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::screener::{MovingAverages, Performance};
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::screener::{MovingAverages, Performance};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -280,7 +280,7 @@ pub(super) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::calendar::days_from_civil;
+    use local_charts_market_core::calendar::days_from_civil;
 
     fn daily_bars(end_day: i64, close: f64) -> Vec<Kline> {
         ((end_day - 19)..=end_day)

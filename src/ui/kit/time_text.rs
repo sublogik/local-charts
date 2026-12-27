@@ -6,7 +6,7 @@
 use crate::i18n::datetime;
 use crate::i18n::{tr, tr_n};
 use crate::service::system::timezone::local_utc_offset_secs;
-use degenview_market_core::calendar::civil_from_days;
+use local_charts_market_core::calendar::civil_from_days;
 
 fn split_utc(epoch_ms: i64) -> (i64, i64, i64, i64, i64, i64) {
     let seconds = epoch_ms.div_euclid(1_000);

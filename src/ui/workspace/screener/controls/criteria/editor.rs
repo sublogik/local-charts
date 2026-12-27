@@ -30,7 +30,7 @@ pub(in crate::ui::workspace::screener::controls) fn menu(
     selected
 }
 
-use degenview_market_core::screener::Interval;
+use local_charts_market_core::screener::Interval;
 
 fn line(ui: &Ui, r: Rect) {
     ui.painter()
@@ -350,7 +350,7 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
     }
     let cross = matches!(id, CrossSma | CrossEma);
     if id == Candle {
-        let patterns = degenview_market_core::screener::PATTERNS;
+        let patterns = local_charts_market_core::screener::PATTERNS;
         if let Some(i) = choose(
             ui,
             "pattern",

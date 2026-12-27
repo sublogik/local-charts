@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::SavedView;
 use crate::store::Store;
-use degenview_market_core::{DataSource, Timeframe};
+use local_charts_market_core::{DataSource, Timeframe};
 
 fn view(id: u64, unlinked: bool) -> SavedView {
     let chart = |id: u64, timeframe: Option<Timeframe>| {

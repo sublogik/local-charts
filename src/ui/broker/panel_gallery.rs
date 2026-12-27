@@ -773,7 +773,7 @@ fn typing_a_base64_secret_never_stalls_a_frame() {
 #[test]
 fn the_live_pills_can_be_pressed_and_the_star_stays_by_the_title() {
     use crate::ui::chart::card::{ChartCard, ChartCardAction};
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     let _restore = theme::RestoreDefaultTheme;
     let width = 520.0;

@@ -140,7 +140,7 @@ fn gallery_of_the_tab_menu() {
                     title: "BTCUSDT".to_owned(),
                     icon: Icon::Plus,
                     chart: Some(TabChart {
-                        source: degenview_market_core::DataSource::Binance,
+                        source: local_charts_market_core::DataSource::Binance,
                         symbol: "BTCUSDT".to_owned(),
                         title: "BTC/USDT".to_owned(),
                         layout: None,
@@ -217,7 +217,7 @@ fn the_tab_strip_and_its_menu_draw_in_the_pseudo_locale() {
             title: "BTCUSDT".to_owned(),
             icon: Icon::Plus,
             chart: Some(TabChart {
-                source: degenview_market_core::DataSource::Binance,
+                source: local_charts_market_core::DataSource::Binance,
                 symbol: "BTCUSDT".to_owned(),
                 title: "BTC/USDT".to_owned(),
                 layout: None,
@@ -437,7 +437,7 @@ fn paint_strip_linked(
             title: format!("Tab {index}"),
             icon: Icon::Plus,
             chart: (index % 2 == 0).then(|| TabChart {
-                source: degenview_market_core::DataSource::CoinMarketCap,
+                source: local_charts_market_core::DataSource::CoinMarketCap,
                 symbol: "A-VERY-LONG-SYMBOL-NAME/USDT".to_owned(),
                 title: "A-VERY-LONG-SYMBOL-NAME/USDT".to_owned(),
                 layout: Some("A layout with a rather long name".to_owned()),
@@ -784,11 +784,11 @@ fn a_tab_shows_the_price_of_its_chart() {
     use crate::model::watchlist::chart_price::ChartObservation;
     use crate::model::watchlist::quote::{ChangeBasis, Freshness, WatchlistQuote};
     use crate::ui::render_tests::Screen;
-    use degenview_market_core::DataSource;
-    use degenview_market_core::market::session::SessionMode;
+    use local_charts_market_core::DataSource;
+    use local_charts_market_core::market::session::SessionMode;
     let _restore = theme::RestoreDefaultTheme;
     let now = crate::clock::now_ms();
-    let btc = degenview_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
+    let btc = local_charts_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
     let quotes = WatchlistQuoteBook::default();
     quotes.apply(std::collections::HashMap::from([(
         btc.key(),

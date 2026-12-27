@@ -401,8 +401,8 @@ msgid "A candle's range, in percent of the first price. Zero takes the average r
 msgstr "單根 K 線的幅度，按首個價格的百分比計算。0 表示取圖表最近 20 根 K 線的平均幅度。"
 
 #: src/ui/tradingview/words.rs
-msgid "A chart type DegenView doesn’t draw: your usual one is used"
-msgstr "DegenView 不支援的圖表類型：改用你的預設類型"
+msgid "A chart type Local Charts doesn’t draw: your usual one is used"
+msgstr "Local Charts 不支援的圖表類型：改用你的預設類型"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "A copy kept in the drawing: later changes to the chart do not move it."
@@ -597,8 +597,8 @@ msgid "A quarter by"
 msgstr "四分之一在"
 
 #: src/ui/settings/data_sources/sheet/database.rs
-msgid "A query of your own, asked again and again. DegenView only ever reads."
-msgstr "你自己的查詢，會反覆執行。DegenView 只讀取資料。"
+msgid "A query of your own, asked again and again. Local Charts only ever reads."
+msgstr "你自己的查詢，會反覆執行。Local Charts 只讀取資料。"
 
 #: src/service/system/entitlements.rs
 msgid "A release build must not use iCloud's Development environment."
@@ -638,8 +638,8 @@ msgid "A snapshot is already being made."
 msgstr "正在產生快照。"
 
 #: src/ui/tradingview/choose/symbols.rs
-msgid "A symbol from an exchange DegenView doesn’t have is matched to the same pair elsewhere. Change or skip any of them."
-msgstr "DegenView 未接入的交易所的標的，會對應到其他交易所的同一交易對。任何一項都可以變更或略過。"
+msgid "A symbol from an exchange Local Charts doesn’t have is matched to the same pair elsewhere. Change or skip any of them."
+msgstr "Local Charts 未接入的交易所的標的，會對應到其他交易所的同一交易對。任何一項都可以變更或略過。"
 
 #: src/ui/settings/data_sources/words.rs
 msgid "A symbol is up to 32 letters, digits and underscores."
@@ -1252,8 +1252,8 @@ msgid "Added lines {first}–{last}"
 msgstr "新增第 {first}–{last} 行"
 
 #: src/ui/tradingview/done.rs
-msgid "Added to DegenView"
-msgstr "已新增到 DegenView"
+msgid "Added to Local Charts"
+msgstr "已新增到 Local Charts"
 
 #: src/model/watchlist/text.rs
 msgid "Added {count} symbol"
@@ -1355,12 +1355,12 @@ msgid "Alerts are not available for this chart."
 msgstr "此圖表無法使用提醒。"
 
 #: src/ui/alert/center.rs
-msgid "Alerts are only checked while DegenView is open."
-msgstr "只有在 DegenView 開啟時才會檢查提醒。"
+msgid "Alerts are only checked while Local Charts is open."
+msgstr "只有在 Local Charts 開啟時才會檢查提醒。"
 
 #: src/ui/alert/center.rs
-msgid "Alerts keep being checked when DegenView is closed."
-msgstr "DegenView 關閉後仍會繼續檢查提醒。"
+msgid "Alerts keep being checked when Local Charts is closed."
+msgstr "Local Charts 關閉後仍會繼續檢查提醒。"
 
 #: src/ui/webhook/editor.rs
 msgid "Alerts post their message here over HTTP."
@@ -1375,8 +1375,8 @@ msgid "Alerts send their final message as the request body."
 msgstr "提醒會把最終訊息作為請求內文傳送。"
 
 #: src/ui/alert/center.rs
-msgid "Alerts still fire and are logged here, but macOS will not show them. Allow DegenView in System Settings."
-msgstr "提醒仍會觸發並記錄在這裡，但 macOS 不會顯示它們。請在「系統設定」中允許 DegenView 傳送通知。"
+msgid "Alerts still fire and are logged here, but macOS will not show them. Allow Local Charts in System Settings."
+msgstr "提醒仍會觸發並記錄在這裡，但 macOS 不會顯示它們。請在「系統設定」中允許 Local Charts 傳送通知。"
 
 #: src/ui/webhook/editor.rs
 msgid "Alerts that use this webhook will post to it."
@@ -1624,8 +1624,8 @@ msgid "Alpaca did not accept the sign-in for market data: {reason}"
 msgstr "Alpaca 未接受用於行情資料的登入：{reason}"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Alpaca did not give DegenView access."
-msgstr "Alpaca 未授予 DegenView 存取權限。"
+msgid "Alpaca did not give Local Charts access."
+msgstr "Alpaca 未授予 Local Charts 存取權限。"
 
 #: src/pine_studio/preview/chart.rs
 msgid "Alpaca isn't set up"
@@ -1997,8 +1997,8 @@ msgid "Apply {selected} of {total} anyway"
 msgstr "仍然套用 {total} 項中的 {selected} 項"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Approve DegenView in the browser window that opened."
-msgstr "請在開啟的瀏覽器視窗中核准 DegenView。"
+msgid "Approve Local Charts in the browser window that opened."
+msgstr "請在開啟的瀏覽器視窗中核准 Local Charts。"
 
 #: src/pine_studio/ai/panel.rs
 msgid "Approve and implement"
@@ -2195,8 +2195,8 @@ msgid "Authentication"
 msgstr "驗證"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Authorize DegenView"
-msgstr "授權 DegenView"
+msgid "Authorize Local Charts"
+msgstr "授權 Local Charts"
 
 #: src/ui/settings/window.rs
 msgid "Authorized"
@@ -2492,8 +2492,8 @@ msgid "Bearish flip"
 msgstr "轉空"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Before authorizing, learn more about DegenView."
-msgstr "授權前，請先了解更多關於 DegenView 的資訊。"
+msgid "Before authorizing, learn more about Local Charts."
+msgstr "授權前，請先了解更多關於 Local Charts 的資訊。"
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Before market open"
@@ -2896,8 +2896,8 @@ msgid "By Type"
 msgstr "依類型"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "By allowing DegenView to access your Alpaca account, you are granting DegenView access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that DegenView will work as advertised or expected."
-msgstr "允許 DegenView 存取你的 Alpaca 帳戶，即表示你授予 DegenView 存取你帳戶資訊的權限，以及依照你的指示在你的帳戶中進行交易的授權。Alpaca 不保證 DegenView 會依宣傳或預期的方式運作。"
+msgid "By allowing Local Charts to access your Alpaca account, you are granting Local Charts access to your account information and authorization to place transactions in your account at your direction. Alpaca does not warrant or guarantee that Local Charts will work as advertised or expected."
+msgstr "允許 Local Charts 存取你的 Alpaca 帳戶，即表示你授予 Local Charts 存取你帳戶資訊的權限，以及依照你的指示在你的帳戶中進行交易的授權。Alpaca 不保證 Local Charts 會依宣傳或預期的方式運作。"
 
 #: src/ui/chart/session_stats_view/result.rs
 msgid "By year"
@@ -2984,8 +2984,8 @@ msgid "Can be used from other machines"
 msgstr "可從其他裝置使用"
 
 #: src/ui/settings/mcp/permissions_sheet.rs
-msgid "Can change DegenView"
-msgstr "可變更 DegenView"
+msgid "Can change Local Charts"
+msgstr "可變更 Local Charts"
 
 #: src/ui/settings/graphics.rs
 msgid "Can look smoother when the GPU is busy, but the mouse may feel heavier."
@@ -3362,8 +3362,8 @@ msgid "Changes apply immediately."
 msgstr "變更立即生效。"
 
 #: src/ui/webhook/settings.rs
-msgid "Changes are turned off so nothing is overwritten. Restart DegenView to try again."
-msgstr "為避免覆蓋現有內容，已關閉變更功能。重新啟動 DegenView 後再試。"
+msgid "Changes are turned off so nothing is overwritten. Restart Local Charts to try again."
+msgstr "為避免覆蓋現有內容，已關閉變更功能。重新啟動 Local Charts 後再試。"
 
 #: src/ui/drawing/properties/mod.rs
 msgid "Changes show on the chart; OK keeps them"
@@ -3673,12 +3673,12 @@ msgid "Choose file…"
 msgstr "選擇檔案…"
 
 #: src/ui/settings/window.rs
-msgid "Choose how DegenView delivers price alerts and check on background delivery."
-msgstr "選擇 DegenView 傳送價格提醒的方式，並檢視背景傳送狀態。"
+msgid "Choose how Local Charts delivers price alerts and check on background delivery."
+msgstr "選擇 Local Charts 傳送價格提醒的方式，並檢視背景傳送狀態。"
 
 #: src/ui/settings/window.rs
-msgid "Choose how DegenView looks across every window and chart."
-msgstr "選擇 DegenView 在所有視窗和圖表中的外觀。"
+msgid "Choose how Local Charts looks across every window and chart."
+msgstr "選擇 Local Charts 在所有視窗和圖表中的外觀。"
 
 #: src/ui/settings/sync.rs
 msgid "Choose how to combine data"
@@ -4081,8 +4081,8 @@ msgid "CoinMarketCap website data (unofficial)"
 msgstr "CoinMarketCap 網站資料（非官方）"
 
 #: src/ui/settings/api_keys.rs
-msgid "CoinMarketCap works without an API key. Adding one gives DegenView higher API rate limits."
-msgstr "CoinMarketCap 無需 API 金鑰也能使用。新增後，DegenView 可獲得更高的 API 速率限制。"
+msgid "CoinMarketCap works without an API key. Adding one gives Local Charts higher API rate limits."
+msgstr "CoinMarketCap 無需 API 金鑰也能使用。新增後，Local Charts 可獲得更高的 API 速率限制。"
 
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Collapse Section"
@@ -4311,8 +4311,8 @@ msgid "Configure Themes…"
 msgstr "設定主題…"
 
 #: src/ui/settings/network/tests.rs src/ui/settings/window.rs
-msgid "Configure the proxy and DNS resolver DegenView uses for network connections."
-msgstr "設定 DegenView 網路連線所使用的代理伺服器和 DNS 解析器。"
+msgid "Configure the proxy and DNS resolver Local Charts uses for network connections."
+msgstr "設定 Local Charts 網路連線所使用的代理伺服器和 DNS 解析器。"
 
 #: src/ui/pine/setup/dialog.rs
 msgid "Confirm Inputs"
@@ -4339,16 +4339,16 @@ msgid "Connect Alpaca in Settings to use stock charts."
 msgstr "在「設定」中連線 Alpaca，即可使用股票圖表。"
 
 #: src/ui/settings/window.rs
-msgid "Connect Alpaca to chart US stocks and ETFs in DegenView."
-msgstr "連線 Alpaca，在 DegenView 中檢視美股和 ETF 圖表。"
+msgid "Connect Alpaca to chart US stocks and ETFs in Local Charts."
+msgstr "連線 Alpaca，在 Local Charts 中檢視美股和 ETF 圖表。"
 
 #: src/ui/settings/data_sources/push.rs
 msgid "Connect MetaTrader 5"
 msgstr "連線 MetaTrader 5"
 
 #: src/ui/settings/window.rs
-msgid "Connect Oanda to chart forex, metals and index CFDs in DegenView."
-msgstr "連線 Oanda，在 DegenView 中檢視外匯、金屬和指數差價合約的圖表。"
+msgid "Connect Oanda to chart forex, metals and index CFDs in Local Charts."
+msgstr "連線 Oanda，在 Local Charts 中檢視外匯、金屬和指數差價合約的圖表。"
 
 #: src/ui/settings/window.rs
 msgid "Connect Tiingo's free plan to chart forex pairs, metals and index CFDs, with their history kept on this computer."
@@ -4392,8 +4392,8 @@ msgid "Connected, but the key could not be saved, so it will be forgotten when y
 msgstr "已連線，但金鑰無法儲存，結束後就會遺失。之前儲存的金鑰可能仍然存在，下次啟動時會再次連線：{error}"
 
 #: src/ui/settings/brokers.rs
-msgid "Connected. Nothing is saved: connect again after restarting DegenView."
-msgstr "已連線。未儲存任何內容：重新啟動 DegenView 後需再次連線。"
+msgid "Connected. Nothing is saved: connect again after restarting Local Charts."
+msgstr "已連線。未儲存任何內容：重新啟動 Local Charts 後需再次連線。"
 
 #: src/ui/settings/data_sources/words.rs
 msgid "Connecting"
@@ -4663,8 +4663,8 @@ msgid "Copy the key name and the private key (shown once) into the fields below.
 msgstr "把金鑰名稱和私鑰（只顯示一次）複製到下方欄位中。"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. DegenView does not keep it and cannot show it again."
-msgstr "請現在複製權杖。DegenView 不會保存它，也無法再次顯示。"
+msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
+msgstr "請現在複製權杖。Local Charts 不會保存它，也無法再次顯示。"
 
 #: src/ui/settings/about.rs
 msgid "Copy the version and build date for a bug report"
@@ -4809,16 +4809,16 @@ msgid "Could not remove the keys: {error}"
 msgstr "無法移除金鑰：{error}"
 
 #: src/platform.rs
-msgid "Could not replace the Keychain key, so nothing was changed ({error}). Delete the “{item}” item in Keychain Access, then restart DegenView."
-msgstr "無法取代鑰匙圈中的金鑰，因此未做任何變更（{error}）。請在「鑰匙圈存取」中刪除「{item}」項目，然後重新啟動 DegenView。"
+msgid "Could not replace the Keychain key, so nothing was changed ({error}). Delete the “{item}” item in Keychain Access, then restart Local Charts."
+msgstr "無法取代鑰匙圈中的金鑰，因此未做任何變更（{error}）。請在「鑰匙圈存取」中刪除「{item}」項目，然後重新啟動 Local Charts。"
 
 #: src/platform.rs
-msgid "Could not replace the key in Windows Credential Manager, so nothing was changed ({error}). Delete the “{item}” item there, then restart DegenView."
-msgstr "無法取代 Windows 認證管理員中的金鑰，因此未做任何變更（{error}）。請在其中刪除「{item}」項目，然後重新啟動 DegenView。"
+msgid "Could not replace the key in Windows Credential Manager, so nothing was changed ({error}). Delete the “{item}” item there, then restart Local Charts."
+msgstr "無法取代 Windows 認證管理員中的金鑰，因此未做任何變更（{error}）。請在其中刪除「{item}」項目，然後重新啟動 Local Charts。"
 
 #: src/platform.rs
-msgid "Could not replace the key in secure storage, so nothing was changed ({error}). Delete the “{item}” item in your keyring, then restart DegenView."
-msgstr "無法取代安全儲存空間中的金鑰，因此未做任何變更（{error}）。請在金鑰環中刪除「{item}」項目，然後重新啟動 DegenView。"
+msgid "Could not replace the key in secure storage, so nothing was changed ({error}). Delete the “{item}” item in your keyring, then restart Local Charts."
+msgstr "無法取代安全儲存空間中的金鑰，因此未做任何變更（{error}）。請在金鑰環中刪除「{item}」項目，然後重新啟動 Local Charts。"
 
 #: src/app/alert/mod.rs
 msgid "Could not save alert. {error}"
@@ -4929,8 +4929,8 @@ msgid "Could not use this Apple Account: {error}"
 msgstr "無法使用此 Apple 帳號：{error}"
 
 #: src/service/update/install/portable_binary.rs
-msgid "Could not wait for the previous DegenView to exit (wait returned {code})."
-msgstr "無法等待上一個 DegenView 結束（等待傳回 {code}）。"
+msgid "Could not wait for the previous Local Charts to exit (wait returned {code})."
+msgstr "無法等待上一個 Local Charts 結束（等待傳回 {code}）。"
 
 #: src/service/system/file_dialog.rs
 msgid "Could not write {path}: {error}"
@@ -4957,8 +4957,8 @@ msgid "Couldn't refresh · showing the last result ({error})"
 msgstr "無法重新整理 · 顯示上次結果（{error}）"
 
 #: src/ui/settings/about.rs
-msgid "Couldn't update to DegenView {version}"
-msgstr "無法更新至 DegenView {version}"
+msgid "Couldn't update to Local Charts {version}"
+msgstr "無法更新至 Local Charts {version}"
 
 #: src/model/watchlist/mod.rs src/workspace/watchlist.rs
 msgid "Couldn’t Save"
@@ -5123,8 +5123,8 @@ msgid "Create an API key for trading (not a demo key). Choose a passphrase and k
 msgstr "建立用於交易的 API 金鑰（不是模擬金鑰）。設定一組通行密語（passphrase）並妥善保存：OKX 每次請求都會要求輸入，且無法再次顯示。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: DegenView reads balances, orders and fills with them."
-msgstr "建立一組 API 金鑰。勾選 Query Funds、Query open orders & trades 和 Query closed orders & trades：DegenView 會用它們讀取餘額、委託單和成交。"
+msgid "Create an API key. Tick Query Funds, Query open orders & trades and Query closed orders & trades: Local Charts reads balances, orders and fills with them."
+msgstr "建立一組 API 金鑰。勾選 Query Funds、Query open orders & trades 和 Query closed orders & trades：Local Charts 會用它們讀取餘額、委託單和成交。"
 
 #: src/ui/settings/api_keys.rs
 msgid "Create an Oanda account."
@@ -5436,8 +5436,8 @@ msgid "Data is delayed"
 msgstr "資料有延遲"
 
 #: src/ui/settings/data_sources/kinds.rs
-msgid "Data your own programs send to DegenView."
-msgstr "你自己的程式傳送給 DegenView 的資料。"
+msgid "Data your own programs send to Local Charts."
+msgstr "你自己的程式傳送給 Local Charts 的資料。"
 
 #: src/ui/settings/data_sources/kinds.rs
 #: src/ui/settings/data_sources/sheet/database.rs
@@ -5579,100 +5579,100 @@ msgid "DegenView Snapshots on GitHub"
 msgstr "GitHub 上的 DegenView Snapshots"
 
 #: src/ui/settings/snapshots.rs
-msgid "DegenView asks before the first upload to a host, and never uploads on its own."
-msgstr "首次上傳到某個主機之前，DegenView 會先詢問，絕不會自行上傳。"
+msgid "Local Charts asks before the first upload to a host, and never uploads on its own."
+msgstr "首次上傳到某個主機之前，Local Charts 會先詢問，絕不會自行上傳。"
 
 #: src/ui/settings/storage.rs
-msgid "DegenView could not find a folder to cache in, so nothing is saved between launches."
-msgstr "DegenView 找不到可用於快取的資料夾，因此兩次啟動之間不會儲存任何內容。"
+msgid "Local Charts could not find a folder to cache in, so nothing is saved between launches."
+msgstr "Local Charts 找不到可用於快取的資料夾，因此兩次啟動之間不會儲存任何內容。"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "DegenView could not start the sign-in on this computer."
-msgstr "DegenView 無法在此電腦上開始登入。"
+msgid "Local Charts could not start the sign-in on this computer."
+msgstr "Local Charts 無法在此電腦上開始登入。"
 
 #: src/app/window.rs
-msgid "DegenView couldn’t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
-msgstr "DegenView 無法儲存目前開啟的分頁，重新啟動後這些分頁可能不會重新開啟。DegenView 會在背景持續嘗試。"
+msgid "Local Charts couldn’t save which tabs are open, so they may not reopen after a restart. It keeps trying in the background."
+msgstr "Local Charts 無法儲存目前開啟的分頁，重新啟動後這些分頁可能不會重新開啟。Local Charts 會在背景持續嘗試。"
 
 #: src/service/update/install/mod.rs
-msgid "DegenView is missing from {target} and the previous version is in {old}. Move it back, then try the update again."
-msgstr "{target} 中缺少 DegenView，上一個版本位於 {old}。把它移回去，然後重新嘗試更新。"
+msgid "Local Charts is missing from {target} and the previous version is in {old}. Move it back, then try the update again."
+msgstr "{target} 中缺少 Local Charts，上一個版本位於 {old}。把它移回去，然後重新嘗試更新。"
 
 #: src/ui/settings/sync.rs
-msgid "DegenView is not allowed to use iCloud"
-msgstr "DegenView 無權使用 iCloud"
+msgid "Local Charts is not allowed to use iCloud"
+msgstr "Local Charts 無權使用 iCloud"
 
 #: src/service/update/install/app_bundle.rs
-msgid "DegenView is not running from an app bundle."
-msgstr "DegenView 並非從應用程式套件中執行。"
+msgid "Local Charts is not running from an app bundle."
+msgstr "Local Charts 並非從應用程式套件中執行。"
 
 #: src/ui/settings/about.rs
-msgid "DegenView is up to date"
-msgstr "DegenView 已是最新版本"
+msgid "Local Charts is up to date"
+msgstr "Local Charts 已是最新版本"
 
 #: src/ui/snapshot_studio/window/toolbar.rs
-msgid "DegenView mark"
-msgstr "DegenView 標記"
+msgid "Local Charts mark"
+msgstr "Local Charts 標記"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "DegenView never sees your Alpaca password."
-msgstr "DegenView 永遠看不到你的 Alpaca 密碼。"
+msgid "Local Charts never sees your Alpaca password."
+msgstr "Local Charts 永遠看不到你的 Alpaca 密碼。"
 
 #: src/native_bridge/mod.rs
 msgid "DegenView on GitHub"
 msgstr "GitHub 上的 DegenView"
 
 #: src/ui/setup/words.rs
-msgid "DegenView reads TradingView’s data only when you choose to import."
-msgstr "只有在你選擇匯入時，DegenView 才會讀取 TradingView 的資料。"
+msgid "Local Charts reads TradingView’s data only when you choose to import."
+msgstr "只有在你選擇匯入時，Local Charts 才會讀取 TradingView 的資料。"
 
 #: src/ui/settings/sec_edgar.rs
-msgid "DegenView sends this to sec.gov with each request, and nowhere else."
-msgstr "DegenView 僅在向 sec.gov 傳送請求時附帶此電子郵件地址，不會傳到別處。"
+msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
+msgstr "Local Charts 僅在向 sec.gov 傳送請求時附帶此電子郵件地址，不會傳到別處。"
 
 #: src/model/webhook/policy.rs
-msgid "DegenView sets this header itself."
-msgstr "此標頭由 DegenView 自動設定。"
+msgid "Local Charts sets this header itself."
+msgstr "此標頭由 Local Charts 自動設定。"
 
 #: src/ui/settings/window.rs
-msgid "DegenView will close and reopen."
-msgstr "DegenView 將關閉並重新開啟。"
+msgid "Local Charts will close and reopen."
+msgstr "Local Charts 將關閉並重新開啟。"
 
 #: src/ui/settings/about.rs
-msgid "DegenView {version} is available"
-msgstr "DegenView {version} 現已推出"
+msgid "Local Charts {version} is available"
+msgstr "Local Charts {version} 現已推出"
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available."
-msgstr "DegenView {version} 現已可用。"
+msgid "Local Charts {version} is available."
+msgstr "Local Charts {version} 現已可用。"
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available. Click to see what changed."
-msgstr "DegenView {version} 現已可用。點擊以查看更新內容。"
+msgid "Local Charts {version} is available. Click to see what changed."
+msgstr "Local Charts {version} 現已可用。點擊以查看更新內容。"
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is available. {note}"
-msgstr "DegenView {version} 現已可用。{note}"
+msgid "Local Charts {version} is available. {note}"
+msgstr "Local Charts {version} 現已可用。{note}"
 
 #: src/ui/settings/about.rs
-msgid "DegenView {version} is ready"
-msgstr "DegenView {version} 已準備就緒"
+msgid "Local Charts {version} is ready"
+msgstr "Local Charts {version} 已準備就緒"
 
 #: src/app/window.rs
-msgid "DegenView {version} is ready. DegenView will close and reopen."
-msgstr "DegenView {version} 已準備就緒。DegenView 將關閉並重新開啟。"
+msgid "Local Charts {version} is ready. Local Charts will close and reopen."
+msgstr "Local Charts {version} 已準備就緒。Local Charts 將關閉並重新開啟。"
 
 #: src/ui/window/update_indicator.rs
-msgid "DegenView {version} is ready. Restart to finish updating."
-msgstr "DegenView {version} 已就緒。重新啟動以完成更新。"
+msgid "Local Charts {version} is ready. Restart to finish updating."
+msgstr "Local Charts {version} 已就緒。重新啟動以完成更新。"
 
 #: src/ui/settings/sync.rs
-msgid "DegenView's data in iCloud was deleted"
-msgstr "iCloud 中的 DegenView 資料已被刪除"
+msgid "Local Charts's data in iCloud was deleted"
+msgstr "iCloud 中的 Local Charts 資料已被刪除"
 
 #: src/ui/settings/sync.rs
-msgid "DegenView's data was deleted from iCloud"
-msgstr "DegenView 資料已從 iCloud 刪除"
+msgid "Local Charts's data was deleted from iCloud"
+msgstr "Local Charts 資料已從 iCloud 刪除"
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid "DegenView's sign-in service answered with an error ({status})."
@@ -5762,8 +5762,8 @@ msgid "Delete alert at {price}"
 msgstr "刪除 {price} 處的提醒"
 
 #: src/ui/settings/sync.rs
-msgid "Delete all DegenView data from iCloud?"
-msgstr "從 iCloud 刪除所有 DegenView 資料？"
+msgid "Delete all Local Charts data from iCloud?"
+msgstr "從 iCloud 刪除所有 Local Charts 資料？"
 
 #: src/ui/drawing/layer/menu.rs
 msgid "Delete column"
@@ -5854,8 +5854,8 @@ msgid "Delete…"
 msgstr "刪除…"
 
 #: src/ui/settings/mcp/server.rs
-msgid "Deleting alerts, charts, drawings or watchlists, saving over a script, and every paper order wait for your approval in DegenView. On unless you turn it off. A credential with remote access is asked about every change, whatever this says."
-msgstr "刪除提醒、圖表、繪圖或自選清單，覆寫儲存腳本，以及每一筆模擬委託單，都會在 DegenView 中等待你核准。預設開啟，除非你關閉。具有遠端存取權限的憑證，每項變更都會詢問，不受此設定影響。"
+msgid "Deleting alerts, charts, drawings or watchlists, saving over a script, and every paper order wait for your approval in Local Charts. On unless you turn it off. A credential with remote access is asked about every change, whatever this says."
+msgstr "刪除提醒、圖表、繪圖或自選清單，覆寫儲存腳本，以及每一筆模擬委託單，都會在 Local Charts 中等待你核准。預設開啟，除非你關閉。具有遠端存取權限的憑證，每項變更都會詢問，不受此設定影響。"
 
 #: src/ui/settings/sync.rs
 msgid "Deleting…"
@@ -6022,16 +6022,16 @@ msgid "Disconnected"
 msgstr "已中斷連線"
 
 #: src/platform.rs
-msgid "Disconnected, but the key could NOT be removed from this Mac and will connect again when DegenView starts. Remove it in your keychain, or try again: {error}"
-msgstr "已中斷連線，但金鑰未能從這台 Mac 移除，DegenView 啟動時會再次連線。到鑰匙圈中移除它，或重試：{error}"
+msgid "Disconnected, but the key could NOT be removed from this Mac and will connect again when Local Charts starts. Remove it in your keychain, or try again: {error}"
+msgstr "已中斷連線，但金鑰未能從這台 Mac 移除，Local Charts 啟動時會再次連線。到鑰匙圈中移除它，或重試：{error}"
 
 #: src/platform.rs
-msgid "Disconnected, but the key could NOT be removed from this computer and will connect again when DegenView starts. Remove it in Windows Credential Manager, or try again: {error}"
-msgstr "已中斷連線，但金鑰未能從這台電腦移除，DegenView 啟動時會再次連線。到 Windows 認證管理員中移除它，或重試：{error}"
+msgid "Disconnected, but the key could NOT be removed from this computer and will connect again when Local Charts starts. Remove it in Windows Credential Manager, or try again: {error}"
+msgstr "已中斷連線，但金鑰未能從這台電腦移除，Local Charts 啟動時會再次連線。到 Windows 認證管理員中移除它，或重試：{error}"
 
 #: src/platform.rs
-msgid "Disconnected, but the key could NOT be removed from this computer and will connect again when DegenView starts. Remove it in your keyring, or try again: {error}"
-msgstr "已中斷連線，但金鑰未能從這台電腦移除，DegenView 啟動時會再次連線。到金鑰環中移除它，或重試：{error}"
+msgid "Disconnected, but the key could NOT be removed from this computer and will connect again when Local Charts starts. Remove it in your keyring, or try again: {error}"
+msgstr "已中斷連線，但金鑰未能從這台電腦移除，Local Charts 啟動時會再次連線。到金鑰環中移除它，或重試：{error}"
 
 #: src/ui/settings/brokers.rs
 msgid "Disconnected."
@@ -6102,20 +6102,20 @@ msgid "Dividends per share"
 msgstr "每股股息"
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. DegenView never moves funds and does not need them."
-msgstr "不要勾選 Deposit funds、Withdraw funds 或 Earn funds，也不要勾選任何新增或變更提款地址的權限。DegenView 絕不會轉移資金，也不需要這些權限。"
+msgid "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to add or change withdrawal addresses. Local Charts never moves funds and does not need them."
+msgstr "不要勾選 Deposit funds、Withdraw funds 或 Earn funds，也不要勾選任何新增或變更提款地址的權限。Local Charts 絕不會轉移資金，也不需要這些權限。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Enable Withdrawals or any transfer permission. DegenView never moves funds and does not need them."
-msgstr "不要勾選 Enable Withdrawals 或任何轉帳權限。DegenView 絕不會轉移資金，也不需要這些權限。"
+msgid "Do not tick Enable Withdrawals or any transfer permission. Local Charts never moves funds and does not need them."
+msgstr "不要勾選 Enable Withdrawals 或任何轉帳權限。Local Charts 絕不會轉移資金，也不需要這些權限。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Transfer. DegenView never moves funds and does not need it."
-msgstr "不要勾選 Transfer。DegenView 絕不會轉移資金，也不需要它。"
+msgid "Do not tick Transfer. Local Charts never moves funds and does not need it."
+msgstr "不要勾選 Transfer。Local Charts 絕不會轉移資金，也不需要它。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Withdraw. DegenView never moves funds and does not need it."
-msgstr "不要勾選 Withdraw。DegenView 絕不會轉移資金，也不需要它。"
+msgid "Do not tick Withdraw. Local Charts never moves funds and does not need it."
+msgstr "不要勾選 Withdraw。Local Charts 絕不會轉移資金，也不需要它。"
 
 #: src/ui/pine/settings_popover.rs
 msgid "Dock beside the charts"
@@ -6241,8 +6241,8 @@ msgid "Downloading the new version…"
 msgstr "正在下載新版本…"
 
 #: src/service/update/install/app_bundle.rs
-msgid "Drag DegenView from the disk image to the Applications folder first."
-msgstr "先把 DegenView 從磁碟映像檔拖曳到「應用程式」資料夾。"
+msgid "Drag Local Charts from the disk image to the Applications folder first."
+msgstr "先把 Local Charts 從磁碟映像檔拖曳到「應用程式」資料夾。"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Drag across the bars on the chart (Esc cancels)"
@@ -9820,12 +9820,12 @@ msgid "Ichimoku Kinko Hyo draws a conversion and a base line and a cloud between
 msgstr "一目均衡表繪製轉換線、基準線，以及位於兩條前移先行帶之間的雲帶。價格在雲上為看多，在雲下為看空，在雲中則表示方向不明。遲行線是收盤價，向後移動相同的距離。"
 
 #: src/ui/settings/window.rs
-msgid "If the background item is disabled or unavailable, alerts keep evaluating while DegenView is open."
-msgstr "如果背景項目被停用或無法使用，提醒會在 DegenView 開啟期間繼續評估。"
+msgid "If the background item is disabled or unavailable, alerts keep evaluating while Local Charts is open."
+msgstr "如果背景項目被停用或無法使用，提醒會在 Local Charts 開啟期間繼續評估。"
 
 #: src/ui/settings/window.rs
-msgid "If the mouse feels sticky inside DegenView, try turning VSync off."
-msgstr "如果滑鼠在 DegenView 內感覺卡卡的，請嘗試關閉垂直同步。"
+msgid "If the mouse feels sticky inside Local Charts, try turning VSync off."
+msgstr "如果滑鼠在 Local Charts 內感覺卡卡的，請嘗試關閉垂直同步。"
 
 #: src/model/drawings/tool.rs src/ui/drawing/properties/mod.rs
 msgid "Image"
@@ -9987,8 +9987,8 @@ msgid "In profit"
 msgstr "獲利"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "In the bridge, set the DegenView address to http://127.0.0.1:{port}."
-msgstr "在 Bridge 中，將 DegenView 位址設為 http://127.0.0.1:{port}。"
+msgid "In the bridge, set the Local Charts address to http://127.0.0.1:{port}."
+msgstr "在 Bridge 中，將 Local Charts 位址設為 http://127.0.0.1:{port}。"
 
 #: src/ui/chart/settings/compare.rs
 msgid "In the symbol search (⌘K), ⌥↵ adds the highlighted market to this chart."
@@ -10373,8 +10373,8 @@ msgid "Keep your watchlists, layouts, drawings, templates, scripts, portfolios a
 msgstr "讓每台 Mac 上的自選清單、版面配置、繪圖、範本、腳本、投資組合和模擬交易保持一致。"
 
 #: src/ui/settings/window.rs
-msgid "Keeps alerts evaluating while DegenView is closed."
-msgstr "DegenView 關閉時仍持續評估提醒。"
+msgid "Keeps alerts evaluating while Local Charts is closed."
+msgstr "Local Charts 關閉時仍持續評估提醒。"
 
 #: src/service/snapshot/providers/imgbb.rs
 msgid "Keeps images for ever"
@@ -10549,8 +10549,8 @@ msgid "Large"
 msgstr "大"
 
 #: src/model/chart/snapshot/studio.rs
-msgid "Larger labels, a title block and the DegenView mark"
-msgstr "更大的標籤、標題欄和 DegenView 標記"
+msgid "Larger labels, a title block and the Local Charts mark"
+msgstr "更大的標籤、標題欄和 Local Charts 標記"
 
 #: src/ui/portfolio/holdings.rs
 msgid "Largest · {name} {share}"
@@ -10766,20 +10766,20 @@ msgid "Length of one window (minutes)"
 msgstr "單個視窗時長（分鐘）"
 
 #: src/platform.rs
-msgid "Let AI assistants and automation on this Mac inspect DegenView, with permissions you control."
-msgstr "允許這台 Mac 上的 AI 助理和自動化工具在你控制的權限下檢視 DegenView。"
+msgid "Let AI assistants and automation on this Mac inspect Local Charts, with permissions you control."
+msgstr "允許這台 Mac 上的 AI 助理和自動化工具在你控制的權限下檢視 Local Charts。"
 
 #: src/platform.rs
-msgid "Let AI assistants and automation on this computer inspect DegenView, with permissions you control."
-msgstr "允許這台電腦上的 AI 助理和自動化工具在你控制的權限下檢視 DegenView。"
+msgid "Let AI assistants and automation on this computer inspect Local Charts, with permissions you control."
+msgstr "允許這台電腦上的 AI 助理和自動化工具在你控制的權限下檢視 Local Charts。"
 
 #: src/platform.rs
-msgid "Lets AI assistants and automation on this Mac inspect DegenView, within the permissions below. Off until you turn it on."
-msgstr "允許這台 Mac 上的 AI 助理和自動化工具在下方權限範圍內檢視 DegenView。開啟前維持關閉。"
+msgid "Lets AI assistants and automation on this Mac inspect Local Charts, within the permissions below. Off until you turn it on."
+msgstr "允許這台 Mac 上的 AI 助理和自動化工具在下方權限範圍內檢視 Local Charts。開啟前維持關閉。"
 
 #: src/platform.rs
-msgid "Lets AI assistants and automation on this computer inspect DegenView, within the permissions below. Off until you turn it on."
-msgstr "允許這台電腦上的 AI 助理和自動化工具在下方權限範圍內檢視 DegenView。開啟前維持關閉。"
+msgid "Lets AI assistants and automation on this computer inspect Local Charts, within the permissions below. Off until you turn it on."
+msgstr "允許這台電腦上的 AI 助理和自動化工具在下方權限範圍內檢視 Local Charts。開啟前維持關閉。"
 
 #: src/ui/drawing/properties/coordinates.rs
 msgid "Level"
@@ -11914,8 +11914,8 @@ msgid "Mouse and display"
 msgstr "滑鼠與顯示"
 
 #: src/service/update/install/app_bundle.rs
-msgid "Move DegenView to the Applications folder first."
-msgstr "先把 DegenView 移到「應用程式」資料夾。"
+msgid "Move Local Charts to the Applications folder first."
+msgstr "先把 Local Charts 移到「應用程式」資料夾。"
 
 #: src/ui/chart/settings/scripts/rows.rs
 msgid "Move Down"
@@ -12283,8 +12283,8 @@ msgid "New drawings: sync in layout"
 msgstr "新繪圖：在版面配置內同步"
 
 #: src/ui/setup/progress.rs
-msgid "New in DegenView"
-msgstr "DegenView 新增"
+msgid "New in Local Charts"
+msgstr "Local Charts 新增"
 
 #: src/ui/workspace/toolbar.rs
 msgid "New layout"
@@ -12925,8 +12925,8 @@ msgid "Not a formula yet"
 msgstr "公式尚不完整"
 
 #: src/model/watchlist/text.rs
-msgid "Not a future or currency pair DegenView charts"
-msgstr "DegenView 不支援顯示此期貨或貨幣對"
+msgid "Not a future or currency pair Local Charts charts"
+msgstr "Local Charts 不支援顯示此期貨或貨幣對"
 
 #: src/ui/pine/logs_view/mod.rs
 msgid "Not a regular expression this search can read."
@@ -12949,8 +12949,8 @@ msgid "Not allowed"
 msgstr "不允許"
 
 #: src/model/watchlist/text.rs
-msgid "Not an index DegenView charts"
-msgstr "DegenView 不支援顯示此指數"
+msgid "Not an index Local Charts charts"
+msgstr "Local Charts 不支援顯示此指數"
 
 #: src/pine_studio/ai/host.rs
 msgid "Not applied automatically: {reason}"
@@ -13498,8 +13498,8 @@ msgid_plural "{count} earlier events. Zoom in to separate them."
 msgstr[0] "還有 {count} 個更早的事件。放大圖表可分開檢視。"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and DegenView."
-msgstr "只有一個檔案，無需安裝。它在 Windows 上執行，與 MetaTrader 5 和 DegenView 在同一台電腦上。"
+msgid "One file, nothing to install. It runs on Windows, on the computer that runs MetaTrader 5 and Local Charts."
+msgstr "只有一個檔案，無需安裝。它在 Windows 上執行，與 MetaTrader 5 和 Local Charts 在同一台電腦上。"
 
 #: src/trading/broker/commands.rs
 msgid "One order could not be found (it may already be finished)."
@@ -13518,8 +13518,8 @@ msgid "One order is being edited; try again in a moment."
 msgstr "有一筆委託單正在修改；稍後再試。"
 
 #: src/ui/watchlist/sidebar/modals.rs
-msgid "One symbol per line as SOURCE:SYMBOL, for example BINANCE:BTCUSDT or COINBASE:ETH-USD. Lines starting with ### become sections. A single comma-separated line from TradingView is read too; markets DegenView has no provider for are skipped."
-msgstr "每行一個標的，格式為 SOURCE:SYMBOL，例如 BINANCE:BTCUSDT 或 COINBASE:ETH-USD。以 ### 開頭的行會成為區段。TradingView 匯出的單行逗號分隔清單也能讀取；DegenView 沒有資料來源的市場會被略過。"
+msgid "One symbol per line as SOURCE:SYMBOL, for example BINANCE:BTCUSDT or COINBASE:ETH-USD. Lines starting with ### become sections. A single comma-separated line from TradingView is read too; markets Local Charts has no provider for are skipped."
+msgstr "每行一個標的，格式為 SOURCE:SYMBOL，例如 BINANCE:BTCUSDT 或 COINBASE:ETH-USD。以 ### 開頭的行會成為區段。TradingView 匯出的單行逗號分隔清單也能讀取；Local Charts 沒有資料來源的市場會被略過。"
 
 #: src/model/labels.rs
 msgid "One-hour candles"
@@ -14940,14 +14940,14 @@ msgid "Prices and fees in {currency}"
 msgstr "價格和手續費以 {currency} 計"
 
 #: src/ui/portfolio/history_notice.rs
-msgid "Prices for {assets} could not be loaded, so this history leaves it out. DegenView tries again later."
-msgid_plural "Prices for {assets} could not be loaded, so this history leaves them out. DegenView tries again later."
-msgstr[0] "無法載入 {assets} 的價格，因此這段歷史缺少相應資料。DegenView 稍後會重試。"
+msgid "Prices for {assets} could not be loaded, so this history leaves it out. Local Charts tries again later."
+msgid_plural "Prices for {assets} could not be loaded, so this history leaves them out. Local Charts tries again later."
+msgstr[0] "無法載入 {assets} 的價格，因此這段歷史缺少相應資料。Local Charts 稍後會重試。"
 
 #: src/ui/portfolio/history_notice.rs
-msgid "Prices for {assets} could only be loaded from {date} on, so this history leaves it out before then. DegenView tries again later."
-msgid_plural "Prices for {assets} could only be loaded from {date} on, so this history leaves them out before then. DegenView tries again later."
-msgstr[0] "只能載入 {assets} 從 {date} 起的價格，因此這段歷史在此之前缺少相應資料。DegenView 稍後會重試。"
+msgid "Prices for {assets} could only be loaded from {date} on, so this history leaves it out before then. Local Charts tries again later."
+msgid_plural "Prices for {assets} could only be loaded from {date} on, so this history leaves them out before then. Local Charts tries again later."
+msgstr[0] "只能載入 {assets} 從 {date} 起的價格，因此這段歷史在此之前缺少相應資料。Local Charts 稍後會重試。"
 
 #: src/ui/chart/settings/appearance.rs
 msgid "Prices grow downward instead of upward."
@@ -15162,8 +15162,8 @@ msgid "Query"
 msgstr "查詢"
 
 #: src/ui/settings/broker_words.rs
-msgid "Query Funds, Query open orders & trades and Query closed orders & trades let DegenView read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
-msgstr "Query Funds、Query open orders & trades 和 Query closed orders & trades 允許 DegenView 讀取餘額、委託單和成交。Create & modify orders 和 Cancel & close orders 允許它下現貨委託單、修改和取消委託單，WebSocket interface 允許它即時追蹤委託單。永遠不需要 Deposit、Withdraw 和 Earn。"
+msgid "Query Funds, Query open orders & trades and Query closed orders & trades let Local Charts read balances, orders and fills. Create & modify orders and Cancel & close orders let it place, change and cancel spot orders, and WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are never needed."
+msgstr "Query Funds、Query open orders & trades 和 Query closed orders & trades 允許 Local Charts 讀取餘額、委託單和成交。Create & modify orders 和 Cancel & close orders 允許它下現貨委託單、修改和取消委託單，WebSocket interface 允許它即時追蹤委託單。永遠不需要 Deposit、Withdraw 和 Earn。"
 
 #: src/ui/settings/data_sources/sheet/request.rs
 msgid "Query parameter"
@@ -15270,8 +15270,8 @@ msgid "Read a data source again"
 msgstr "重新讀取資料來源"
 
 #: src/ui/settings/broker_words.rs
-msgid "Read lets DegenView read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
-msgstr "Read 允許 DegenView 讀取餘額和委託單。Trade 允許它下單、修改和取消現貨委託單。永遠不需要 Withdraw。"
+msgid "Read lets Local Charts read balances and orders. Trade lets it place, change and cancel spot orders. Withdraw is never needed."
+msgstr "Read 允許 Local Charts 讀取餘額和委託單。Trade 允許它下單、修改和取消現貨委託單。永遠不需要 Withdraw。"
 
 #: src/pine_studio/ai/tools.rs
 msgid "Read lines {start}–{end}"
@@ -15319,8 +15319,8 @@ msgid "Reading from line {start}"
 msgstr "正在從第 {start} 行開始讀取"
 
 #: src/ui/settings/broker_words.rs
-msgid "Reading lets DegenView read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
-msgstr "Reading 允許 DegenView 讀取餘額和委託單。Spot & Margin Trading 允許它下現貨委託單和取消委託單。永遠不需要提款和轉帳權限。"
+msgid "Reading lets Local Charts read balances and orders. Spot & Margin Trading lets it place and cancel spot orders. Withdrawals and transfers are never needed."
+msgstr "Reading 允許 Local Charts 讀取餘額和委託單。Spot & Margin Trading 允許它下現貨委託單和取消委託單。永遠不需要提款和轉帳權限。"
 
 #: src/pine_studio/ai/tools.rs
 msgid "Reading lines {start}–{end}"
@@ -15808,8 +15808,8 @@ msgid "Removed from iCloud"
 msgstr "已從 iCloud 移除"
 
 #: src/ui/settings/sync.rs
-msgid "Removes everything DegenView stored in your iCloud and turns sync off. Your data on this Mac is kept."
-msgstr "移除 DegenView 存放在你 iCloud 中的所有內容並關閉同步。這台 Mac 上的資料會保留。"
+msgid "Removes everything Local Charts stored in your iCloud and turns sync off. Your data on this Mac is kept."
+msgstr "移除 Local Charts 存放在你 iCloud 中的所有內容並關閉同步。這台 Mac 上的資料會保留。"
 
 #: src/ui/settings/data_sources/mod.rs
 msgid "Remove…"
@@ -16166,12 +16166,12 @@ msgid "Restart"
 msgstr "重新啟動"
 
 #: src/ui/settings/about.rs
-msgid "Restart DegenView to finish updating."
-msgstr "重新啟動 DegenView 以完成更新。"
+msgid "Restart Local Charts to finish updating."
+msgstr "重新啟動 Local Charts 以完成更新。"
 
 #: src/ui/settings/graphics.rs
-msgid "Restart DegenView to use the new graphics API."
-msgstr "重新啟動 DegenView 以使用新的圖形 API。"
+msgid "Restart Local Charts to use the new graphics API."
+msgstr "重新啟動 Local Charts 以使用新的圖形 API。"
 
 #: src/app/window.rs src/ui/settings/window.rs
 msgid "Restart Now"
@@ -16309,8 +16309,8 @@ msgid "Return on equity"
 msgstr "股東權益報酬率"
 
 #: src/service/alpaca_sign_in/loopback.rs
-msgid "Return to DegenView to finish signing in. You can close this tab."
-msgstr "請回到 DegenView 完成登入。你可以關閉此分頁。"
+msgid "Return to Local Charts to finish signing in. You can close this tab."
+msgstr "請回到 Local Charts 完成登入。你可以關閉此分頁。"
 
 #: src/ui/replay/bar.rs
 msgid "Return to live market"
@@ -16536,12 +16536,12 @@ msgid "Run"
 msgstr "走勢"
 
 #: src/service/snapshot/providers/self_hosted.rs
-msgid "Run DegenView Snapshots on a server you control, or any host that implements the same protocol."
-msgstr "在你自己掌控的伺服器上執行 DegenView Snapshots，或使用任何實作了相同通訊協定的主機。"
+msgid "Run Local Charts Snapshots on a server you control, or any host that implements the same protocol."
+msgstr "在你自己掌控的伺服器上執行 Local Charts Snapshots，或使用任何實作了相同通訊協定的主機。"
 
 #: src/service/system/sandbox.rs
-msgid "Run flatpak update if you installed from the DegenView repository, or download the new .flatpak from the release page."
-msgstr "如果你是從 DegenView 軟體庫安裝的，執行 flatpak update；也可以從發行頁面下載新的 .flatpak。"
+msgid "Run flatpak update if you installed from the Local Charts repository, or download the new .flatpak from the release page."
+msgstr "如果你是從 Local Charts 軟體庫安裝的，執行 flatpak update；也可以從發行頁面下載新的 .flatpak。"
 
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Run it on to the edge of the chart."
@@ -16798,8 +16798,8 @@ msgid "Saving or copying an image never uploads anything."
 msgstr "儲存或複製圖片絕不會上傳任何內容。"
 
 #: src/ui/settings/snapshots.rs
-msgid "Saving or copying an image never uploads anything. Sharing uploads the image to the host that is on, and DegenView asks once before the first upload to each. A host's Test button sends a one-pixel image to check the settings."
-msgstr "儲存或複製圖片不會上傳任何內容。分享會把圖片上傳到已開啟的主機，對每個主機，DegenView 都會在首次上傳前詢問一次。主機的「測試」按鈕會傳送一張 1 像素的圖片來檢查設定。"
+msgid "Saving or copying an image never uploads anything. Sharing uploads the image to the host that is on, and Local Charts asks once before the first upload to each. A host's Test button sends a one-pixel image to check the settings."
+msgstr "儲存或複製圖片不會上傳任何內容。分享會把圖片上傳到已開啟的主機，對每個主機，Local Charts 都會在首次上傳前詢問一次。主機的「測試」按鈕會傳送一張 1 像素的圖片來檢查設定。"
 
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "Saving reads the file again from scratch: what was imported before is replaced."
@@ -17115,8 +17115,8 @@ msgid "See where its time goes, line by line."
 msgstr "逐行查看時間花在哪裡。"
 
 #: src/ui/alert/center.rs
-msgid "Seen late: the price crossed while DegenView was not watching."
-msgstr "延遲發現：價格穿越時 DegenView 沒有在監控。"
+msgid "Seen late: the price crossed while Local Charts was not watching."
+msgstr "延遲發現：價格穿越時 Local Charts 沒有在監控。"
 
 #: src/ui/chart/symbol_picker/detail/action.rs
 #: src/ui/chart/symbol_picker/footer.rs src/ui/replay/bar.rs
@@ -17261,8 +17261,8 @@ msgid "Send behind chart"
 msgstr "移至圖表後方"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Send data to DegenView"
-msgstr "向 DegenView 傳送資料"
+msgid "Send data to Local Charts"
+msgstr "向 Local Charts 傳送資料"
 
 #: src/ui/webhook/editor.rs
 msgid "Send in a custom header…"
@@ -17577,8 +17577,8 @@ msgid "Show Watchlists"
 msgstr "顯示自選清單"
 
 #: src/ui/settings/window.rs
-msgid "Show alerts inside DegenView while the app is open."
-msgstr "應用程式開啟時，在 DegenView 內顯示提醒。"
+msgid "Show alerts inside Local Charts while the app is open."
+msgstr "應用程式開啟時，在 Local Charts 內顯示提醒。"
 
 #: src/ui/chart/settings/compare.rs
 msgid "Show all"
@@ -17857,8 +17857,8 @@ msgid "Signing in with Alpaca was cancelled. You can close this tab."
 msgstr "已取消使用 Alpaca 登入。你可以關閉此分頁。"
 
 #: src/ui/settings/alpaca_sign_in.rs
-msgid "Signing out does not remove DegenView from your Connected Apps at Alpaca."
-msgstr "登出不會將 DegenView 從 Alpaca 的已連結應用程式中移除。"
+msgid "Signing out does not remove Local Charts from your Connected Apps at Alpaca."
+msgstr "登出不會將 Local Charts 從 Alpaca 的已連結應用程式中移除。"
 
 #: src/model/drawings/tool.rs
 msgid "Signpost"
@@ -17881,8 +17881,8 @@ msgid "Since the previous close"
 msgstr "較前收盤價"
 
 #: src/ui/setup/words.rs
-msgid "Since you last went through setup, DegenView added these."
-msgstr "自你上次完成設定後，DegenView 新增了這些內容。"
+msgid "Since you last went through setup, Local Charts added these."
+msgstr "自你上次完成設定後，Local Charts 新增了這些內容。"
 
 #: src/model/drawings/tool.rs
 msgid "Sine line"
@@ -18699,8 +18699,8 @@ msgid "Symbol: {symbol}. Search for another"
 msgstr "標的：{symbol}。搜尋其他標的"
 
 #: src/ui/settings/sync.rs
-msgid "Sync DegenView data with iCloud"
-msgstr "透過 iCloud 同步 DegenView 資料"
+msgid "Sync Local Charts data with iCloud"
+msgstr "透過 iCloud 同步 Local Charts 資料"
 
 #: src/ui/settings/sync.rs
 msgid "Sync Now"
@@ -19086,8 +19086,8 @@ msgid "That theme has no name."
 msgstr "該主題沒有名稱。"
 
 #: src/model/editor_theme/codec/mod.rs
-msgid "That theme is version {version}; this version of DegenView reads version {current}. Update DegenView to import it."
-msgstr "該主題的版本為 {version}，而此版本的 DegenView 讀取的是版本 {current}。更新 DegenView 後才能匯入。"
+msgid "That theme is version {version}; this version of Local Charts reads version {current}. Update Local Charts to import it."
+msgstr "該主題的版本為 {version}，而此版本的 Local Charts 讀取的是版本 {current}。更新 Local Charts 後才能匯入。"
 
 #: src/model/editor_theme/theme/mod.rs
 msgid "That theme no longer exists."
@@ -19122,8 +19122,8 @@ msgid "The DNS server URL must use HTTPS and have no credentials or query string
 msgstr "DNS 伺服器 URL 必須使用 HTTPS，且不能包含憑證或查詢字串。"
 
 #: src/platform.rs
-msgid "The Keychain key that protects the saved MCP credentials could not be read, so the server stays off. Restart DegenView to try again."
-msgstr "無法讀取保護已儲存 MCP 憑證的鑰匙圈金鑰，因此伺服器維持關閉。重新啟動 DegenView 後可重試。"
+msgid "The Keychain key that protects the saved MCP credentials could not be read, so the server stays off. Restart Local Charts to try again."
+msgstr "無法讀取保護已儲存 MCP 憑證的鑰匙圈金鑰，因此伺服器維持關閉。重新啟動 Local Charts 後可重試。"
 
 #: src/platform.rs
 msgid "The Keychain key that protects the saved MCP credentials is missing, so they cannot be trusted. The server stays off."
@@ -19481,12 +19481,12 @@ msgid "The download is incomplete."
 msgstr "下載不完整。"
 
 #: src/service/update/archive.rs
-msgid "The download is not a DegenView app ({problem})."
-msgstr "下載的不是 DegenView 應用程式（{problem}）。"
+msgid "The download is not a Local Charts app ({problem})."
+msgstr "下載的不是 Local Charts 應用程式（{problem}）。"
 
 #: src/service/update/archive.rs
-msgid "The download is not a DegenView app."
-msgstr "下載的不是 DegenView 應用程式。"
+msgid "The download is not a Local Charts app."
+msgstr "下載的不是 Local Charts 應用程式。"
 
 #: src/service/update/archive.rs
 msgid "The download is not a valid archive."
@@ -19602,12 +19602,12 @@ msgid "The journal is empty"
 msgstr "日誌是空的"
 
 #: src/ui/settings/ai.rs
-msgid "The key could not be saved for later ({error}). It works until you quit DegenView."
-msgstr "金鑰無法儲存供之後使用（{error}）。在你結束 DegenView 之前仍然有效。"
+msgid "The key could not be saved for later ({error}). It works until you quit Local Charts."
+msgstr "金鑰無法儲存供之後使用（{error}）。在你結束 Local Charts 之前仍然有效。"
 
 #: src/platform.rs
-msgid "The key in secure storage that protects the saved MCP credentials could not be read, so the server stays off. Restart DegenView to try again."
-msgstr "無法讀取安全儲存空間中保護已儲存 MCP 憑證的金鑰，因此伺服器維持關閉。重新啟動 DegenView 後可重試。"
+msgid "The key in secure storage that protects the saved MCP credentials could not be read, so the server stays off. Restart Local Charts to try again."
+msgstr "無法讀取安全儲存空間中保護已儲存 MCP 憑證的金鑰，因此伺服器維持關閉。重新啟動 Local Charts 後可重試。"
 
 #: src/platform.rs
 msgid "The key in secure storage that protects the saved MCP credentials is missing, so they cannot be trusted. The server stays off."
@@ -19810,8 +19810,8 @@ msgid "The paper account could not be read from this computer's database."
 msgstr "無法從這台電腦的資料庫讀取模擬帳戶。"
 
 #: src/host/settings/mod.rs
-msgid "The password could not be saved for later ({error}). It works until you quit DegenView."
-msgstr "密碼無法儲存供日後使用（{error}）。在你結束 DegenView 之前仍然有效。"
+msgid "The password could not be saved for later ({error}). It works until you quit Local Charts."
+msgstr "密碼無法儲存供日後使用（{error}）。在你結束 Local Charts 之前仍然有效。"
 
 #: src/workspace/drawing/content.rs
 msgid "The picture could not be read."
@@ -19862,8 +19862,8 @@ msgid "The preview is unavailable: the link may be deleted or private."
 msgstr "預覽無法使用：連結可能已被刪除或設為私人。"
 
 #: src/service/update/install/portable_binary.rs
-msgid "The previous DegenView is still running. Close it, then open DegenView again."
-msgstr "上一個 DegenView 仍在執行。關閉它，然後重新開啟 DegenView。"
+msgid "The previous Local Charts is still running. Close it, then open Local Charts again."
+msgstr "上一個 Local Charts 仍在執行。關閉它，然後重新開啟 Local Charts。"
 
 #: src/ui/chart/settings/canvas.rs
 msgid "The price and time axes."
@@ -19970,12 +19970,12 @@ msgid "The same size, different candles."
 msgstr "大小相同，K 線不同。"
 
 #: src/platform.rs
-msgid "The saved MCP credentials do not match the seal kept in secure storage, so they were changed outside DegenView. The server stays off."
-msgstr "已儲存的 MCP 憑證與安全儲存空間中保存的校驗標記不符，表示它們在 DegenView 之外被修改過。伺服器維持關閉。"
+msgid "The saved MCP credentials do not match the seal kept in secure storage, so they were changed outside Local Charts. The server stays off."
+msgstr "已儲存的 MCP 憑證與安全儲存空間中保存的校驗標記不符，表示它們在 Local Charts 之外被修改過。伺服器維持關閉。"
 
 #: src/platform.rs
-msgid "The saved MCP credentials do not match the seal kept in the Keychain, so they were changed outside DegenView. The server stays off."
-msgstr "已儲存的 MCP 憑證與鑰匙圈中保存的校驗標記不符，表示它們在 DegenView 之外被修改過。伺服器維持關閉。"
+msgid "The saved MCP credentials do not match the seal kept in the Keychain, so they were changed outside Local Charts. The server stays off."
+msgstr "已儲存的 MCP 憑證與鑰匙圈中保存的校驗標記不符，表示它們在 Local Charts 之外被修改過。伺服器維持關閉。"
 
 #: src/ui/alert/pine_editor.rs
 msgid "The saved script is unavailable."
@@ -20507,12 +20507,12 @@ msgid "This computer"
 msgstr "這台電腦"
 
 #: src/service/system/entitlements.rs
-msgid "This copy of DegenView is not signed for iCloud. Install a release downloaded from the DegenView website."
-msgstr "此 DegenView 副本未針對 iCloud 簽署。安裝從 DegenView 官網下載的正式版本。"
+msgid "This copy of Local Charts is not signed for iCloud. Install a release downloaded from the Local Charts website."
+msgstr "此 Local Charts 副本未針對 iCloud 簽署。安裝從 Local Charts 官網下載的正式版本。"
 
 #: src/service/update/code_signature.rs
-msgid "This copy of DegenView is not signed with a Developer ID, so it cannot update itself."
-msgstr "此 DegenView 副本未使用 Developer ID 簽署，因此無法自行更新。"
+msgid "This copy of Local Charts is not signed with a Developer ID, so it cannot update itself."
+msgstr "此 Local Charts 副本未使用 Developer ID 簽署，因此無法自行更新。"
 
 #: src/mcp/confirm.rs
 msgid "This credential can be used from another machine, so it asks first."
@@ -20559,8 +20559,8 @@ msgid "This is the editor itself. Click in it, select text or press ⌘F to see 
 msgstr "這就是編輯器本身。在其中點按、選取文字或按 ⌘F，可查看主題的更多效果。"
 
 #: src/ui/settings/brokers.rs
-msgid "This key can move funds. DegenView never moves funds and does not need that: create a key without the Transfer permission and use that instead."
-msgstr "此金鑰可以轉移資金。DegenView 絕不會轉移資金，也不需要這項權限：請建立不含轉帳權限的金鑰，改用它。"
+msgid "This key can move funds. Local Charts never moves funds and does not need that: create a key without the Transfer permission and use that instead."
+msgstr "此金鑰可以轉移資金。Local Charts 絕不會轉移資金，也不需要這項權限：請建立不含轉帳權限的金鑰，改用它。"
 
 #: src/model/broker/chart.rs
 msgid "This key can view but not trade."
@@ -20604,8 +20604,8 @@ msgid_plural "This permanently deletes the portfolio and its {count} transaction
 msgstr[0] "這會永久刪除該投資組合及其 {count} 筆交易紀錄，且無法復原。"
 
 #: src/ui/settings/sync.rs
-msgid "This permanently removes what DegenView synced to your private iCloud storage."
-msgstr "這會永久移除 DegenView 同步到你私人 iCloud 儲存空間中的內容。"
+msgid "This permanently removes what Local Charts synced to your private iCloud storage."
+msgstr "這會永久移除 Local Charts 同步到你私人 iCloud 儲存空間中的內容。"
 
 #: src/ui/tradingview/words.rs
 msgid "This perpetual or future isn’t available"
@@ -20690,32 +20690,32 @@ msgid "This server answered with HTTP status {status}. Check its URL."
 msgstr "該伺服器回傳了 HTTP 狀態碼 {status}。請檢查其 URL。"
 
 #: src/ui/settings/network/dns.rs
-msgid "This server cannot be reached. Until it can, DegenView cannot look up names."
-msgstr "無法連線到該伺服器。在此之前，DegenView 無法解析名稱。"
+msgid "This server cannot be reached. Until it can, Local Charts cannot look up names."
+msgstr "無法連線到該伺服器。在此之前，Local Charts 無法解析名稱。"
 
 #: src/ui/settings/network/dns.rs
-msgid "This server did not answer in time. Until it does, DegenView cannot look up names."
-msgstr "該伺服器未及時回應。在它回應之前，DegenView 無法解析名稱。"
+msgid "This server did not answer in time. Until it does, Local Charts cannot look up names."
+msgstr "該伺服器未及時回應。在它回應之前，Local Charts 無法解析名稱。"
 
 #: src/pine_studio/ai/mod.rs
 msgid "This server does not accept tools, so Doji answered without them."
 msgstr "此伺服器不支援工具，Doji 未使用工具直接回答。"
 
 #: src/ui/settings/network/dns.rs
-msgid "This server needs HTTP/2, which DegenView does not speak. Choose another one."
-msgstr "該伺服器需要 HTTP/2，而 DegenView 不支援。請選擇其他伺服器。"
+msgid "This server needs HTTP/2, which Local Charts does not speak. Choose another one."
+msgstr "該伺服器需要 HTTP/2，而 Local Charts 不支援。請選擇其他伺服器。"
 
 #: src/ui/settings/network/dns.rs
 msgid "This server's answer cannot be used. Check its URL."
 msgstr "無法使用該伺服器的回應。請檢查其 URL。"
 
 #: src/host/custom/mod.rs
-msgid "This setup was saved by a newer version of DegenView."
-msgstr "此設定是由較新版本的 DegenView 儲存的。"
+msgid "This setup was saved by a newer version of Local Charts."
+msgstr "此設定是由較新版本的 Local Charts 儲存的。"
 
 #: src/host/snapshot/mod.rs
-msgid "This snapshot host is not in this version of DegenView. Choose another in Settings ▸ Snapshots."
-msgstr "此版本的 DegenView 不包含該快照代管服務。請在設定 ▸ 快照中選擇其他服務。"
+msgid "This snapshot host is not in this version of Local Charts. Choose another in Settings ▸ Snapshots."
+msgstr "此版本的 Local Charts 不包含該快照代管服務。請在設定 ▸ 快照中選擇其他服務。"
 
 #: src/model/chart/kind.rs
 msgid "This source reports no volume"
@@ -20763,16 +20763,16 @@ msgid "Tick"
 msgstr "滴答"
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from DegenView."
-msgstr "勾選 Enable Reading；只有想從 DegenView 下單時，才勾選 Enable Spot & Margin Trading。"
+msgid "Tick Enable Reading, and Enable Spot & Margin Trading only if you want to place orders from Local Charts."
+msgstr "勾選 Enable Reading；只有想從 Local Charts 下單時，才勾選 Enable Spot & Margin Trading。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick Read. Tick Trade only if you want to place orders from DegenView."
-msgstr "勾選 Read。只有想從 DegenView 下單時才勾選 Trade。"
+msgid "Tick Read. Tick Trade only if you want to place orders from Local Charts."
+msgstr "勾選 Read。只有想從 Local Charts 下單時才勾選 Trade。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick View, and Trade only if you want to place orders from DegenView."
-msgstr "勾選 View；只有想從 DegenView 下單時，才勾選 Trade。"
+msgid "Tick View, and Trade only if you want to place orders from Local Charts."
+msgstr "勾選 View；只有想從 Local Charts 下單時，才勾選 Trade。"
 
 #: src/model/watchlist/mod.rs
 msgid "Ticker Symbol"
@@ -20795,8 +20795,8 @@ msgid "Tiingo instruments are written like EURUSD or XAUUSD"
 msgstr "Tiingo 商品的寫法如 EURUSD 或 XAUUSD"
 
 #: src/ui/setup/words.rs
-msgid "Tiingo's free plan covers forex pairs, metals and index CFDs. DegenView keeps the history it downloads on this computer, so it stays within the plan's limits."
-msgstr "Tiingo 的免費方案涵蓋貨幣對、金屬和指數差價合約。DegenView 會把下載的歷史資料儲存在這台電腦上，因此不會超出方案的限額。"
+msgid "Tiingo's free plan covers forex pairs, metals and index CFDs. Local Charts keeps the history it downloads on this computer, so it stays within the plan's limits."
+msgstr "Tiingo 的免費方案涵蓋貨幣對、金屬和指數差價合約。Local Charts 會把下載的歷史資料儲存在這台電腦上，因此不會超出方案的限額。"
 
 #: src/model/chart/table.rs src/pine_studio/debug/panel/bar_break.rs
 #: src/pine_studio/profiler/marks.rs src/ui/broker/panel.rs
@@ -20922,16 +20922,16 @@ msgid "To add a symbol and send it a value:"
 msgstr "新增標的並向其傳送數值："
 
 #: src/ui/settings/broker_words.rs
-msgid "To place orders from DegenView also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface DegenView cannot follow an order live, so it does not trade with the key."
-msgstr "若要從 DegenView 下單，還要勾選 Create & modify orders 和 Cancel & close orders，並在 WebSocket interface 下選擇 On。沒有 WebSocket interface，DegenView 就無法即時追蹤委託單，因此不會用該金鑰交易。"
+msgid "To place orders from Local Charts also tick Create & modify orders and Cancel & close orders, and under WebSocket interface choose On. Without WebSocket interface Local Charts cannot follow an order live, so it does not trade with the key."
+msgstr "若要從 Local Charts 下單，還要勾選 Create & modify orders 和 Cancel & close orders，並在 WebSocket interface 下選擇 On。沒有 WebSocket interface，Local Charts 就無法即時追蹤委託單，因此不會用該金鑰交易。"
 
 #: src/workspace/chart/snapshot/mod.rs
-msgid "To share this chart, DegenView uploads its image to {destination}."
-msgstr "要分享此圖表，DegenView 會把它的圖片上傳到 {destination}。"
+msgid "To share this chart, Local Charts uploads its image to {destination}."
+msgstr "要分享此圖表，Local Charts 會把它的圖片上傳到 {destination}。"
 
 #: src/ui/drawing/content/sheet.rs
-msgid "To show its text and the author's picture, DegenView sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts."
-msgstr "為了顯示貼文文字和作者頭像，DegenView 會把此貼文的連結傳送到 {host}，向 X 的嵌入服務要求作者頭像，並從 X 的圖片伺服器下載。取得的幾行文字和頭像會儲存在卡片上。除此之外不會傳送任何內容：沒有帳號、沒有 Cookie，也不涉及你的圖表。"
+msgid "To show its text and the author's picture, Local Charts sends this post's link to {host}, asks X's embed service for the author's picture and downloads it from X's image server. The few lines and the picture it gets back are kept on the card. Nothing else is sent: no account, no cookies, nothing about your charts."
+msgstr "為了顯示貼文文字和作者頭像，Local Charts 會把此貼文的連結傳送到 {host}，向 X 的嵌入服務要求作者頭像，並從 X 的圖片伺服器下載。取得的幾行文字和頭像會儲存在卡片上。除此之外不會傳送任何內容：沒有帳號、沒有 Cookie，也不涉及你的圖表。"
 
 #: src/model/alert/feed.rs src/model/mcp/activity.rs
 #: src/ui/chart/symbol_picker/options/rows.rs
@@ -21592,8 +21592,8 @@ msgid "Update"
 msgstr "更新"
 
 #: src/model/chart/object_tree/mod.rs
-msgid "Update DegenView to see it"
-msgstr "更新 DegenView 後即可檢視"
+msgid "Update Local Charts to see it"
+msgstr "更新 Local Charts 後即可檢視"
 
 #: src/ui/alert/script_list.rs
 msgid "Update Script…"
@@ -21612,8 +21612,8 @@ msgid "Update from this chart"
 msgstr "用此圖表更新"
 
 #: src/ui/window/update_sheet/mod.rs
-msgid "Update to DegenView {version}"
-msgstr "更新至 DegenView {version}"
+msgid "Update to Local Charts {version}"
+msgstr "更新至 Local Charts {version}"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Update “{name}”?"
@@ -21629,8 +21629,8 @@ msgstr "已用此圖表更新「{name}」。"
 
 #: src/service/update/install/app_bundle.rs
 #: src/service/update/install/portable_binary.rs
-msgid "Updated, but could not restart: {error}. Reopen DegenView."
-msgstr "已更新，但無法重新啟動：{error}。重新開啟 DegenView。"
+msgid "Updated, but could not restart: {error}. Reopen Local Charts."
+msgstr "已更新，但無法重新啟動：{error}。重新開啟 Local Charts。"
 
 #: src/ui/settings/about.rs
 msgid "Update…"
@@ -21641,8 +21641,8 @@ msgid "Updating"
 msgstr "正在更新"
 
 #: src/ui/settings/about.rs
-msgid "Updating DegenView…"
-msgstr "正在更新 DegenView…"
+msgid "Updating Local Charts…"
+msgstr "正在更新 Local Charts…"
 
 #: src/ui/window/update_indicator.rs
 msgid "Updating {percent}%"
@@ -22040,8 +22040,8 @@ msgid "View balances and orders"
 msgstr "查看餘額和委託單"
 
 #: src/ui/settings/broker_words.rs
-msgid "View lets DegenView read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
-msgstr "View 允許 DegenView 讀取餘額和委託單。Trade 允許它下單和取消委託單。永遠不需要 Transfer。"
+msgid "View lets Local Charts read balances and orders. Trade lets it place and cancel orders. Transfer is never needed."
+msgstr "View 允許 Local Charts 讀取餘額和委託單。Trade 允許它下單和取消委託單。永遠不需要 Transfer。"
 
 #: src/ui/settings/brokers.rs
 msgid "View only"
@@ -22374,8 +22374,8 @@ msgid "Weights each bar's volume by where it closed inside its range and sums ov
 msgstr "按收盤價在 K 線區間內的位置給每根 K 線的成交量加權，並對 N 根 K 線求和。高於零表示收盤價偏向高位（買壓）。需要成交量資料。"
 
 #: src/ui/setup/words.rs
-msgid "Welcome to DegenView"
-msgstr "歡迎使用 DegenView"
+msgid "Welcome to Local Charts"
+msgstr "歡迎使用 Local Charts"
 
 #: src/ui/settings/appearance.rs
 msgid "What a chart tab shows. The layout name and the price follow the tab's focused chart."
@@ -22386,20 +22386,20 @@ msgid "What a crypto or forex market's change is measured from. TradingView meas
 msgstr "加密貨幣或外匯市場的漲跌以何者為基準計算。TradingView 以前一日收盤價計算：加密貨幣為 00:00 UTC，外匯為紐約時間 17:00。"
 
 #: src/platform.rs
-msgid "What connected clients asked DegenView to do, newest first. Kept on this Mac only, and holds ids and results, never what a request contained."
-msgstr "已連線的用戶端要求 DegenView 執行的操作，最新的在前。僅儲存在這台 Mac 上，只記錄 ID 和結果，不含請求的具體內容。"
+msgid "What connected clients asked Local Charts to do, newest first. Kept on this Mac only, and holds ids and results, never what a request contained."
+msgstr "已連線的用戶端要求 Local Charts 執行的操作，最新的在前。僅儲存在這台 Mac 上，只記錄 ID 和結果，不含請求的具體內容。"
 
 #: src/platform.rs
-msgid "What connected clients asked DegenView to do, newest first. Kept on this computer only, and holds ids and results, never what a request contained."
-msgstr "已連線的用戶端要求 DegenView 執行的操作，最新的在前。僅儲存在這台電腦上，只記錄 ID 和結果，不含請求的具體內容。"
+msgid "What connected clients asked Local Charts to do, newest first. Kept on this computer only, and holds ids and results, never what a request contained."
+msgstr "已連線的用戶端要求 Local Charts 執行的操作，最新的在前。僅儲存在這台電腦上，只記錄 ID 和結果，不含請求的具體內容。"
 
 #: src/platform.rs
-msgid "What connected clients asked DegenView to do. Kept on this Mac only; it holds ids and results, never what a request contained."
-msgstr "已連線的用戶端要求 DegenView 執行的操作。僅儲存在這台 Mac 上，只記錄 ID 和結果，不含請求的具體內容。"
+msgid "What connected clients asked Local Charts to do. Kept on this Mac only; it holds ids and results, never what a request contained."
+msgstr "已連線的用戶端要求 Local Charts 執行的操作。僅儲存在這台 Mac 上，只記錄 ID 和結果，不含請求的具體內容。"
 
 #: src/platform.rs
-msgid "What connected clients asked DegenView to do. Kept on this computer only; it holds ids and results, never what a request contained."
-msgstr "已連線的用戶端要求 DegenView 執行的操作。僅儲存在這台電腦上，只記錄 ID 和結果，不含請求的具體內容。"
+msgid "What connected clients asked Local Charts to do. Kept on this computer only; it holds ids and results, never what a request contained."
+msgstr "已連線的用戶端要求 Local Charts 執行的操作。僅儲存在這台電腦上，只記錄 ID 和結果，不含請求的具體內容。"
 
 #: src/pine_studio/ai/panel.rs
 msgid "What could go wrong with this logic?"
@@ -22462,8 +22462,8 @@ msgid "When it happens"
 msgstr "發生時間"
 
 #: src/ui/settings/ai.rs
-msgid "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. DegenView has no server in between, and you pay {provider} for the usage."
-msgstr "當你要求 Doji 進行更改時，目前開啟的腳本和你的訊息會連同你的金鑰傳送給 {provider}。中間沒有 DegenView 的伺服器，使用費用由你向 {provider} 支付。"
+msgid "When you ask Doji for a change, the open script and your message are sent to {provider} with your key. Local Charts has no server in between, and you pay {provider} for the usage."
+msgstr "當你要求 Doji 進行更改時，目前開啟的腳本和你的訊息會連同你的金鑰傳送給 {provider}。中間沒有 Local Charts 的伺服器，使用費用由你向 {provider} 支付。"
 
 #: src/ui/settings/snapshots.rs
 msgid "Where Copy link, Open in new tab and Tweet image upload a snapshot. Turn one on to share; only one is used at a time."
@@ -22731,8 +22731,8 @@ msgid "You"
 msgstr "我"
 
 #: src/ui/settings/snapshots.rs
-msgid "You agreed to upload to {hosts}. DegenView asks again for any other host."
-msgstr "你已同意上傳到 {hosts}。對於其他任何主機，DegenView 會再次詢問。"
+msgid "You agreed to upload to {hosts}. Local Charts asks again for any other host."
+msgstr "你已同意上傳到 {hosts}。對於其他任何主機，Local Charts 會再次詢問。"
 
 #: src/model/editor_theme/theme/mod.rs
 msgid "You can keep at most {max} custom themes."
@@ -22775,8 +22775,8 @@ msgid "Your changes will be lost if you close this tab without saving."
 msgstr "如果不儲存就關閉此分頁，你的變更將遺失。"
 
 #: src/pine_studio/library/unsaved.rs
-msgid "Your changes will be lost if you quit DegenView without saving."
-msgstr "如果不儲存就結束 DegenView，你的變更將遺失。"
+msgid "Your changes will be lost if you quit Local Charts without saving."
+msgstr "如果不儲存就結束 Local Charts，你的變更將遺失。"
 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Your changes will be lost if you switch layouts without saving."
@@ -22796,8 +22796,8 @@ msgid "Your data"
 msgstr "你的資料"
 
 #: src/ui/settings/sync.rs
-msgid "Your data is stored in your private iCloud storage for DegenView, tied to your Apple Account. Pine scripts are synced as written, so remove any secrets you pasted into them."
-msgstr "你的資料存放在你私人的 DegenView iCloud 儲存空間中，與你的 Apple 帳號綁定。Pine 腳本會依原文同步，所以請先清除貼進腳本的任何金鑰。"
+msgid "Your data is stored in your private iCloud storage for Local Charts, tied to your Apple Account. Pine scripts are synced as written, so remove any secrets you pasted into them."
+msgstr "你的資料存放在你私人的 Local Charts iCloud 儲存空間中，與你的 Apple 帳號綁定。Pine 腳本會依原文同步，所以請先清除貼進腳本的任何金鑰。"
 
 #: src/ui/indicator_picker/card.rs
 msgid "Your library"
@@ -22820,8 +22820,8 @@ msgid "Your own data series cannot be traded, so paper trading skips them."
 msgstr "你自己的資料序列無法交易，模擬交易會跳過它們。"
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Your own programs send data to DegenView while it is open. Only programs on this computer can reach it, and only with the source's token."
-msgstr "DegenView 開啟時，你自己的程式可以向它傳送資料。只有本機程式能存取，且必須使用該資料來源的權杖。"
+msgid "Your own programs send data to Local Charts while it is open. Only programs on this computer can reach it, and only with the source's token."
+msgstr "Local Charts 開啟時，你自己的程式可以向它傳送資料。只有本機程式能存取，且必須使用該資料來源的權杖。"
 
 #: src/ui/portfolio/empty.rs
 msgid "Your portfolio at a glance"
@@ -23073,8 +23073,8 @@ msgid "iCloud Sync did not start: could not set up this Mac ({error})."
 msgstr "iCloud 同步未啟動：無法設定這台 Mac（{error}）。"
 
 #: src/host/sync/mod.rs
-msgid "iCloud Sync is not included in this build of DegenView."
-msgstr "此版本的 DegenView 不包含 iCloud 同步。"
+msgid "iCloud Sync is not included in this build of Local Charts."
+msgstr "此版本的 Local Charts 不包含 iCloud 同步。"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud Sync isn't available"
@@ -23085,16 +23085,16 @@ msgid "iCloud Sync uses your Apple Account and your own iCloud storage, so there
 msgstr "iCloud 同步使用你的 Apple 帳號和你自己的 iCloud 儲存空間，無需再註冊其他任何服務。"
 
 #: src/ui/settings/sync.rs
-msgid "iCloud already has DegenView data"
-msgstr "iCloud 中已有 DegenView 資料"
+msgid "iCloud already has Local Charts data"
+msgstr "iCloud 中已有 Local Charts 資料"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud environment"
 msgstr "iCloud 環境"
 
 #: src/ui/settings/sync.rs
-msgid "iCloud has no DegenView data yet"
-msgstr "iCloud 中還沒有 DegenView 資料"
+msgid "iCloud has no Local Charts data yet"
+msgstr "iCloud 中還沒有 Local Charts 資料"
 
 #: src/ui/settings/sync.rs
 msgid "iCloud has {cloud} from {count} Mac. This Mac has {local}."
@@ -23586,9 +23586,9 @@ msgid_plural "{count} CSV errors require attention"
 msgstr[0] "{count} 個 CSV 錯誤需要處理"
 
 #: src/ui/tradingview/words.rs
-msgid "{count} Fibonacci or Gann drawing uses DegenView’s levels"
-msgid_plural "{count} Fibonacci or Gann drawings use DegenView’s levels"
-msgstr[0] "{count} 個費波那契或江恩繪圖使用 DegenView 的層級"
+msgid "{count} Fibonacci or Gann drawing uses Local Charts’s levels"
+msgid_plural "{count} Fibonacci or Gann drawings use Local Charts’s levels"
+msgstr[0] "{count} 個費波那契或江恩繪圖使用 Local Charts 的層級"
 
 #: src/ui/settings/sync.rs
 msgid "{count} Pine script"
@@ -24420,12 +24420,12 @@ msgid "{folder} is not writable."
 msgstr "{folder} 無法寫入。"
 
 #: src/service/update/install/portable_binary.rs
-msgid "{folder} is not writable. Install DegenView in a folder you own, such as ~/.local/bin."
-msgstr "{folder} 無法寫入。把 DegenView 安裝到你自己的資料夾中，例如 ~/.local/bin。"
+msgid "{folder} is not writable. Install Local Charts in a folder you own, such as ~/.local/bin."
+msgstr "{folder} 無法寫入。把 Local Charts 安裝到你自己的資料夾中，例如 ~/.local/bin。"
 
 #: src/service/update/install/portable_binary.rs
-msgid "{folder} is not writable. Move DegenView to a folder you own, such as Documents."
-msgstr "{folder} 無法寫入。把 DegenView 移到你自己的資料夾中，例如「文件」。"
+msgid "{folder} is not writable. Move Local Charts to a folder you own, such as Documents."
+msgstr "{folder} 無法寫入。把 Local Charts 移到你自己的資料夾中，例如「文件」。"
 
 #: src/ui/fundamentals/financials/grid.rs
 msgid "{form} filed {date}"
@@ -24926,12 +24926,12 @@ msgid "{provider} refused your API key. Check it in Settings"
 msgstr "{provider} 拒絕了你的 API 金鑰。到設定中檢查一下"
 
 #: src/ui/fundamentals/message.rs
-msgid "{provider} sent an answer DegenView cannot read."
-msgstr "{provider} 回傳了 DegenView 無法讀取的內容。"
+msgid "{provider} sent an answer Local Charts cannot read."
+msgstr "{provider} 回傳了 Local Charts 無法讀取的內容。"
 
 #: src/service/provider_message.rs
-msgid "{provider} sent an answer DegenView could not read"
-msgstr "{provider} 傳回了 DegenView 無法讀取的資料"
+msgid "{provider} sent an answer Local Charts could not read"
+msgstr "{provider} 傳回了 Local Charts 無法讀取的資料"
 
 #: src/ui/portfolio/empty.rs
 msgid "{quantity} at {price}"
@@ -25332,8 +25332,8 @@ msgid "{venue} could not be searched"
 msgstr "無法搜尋 {venue}"
 
 #: src/ui/portfolio/history_notice.rs
-msgid "{venue} could not give prices for {assets}. DegenView tries again later."
-msgstr "{venue} 未能提供 {assets} 的價格。DegenView 稍後會重試。"
+msgid "{venue} could not give prices for {assets}. Local Charts tries again later."
+msgstr "{venue} 未能提供 {assets} 的價格。Local Charts 稍後會重試。"
 
 #: src/ui/market_flow/flow.rs
 msgid "{venue} does not list this market."
@@ -25367,8 +25367,8 @@ msgid "{venue} refused the request for {assets}. Check your key and plan in Sett
 msgstr "{venue} 拒絕了 {assets} 的請求。請到設定中檢查金鑰和方案。"
 
 #: src/ui/portfolio/history_notice.rs
-msgid "{venue} refused the request for {assets}: it is not available in every country, and it refuses a client that asks too often. DegenView tries again later."
-msgstr "{venue} 拒絕了 {assets} 的請求：該服務並非在所有國家和地區都可使用，並會拒絕請求過於頻繁的用戶端。DegenView 稍後會重試。"
+msgid "{venue} refused the request for {assets}: it is not available in every country, and it refuses a client that asks too often. Local Charts tries again later."
+msgstr "{venue} 拒絕了 {assets} 的請求：該服務並非在所有國家和地區都可使用，並會拒絕請求過於頻繁的用戶端。Local Charts 稍後會重試。"
 
 #: src/ui/chart/symbol_picker/detail/mod.rs
 msgid "{venue} · {kind}"
@@ -26322,9 +26322,9 @@ msgid "A multicast address cannot be listened on"
 msgstr "無法在多點傳送位址上監聽"
 
 #: src/mcp/transport/tls.rs
-msgid "Another DegenView has held {path} for {count} second; try again in a moment"
-msgid_plural "Another DegenView has held {path} for {count} seconds; try again in a moment"
-msgstr[0] "另一個 DegenView 已佔用 {path} 達 {count} 秒，請稍後再試"
+msgid "Another Local Charts has held {path} for {count} second; try again in a moment"
+msgid_plural "Another Local Charts has held {path} for {count} seconds; try again in a moment"
+msgstr[0] "另一個 Local Charts 已佔用 {path} 達 {count} 秒，請稍後再試"
 
 #: src/host/mcp/mod.rs
 msgid "At most {count} client is supported"
@@ -26896,8 +26896,8 @@ msgid "Paste both into the fields below. Orders placed here use simulated money:
 msgstr "將兩者貼到下方的欄位中。在這裡下的委託單使用模擬資金：不會真正買入或賣出任何東西。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Alpaca's keys all read and trade; none can be restricted, and none can move funds. DegenView only places orders you review and confirm."
-msgstr "Alpaca 的所有金鑰都可讀取和交易；無法加以限制，也不能轉移資金。DegenView 只會送出你審核並確認過的委託單。"
+msgid "Alpaca's keys all read and trade; none can be restricted, and none can move funds. Local Charts only places orders you review and confirm."
+msgstr "Alpaca 的所有金鑰都可讀取和交易；無法加以限制，也不能轉移資金。Local Charts 只會送出你審核並確認過的委託單。"
 
 #: src/ui/settings/broker_words.rs
 msgid "Paper keys read and trade the paper account only. No real money is involved."
@@ -26936,8 +26936,8 @@ msgid "Sign in to bitvavo.com and open Settings, then API (account.bitvavo.com/u
 msgstr "登入 bitvavo.com，開啟「設定」，然後進入 API（account.bitvavo.com/user/api）。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: DegenView never moves funds, and a key that cannot withdraw cannot be used to empty the account."
-msgstr "建立新的 API 金鑰。勾選 View 和 Trade digital assets。不要勾選 Withdraw digital assets：DegenView 絕不會轉移資金，無法提款的金鑰也不能被用來清空帳戶。"
+msgid "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw digital assets: Local Charts never moves funds, and a key that cannot withdraw cannot be used to empty the account."
+msgstr "建立新的 API 金鑰。勾選 View 和 Trade digital assets。不要勾選 Withdraw digital assets：Local Charts 絕不會轉移資金，無法提款的金鑰也不能被用來清空帳戶。"
 
 #: src/ui/settings/broker_words.rs
 msgid "If you restrict the key to certain IP addresses, add the address of this computer, or Bitvavo refuses every request."
@@ -26948,8 +26948,8 @@ msgid "Copy the API key and the API secret now. Bitvavo shows the secret only on
 msgstr "現在複製 API 金鑰和 API Secret。Bitvavo 只顯示一次 Secret。"
 
 #: src/ui/settings/broker_words.rs
-msgid "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: DegenView does not use it."
-msgstr "需要 View 和 Trade digital assets（Bitvavo 只向能夠交易的金鑰顯示訂單和成交）。切勿勾選 Withdraw digital assets：DegenView 不會使用它。"
+msgid "View and Trade digital assets are needed (Bitvavo shows orders and trades only to a key that can trade). Never tick Withdraw digital assets: Local Charts does not use it."
+msgstr "需要 View 和 Trade digital assets（Bitvavo 只向能夠交易的金鑰顯示訂單和成交）。切勿勾選 Withdraw digital assets：Local Charts 不會使用它。"
 
 #: src/ui/settings/broker_words.rs
 msgid "API secret"
@@ -27390,8 +27390,8 @@ msgid "Sign in to robinhood.com in a web browser, open your crypto account setti
 msgstr "在網頁瀏覽器中登入 robinhood.com，開啟加密貨幣帳戶設定（robinhood.com/account/crypto），然後選擇 Add key。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from DegenView, and tell DegenView below which placing action you enabled: with fee tiers or without."
-msgstr "貼上公鑰，並啟用讀取帳戶、持倉、訂單、產品和報價的操作。僅當你要從 DegenView 交易時才啟用下單和撤單，並在下方告訴 DegenView 你啟用的是哪種下單操作：含費率等級或不含。"
+msgid "Paste the public key, and enable the actions to read accounts, holdings, orders, products and quotes. Enable placing and cancelling orders only if you want to trade from Local Charts, and tell Local Charts below which placing action you enabled: with fee tiers or without."
+msgstr "貼上公鑰，並啟用讀取帳戶、持倉、訂單、產品和報價的操作。僅當你要從 Local Charts 交易時才啟用下單和撤單，並在下方告訴 Local Charts 你啟用的是哪種下單操作：含費率等級或不含。"
 
 #: src/ui/settings/broker_words.rs
 msgid "Copy the API key Robinhood shows you."
@@ -27402,8 +27402,8 @@ msgid "Paste the API key and your private key into the fields below. The private
 msgstr "將 API 金鑰和你的私鑰貼到下面的欄位中。私鑰絕不會離開這台電腦。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Reading lets DegenView read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
-msgstr "讀取權限讓 DegenView 查看餘額和訂單。下單和撤單權限讓它可以交易。Crypto Trading API 無法將資金或加密貨幣轉出帳戶。"
+msgid "Reading lets Local Charts read balances and orders. Placing and cancelling orders lets it trade. The Crypto Trading API cannot move money or crypto out of the account."
+msgstr "讀取權限讓 Local Charts 查看餘額和訂單。下單和撤單權限讓它可以交易。Crypto Trading API 無法將資金或加密貨幣轉出帳戶。"
 
 #: src/ui/settings/broker_words.rs
 msgid "Orders the key may place"
@@ -27856,11 +27856,11 @@ msgstr "在 Fusion 分頁建立的金鑰；只顯示一次"
 msgid "Copy the key Bitpanda shows you, once, and paste it below."
 msgstr "複製 Bitpanda 只顯示一次的金鑰，並貼到下方。"
 
-msgid "Create a key with the Read scope. Add the Trade scope only if you want to trade from DegenView. Leave Transfer off."
-msgstr "建立一個具有 Read 權限的金鑰。只有想在 DegenView 中交易時才加入 Trade 權限。不要開啟 Transfer。"
+msgid "Create a key with the Read scope. Add the Trade scope only if you want to trade from Local Charts. Leave Transfer off."
+msgstr "建立一個具有 Read 權限的金鑰。只有想在 Local Charts 中交易時才加入 Trade 權限。不要開啟 Transfer。"
 
-msgid "Read lets DegenView read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: DegenView never moves money. A key lasts a year at most."
-msgstr "Read 讓 DegenView 讀取餘額、訂單和價格。Trade 讓它下單和撤單。不要開啟 Transfer：DegenView 從不轉移資金。金鑰最長有效一年。"
+msgid "Read lets Local Charts read balances, orders and prices. Trade lets it place and cancel orders. Leave Transfer off: Local Charts never moves money. A key lasts a year at most."
+msgstr "Read 讓 Local Charts 讀取餘額、訂單和價格。Trade 讓它下單和撤單。不要開啟 Transfer：Local Charts 從不轉移資金。金鑰最長有效一年。"
 
 msgid "Sign in to Bitpanda in a web browser and open API Keys in your account settings (app.bitpanda.com/my-account/apikey)."
 msgstr "在網頁瀏覽器中登入 Bitpanda，在帳號設定中開啟 API 金鑰（app.bitpanda.com/my-account/apikey）。"
@@ -28045,9 +28045,9 @@ msgstr "開啟和捲動圖表時載入 K 線"
 #: src/ui/settings/metatrader.rs
 msgid ""
 "Charts and prices of your broker's symbols, from the terminal running on this "
-"computer. DegenView only reads: it never signs in, starts the terminal or "
+"computer. Local Charts only reads: it never signs in, starts the terminal or "
 "places orders."
-msgstr "來自本機執行中終端機的券商標的圖表和價格。DegenView 只讀取：絕不登入、不啟動終端機，也不下單。"
+msgstr "來自本機執行中終端機的券商標的圖表和價格。Local Charts 只讀取：絕不登入、不啟動終端機，也不下單。"
 
 #: src/ui/settings/metatrader.rs
 msgid "Connected, but the terminal is not signed in to its broker"
@@ -28084,9 +28084,9 @@ msgstr "MetaTrader 5 正在下載這段歷史資料，稍後即會顯示"
 
 #: src/ui/setup/words.rs
 msgid ""
-"MetaTrader 5 is running on this computer. DegenView can chart your broker's "
+"MetaTrader 5 is running on this computer. Local Charts can chart your broker's "
 "symbols from it. It only reads: it never signs in or places orders."
-msgstr "本機正在執行 MetaTrader 5。DegenView 可以用它顯示券商標的圖表。它只讀取：絕不登入，也不下單。"
+msgstr "本機正在執行 MetaTrader 5。Local Charts 可以用它顯示券商標的圖表。它只讀取：絕不登入，也不下單。"
 
 #: src/ui/settings/metatrader.rs
 msgid "MetaTrader 5 is still starting"
@@ -28199,17 +28199,17 @@ msgstr "登入 bybit.com，開啟 Account > API。只有全球站 bybit.com 可�
 msgid "Create a System-generated API key (HMAC). Self-generated (RSA) keys are not supported."
 msgstr "建立系統產生的 (System-generated) API 金鑰 (HMAC)。不支援自行產生的 (RSA) 金鑰。"
 
-msgid "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from DegenView."
-msgstr "選擇 Read-Only；如果要從 DegenView 下單，則選擇 Read-Write 並勾選 Spot Trade。"
+msgid "Choose Read-Only, or Read-Write and tick Spot Trade if you want to place orders from Local Charts."
+msgstr "選擇 Read-Only；如果要從 Local Charts 下單，則選擇 Read-Write 並勾選 Spot Trade。"
 
-msgid "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. DegenView never moves funds and does not need them."
-msgstr "不要勾選 Withdrawal、Account Transfer 或 Subaccount Transfer。DegenView 絕不會轉移資金，也不需要這些權限。"
+msgid "Do not tick Withdrawal, Account Transfer or Subaccount Transfer. Local Charts never moves funds and does not need them."
+msgstr "不要勾選 Withdrawal、Account Transfer 或 Subaccount Transfer。Local Charts 絕不會轉移資金，也不需要這些權限。"
 
 msgid "Under IP restrictions, link the key to this computer's public IP address. Bybit then refuses the key anywhere else, and expires keys that have no IP address after a while."
 msgstr "在 IP restrictions 中，把金鑰綁定到這台電腦的公開 IP 位址。這樣 Bybit 就會拒絕在其他任何地方使用該金鑰，未綁定 IP 位址的金鑰過一段時間會失效。"
 
-msgid "Read-Only lets DegenView read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "Read-Only 讓 DegenView 讀取餘額和訂單。Read-Write 加 Spot Trade 讓它下達、修改和取消現貨訂單。從不需要提現和轉帳權限。"
+msgid "Read-Only lets Local Charts read balances and orders. Read-Write with Spot Trade lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "Read-Only 讓 Local Charts 讀取餘額和訂單。Read-Write 加 Spot Trade 讓它下達、修改和取消現貨訂單。從不需要提現和轉帳權限。"
 
 msgid "Shown on the API page of your account"
 msgstr "顯示在你帳戶的 API 頁面上"
@@ -28243,12 +28243,12 @@ msgid "In its settings, open API ▸ Settings and turn on Enable ActiveX and Soc
 msgstr "在其設定中開啟 API ▸ Settings，並開啟 Enable ActiveX and Socket Clients。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Leave Read-Only API on: DegenView only reads prices and never places orders."
-msgstr "保持 Read-Only API 開啟：DegenView 只讀取價格，從不下單。"
+msgid "Leave Read-Only API on: Local Charts only reads prices and never places orders."
+msgstr "保持 Read-Only API 開啟：Local Charts 只讀取價格，從不下單。"
 
 #: src/ui/settings/ibkr.rs
-msgid "The first time DegenView connects, the program may ask you to accept it."
-msgstr "DegenView 首次連線時，該程式可能會請你接受連線。"
+msgid "The first time Local Charts connects, the program may ask you to accept it."
+msgstr "Local Charts 首次連線時，該程式可能會請你接受連線。"
 
 #: src/ui/settings/ibkr.rs
 msgid "Where the program listens"
@@ -28267,8 +28267,8 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "留空則在 7496、7497、4001 和 4002 上尋找，這是兩個程式使用的連接埠。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. DegenView holds no key or password for Interactive Brokers."
-msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。DegenView 不儲存 Interactive Brokers 的金鑰或密碼。"
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
+msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。Local Charts 不儲存 Interactive Brokers 的金鑰或密碼。"
 
 #: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
@@ -28359,17 +28359,17 @@ msgstr "登入 bingx.com，開啟帳戶的 API 管理頁面（Account > API mana
 msgid "Create a new API key. BingX makes a new key read-only: it can read balances and orders and nothing else."
 msgstr "建立新的 API 金鑰。BingX 新建的金鑰是唯讀的：只能讀取餘額和訂單，不能做其他事。"
 
-msgid "To place orders from DegenView, also enable spot trading for the key. Leave futures trading off: DegenView trades spot only."
-msgstr "若要從 DegenView 下單，請再為該金鑰開啟現貨交易。保持合約交易關閉：DegenView 只交易現貨。"
+msgid "To place orders from Local Charts, also enable spot trading for the key. Leave futures trading off: Local Charts trades spot only."
+msgstr "若要從 Local Charts 下單，請再為該金鑰開啟現貨交易。保持合約交易關閉：Local Charts 只交易現貨。"
 
-msgid "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. DegenView never moves funds and does not need them."
-msgstr "不要開啟提領、通用（帳戶間）劃轉或內部劃轉。DegenView 從不轉移資金，也不需要這些權限。"
+msgid "Do not enable withdrawals, universal (account-to-account) transfers or internal transfers. Local Charts never moves funds and does not need them."
+msgstr "不要開啟提領、通用（帳戶間）劃轉或內部劃轉。Local Charts 從不轉移資金，也不需要這些權限。"
 
 msgid "Restrict the key to this computer's public IP address. BingX then refuses the key from anywhere else."
 msgstr "將金鑰限制在這台電腦的公開 IP 位址上。之後 BingX 會拒絕從其他任何地方使用該金鑰。"
 
-msgid "Read-only lets DegenView read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "唯讀權限讓 DegenView 讀取餘額和訂單。開啟現貨交易後，它可以下現貨訂單和取消訂單。提領和劃轉權限永遠不需要。"
+msgid "Read-only lets Local Charts read balances and orders. Enabling spot trading lets it place and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "唯讀權限讓 Local Charts 讀取餘額和訂單。開啟現貨交易後，它可以下現貨訂單和取消訂單。提領和劃轉權限永遠不需要。"
 
 msgid "Shown on the API management page of your account"
 msgstr "顯示在你帳戶的 API 管理頁面上"
@@ -28377,11 +28377,11 @@ msgstr "顯示在你帳戶的 API 管理頁面上"
 msgid "Windows Notifications"
 msgstr "Windows 通知"
 
-msgid "Send alerts as Windows notifications while DegenView is open."
-msgstr "DegenView 開啟時，以 Windows 通知傳送提醒。"
+msgid "Send alerts as Windows notifications while Local Charts is open."
+msgstr "Local Charts 開啟時，以 Windows 通知傳送提醒。"
 
-msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for DegenView in Windows Settings."
-msgstr "提醒仍會觸發並記錄在這裡，但 Windows 不會顯示它們。請在 Windows「設定」中為 DegenView 開啟通知。"
+msgid "Alerts still fire and are logged here, but Windows will not show them. Turn on notifications for Local Charts in Windows Settings."
+msgstr "提醒仍會觸發並記錄在這裡，但 Windows 不會顯示它們。請在 Windows「設定」中為 Local Charts 開啟通知。"
 
 #: src/native_bridge/mod.rs
 msgid "Check for Updates…"
@@ -28404,8 +28404,8 @@ msgid "Stocks, forex, metals and coins"
 msgstr "股票、外匯、貴金屬和加密貨幣"
 
 #: src/ui/settings/window.rs
-msgid "Connect the services DegenView reads market data and company filings from."
-msgstr "連接 DegenView 用來讀取行情資料和公司文件的服務。"
+msgid "Connect the services Local Charts reads market data and company filings from."
+msgstr "連接 Local Charts 用來讀取行情資料和公司文件的服務。"
 
 #: src/ui/settings/market_data.rs
 msgid "Recommended"
@@ -28483,12 +28483,12 @@ msgid "Sign in to bitget.com and open API key management. Create a system-genera
 msgstr "登入 bitget.com，開啟 API 金鑰管理。建立一組系統產生的 API 金鑰，並設定 Passphrase。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Give the key read-only access to Unified account management and Unified account trade. To place orders from DegenView, make Unified account trade read and write."
-msgstr "授予金鑰「Unified account management」和「Unified account trade」的唯讀權限。若要從 DegenView 下單，請將「Unified account trade」設為讀寫。"
+msgid "Give the key read-only access to Unified account management and Unified account trade. To place orders from Local Charts, make Unified account trade read and write."
+msgstr "授予金鑰「Unified account management」和「Unified account trade」的唯讀權限。若要從 Local Charts 下單，請將「Unified account trade」設為讀寫。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not enable withdrawals or transfers. DegenView never moves funds and does not need them."
-msgstr "不要啟用提幣或劃轉。DegenView 從不移動資金，也不需要這些權限。"
+msgid "Do not enable withdrawals or transfers. Local Charts never moves funds and does not need them."
+msgstr "不要啟用提幣或劃轉。Local Charts 從不移動資金，也不需要這些權限。"
 
 #: src/ui/settings/broker_words.rs
 msgid "Bind the key to this computer's public IP address. Bitget then refuses the key from anywhere else."
@@ -28499,8 +28499,8 @@ msgid "Copy the API key, the secret key (shown once) and your passphrase into th
 msgstr "將 API 金鑰、私密金鑰（僅顯示一次）和你的 Passphrase 填入下方欄位。"
 
 #: src/ui/settings/broker_words.rs
-msgid "Read-only lets DegenView read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
-msgstr "唯讀權限讓 DegenView 讀取餘額和訂單。讀寫交易權限讓它可以下、改、取消現貨訂單。永遠不需要提幣和劃轉權限。"
+msgid "Read-only lets Local Charts read balances and orders. Read and write trading lets it place, change and cancel spot orders. Withdrawal and transfer permissions are never needed."
+msgstr "唯讀權限讓 Local Charts 讀取餘額和訂單。讀寫交易權限讓它可以下、改、取消現貨訂單。永遠不需要提幣和劃轉權限。"
 
 #: src/ui/settings/broker_words.rs
 msgid "Shown on the API key management page of your account"

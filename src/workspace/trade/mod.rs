@@ -10,8 +10,8 @@ use crate::ui::broker::panel::BrokerPanelState;
 use crate::ui::paper::panel::PaperPanel;
 use crate::ui::trade::order_sheet::SheetState;
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 
 pub(in crate::workspace) mod broker;

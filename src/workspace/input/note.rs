@@ -4,8 +4,8 @@ use super::ChartWorkspace;
 use crate::i18n::tr;
 use crate::store::Store;
 use crate::ui::{kit, shortcut, theme};
-use degenview_market_core::{InstrumentId, lock::lock};
 use egui::{self, Context};
+use local_charts_market_core::{InstrumentId, lock::lock};
 
 pub(in crate::workspace) struct Note {
     key: String,
@@ -165,7 +165,7 @@ impl ChartWorkspace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
     #[test]
     fn notes_are_local_to_a_listing_and_concurrent_edits_never_overwrite_newer_text() {
         let store = Store::open_in_memory().unwrap();

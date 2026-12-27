@@ -10,7 +10,7 @@
 //!   and its alert agent both open the file, so the budget is the account's, not a process's.
 //! - `download`: how many candles each source downloaded each UTC day, for its monthly budget.
 
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use std::path::Path;
 use std::time::Duration;
@@ -63,7 +63,7 @@ impl CandleArchiveStore {
             return Err(rusqlite::Error::SqliteFailure(
                 rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_SCHEMA),
                 Some(format!(
-                    "the file has layout {version}, this version of DegenView knows {SCHEMA_VERSION}"
+                    "the file has layout {version}, this version of Local Charts knows {SCHEMA_VERSION}"
                 )),
             ));
         }

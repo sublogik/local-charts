@@ -19,7 +19,7 @@ use crate::sync::engine::core::Effect;
 use crate::sync::record::RecordName;
 use crate::sync::transport::mock::{Fault, MockCloud};
 use crate::sync::transport::{ErrorKind, TransportEvent};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 

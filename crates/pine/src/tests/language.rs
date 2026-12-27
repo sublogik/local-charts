@@ -8,7 +8,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::runtime::session::Session;
 use crate::runtime::value::RuntimeValue;
 use crate::syntax::token::Limits;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 pub(crate) fn bars(count: usize) -> Vec<Kline> {
     (0..count)
@@ -4473,7 +4473,7 @@ fn a_time_on_the_forming_bar_after_a_gap_is_on_that_bar() {
     // A provider's close time is the bar's last millisecond.
     data[2].close_time = 659_999;
     // The chart's timeframe, as the app passes it (`with_timeframe`).
-    session.configured_timeframe = Some(degenview_market_core::Timeframe::MINUTE_1);
+    session.configured_timeframe = Some(local_charts_market_core::Timeframe::MINUTE_1);
     session
         .load_history(&data[..2], Some(&data[2]), Some(60.0))
         .expect("history");
@@ -4514,7 +4514,7 @@ fn a_time_on_a_stock_chart_is_on_the_session_that_reaches_it() {
     assert!(program.is_valid(), "{:?}", program.diagnostics);
     let symbol = SymbolInfo {
         kind: "stock".to_owned(),
-        grid: degenview_market_core::market::bucket::Grid::UsEquities,
+        grid: local_charts_market_core::market::bucket::Grid::UsEquities,
         ..SymbolInfo::default()
     };
     let mut session = Session::new(
@@ -4573,7 +4573,8 @@ fn a_drawing_at_a_short_bars_time_close_stays_put_when_the_bar_closes() {
     data[1].open_time = 86_376_000;
     data[1].close_time = 86_399_999;
     session.configured_timeframe =
-        degenview_market_core::Timeframe::new(59, degenview_market_core::TimeUnit::Second).ok();
+        local_charts_market_core::Timeframe::new(59, local_charts_market_core::TimeUnit::Second)
+            .ok();
     session
         .load_history(&data[..1], Some(&data[1]), Some(59.0))
         .expect("history");
@@ -4625,8 +4626,8 @@ fn label_places(
 fn a_time_on_a_price_based_stock_chart_is_on_its_own_bar() {
     let symbol = SymbolInfo {
         kind: "stock".to_owned(),
-        grid: degenview_market_core::market::bucket::Grid::UsEquities,
-        chart: degenview_bars::ChartKind::Renko,
+        grid: local_charts_market_core::market::bucket::Grid::UsEquities,
+        chart: local_charts_bars::ChartKind::Renko,
         ..SymbolInfo::default()
     };
     // Three bricks out of Wednesday 2 December 2026's candle.
@@ -4666,9 +4667,11 @@ fn a_time_ahead_of_a_thirty_day_chart_counts_thirty_day_bars() {
         SymbolInfo::default(),
         &data,
         |session| {
-            session.configured_timeframe =
-                degenview_market_core::Timeframe::new(30, degenview_market_core::TimeUnit::Day)
-                    .ok();
+            session.configured_timeframe = local_charts_market_core::Timeframe::new(
+                30,
+                local_charts_market_core::TimeUnit::Day,
+            )
+            .ok();
         },
     );
     assert_eq!(places, [1]);
@@ -5835,7 +5838,7 @@ fn a_position_size_rule_trims_the_entries() {
 
 #[test]
 fn a_currency_pairs_daily_order_limit_lasts_until_17_00_new_york() {
-    use degenview_market_core::market::bucket::Grid;
+    use local_charts_market_core::market::bucket::Grid;
     const HOUR: i64 = 3_600_000;
     // Hourly bars from Sunday 6 December 2026, 17:00 New York (22:00 UTC, five hours ahead), which
     // is Monday's first: midnight UTC at 19:00 cuts nothing, and 17:00 on Monday starts Tuesday's.
@@ -6671,7 +6674,7 @@ fn run_over_sessions(open: i64, days: &[i64], body: &str) -> Session {
     assert!(program.is_valid(), "{:?}", program.diagnostics);
     let symbol = SymbolInfo {
         kind: "stock".to_owned(),
-        grid: degenview_market_core::market::bucket::Grid::UsEquities,
+        grid: local_charts_market_core::market::bucket::Grid::UsEquities,
         ..SymbolInfo::default()
     };
     let mut session = Session::new(
@@ -8129,7 +8132,7 @@ fn math_random_in_a_request_draws_once_per_requested_candle() {
         None,
     )
     .expect("compiles")
-    .with_timeframe(degenview_market_core::Timeframe::DAY_1);
+    .with_timeframe(local_charts_market_core::Timeframe::DAY_1);
     let update = chart.update(&candles(21, 1), None, monday + 30 * DAY_MS);
     assert!(update.error.is_none(), "{:?}", update.error);
     let plot = |index: usize| -> Vec<Option<f64>> { update.output.plots[index].values.clone() };

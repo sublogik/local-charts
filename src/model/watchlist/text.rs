@@ -20,12 +20,12 @@ use crate::model::watchlist::{
     MAX_NAME_CHARS, Watchlist, WatchlistEntry, WatchlistError, WatchlistInstrument,
     WatchlistSection,
 };
-use degenview_data_core::SeriesRef;
-use degenview_market_core::market::formula::{self, Formula, FormulaError};
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::market::venue::{self, VenueQuery};
-use degenview_market_core::market::{contract, crypto_cap, deriv, index, yahoo_listing};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_data_core::SeriesRef;
+use local_charts_market_core::market::formula::{self, Formula, FormulaError};
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::market::venue::{self, VenueQuery};
+use local_charts_market_core::market::{contract, crypto_cap, deriv, index, yahoo_listing};
+use local_charts_market_core::{DataSource, InstrumentId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Row {
@@ -595,7 +595,7 @@ fn is_us_ticker(upper: &str) -> bool {
 /// `^GSPC`: one of the indices Yahoo charts here.
 fn stock_index(symbol: &str) -> Result<WatchlistInstrument, String> {
     let index =
-        index::find(symbol).ok_or_else(|| tr!("Not an index DegenView charts").to_owned())?;
+        index::find(symbol).ok_or_else(|| tr!("Not an index Local Charts charts").to_owned())?;
     Ok(item(
         DataSource::Yahoo,
         index.symbol,
@@ -607,7 +607,7 @@ fn stock_index(symbol: &str) -> Result<WatchlistInstrument, String> {
 /// `GC=F`, `EURUSD=X`: one of the futures and currency pairs Yahoo charts here.
 fn yahoo_contract(symbol: &str) -> Result<WatchlistInstrument, String> {
     let contract = contract::find(DataSource::Yahoo, symbol)
-        .ok_or_else(|| tr!("Not a future or currency pair DegenView charts").to_owned())?;
+        .ok_or_else(|| tr!("Not a future or currency pair Local Charts charts").to_owned())?;
     Ok(item(
         DataSource::Yahoo,
         contract.symbol,

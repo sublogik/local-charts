@@ -5,7 +5,7 @@ use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::url::encode_component;
 use crate::venue::search::{Cut, Found, Order, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::Value;
 
 /// How many coins a search keeps, in the order CoinGecko answered.

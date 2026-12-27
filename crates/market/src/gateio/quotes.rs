@@ -7,9 +7,9 @@ use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, json, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -96,11 +96,11 @@ mod tests {
         let quotes = parse(
             body,
             &[
-                QuoteRequest::plain(degenview_market_core::DataSource::Gate, "BTC_USDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Gate, "ETH_BTC"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Gate, "DEAD_USDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Gate, "WILD_USDT"),
-                QuoteRequest::plain(degenview_market_core::DataSource::Gate, "MISSING_USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Gate, "BTC_USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Gate, "ETH_BTC"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Gate, "DEAD_USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Gate, "WILD_USDT"),
+                QuoteRequest::plain(local_charts_market_core::DataSource::Gate, "MISSING_USDT"),
             ],
         )
         .unwrap();
@@ -140,7 +140,7 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Gate,
+                    local_charts_market_core::DataSource::Gate,
                     "BTC_USDT",
                 )],
             )

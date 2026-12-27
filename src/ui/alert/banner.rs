@@ -10,8 +10,8 @@ use crate::model::alert::notification::banners_enabled;
 use crate::model::alert::{AlertNotificationSettings, AlertTriggerEvent};
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use degenview_market_core::lock::lock;
 use eframe::egui::{self, Align2, Color32, Id, Vec2};
+use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -207,7 +207,7 @@ fn capsule(ui: &mut egui::Ui, banner: &Banner) -> bool {
 mod tests {
     use super::*;
     use crate::model::alert::{AlertAsset, AlertDeliveryRecord, AlertEventOrigin, PriceUnit};
-    use degenview_market_core::{DataSource, InstrumentId};
+    use local_charts_market_core::{DataSource, InstrumentId};
 
     fn event(id: u64) -> AlertTriggerEvent {
         AlertTriggerEvent {

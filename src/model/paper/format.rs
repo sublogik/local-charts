@@ -6,7 +6,7 @@ use crate::model::paper::{
     PaperCurrency, PaperInstrument, PaperOrderEventKind, PaperOrderRole, PaperOrderSide,
     PaperOrderType, PaperPositionSide,
 };
-use degenview_market_core::calendar::civil_from_days;
+use local_charts_market_core::calendar::civil_from_days;
 
 impl PaperOrderSide {
     pub fn label(self) -> &'static str {
@@ -336,7 +336,7 @@ pub fn margin_buffer_level(ratio: f64) -> BufferLevel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn instrument(tick: f64, step: f64) -> PaperInstrument {
         let mut instrument = PaperInstrument::chart("BTCUSDT", "Bitcoin", DataSource::Binance);

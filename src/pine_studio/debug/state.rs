@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::pine_studio::editor::diff::{DiffHunk, DiffSnapshot};
-use degenview_pine::debug::BreakpointSpec;
+use local_charts_pine::debug::BreakpointSpec;
 
 pub const KEY: &str = "scriptDebug.state";
 
@@ -202,7 +202,7 @@ impl DebugStates {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::debug::HitRule;
+    use local_charts_pine::debug::HitRule;
 
     fn with_breakpoints(lines: &[usize]) -> ScriptDebugState {
         let mut state = ScriptDebugState::default();

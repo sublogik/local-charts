@@ -62,7 +62,7 @@ pub(in crate::sync) fn limit_buy(account: u64, price: f64) -> PaperOrderRequest 
         instrument: PaperInstrument::chart(
             "BTCUSDT",
             "BTCUSDT",
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
         ),
         side: PaperOrderSide::Buy,
         kind: PaperOrderType::Limit,

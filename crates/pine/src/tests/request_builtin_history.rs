@@ -8,7 +8,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::fixtures::{limits, symbol};
 use crate::runtime::session::Session;
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 const FIVE_MINUTES: i64 = 300_000;
 const FIFTEEN_MINUTES: i64 = 900_000;

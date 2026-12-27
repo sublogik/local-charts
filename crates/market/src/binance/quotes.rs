@@ -7,10 +7,10 @@ use crate::ports::http::{Request, Retry};
 use crate::url::encode_component;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, json, number};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
-use degenview_market_core::{DataSource, Listing, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::{DataSource, Listing, VenueSymbol};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 

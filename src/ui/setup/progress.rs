@@ -159,7 +159,7 @@ pub fn new_caption(ui: &mut Ui) {
     let secondary = theme::text_secondary();
     let text = kit::galley_words(
         ui,
-        tr!("New in DegenView"),
+        tr!("New in Local Charts"),
         size::SUBHEADLINE,
         REGULAR,
         secondary,

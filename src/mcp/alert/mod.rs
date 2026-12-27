@@ -8,7 +8,7 @@ use crate::mcp::bridge::McpError;
 use crate::mcp::confirm::{Confirm, Gate, Operation};
 use crate::mcp::tools::{CREATE_ALERT, DELETE_ALERT, PAUSE_ALERT, RESUME_ALERT, UPDATE_ALERT};
 use crate::model::alert::{AlertCurrency, AlertFrequency, AlertId, AlertRejectReason, Way};
-use degenview_market_core::InstrumentId;
+use local_charts_market_core::InstrumentId;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AlertCommand {
@@ -135,7 +135,7 @@ impl AlertCommandOutcome {
                 "The price alert was deleted before this change could be applied; nothing was changed".into(),
             ),
             Reason::Changed => McpError::Conflict(
-                "The price alert was changed by another request or in DegenView before this change could be applied; nothing was changed. Read it again and retry".into(),
+                "The price alert was changed by another request or in Local Charts before this change could be applied; nothing was changed. Read it again and retry".into(),
             ),
         }
     }

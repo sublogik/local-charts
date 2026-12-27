@@ -8,7 +8,7 @@ use crate::error::ProviderError;
 use crate::ports::http::Retry;
 use crate::venue::search::{Found, NamedAssets, SymbolSearch};
 use crate::venue::ticker::json;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;

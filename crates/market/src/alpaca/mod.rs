@@ -29,7 +29,7 @@ use super::venue::options::OptionChains;
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
 use super::venue::streams::QuoteStream;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::{DataSource, Listing};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

@@ -5,10 +5,10 @@ use crate::i18n::tr;
 use crate::model::screener::Preferences;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::screener::{Cap as MarketCap, Row};
-use degenview_market_core::screener::{Field, Filters, Metric, Performance, Preset};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::screener::{Cap as MarketCap, Row};
+use local_charts_market_core::screener::{Field, Filters, Metric, Performance, Preset};
 use std::cmp::Ordering;
 
 pub(super) use crate::model::screener::{Column, Section};
@@ -923,8 +923,11 @@ pub(super) fn show(
                         if let Some(flags) = flags
                             && !flags.is_empty()
                             && let Some(flag) = flags.get(
-                                &degenview_market_core::InstrumentId::new(prefs.source, ticker_id)
-                                    .key(),
+                                &local_charts_market_core::InstrumentId::new(
+                                    prefs.source,
+                                    ticker_id,
+                                )
+                                .key(),
                             )
                         {
                             crate::ui::watchlist::style::paint_flag(
@@ -951,8 +954,8 @@ pub(super) fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Kline;
-    use degenview_market_core::screener::{Candidate, Metrics, MovingAverages};
+    use local_charts_market_core::Kline;
+    use local_charts_market_core::screener::{Candidate, Metrics, MovingAverages};
 
     #[test]
     fn ma_columns_sort_by_closeness_and_leave_missing_values_last_in_both_directions() {

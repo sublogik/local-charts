@@ -24,13 +24,13 @@ pub const MAX_DRAWINGS: usize = 500;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ClipError {
     /// Nothing DegenView wrote.
-    #[error("The clipboard holds no DegenView drawings.")]
+    #[error("The clipboard holds no Local Charts drawings.")]
     NotDrawings,
     /// Larger than [`MAX_BYTES`], or more drawings or points than one payload may carry.
     #[error("The copied drawings are too large to paste.")]
     TooLarge,
     /// A DegenView payload this version cannot read.
-    #[error("These drawings come from a different version of DegenView.")]
+    #[error("These drawings come from a different version of Local Charts.")]
     Unsupported,
     /// Readable but empty or holding a drawing that cannot be drawn.
     #[error("The copied drawings are damaged and were not pasted.")]

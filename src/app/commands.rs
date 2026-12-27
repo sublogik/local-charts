@@ -1,5 +1,5 @@
 use super::AppAction;
-use super::DegenViewApp;
+use super::LocalChartsApp;
 use super::now_ms;
 use super::tabs::TabContent;
 use crate::host::settings::SettingsHost;
@@ -18,7 +18,7 @@ use crate::ui::window::tab_bar;
 use crate::workspace::AddOutcome;
 use eframe::egui;
 
-impl DegenViewApp {
+impl LocalChartsApp {
     pub(super) fn process_commands(&mut self, ctx: &egui::Context) {
         native_bridge::follow_language();
         native_bridge::set_edit_menu(
@@ -267,13 +267,13 @@ impl DegenViewApp {
                     timeframe,
                 } => self.open_alert_chart(&symbol_key, &timeframe, ctx),
                 AppAction::SavePineAlert(subscription) => {
-                    let result = degenview_market_core::lock::lock(&self.store)
+                    let result = local_charts_market_core::lock::lock(&self.store)
                         .insert_pine_alert(&subscription);
                     if let Err(error) = result {
                         self.alerts.show_save_error(ctx, error);
                     } else {
                         self.alerts.registration().enable_monitoring(
-                            &degenview_market_core::lock::lock(&self.store),
+                            &local_charts_market_core::lock::lock(&self.store),
                             now_ms(),
                         );
                     }

@@ -7,8 +7,8 @@ use crate::model::chart::snapshot::framing::Framing;
 use crate::ui::chart::card::studio_fixture::Fixture;
 use crate::ui::chart::card::{ChartCard, SnapshotFrame};
 use crate::ui::snapshot_studio::capture::ChartCapture;
-use degenview_market_core::DataSource;
 use eframe::egui::{Pos2, Rect, pos2};
+use local_charts_market_core::DataSource;
 
 fn geometry_of(
     card: &ChartCard,
@@ -142,7 +142,7 @@ fn a_pair_freezes_its_emblem_whatever_has_loaded() {
     };
     assert_eq!(
         Some(emblem),
-        degenview_market_core::market::emblem::of(DataSource::Biquote, "EURUSD")
+        local_charts_market_core::market::emblem::of(DataSource::Biquote, "EURUSD")
     );
     assert!(flags.is_empty(), "no loader here, so letters stand in");
 }

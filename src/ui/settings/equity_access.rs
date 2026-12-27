@@ -5,8 +5,8 @@ use crate::service::equity_access::{self, Challenge, Failure, REDIRECT, Request}
 use crate::service::provider_message;
 use crate::service::work_queue::Pending;
 use crate::ui::{kit, theme};
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 
 #[derive(Default)]
 pub(in crate::ui) struct Form {

@@ -24,7 +24,7 @@ impl Desk {
         let mut active = filters.active(prefs.preset).collect::<Vec<_>>();
         active.sort_by_cached_key(|(id, r)| {
             let days = if id.months() {
-                if r.interval == degenview_market_core::screener::Interval::Week {
+                if r.interval == local_charts_market_core::screener::Interval::Week {
                     7
                 } else {
                     30

@@ -8,8 +8,8 @@ use crate::model::ChartCanvas;
 use crate::model::chart::kind::{ChartType, PriceSource};
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
 use crate::model::overlay::{OverlayId, OverlayList, OverlayScale, ScaleChoice};
-use degenview_market_core::InstrumentId;
 use eframe::egui::epaint::{ClippedShape, PathShape};
+use local_charts_market_core::InstrumentId;
 
 /// The colour of the first overlay added.
 const FIRST: Color32 = Color32::from_rgb(0x29, 0x62, 0xFF);
@@ -689,7 +689,7 @@ fn a_compared_chart_draws_in_the_pseudo_locale() {
         ]);
         chart.replay_active = true;
         chart.error = Some(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "down",
         ));
         chart.crosshair = Some(crosshair_at(&chart, 0.85));

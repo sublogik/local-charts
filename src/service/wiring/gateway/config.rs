@@ -56,14 +56,14 @@ impl Connection {
 static IN_FORCE: Mutex<Option<Connection>> = Mutex::new(None);
 
 pub fn current() -> Connection {
-    degenview_market_core::lock::lock(&IN_FORCE)
+    local_charts_market_core::lock::lock(&IN_FORCE)
         .clone()
         .unwrap_or_default()
 }
 
 /// Makes `connection` the one in force; returns whether it changed.
 pub fn set(connection: Connection) -> bool {
-    let mut held = degenview_market_core::lock::lock(&IN_FORCE);
+    let mut held = local_charts_market_core::lock::lock(&IN_FORCE);
     let changed = held.as_ref() != Some(&connection);
     *held = Some(connection);
     changed

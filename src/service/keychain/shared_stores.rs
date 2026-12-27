@@ -9,8 +9,8 @@ use super::api_keys::{
     AlpacaCredentials, AlpacaCredentialsStore, AlpacaSignIn, AlpacaSignInStore, ApiKeyStore,
     OandaCredentialsStore,
 };
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::oanda::OandaCredentials;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::oanda::OandaCredentials;
 use std::sync::{Mutex, MutexGuard};
 
 static SHARED_STORES: Mutex<()> = Mutex::new(());

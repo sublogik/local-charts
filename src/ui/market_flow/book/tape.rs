@@ -7,9 +7,9 @@ use crate::ui::accessibility;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD, size};
 use crate::ui::market_flow::money;
 use crate::ui::theme;
-use degenview_market_core::depth::{DepthSnapshot, Price, Trade};
-use degenview_market_core::taker_flow::Taker;
 use eframe::egui::{self, Align2, Color32, Sense, Ui, pos2, vec2};
+use local_charts_market_core::depth::{DepthSnapshot, Price, Trade};
+use local_charts_market_core::taker_flow::Taker;
 
 const ROW_HEIGHT: f32 = 22.0;
 const HEADER_HEIGHT: f32 = 22.0;

@@ -22,10 +22,10 @@ use crate::ui::theme;
 use crate::ui::watchlist::style;
 use content::content;
 use degenview_fundamentals::{Day, Snapshot};
-use degenview_market_core::InstrumentId;
-use degenview_market_core::market::trend::{DayVolume, Trend};
 use eframe::egui::{self, Align, Rect, RichText, Sense, Stroke, Vec2};
 use header::{filter_field, header};
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::market::trend::{DayVolume, Trend};
 use modals::modals;
 use std::collections::HashMap;
 

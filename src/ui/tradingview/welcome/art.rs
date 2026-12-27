@@ -133,11 +133,7 @@ fn check(painter: &Painter, centre: Pos2, drawn: f32) {
 }
 
 fn app_icon() -> egui::ImageSource<'static> {
-    if crate::build_info::LOCAL_CHARTS {
-        egui::include_image!("../../../../assets/brand/local-charts.png")
-    } else {
-        egui::include_image!("../../../../assets/brand/app_icon.png")
-    }
+    egui::include_image!("../../../../assets/brand/local-charts.png")
 }
 
 /// Faint chart paper behind everything, its top corners those of the sheet it heads.

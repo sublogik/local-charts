@@ -10,8 +10,8 @@ use super::wire::{self, provider_error};
 use crate::error::ProviderError;
 use crate::ports::gateway::{self, OptionMark};
 use crate::venue::options::{OptionChain, OptionChains, OptionQuote};
-use degenview_market_core::market::option::{self, Right};
-use degenview_market_core::market::option_price::days_to_expiry;
+use local_charts_market_core::market::option::{self, Right};
+use local_charts_market_core::market::option_price::days_to_expiry;
 use std::collections::HashMap;
 
 /// The most contracts marked in one chain: twenty strikes, call and put.

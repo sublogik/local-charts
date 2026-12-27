@@ -28,7 +28,7 @@ mod renko;
 pub mod ticker;
 
 use crate::kind::{ChartStyle, ChartType, ConstructionSource, SizeRule};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// Open time and close time of a bar that can still change: far enough ahead that a script's
@@ -312,7 +312,7 @@ fn tolerance(size: f64) -> f64 {
 
 #[cfg(test)]
 pub(crate) mod testing {
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
 
     pub const STEP: i64 = 3_600_000;
 

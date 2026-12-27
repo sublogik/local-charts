@@ -7,10 +7,10 @@ use crate::ui::chart::settings::overlay_popover::{self, OverlaySettingsPopover};
 use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::Chart;
 use crate::workspace::undo::Snapshot;
-use degenview_market_core::InstrumentId;
-use degenview_pine::compiler::program::InputValue;
-use degenview_pine::inputs::values::InputValues;
 use eframe::egui;
+use local_charts_market_core::InstrumentId;
+use local_charts_pine::compiler::program::InputValue;
+use local_charts_pine::inputs::values::InputValues;
 use std::time::Instant;
 
 /// The axes that only compared markets call for: with none left they go back to Regular.
@@ -266,9 +266,9 @@ mod tests {
     use crate::service::LiveCandles;
     use crate::workspace::test_support::{candle, chart_with_drawings, empty_workspace};
     use crate::workspace::undo::RESTYLE_WINDOW;
-    use degenview_market::error::ProviderError;
-    use degenview_market_core::{DataSource, Kline, Timeframe};
     use eframe::egui;
+    use local_charts_market::error::ProviderError;
+    use local_charts_market_core::{DataSource, Kline, Timeframe};
     use std::sync::Arc;
 
     fn market(symbol: &str) -> InstrumentId {
@@ -338,10 +338,10 @@ mod tests {
         let instance = &chart(&workspace, a).chart.pine_instances()[0];
         assert_eq!(instance.name, "ETHUSDT");
         // The input the script declares is the one filled in.
-        let program = degenview_pine::compiler::compile(
+        let program = local_charts_pine::compiler::compile(
             &instance.source,
             Default::default(),
-            &degenview_pine::compiler::NoLibraries,
+            &local_charts_pine::compiler::NoLibraries,
         );
         let given = instance.input_values();
         let declared = program.input_schema.inputs.iter().map(|input| &input.id);
@@ -584,14 +584,14 @@ mod tests {
         }
         fn klines(
             &self,
-            market: &degenview_market_core::VenueSymbol,
+            market: &local_charts_market_core::VenueSymbol,
             _: Timeframe,
             _: u32,
         ) -> Result<LiveCandles, ProviderError> {
             let symbol = market.as_str();
             if symbol == "BADUSDT" {
                 return Err(ProviderError::refused(
-                    degenview_market_core::DataSource::Binance,
+                    local_charts_market_core::DataSource::Binance,
                     "no such market",
                 ));
             }
@@ -602,7 +602,7 @@ mod tests {
         }
         fn page(
             &self,
-            _: &degenview_market_core::VenueSymbol,
+            _: &local_charts_market_core::VenueSymbol,
             _: Timeframe,
             _: i64,
         ) -> Result<Vec<Kline>, ProviderError> {

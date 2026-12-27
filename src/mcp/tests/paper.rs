@@ -8,7 +8,7 @@ use crate::model::paper::{
     PaperAccountSettings, PaperCurrency, PaperInstrument, PaperOrderRequest, PaperOrderSide,
     PaperOrderType, PaperQuote, PaperTimeInForce,
 };
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use serde_json::{Value, json};
 
 const PAPER: &[Permission] = &[Permission::PaperRead];

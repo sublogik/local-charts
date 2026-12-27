@@ -11,8 +11,8 @@ use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::menu::{GridMenu, Linking};
 use crate::ui::workspace::layout_prompts::NamePrompt;
 use crate::ui::workspace::toolbar::{self, ToolbarAction};
-use degenview_market_core::{DataSource, InstrumentId, Listing};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId, Listing};
 
 impl ChartWorkspace {
     pub(super) fn show_toolbar(
@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn the_picker_edits_the_shared_lists() {
         use crate::store::timeframe_picker::TimeframeEdit;
-        use degenview_market_core::{TimeUnit, Timeframe};
+        use local_charts_market_core::{TimeUnit, Timeframe};
         let workspace = empty_workspace(1);
         let custom = Timeframe::new(22, TimeUnit::Minute).unwrap();
         workspace.edit_timeframes(TimeframeEdit::ToggleFavorite(custom));

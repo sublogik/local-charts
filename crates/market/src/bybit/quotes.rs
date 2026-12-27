@@ -8,10 +8,10 @@ use crate::error::ProviderError;
 use crate::ports::http::{Request, Retry};
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use crate::venue::ticker::{DOLLAR_QUOTES, number};
-use degenview_market_core::DataSource;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::market::quote::{SourceQuote, VolumeKind};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -137,7 +137,7 @@ mod tests {
     use crate::error::ErrorKind;
     use crate::ports::fakes::{Rig, Sent};
     use crate::ports::http::Error;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     #[test]
     fn answers_every_spot_market_with_the_real_24h_reference() {
@@ -151,10 +151,10 @@ mod tests {
             Market::Spot,
             body,
             &[
-                &QuoteRequest::plain(degenview_market_core::DataSource::Bybit, "BTCUSDT"),
-                &QuoteRequest::plain(degenview_market_core::DataSource::Bybit, "ETHBTC"),
-                &QuoteRequest::plain(degenview_market_core::DataSource::Bybit, "DEADUSDT"),
-                &QuoteRequest::plain(degenview_market_core::DataSource::Bybit, "MISSINGUSDT"),
+                &QuoteRequest::plain(local_charts_market_core::DataSource::Bybit, "BTCUSDT"),
+                &QuoteRequest::plain(local_charts_market_core::DataSource::Bybit, "ETHBTC"),
+                &QuoteRequest::plain(local_charts_market_core::DataSource::Bybit, "DEADUSDT"),
+                &QuoteRequest::plain(local_charts_market_core::DataSource::Bybit, "MISSINGUSDT"),
             ],
         )
         .unwrap();
@@ -217,7 +217,7 @@ mod tests {
             .fetch_quotes(
                 Market::Spot,
                 &[QuoteRequest::plain(
-                    degenview_market_core::DataSource::Bybit,
+                    local_charts_market_core::DataSource::Bybit,
                     "BTCUSDT",
                 )],
             )
@@ -309,7 +309,7 @@ mod tests {
                 .fetch_quotes(
                     Market::Spot,
                     &[QuoteRequest::plain(
-                        degenview_market_core::DataSource::Bybit,
+                        local_charts_market_core::DataSource::Bybit,
                         "BTCUSDT",
                     )],
                 )

@@ -8,8 +8,8 @@ use crate::model::drawings::favorites::Favorite;
 use crate::model::{CursorMode, Tool};
 use crate::ui::workspace::favorites_bar::{self, FavoritesBarAction, FavoritesBarInput};
 use crate::workspace::ChartWorkspace;
-use degenview_market_core::lock::lock;
 use eframe::egui::{Context, Id, Rect};
+use local_charts_market_core::lock::lock;
 use std::sync::Arc;
 
 impl ChartWorkspace {

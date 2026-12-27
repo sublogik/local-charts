@@ -6,7 +6,7 @@
 use crate::Limits;
 use crate::compiler::{self, NoLibraries, program::SymbolInfo};
 use crate::runtime::session::{RunError, Session};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use std::collections::HashMap;
 
 /// Runs `cases` in blocks of ten bars: `n` is the block, `j` the bar in it. Each block ends by

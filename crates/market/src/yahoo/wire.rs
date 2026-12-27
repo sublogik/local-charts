@@ -2,9 +2,9 @@
 //! `NOTICE.md`.
 
 use crate::error::{ErrorKind, ProviderError, Statuses};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::yahoo_listing;
-use degenview_market_core::market::{contract, index, option};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::yahoo_listing;
+use local_charts_market_core::market::{contract, index, option};
 use serde_json::Value;
 
 pub(super) const CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
@@ -112,7 +112,7 @@ pub(super) fn path_segment(symbol: &str) -> String {
 /// cuts short, then reads as its candles do, and both are prices an order on that step can meet.
 /// Five places would not hold a step of 1/64 or finer.
 ///
-/// [`Contract::on_step`]: degenview_market_core::market::contract::Contract::on_step
+/// [`Contract::on_step`]: local_charts_market_core::market::contract::Contract::on_step
 pub(super) fn price(symbol: &str, value: f64) -> f64 {
     if let Some(contract) = DataSource::Yahoo
         .contract(symbol)

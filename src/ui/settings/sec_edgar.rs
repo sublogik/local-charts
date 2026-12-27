@@ -78,7 +78,7 @@ pub(in crate::ui) fn contact_section(
                         "sec-contact",
                         tr!("Email"),
                         Some(tr!(
-                            "DegenView sends this to sec.gov with each request, and nowhere else."
+                            "Local Charts sends this to sec.gov with each request, and nowhere else."
                         )),
                         "name@example.com",
                         &mut state.draft,

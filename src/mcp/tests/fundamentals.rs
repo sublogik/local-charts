@@ -71,7 +71,7 @@ fn company(keys: bool, contact: bool, slow: bool) -> Company {
         transport: wire,
         alpaca: Arc::new(FakeAlpaca::new(keys)),
         sec: Arc::new(FakeContact::new(contact)),
-        product: "DegenView/test".into(),
+        product: "Local Charts/test".into(),
         clock: Arc::new(ManualClock::at(1_800_000_000_000)),
         on_change: Arc::new(|| {}),
     });

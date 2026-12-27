@@ -7,8 +7,8 @@ use crate::i18n::tr;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM, size};
 use crate::ui::theme;
-use degenview_market_core::depth::Ladder;
 use eframe::egui::{Align, Layout, Ui, vec2};
+use local_charts_market_core::depth::Ladder;
 
 const HEIGHT: f32 = 36.0;
 const GROUP_WIDTH: f32 = 72.0;

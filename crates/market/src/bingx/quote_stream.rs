@@ -10,9 +10,9 @@ use super::wire::{TOPICS_PER_CONNECTION, id_of, native, session};
 use crate::venue::socket::Session;
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
 use crate::venue::ticker::number;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::Value;
 
 fn parse_tick(text: &str) -> Option<StreamTick> {

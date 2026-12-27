@@ -24,11 +24,11 @@ use crate::model::chart::look::{
 use crate::model::chart::synthetic::{BarShape, SyntheticBar};
 use crate::ui::chart::canvas;
 use crate::ui::theme;
-use degenview_market_core::Kline;
 use eframe::egui::{
     Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2,
     epaint::{Mesh, Vertex, WHITE_UV},
 };
+use local_charts_market_core::Kline;
 
 /// How far a bar that can still change is faded.
 const UNCONFIRMED_ALPHA: f32 = 0.55;

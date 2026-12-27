@@ -13,10 +13,10 @@ use crate::ui::chart::symbol_picker::list::{
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, MEDIUM};
 use crate::ui::theme;
-use degenview_market::venue::search::SearchResult;
 use eframe::egui::{
     self, Color32, Galley, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
+use local_charts_market::venue::search::SearchResult;
 use std::sync::Arc;
 
 const HEADER_HEIGHT: f32 = 56.0;

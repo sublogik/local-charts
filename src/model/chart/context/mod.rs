@@ -18,8 +18,8 @@ use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::pine::instance::VisualOrder;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorKey};
 use degenview_brokers::model::ticket::TicketKind;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session::SessionMode;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session::SessionMode;
 
 /// What the right-click landed on. Drawings keep their own menu (`drawing_layer`), which opens
 /// first when a drawing is under the pointer.

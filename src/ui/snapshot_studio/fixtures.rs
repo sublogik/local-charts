@@ -11,9 +11,9 @@ use crate::service::snapshot::raster;
 use crate::ui::chart::card::studio_fixture::Fixture;
 use crate::ui::chart::snapshot_scene::Images;
 use crate::ui::theme;
-use degenview_market_core::{DataSource, Timeframe};
 use eframe::egui::epaint::ClippedShape;
 use eframe::egui::{self, Color32, ColorImage, Painter, Pos2, Rect, Shape, Vec2};
+use local_charts_market_core::{DataSource, Timeframe};
 
 pub(super) const CHART_ID: u64 = 1;
 

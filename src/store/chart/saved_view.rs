@@ -73,7 +73,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Timeframe;
+    use local_charts_market_core::Timeframe;
 
     fn view(id: u64) -> SavedView {
         SavedView {
@@ -117,7 +117,7 @@ mod tests {
         value["charts"] = serde_json::json!([{
             "id": 1,
             "symbol": "BTC",
-            "source": degenview_market_core::DataSource::Binance,
+            "source": local_charts_market_core::DataSource::Binance,
             "log_scale": false,
             "y_zoom": 1.0,
             "indicators": crate::model::IndicatorConfig::default(),

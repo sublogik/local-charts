@@ -9,10 +9,10 @@
 #[cfg(test)]
 mod tests;
 
-use degenview_market_core::DataSource;
-use degenview_market_core::market::contract::ContractKind;
-use degenview_market_core::market::emblem::{self, Mark};
-use degenview_market_core::market::grammar::biquote;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::contract::ContractKind;
+use local_charts_market_core::market::emblem::{self, Mark};
+use local_charts_market_core::market::grammar::biquote;
 
 /// How a chart of a market offers economic releases.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

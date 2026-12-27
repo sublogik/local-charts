@@ -22,10 +22,10 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging, no_later_than_forming};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::bucket::next_bucket_start_ms;
-use degenview_market_core::market::grammar::perpetual::split_market;
-use degenview_market_core::{DataSource, Kline, Listing, TimeUnit, Timeframe};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
+use local_charts_market_core::market::grammar::perpetual::split_market;
+use local_charts_market_core::{DataSource, Kline, Listing, TimeUnit, Timeframe};
 use serde_json::Value;
 
 /// 1,000 rows a request, in both markets (a perpetual's one-minute candles may be 1,440, spot's
@@ -229,7 +229,7 @@ impl Bar {
 mod tests {
     use super::*;
     use crate::ports::fakes::Rig;
-    use degenview_market_core::VenueSymbol;
+    use local_charts_market_core::VenueSymbol;
 
     const MINUTE: i64 = 60_000;
     const NOON: i64 = Rig::NOON;

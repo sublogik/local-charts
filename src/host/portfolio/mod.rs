@@ -26,8 +26,8 @@ use crate::service::portfolio::quotes::PortfolioFxRates;
 use crate::service::system::timezone::local_utc_offset_secs;
 use crate::service::work_queue::{self, Pending};
 use crate::store::{SharedStore, Store};
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 

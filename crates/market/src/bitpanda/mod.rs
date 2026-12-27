@@ -27,7 +27,7 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::QuoteSource;
 use super::venue::search::{NamedAssets, SymbolSearch};
 use crate::error::ProviderError;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 use std::time::Duration;
 

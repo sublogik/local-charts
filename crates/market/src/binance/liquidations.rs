@@ -7,8 +7,8 @@
 use super::Binance;
 use crate::venue::flows::{LiquidationParser, LiquidationStream};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::Exchange;
-use degenview_market_core::liquidation::{Liquidation, Side};
+use local_charts_market_core::exchange::Exchange;
+use local_charts_market_core::liquidation::{Liquidation, Side};
 use serde_json::Value;
 use std::time::Duration;
 

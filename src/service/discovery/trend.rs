@@ -4,10 +4,10 @@
 
 use crate::model::session_stats::MarketHours;
 use crate::service::{self};
-use degenview_market::error::ProviderError;
-use degenview_market_core::lock::lock;
-use degenview_market_core::market::trend::{self, DayVolume, Trend};
-use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
+use local_charts_market::error::ProviderError;
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::trend::{self, DayVolume, Trend};
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -329,7 +329,7 @@ fn newest_of_a_series(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn market(symbol: &str) -> InstrumentId {
         InstrumentId::new(DataSource::Binance, symbol)
@@ -382,7 +382,7 @@ mod tests {
         loader.finish(
             &btc.key(),
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
                 "offline",
             )),
             later,
@@ -402,7 +402,7 @@ mod tests {
         loader.finish(
             &market.key(),
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
                 "unknown market",
             )),
             now,
@@ -431,7 +431,7 @@ mod tests {
         loader.finish(
             &btc.key(),
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Binance,
+                local_charts_market_core::DataSource::Binance,
                 "no key",
             )),
             now,

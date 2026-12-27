@@ -5,8 +5,8 @@ use crate::error::ProviderError;
 use crate::ports::http::Request;
 use crate::url::encode_component;
 use crate::venue::search::{Cut, Found, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::AssetNames;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::AssetNames;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -67,7 +67,7 @@ fn parse_search(body: &str, query: &str) -> Result<Found, ProviderError> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
-            source: degenview_market_core::DataSource::DexScreener,
+            source: local_charts_market_core::DataSource::DexScreener,
             price,
             event: None,
             base: Some(base.to_uppercase()),

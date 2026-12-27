@@ -1,5 +1,5 @@
 use super::*;
-use degenview_data_core::{DataKind, MemoryStore, Range, Values};
+use local_charts_data_core::{DataKind, MemoryStore, Range, Values};
 
 struct Api {
     series: Vec<SymbolDefinition>,

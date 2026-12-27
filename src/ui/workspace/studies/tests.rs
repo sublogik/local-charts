@@ -1,7 +1,7 @@
 use super::*;
 use crate::ui::render_tests::Clicker;
-use degenview_pine::compiler::program::InputValue;
 use eframe::egui::{self, vec2};
+use local_charts_pine::compiler::program::InputValue;
 
 fn new_editor() -> Editor {
     Editor::new(Ok(Book::default()), false, Timeframe::DAY_1, None, false)

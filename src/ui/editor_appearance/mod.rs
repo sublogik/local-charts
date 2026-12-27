@@ -121,7 +121,7 @@ struct Published {
 #[cfg(not(test))]
 mod state {
     use super::Published;
-    use degenview_market_core::lock::{read, write};
+    use local_charts_market_core::lock::{read, write};
     use std::sync::RwLock;
 
     static PUBLISHED: RwLock<Option<Published>> = RwLock::new(None);

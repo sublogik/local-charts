@@ -4,8 +4,8 @@ use crate::model::BuiltIn;
 use crate::model::indicators::catalog::EntryKey;
 use crate::ui::chart::settings::{self, ChartSettingsAction, ChartSettingsContext};
 use crate::workspace::{ChartWorkspace, WorkspaceAction, events};
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 impl ChartWorkspace {
     /// The chart settings sheet over the focused window; returns what the workspace's host should
@@ -90,7 +90,7 @@ impl ChartWorkspace {
             Some(ChartSettingsAction::SetMomentFormat(format)) => {
                 // Applied in memory even when the save fails, like the time zone.
                 crate::model::chart::moment_format::set_active(format);
-                let _ = degenview_market_core::lock::lock(&self.store).set_moment_format(format);
+                let _ = local_charts_market_core::lock::lock(&self.store).set_moment_format(format);
             }
             Some(ChartSettingsAction::Overlay(command)) => {
                 self.apply_overlay_command(chart_id, command);
@@ -159,7 +159,7 @@ impl ChartWorkspace {
 mod tests {
     use super::*;
     use crate::workspace::test_support::empty_workspace;
-    use degenview_market_core::InstrumentId;
+    use local_charts_market_core::InstrumentId;
 
     #[test]
     #[allow(clippy::field_reassign_with_default)]

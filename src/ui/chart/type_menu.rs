@@ -7,10 +7,10 @@ use crate::model::chart::kind::{ChartGroup, ChartType};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{
     self, Align2, Color32, Id, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, pos2, vec2,
 };
+use local_charts_market_core::DataSource;
 
 const ROW_HEIGHT: f32 = 26.0;
 const MENU_WIDTH: f32 = 214.0;

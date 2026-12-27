@@ -9,8 +9,8 @@ use crate::ui::ChartCard;
 use crate::ui::snapshot_studio::capture::{Capture, ChartCapture, LayoutCapture};
 use crate::workspace::test_support::empty_workspace;
 use crate::workspace::test_support::rectangle;
-use degenview_market_core::Kline;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Vec2, pos2, vec2};
+use local_charts_market_core::Kline;
 
 pub(in crate::workspace) const HOUR: i64 = 3_600_000;
 pub(in crate::workspace) const SIZE: Vec2 = Vec2::new(1200.0, 800.0);

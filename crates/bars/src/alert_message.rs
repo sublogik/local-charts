@@ -5,8 +5,8 @@
 //! token is untouched. Rendering finishes before the Content-Type is decided, so a
 //! template that only becomes JSON once its values are in still goes out as JSON.
 
-use degenview_market_core::calendar::civil_from_days;
-use degenview_market_core::decimal::without_float_noise;
+use local_charts_market_core::calendar::civil_from_days;
+use local_charts_market_core::decimal::without_float_noise;
 
 /// What a price alert with a webhook but no message of its own posts.
 pub const DEFAULT_PRICE_ALERT_TEMPLATE: &str = "{{ticker}} alert: {{close}}";

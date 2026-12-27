@@ -16,8 +16,8 @@ use crate::model::chart::viewport::zoom::Slots;
 use crate::ui::chart::canvas::CanvasStyle;
 use crate::ui::chart::time_tag;
 use crate::ui::replay::overlay::{self, PickTag, ReplayChartFrame};
-use degenview_market_core::market::bucket::Grid;
 use eframe::egui::{self, Id, Painter, Pos2, Rect, Response, Stroke};
+use local_charts_market_core::market::bucket::Grid;
 
 /// The candle whose slot holds `x`, the nearest end when `x` is past the candles: a drag that
 /// leaves the plot still ends on the first or last candle shown.

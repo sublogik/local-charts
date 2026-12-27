@@ -30,9 +30,9 @@ use crate::ui::{
     chart::{price_text, series},
     theme,
 };
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, Kline, Timeframe};
 use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -464,7 +464,7 @@ impl ChartCard {
         plot: Rect,
         rect: Rect,
         frame: &OverlayFrame,
-        studies: impl Iterator<Item = &'a degenview_pine::compiler::program::VisualOutput>,
+        studies: impl Iterator<Item = &'a local_charts_pine::compiler::program::VisualOutput>,
         tail: usize,
         view: &View,
         style: &CanvasStyle,
@@ -510,7 +510,7 @@ impl ChartCard {
             };
             for output in studies.filter(|study| study.on_price_scale()) {
                 for line in &output.plots {
-                    if line.display & degenview_pine::outputs::DISPLAY_PRICE_SCALE == 0
+                    if line.display & local_charts_pine::outputs::DISPLAY_PRICE_SCALE == 0
                         || axis.len() >= room
                     {
                         continue;

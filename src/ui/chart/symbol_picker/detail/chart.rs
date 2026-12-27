@@ -7,9 +7,9 @@ use crate::service::discovery::trend::{Fetch, TrendLoader};
 use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::{self, REGULAR, sparkline};
 use crate::ui::theme;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::market::trend::Trend;
 use eframe::egui::{self, Rect, Ui, Vec2};
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::market::trend::Trend;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -144,9 +144,9 @@ fn paint(ui: &Ui, rect: Rect, trend: Option<Trend>, quote: Option<&WatchlistQuot
 mod tests {
     use super::*;
     use crate::ui::render_tests::Screen;
-    use degenview_market::error::{ErrorKind, ProviderError};
-    use degenview_market_core::{DataSource, Kline, Timeframe};
     use eframe::egui::{pos2, vec2};
+    use local_charts_market::error::{ErrorKind, ProviderError};
+    use local_charts_market_core::{DataSource, Kline, Timeframe};
 
     static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 

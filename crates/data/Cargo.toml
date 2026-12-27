@@ -1,5 +1,5 @@
 [package]
-name = "degenview-data"
+name = "local-charts-data"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -10,8 +10,8 @@ publish = false
 # Bytes come in and observations go out. Reading files, sockets and clocks is the host's.
 [dependencies]
 bytes = { version = "1", optional = true }
-degenview-data-core.workspace = true
-degenview-market-core.workspace = true
+local-charts-data-core.workspace = true
+local-charts-market-core.workspace = true
 jiff.workspace = true
 parquet = { version = "60.2.0", default-features = false, features = ["snap", "zstd", "flate2-zlib-rs", "lz4", "brotli"], optional = true }
 serde.workspace = true

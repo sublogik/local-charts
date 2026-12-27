@@ -713,7 +713,7 @@ impl PaperCardState {
 mod tests {
     use super::*;
     use crate::model::paper::PaperInstrument;
-    use degenview_market_core::DataSource;
+    use local_charts_market_core::DataSource;
 
     fn instrument() -> PaperInstrument {
         let mut instrument = PaperInstrument::chart("BTCUSDT", "BTC/USDT", DataSource::Binance);

@@ -1,21 +1,21 @@
 //! What the picker says about a market in words: the Description column, the pair under the
 //! symbol and the line under the preview's ticker.
 
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::AssetNames;
-use degenview_market_core::market::grammar::biquote::Class;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::AssetNames;
+use local_charts_market_core::market::grammar::biquote::Class;
 
 /// The precise listing sits beside the feed name even in a narrow result.
 pub(super) fn listing(result: &SearchResult) -> Option<String> {
     let id = &result.full_symbol;
     match result.source {
         DataSource::Ibkr => {
-            let l = degenview_market_core::market::ibkr_listing::parse(id)?;
+            let l = local_charts_market_core::market::ibkr_listing::parse(id)?;
             Some(format!("{} · {}", l.exchange, l.currency))
         }
         DataSource::Yahoo => {
-            let l = degenview_market_core::market::yahoo_listing::find(id)?;
+            let l = local_charts_market_core::market::yahoo_listing::find(id)?;
             Some(format!("{} · {}", l.exchange?, l.currency))
         }
         _ => None,
@@ -32,7 +32,7 @@ pub fn column(result: &SearchResult, names: &AssetNames) -> String {
         && listing(result).is_some()
         && let Some((_, company)) = result
             .symbol
-            .split_once(degenview_market::venue::search::NAME_SEPARATOR)
+            .split_once(local_charts_market::venue::search::NAME_SEPARATOR)
     {
         return company.split(" · ").next().unwrap_or(company).to_owned();
     }

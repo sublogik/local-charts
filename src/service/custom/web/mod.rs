@@ -1,13 +1,13 @@
-//! Asking a web API: sends what [`degenview_data::rest::Pull`] says to, and hands what comes back
+//! Asking a web API: sends what [`local_charts_data::rest::Pull`] says to, and hands what comes back
 //! to the source's series. Every request goes to the server the settings name, which the pull sees
 //! to; nothing here follows a redirect on its own.
 
 use super::import::{Gate, ImportError, Imported, Writer};
 use crate::service::net::agent::FollowingAgent;
-use degenview_data::ingest::{Ingest, Span};
-use degenview_data::rest::{Answer, Method, Pull, Request, RestSettings};
-use degenview_data::source::{Connector, SourceDefinition};
-use degenview_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
+use local_charts_data::ingest::{Ingest, Span};
+use local_charts_data::rest::{Answer, Method, Pull, Request, RestSettings};
+use local_charts_data::source::{Connector, SourceDefinition};
+use local_charts_data_core::{Observation, ObservationStore, SymbolCode, SymbolDefinition};
 use std::borrow::Cow;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -183,7 +183,7 @@ pub(super) fn complete(
 /// it back for a server that puts them right. Not when the read brought nothing new although rows
 /// were readable: holding would only repeat it, and rows past an answer's limit would never be
 /// asked for.
-pub(super) fn may_move_on(report: &degenview_data::ingest::Report, inserted: u64) -> bool {
+pub(super) fn may_move_on(report: &local_charts_data::ingest::Report, inserted: u64) -> bool {
     report.rejected == 0 || (inserted == 0 && report.accepted > 0)
 }
 

@@ -41,18 +41,18 @@ pub mod webhook;
 pub(in crate::service) mod wiring;
 pub mod work_queue;
 
-use degenview_market::candles::normalize;
-use degenview_market::error::{ErrorKind, ProviderError};
-use degenview_market::ports::credentials::AlpacaAuth;
-use degenview_market::venue::Venue;
-use degenview_market::venue::candles::{CandleRequest, Span};
-use degenview_market::venue::exchange::ExchangeVenue;
-use degenview_market::venue::options::OptionChain;
-use degenview_market::venue::search::{SearchResult, StockListing};
-use degenview_market_core::exchange::Exchange;
-use degenview_market_core::market::cmc::LatestReading;
-use degenview_market_core::market::oanda::OandaCredentials;
-use degenview_market_core::{DataSource, Kline, Listing, PmSeries, Timeframe, VenueSymbol};
+use local_charts_market::candles::normalize;
+use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::ports::credentials::AlpacaAuth;
+use local_charts_market::venue::Venue;
+use local_charts_market::venue::candles::{CandleRequest, Span};
+use local_charts_market::venue::exchange::ExchangeVenue;
+use local_charts_market::venue::options::OptionChain;
+use local_charts_market::venue::search::{SearchResult, StockListing};
+use local_charts_market_core::exchange::Exchange;
+use local_charts_market_core::market::cmc::LatestReading;
+use local_charts_market_core::market::oanda::OandaCredentials;
+use local_charts_market_core::{DataSource, Kline, Listing, PmSeries, Timeframe, VenueSymbol};
 use std::time::Duration;
 
 /// The venue behind `source`.
@@ -63,11 +63,11 @@ pub fn for_source(source: DataSource) -> &'static dyn Venue {
 /// [`CandleSource::request_reach`] of `source`; None too for a venue that serves the newest
 /// candles only.
 ///
-/// [`CandleSource::request_reach`]: degenview_market::venue::candles::CandleSource::request_reach
+/// [`CandleSource::request_reach`]: local_charts_market::venue::candles::CandleSource::request_reach
 pub fn request_reach(source: DataSource) -> Option<usize> {
     match for_source(source).candles() {
-        degenview_market::venue::candles::Candles::Ranged(candles) => candles.request_reach(),
-        degenview_market::venue::candles::Candles::Newest(_) => None,
+        local_charts_market::venue::candles::Candles::Ranged(candles) => candles.request_reach(),
+        local_charts_market::venue::candles::Candles::Newest(_) => None,
     }
 }
 
@@ -118,7 +118,7 @@ pub fn is_paced(source: DataSource) -> bool {
     for_source(source)
         .info()
         .pace
-        .is_some_and(degenview_market::ports::http::Pace::spaces_requests)
+        .is_some_and(local_charts_market::ports::http::Pace::spaces_requests)
 }
 
 /// Settings ▸ Market Data ▸ Alpaca ▸ Test Connection, with the keys typed on the page.

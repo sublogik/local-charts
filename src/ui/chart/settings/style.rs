@@ -15,8 +15,8 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::card;
 use crate::ui::theme;
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Id, Ui, color_picker::Alpha, vec2};
+use local_charts_market_core::DataSource;
 
 type Pair = (Rgba, Rgba);
 

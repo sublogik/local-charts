@@ -19,7 +19,7 @@ pub use crate::http_server::serve;
 pub use crate::http_server::{ConnectionLimits, PeerAddr, serve_with};
 use crate::mcp::bridge::BridgeClient;
 use crate::mcp::state::McpShared;
-use crate::mcp::tools::DegenViewMcp;
+use crate::mcp::tools::LocalChartsMcp;
 use crate::mcp::transport::auth::require_bearer;
 use crate::mcp::transport::cancel::honour_cancellations;
 use axum::Router;
@@ -67,7 +67,7 @@ pub fn router(
         .with_cancellation_token(cancel.child_token());
     let tools_shared = shared.clone();
     let service = StreamableHttpService::new(
-        move || Ok(DegenViewMcp::new(bridge.clone(), tools_shared.clone())),
+        move || Ok(LocalChartsMcp::new(bridge.clone(), tools_shared.clone())),
         Arc::new(NeverSessionManager::default()),
         config,
     );

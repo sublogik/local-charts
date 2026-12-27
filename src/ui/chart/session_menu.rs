@@ -8,11 +8,11 @@
 use crate::i18n::tr;
 use crate::model::chart::session_choice::hours;
 use crate::ui::{accessibility, kit, theme};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::session::SessionMode;
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, FontId, Id, Key, Modifiers, Rect, RectAlign, Sense, Ui, Vec2,
 };
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::session::SessionMode;
 
 const HEIGHT: f32 = 18.0;
 const PADDING: f32 = 5.0;
@@ -199,7 +199,7 @@ mod tests {
     fn gallery_of_the_session_menu() {
         use crate::ui::render_tests::{Screen, gallery_dir};
         use crate::ui::theme::{self, AppTheme};
-        use degenview_market_core::market::session::SessionMode::{Extended, Regular};
+        use local_charts_market_core::market::session::SessionMode::{Extended, Regular};
         if gallery_dir().is_none() {
             return;
         }

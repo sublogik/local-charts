@@ -110,7 +110,7 @@ mod tests {
     use crate::runtime::types::BarFlags;
     use crate::syntax::ast::{Argument, Expression, Literal};
     use crate::syntax::token::{Limits, SourceRange};
-    use degenview_market_core::Kline;
+    use local_charts_market_core::Kline;
 
     fn bar() -> Kline {
         Kline {

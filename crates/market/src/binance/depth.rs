@@ -10,12 +10,12 @@ use crate::ports::http::{Error, Pace, Request};
 use crate::url::encode_component;
 use crate::venue::depth::{DepthError, DepthSource, DepthVenue, Sessions, parse_levels};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::depth::{
+use local_charts_market_core::depth::{
     BookEvent, BookSync, ChainedDiffStream, Delta, DiffStream, Event, Levels, Price, Snapshot,
     Trade,
 };
-use degenview_market_core::exchange::Market;
-use degenview_market_core::taker_flow::Taker;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::taker_flow::Taker;
 use serde_json::Value;
 use std::time::Duration;
 

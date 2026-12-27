@@ -1,7 +1,7 @@
 //! The price scale: the one map between a price and a height, and what the axis says along it.
 
 use super::*;
-use degenview_chart_core::axis::price::{self, PriceAxis};
+use local_charts_chart_core::axis::price::{self, PriceAxis};
 
 /// The one map between a price and a height, and what the axis says at a height.
 ///
@@ -75,7 +75,7 @@ impl PriceScale {
     }
 
     /// The prices the axis labels, where the grid is drawn too, and which are bold: TradingView's
-    /// ticks (`degenview_chart_core::axis::price`), at least `gap` points apart. A relative mode picks
+    /// ticks (`local_charts_chart_core::axis::price`), at least `gap` points apart. A relative mode picks
     /// its ticks in the change it shows, so they are round there (`-10%`, `0%`, `+10%`) and `0%`
     /// sits on the reference, and maps them back to prices.
     pub(in crate::ui) fn axis_ticks(&self, gap: f32) -> AxisTicks {

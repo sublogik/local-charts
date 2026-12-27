@@ -1,7 +1,7 @@
 //! Stable, append-only field numbers in saved screens. The source of each
 //! measurement is the same filing or valuation that appears in Stock Details.
 use degenview_fundamentals::{MetricId, MetricUnit, PeriodKind, ValuationId};
-use degenview_market_core::screener::Metric;
+use local_charts_market_core::screener::Metric;
 pub const FIELDS: &[MetricId] = &[
     MetricId::Revenue,
     MetricId::CostOfRevenue,
@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(FIELDS.len(), all.len());
         assert!(MetricId::ALL.iter().all(|k| all.contains(k)));
         for id in super::all() {
-            let p = degenview_market_core::screener::Preset::Liquid;
+            let p = local_charts_market_core::screener::Preset::Liquid;
             assert!(id.valid(id.suggested(p)));
             assert!(unit(id).is_some());
         }

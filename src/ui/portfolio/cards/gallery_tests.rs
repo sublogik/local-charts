@@ -14,8 +14,8 @@ use crate::model::portfolio::{
 };
 use crate::ui::render_tests::{Screen, gallery_dir};
 use crate::ui::{ChartCardAction, theme};
-use degenview_market_core::DataSource;
 use eframe::egui::{self, Pos2, Rect, Vec2, vec2};
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 const NOW: i64 = 1_790_000_000_000;

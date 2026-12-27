@@ -7,9 +7,9 @@ use crate::model::watchlist::layout::Flags;
 use crate::model::watchlist::quote::WatchlistQuote;
 use crate::model::watchlist::{EntryId, Watchlist, WatchlistInstrument};
 use crate::ui::kit;
-use degenview_market_core::market::trend::DayVolume;
-use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui::{self, Id, Pos2, Rect};
+use local_charts_market_core::market::trend::DayVolume;
+use local_charts_market_core::{DataSource, InstrumentId};
 
 /// What each menu's rows need, measured with the real font: the constants above must not be
 /// narrower (a label would be cut) or more than a few points wider (blank space).

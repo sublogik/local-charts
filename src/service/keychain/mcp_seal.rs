@@ -12,7 +12,11 @@ use crate::service::keychain::webhook_secrets::Scope;
 use crate::service::webhook::delivery::SecretStoreError;
 
 const SCOPE: Scope = Scope {
-    service: "es.nico.degenview.mcp",
+    service: if crate::paths::PERSONAL {
+        "LocalCharts.MCP"
+    } else {
+        "es.nico.degenview.mcp"
+    },
     shared_group: false,
 };
 const ACCOUNT: &str = "seal-key-v1";

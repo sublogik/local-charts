@@ -1,8 +1,8 @@
 //! What the user set up for dxFeed: the public demo or an account, and whether it is on. The
 //! account's token is in the system's password storage, never here.
 
-use degenview_data::rest::RestError;
-use degenview_data::stream::StreamSettings;
+use local_charts_data::rest::RestError;
+use local_charts_data::stream::StreamSettings;
 use serde::{Deserialize, Serialize};
 
 /// dxFeed's public demo: about fifteen minutes late, no sign-in.

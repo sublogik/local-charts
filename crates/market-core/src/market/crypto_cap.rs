@@ -3,7 +3,7 @@
 //! whether it is a market at all) comes from the symbol alone, with no request.
 //!
 //! Each is a figure derived from one reading of the whole crypto market, which the venue
-//! (`degenview-market`'s `crypto_cap`) downloads from CoinMarketCap's website data; Tether's
+//! (`local-charts-market`'s `crypto_cap`) downloads from CoinMarketCap's website data; Tether's
 //! dominance also needs Tether's own market cap, which that data has apart ([`TetherCap`]). Market
 //! caps are in US dollars as the reading has them, dominances are a percent.
 

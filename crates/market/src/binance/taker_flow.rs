@@ -5,8 +5,8 @@
 use super::Binance;
 use crate::venue::flows::{Heard, TakerFlowStream, TradeParser};
 use crate::venue::socket::{Keepalive, Session};
-use degenview_market_core::exchange::{ExchangeMarket, Market};
-use degenview_market_core::taker_flow::{Taker, Trade};
+use local_charts_market_core::exchange::{ExchangeMarket, Market};
+use local_charts_market_core::taker_flow::{Taker, Trade};
 use serde_json::Value;
 use std::time::Duration;
 

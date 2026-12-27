@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::PriceFormat;
 use crate::model::watchlist;
 use crate::model::watchlist::quote::{Direction, Freshness, WatchlistQuote};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 
 /// How long a tab title the user typed may be.
 pub const MAX_CUSTOM_TITLE_CHARS: usize = 60;
@@ -263,7 +263,7 @@ pub fn tooltip(chart: &TabChart, quote: Option<&WatchlistQuote>, timeframe: &str
 mod tests {
     use super::*;
     use crate::model::watchlist::quote::ChangeBasis;
-    use degenview_market_core::market::quote::SourceQuote;
+    use local_charts_market_core::market::quote::SourceQuote;
 
     fn chart() -> TabChart {
         TabChart {

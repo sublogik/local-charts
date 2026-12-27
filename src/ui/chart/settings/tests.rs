@@ -15,8 +15,8 @@ use crate::store::SharedStore;
 use crate::store::Store;
 use crate::ui::chart::card::ChartCard;
 use crate::ui::pine::script_catalog;
-use degenview_market_core::DataSource;
 use eframe::egui;
+use local_charts_market_core::DataSource;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -113,13 +113,13 @@ fn the_sheet_draws_each_page_empty_and_with_scripts() {
 fn the_compare_page_lists_every_market_however_many_and_says_what_is_wrong_with_one() {
     use crate::model::overlay::OverlayList;
     use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
-    let main = degenview_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
+    let main = local_charts_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
     let mut list = OverlayList::new();
     let mut feeds = Vec::new();
     for n in 0..40 {
         list.add(
             &main,
-            degenview_market_core::InstrumentId::new(DataSource::Binance, format!("S{n}USDT")),
+            local_charts_market_core::InstrumentId::new(DataSource::Binance, format!("S{n}USDT")),
             None,
         );
         feeds.push(OverlayFeed::empty(match n {
@@ -502,7 +502,7 @@ fn gallery_of_the_scripts_page() {
 fn card_with_overlays(count: usize) -> ChartCard {
     use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
     use crate::model::overlay::{OverlayCommand, OverlayList, ScaleChoice};
-    let main = degenview_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
+    let main = local_charts_market_core::InstrumentId::new(DataSource::Binance, "BTCUSDT");
     let names = [
         "ETHUSDT",
         "SOLUSDT",
@@ -524,7 +524,7 @@ fn card_with_overlays(count: usize) -> ChartCard {
             .map_or_else(|| format!("COIN{n}USDT"), |name| (*name).to_owned());
         list.add(
             &main,
-            degenview_market_core::InstrumentId::new(DataSource::Binance, name),
+            local_charts_market_core::InstrumentId::new(DataSource::Binance, name),
             None,
         );
     }
@@ -552,7 +552,7 @@ fn card_with_overlays(count: usize) -> ChartCard {
                 7 => OverlayStatus::Blocked("Same market as the chart".into()),
                 _ => OverlayStatus::Ready,
             });
-            feed.candles = std::sync::Arc::new(vec![degenview_market_core::Kline {
+            feed.candles = std::sync::Arc::new(vec![local_charts_market_core::Kline {
                 open_time: 0,
                 close_time: 1,
                 open: 1.0,

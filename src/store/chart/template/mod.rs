@@ -14,7 +14,7 @@ use crate::model::chart::template::{
     ChartAppearanceTemplate, TemplateBook, TemplateError, TemplateId, new_user_id,
 };
 use crate::store::{Document, SharedStore, Store};
-use degenview_market_core::lock::lock;
+use local_charts_market_core::lock::lock;
 
 const TABLE: &str = "chart_template";
 

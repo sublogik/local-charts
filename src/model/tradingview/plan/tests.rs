@@ -3,7 +3,7 @@ use crate::model::BuiltIn;
 use crate::model::drawings::synced::{FIRST_ID, Reach};
 use crate::model::tradingview::drawing::RawDrawing;
 use crate::model::tradingview::{fixtures, parse};
-use degenview_market_core::{DataSource, InstrumentId};
+use local_charts_market_core::{DataSource, InstrumentId};
 
 fn library() -> Library {
     parse::library(fixtures::documents())
@@ -467,7 +467,7 @@ fn every_market_serves_the_last_resort_interval() {
     for source in DataSource::ALL {
         assert!(source.serves(Timeframe::DAY_1), "{source:?}");
     }
-    assert!(degenview_market_core::Listing::BINANCE_PERPETUAL.serves(Timeframe::DAY_1));
+    assert!(local_charts_market_core::Listing::BINANCE_PERPETUAL.serves(Timeframe::DAY_1));
 }
 
 /// Two charts of one symbol on their own intervals: a drawing shown on minutes only goes to the

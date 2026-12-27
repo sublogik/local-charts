@@ -6,15 +6,15 @@
 
 use crate::model::chart::canvas::Window;
 use crate::model::chart::viewport::MIN_VISIBLE;
-use degenview_market_core::Kline;
-use degenview_pine::compiler::program::VisualOutput;
-pub use degenview_pine::outputs::series_index;
-use degenview_pine::outputs::{
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Vec2};
+use local_charts_market_core::Kline;
+use local_charts_pine::compiler::program::VisualOutput;
+pub use local_charts_pine::outputs::series_index;
+use local_charts_pine::outputs::{
     DISPLAY_PANE, FillAnchors, FontFamily, Horizontal, LabelStyle, LineExtend, LineOutput,
     LineStyle, MarkerLocation, MarkerOutput, MarkerShape, PlotOutput, PlotStyle, Size, TableCell,
     TableOutput, TablePosition, TextAlign, Vertical, YLocation, index_is_known,
 };
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Vec2};
 use std::cmp::Ordering;
 
 // MARK: Colour and size
@@ -1653,10 +1653,10 @@ fn series_values_in_pane(pine: &VisualOutput, visible: VisibleBars) -> Vec<f64> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_market_core::Kline;
-    use degenview_pine::outputs::ArrowOutput;
-    use degenview_pine::outputs::rebase::BarMap;
-    use degenview_pine::outputs::{
+    use local_charts_market_core::Kline;
+    use local_charts_pine::outputs::ArrowOutput;
+    use local_charts_pine::outputs::rebase::BarMap;
+    use local_charts_pine::outputs::{
         BoxOutput, CandleBar, CandleOutput, FillAnchors, FillOutput, HorizontalLine, LabelOutput,
         MISSING_INDEX, MarkerKind, MarkerOutput, PlotOutput, PolylineOutput, PolylinePoint,
     };

@@ -1,10 +1,10 @@
 use super::*;
-use degenview_data::decode::Format;
-use degenview_data::mapping::{Mapping, ValueColumns};
-use degenview_data::rest::{Auth, RestSettings};
-use degenview_data::source::Connector;
-use degenview_data::stream::StreamSettings;
-use degenview_data_core::DataKind;
+use local_charts_data::decode::Format;
+use local_charts_data::mapping::{Mapping, ValueColumns};
+use local_charts_data::rest::{Auth, RestSettings};
+use local_charts_data::source::Connector;
+use local_charts_data::stream::StreamSettings;
+use local_charts_data_core::DataKind;
 
 fn source(id: &str) -> SourceDefinition {
     SourceDefinition {
@@ -68,7 +68,7 @@ fn a_tests_catalogue_does_not_replace_the_series_other_tests_read() {
         .unwrap();
 
     let library = crate::service::custom::library();
-    let held = degenview_market::ports::series::SeriesLibrary::definitions(&*library);
+    let held = local_charts_market::ports::series::SeriesLibrary::definitions(&*library);
     assert!(codes(&held).contains(&"SHARED_BY_TESTS"));
 }
 

@@ -1,7 +1,7 @@
 //! What a venue is, as data: the facts about it that need no request to know.
 
 use crate::ports::http::Pace;
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::time::Duration;
 
 pub struct VenueInfo {

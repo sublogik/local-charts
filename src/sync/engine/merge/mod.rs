@@ -213,8 +213,9 @@ fn entry_key(entry: &Value) -> Option<String> {
             let instrument = body.get("instrument")?;
             // A source this build does not know keeps its raw spelling rather than going
             // unmerged (and being dropped).
-            match serde_json::from_value::<degenview_market_core::InstrumentId>(instrument.clone())
-            {
+            match serde_json::from_value::<local_charts_market_core::InstrumentId>(
+                instrument.clone(),
+            ) {
                 Ok(parsed) => Some(format!("i:{}", parsed.key())),
                 Err(_) => Some(format!(
                     "i:{}:{}",

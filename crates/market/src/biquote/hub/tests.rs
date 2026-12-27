@@ -2,8 +2,8 @@ use super::*;
 use crate::ports::fakes::Rig;
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::socket::Frame;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::live::extend_live;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::live::extend_live;
 
 /// A record as the hub sends it (captured 2026-12-06, shortened).
 fn tick(symbol: &str, mid: f64, timestamp: &str) -> String {

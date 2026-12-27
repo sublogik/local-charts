@@ -12,8 +12,8 @@ use crate::service::work_queue::wait_until;
 use crate::store::SharedStore;
 use crate::ui::shortcut;
 use crate::workspace::test_support::rectangle;
-use degenview_market_core::lock::lock;
 use eframe::egui::{Event, Key, Modifiers, Pos2, vec2};
+use local_charts_market_core::lock::lock;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
@@ -234,7 +234,7 @@ fn portion_goes_back_to_the_charts_and_the_next_selection_reopens_with_the_look(
     let mut rig = rig(&["BTCUSDT"]);
     remember(&mut rig, None);
     let mut rig = open_on(rig);
-    click(&mut rig, "DegenView mark, on");
+    click(&mut rig, "Local Charts mark, on");
     click(&mut rig, "Radiant background");
     click(&mut rig, "Chart");
     let before = session(&rig).config;
@@ -323,7 +323,7 @@ fn changing_a_control_saves_the_look_and_a_frame_that_changes_nothing_saves_noth
     click(&mut rig, "Spectrum background");
     assert_eq!(saved_look(&store).background, Background::Spectrum);
     click(&mut rig, "9:16");
-    click(&mut rig, "DegenView mark, on");
+    click(&mut rig, "Local Charts mark, on");
     let saved = saved_look(&store);
     assert_eq!(saved.size, AspectRatio::Portrait9x16);
     assert!(!saved.include.branding);
@@ -392,7 +392,7 @@ fn a_toggle_that_is_unavailable_does_not_overwrite_what_was_remembered() {
     click(&mut rig, "Indicators, off");
     click(&mut rig, "Drawings, off");
     assert_eq!(saved_look(&store), remembered, "dimmed toggles do nothing");
-    click(&mut rig, "DegenView mark, on");
+    click(&mut rig, "Local Charts mark, on");
     let saved = saved_look(&store).include;
     assert_eq!(
         (saved.indicators, saved.drawings, saved.branding),
@@ -510,7 +510,7 @@ fn the_controls_set_the_look_and_size_waits_for_styled() {
         AspectRatio::Landscape3x2,
         "Styled opens at 3:2"
     );
-    click(&mut rig, "DegenView mark, on");
+    click(&mut rig, "Local Charts mark, on");
     let include = session(&rig).config.include;
     assert!(!include.branding && include.indicators && include.drawings);
 }

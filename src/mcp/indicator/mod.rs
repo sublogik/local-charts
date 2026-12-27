@@ -9,7 +9,7 @@ use crate::model::{
     BOLLINGER_MULTIPLIER, BOLLINGER_PERIOD, RSI_PERIOD, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD,
     bollinger, ema, rsi, supertrend_flips,
 };
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -85,7 +85,7 @@ pub struct ReadingMeta {
     pub constructed: bool,
     pub replay_ms: Option<i64>,
     /// The market time the candles have reached
-    /// ([`DataSource::market_time_ms`](degenview_market_core::DataSource::market_time_ms)).
+    /// ([`DataSource::market_time_ms`](local_charts_market_core::DataSource::market_time_ms)).
     pub market_time_ms: i64,
 }
 

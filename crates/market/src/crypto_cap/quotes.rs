@@ -5,10 +5,10 @@ use super::interval::Interval;
 use super::{CryptoCap, index_of, rest, windows};
 use crate::error::ProviderError;
 use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::crypto_cap::CryptoCap as Index;
-use degenview_market_core::market::crypto_cap::Reading;
-use degenview_market_core::market::quote::SourceQuote;
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::crypto_cap::CryptoCap as Index;
+use local_charts_market_core::market::crypto_cap::Reading;
+use local_charts_market_core::market::quote::SourceQuote;
 
 const DAY_MS: i64 = 86_400_000;
 

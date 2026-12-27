@@ -34,14 +34,14 @@
 //! chart hands over the bars it draws.
 
 use crate::i18n::tr;
-use degenview_market_core::Kline;
-use degenview_market_core::calendar::days_from_civil;
-use degenview_market_core::market::bucket::Grid;
-use degenview_market_core::market::session;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::market::yahoo_listing::SessionDays;
-use degenview_pine::time::calendar;
-use degenview_pine::time::trading_session::MarketSessions;
+use local_charts_market_core::Kline;
+use local_charts_market_core::calendar::days_from_civil;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::market::yahoo_listing::SessionDays;
+use local_charts_pine::time::calendar;
+use local_charts_pine::time::trading_session::MarketSessions;
 
 /// A half needs this many days before the older-versus-newer comparison is shown.
 pub const MIN_HALF_SAMPLE: usize = 10;
@@ -387,31 +387,31 @@ pub enum MarketHours {
 impl MarketHours {
     /// The hours of a source's markets, a stock's where it lists stocks: for the market a chart
     /// or a search hit names, [`Self::for_market`].
-    pub fn for_source(source: degenview_market_core::DataSource) -> Self {
+    pub fn for_source(source: local_charts_market_core::DataSource) -> Self {
         match source {
-            degenview_market_core::DataSource::Alpaca
-            | degenview_market_core::DataSource::Yahoo
-            | degenview_market_core::DataSource::Ibkr => Self::UsStock,
+            local_charts_market_core::DataSource::Alpaca
+            | local_charts_market_core::DataSource::Yahoo
+            | local_charts_market_core::DataSource::Ibkr => Self::UsStock,
             _ => Self::Continuous,
         }
     }
 
     /// The hours of the market `symbol` names on `source`: hours belong to a market, and Yahoo
     /// lists futures and currency pairs beside its stocks.
-    pub fn for_market(source: degenview_market_core::DataSource, symbol: &str) -> Self {
+    pub fn for_market(source: local_charts_market_core::DataSource, symbol: &str) -> Self {
         let (source, symbol) = source.hours_market(symbol);
         let symbol = &*symbol;
         if source.trading_day_contract(symbol).is_some() {
             Self::TradingDay
-        } else if source == degenview_market_core::DataSource::Ibkr
-            && let Some(listing) = degenview_market_core::market::ibkr_listing::parse(symbol)
+        } else if source == local_charts_market_core::DataSource::Ibkr
+            && let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(symbol)
         {
             match listing.grid() {
                 Grid::Toronto => Self::TorontoStock,
                 grid => Self::ListingDays(grid),
             }
-        } else if source == degenview_market_core::DataSource::Yahoo
-            && let Some(listing) = degenview_market_core::market::yahoo_listing::find(symbol)
+        } else if source == local_charts_market_core::DataSource::Yahoo
+            && let Some(listing) = local_charts_market_core::market::yahoo_listing::find(symbol)
         {
             match listing.days {
                 SessionDays::CentralEurope => Self::ExchangeDays,
@@ -422,10 +422,10 @@ impl MarketHours {
             }
         } else if matches!(
             source,
-            degenview_market_core::DataSource::TwelveData
-                | degenview_market_core::DataSource::DxFeed
+            local_charts_market_core::DataSource::TwelveData
+                | local_charts_market_core::DataSource::DxFeed
         ) && source.market_class(symbol)
-            == Some(degenview_market_core::market::grammar::biquote::Class::Stock)
+            == Some(local_charts_market_core::market::grammar::biquote::Class::Stock)
         {
             // Its shares are the US session's; its pairs and coins keep the UTC days.
             Self::UsStock
@@ -684,7 +684,7 @@ fn sessions(bars: &[Kline], hours: MarketHours, intraday: bool) -> Vec<Day> {
             (c.year, c.month, c.day)
         } else if hours == MarketHours::SaudiDays {
             let c = calendar::components(
-                Grid::Zoned(&degenview_market_core::market::bucket::RIYADH_ZONE)
+                Grid::Zoned(&local_charts_market_core::market::bucket::RIYADH_ZONE)
                     .dated_ms(bar.open_time),
             );
             (c.year, c.month, c.day)
@@ -700,7 +700,7 @@ fn sessions(bars: &[Kline], hours: MarketHours, intraday: bool) -> Vec<Day> {
                 continue;
             }
             let offset =
-                degenview_pine::time::zone_offset_secs(Some(exchange.zone()), bar.open_time);
+                local_charts_pine::time::zone_offset_secs(Some(exchange.zone()), bar.open_time);
             let c = calendar::components(bar.open_time + offset * 1_000);
             (c.year, c.month, c.day)
         } else if hours == MarketHours::TradingDay {

@@ -19,10 +19,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::i18n::tr;
-use degenview_pine::profile::{
+use local_charts_pine::profile::{
     Completeness, Interruption, ProfileConfig, ProfileOutcome, ProfileReport, ProfileSession,
 };
-use degenview_pine::syntax::token::Diagnostic;
+use local_charts_pine::syntax::token::Diagnostic;
 
 use super::preview::RunIdentity;
 use marks::{ProfileColumn, ProfileMarks};

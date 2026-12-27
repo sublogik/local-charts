@@ -16,8 +16,8 @@
 
 use super::INTER;
 use super::cjk::{self, Face, Region};
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, OnceLock};

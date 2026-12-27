@@ -6,7 +6,7 @@ use super::Okx;
 use super::quotes::ticker;
 use crate::venue::socket::{Keepalive, Session};
 use crate::venue::streams::{QuoteStream, StreamTick, TickParser};
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market_core::{DataSource, VenueSymbol};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -63,7 +63,7 @@ mod tests {
             .map(|text| VenueSymbol::new(DataSource::Okx, text))
             .collect()
     }
-    use degenview_market_core::market::quote::VolumeKind;
+    use local_charts_market_core::market::quote::VolumeKind;
 
     #[test]
     fn one_message_subscribes_every_product() {

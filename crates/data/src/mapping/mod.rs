@@ -3,11 +3,11 @@
 
 use crate::decode::{Cell, Record};
 use crate::time::{TimeError, TimeFormat, TimeReader};
-use degenview_data_core::{
+use local_charts_data_core::{
     Availability, DataKind, FieldName, Observation, ObservationError, SymbolDefinition, Values,
 };
-use degenview_market_core::Timeframe;
-use degenview_market_core::market::bucket::Grid;
+use local_charts_market_core::Timeframe;
+use local_charts_market_core::market::bucket::Grid;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 

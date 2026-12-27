@@ -9,8 +9,8 @@ use crate::ui::chart::picker_kit::artwork::result_icon;
 use crate::ui::kit::scroll::Beyond;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
 use crate::ui::{kit::source_logo, theme};
-use degenview_market::venue::search::SearchResult;
 use eframe::egui::{self, Align, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
+use local_charts_market::venue::search::SearchResult;
 
 const ICON: f32 = 20.0;
 /// The room between the market-kind column and the venue.

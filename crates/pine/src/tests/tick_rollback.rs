@@ -4,7 +4,7 @@
 use crate::compiler::program::{BarEvent, BarPhase};
 use crate::fixtures::{MINUTE_MS, bars, run_script};
 use crate::runtime::session::Session;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// Something in every part of the state: histories, `ta.*` sites, a local's history, every kind of
 /// per-bar output, drawings, collections read and written, objects, a request and a `once`.

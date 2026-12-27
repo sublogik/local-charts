@@ -7,10 +7,10 @@ use crate::model::watchlist::WatchlistInstrument;
 use crate::service::watchlist_quotes::QuoteAccess;
 use crate::ui::chart::symbol_picker::{self, Env, Output};
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::InstrumentId;
-use degenview_market_core::lock::lock;
 use eframe::egui;
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::InstrumentId;
+use local_charts_market_core::lock::lock;
 
 impl ChartWorkspace {
     /// Opens the picker searching for the focused chart's market (nothing with no chart).
@@ -234,9 +234,9 @@ mod tests {
     use crate::model::watchlist::WatchlistInstrument;
     use crate::workspace::ChartWorkspace;
     use crate::workspace::test_support::{chart_with_drawings, empty_workspace};
-    use degenview_market::venue::search::SearchResult;
-    use degenview_market_core::DataSource;
     use eframe::egui;
+    use local_charts_market::venue::search::SearchResult;
+    use local_charts_market_core::DataSource;
 
     fn pair(source: DataSource, symbol: &str, base: &str, quote: &str) -> SearchResult {
         SearchResult::new(source, symbol, symbol).pair(base, quote)
@@ -310,10 +310,10 @@ mod tests {
         SearchResult {
             etf: false,
             price: Some(chance),
-            event: Some(degenview_market::venue::search::EventInfo {
+            event: Some(local_charts_market::venue::search::EventInfo {
                 title: event.into(),
                 image_url: Some("https://example.com/fed.png".into()),
-                ..degenview_market::venue::search::EventInfo::default()
+                ..local_charts_market::venue::search::EventInfo::default()
             }),
             ..SearchResult::new(DataSource::Polymarket, label, format!("{event}/{label}"))
         }
@@ -348,11 +348,11 @@ mod tests {
         workspace.focused = Some(id);
         let mut pick = choice("Fed decision", "Hold", 0.7);
         pick.event.as_mut().unwrap().series = vec![
-            degenview_market_core::PmSeries {
+            local_charts_market_core::PmSeries {
                 token_id: "Fed decision/Hold".into(),
                 label: "Hold".into(),
             },
-            degenview_market_core::PmSeries {
+            local_charts_market_core::PmSeries {
                 token_id: "Fed decision/Cut".into(),
                 label: "Cut".into(),
             },

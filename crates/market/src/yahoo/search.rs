@@ -1,8 +1,8 @@
 //! Symbol search: `v1/finance/search?q=` answers `{"quotes":[{"symbol","shortname","longname",
 //! "quoteType","exchange"}]}`. US stocks and ETFs plus the supported listings abroad
-//! ([`degenview_market_core::market::yahoo_listing`]) are kept from it. The indices, futures and
+//! ([`local_charts_market_core::market::yahoo_listing`]) are kept from it. The indices, futures and
 //! currency pairs are not asked for: they are the venue's own lists
-//! ([`degenview_market_core::market::index`], [`degenview_market_core::market::contract`]), which
+//! ([`local_charts_market_core::market::index`], [`local_charts_market_core::market::contract`]), which
 //! know the tickers Yahoo's search does not (`SPX` is `^GSPC`, `GOLD` is `GC=F`). Nor is an option
 //! contract typed whole (`AAPL261218C00200000`): its symbol says what it is. Adapted from
 //! yfinance-rs (MIT), see `NOTICE.md`.
@@ -15,12 +15,12 @@ use super::wire::{
 };
 use crate::error::ProviderError;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, StockListing, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::asset_name::company_name;
-use degenview_market_core::market::contract::{self, Contract};
-use degenview_market_core::market::index::{self, StockIndex};
-use degenview_market_core::market::option::{self, OptionContract};
-use degenview_market_core::market::yahoo_listing;
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::asset_name::company_name;
+use local_charts_market_core::market::contract::{self, Contract};
+use local_charts_market_core::market::index::{self, StockIndex};
+use local_charts_market_core::market::option::{self, OptionContract};
+use local_charts_market_core::market::yahoo_listing;
 use serde_json::Value;
 use std::collections::HashSet;
 

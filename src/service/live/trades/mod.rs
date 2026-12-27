@@ -29,9 +29,9 @@
 
 use crate::service::notify::Notify;
 use crate::service::watchlist_quotes::quote_stream::{Listener, QuoteSocket};
-use degenview_market::venue::streams::{QuoteStream, StreamRefusal, StreamTick};
-use degenview_market_core::lock::lock;
-use degenview_market_core::{DataSource, VenueSymbol};
+use local_charts_market::venue::streams::{QuoteStream, StreamRefusal, StreamTick};
+use local_charts_market_core::lock::lock;
+use local_charts_market_core::{DataSource, VenueSymbol};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, Once};
 use std::time::{Duration, Instant};
@@ -394,7 +394,10 @@ pub(super) struct TradeStatus {
 /// app's other background workers do): the readers keep polling whatever happens here, so the
 /// person sees prices either way, and this is how a developer learns why they are not ticking.
 fn report(source: DataSource, what: &str) {
-    eprintln!("DegenView: {} trade stream: {what}", source.display_name());
+    eprintln!(
+        "Local Charts: {} trade stream: {what}",
+        source.display_name()
+    );
 }
 
 /// What a refusal means, in words for [`report`].

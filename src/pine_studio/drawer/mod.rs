@@ -23,13 +23,13 @@ use crate::ui::kit::loading::LoadingIndicator;
 use crate::ui::kit::time_text::date_text;
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
-use degenview_pine::compiler::program::VisualOutput;
-use degenview_pine::runtime::state::AlertEvent;
-use degenview_pine::strategy::StrategyReport;
-use degenview_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use eframe::egui::{
     self, Align2, Color32, CursorIcon, FontId, Id, Rect, RichText, Sense, Ui, Vec2, pos2, vec2,
 };
+use local_charts_pine::compiler::program::VisualOutput;
+use local_charts_pine::runtime::state::AlertEvent;
+use local_charts_pine::strategy::StrategyReport;
+use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity};
 use std::time::{Duration, Instant};
 use tab_chrome::{self as chrome, BUTTON, card, hairline};
 
@@ -529,7 +529,7 @@ fn list_row(ui: &mut Ui, row: &ListRow<'_>) -> egui::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use degenview_pine::syntax::token::{DiagnosticCategory, SourcePosition, SourceRange};
+    use local_charts_pine::syntax::token::{DiagnosticCategory, SourcePosition, SourceRange};
 
     fn diag(code: &str, severity: DiagnosticSeverity, line: usize, offset: usize) -> Diagnostic {
         Diagnostic {
@@ -587,7 +587,7 @@ pub fn alert_time(ms: i64) -> String {
     let local = ms + crate::service::system::timezone::local_utc_offset_secs(ms) * 1000;
     let secs = local.div_euclid(1000);
     let (year, month, day) =
-        degenview_market_core::calendar::civil_from_days(secs.div_euclid(86_400));
+        local_charts_market_core::calendar::civil_from_days(secs.div_euclid(86_400));
     let rem = secs.rem_euclid(86_400);
     crate::i18n::datetime::month_day_clock((year, month, day), (rem / 3600, rem % 3600 / 60))
 }
@@ -895,13 +895,13 @@ fn alert_row(ui: &mut Ui, alert: &AlertEvent) {
 #[cfg(test)]
 mod report_tests {
     use super::*;
-    use degenview_pine::builtins::alert::frequency::AlertFrequency;
+    use local_charts_pine::builtins::alert::frequency::AlertFrequency;
 
     fn alert(id: usize, live: bool) -> AlertEvent {
         AlertEvent {
             id,
             site: 0,
-            kind: degenview_alert_core::PineAlertSignalKind::AlertCall,
+            kind: local_charts_alert_core::PineAlertSignalKind::AlertCall,
             signal_site: 0,
             context: None,
             bar: id,

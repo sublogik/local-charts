@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::portfolio::PortfolioCurrency;
 use crate::model::portfolio::{PortfolioAsset, PortfolioHolding};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::collections::HashMap;
 
 fn holding(ticker: &str, value: Option<f64>) -> PortfolioHolding {

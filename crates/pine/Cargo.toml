@@ -1,5 +1,5 @@
 [package]
-name = "degenview-pine"
+name = "local-charts-pine"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ publish = false
 
 [features]
 # `corpus` pulls in the slow community-Pine corpus test (src/tests/corpus.rs). Off by default so
-# `cargo test` stays fast; run it with `cargo test -p degenview-pine --features corpus`.
+# `cargo test` stays fast; run it with `cargo test -p local-charts-pine --features corpus`.
 corpus = []
 # `alloc-count` installs a counting global allocator in this crate's test binary so the Pine
 # benchmarks (src/tests/bench.rs, tools/pine-bench.sh) can report allocations and peak memory.
@@ -21,9 +21,9 @@ test-support = []
 # No drawing, no network and no words for a person: the app's hosts run the engine and its views
 # draw what it returns.
 [dependencies]
-degenview-alert-core.workspace = true
-degenview-bars.workspace = true
-degenview-market-core.workspace = true
+local-charts-alert-core.workspace = true
+local-charts-bars.workspace = true
+local-charts-market-core.workspace = true
 # The time zone database, pure Rust and built in: `time::timezone` resolves IANA zones with it.
 jiff.workspace = true
 serde.workspace = true

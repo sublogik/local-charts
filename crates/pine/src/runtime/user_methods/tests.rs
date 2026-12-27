@@ -10,7 +10,7 @@ use crate::compiler::{self, NoLibraries};
 use crate::runtime::session::Session;
 use crate::runtime::value::RuntimeValue;
 use crate::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 fn bars(count: usize) -> Vec<Kline> {
     (0..count)

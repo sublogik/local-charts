@@ -1621,7 +1621,11 @@ mod tests {
     use super::*;
 
     fn instrument(symbol: &str) -> PaperInstrument {
-        PaperInstrument::chart(symbol, symbol, degenview_market_core::DataSource::Binance)
+        PaperInstrument::chart(
+            symbol,
+            symbol,
+            local_charts_market_core::DataSource::Binance,
+        )
     }
 
     fn quote(key: &str, last: f64) -> PaperQuote {
@@ -1670,7 +1674,7 @@ mod tests {
         let (mut engine, account) = engine_with_account();
         let mut order = request(account, PaperOrderType::Limit, 1.0);
         order.instrument =
-            PaperInstrument::chart("ES=F", "ES", degenview_market_core::DataSource::Yahoo);
+            PaperInstrument::chart("ES=F", "ES", local_charts_market_core::DataSource::Yahoo);
         order.limit_price = Some(50.01);
         assert!(matches!(
             engine.submit(order.clone()),
@@ -1698,7 +1702,7 @@ mod tests {
         order.instrument = PaperInstrument::chart(
             "eurusd",
             "EURUSD",
-            degenview_market_core::DataSource::Tiingo,
+            local_charts_market_core::DataSource::Tiingo,
         );
         engine.submit(order).unwrap();
         let said =
@@ -1716,7 +1720,7 @@ mod tests {
     #[test]
     fn a_currency_pair_is_counted_in_the_places_it_is_quoted_in() {
         let tick = |symbol, source| PaperInstrument::chart(symbol, symbol, source).tick_size;
-        use degenview_market_core::DataSource::{Binance, Tiingo};
+        use local_charts_market_core::DataSource::{Binance, Tiingo};
         assert_eq!(tick("eurusd", Tiingo), 0.000_01);
         assert_eq!(tick("usdjpy", Tiingo), 0.001);
         assert_eq!(tick("BTCUSDT", Binance), 0.000_000_01);

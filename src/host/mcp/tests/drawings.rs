@@ -23,7 +23,7 @@ fn bitcoin(id: u64, store: &SharedStore) -> (ChartWorkspace, u64) {
     let book = WatchlistQuoteBook::default();
     let mut workspace = ChartWorkspace::empty(
         id,
-        degenview_market_core::Timeframe::DAY_1,
+        local_charts_market_core::Timeframe::DAY_1,
         Arc::new(Mutex::new(crate::store::watchlist::WatchlistStore::new(
             store.clone(),
         ))),

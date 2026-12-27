@@ -9,8 +9,8 @@
 use super::{RUN_LIMIT, Table};
 use crate::service::custom::import::{Gate, ImportError};
 use crate::service::net::ws;
-use degenview_data::database::{self, DatabaseSettings, Engine};
 use futures_util::StreamExt;
+use local_charts_data::database::{self, DatabaseSettings, Engine};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
@@ -46,7 +46,7 @@ pub(super) fn run(
     config
         .user(user)
         .dbname(database)
-        .application_name("DegenView")
+        .application_name("Local Charts")
         // Never "prefer", which goes on in the clear when the server offers no encryption.
         .ssl_mode(if settings.encrypts() {
             SslMode::Require

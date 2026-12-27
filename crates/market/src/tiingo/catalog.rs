@@ -6,7 +6,7 @@ use super::Tiingo;
 use crate::catalog::search::{self, ListedMarket, WIDE_HITS};
 use crate::error::ProviderError;
 use crate::venue::search::{Found, SymbolSearch};
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 use std::sync::{Arc, LazyLock};
 
 /// Every instrument, as Tiingo writes it, with a name where its ticker is not a currency pair.

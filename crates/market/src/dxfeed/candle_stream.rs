@@ -3,7 +3,7 @@
 use super::{DxFeed, wire};
 use crate::venue::socket::Frame;
 use crate::venue::streams::{CandleSockets, CandleStream};
-use degenview_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::json;
 use std::sync::Arc;
 

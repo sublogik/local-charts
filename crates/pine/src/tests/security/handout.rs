@@ -5,7 +5,7 @@
 use super::lookahead::{hourly, plot_values, session_with};
 use crate::compiler::program::{BarEvent, BarPhase};
 use crate::fixtures::run_script;
-use degenview_market_core::Kline;
+use local_charts_market_core::Kline;
 
 /// The plot `size` of `source` (a script that ends in `plot(.., "size")`) over `chart`.
 fn sizes(source: &str, chart: &[Kline]) -> Vec<Option<f64>> {

@@ -21,7 +21,7 @@ pub mod sse;
 use crate::i18n::tr;
 use crate::service::net::agent::FollowingAgent;
 use crate::service::net::proxy::is_local;
-pub use degenview_doji::chat::ProviderData;
+pub use local_charts_doji::chat::ProviderData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sse::{Event, Flow};
@@ -736,7 +736,7 @@ impl HttpProvider {
         if let Some(session) = &self.opencode_session {
             headers.push((
                 "user-agent".to_owned(),
-                format!("DegenView/{}", env!("CARGO_PKG_VERSION")),
+                format!("Local Charts/{}", env!("CARGO_PKG_VERSION")),
             ));
             headers.push(("x-opencode-session".to_owned(), session.clone()));
         }
@@ -1687,7 +1687,7 @@ mod tests {
         let session = header(&wire.headers, "x-opencode-session").expect("session header");
         assert!(session.starts_with("ses_degenview_"), "{session}");
         let agent = header(&wire.headers, "user-agent").expect("user agent");
-        assert!(agent.starts_with("DegenView/"), "{agent}");
+        assert!(agent.starts_with("Local Charts/"), "{agent}");
         let models = provider.models_request();
         assert_eq!(
             models.url,

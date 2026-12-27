@@ -3,8 +3,8 @@
 use super::CryptoCap;
 use crate::error::ProviderError;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
-use degenview_market_core::DataSource;
-use degenview_market_core::market::crypto_cap::{self, CryptoCap as Index};
+use local_charts_market_core::DataSource;
+use local_charts_market_core::market::crypto_cap::{self, CryptoCap as Index};
 
 impl SymbolSearch for CryptoCap {
     fn search_tickers(&self, query: &str) -> Result<Found, ProviderError> {

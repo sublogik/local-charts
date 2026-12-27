@@ -3,10 +3,10 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::CandleRequest;
 use crate::venue::quotes::QuoteRequest;
 use crate::venues::Venues;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::custom::{CustomMarket, set};
-use degenview_market_core::market::quote::{OwnReading, SourceQuote};
-use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::custom::{CustomMarket, set};
+use local_charts_market_core::market::quote::{OwnReading, SourceQuote};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 const DAY: i64 = 86_400_000;
 

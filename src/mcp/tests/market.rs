@@ -7,11 +7,11 @@ use crate::model::mcp::Permission;
 use crate::service::watchlist_quotes::{
     Config, QuoteProvider, Supply, WatchlistQuoteBook, WatchlistQuoteCoordinator,
 };
-use degenview_market::error::ProviderError;
-use degenview_market::venue::quotes::{Outcome, QuoteRequest};
-use degenview_market::venue::search::SearchResult;
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::quotes::{Outcome, QuoteRequest};
+use local_charts_market::venue::search::SearchResult;
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::{DataSource, Listing};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ const LISTS: &[Permission] = &[Permission::WatchlistsRead];
 struct OneMarket;
 
 impl QuoteProvider for OneMarket {
-    fn supply(&self, _: degenview_market_core::Listing) -> Supply {
+    fn supply(&self, _: local_charts_market_core::Listing) -> Supply {
         Supply::Polled
     }
 
@@ -43,7 +43,7 @@ impl QuoteProvider for OneMarket {
                         previous_day_price: Some(63_000.0),
                         volume_24h: Some(1.5e9),
                         volume_kind: Some(
-                            degenview_market_core::market::quote::VolumeKind::QuoteCurrency,
+                            local_charts_market_core::market::quote::VolumeKind::QuoteCurrency,
                         ),
                         ..SourceQuote::default()
                     },
@@ -66,7 +66,7 @@ impl QuoteProvider for OneMarket {
 struct SlowProvider;
 
 impl QuoteProvider for SlowProvider {
-    fn supply(&self, _: degenview_market_core::Listing) -> Supply {
+    fn supply(&self, _: local_charts_market_core::Listing) -> Supply {
         Supply::Polled
     }
 
@@ -720,9 +720,9 @@ fn update_watchlist_does_not_claim_to_be_idempotent() {
     );
 }
 
-fn bar(day: i64, close: f64) -> degenview_market_core::Kline {
+fn bar(day: i64, close: f64) -> local_charts_market_core::Kline {
     let open_time = 1_760_918_400_000 + day * 86_400_000;
-    degenview_market_core::Kline {
+    local_charts_market_core::Kline {
         open_time,
         close_time: open_time + 86_399_999,
         open: close - 1.0,
@@ -798,7 +798,7 @@ fn a_provider_failure_and_an_empty_answer_are_reported_not_hidden() {
     let url = harness.url();
     harness.shared.set_candle_fetch(Arc::new(|_, _, _, _| {
         Err(ProviderError::refused(
-            degenview_market_core::DataSource::Binance,
+            local_charts_market_core::DataSource::Binance,
             "Binance is down",
         ))
     }));
@@ -863,8 +863,8 @@ fn bad_candle_requests_never_reach_the_provider() {
 /// The index as CoinMarketCap serves it: taken on 2026-11-15, with a daily history that ends the
 /// day before (it has no point for today yet), `days` points of it, 10 on the first day and 1 more
 /// each day after.
-fn fear_greed_reading(days: i64) -> degenview_market_core::market::cmc::LatestReading {
-    use degenview_market_core::market::cmc::{Classification, LatestReading};
+fn fear_greed_reading(days: i64) -> local_charts_market_core::market::cmc::LatestReading {
+    use local_charts_market_core::market::cmc::{Classification, LatestReading};
     const DAY: i64 = 86_400_000;
     let today = 1_794_700_800_000;
     LatestReading {
@@ -971,7 +971,7 @@ fn a_short_history_is_returned_whole_and_says_so() {
 
 #[test]
 fn a_word_coinmarketcap_added_is_passed_on_as_other_with_its_label() {
-    use degenview_market_core::market::cmc::Classification;
+    use local_charts_market_core::market::cmc::Classification;
     let harness = Harness::start(&[("c", "tok", SEARCH)]);
     harness.shared.set_fear_greed_fetch(Arc::new(|_| {
         let mut reading = fear_greed_reading(3);

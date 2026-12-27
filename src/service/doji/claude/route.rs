@@ -4,7 +4,7 @@
 //! up with (`claude auth status` calls a gateway `firstParty`), so every door is shut instead:
 //! the app's variables are withheld, the user's settings files are left out (`--restricted`), what
 //! an organisation manages on this computer is read for anything that moves the address, and only a
-//! personal subscription is accepted ([`degenview_doji::claude::parse_auth_status`]), because an
+//! personal subscription is accepted ([`local_charts_doji::claude::parse_auth_status`]), because an
 //! organisation's account can be sent settings from Anthropic's servers that are not here to read.
 
 use serde_json::Value;

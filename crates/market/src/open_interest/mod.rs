@@ -13,13 +13,13 @@ use crate::ports::archive::{CandleArchive, Series};
 use crate::venue::candles::{CandleRequest, Span};
 use crate::venue::quotes::{Outcome, QuoteRequest};
 use crate::venue::search::Found;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::market::grammar::perpetual::{
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::grammar::perpetual::{
     OPEN_INTEREST_SUFFIX, split_market, split_open_interest,
 };
-use degenview_market_core::market::quote::SourceQuote;
-use degenview_market_core::market::search_text::normalize;
-use degenview_market_core::{DataSource, Kline, Timeframe};
+use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::market::search_text::normalize;
+use local_charts_market_core::{DataSource, Kline, Timeframe};
 
 const DAY_MS: i64 = 86_400_000;
 /// The longest forming candle that is read in the finest samples from its open.

@@ -1,5 +1,5 @@
 //! Bybit spot, linear and inverse perpetuals. Public v5 endpoints, no key. A symbol says which
-//! market (`degenview_market_core::market::grammar::perpetual`), and `wire::Category` which of
+//! market (`local_charts_market_core::market::grammar::perpetual`), and `wire::Category` which of
 //! Bybit's categories it is: a perpetual quoted in `USD` is inverse.
 //!
 //! Its concerns are beside this file: `klines` (candles), `catalog` (its market list and the
@@ -36,8 +36,8 @@ use super::venue::streams::{CandleStream, QuoteStream};
 use crate::ports::archive::CandleArchive;
 use crate::venue::search::TraditionalListings;
 use crate::venue::socket::Keepalive;
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing};
 use std::sync::Arc;
 
 pub(crate) const BASE_URL: &str = "https://api.bybit.com/v5/market";

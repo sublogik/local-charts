@@ -11,7 +11,7 @@ use crate::pine_studio::debug::{PanelAction, Shown};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::theme;
-use degenview_pine::debug::{Group, ValueRef, Variable, VariableGroup};
+use local_charts_pine::debug::{Group, ValueRef, Variable, VariableGroup};
 
 use super::widgets::ROW;
 

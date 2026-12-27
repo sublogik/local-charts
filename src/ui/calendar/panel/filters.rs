@@ -2,8 +2,8 @@
 //! Only the selected page and the search within a list are transient.
 use super::*;
 use crate::ui::kit::MenuRow;
-use degenview_calendar::Importance;
-use degenview_calendar::week::Report;
+use local_charts_calendar::Importance;
+use local_charts_calendar::week::Report;
 use std::collections::BTreeSet;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Hash, Debug)]

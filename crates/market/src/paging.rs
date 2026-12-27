@@ -3,8 +3,8 @@
 //! the fold and the pager), which [`super::kline_endpoint`] puts to work.
 
 use crate::error::ProviderError;
-use degenview_market_core::market::bucket::{FoldPlan, next_bucket_start_ms};
-use degenview_market_core::{Kline, Timeframe};
+use local_charts_market_core::market::bucket::{FoldPlan, next_bucket_start_ms};
+use local_charts_market_core::{Kline, Timeframe};
 use std::time::Duration;
 
 /// `end_ms`, or where the candle of `base` that is forming at `now_ms` ends if that is sooner.
@@ -120,7 +120,7 @@ impl Paging {
 mod tests {
     use super::*;
     use crate::candles::plan;
-    use degenview_market_core::{DataSource, Timeframe};
+    use local_charts_market_core::{DataSource, Timeframe};
 
     const PAGING: Paging = Paging {
         page: 300,
@@ -272,14 +272,14 @@ mod tests {
     fn a_failed_page_is_the_answer() {
         let error = PAGING.back(0, 600, 10, |_, _| {
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Okx,
+                local_charts_market_core::DataSource::Okx,
                 "down",
             ))
         });
         assert_eq!(
             error,
             Err(ProviderError::refused(
-                degenview_market_core::DataSource::Okx,
+                local_charts_market_core::DataSource::Okx,
                 "down"
             ))
         );

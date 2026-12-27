@@ -245,7 +245,10 @@ fn statuses_of(choice: HistoryChoice) -> Vec<OrderStatus> {
 }
 
 /// A finished order as the History tab shows it: its price is what it filled at, if it did.
-fn history_row(order: &LiveOrder, source: Option<degenview_market_core::DataSource>) -> OrderRow {
+fn history_row(
+    order: &LiveOrder,
+    source: Option<local_charts_market_core::DataSource>,
+) -> OrderRow {
     let (size, spend) = rules::base_and_spend(order.size);
     let (label, status_tone) = rules::status_label(order.status);
     OrderRow {
@@ -385,11 +388,11 @@ fn caps_of(caps: &Capabilities) -> TicketCaps {
 }
 
 /// The data source whose logo the broker's markets wear.
-fn source_of(broker: degenview_brokers::BrokerId) -> Option<degenview_market_core::DataSource> {
+fn source_of(broker: degenview_brokers::BrokerId) -> Option<local_charts_market_core::DataSource> {
     let slug = degenview_brokers::registry::by_id(broker)?
         .descriptor()
         .market_source;
-    degenview_market_core::DataSource::from_watchlist_slug(slug)
+    local_charts_market_core::DataSource::from_watchlist_slug(slug)
 }
 
 fn order_row(view: &OrderView, snapshot: &BrokerSnapshot) -> OrderRow {

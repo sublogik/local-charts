@@ -5,13 +5,13 @@ use super::{CANDLE_LIMIT, PreviewState, RANGE_KEY};
 use crate::i18n::tr;
 use crate::service;
 use crate::service::work_queue::{self, Pending};
-use degenview_market::error::ProviderError;
-use degenview_market::venue::candles::CandleRequest;
-use degenview_market_core::market::history::{
+use eframe::egui;
+use local_charts_market::error::ProviderError;
+use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::market::history::{
     self, FULL_CANDLES, OlderHistory, PAGE, SCRIPT_DEPTH,
 };
-use degenview_market_core::{Kline, VenueSymbol};
-use eframe::egui;
+use local_charts_market_core::{Kline, VenueSymbol};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 

@@ -5,8 +5,8 @@ use crate::model::{Drawing, Tool};
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
-use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use eframe::egui;
+use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use std::sync::{Arc, Mutex};
 
 pub(super) fn candle(open_time: i64, close: f64) -> Kline {

@@ -1,5 +1,5 @@
 //! What the chart grid draws around its cards: the cards' own frame, the cues of a card being
-//! dragged and the edges that resize. Where everything lies is `degenview_chart_core::grid`'s.
+//! dragged and the edges that resize. Where everything lies is `local_charts_chart_core::grid`'s.
 
 pub mod card;
 pub mod drop;
@@ -12,7 +12,7 @@ pub mod splitter;
 pub struct Axes(bool);
 
 impl Axes {
-    pub fn for_groups(groups: &[degenview_chart_core::grid::ChartColumn]) -> Self {
+    pub fn for_groups(groups: &[local_charts_chart_core::grid::ChartColumn]) -> Self {
         Self(groups.first().is_some_and(|group| group.horizontal()))
     }
 

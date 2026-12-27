@@ -1,7 +1,7 @@
 use super::*;
-use degenview_pine::SourceRange;
-use degenview_pine::logs::{LogBatch, LogHistory};
 use eframe::egui::{Event, RawInput};
+use local_charts_pine::SourceRange;
+use local_charts_pine::logs::{LogBatch, LogHistory};
 
 const WIDTH: f32 = 320.0;
 const HEIGHT: f32 = 560.0;

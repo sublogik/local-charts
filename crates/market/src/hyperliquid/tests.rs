@@ -7,8 +7,8 @@ use crate::ports::fakes::Rig;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::{QuoteRequest, QuoteSource};
 use crate::venue::search::{Cut, SearchResult, SymbolSearch};
-use degenview_market_core::exchange::Market;
-use degenview_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::exchange::Market;
+use local_charts_market_core::{DataSource, Listing, Timeframe, VenueSymbol};
 use serde_json::{Value, json};
 
 const HOUR_MS: i64 = 3_600_000;

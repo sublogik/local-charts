@@ -13,19 +13,19 @@ use crate::store::SharedStore;
 use crate::ui::chart::symbol_picker::SymbolPicker;
 use crate::ui::{ChartCard, PREVIEW_INSTANCE};
 use crate::workspace::StockListings;
-use degenview_market_core::market::history::OlderHistory;
-use degenview_market_core::market::session::SessionMode;
-use degenview_market_core::{Kline, Timeframe};
-use degenview_pine::compiler::program::InputSchema;
-use degenview_pine::inputs::values::InputValues;
 use eframe::egui;
+use local_charts_market_core::market::history::OlderHistory;
+use local_charts_market_core::market::session::SessionMode;
+use local_charts_market_core::{Kline, Timeframe};
+use local_charts_pine::compiler::program::InputSchema;
+use local_charts_pine::inputs::values::InputValues;
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
 #[cfg(test)]
-use degenview_market_core::DataSource;
+use local_charts_market_core::DataSource;
 #[cfg(test)]
-use degenview_pine::compiler::program::InputValue;
+use local_charts_pine::compiler::program::InputValue;
 
 impl PreviewState {
     /// Dresses the preview chart in the look new charts get (the app's unless the user chose a
@@ -35,7 +35,7 @@ impl PreviewState {
         let Some(shared) = &self.shared else {
             return;
         };
-        let chosen = degenview_market_core::lock::lock(shared).default_chart_template_cached();
+        let chosen = local_charts_market_core::lock::lock(shared).default_chart_template_cached();
         if self
             .followed_look
             .as_ref()

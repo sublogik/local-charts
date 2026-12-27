@@ -5,7 +5,7 @@ use super::{Version, compile_source, text_of};
 use crate::mcp::bridge::McpError;
 use crate::mcp::types::{PineInputInfo, PineInputOption, PineInputsResult, parse_color};
 use crate::store::scripts::{ScriptStore, hash_source};
-use degenview_pine::compiler::program::{InputDefinition, InputSchema, InputValue};
+use local_charts_pine::compiler::program::{InputDefinition, InputSchema, InputValue};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
