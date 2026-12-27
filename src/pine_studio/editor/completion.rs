@@ -218,6 +218,46 @@ pub fn builtins() -> &'static [Item] {
     })
 }
 
+/// Look up a documented name under the pointer. Both the syntax role and an
+/// exact entry in the built-in catalog must agree. Neither arguments nor
+/// locally defined identifiers are ever put into a browser URL.
+pub(super) fn reference_at(state: &mut super::EditorState, index: usize) -> Option<String> {
+    use crate::model::editor_theme::SyntaxRole as Role;
+    let spans = state.spans();
+    let text = &state.source;
+    let (at, c) = text.char_indices().nth(index)?;
+    let part = |c: char| is_word(c) || c == '.';
+    if !part(c) {
+        return None;
+    }
+    let start = text[..at].rfind(|c: char| !part(c)).map_or(0, |offset| {
+        offset + text[offset..].chars().next().map_or(0, char::len_utf8)
+    });
+    let end = text[at..]
+        .find(|c: char| !part(c))
+        .map_or(text.len(), |len| at + len);
+    let name = &text[start..end];
+    let role = spans
+        .iter()
+        .find(|span| span.range.contains(&end.saturating_sub(1)))?
+        .role;
+    let (kind, anchor) = match role {
+        Role::BuiltinFunction => (Kind::Function, "fun"),
+        Role::BuiltinVariable => (Kind::Variable, "var"),
+        Role::BuiltinConstant => (Kind::Constant, "const"),
+        Role::Type => (Kind::Type, "type"),
+        Role::Keyword | Role::ControlKeyword => (Kind::Keyword, "kw"),
+        _ => return None,
+    };
+    let item = builtins()
+        .iter()
+        .find(|item| item.label == name && item.kind == kind)?;
+    Some(format!(
+        "https://www.tradingview.com/pine-script-reference/v6/#{anchor}_{}",
+        item.label
+    ))
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
@@ -829,5 +869,35 @@ method forget(ReactionState self) =>
         assert!(found.items[0].callable);
         let found = after("    self.breakB").expect("a field");
         assert!(!found.items[0].callable);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn reference_links_use_only_known_builtins_in_code() {
+    let source = "// 😀 ta.sma\nindicator(\"ta.sma\")\nplot(ta.sma(close, length),color=color.green)\nsecret.fun()\n";
+    let mut state = super::EditorState::new("reference", source, source);
+    let at = |name: &str| source[..source.rfind(name).unwrap()].chars().count();
+    for (index, expected) in [
+        (at("ta.sma"), "fun_ta.sma"),
+        (at("sma"), "fun_ta.sma"),
+        (at("close"), "var_close"),
+        (at("green"), "const_color.green"),
+    ] {
+        assert_eq!(
+            reference_at(&mut state, index),
+            Some(format!(
+                "https://www.tradingview.com/pine-script-reference/v6/#{expected}"
+            ))
+        );
+    }
+    for index in [
+        6,
+        at("ta.sma\""),
+        at("length"),
+        at("fun"),
+        source.chars().count(),
+    ] {
+        assert_eq!(reference_at(&mut state, index), None);
     }
 }

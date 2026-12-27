@@ -298,6 +298,7 @@ pub(super) fn card(
     actions: &mut Vec<AlertCenterAction>,
 ) {
     let (rect, response) = center::card(ui, Id::unique(("script-alert-card", row.id)));
+    state.select_card(ui, &response);
     let center_y = rect.center().y;
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     if row.state != PineAlertState::Active || row.needs_review() {
@@ -377,7 +378,7 @@ pub(super) fn card(
         Sense::hover(),
     )
     .on_hover_text(&detail);
-    if response.double_clicked() {
+    if response.double_clicked() && !ui.input(|i| i.modifiers.command) {
         actions.push(AlertCenterAction::EditScript(row.id));
     }
     let response = accessibility::label(

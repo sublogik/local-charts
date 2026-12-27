@@ -139,7 +139,50 @@ impl Navigation<'_> {
     }
 }
 
+/// Key movement uses exactly the same axis as the pointer and the navigation buttons.
+#[derive(Clone, Copy, Debug)]
+pub enum KeyNavigation {
+    OneLeft,
+    OneRight,
+    Left,
+    Right,
+    First,
+    ZoomIn,
+    ZoomOut,
+}
+
 impl ChartCard {
+    pub fn navigate_by_key(&mut self, key: KeyNavigation, candles: &[Kline]) {
+        let constructed = self.constructed.clone();
+        let bars = constructed
+            .as_ref()
+            .map_or(candles, |b| b.klines.as_slice());
+        if bars.is_empty() {
+            return;
+        }
+        let widths = self.bar_widths(bars);
+        let axis = self.bar_axis(bars.len(), widths.as_deref());
+        self.scroll_from.get_or_insert(self.viewport.horizontal);
+        self.gesture = None;
+        match key {
+            KeyNavigation::Left => self.apply_navigation(NavAction::ScrollLeft, axis),
+            KeyNavigation::Right => self.apply_navigation(NavAction::ScrollRight, axis),
+            KeyNavigation::ZoomIn => self.apply_navigation(NavAction::ZoomIn, axis),
+            KeyNavigation::ZoomOut => self.apply_navigation(NavAction::ZoomOut, axis),
+            KeyNavigation::OneLeft | KeyNavigation::OneRight | KeyNavigation::First => {
+                let horizontal = &mut self.viewport.horizontal;
+                let offset = horizontal.right_offset;
+                horizontal.right_offset = match key {
+                    KeyNavigation::First => horizontal.offset_limits(axis).1,
+                    KeyNavigation::OneLeft => axis.moved(offset, 1.),
+                    _ if offset > 0. => axis.moved(offset, -1.).max(0.),
+                    _ => offset,
+                };
+                horizontal.clamp(axis);
+            }
+        }
+    }
+
     /// Applies one frame of wheel, trackpad and drag input to the viewport. Returns whether an
     /// Escape press was spent cancelling a drag, so nothing else answers it too.
     pub(super) fn handle_input(&mut self, ui: &egui::Ui, nav: &Navigation<'_>) -> bool {

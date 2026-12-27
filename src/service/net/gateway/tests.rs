@@ -61,3 +61,20 @@ fn a_timeout_in_the_body_preserves_the_frame() {
     stream.read_exact(&mut data).unwrap();
     assert_eq!(data, packet);
 }
+
+#[test]
+fn shutdown_on_a_sibling_interrupts_even_a_buffered_read() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (mut peer, _) = listener.accept().unwrap();
+    let mut reader = Framed::new(stream);
+    let stop = BlockingStream::try_clone(&reader).unwrap();
+    peer.write_all(&frame([0, 0, 0, 1], b"queued bytes"))
+        .unwrap();
+    reader.read_exact(&mut [0; 4]).unwrap();
+    stop.shutdown().unwrap();
+    assert_eq!(
+        reader.read(&mut [0; 8]).unwrap_err().kind(),
+        ErrorKind::ConnectionAborted
+    );
+}

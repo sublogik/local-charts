@@ -1288,6 +1288,7 @@ dependencies = [
  "proc-macro2",
  "prost",
  "rcgen",
+ "regex",
  "rfd",
  "rmcp",
  "rusqlite",

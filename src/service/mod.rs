@@ -398,6 +398,8 @@ pub fn stock_listing(
 ) -> Result<Option<StockListing>, ProviderError> {
     match source {
         DataSource::Alpaca => wiring::venues().alpaca.stock_listing(ticker),
+        DataSource::Schwab => wiring::venues().schwab.stock_listing(ticker),
+        DataSource::Massive => wiring::venues().massive.stock_listing(ticker),
         DataSource::Yahoo => wiring::venues().yahoo.stock_listing(ticker),
         DataSource::Vci => wiring::venues().vci.stock_listing(ticker),
         DataSource::Moex => wiring::venues().moex.stock_listing(ticker),

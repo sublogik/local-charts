@@ -26,6 +26,7 @@ use eframe::egui::{Context, Id};
 
 mod select;
 mod studio;
+mod window;
 
 #[cfg(test)]
 pub(in crate::workspace) mod select_tests;
@@ -93,6 +94,8 @@ struct AwaitingRetry {
 #[derive(Default)]
 pub(in crate::workspace) struct SnapshotState {
     running: Option<Running>,
+    window: Option<window::WindowCopy>,
+    pub(in crate::workspace) sidebar: Option<egui::Rect>,
     consent: Option<AwaitingConsent>,
     retry: Option<AwaitingRetry>,
     /// Stands in for the save panel, the file system and the network under test.
@@ -152,6 +155,7 @@ impl ChartWorkspace {
     /// Whether a snapshot is being made: the menu offers nothing meanwhile.
     pub(in crate::workspace) fn snapshot_busy(&self) -> bool {
         self.snapshot.running.is_some()
+            || self.snapshot.window.is_some()
             || self.snapshot.consent.is_some()
             || self.snapshot.retry.is_some()
     }
@@ -440,6 +444,7 @@ impl ChartWorkspace {
 
     /// Carries out what a finished snapshot asks of the window.
     pub(in crate::workspace) fn poll_snapshot(&mut self, ctx: &Context) {
+        self.poll_window_copy(ctx);
         let Some(running) = &self.snapshot.running else {
             return;
         };
@@ -785,6 +790,20 @@ mod tests {
         assert_eq!(copied, Some([1280, 800]), "the chart at the default 2×");
         assert_eq!(rig.notice(), Some(("Image copied".into(), false)));
         assert!(!rig.workspace.snapshot_busy());
+    }
+
+    #[test]
+    fn sidebar_inclusion_is_opt_in_and_survives_reopening() {
+        let mut rig = rig();
+        assert!(!rig.workspace.include_snapshot_sidebar());
+        rig.workspace.set_snapshot_sidebar(true);
+        let saved = degenview_market_core::lock::lock(&rig.workspace.store)
+            .setting::<snapshot::SnapshotPrefs>(snapshot::SnapshotPrefs::KEY)
+            .unwrap();
+        assert!(saved.include_sidebar);
+        assert!(!saved.include_trading);
+        rig.workspace.set_snapshot_sidebar(false);
+        assert!(!rig.host.prefs().include_sidebar);
     }
 
     #[test]

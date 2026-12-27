@@ -93,11 +93,19 @@ layer's pointer in place of selecting, editing and drawing:
   (at least 5 drawings and over half of a kind in one write) can hold a very large sweep for
   confirmation.
 
+Hold **Ctrl** while using the Eraser, or use **Ctrl+middle-click**, to hide one visible
+Fibonacci or Gann level. Partial erasing edits the drawing's level settings. An unsupported
+drawing, a locked drawing or a miss leaves the drawing intact. Undo restores the previous state.
+
 ## Demonstration
 
 `ui/chart/card/demonstration.rs` over the pure store `model::cursor::demo::Marks`. For explaining a
 chart, as TradingView's help describes it: **Alt (Option) + click** puts a dot, **press and drag**
 draws freehand, and what was drawn **fades away after a few seconds**.
+
+With a regular cursor, **Alt+drag** on an empty price plot draws a temporary stroke. The selected
+cursor stays unchanged. An **Alt+click** without dragging toggles the chart's size in a grid.
+A drawing, price control, range selection or measure tool already using the pointer has priority.
 
 - A stroke takes the pointer's last position on the frame the button is let go (that frame can carry
   the end of the move), so a quick stroke reaches where the hand stopped. It stays whole while the
@@ -190,11 +198,11 @@ Demonstration: the Help Center ("How to draw temporarily on the chart", 43000747
 blog post announcing it say it works like the Highlighter, Alt/Option+click places dots, holding
 the left button draws freely, and the marks disappear after a few seconds. **Not documented, so
 not built**: a ring around the pointer, a click ripple, a trail on plain movement. Whether Alt must
-stay held for a whole stroke is worded differently in the two pages; here only the dot needs it.
+stay held for a whole stroke is worded differently in the two pages; here a stroke continues after Alt is released.
 
 The Eraser: TradingView's pages say it removes drawings by clicking them (a masterclass page, seen in
 search results only) and that Ctrl/Cmd+click on a Fibonacci level removes just that level (Help
-Center 43000543443, **not done here**). Not found anywhere: dragging across several drawings,
+Center [43000543443](https://www.tradingview.com/support/solutions/43000543443-how-to-remove-specific-fibonacci-retracement-levels/)). Not found anywhere: dragging across several drawings,
 locked or hidden drawings, undo, whether it stays armed. All of that is **our choice**: sweep, locked
 protected, one undo step, stays armed until another cursor or Esc.
 Nothing was compared with TradingView's own chart. Not found anywhere: the dot's size, whether Dot
@@ -212,7 +220,6 @@ cursor between sessions (ours does).
   (Charting Library 3.0) OHLC and change that follow the pointer; the **0.5 s**, the position, what
   else it lists and the dismissal on release are ours. The menu label "Values tooltip on long
   press" was not found in any source read.
-- DegenView has no drawing groups, so there is nothing to erase together. Ctrl/Cmd+click on one
-  Fibonacci level is not implemented.
-- The inverted price scale does not exist in DegenView, so no cursor handles one.
-- Not driven by touch, and not seen on Windows or Linux.
+- There is no group eraser. Partial erasing applies only to identified levels.
+- The Windows shortcuts were exercised with simulated pointer and keyboard events. Touch
+  behavior and exact parity on other desktops remain unverified.

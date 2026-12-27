@@ -28,9 +28,11 @@ impl ChartWorkspace {
     /// Whether a sheet that takes the whole keyboard is over the charts.
     pub(super) fn sheet_over_charts(&self) -> bool {
         self.studio_open()
+            || self.replay.is_choosing_date()
             || self.tradingview.is_some()
             || self.script_setups.dialog_open()
             || self.screener.open
+            || self.symbol_note.is_some()
             || self.studies.editor.is_some()
             || self.help.is_open()
     }

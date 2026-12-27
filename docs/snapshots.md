@@ -1,14 +1,30 @@
 # Chart snapshots
 
-A camera in the toolbar, right of the chart settings button, takes a picture of the focused chart and does one of five things with it,
-as TradingView's does: **Download image**, **Copy image**, **Copy link**, **Open in new tab**,
-**Tweet image**. The first two work offline. The other three upload the image to a **provider**
-the user turns on in Settings ▸ Snapshots (ImgBB, or a host of their own); DegenView hosts nothing,
-and nothing is uploaded until a provider is on.
+Open the camera menu on the chart toolbar. You can save an image, copy one chart or the whole
+grid, select a region, or copy the window or its right sidebar. These actions work offline.
+Right-click a chart in the grid to copy that chart directly.
 
-The menu ends with a separator and **Configure Snapshots…**, which opens Settings on the Snapshots
-page (`Pick::Configure` → `WorkspaceAction::OpenSnapshotSettings` → `SettingsHost::open_snapshots`).
-It is never disabled: it is where a provider is turned on.
+<img src="images/windows-camera.png" width="400" alt="Camera menu with Include sidebar switched off">
+
+**Copy link**, **Open in new tab** and **Tweet image** send a chart image to the host you
+configure in **Settings → Snapshots**. Those actions require an enabled provider and permission.
+Local Charts provides no image server. **Configure Snapshots…** opens the settings at any time.
+For the full technical references in this guide, extract the bundled source ZIP and open
+`docs/snapshots.md` inside it.
+
+## Windows clipboard actions in Local Charts
+
+The camera and Settings → Keyboard shortcuts use the same binding table. Selected-chart and
+all-chart copies use the chart renderer. An image copied from the context menu uses the chart
+that opened the menu. Window and sidebar copies use the current egui viewport's next clean
+frame, after the camera menu is gone. The capture never requests the desktop or another
+application. On a tab change, focus loss, size mismatch or failure, discard the request.
+
+The entire right panel stack is excluded by default. The camera's Include sidebar switch is
+saved with snapshot preferences and read by Copy window on every invocation. Copy sidebar only
+requires an open sidebar. Both captures are local clipboard operations. Hosted actions remain
+separate and always use the chart pipeline. An account panel prevents a window capture when
+trading data is excluded. Copy all charts is the clean alternative for that situation.
 
 ## Pipeline
 
@@ -514,8 +530,10 @@ was handed to the system.
 ## Shortcuts
 
 ⌥⌘S Download image, ⇧⌘S Copy image, ⌥S Copy link (Ctrl+Alt+S, Ctrl+Shift+S, Alt+S elsewhere),
-on the focused chart, unless a text field has the keyboard (⌥S types a letter on a Mac). The menu
-shows a shortcut only where one works. "Open in new tab" and "Tweet image" have none.
+on the focused chart, unless a text field has the keyboard. In Local Charts these defaults can
+be moved, cleared or restored. The camera shows the current assignments. **Copy window**,
+**Copy all charts**, **Copy sidebar only** and **Select portion** start unassigned. See
+[Windows shortcuts](windows-shortcuts.md#assign-a-shortcut).
 
 ## TradingView: verified and not
 

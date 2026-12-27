@@ -137,6 +137,12 @@ impl DegenViewApp {
                 }
                 AppAction::OpenPortfolio => self.open_portfolio(ctx),
                 AppAction::OpenPine => self.open_pine(ctx),
+                AppAction::NewEditor { window } => {
+                    self.create_editor_tab(Some(crate::pine_studio::Document::Library), window)
+                }
+                AppAction::FocusEditor(id) => {
+                    self.tabs.show(ctx, id);
+                }
                 AppAction::ScriptsImported => self.sync.note_scripts_changed(),
                 AppAction::ChooseTradingViewImport => self.import_tradingview(Start::Choose, ctx),
                 AppAction::OpenSetupAssistant => self.open_setup_assistant(ctx),
@@ -174,6 +180,9 @@ impl DegenViewApp {
                 AppAction::ApplyGraphics(prefs) => {
                     self.graphics_prefs = prefs;
                     ctx.request_repaint();
+                }
+                AppAction::OpenShortcutSettings => {
+                    self.open_settings_page(ctx, SettingsHost::open_shortcuts);
                 }
                 AppAction::OpenSnapshotSettings => {
                     self.open_settings_page(ctx, SettingsHost::open_snapshots);
@@ -227,6 +236,7 @@ impl DegenViewApp {
                 }
                 AppAction::OpenWatchlistInNewTab(item) => self.add_watchlist_tab(item, ctx),
                 AppAction::AddPineScript {
+                    update,
                     script_id,
                     name,
                     source,
@@ -237,7 +247,11 @@ impl DegenViewApp {
                             && let TabContent::Chart(workspace) = &mut *content
                         {
                             let script = NewScript::new(script_id.clone(), &name, &source);
-                            let outcome = workspace.add_script_on_focused(script);
+                            let outcome = if update {
+                                workspace.apply_editor_script(script)
+                            } else {
+                                workspace.add_script_on_focused(script)
+                            };
                             waiting =
                                 matches!(outcome, AddOutcome::AwaitingInputs(_)).then(|| tab.id());
                             break;

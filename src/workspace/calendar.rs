@@ -3,11 +3,20 @@
 
 use super::ChartWorkspace;
 use crate::clock::now_ms;
+use crate::model::timezone::effective_offset_secs;
 use crate::ui;
 use crate::ui::calendar::panel::{self, Action, PanelState};
+use degenview_calendar::week;
 use eframe::egui;
 
 impl ChartWorkspace {
+    pub(super) fn toggle_calendar(&mut self) {
+        if self.calendar_panel.take().is_none() {
+            let now = self.replay.end_ms().unwrap_or_else(now_ms);
+            self.calendar_panel = Some(PanelState::at(week::local_day(now, effective_offset_secs)));
+        }
+    }
+
     /// Opens the panel where a marker's popover asked for it.
     pub(super) fn take_calendar_requests(&mut self) {
         let asked = self
@@ -32,9 +41,9 @@ impl ChartWorkspace {
             .unwrap_or_default();
         let action = egui::Panel::right(egui::Id::unique(("economic_calendar", self.id)))
             .resizable(true)
-            .default_size(340.0)
+            .default_size(402.0)
             .min_size(300.0)
-            .max_size(560.0)
+            .max_size(620.0)
             .frame(
                 egui::Frame::new()
                     .fill(ui::theme::chrome())
@@ -60,8 +69,13 @@ impl ChartWorkspace {
         match action {
             Some(Action::Close) => self.calendar_panel = None,
             Some(Action::SetFilters(filters)) => {
-                if let Ok(store) = self.store.lock() {
-                    let _ = store.set_calendar_filters(&filters);
+                let result =
+                    degenview_market_core::lock::lock(&self.store).set_calendar_filters(&filters);
+                if let Err(error) = result {
+                    self.announce(
+                        crate::i18n::tr!("Could not save that choice: {error}", error = error),
+                        true,
+                    );
                 }
             }
             None => {}

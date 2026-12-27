@@ -13,13 +13,13 @@ use eframe::egui::Ui;
 pub const PAD: f32 = 12.0;
 pub const END: f32 = 8.0;
 /// The artwork's size, and the gap after it.
-pub const ICON: f32 = 32.0;
+pub const ICON: f32 = 25.0;
 const ICON_GAP: f32 = 12.0;
 /// The symbol column's width while there is a description beside it.
 const SYMBOL: f32 = 136.0;
 const GAP: f32 = 12.0;
 /// The exchange's logo and the gap after it.
-pub const VENUE_LOGO: f32 = 24.0;
+pub const VENUE_LOGO: f32 = 19.0;
 pub const VENUE_GAP: f32 = 10.0;
 /// The widest a venue's name is allowed to make its column.
 const VENUE_TEXT_MAX: f32 = 132.0;
@@ -28,8 +28,8 @@ pub const MARK: f32 = 28.0;
 /// The narrowest a description is still worth a column of its own.
 const MIN_DESCRIPTION: f32 = 110.0;
 
-pub const VENUE_SIZE: f32 = 14.0;
-pub const VENUE_KIND_SIZE: f32 = 13.0;
+pub const VENUE_SIZE: f32 = 13.0;
+pub const VENUE_KIND_SIZE: f32 = 11.5;
 
 /// The columns of one list, as offsets from a row's left edge.
 #[derive(Clone, Copy, Debug, PartialEq)]

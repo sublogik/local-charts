@@ -3,10 +3,10 @@
 //! its market when typed and a script can ask for it.
 //!
 //! A prefix is a provider's watchlist slug ([`DataSource::watchlist_slug`]), a US stock exchange
-//! or a Toronto one (`TSX`, `TSXV`) or the Saudi Exchange (`TADAWUL`), which only Yahoo Finance lists. A US exchange names a
+//! or a venue with a known Yahoo Finance suffix. A US exchange names a
 //! listing, not a provider: the caller says who the user's US stocks come from (`us_stocks`:
 //! Alpaca once its keys are saved, else Yahoo Finance, which needs none).
-//! Anything else (POLONIEX, BITFINEX, HKEX) names a venue no provider
+//! Anything else (POLONIEX, BITFINEX) names a venue no provider
 //! here lists; the parse keeps the prefix so callers can say so.
 
 use crate::DataSource;
@@ -73,6 +73,15 @@ fn suffixed_ticker(suffix: &str, ticker: &str) -> String {
         .rsplit_once('.')
         .filter(|(_, last)| last.eq_ignore_ascii_case(suffix))
         .map_or(ticker, |(bare, _)| bare);
+    // TradingView omits Hong Kong's leading zeroes. Numeric identifiers
+    // remain strings, including when explicitly entered with their suffix.
+    if !bare.is_empty() && bare.bytes().all(|b| b.is_ascii_digit()) {
+        match suffix {
+            "HK" => return format!("{bare:0>4}.{suffix}"),
+            "KS" | "KQ" | "SS" | "SZ" => return format!("{bare:0>6}.{suffix}"),
+            _ => (),
+        }
+    }
     format!("{}.{suffix}", bare.replace('.', "-"))
 }
 
@@ -174,8 +183,18 @@ mod tests {
     }
 
     #[test]
-    fn a_toronto_exchange_is_yahoos_ticker_with_a_suffix() {
+    fn a_supported_exchange_is_yahoos_ticker_with_one_suffix() {
         for (text, symbol) in [
+            ("HKEX:700", "0700.HK"),
+            ("HKEX:0700.HK", "0700.HK"),
+            ("HKEX:80011", "80011.HK"),
+            ("KRX:000660", "000660.KS"),
+            ("KRX:660", "000660.KS"),
+            ("KOSDAQ:247540", "247540.KQ"),
+            ("TSE:7203", "7203.T"),
+            ("SSE:600519", "600519.SS"),
+            ("SZSE:1", "000001.SZ"),
+            ("XETR:SAP", "SAP.DE"),
             ("TSX:RY", "RY.TO"),
             ("tsx: RY.TO", "RY.TO"),
             ("TSX:BBD.B", "BBD-B.TO"),
@@ -295,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_venue_no_provider_serves_keeps_its_prefix() {
-        for prefix in ["POLONIEX", "BITFINEX", "HKEX", "SSE", "CME", "FX"] {
+        for prefix in ["POLONIEX", "BITFINEX", "CME", "FX"] {
             let query = parse(&format!("{}:BTCUSDT", prefix.to_lowercase())).unwrap();
             assert_eq!(query.source, None, "{prefix}");
             assert_eq!(query.prefix, prefix);

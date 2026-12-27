@@ -28,8 +28,14 @@ fn flag(ui: &mut Ui, country: &str) {
 /// Three rising bars, as many of them lit as the release matters; none for a holiday.
 fn importance_bars(ui: &mut Ui, importance: Importance) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(11.0, 10.0), Sense::hover());
+    if let Some(tip) = paint_importance(ui, rect, importance) {
+        response.on_hover_text(tip);
+    }
+}
+
+fn paint_importance(ui: &Ui, rect: Rect, importance: Importance) -> Option<&'static str> {
     let (lit, color, tip) = match importance {
-        Importance::None => return,
+        Importance::None => return None,
         Importance::Low => (1, theme::text_secondary(), tr!("Low importance")),
         Importance::Medium => (2, theme::text_secondary(), tr!("Medium importance")),
         Importance::High => (3, theme::event_release(), tr!("High importance")),
@@ -47,7 +53,7 @@ fn importance_bars(ui: &mut Ui, importance: Importance) {
         };
         ui.painter().rect_filled(bar, 1.0, fill);
     }
-    response.on_hover_text(tip);
+    Some(tip)
 }
 
 /// Actual, forecast and prior in three columns. Nothing for a speech or a meeting, which has

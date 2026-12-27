@@ -2,6 +2,7 @@
 //! the sheet only edits the parameters and reports a symbol selection.
 mod controls;
 pub(crate) mod ma;
+mod screens;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,8 @@ use eframe::egui::{self, Ui, vec2};
 #[derive(Default)]
 pub struct View {
     snapshot: Option<controls::snapshot::Browser>,
+    selection: table::Selection,
+    screens: screens::Library,
     query: String,
     sort: table::Sort,
     ranked: table::Ranked,
@@ -35,10 +38,13 @@ pub enum Action {
     Stop,
     Close,
     Chart(String),
+    Save,
+    Flag(Vec<String>),
 }
 
 #[derive(Default)]
 pub struct Input<'a> {
+    pub flags: Option<&'a crate::model::watchlist::layout::Flags>,
     pub daily: bool,
     pub busy: bool,
     pub rows: &'a [Row],
@@ -77,7 +83,8 @@ impl View {
         self.desk = controls::Desk::default();
     }
     pub fn clear_filter(&mut self) {
-        self.ranked=table::Ranked::default();
+        self.selection = Default::default();
+        self.ranked = table::Ranked::default();
         self.query.clear();
         self.copied = None;
     }
@@ -108,24 +115,30 @@ impl View {
         prefs: &mut Preferences,
         data: Input<'_>,
     ) -> Option<Action> {
+        let prior = prefs.clone();
+        let before_section = self.section;
+        let before_name = self.screens.current.clone();
+        self.screens.keys(
+            ctx,
+            prefs,
+            &mut self.filters_hidden,
+            &mut self.desk,
+            &mut self.section,
+        );
         let room = ctx.content_rect().size();
-        let width = (room.x - 24.0).max(260.0);
-        let height = (room.y - 24.0).max(260.0);
+        let margin = if self.screens.maximized() { 0.0 } else { 24.0 };
+        let width = (room.x - margin).max(260.0);
+        let height = (room.y - margin).max(260.0);
         let compact = width < 850.0;
         if self.compact != Some(compact) {
             self.compact = Some(compact);
             self.filters_hidden = compact;
-        }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::SHIFT, egui::Key::F)) {
-            self.filters_hidden = false;
-            self.desk.find_filter();
         }
         let id = egui::Id::unique("stock-screener");
         let (action, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
             ui.set_width(width);
             ui.set_height(height);
             ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            let prior = prefs.clone();
             let mut action = None;
             let Some(main) = controls::layout(ui, prefs, &mut self.filters_hidden, &mut self.desk)
             else {
@@ -134,7 +147,7 @@ impl View {
             let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(main));
             ui.set_clip_rect(ui.clip_rect().intersect(main));
             let bars = |ui: &mut Ui| {
-                action = controls::header(ui, prefs, &data, &mut self.filters_hidden);
+                action = controls::header(ui, prefs, &data, self);
                 self.desk.ribbon(ui, prefs, &mut self.filters_hidden);
                 controls::navigation(ui, self, prefs);
             };
@@ -144,10 +157,15 @@ impl View {
                 .auto_shrink([false, true])
                 .show(ui, bars);
             let changed = !prefs.same_request(&prior);
+            if self.screens.query != self.query || changed {
+                self.selection = Default::default();
+                self.screens.query.clone_from(&self.query);
+            }
             let displayed = if changed {
                 vec![]
-            } else if data.daily{
-                self.ranked.daily(data.rows,&self.query,&self.sort,data.stamp)
+            } else if data.daily {
+                self.ranked
+                    .daily(data.rows, &self.query, &self.sort, data.stamp)
             } else {
                 table::matching(data.rows, &self.query, &self.sort)
             };
@@ -182,19 +200,29 @@ impl View {
                 ui.centered_and_justified(|ui| {
                     ui.label(kit::text(text, 14.0, kit::MEDIUM, theme::text_secondary()));
                 });
-            } else if let Some(ticker) =
-                table::show(ui, displayed, &mut self.sort, self.section, prefs)
-            {
-                action = Some(Action::Chart(ticker));
+            } else if let Some(choice) = table::show(ui, displayed, self, prefs, data.flags) {
+                action = Some(choice);
             }
             action
         });
+        self.screens
+            .remember(&prior, prefs, before_section, self.section, before_name);
+        if self.screens.prompt(ctx, prefs, self.section) {
+            return Some(Action::Save);
+        }
+        if self.screens.editing() {
+            return None;
+        }
         if escaped {
             if self.desk.cancel() {
                 return None;
             }
             if compact && !self.filters_hidden {
                 self.filters_hidden = true;
+                return None;
+            }
+            if self.screens.maximized() {
+                self.screens.maximize(&mut self.filters_hidden);
                 return None;
             }
             return Some(Action::Close);

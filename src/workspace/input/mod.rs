@@ -1,5 +1,7 @@
 //! Keyboard shortcuts on the workspace.
 
+mod navigation;
+pub(super) mod note;
 use super::ChartWorkspace;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::snapshot::SnapshotAction;
@@ -10,6 +12,8 @@ use eframe::egui;
 impl ChartWorkspace {
     pub(super) fn handle_keyboard(&mut self, ui: &egui::Ui) {
         self.context.line_key = None;
+        self.context.price_action = None;
+        self.watchlist_pane.allow_browsing(false);
         // A sheet over the charts has the keyboard: none of these shortcuts, the snapshot ones
         // included, act on the charts under it.
         if self.sheet_over_charts() {
@@ -22,7 +26,24 @@ impl ChartWorkspace {
             && self.interval_jump.is_none()
             && !self.covered_for_keys(ui.ctx())
             && crate::ui::kit::focus::chords_reach(ui);
-        if chart_keys && ui.input_mut(|input| shortcut::SYMBOL_SEARCH.consume(input)) {
+        let table_cell = crate::ui::table_cell_selected(ui.ctx());
+        self.watchlist_pane
+            .allow_browsing(chart_keys && !table_cell && self.tools.selection().is_none());
+        if chart_keys
+            && !table_cell
+            && (self.handle_watchlist_keys(ui) || self.chart_navigation(ui))
+        {
+            return;
+        }
+        if chart_keys
+            && !table_cell
+            && ui.input_mut(|input| shortcut::ECONOMIC_CALENDAR.consume_once(input))
+        {
+            self.toggle_calendar();
+            return;
+        }
+        if chart_keys && !table_cell && ui.input_mut(|input| shortcut::SYMBOL_SEARCH.consume(input))
+        {
             self.open_symbol_picker();
             return;
         }
@@ -32,20 +53,25 @@ impl ChartWorkspace {
             && !crate::ui::table_cell_selected(ui.ctx())
             && ui.input_mut(|input| shortcut::OPEN_INDICATORS.consume_once(input))
         {
-            // Some keyboards emit both the key and its text in the same frame.
-            ui.input_mut(|input| {
-                input
-                    .events
-                    .retain(|event| !matches!(event, egui::Event::Text(text) if text == "/"))
-            });
             self.indicator_picker.open();
             return;
         }
-        // A digit typed on the chart opens the interval box, as on TradingView.
+        // Both digit rows arrive as egui::Key::Num*. The Windows event loop preserves the
+        // row for us. Comma stays an interval shortcut even on laptops with no keypad.
+        if chart_keys
+            && self.market_charts() > 0
+            && crate::ui::kit::focus::keys_reach(ui)
+            && !crate::ui::table_cell_selected(ui.ctx())
+            && !crate::ui::window::digits::keypad(ui.ctx())
+            && let Some(seed) = ui.input_mut(symbol_seed)
+        {
+            self.symbol_picker.open_typed(&seed);
+            return;
+        }
         self.open_interval_jump_on_typing(ui);
         // A text field (the properties dialog's) keeps its own undo and its Option+letters, and a
         // modal dialog keeps everything.
-        let reach = crate::ui::kit::focus::chords_reach(ui);
+        let reach = chart_keys && self.interval_jump.is_none() && !table_cell;
         let (undo, redo) =
             ui.input(|input| (shortcut::UNDO.peek(input), shortcut::REDO.peek(input)));
         if undo && reach {
@@ -117,14 +143,26 @@ impl ChartWorkspace {
             self.set_scale_inverted(chart_id, !chart.scale_inverted);
         }
         // The snapshot shortcuts act on the focused chart, the one whose frame is lit.
-        if reach && let Some(chart_id) = self.resolved_focused_id() {
+        if chart_keys
+            && !crate::ui::table_cell_selected(ui.ctx())
+            && let Some(chart_id) = self.resolved_focused_id()
+        {
+            if ui.input_mut(|input| shortcut::COPY_WINDOW.consume_once(input)) {
+                self.copy_window(ui.ctx(), false);
+            } else if ui.input_mut(|input| shortcut::COPY_SIDEBAR.consume_once(input)) {
+                self.copy_window(ui.ctx(), true);
+            } else if ui.input_mut(|input| shortcut::COPY_GRID.consume_once(input)) {
+                self.copy_chart_layout(ui.ctx());
+            } else if ui.input_mut(|input| shortcut::SELECT_PORTION.consume_once(input)) {
+                self.begin_portion_selection();
+            }
             for action in [
                 SnapshotAction::Download,
                 SnapshotAction::CopyImage,
                 SnapshotAction::CopyLink,
             ] {
                 let pressed = shortcut::snapshot(action)
-                    .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume(input)));
+                    .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume_once(input)));
                 if pressed {
                     self.begin_snapshot(ui.ctx(), chart_id, action);
                 }
@@ -132,11 +170,43 @@ impl ChartWorkspace {
         }
         // macOS owns Save in its menu (`NativeCommand::SaveCurrentLayout`); everywhere else the
         // shortcut is handled here, in the tab that has focus.
-        if !shortcut::is_mac()
+        if reach
+            && !shortcut::is_mac()
             && !self.layout.is_prompting()
             && ui.input_mut(|input| shortcut::SAVE.consume(input))
         {
             self.save_layout(ui.ctx());
         }
     }
+}
+
+/// Only committed text starts a lookup. Leave shortcuts and paste operations to their
+/// respective handlers, and do not lose leading zeros, a venue prefix or same-frame input.
+fn symbol_seed(input: &mut egui::InputState) -> Option<String> {
+    use egui::{Event, ImeEvent};
+    let m = input.modifiers;
+    if m.command
+        || m.ctrl
+        || m.alt
+        || input.events.iter().any(|e| {
+            matches!(e,
+                Event::Key{modifiers:m,pressed:true,..} if m.command || m.ctrl || m.alt
+            )
+        })
+        || shortcut::custom::takes_shift_letter(input)
+    {
+        return None;
+    }
+    let text = |e: &Event| matches!(e, Event::Text(_) | Event::Ime(ImeEvent::Commit(_)));
+    let mut seed = String::new();
+    for e in input.events.iter().filter(|e| text(e)) {
+        if let Event::Text(part) | Event::Ime(ImeEvent::Commit(part)) = e {
+            seed.push_str(part);
+        }
+    }
+    if !seed.starts_with(char::is_alphanumeric) {
+        return None;
+    }
+    input.events.retain(|e| !text(e));
+    Some(seed)
 }

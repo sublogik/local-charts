@@ -406,6 +406,12 @@ const IBKR: [Timeframe; 5] = [
     Timeframe::DAY_1,
 ];
 
+/// Some providers stamp half hours on the session open. Indian shares start
+/// at 09:15 local, so their 09:45 candle spans two clock hours. Fold from
+/// quarter hours so no trade leaks into the wrong clock bucket.
+const QUARTER_HOUR_SESSION: [Timeframe; 4] =
+    [minutes(1), minutes(5), minutes(15), Timeframe::DAY_1];
+
 /// Both REST sources support 10-minute bars. Hours and higher periods use the
 /// same New York session boundaries as the other stock venues.
 const STOCK_REST: [Timeframe; 6] = [
@@ -633,6 +639,11 @@ impl DataSource {
         if self == Self::Ibkr && self.option(symbol).is_some() {
             return Some(IBKR_OPTION.as_slice());
         }
+        if matches!(self, Self::Ibkr | Self::Yahoo)
+            && matches!(grid, Grid::Zoned(zone) if zone.name == "Asia/Kolkata")
+        {
+            return Some(&QUARTER_HOUR_SESSION);
+        }
         if self != Self::Yahoo {
             return None;
         }
@@ -763,6 +774,11 @@ impl DataSource {
         if held != self {
             return held.market_grid(&name);
         }
+        if self == Self::Ibkr
+            && let Some(listing) = crate::market::ibkr_listing::parse(symbol)
+        {
+            return listing.grid();
+        }
         if self == Self::Yahoo
             && let Some(listing) = crate::market::yahoo_listing::find(symbol)
         {
@@ -795,6 +811,7 @@ impl DataSource {
             return held.schedule(&name);
         }
         match self {
+            Self::Ibkr => crate::market::ibkr_listing::parse(symbol).and_then(|l| l.schedule()),
             Self::Yahoo => {
                 crate::market::yahoo_listing::find(symbol).and_then(|listing| listing.schedule)
             }

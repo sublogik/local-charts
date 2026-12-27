@@ -745,3 +745,126 @@ fn an_empty_column_says_why_and_hovers_nothing() {
     move_to(&ctx, &mut state, 30.0, 40.0, 5.0);
     assert_eq!(state.profile_hover, None);
 }
+
+fn hotkey(key: Key, mut modifiers: Modifiers) -> Event {
+    if modifiers.command {
+        modifiers.ctrl = !shortcut::is_mac();
+        modifiers.mac_cmd = shortcut::is_mac();
+    }
+    Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn focused_editor(source: &str, at: usize) -> (egui::Context, EditorState) {
+    let ctx = egui::Context::default();
+    let mut state = EditorState::new("studio-keys", source, source);
+    let mut edit = TextEditState::default();
+    edit.cursor
+        .set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+    edit.store(&ctx, state.id);
+    ctx.memory_mut(|m| m.request_focus(state.id));
+    run_frame(&ctx, &mut state, 0.0, vec![]);
+    (ctx, state)
+}
+
+#[test]
+fn editor_keys_undo_cursor_moves_without_editing_the_script_and_add_rectangular_carets() {
+    let (ctx, mut state) = focused_editor("alpha\nbeta\ngamma", 1);
+    let alt_shift = Modifiers::ALT | Modifiers::SHIFT;
+    let command = Modifiers::COMMAND;
+    let box_key = command | alt_shift;
+    run_frame(
+        &ctx,
+        &mut state,
+        0.1,
+        vec![hotkey(Key::ArrowRight, alt_shift)],
+    );
+    assert_eq!(edit_actions::selection(&ctx, &state), 0..5);
+    run_frame(
+        &ctx,
+        &mut state,
+        0.2,
+        vec![hotkey(Key::ArrowLeft, alt_shift)],
+    );
+    assert_eq!(edit_actions::selection(&ctx, &state), 1..1);
+    run_frame(&ctx, &mut state, 0.3, vec![hotkey(Key::ArrowDown, box_key)]);
+    assert_eq!(state.carets.extra.len(), 1);
+    run_frame(&ctx, &mut state, 0.4, vec![hotkey(Key::PageDown, box_key)]);
+    assert_eq!(state.carets.extra.len(), 2);
+    run_frame(&ctx, &mut state, 0.5, vec![hotkey(Key::U, command)]);
+    assert_eq!(state.carets.extra.len(), 1);
+    run_frame(&ctx, &mut state, 0.6, vec![hotkey(Key::U, command)]);
+    assert!(state.carets.extra.is_empty());
+    assert_eq!(edit_actions::selection(&ctx, &state), 1..1);
+    assert!(!state.is_dirty());
+}
+
+#[test]
+fn replace_with_capture_groups_is_one_undo_and_goto_uses_one_based_lines() {
+    let source = "plot(A)\nplot(B)\nplot(C)";
+    let (ctx, mut state) = focused_editor(source, 0);
+    state.find.query = "plot".into();
+    run_frame(
+        &ctx,
+        &mut state,
+        0.1,
+        vec![hotkey(Key::H, Modifiers::COMMAND)],
+    );
+    assert!(state.find.open && state.find.replace_open);
+    run_frame(&ctx, &mut state, 0.2, vec![hotkey(Key::R, Modifiers::ALT)]);
+    assert!(state.find.options.regex);
+    state.find.query = r"plot\((.)\)".into();
+    state.find.replacement = "show($1)".into();
+    let edit = state.find.replace(&state.source, true).unwrap();
+    apply_undoable(&ctx, &mut state, &edit);
+    run_frame(&ctx, &mut state, 0.3, vec![]);
+    assert_eq!(state.source, "show(A)\nshow(B)\nshow(C)");
+    run_frame(&ctx, &mut state, 0.4, vec![undo_key(false)]);
+    assert_eq!(state.source, source);
+    if !shortcut::is_mac() {
+        run_frame(
+            &ctx,
+            &mut state,
+            0.5,
+            vec![hotkey(Key::G, Modifiers::COMMAND)],
+        );
+        assert!(state.find.line.is_some());
+        run_frame(&ctx, &mut state, 0.6, vec![Event::Text("2".to_owned())]);
+        run_frame(
+            &ctx,
+            &mut state,
+            0.7,
+            vec![hotkey(Key::Enter, Modifiers::NONE)],
+        );
+        assert_eq!(edit_actions::selection(&ctx, &state), 8..8);
+        assert!(!state.find.open);
+    }
+}
+
+#[test]
+fn editor_line_commands_work_for_empty_selections_and_never_intercept_search_input() {
+    let (ctx, mut state) = focused_editor("aa\nbb\ncc", 4);
+    run_frame(&ctx, &mut state, 0.1, vec![Event::Cut]);
+    assert_eq!(state.source, "aa\ncc");
+    run_frame(&ctx, &mut state, 0.2, vec![undo_key(false)]);
+    assert_eq!(state.source, "aa\nbb\ncc");
+    run_frame(
+        &ctx,
+        &mut state,
+        0.3,
+        vec![hotkey(Key::F, Modifiers::COMMAND)],
+    );
+    run_frame(&ctx, &mut state, 0.4, vec![Event::Text("bb".into())]);
+    run_frame(
+        &ctx,
+        &mut state,
+        0.5,
+        vec![hotkey(Key::K, Modifiers::COMMAND | Modifiers::SHIFT)],
+    );
+    assert_eq!(state.source, "aa\nbb\ncc");
+}

@@ -1714,6 +1714,29 @@ fn a_drag_under_demonstration_draws_a_stroke_and_never_pans() {
         "let go with the button"
     );
     assert_eq!(rig.cursor, egui::CursorIcon::Default, "the plain arrow");
+
+    let mut rig = Rig::new();
+    rig.modifiers = Modifiers::ALT;
+    rig.frames(&[]);
+    let from = rig.in_plot();
+    rig.press(from);
+    rig.release(from);
+    assert!(
+        strokes(&rig).is_empty(),
+        "Alt-click is reserved for the chart"
+    );
+    let to = from + Vec2::new(90.0, 40.0);
+    rig.press(from);
+    rig.drag_to(from, to);
+    rig.modifiers = Modifiers::NONE;
+    rig.release(to);
+    assert_eq!(strokes(&rig).len(), 1, "Alt-drag borrows the cursor");
+    assert_eq!(rig.offset(), 0.0);
+    assert!(!rig.card.demonstration_claims_drag());
+    assert!(
+        rig.cursor_mode.caps().edits_drawings,
+        "kept original cursor"
+    );
 }
 
 #[test]

@@ -6,6 +6,7 @@
 //! [`Shortcut::pressed`] and show [`Shortcut::label`] / [`Shortcut::hint`], so the key that works
 //! and the key the UI names can never drift apart.
 
+pub mod custom;
 use crate::i18n::tr;
 use eframe::egui::{Event, InputState, Key, Modifiers};
 
@@ -143,20 +144,36 @@ fn key_name(key: Key) -> &'static str {
         Key::F10 => "F10",
         Key::F11 => "F11",
         Key::F12 => "F12",
-        _ => "?",
+        _ => key.symbol_or_name(),
     }
 }
 
 /// An action's chords per platform. The first chord is the one shown; the rest are aliases.
 #[derive(Clone, Copy, Debug)]
 pub struct Shortcut {
+    id: &'static str,
     mac: &'static [Chord],
     other: &'static [Chord],
 }
 
 impl Shortcut {
     const fn new(mac: &'static [Chord], other: &'static [Chord]) -> Self {
-        Self { mac, other }
+        Self { id: "", mac, other }
+    }
+
+    const fn named(mut self, id: &'static str) -> Self {
+        self.id = id;
+        self
+    }
+
+    fn with_active<T>(&self, mac: bool, read: impl FnOnce(&[Chord]) -> T) -> T {
+        if mac == is_mac()
+            && !self.id.is_empty()
+            && let Some(chord) = custom::override_for(self.id)
+        {
+            return read(chord.as_slice());
+        }
+        read(self.chords(mac))
     }
 
     fn chords(&self, is_mac: bool) -> &'static [Chord] {
@@ -164,9 +181,11 @@ impl Shortcut {
     }
 
     pub fn matches_for(&self, is_mac: bool, key: Key, modifiers: Modifiers) -> bool {
-        self.chords(is_mac)
-            .iter()
-            .any(|chord| chord.matches(is_mac, key, modifiers))
+        self.with_active(is_mac, |chords| {
+            chords
+                .iter()
+                .any(|chord| chord.matches(is_mac, key, modifiers))
+        })
     }
 
     /// Whether a key struck with Option held matches an Option chord by where it sits on the
@@ -176,10 +195,11 @@ impl Shortcut {
     /// by the key the layout gives, so Dvorak and the like keep their own letters.
     fn matches_option_physical(&self, is_mac: bool, physical: Key, modifiers: Modifiers) -> bool {
         modifiers.alt
-            && self
-                .chords(is_mac)
-                .iter()
-                .any(|chord| chord.alt && chord.matches(is_mac, physical, modifiers))
+            && self.with_active(is_mac, |chords| {
+                chords
+                    .iter()
+                    .any(|chord| chord.alt && chord.matches(is_mac, physical, modifiers))
+            })
     }
 
     /// Whether this shortcut's key event is among `input`'s this frame. Leaves the event in place.
@@ -199,11 +219,34 @@ impl Shortcut {
 
     fn take_key(&self, input: &mut InputState, allow_repeat: bool) -> bool {
         let mut pressed = false;
+        let mut text_key = None;
         input.events.retain(|event| {
             let hit = self.matches_event(std::iter::once(event));
+            if hit
+                && let Event::Key { key, modifiers, .. } = event
+                && !modifiers.alt
+                && !modifiers.command
+                && !modifiers.ctrl
+            {
+                text_key = Some(*key);
+            }
             pressed |= hit && (allow_repeat || !matches!(event, Event::Key { repeat: true, .. }));
             !hit
         });
+        // Key and Text can arrive in the same frame. A newly opened field must not
+        // receive the slash, period or shifted character that opened it.
+        if let Some(key) = text_key {
+            let key_text = if key == Key::Space {
+                " "
+            } else {
+                key.symbol_or_name()
+            };
+            if key_text.len() == 1 {
+                input
+                    .events
+                    .retain(|e| !matches!(e,Event::Text(t) if t.eq_ignore_ascii_case(key_text)));
+            }
+        }
         pressed
     }
 
@@ -221,10 +264,12 @@ impl Shortcut {
     }
 
     pub fn label_for(&self, is_mac: bool) -> String {
-        self.chords(is_mac)
-            .first()
-            .map(|chord| chord.label(is_mac))
-            .unwrap_or_default()
+        self.with_active(is_mac, |chords| {
+            chords
+                .first()
+                .map(|chord| chord.label(is_mac))
+                .unwrap_or_default()
+        })
     }
 
     /// The chord to show on this platform, like `⌘S` or `Ctrl+S`.
@@ -234,7 +279,11 @@ impl Shortcut {
 
     /// `text` with the chord appended: "Save the script (⌘S)".
     pub fn hint(&self, text: &str) -> String {
-        tr!("{text} ({shortcut})", text = text, shortcut = self.label())
+        let shortcut = self.label();
+        if shortcut.is_empty() {
+            return text.to_owned();
+        }
+        tr!("{text} ({shortcut})", text = text, shortcut = shortcut)
     }
 }
 
@@ -300,13 +349,13 @@ pub const PREVIOUS_TAB: Shortcut = Shortcut::new(
 /// Open the Pine Studio's script picker.
 pub const OPEN_SCRIPT_PICKER: Shortcut = Shortcut::new(
     &[Chord::new(Key::S).control().primary()],
-    &[Chord::new(Key::B).primary()],
+    &[Chord::new(Key::O).primary(), Chord::new(Key::B).primary()],
 );
 
 /// Show or hide the Pine Studio's preview chart.
 pub const TOGGLE_PREVIEW_CHART: Shortcut = Shortcut::new(
     &[Chord::new(Key::P).alt().primary()],
-    &[Chord::new(Key::P).primary().shift()],
+    &[Chord::new(Key::P).primary().alt()],
 );
 
 pub const FIND: Shortcut = Shortcut::new(
@@ -314,10 +363,8 @@ pub const FIND: Shortcut = Shortcut::new(
     &[Chord::new(Key::F).primary()],
 );
 
-pub const FIND_NEXT: Shortcut = Shortcut::new(
-    &[Chord::new(Key::G).primary()],
-    &[Chord::new(Key::F3), Chord::new(Key::G).primary()],
-);
+pub const FIND_NEXT: Shortcut =
+    Shortcut::new(&[Chord::new(Key::G).primary()], &[Chord::new(Key::F3)]);
 
 pub const FIND_PREVIOUS: Shortcut = Shortcut::new(
     &[Chord::new(Key::G).primary().shift()],
@@ -356,7 +403,10 @@ pub const COMPLETE: Shortcut = Shortcut::new(
         Chord::new(Key::Space).control(),
         Chord::new(Key::Escape).alt(),
     ],
-    &[Chord::new(Key::Space).control()],
+    &[
+        Chord::new(Key::Space).control(),
+        Chord::new(Key::I).primary(),
+    ],
 );
 
 /// Jump from a name to where it is declared (the editor also does it on ⌘-click). The Mac chord is
@@ -386,7 +436,10 @@ pub const SELECT_ALL_OCCURRENCES: Shortcut = Shortcut::new(
         Chord::new(Key::F3).alt(),
         Chord::new(Key::G).control().primary(),
     ],
-    &[Chord::new(Key::F3).alt()],
+    &[
+        Chord::new(Key::F3).alt(),
+        Chord::new(Key::L).primary().shift(),
+    ],
 );
 
 /// Adds a caret on the line above the topmost caret.
@@ -446,7 +499,8 @@ pub const DEBUG_TOGGLE_BREAKPOINT: Shortcut =
 pub const DUPLICATE_DRAWING: Shortcut = Shortcut::new(
     &[Chord::new(Key::D).primary()],
     &[Chord::new(Key::D).primary()],
-);
+)
+.named("DUPLICATE_DRAWING");
 
 /// Copies the selected drawings. The platform reports this as an `Event::Copy`, not a key, so
 /// the chart answers that event; the chord is here so the menus print the real binding.
@@ -477,23 +531,29 @@ pub const SELECT_ALL: Shortcut = Shortcut::new(
 /// Arms a line tool: Alt (Option on a Mac) and a letter, as on TradingView. The J of the
 /// horizontal ray is TradingView's default, which none of its help pages states.
 pub const TOOL_TREND_LINE: Shortcut =
-    Shortcut::new(&[Chord::new(Key::T).alt()], &[Chord::new(Key::T).alt()]);
+    Shortcut::new(&[Chord::new(Key::T).alt()], &[Chord::new(Key::T).alt()])
+        .named("TOOL_TREND_LINE");
 pub const TOOL_HORIZONTAL_LINE: Shortcut =
-    Shortcut::new(&[Chord::new(Key::H).alt()], &[Chord::new(Key::H).alt()]);
+    Shortcut::new(&[Chord::new(Key::H).alt()], &[Chord::new(Key::H).alt()])
+        .named("TOOL_HORIZONTAL_LINE");
 pub const TOOL_HORIZONTAL_RAY: Shortcut =
-    Shortcut::new(&[Chord::new(Key::J).alt()], &[Chord::new(Key::J).alt()]);
+    Shortcut::new(&[Chord::new(Key::J).alt()], &[Chord::new(Key::J).alt()])
+        .named("TOOL_HORIZONTAL_RAY");
 pub const TOOL_VERTICAL_LINE: Shortcut =
-    Shortcut::new(&[Chord::new(Key::V).alt()], &[Chord::new(Key::V).alt()]);
+    Shortcut::new(&[Chord::new(Key::V).alt()], &[Chord::new(Key::V).alt()])
+        .named("TOOL_VERTICAL_LINE");
 pub const TOOL_CROSSLINE: Shortcut =
-    Shortcut::new(&[Chord::new(Key::C).alt()], &[Chord::new(Key::C).alt()]);
+    Shortcut::new(&[Chord::new(Key::C).alt()], &[Chord::new(Key::C).alt()]).named("TOOL_CROSSLINE");
 pub const TOOL_FIB_RETRACEMENT: Shortcut =
-    Shortcut::new(&[Chord::new(Key::F).alt()], &[Chord::new(Key::F).alt()]);
+    Shortcut::new(&[Chord::new(Key::F).alt()], &[Chord::new(Key::F).alt()])
+        .named("TOOL_FIB_RETRACEMENT");
 pub const TOOL_RECTANGLE: Shortcut = Shortcut::new(
     &[Chord::new(Key::R).alt().shift()],
     &[Chord::new(Key::R).alt().shift()],
-);
+)
+.named("TOOL_RECTANGLE");
 pub const OPEN_INDICATORS: Shortcut =
-    Shortcut::new(&[Chord::new(Key::Slash)], &[Chord::new(Key::Slash)]);
+    Shortcut::new(&[Chord::new(Key::Slash)], &[Chord::new(Key::Slash)]).named("OPEN_INDICATORS");
 
 /// The shortcut that places or arms `tool`, for the tools that have one.
 pub fn tool(tool: crate::model::Tool) -> Option<Shortcut> {
@@ -513,48 +573,150 @@ pub fn tool(tool: crate::model::Tool) -> Option<Shortcut> {
 
 /// A price alert at the crosshair's price. TradingView's Alt+A.
 pub const ADD_ALERT: Shortcut =
-    Shortcut::new(&[Chord::new(Key::A).alt()], &[Chord::new(Key::A).alt()]);
+    Shortcut::new(&[Chord::new(Key::A).alt()], &[Chord::new(Key::A).alt()]).named("ADD_ALERT");
 /// A buy limit order at the crosshair's price, when that is below the market.
 pub const BUY_LIMIT: Shortcut = Shortcut::new(
     &[Chord::new(Key::B).alt().shift()],
     &[Chord::new(Key::B).alt().shift()],
-);
+)
+.named("BUY_LIMIT");
 /// A sell limit order at the crosshair's price, when that is above the market.
 pub const SELL_LIMIT: Shortcut = Shortcut::new(
     &[Chord::new(Key::S).alt().shift()],
     &[Chord::new(Key::S).alt().shift()],
-);
+)
+.named("SELL_LIMIT");
 /// The order ticket at the crosshair's price. TradingView's Shift+T.
 pub const ADD_ORDER: Shortcut =
-    Shortcut::new(&[Chord::new(Key::T).shift()], &[Chord::new(Key::T).shift()]);
+    Shortcut::new(&[Chord::new(Key::T).shift()], &[Chord::new(Key::T).shift()]).named("ADD_ORDER");
 
 /// Opens the symbol picker to change the focused chart's market.
 pub const SYMBOL_SEARCH: Shortcut = Shortcut::new(
     &[Chord::new(Key::K).primary()],
     &[Chord::new(Key::K).primary()],
-);
+)
+.named("SYMBOL_SEARCH");
 
 /// Hides or shows every drawing on the chart.
 pub const HIDE_DRAWINGS: Shortcut = Shortcut::new(
     &[Chord::new(Key::H).control().alt()],
     &[Chord::new(Key::H).control().alt()],
-);
+)
+.named("HIDE_DRAWINGS");
 
 /// Saves the focused chart's snapshot as an image file.
 pub const SNAPSHOT_DOWNLOAD: Shortcut = Shortcut::new(
     &[Chord::new(Key::S).primary().alt()],
     &[Chord::new(Key::S).primary().alt()],
-);
+)
+.named("SNAPSHOT_DOWNLOAD");
 
 /// Puts the focused chart's snapshot on the clipboard as an image.
 pub const SNAPSHOT_COPY_IMAGE: Shortcut = Shortcut::new(
     &[Chord::new(Key::S).primary().shift()],
     &[Chord::new(Key::S).primary().shift()],
+)
+.named("SNAPSHOT_COPY_IMAGE");
+
+// Chart shortcuts that use the same physical combination on both platforms. Primary
+// resolves to Command on macOS and Control elsewhere.
+macro_rules! chart_key {
+    ($id:ident, $chord:expr) => {
+        pub const $id: Shortcut = Shortcut::new(&[$chord], &[$chord]).named(stringify!($id));
+    };
+}
+/// List actions have their own focus scope. The same keys can do something else over a chart.
+macro_rules! local_key {
+    ($id:ident, $($chord:expr),+) => {
+        pub(crate) const $id: Shortcut = Shortcut::new(&[$($chord),+], &[$($chord),+]);
+    };
+}
+pub const GO_TO_LINE: Shortcut = Shortcut::new(
+    &[Chord::new(Key::L).primary()],
+    &[Chord::new(Key::G).primary()],
 );
+local_key!(
+    EDITOR_PALETTE,
+    Chord::new(Key::F1),
+    Chord::new(Key::P).primary().shift()
+);
+local_key!(EDITOR_CONSOLE, Chord::new(Key::Backtick).primary());
+local_key!(EDITOR_TAB, Chord::new(Key::T).alt().shift());
+local_key!(EDITOR_WINDOW, Chord::new(Key::W).alt().shift());
+local_key!(EDITOR_REPLACE, Chord::new(Key::H).primary());
+local_key!(FIND_CASE, Chord::new(Key::C).alt());
+local_key!(FIND_REGEX, Chord::new(Key::R).alt());
+local_key!(FIND_WORD, Chord::new(Key::W).alt());
+local_key!(FIND_ALL, Chord::new(Key::Enter).alt());
+local_key!(NEXT_ROW, Chord::new(Key::ArrowDown), Chord::new(Key::Space));
+local_key!(
+    PREVIOUS_ROW,
+    Chord::new(Key::ArrowUp),
+    Chord::new(Key::Space).shift()
+);
+local_key!(EXTEND_DOWN, Chord::new(Key::ArrowDown).shift());
+local_key!(EXTEND_UP, Chord::new(Key::ArrowUp).shift());
+local_key!(SELECT_ROWS, Chord::new(Key::A).primary());
+local_key!(FLAG_ROWS, Chord::new(Key::Enter).alt());
+local_key!(NEW_SCREEN, Chord::new(Key::N).shift());
+local_key!(OPEN_SCREEN, Chord::new(Key::Period));
+local_key!(FIND_FILTER, Chord::new(Key::F).shift());
+local_key!(ADD_COLUMN, Chord::new(Key::C).shift());
+local_key!(MAXIMIZE_SCREEN, Chord::new(Key::M).shift());
+local_key!(
+    DELETE_ALERTS,
+    Chord::new(Key::Delete).shift(),
+    Chord::new(Key::Backspace).shift()
+);
+local_key!(ACCEPT_EDITS, Chord::new(Key::Enter).primary());
+local_key!(OPEN_ROW, Chord::new(Key::Enter));
+local_key!(
+    REMOVE_ROW,
+    Chord::new(Key::Delete),
+    Chord::new(Key::Backspace)
+);
+
+chart_key!(OPEN_LAYOUT, Chord::new(Key::Period));
+chart_key!(DATA_WINDOW, Chord::new(Key::D).alt());
+chart_key!(CHART_AI, Chord::new(Key::K).alt());
+chart_key!(SWITCH_SESSION, Chord::new(Key::E).alt().shift());
+chart_key!(GO_TO_DATE, Chord::new(Key::G).alt());
+chart_key!(SYMBOL_NOTE, Chord::new(Key::N).alt());
+chart_key!(FULLSCREEN, Chord::new(Key::F).shift());
+chart_key!(PAN_ONE_LEFT, Chord::new(Key::ArrowLeft));
+chart_key!(PAN_ONE_RIGHT, Chord::new(Key::ArrowRight));
+chart_key!(PAN_LEFT, Chord::new(Key::ArrowLeft).primary());
+chart_key!(PAN_RIGHT, Chord::new(Key::ArrowRight).primary());
+chart_key!(FIRST_BAR, Chord::new(Key::ArrowLeft).alt().shift());
+chart_key!(ZOOM_IN, Chord::new(Key::ArrowUp).primary());
+chart_key!(ZOOM_OUT, Chord::new(Key::ArrowDown).primary());
+chart_key!(NEXT_CHART, Chord::new(Key::Tab));
+chart_key!(PREVIOUS_CHART, Chord::new(Key::Tab).shift());
+chart_key!(MAXIMIZE_CHART, Chord::new(Key::Enter).alt());
+chart_key!(PLAY_PAUSE, Chord::new(Key::ArrowDown).shift());
+chart_key!(STEP_FORWARD, Chord::new(Key::ArrowRight).shift());
+chart_key!(ADD_TO_WATCHLIST, Chord::new(Key::W).alt());
+chart_key!(CHOOSE_WATCHLIST, Chord::new(Key::W).primary().alt());
+chart_key!(CHANGE_WATCHLIST, Chord::new(Key::W).shift());
+chart_key!(OPEN_DOM, Chord::new(Key::D).shift());
+chart_key!(MARKET_BUY, Chord::new(Key::B).shift());
+chart_key!(MARKET_SELL, Chord::new(Key::S).shift());
+
+pub const ECONOMIC_CALENDAR: Shortcut = Shortcut::new(
+    &[Chord::new(Key::E).primary().shift()],
+    &[Chord::new(Key::E).primary().shift()],
+)
+.named("ECONOMIC_CALENDAR");
+
+pub const COPY_WINDOW: Shortcut = Shortcut::new(&[], &[]).named("COPY_WINDOW");
+pub const COPY_GRID: Shortcut = Shortcut::new(&[], &[]).named("COPY_GRID");
+pub const COPY_SIDEBAR: Shortcut = Shortcut::new(&[], &[]).named("COPY_SIDEBAR");
+pub const SELECT_PORTION: Shortcut = Shortcut::new(&[], &[]).named("SELECT_PORTION");
 
 /// Uploads the focused chart's snapshot and copies its link.
 pub const SNAPSHOT_COPY_LINK: Shortcut =
-    Shortcut::new(&[Chord::new(Key::S).alt()], &[Chord::new(Key::S).alt()]);
+    Shortcut::new(&[Chord::new(Key::S).alt()], &[Chord::new(Key::S).alt()])
+        .named("SNAPSHOT_COPY_LINK");
 
 /// The shortcut that takes `action`'s snapshot, for the rows that have one.
 pub fn snapshot(action: crate::model::chart::snapshot::SnapshotAction) -> Option<Shortcut> {
@@ -570,27 +732,29 @@ pub fn snapshot(action: crate::model::chart::snapshot::SnapshotAction) -> Option
 /// Resets the focused chart's view: the newest bars at the default spacing, autoscale on.
 /// TradingView's Alt+R.
 pub const RESET_VIEW: Shortcut =
-    Shortcut::new(&[Chord::new(Key::R).alt()], &[Chord::new(Key::R).alt()]);
+    Shortcut::new(&[Chord::new(Key::R).alt()], &[Chord::new(Key::R).alt()]).named("RESET_VIEW");
 
 /// Scrolls the focused chart to its most recent bar, keeping the zoom. TradingView's Alt+Shift+→.
 pub const SCROLL_TO_LATEST: Shortcut = Shortcut::new(
     &[Chord::new(Key::ArrowRight).alt().shift()],
     &[Chord::new(Key::ArrowRight).alt().shift()],
-);
+)
+.named("SCROLL_TO_LATEST");
 
 /// Switches the focused chart's price scale to Percent, or back to Regular when it already is.
 /// TradingView's Alt+P.
 pub const SCALE_PERCENT: Shortcut =
-    Shortcut::new(&[Chord::new(Key::P).alt()], &[Chord::new(Key::P).alt()]);
+    Shortcut::new(&[Chord::new(Key::P).alt()], &[Chord::new(Key::P).alt()]).named("SCALE_PERCENT");
 
 /// Switches the focused chart's price scale to Logarithmic, or back to Regular when it already
 /// is. TradingView's Alt+L.
 pub const SCALE_LOGARITHMIC: Shortcut =
-    Shortcut::new(&[Chord::new(Key::L).alt()], &[Chord::new(Key::L).alt()]);
+    Shortcut::new(&[Chord::new(Key::L).alt()], &[Chord::new(Key::L).alt()])
+        .named("SCALE_LOGARITHMIC");
 
 /// Flips the focused chart's price scale so prices grow downward, or back. TradingView's Alt+I.
 pub const SCALE_INVERT: Shortcut =
-    Shortcut::new(&[Chord::new(Key::I).alt()], &[Chord::new(Key::I).alt()]);
+    Shortcut::new(&[Chord::new(Key::I).alt()], &[Chord::new(Key::I).alt()]).named("SCALE_INVERT");
 
 /// The shortcut that switches to `mode`, for the modes that have one. TradingView documents none
 /// for Indexed to 100, so none is invented.
@@ -605,7 +769,7 @@ pub fn scale_mode(mode: crate::model::chart::price_scale::PriceScaleMode) -> Opt
 
 /// Opens or closes the Object tree.
 pub const OBJECT_TREE: Shortcut =
-    Shortcut::new(&[Chord::new(Key::O).alt()], &[Chord::new(Key::O).alt()]);
+    Shortcut::new(&[Chord::new(Key::O).alt()], &[Chord::new(Key::O).alt()]).named("OBJECT_TREE");
 
 pub const UNDO: Shortcut = Shortcut::new(
     &[Chord::new(Key::Z).primary()],
@@ -624,7 +788,7 @@ pub const REDO: Shortcut = Shortcut::new(
 mod tests {
     use super::*;
 
-    const ALL: [(&str, Shortcut); 66] = [
+    const ALL: &[(&str, Shortcut)] = &[
         ("add alert", ADD_ALERT),
         ("buy limit", BUY_LIMIT),
         ("sell limit", SELL_LIMIT),
@@ -676,6 +840,32 @@ mod tests {
         ("symbol search", SYMBOL_SEARCH),
         ("hide drawings", HIDE_DRAWINGS),
         ("snapshot download", SNAPSHOT_DOWNLOAD),
+        ("open layout", OPEN_LAYOUT),
+        ("data window", DATA_WINDOW),
+        ("ask doji", CHART_AI),
+        ("switch session", SWITCH_SESSION),
+        ("go to date", GO_TO_DATE),
+        ("add symbol note", SYMBOL_NOTE),
+        ("full screen", FULLSCREEN),
+        ("move left one bar", PAN_ONE_LEFT),
+        ("move right one bar", PAN_ONE_RIGHT),
+        ("scroll left", PAN_LEFT),
+        ("scroll right", PAN_RIGHT),
+        ("go to first bar", FIRST_BAR),
+        ("zoom in", ZOOM_IN),
+        ("zoom out", ZOOM_OUT),
+        ("next chart", NEXT_CHART),
+        ("previous chart", PREVIOUS_CHART),
+        ("maximize chart", MAXIMIZE_CHART),
+        ("play or pause", PLAY_PAUSE),
+        ("step forward", STEP_FORWARD),
+        ("add to watchlist", ADD_TO_WATCHLIST),
+        ("add to another watchlist", CHOOSE_WATCHLIST),
+        ("change watchlist", CHANGE_WATCHLIST),
+        ("order book", OPEN_DOM),
+        ("review buy order", MARKET_BUY),
+        ("review sell order", MARKET_SELL),
+        ("economic calendar", ECONOMIC_CALENDAR),
         ("snapshot copy image", SNAPSHOT_COPY_IMAGE),
         ("snapshot copy link", SNAPSHOT_COPY_LINK),
         ("percent scale", SCALE_PERCENT),
@@ -741,9 +931,9 @@ mod tests {
         assert_eq!(SAVE.label_for(true), "⌘S");
         assert_eq!(SAVE.label_for(false), "Ctrl+S");
         assert_eq!(OPEN_SCRIPT_PICKER.label_for(true), "⌃⌘S");
-        assert_eq!(OPEN_SCRIPT_PICKER.label_for(false), "Ctrl+B");
+        assert_eq!(OPEN_SCRIPT_PICKER.label_for(false), "Ctrl+O");
         assert_eq!(TOGGLE_PREVIEW_CHART.label_for(true), "⌥⌘P");
-        assert_eq!(TOGGLE_PREVIEW_CHART.label_for(false), "Ctrl+Shift+P");
+        assert_eq!(TOGGLE_PREVIEW_CHART.label_for(false), "Ctrl+Alt+P");
         assert_eq!(FIND_PREVIOUS.label_for(true), "⇧⌘G");
         assert_eq!(FIND_PREVIOUS.label_for(false), "Shift+F3");
         assert_eq!(DUPLICATE_LINE_DOWN.label_for(true), "⌥⇧↓");
@@ -781,7 +971,7 @@ mod tests {
     fn no_two_actions_share_a_chord() {
         for is_mac in [true, false] {
             let mut seen: Vec<(Chord, &str)> = Vec::new();
-            for (name, shortcut) in &ALL {
+            for (name, shortcut) in ALL {
                 for chord in shortcut.chords(is_mac) {
                     if let Some((_, other)) = seen.iter().find(|(c, _)| c == chord) {
                         // ⌘D is Duplicate on the chart and Select Next in the editor; the editor
@@ -969,7 +1159,8 @@ mod tests {
         };
         assert!(FIND_NEXT.matches_for(false, Key::F3, Modifiers::default()));
         assert!(FIND_PREVIOUS.matches_for(false, Key::F3, shift));
-        assert!(FIND_NEXT.matches_for(false, Key::G, ctrl()));
+        assert!(!FIND_NEXT.matches_for(false, Key::G, ctrl()));
+        assert!(GO_TO_LINE.matches_for(false, Key::G, ctrl()));
         assert!(!FIND_NEXT.matches_for(true, Key::F3, Modifiers::default()));
     }
 

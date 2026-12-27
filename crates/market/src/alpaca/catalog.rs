@@ -1,7 +1,6 @@
 //! Alpaca's asset list: every tradable US equity, and the search over it.
 
 use super::Alpaca;
-use super::funds::is_fund;
 use super::wire::ACCOUNT_STATUSES;
 use crate::catalog::search::WIDE_HITS;
 use crate::error::ProviderError;
@@ -30,7 +29,7 @@ impl SymbolSearch for Alpaca {
             return Ok(Found::ranked(vec![result], needle, Cut::First(1)));
         }
         let assets = self.catalog.get(|| self.download_assets(&auth))?;
-        let funds = self.funds();
+        let directory = self.directory.listings(DataSource::Alpaca);
 
         let results: Vec<SearchResult> = assets
             .iter()
@@ -49,7 +48,7 @@ impl SymbolSearch for Alpaca {
                     ),
                     asset.symbol.clone(),
                 )
-                .fund(is_fund(&funds, &asset.symbol))
+                .fund(directory.is_fund(&asset.symbol))
             })
             .collect();
         Ok(Found::ranked(results, needle, Cut::First(WIDE_HITS)))

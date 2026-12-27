@@ -454,6 +454,7 @@ fn position_progress(
         },
     });
     screen.styled.push(Styled {
+        level: None,
         path: vec![start, end],
         color: style.stroke.color,
         width: style.stroke.width,

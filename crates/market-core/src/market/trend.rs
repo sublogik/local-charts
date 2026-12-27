@@ -79,14 +79,19 @@ pub fn last_session_line(candles: &[Kline]) -> Vec<f32> {
 /// inside one UTC day (a European fund's, 08:00 to 16:30 UTC), rather than 24 hours that would
 /// reach into the session before.
 pub fn last_utc_day_line(candles: &[Kline]) -> Vec<f32> {
+    last_trading_day_line(candles, crate::market::bucket::Grid::Utc)
+}
+
+/// Restrict the sparkline to bars on the newest bar's exchange date.
+pub fn last_trading_day_line(candles: &[Kline], grid: crate::market::bucket::Grid) -> Vec<f32> {
     let Some(newest) = candles.last() else {
         return Vec::new();
     };
-    let day = newest.open_time.div_euclid(DAY_MS);
+    let day = grid.trading_day(newest.open_time);
     line_from_open(
         candles
             .iter()
-            .filter(|candle| candle.open_time.div_euclid(DAY_MS) == day),
+            .filter(|candle| grid.trading_day(candle.open_time) == day),
     )
 }
 

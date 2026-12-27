@@ -171,6 +171,10 @@ impl SnapshotHost {
         }
     }
 
+    pub fn include_sidebar(&self) -> bool {
+        lock(&self.prefs).include_sidebar
+    }
+
     pub fn set_include_trading(&self, held: Option<&Store>, include: bool) -> Result<(), String> {
         self.update(held, |prefs| prefs.include_trading = include)
     }

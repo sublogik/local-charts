@@ -46,9 +46,19 @@ impl TradeSide {
         self.panel_visible
     }
 
-    #[cfg(test)]
     pub(in crate::workspace) fn is_sheet_open(&self) -> bool {
         self.sheet_visible
+    }
+
+    pub(in crate::workspace) fn toggle_sheet(&mut self) {
+        if self.sheet.is_sending() {
+            return;
+        }
+        if self.sheet_visible {
+            self.sheet_visible = false;
+        } else {
+            self.open_panel();
+        }
     }
 
     /// Opens the orders panel and the order sheet beside it.
@@ -68,7 +78,6 @@ impl TradeSide {
         self.paper_panel.report_messages(messages);
     }
 
-    #[cfg(test)]
     pub(in crate::workspace) fn sheet(&self) -> &SheetState {
         &self.sheet
     }

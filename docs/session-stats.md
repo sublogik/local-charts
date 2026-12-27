@@ -75,7 +75,11 @@ condition about the gap or the previous day leaves out a day that has no previou
 - **A European ETF** (Yahoo Finance, `MarketHours::ExchangeDays`): the UTC date, which holds its
   exchange's whole session (09:00–17:30 Central European time). Its hourly bars are cut on UTC, not
   on the session, so a day's first bar can hold only the open.
-- **Everything else**: the UTC date.
+- **Exchange-local stocks** in the zoned grid use their local session date. This includes
+  Korean, Japanese, Hong Kong, Taiwanese, mainland Chinese, Singaporean and Indian listings.
+  The same convention applies to stored daily bars and intraday values. A UTC timestamp in
+  the previous evening must not shift the weekday of the local session.
+- **Other markets** use the UTC date.
 - A previous day more than five calendar days earlier is a hole in the data, so nothing is compared
   with it.
 - Bars are the market's own candles up to the replay position, never a constructed chart type's

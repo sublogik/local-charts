@@ -380,7 +380,7 @@ impl SelectorRig {
         let state = &mut self.state;
         let mut output = self.ctx.run_ui(raw, |ui| {
             let list = state.shown_list(input.lists);
-            list_selector(ui, state, &input, list, Self::RECT);
+            list_selector(ui, state, &input, list, Self::RECT, &mut Vec::new());
         });
         output.textures_delta.clear();
     }
@@ -530,23 +530,23 @@ fn sample_list() -> (Watchlist, [EntryId; 3], EntryId) {
 }
 
 #[test]
-fn stock_details_follow_an_unsaved_chart_and_a_folded_list_releases_quotes(){
-    let ctx=egui::Context::default();
-    let mut state=WatchlistSidebarState::default();
-    state.shows_detail=true;
-    let chart=InstrumentId::new(DataSource::Ibkr,"NVDA");
-    show_frame_following(&ctx,&mut state,&[],Some(&chart),vec![]);
-    assert_eq!(state.stock.request.as_ref(),Some(&chart));
+fn stock_details_follow_an_unsaved_chart_and_a_folded_list_releases_quotes() {
+    let ctx = egui::Context::default();
+    let mut state = WatchlistSidebarState::default();
+    state.shows_detail = true;
+    let chart = InstrumentId::new(DataSource::Ibkr, "NVDA");
+    show_frame_following(&ctx, &mut state, &[], Some(&chart), vec![]);
+    assert_eq!(state.stock.request.as_ref(), Some(&chart));
     assert!(state.quote_demand().is_empty());
-    let list=sample_list().0;
-    state.stock.list_folded=true;
-    let next=InstrumentId::new(DataSource::Yahoo,"AMD");
-    show_frame_following(&ctx,&mut state,&[list],Some(&next),vec![]);
+    let list = sample_list().0;
+    state.stock.list_folded = true;
+    let next = InstrumentId::new(DataSource::Yahoo, "AMD");
+    show_frame_following(&ctx, &mut state, &[list], Some(&next), vec![]);
     assert!(state.quote_demand().is_empty());
     assert!(state.trend_demand().is_empty());
-    assert_eq!(state.stock.request.as_ref(),Some(&next));
-    state.shows_detail=false;
-    show_frame_following(&ctx,&mut state,&[],Some(&next),vec![]);
+    assert_eq!(state.stock.request.as_ref(), Some(&next));
+    state.shows_detail = false;
+    show_frame_following(&ctx, &mut state, &[], Some(&next), vec![]);
     assert!(state.stock.request.is_none());
     assert!(state.detail_demand().is_none());
 }
@@ -704,6 +704,57 @@ fn keys_reach_a_selected_row_that_is_drawn() {
         actions
             .iter()
             .any(|action| matches!(action, WatchlistAction::Open(item) if item.id == btc))
+    );
+}
+
+#[test]
+fn list_keys_step_over_sections_and_only_flag_visible_ranges() {
+    use egui::{Key, Modifiers};
+    let (list, [btc, eth, sol], _) = sample_list();
+    let lists = vec![list];
+    let ctx = egui::Context::default();
+    let mut state = primed(&ctx, &lists, btc);
+    let press = |state: &mut WatchlistSidebarState, k, m| {
+        let mut events = key(k);
+        if let egui::Event::Key { modifiers, .. } = &mut events[0] {
+            *modifiers = m;
+        }
+        events.push(egui::Event::Key {
+            key: k,
+            physical_key: Some(k),
+            modifiers: m,
+            pressed: false,
+            repeat: false,
+        });
+        show_frame(&ctx, state, &lists, events)
+    };
+    assert!(
+        matches!(press(&mut state,Key::Space,Modifiers::NONE).as_slice(), [WatchlistAction::Open(item)] if item.id==eth)
+    );
+    assert!(press(&mut state, Key::ArrowDown, Modifiers::SHIFT).is_empty());
+    assert_eq!(state.selected_entry, Some(sol));
+    assert!(state.group.multiple());
+    assert!(
+        matches!(press(&mut state,Key::Enter,Modifiers::ALT).as_slice(), [WatchlistAction::ToggleFlags(items)] if items.len()==2)
+    );
+    assert!(press(&mut state, Key::Delete, Modifiers::NONE).is_empty());
+    let primary = Modifiers::COMMAND
+        | if crate::ui::shortcut::is_mac() {
+            Modifiers::MAC_CMD
+        } else {
+            Modifiers::CTRL
+        };
+    assert!(press(&mut state, Key::A, primary).is_empty());
+    assert!(
+        matches!(press(&mut state,Key::Enter,Modifiers::ALT).as_slice(), [WatchlistAction::ToggleFlags(items)] if items.len()==3)
+    );
+    state.filter.text = "sol".into();
+    assert!(
+        matches!(press(&mut state,Key::Enter,Modifiers::ALT).as_slice(), [WatchlistAction::ToggleFlags(items)] if items.len()==1 && items[0].symbol=="SOLUSDT")
+    );
+    state.filter.text.clear();
+    assert!(
+        matches!(press(&mut state,Key::Space,Modifiers::SHIFT).as_slice(), [WatchlistAction::Open(item)] if item.id==eth)
     );
 }
 

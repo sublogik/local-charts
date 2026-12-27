@@ -3722,7 +3722,7 @@ msgstr "लिखने की अनुमति वाले क्लाइ�
 msgid "Clock resolution"
 msgstr "क्लॉक रिज़ॉल्यूशन"
 
-#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find/mod.rs
 #: src/ui/chart/indicator_picker/mod.rs src/ui/chart/symbol_picker/footer.rs
 #: src/ui/kit/dialog/mod.rs src/ui/paper/tables.rs src/ui/setup/mod.rs
 #: src/ui/snapshot_studio/window/mod.rs src/ui/tradingview/done.rs
@@ -7216,7 +7216,7 @@ msgstr "वित्तीय डेटा उपलब्ध नहीं"
 msgid "Financials…"
 msgstr "वित्तीय आँकड़े…"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Find"
 msgstr "खोजें"
 
@@ -8217,14 +8217,6 @@ msgid "Updates"
 msgstr "अपडेट"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Check GitHub daily"
-msgstr "हर दिन GitHub जाँचें"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Checks go directly to GitHub. No settings are sent. You choose when to download and install."
-msgstr "जाँच सीधे GitHub पर होती है। सेटिंग्स नहीं भेजी जातीं। आप डाउनलोड और इंस्टॉल का समय चुनते हैं।"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Could not reach GitHub. Try again later."
 msgstr "GitHub से कनेक्ट नहीं हुआ। बाद में फिर कोशिश करें।"
 
@@ -8239,14 +8231,6 @@ msgstr "रिलीज़ या चेकसम की पुष्टि न�
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not save the update. Check disk space and permissions."
 msgstr "अपडेट सहेजा नहीं गया। डिस्क में जगह और अनुमतियाँ जाँचें।"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "SHA-256 verified. The installer will open after all windows close. Your profile is kept."
-msgstr "SHA-256 की पुष्टि हुई। सभी विंडो बंद होने के बाद इंस्टॉलर खुलेगा। आपकी प्रोफ़ाइल बनी रहेगी।"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Install and exit"
-msgstr "इंस्टॉल करें और बाहर निकलें"
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Download update"
@@ -8273,10 +8257,6 @@ msgid "Choose a supported Local Charts settings file."
 msgstr "समर्थित Local Charts सेटिंग्स फ़ाइल चुनें।"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Includes appearance, chart preferences, screener filters and templates made with built-in indicators. Excludes keys, accounts, custom scripts, lists and workspaces."
-msgstr "इसमें दिखावट, चार्ट विकल्प, स्क्रीनर फ़िल्टर और अंतर्निर्मित संकेतकों वाले टेम्पलेट हैं। कुंजियाँ, खाते, निजी स्क्रिप्ट, सूचियाँ और कार्यक्षेत्र शामिल नहीं हैं।"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Apply these preferences on next launch? Templates with the same name are kept separately."
 msgstr "अगली बार खोलने पर ये सेटिंग्स लागू करें? एक ही नाम वाले टेम्पलेट अलग रखे जाएँगे।"
 
@@ -8291,10 +8271,6 @@ msgstr "सेटिंग्स पढ़ी या लिखी नहीं �
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not start the installer."
 msgstr "इंस्टॉलर शुरू नहीं हुआ।"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "An update is available. Review it in Settings before downloading."
-msgstr "अपडेट उपलब्ध है। डाउनलोड करने से पहले सेटिंग्स में देखें।"
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Review update"
@@ -9001,10 +8977,6 @@ msgstr "पसंदीदा टूलबार छिपाएँ"
 #: src/ui/chart/legend/mod.rs
 msgid "Hide indicators legend"
 msgstr "इंडिकेटर लेजेंड छिपाएँ"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Hide object tree ({shortcut})"
-msgstr "ऑब्जेक्ट ट्री छिपाएँ ({shortcut})"
 
 #: src/ui/chart/settings/compare.rs
 msgid "Hide on the chart"
@@ -11846,7 +11818,7 @@ msgstr "अगली एक्स-डिविडेंड तारीख"
 msgid "Next extreme"
 msgstr "अगला चरम"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Next match"
 msgstr "अगला मिलान"
 
@@ -12253,7 +12225,7 @@ msgstr "इस मार्केट के भाव उपलब्ध नह�
 msgid "No report"
 msgstr "कोई रिपोर्ट नहीं"
 
-#: src/pine_studio/editor/find.rs src/ui/chart/symbol_picker/results.rs
+#: src/pine_studio/editor/find/mod.rs src/ui/chart/symbol_picker/results.rs
 msgid "No results"
 msgstr "कोई नतीजा नहीं"
 
@@ -14202,7 +14174,7 @@ msgstr "पिछला बदलाव"
 msgid "Previous change (↑ or K)"
 msgstr "पिछला बदलाव (↑ या K)"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Previous match"
 msgstr "पिछला मिलान"
 
@@ -16356,10 +16328,6 @@ msgstr "स्टॉक और क्रिप्टो खोजें"
 msgid "Search symbol"
 msgstr "सिंबल खोजें"
 
-#: src/ui/workspace/toolbar.rs
-msgid "Search symbol ({shortcut})"
-msgstr "सिंबल खोजें ({shortcut})"
-
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Search symbol…"
 msgstr "सिंबल खोजें…"
@@ -16988,10 +16956,6 @@ msgstr "और दिखाएँ ({total} में से {loaded} दिख �
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Show more themes"
 msgstr "और थीम दिखाएँ"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Show object tree ({shortcut})"
-msgstr "ऑब्जेक्ट ट्री दिखाएँ ({shortcut})"
 
 #: src/ui/drawing/properties/visibility.rs
 msgid "Show on"
@@ -23564,7 +23528,7 @@ msgstr "{currency} प्रति कॉन्ट्रैक्ट"
 msgid "{currency} per order"
 msgstr "{currency} प्रति ऑर्डर"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "{current} of {count}"
 msgstr "{count} में से {current}"
 
@@ -24444,7 +24408,7 @@ msgstr "{symbol}, {venue}। साइज़ बेस कॉइन में �
 msgid "{symbol}, {venue}. Sizes are in the base coin. Traded since {time}. Stack is size added or taken away over the last 10 seconds."
 msgstr "{symbol}, {venue}। साइज़ बेस कॉइन में हैं। ट्रेड की गिनती {time} से है। स्टैक पिछले 10 सेकंड में जोड़ा या हटाया गया साइज़ है।"
 
-#: src/ui/shortcut.rs
+#: src/ui/shortcut/mod.rs
 msgid "{text} ({shortcut})"
 msgstr "{text} ({shortcut})"
 
@@ -27630,47 +27594,43 @@ msgctxt "badge on a broker that only takes customers in the United States"
 msgid "US only"
 msgstr "केवल अमेरिका"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Economic calendar"
 msgstr "आर्थिक कैलेंडर"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Close economic calendar"
 msgstr "आर्थिक कैलेंडर बंद करें"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Filters"
 msgstr "फ़िल्टर"
 
-#: src/ui/calendar/panel.rs
-msgid "Only high importance"
-msgstr "केवल उच्च महत्व"
-
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Categories"
 msgstr "श्रेणियाँ"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "All categories"
 msgstr "सभी श्रेणियाँ"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Countries"
 msgstr "देश"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Top 20 economies"
 msgstr "शीर्ष 20 अर्थव्यवस्थाएँ"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Loading the economic calendar…"
 msgstr "आर्थिक कैलेंडर लोड हो रहा है…"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases for this week. The calendar reaches about 90 days back and ahead."
 msgstr "इस सप्ताह कोई आँकड़े जारी नहीं हैं। कैलेंडर लगभग 90 दिन पीछे और आगे तक जाता है।"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases match the filters this week."
 msgstr "इस सप्ताह कोई भी आँकड़ा फ़िल्टर से मेल नहीं खाता।"
 
@@ -27686,57 +27646,57 @@ msgstr "मध्यम महत्व"
 msgid "See all economic events"
 msgstr "सभी आर्थिक घटनाएँ देखें"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "GDP"
 msgstr "जीडीपी"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Jobs"
 msgstr "रोज़गार"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Prices"
 msgstr "कीमतें"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Money"
 msgstr "मुद्रा"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Trade"
 msgstr "व्यापार"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Government"
 msgstr "सरकार"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Business"
 msgstr "कारोबार"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Consumer"
 msgstr "उपभोक्ता"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Housing"
 msgstr "आवास"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Markets"
 msgstr "बाज़ार"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Holidays"
 msgstr "छुट्टियाँ"
@@ -28727,3 +28687,543 @@ msgstr "कुंजी को Unified account management की पढ़ने
 #: src/ui/settings/broker_words.rs
 msgid "Demo keys read and trade the demo account only. No real money is involved."
 msgstr "डेमो कुंजियाँ सिर्फ़ डेमो खाते को पढ़ती और उसमें ट्रेड करती हैं। असली पैसा शामिल नहीं है।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy selected chart"
+msgstr "चुना हुआ चार्ट कॉपी करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy all charts"
+msgstr "सभी चार्ट कॉपी करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy window"
+msgstr "विंडो कॉपी करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Include sidebar"
+msgstr "साइडबार शामिल करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy sidebar only"
+msgstr "सिर्फ़ साइडबार कॉपी करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy chart image"
+msgstr "चार्ट की छवि कॉपी करें"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Open a sidebar first."
+msgstr "पहले साइडबार खोलें।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window with all visible side panels."
+msgstr "इस विंडो को सभी दिख रहे साइड पैनल के साथ कॉपी करता है।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window without the right sidebar."
+msgstr "इस विंडो को दाएँ साइडबार के बिना कॉपी करता है।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies the chart grid without toolbars or side panels."
+msgstr "चार्ट ग्रिड को टूलबार और साइड पैनल के बिना कॉपी करता है।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Could not copy this window. Try again with the chart tab active."
+msgstr "विंडो कॉपी नहीं हो सकी। चार्ट टैब सक्रिय करके दोबारा कोशिश करें।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Window copied"
+msgstr "विंडो कॉपी हो गई"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Sidebar copied"
+msgstr "साइडबार कॉपी हो गया"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Trading details are hidden in snapshots. Copy the charts or change your snapshot settings."
+msgstr "स्नैपशॉट में ट्रेड का विवरण छिपा है। चार्ट कॉपी करें या स्नैपशॉट सेटिंग बदलें।"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "The window is too large to copy. Make it smaller and try again."
+msgstr "विंडो बहुत बड़ी है। इसे छोटा करके फिर से कॉपी करें।"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Check GitHub in the background"
+msgstr "बैकग्राउंड में GitHub पर जाँचें"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Every 30 minutes"
+msgstr "हर 30 मिनट में"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Download updates automatically"
+msgstr "अपडेट अपने आप डाउनलोड करें"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Checks go directly to GitHub. No settings are sent. You choose when to restart."
+msgstr "जाँच सीधे GitHub पर होती है। कोई सेटिंग नहीं भेजी जाती। ऐप कब फिर शुरू करना है, यह आप तय करते हैं।"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Restart to update"
+msgstr "अपडेट के लिए फिर शुरू करें"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "SHA-256 verified. Local Charts will save your session, install the update and reopen."
+msgstr "SHA-256 की पुष्टि हुई। Local Charts सत्र सहेजेगा, अपडेट इंस्टॉल करेगा और फिर खुलेगा।"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Go to last bar"
+msgstr "आखिरी बार पर जाएँ"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Select an action and press its new shortcut. Press Esc to cancel."
+msgstr "कोई क्रिया चुनें और उसका नया शॉर्टकट दबाएँ। रद्द करने के लिए Esc दबाएँ।"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Search shortcuts"
+msgstr "शॉर्टकट खोजें"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Could not save your shortcuts."
+msgstr "शॉर्टकट सहेजे नहीं जा सके।"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Restore all keyboard shortcuts?"
+msgstr "सभी कीबोर्ड शॉर्टकट रीसेट करें?"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Copy window uses the Include sidebar setting in the camera menu."
+msgstr "विंडो कॉपी करते समय कैमरा मेन्यू की साइडबार शामिल करने की सेटिंग लागू होती है।"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Press shortcut…"
+msgstr "शॉर्टकट दबाएँ…"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Assign"
+msgstr "तय करें"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Clear shortcut"
+msgstr "शॉर्टकट हटाएँ"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "{key} is assigned to {action}. Move it here?"
+msgstr "{key} पहले से {action} को दिया गया है। इसे यहाँ ले आएँ?"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Move shortcut"
+msgstr "शॉर्टकट यहाँ लाएँ"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Choose a different combination with Ctrl, Alt or a function key."
+msgstr "Ctrl, Alt या किसी फ़ंक्शन कुंजी के साथ दूसरा संयोजन चुनें।"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "CPI · Consumer prices"
+msgstr "CPI · उपभोक्ता कीमतें"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PPI · Producer prices"
+msgstr "PPI · उत्पादक कीमतें"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "FOMC · Fed decisions and minutes"
+msgstr "FOMC · फ़ेड के फ़ैसले और कार्यवृत्त"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Jobless claims"
+msgstr "बेरोज़गारी भत्ते के दावे"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "NFP · Nonfarm payrolls"
+msgstr "NFP · गैर-कृषि रोज़गार"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PCE · Consumer spending prices"
+msgstr "PCE · उपभोग व्यय मूल्य सूचकांक"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "GDP · Economic growth"
+msgstr "GDP · आर्थिक विकास"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Unemployment rate"
+msgstr "बेरोज़गारी दर"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Retail sales"
+msgstr "खुदरा बिक्री"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PMI · Purchasing managers"
+msgstr "PMI · क्रय प्रबंधक सूचकांक"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "JOLTS · Job openings"
+msgstr "JOLTS · रिक्त पद"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Hourly earnings"
+msgstr "प्रति घंटा आय"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "ADP · Private employment"
+msgstr "ADP · निजी क्षेत्र में रोज़गार"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Consumer confidence"
+msgstr "उपभोक्ता विश्वास"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Crude oil inventories"
+msgstr "कच्चे तेल का भंडार"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All events"
+msgstr "सभी घटनाएँ"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All countries"
+msgstr "सभी देश"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All impact levels"
+msgstr "सभी प्रभाव स्तर"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Impact"
+msgstr "प्रभाव"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Medium"
+msgstr "मध्यम"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Previous week"
+msgstr "पिछला सप्ताह"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Next week"
+msgstr "अगला सप्ताह"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "U.S. highlights"
+msgstr "अमेरिका की प्रमुख घटनाएँ"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Calendar refresh failed. Showing the last available events."
+msgstr "कैलेंडर अपडेट नहीं हुआ। पिछली उपलब्ध घटनाएँ दिखाई गई हैं।"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Open layout"
+msgstr "लेआउट खोलें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Data window"
+msgstr "डेटा विंडो"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Ask Doji"
+msgstr "Doji से पूछें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Switch session"
+msgstr "सत्र बदलें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to date"
+msgstr "तारीख पर जाएँ"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add symbol note"
+msgstr "सिंबल के लिए नोट जोड़ें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Full screen"
+msgstr "पूर्ण स्क्रीन"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move left one bar"
+msgstr "एक बार बाईं ओर जाएँ"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move right one bar"
+msgstr "एक बार दाईं ओर जाएँ"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll left"
+msgstr "बाएँ स्क्रॉल करें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll right"
+msgstr "दाएँ स्क्रॉल करें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to first bar"
+msgstr "पहले बार पर जाएँ"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Next chart"
+msgstr "अगला चार्ट"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Previous chart"
+msgstr "पिछला चार्ट"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Maximize chart"
+msgstr "चार्ट बड़ा करें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Play or pause"
+msgstr "चलाएँ या रोकें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Step forward"
+msgstr "एक कदम आगे बढ़ें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add to another watchlist"
+msgstr "अन्य वॉचलिस्ट में जोड़ें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Change watchlist"
+msgstr "वॉचलिस्ट बदलें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Order book"
+msgstr "ऑर्डर बुक"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review buy order"
+msgstr "खरीद ऑर्डर की समीक्षा करें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review sell order"
+msgstr "बिक्री ऑर्डर की समीक्षा करें"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Pick a date and time within the loaded chart history."
+msgstr "चार्ट के लोड किए गए इतिहास में से तारीख और समय चुनें।"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "This chart has no other trading sessions at this interval."
+msgstr "इस अंतराल पर इस चार्ट में कोई और ट्रेडिंग सत्र नहीं है।"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "New screen"
+msgstr "नई स्क्रीन"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Save screen"
+msgstr "स्क्रीन सहेजें"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Delete screen"
+msgstr "स्क्रीन हटाएँ"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Screen name"
+msgstr "स्क्रीन का नाम"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saved screens"
+msgstr "सहेजी गई स्क्रीन"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saves filters, columns and moving averages on this computer. Your data source and ticker list stay separate."
+msgstr "इस कंप्यूटर पर फ़िल्टर, कॉलम और मूविंग एवरेज सहेजता है। आपका डेटा स्रोत और टिकर सूची अलग रहते हैं।"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Symbol note"
+msgstr "प्रतीक का नोट"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Could not read this note. The saved copy is unchanged. {error}"
+msgstr "इस नोट को पढ़ नहीं सके। सहेजी गई कॉपी में कोई बदलाव नहीं हुआ। {error}"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Only on this computer. Open this note from any chart of this listing."
+msgstr "केवल इस कंप्यूटर पर। इस लिस्टिंग के किसी भी चार्ट से यह नोट खोलें।"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "This note changed in another window. Copy your edits, then reopen the note."
+msgstr "यह नोट दूसरी विंडो में बदला गया है। अपने बदलाव कॉपी करें और नोट दोबारा खोलें।"
+
+#: src/workspace/screener.rs
+msgid "Could not read saved screens. {error}"
+msgstr "सहेजी गई स्क्रीन पढ़ नहीं सके। {error}"
+
+#: src/workspace/screener.rs
+msgid "Another window changed this screen. Save your edits under a new name."
+msgstr "इस स्क्रीन को दूसरी विंडो में बदला गया है। अपने बदलाव नए नाम से सहेजें।"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Orders are unavailable during replay."
+msgstr "रीप्ले के दौरान ऑर्डर उपलब्ध नहीं हैं।"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Trading is unavailable for this chart."
+msgstr "इस चार्ट पर ट्रेडिंग उपलब्ध नहीं है।"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable for this market."
+msgstr "इस बाज़ार में इस तरह का ऑर्डर उपलब्ध नहीं है।"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable at this price."
+msgstr "इस भाव पर इस तरह का ऑर्डर उपलब्ध नहीं है।"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Move the pointer to a price on the chart first."
+msgstr "पहले पॉइंटर को चार्ट पर किसी भाव पर ले जाएँ।"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy limit at {price}"
+msgstr "{price} पर खरीद लिमिट की समीक्षा करें"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell limit at {price}"
+msgstr "{price} पर बिक्री लिमिट की समीक्षा करें"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy stop at {price}"
+msgstr "{price} पर खरीद स्टॉप की समीक्षा करें"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell stop at {price}"
+msgstr "{price} पर बिक्री स्टॉप की समीक्षा करें"
+
+#: src/ui/paper/chart_trading.rs
+msgid "Shift+drag to move attached exits. The entry price stays fixed."
+msgstr "जुड़े हुए निकास ऑर्डर खिसकाने के लिए Shift दबाकर खींचें। प्रवेश मूल्य वही रहेगा।"
+
+#: src/ui/paper/chart_trading.rs
+msgid "Drag to change the price. Hold Shift to move linked prices together."
+msgstr "मूल्य बदलने के लिए खींचें। जुड़े हुए मूल्य एक साथ खिसकाने के लिए Shift दबाए रखें।"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Go to line"
+msgstr "पंक्ति पर जाएँ"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "1 to {count}"
+msgstr "1 से {count} तक"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Replace all"
+msgstr "सभी बदलें"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Too many matches. Narrow the search to replace or select all."
+msgstr "बहुत अधिक मिलान हैं। सभी को बदलने या चुनने के लिए खोज सीमित करें।"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "The replacement is too large."
+msgstr "बदलने के लिए टेक्स्ट बहुत बड़ा है।"
+
+#: src/pine_studio/sheets.rs
+msgid "New strategy"
+msgstr "नई रणनीति"
+
+#: src/pine_studio/palette.rs
+msgid "Search commands"
+msgstr "कमांड खोजें"
+
+#: src/pine_studio/palette.rs
+msgid "Add or update on chart"
+msgstr "चार्ट पर जोड़ें या अपडेट करें"
+
+#: src/pine_studio/palette.rs
+msgid "Trim trailing whitespace"
+msgstr "पंक्ति के अंत से खाली जगह हटाएँ"
+
+#: src/pine_studio/palette.rs
+msgid "New indicator"
+msgstr "नया इंडिकेटर"
+
+#: src/pine_studio/palette.rs
+msgid "New window"
+msgstr "नई विंडो"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold block"
+msgstr "ब्लॉक समेटें"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold block"
+msgstr "ब्लॉक फैलाएँ"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold all blocks"
+msgstr "सभी ब्लॉक समेटें"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold all blocks"
+msgstr "सभी ब्लॉक फैलाएँ"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold nested blocks"
+msgstr "नेस्ट किए गए ब्लॉक समेटें"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold nested blocks"
+msgstr "नेस्ट किए गए ब्लॉक फैलाएँ"
+
+#: src/ui/chart/session_stats_view/result.rs
+msgid "Each day follows the trading date of this listing."
+msgstr "हर दिन के लिए इस लिस्टिंग की ट्रेडिंग तारीख का उपयोग होता है।"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Edit shortcuts"
+msgstr "शॉर्टकट बदलें"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I follow specific reports?"
+msgstr "मैं खास रिपोर्ट कैसे देख सकता हूँ?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "What will appear in my screenshot?"
+msgstr "मेरे स्क्रीनशॉट में क्या दिखेगा?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Type on a chart to search. Letters and top-row numbers start a ticker. Use the number pad or comma to change the interval.\nFor SK hynix, search for 000660. Check the exchange and currency before opening a result. Each provider returns its own matches."
+msgstr "खोजने के लिए चार्ट पर टाइप करें। अक्षरों और ऊपर की पंक्ति के अंकों से टिकर की खोज शुरू होती है। अंतराल बदलने के लिए नंबर पैड या कॉमा दबाएँ।\nSK hynix के लिए 000660 खोजें। नतीजा खोलने से पहले एक्सचेंज और मुद्रा जाँचें। हर प्रदाता के नतीजे अलग होते हैं।"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Open Filters in the economic calendar. Choose U.S. highlights for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls.\nChoose events, countries or categories and set the impact levels you want. Changes are saved automatically. Reset shows all U.S. events."
+msgstr "आर्थिक कैलेंडर में फ़िल्टर खोलें। CPI, PPI, फ़ेड के फ़ैसले और कार्यवृत्त, बेरोज़गारी के दावे और गैर-कृषि रोज़गार के लिए अमेरिका की प्रमुख घटनाएँ चुनें।\nघटनाएँ, देश या श्रेणियाँ और प्रभाव के स्तर चुनें। बदलाव अपने आप सहेजे जाते हैं। रीसेट करने पर अमेरिका की सभी घटनाएँ दिखती हैं।"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Right-click a chart to copy that chart. In the camera menu, choose all charts for a clean grid, the window for the visible workspace, or the sidebar alone.\nCopy window leaves out the right sidebar by default. Include sidebar is remembered, even when you use a shortcut. Check tab names and annotations before sharing.\nCopy image sends the picture to your clipboard. Copy link uploads the chart to the image host you set up."
+msgstr "किसी चार्ट को कॉपी करने के लिए उस पर राइट-क्लिक करें। कैमरा मेन्यू में सिर्फ़ ग्रिड के लिए सभी चार्ट, दिख रहे कार्यक्षेत्र के लिए विंडो या केवल साइडबार चुनें।\nविंडो कॉपी करने पर डिफ़ॉल्ट रूप से दायाँ साइडबार शामिल नहीं होता। साइडबार शामिल करने का विकल्प शॉर्टकट के लिए भी याद रहता है। शेयर करने से पहले टैब के नाम और टिप्पणियाँ जाँच लें।\nकॉपी की गई इमेज क्लिपबोर्ड में रहती है। लिंक कॉपी करने पर चार्ट आपके चुने हुए इमेज होस्ट पर अपलोड होता है।"
+
+#: src/ui/shortcut/custom.rs
+msgid "Order ticket"
+msgstr "ऑर्डर टिकट"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review buy limit"
+msgstr "लिमिट खरीद ऑर्डर की समीक्षा करें"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review sell limit"
+msgstr "लिमिट बिक्री ऑर्डर की समीक्षा करें"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree"
+msgstr "ऑब्जेक्ट ट्री छिपाएँ"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree"
+msgstr "ऑब्जेक्ट ट्री दिखाएँ"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Includes appearance, chart settings, shortcuts, calendar and screener filters, and templates made with built-in indicators. Excludes API keys, accounts, custom scripts, lists and workspaces."
+msgstr "इसमें रूप-रंग, चार्ट सेटिंग, कीबोर्ड शॉर्टकट, कैलेंडर और स्क्रीनर के फ़िल्टर और पहले से उपलब्ध इंडिकेटरों से बने टेम्पलेट शामिल हैं। API कुंजियाँ, खाते, अपनी स्क्रिप्ट, सूचियाँ और कार्यस्थान शामिल नहीं हैं।"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Open calendar"
+msgstr "कैलेंडर खोलें"

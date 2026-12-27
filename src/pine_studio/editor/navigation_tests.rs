@@ -169,10 +169,11 @@ fn cmd_click_on_a_use_selects_its_declaration() {
 fn cmd_click_off_a_name_adds_a_caret_where_the_caret_was() {
     let mut h = Harness::new(SCRIPT);
     h.place(0, 0);
-    let target = h.at(3, 3);
+    // Whitespace after the comma. The built-in plot now opens the reference.
+    let target = h.at(3, 18);
     h.click(target, cmd());
     assert_eq!(h.state.extra_carets(), vec![(0, 0)]);
-    let at = h.index(3, 3);
+    let at = h.index(3, 18);
     assert_eq!(h.primary(), (at, at));
 }
 

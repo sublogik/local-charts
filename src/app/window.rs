@@ -398,31 +398,16 @@ fn show_session_save_error(ctx: &egui::Context, env: &WindowEnv) {
 /// question shows however many windows are open; "Later" leaves the tab bar's Restart mark.
 fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView) {
     if crate::paths::PERSONAL {
-        if let Some(version) = env.updates.desktop.notice() {
-            let title = format!("Local Charts   {version}");
-            let response = kit::alert(
-                ctx,
-                egui::Id::unique("local-charts-update-offer"),
-                &kit::Alert {
-                    icon: Icon::Cycle,
-                    tint: kit::ORANGE,
-                    title: &title,
-                    message: tr!(
-                        "An update is available. Review it in Settings before downloading."
-                    ),
-                    accept: tr!("Review update"),
-                    dismiss: tr!("Later"),
-                    cautious: false,
-                },
-            );
-            if let Some(answer) = response {
-                env.updates.desktop.dismiss_notice();
-                if matches!(answer, kit::ConfirmOutcome::Confirmed)
-                    && let Ok(mut pending) = env.app_actions.lock()
-                {
-                    pending.push(AppAction::OpenDesktopUpdates);
-                    ctx.request_repaint_of(egui::ViewportId::ROOT);
-                }
+        use crate::ui::settings::desktop_preferences::{self, UpdateAction};
+        if let Some(action) = desktop_preferences::prompt(ctx, &env.updates.desktop) {
+            if let Ok(mut pending) = env.app_actions.lock() {
+                pending.push(match action {
+                    UpdateAction::Review => AppAction::OpenDesktopUpdates,
+                    UpdateAction::Restart => AppAction::Quit,
+                });
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            } else {
+                env.updates.desktop.disarm();
             }
         }
         return;

@@ -4,9 +4,15 @@ param(
     [string] $Compiler,
     [string] $Unpacker,
     [ValidateRange(1,32)] [int] $Jobs = 2,
-    [switch] $Personal
+    [switch] $Personal,
+    [switch] $StageOnly,
+    [switch] $Development
 )
 $ErrorActionPreference = 'Stop'
+if ($Development) {
+    if ($Personal) { throw 'A development installer uses the provider picker.' }
+    $StageOnly = $true
+}
 
 function Get-SourceTree {
     $dirty = @(git -c core.safecrlf=false status --porcelain=v1 --untracked-files=all)
@@ -38,8 +44,11 @@ function Confirm-SetupFiles([string] $Unpacked, [string] $App, [string] $Zip) {
         'licenses\FONTS.md' = 'assets\fonts\README.md'
         'licenses\YAHOO.md' = 'crates\market\src\yahoo\NOTICE.md'
     }
-    foreach ($page in 'stock-data-sources','stock-screener','chart-paste','indicator-templates','performance','privacy','interactive-brokers') {
+    foreach ($page in 'stock-data-sources','stock-screener','chart-paste','indicator-templates','performance','privacy','interactive-brokers','windows-shortcuts','economic-events','snapshots') {
         $expected["docs\$page.md"] = "docs\$page.md"
+    }
+    foreach ($image in 'windows-shortcut-remap','windows-symbol-search','windows-performance','windows-calendar','windows-calendar-filters','windows-camera') {
+        $expected["docs\images\$image.png"] = "docs\images\$image.png"
     }
     foreach ($font in 'Inter','JetBrainsMono','NotoSansSymbols2','NotoSansSC','NotoSansDevanagari') {
         $expected["licenses\OFL-$font.txt"] = "assets\fonts\OFL-$font.txt"
@@ -77,13 +86,13 @@ try {
     $innounp = Get-SetupTool $Unpacker 'innounp.exe' @()
     $payload = (New-Item -ItemType Directory -Force -Path 'target\share-payload').FullName
     $zip = Join-Path $payload 'Local-Charts-Source.zip'
-    $file = if ($Personal) { 'Local-Charts-Personal.exe' } else { 'Local-Charts-Setup.exe' }
+    $file = if ($Development) { 'Local-Charts-Development-Setup.exe' } elseif ($Personal) { 'Local-Charts-Personal.exe' } else { 'Local-Charts-Setup.exe' }
     $app = if ($Personal) { 'dist\Local Charts.exe' } else { Join-Path $payload 'Local Charts.exe' }
     $setup = Join-Path $PSScriptRoot "target\installer-output\$file"
     $test = (New-Item -ItemType Directory -Path ("target\installer-verification\" + [Guid]::NewGuid().ToString('N'))).FullName
     $script = Join-Path $PSScriptRoot 'packaging\windows\local-charts.iss'
     $checker = Join-Path $PSScriptRoot 'packaging\windows\Test-LocalPayload.ps1'
-    & .\Build-LocalCharts.ps1 -Share:(-not $Personal) -Jobs $Jobs
+    & .\Build-LocalCharts.ps1 -Share:(-not $Personal) -Development:$Development -Jobs $Jobs
     if ((Get-SourceTree) -ne $tree) { throw 'Source changed during the build.' }
     # A tree argument (rather than a commit) avoids embedding the Git commit ID as a ZIP comment.
     git archive --format=zip "--output=$zip" $tree
@@ -91,9 +100,10 @@ try {
     & $checker -Binary $app -SourceArchive $zip -Personal:$Personal
 
     $version = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
-    if ($version -notmatch '^(\d+\.\d+\.\d+)(?:-[a-zA-Z0-9.]+)?$') { throw 'Invalid product version.' }
+    if ($version -notmatch '^(\d+\.\d+\.\d+)(?:-rc\.[1-9]\d*)?$') { throw 'Invalid product version.' }
     $flags = @('/Q', "/DAppVersion=$version", ("/DFileVersion=" + $Matches[1] + '.0'))
     if ($Personal) { $flags += '/DPersonal=1' }
+    if ($Development) { $flags += '/DDevelopment=1' }
     & $iscc @flags $script
     if ($LASTEXITCODE -ne 0) { throw 'The installer compiler failed.' }
     if ((Get-Item -LiteralPath $setup).VersionInfo.ProductName.Trim() -ne 'Local Charts') {
@@ -109,7 +119,7 @@ try {
     & $checker -Binary (Join-Path $unpacked 'Local Charts.exe') -SourceArchive (Join-Path $unpacked 'Local-Charts-Source.zip') -AdditionalFiles ($extras + $setup + (Join-Path $test 'install_script.iss')) -Personal:$Personal
     if ((Get-SourceTree) -ne $tree) { throw 'Source changed during packaging.' }
 
-    if (-not $Personal) {
+    if (-not $Personal -and -not $StageOnly) {
         $dist = (New-Item -Force -ItemType Directory -Path 'dist').FullName
         $share = Join-Path $dist $file
         Copy-Item -LiteralPath $setup -Destination $share -Force

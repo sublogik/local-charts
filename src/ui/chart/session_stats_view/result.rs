@@ -327,6 +327,9 @@ fn footer(ui: &mut Ui, stats: &Stats, setting: &Setting) {
             tr!("A day is a UTC date: the Colombian exchange trades from 09:30 to 16:00 in New York time.")
                 .to_owned()
         }
+        MarketHours::ListingDays(_) => {
+            tr!("Each day follows the trading date of this listing.").to_owned()
+        }
         MarketHours::ExchangeDays => {
             tr!("A day is a UTC date: this exchange trades from 09:00 to 17:30 in Central European time.")
                 .to_owned()

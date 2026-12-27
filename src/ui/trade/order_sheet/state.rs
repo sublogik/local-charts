@@ -116,7 +116,6 @@ impl SheetState {
     }
 
     /// Whether an order is on its way to the venue.
-    #[cfg(test)]
     pub(crate) fn is_sending(&self) -> bool {
         matches!(self.stage, Stage::Sending(_))
     }
@@ -144,7 +143,7 @@ impl SheetState {
 
     /// Points the sheet at `market` on `venue`. Prices typed for another market or venue mean
     /// nothing here, so they are dropped; the same market and venue leave it as it is.
-    pub(super) fn follow(&mut self, market: &MarketRef, venue: TradingVenue) {
+    pub(crate) fn follow(&mut self, market: &MarketRef, venue: TradingVenue) {
         if self.market.as_ref() == Some(market) && self.venue == Some(venue) {
             return;
         }

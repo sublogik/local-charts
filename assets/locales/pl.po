@@ -4154,7 +4154,7 @@ msgstr ""
 msgid "Clock resolution"
 msgstr "Rozdzielczość zegara"
 
-#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find/mod.rs
 #: src/ui/chart/symbol_picker/footer.rs src/ui/indicator_picker/footer.rs
 #: src/ui/kit/dialog/mod.rs src/ui/paper/tables.rs
 #: src/ui/settings/data_sources/words.rs src/ui/setup/mod.rs
@@ -8008,7 +8008,7 @@ msgstr "Dane finansowe niedostępne"
 msgid "Financials…"
 msgstr "Dane finansowe…"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Find"
 msgstr "Znajdź"
 
@@ -9036,14 +9036,6 @@ msgid "Updates"
 msgstr "Aktualizacje"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Check GitHub daily"
-msgstr "Sprawdzaj GitHub codziennie"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Checks go directly to GitHub. No settings are sent. You choose when to download and install."
-msgstr "Zapytania trafiają bezpośrednio do GitHub bez ustawień. Ty wybierasz czas pobrania i instalacji."
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Could not reach GitHub. Try again later."
 msgstr "Nie można połączyć się z GitHub. Spróbuj później."
 
@@ -9058,14 +9050,6 @@ msgstr "Nie udało się zweryfikować wydania lub sumy kontrolnej. Instalacja za
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not save the update. Check disk space and permissions."
 msgstr "Nie można zapisać aktualizacji. Sprawdź miejsce i uprawnienia."
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "SHA-256 verified. The installer will open after all windows close. Your profile is kept."
-msgstr "SHA-256 potwierdzony. Instalator otworzy się po zamknięciu okien. Profil zostanie zachowany."
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Install and exit"
-msgstr "Zainstaluj i zamknij"
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Download update"
@@ -9092,10 +9076,6 @@ msgid "Choose a supported Local Charts settings file."
 msgstr "Wybierz obsługiwany plik ustawień Local Charts."
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Includes appearance, chart preferences, screener filters and templates made with built-in indicators. Excludes keys, accounts, custom scripts, lists and workspaces."
-msgstr "Obejmuje wygląd, preferencje wykresów, filtry i szablony z wbudowanymi wskaźnikami. Bez kluczy, kont, własnych skryptów, list i przestrzeni roboczych."
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Apply these preferences on next launch? Templates with the same name are kept separately."
 msgstr "Zastosować przy następnym uruchomieniu? Szablony o tej samej nazwie pozostaną osobne."
 
@@ -9110,10 +9090,6 @@ msgstr "Nie udało się odczytać lub zapisać ustawień. Sprawdź dostęp i spr
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not start the installer."
 msgstr "Nie udało się uruchomić instalatora."
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "An update is available. Review it in Settings before downloading."
-msgstr "Dostępna aktualizacja. Sprawdź ją w ustawieniach przed pobraniem."
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Review update"
@@ -9867,10 +9843,6 @@ msgstr "Ukryj pasek ulubionych"
 #: src/ui/chart/legend/mod.rs
 msgid "Hide indicators legend"
 msgstr "Ukryj legendę wskaźników"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Hide object tree ({shortcut})"
-msgstr "Ukryj drzewo obiektów ({shortcut})"
 
 #: src/ui/chart/settings/compare.rs
 msgid "Hide on the chart"
@@ -13020,7 +12992,7 @@ msgstr "Następna data wypłaty dywidendy"
 msgid "Next extreme"
 msgstr "Następne ekstremum"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Next match"
 msgstr "Następne dopasowanie"
 
@@ -13456,7 +13428,7 @@ msgstr "Brak danych dla tego rynku"
 msgid "No report"
 msgstr "Brak raportu"
 
-#: src/pine_studio/editor/find.rs src/ui/chart/symbol_picker/results.rs
+#: src/pine_studio/editor/find/mod.rs src/ui/chart/symbol_picker/results.rs
 msgid "No results"
 msgstr "Brak wyników"
 
@@ -15605,7 +15577,7 @@ msgstr "Poprzednia zmiana"
 msgid "Previous change (↑ or K)"
 msgstr "Poprzednia zmiana (↑ lub K)"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Previous match"
 msgstr "Poprzednie dopasowanie"
 
@@ -17877,10 +17849,6 @@ msgstr "Szukaj akcji i kryptowalut"
 msgid "Search symbol"
 msgstr "Szukaj symbolu"
 
-#: src/ui/workspace/toolbar.rs
-msgid "Search symbol ({shortcut})"
-msgstr "Szukaj symbolu ({shortcut})"
-
 #: src/pine_studio/preview/market_picker.rs
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Search symbol…"
@@ -18565,10 +18533,6 @@ msgstr "Pokaż więcej ({loaded} z {total} wyświetlonych)"
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Show more themes"
 msgstr "Pokaż więcej motywów"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Show object tree ({shortcut})"
-msgstr "Pokaż drzewo obiektów ({shortcut})"
 
 #: src/ui/drawing/properties/visibility.rs
 msgid "Show on"
@@ -26108,7 +26072,7 @@ msgstr "{currency} za kontrakt"
 msgid "{currency} per order"
 msgstr "{currency} za zlecenie"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "{current} of {count}"
 msgstr "{current} z {count}"
 
@@ -27072,7 +27036,7 @@ msgstr ""
 "{symbol}, {venue}. Rozmiary są w bazowej kryptowalucie. Handlowano od "
 "{time}. Stos to rozmiar dodany lub usunięty w ciągu ostatnich 10 sekund."
 
-#: src/ui/shortcut.rs
+#: src/ui/shortcut/mod.rs
 msgid "{text} ({shortcut})"
 msgstr "{text} ({shortcut})"
 
@@ -30098,47 +30062,43 @@ msgctxt "badge on a broker that only takes customers in the United States"
 msgid "US only"
 msgstr "Tylko USA"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Economic calendar"
 msgstr "Kalendarz ekonomiczny"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Close economic calendar"
 msgstr "Zamknij kalendarz ekonomiczny"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Filters"
 msgstr "Filtry"
 
-#: src/ui/calendar/panel.rs
-msgid "Only high importance"
-msgstr "Tylko o dużym znaczeniu"
-
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Categories"
 msgstr "Kategorie"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "All categories"
 msgstr "Wszystkie kategorie"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Countries"
 msgstr "Kraje"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Top 20 economies"
 msgstr "20 największych gospodarek"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Loading the economic calendar…"
 msgstr "Wczytywanie kalendarza ekonomicznego…"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases for this week. The calendar reaches about 90 days back and ahead."
 msgstr "Brak publikacji w tym tygodniu. Kalendarz sięga około 90 dni wstecz i w przód."
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases match the filters this week."
 msgstr "W tym tygodniu żadna publikacja nie pasuje do filtrów."
 
@@ -30154,57 +30114,57 @@ msgstr "Średnie znaczenie"
 msgid "See all economic events"
 msgstr "Zobacz wszystkie wydarzenia ekonomiczne"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "GDP"
 msgstr "PKB"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Jobs"
 msgstr "Rynek pracy"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Prices"
 msgstr "Ceny"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Money"
 msgstr "Pieniądz"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Trade"
 msgstr "Handel"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Government"
 msgstr "Sektor publiczny"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Business"
 msgstr "Biznes"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Consumer"
 msgstr "Konsumenci"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Housing"
 msgstr "Nieruchomości"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Markets"
 msgstr "Rynki"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Holidays"
 msgstr "Święta"
@@ -31197,3 +31157,543 @@ msgstr "Daj kluczowi dostęp do odczytu „Unified account management” oraz do
 #: src/ui/settings/broker_words.rs
 msgid "Demo keys read and trade the demo account only. No real money is involved."
 msgstr "Klucze demo czytają i handlują tylko na koncie demo. Nie ma w tym prawdziwych pieniędzy."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy selected chart"
+msgstr "Kopiuj wybrany wykres"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy all charts"
+msgstr "Kopiuj wszystkie wykresy"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy window"
+msgstr "Kopiuj okno"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Include sidebar"
+msgstr "Uwzględnij panel boczny"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy sidebar only"
+msgstr "Kopiuj tylko panel boczny"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy chart image"
+msgstr "Kopiuj obraz wykresu"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Open a sidebar first."
+msgstr "Najpierw otwórz panel boczny."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window with all visible side panels."
+msgstr "Kopiuje okno ze wszystkimi widocznymi panelami bocznymi."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window without the right sidebar."
+msgstr "Kopiuje okno bez prawego panelu bocznego."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies the chart grid without toolbars or side panels."
+msgstr "Kopiuje siatkę wykresów bez pasków narzędzi i paneli bocznych."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Could not copy this window. Try again with the chart tab active."
+msgstr "Nie udało się skopiować okna. Spróbuj ponownie na aktywnej karcie wykresu."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Window copied"
+msgstr "Skopiowano okno"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Sidebar copied"
+msgstr "Skopiowano panel boczny"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Trading details are hidden in snapshots. Copy the charts or change your snapshot settings."
+msgstr "Dane transakcji są ukryte na zrzutach. Skopiuj wykresy lub zmień ustawienia zrzutów."
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "The window is too large to copy. Make it smaller and try again."
+msgstr "Okno jest za duże do skopiowania. Zmniejsz je i spróbuj ponownie."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Check GitHub in the background"
+msgstr "Sprawdzaj GitHub w tle"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Every 30 minutes"
+msgstr "Co 30 minut"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Download updates automatically"
+msgstr "Pobieraj aktualizacje automatycznie"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Checks go directly to GitHub. No settings are sent. You choose when to restart."
+msgstr "Sprawdzanie odbywa się bezpośrednio w GitHubie. Ustawienia nie są wysyłane. Ty wybierasz moment ponownego uruchomienia."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Restart to update"
+msgstr "Uruchom ponownie i zaktualizuj"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "SHA-256 verified. Local Charts will save your session, install the update and reopen."
+msgstr "Zweryfikowano SHA-256. Local Charts zapisze sesję, zainstaluje aktualizację i uruchomi się ponownie."
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Go to last bar"
+msgstr "Przejdź do ostatniego słupka"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Select an action and press its new shortcut. Press Esc to cancel."
+msgstr "Wybierz czynność i naciśnij nowy skrót. Naciśnij Esc, aby anulować."
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Search shortcuts"
+msgstr "Szukaj skrótów"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Could not save your shortcuts."
+msgstr "Nie udało się zapisać skrótów."
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Restore all keyboard shortcuts?"
+msgstr "Przywrócić wszystkie domyślne skróty klawiszowe?"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Copy window uses the Include sidebar setting in the camera menu."
+msgstr "Kopiowanie okna uwzględnia ustawienie paska bocznego z menu aparatu."
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Press shortcut…"
+msgstr "Naciśnij skrót…"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Assign"
+msgstr "Przypisz"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Clear shortcut"
+msgstr "Usuń skrót"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "{key} is assigned to {action}. Move it here?"
+msgstr "Skrót {key} jest przypisany do czynności „{action}”. Przenieść go tutaj?"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Move shortcut"
+msgstr "Przenieś skrót"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Choose a different combination with Ctrl, Alt or a function key."
+msgstr "Wybierz inną kombinację z klawiszem Ctrl, Alt lub klawiszem funkcyjnym."
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "CPI · Consumer prices"
+msgstr "CPI · Ceny konsumpcyjne"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PPI · Producer prices"
+msgstr "PPI · Ceny producentów"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "FOMC · Fed decisions and minutes"
+msgstr "FOMC · Decyzje i protokoły Fed"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Jobless claims"
+msgstr "Wnioski o zasiłek dla bezrobotnych"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "NFP · Nonfarm payrolls"
+msgstr "NFP · Zatrudnienie poza rolnictwem"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PCE · Consumer spending prices"
+msgstr "PCE · Ceny wydatków konsumpcyjnych"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "GDP · Economic growth"
+msgstr "PKB · Wzrost gospodarczy"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Unemployment rate"
+msgstr "Stopa bezrobocia"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Retail sales"
+msgstr "Sprzedaż detaliczna"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PMI · Purchasing managers"
+msgstr "PMI · Indeks menedżerów zakupów"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "JOLTS · Job openings"
+msgstr "JOLTS · Wakaty"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Hourly earnings"
+msgstr "Zarobki godzinowe"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "ADP · Private employment"
+msgstr "ADP · Zatrudnienie w sektorze prywatnym"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Consumer confidence"
+msgstr "Zaufanie konsumentów"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Crude oil inventories"
+msgstr "Zapasy ropy naftowej"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All events"
+msgstr "Wszystkie wydarzenia"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All countries"
+msgstr "Wszystkie kraje"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All impact levels"
+msgstr "Każdy wpływ"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Impact"
+msgstr "Wpływ"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Medium"
+msgstr "Średni"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Previous week"
+msgstr "Poprzedni tydzień"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Next week"
+msgstr "Następny tydzień"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "U.S. highlights"
+msgstr "Kluczowe dane z USA"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Calendar refresh failed. Showing the last available events."
+msgstr "Nie udało się odświeżyć kalendarza. Widać ostatnie dostępne wydarzenia."
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Open layout"
+msgstr "Otwórz układ"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Data window"
+msgstr "Okno danych"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Ask Doji"
+msgstr "Zapytaj Doji"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Switch session"
+msgstr "Zmień sesję"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to date"
+msgstr "Przejdź do daty"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add symbol note"
+msgstr "Dodaj notatkę do symbolu"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Full screen"
+msgstr "Pełny ekran"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move left one bar"
+msgstr "Przesuń o jeden słupek w lewo"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move right one bar"
+msgstr "Przesuń o jeden słupek w prawo"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll left"
+msgstr "Przewiń w lewo"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll right"
+msgstr "Przewiń w prawo"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to first bar"
+msgstr "Przejdź do pierwszego słupka"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Next chart"
+msgstr "Następny wykres"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Previous chart"
+msgstr "Poprzedni wykres"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Maximize chart"
+msgstr "Maksymalizuj wykres"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Play or pause"
+msgstr "Odtwórz lub wstrzymaj"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Step forward"
+msgstr "Krok naprzód"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add to another watchlist"
+msgstr "Dodaj do innej listy obserwowanych"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Change watchlist"
+msgstr "Zmień listę obserwowanych"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Order book"
+msgstr "Arkusz zleceń"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review buy order"
+msgstr "Sprawdź zlecenie kupna"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review sell order"
+msgstr "Sprawdź zlecenie sprzedaży"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Pick a date and time within the loaded chart history."
+msgstr "Wybierz datę i godzinę w zakresie wczytanej historii wykresu."
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "This chart has no other trading sessions at this interval."
+msgstr "Dla tego interwału wykres nie ma innych sesji giełdowych."
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "New screen"
+msgstr "Nowy skan"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Save screen"
+msgstr "Zapisz skan"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Delete screen"
+msgstr "Usuń skan"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Screen name"
+msgstr "Nazwa skanu"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saved screens"
+msgstr "Zapisane skany"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saves filters, columns and moving averages on this computer. Your data source and ticker list stay separate."
+msgstr "Zapisuje filtry, kolumny i średnie kroczące na tym komputerze. Źródło danych i lista symboli pozostają osobno."
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Symbol note"
+msgstr "Notatka do symbolu"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Could not read this note. The saved copy is unchanged. {error}"
+msgstr "Nie można odczytać tej notatki. Zapisana kopia nie została zmieniona. {error}"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Only on this computer. Open this note from any chart of this listing."
+msgstr "Tylko na tym komputerze. Możesz otworzyć tę notatkę na każdym wykresie tego instrumentu na tym rynku."
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "This note changed in another window. Copy your edits, then reopen the note."
+msgstr "Notatka zmieniła się w innym oknie. Skopiuj swoje zmiany i otwórz notatkę ponownie."
+
+#: src/workspace/screener.rs
+msgid "Could not read saved screens. {error}"
+msgstr "Nie można odczytać zapisanych skanów. {error}"
+
+#: src/workspace/screener.rs
+msgid "Another window changed this screen. Save your edits under a new name."
+msgstr "Ten skan zmienił się w innym oknie. Zapisz swoje zmiany pod nową nazwą."
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Orders are unavailable during replay."
+msgstr "Zlecenia są niedostępne podczas odtwarzania."
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Trading is unavailable for this chart."
+msgstr "Handel na tym wykresie jest niedostępny."
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable for this market."
+msgstr "Ten rodzaj zlecenia jest niedostępny na tym rynku."
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable at this price."
+msgstr "Ten rodzaj zlecenia jest niedostępny po tej cenie."
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Move the pointer to a price on the chart first."
+msgstr "Najpierw wskaż cenę na wykresie."
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy limit at {price}"
+msgstr "Sprawdź kupno z limitem {price}"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell limit at {price}"
+msgstr "Sprawdź sprzedaż z limitem {price}"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy stop at {price}"
+msgstr "Sprawdź zlecenie kupna stop po {price}"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell stop at {price}"
+msgstr "Sprawdź zlecenie sprzedaży stop po {price}"
+
+#: src/ui/paper/chart_trading.rs
+msgid "Shift+drag to move attached exits. The entry price stays fixed."
+msgstr "Przeciągnij z wciśniętym Shift, aby przesunąć powiązane zlecenia wyjścia. Cena wejścia się nie zmieni."
+
+#: src/ui/paper/chart_trading.rs
+msgid "Drag to change the price. Hold Shift to move linked prices together."
+msgstr "Przeciągnij, aby zmienić cenę. Przytrzymaj Shift, aby przesunąć powiązane ceny razem."
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Go to line"
+msgstr "Przejdź do wiersza"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "1 to {count}"
+msgstr "Od 1 do {count}"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Replace all"
+msgstr "Zamień wszystko"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Too many matches. Narrow the search to replace or select all."
+msgstr "Za dużo wyników. Zawęź wyszukiwanie, aby zamienić lub zaznaczyć wszystkie."
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "The replacement is too large."
+msgstr "Tekst zastępczy jest za duży."
+
+#: src/pine_studio/sheets.rs
+msgid "New strategy"
+msgstr "Nowa strategia"
+
+#: src/pine_studio/palette.rs
+msgid "Search commands"
+msgstr "Szukaj poleceń"
+
+#: src/pine_studio/palette.rs
+msgid "Add or update on chart"
+msgstr "Dodaj lub zaktualizuj na wykresie"
+
+#: src/pine_studio/palette.rs
+msgid "Trim trailing whitespace"
+msgstr "Usuń końcowe białe znaki"
+
+#: src/pine_studio/palette.rs
+msgid "New indicator"
+msgstr "Nowy wskaźnik"
+
+#: src/pine_studio/palette.rs
+msgid "New window"
+msgstr "Nowe okno"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold block"
+msgstr "Zwiń blok"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold block"
+msgstr "Rozwiń blok"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold all blocks"
+msgstr "Zwiń wszystkie bloki"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold all blocks"
+msgstr "Rozwiń wszystkie bloki"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold nested blocks"
+msgstr "Zwiń zagnieżdżone bloki"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold nested blocks"
+msgstr "Rozwiń zagnieżdżone bloki"
+
+#: src/ui/chart/session_stats_view/result.rs
+msgid "Each day follows the trading date of this listing."
+msgstr "Każdy dzień odpowiada dacie sesji na giełdzie, na której notowany jest ten instrument."
+
+#: src/ui/workspace/help/guide.rs
+msgid "Edit shortcuts"
+msgstr "Edytuj skróty"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I follow specific reports?"
+msgstr "Jak śledzić wybrane raporty?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "What will appear in my screenshot?"
+msgstr "Co będzie widoczne na zrzucie ekranu?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Type on a chart to search. Letters and top-row numbers start a ticker. Use the number pad or comma to change the interval.\nFor SK hynix, search for 000660. Check the exchange and currency before opening a result. Each provider returns its own matches."
+msgstr "Zacznij pisać na wykresie, aby wyszukać symbol. Litery i cyfry z górnego rzędu rozpoczynają wyszukiwanie. Interwał zmienisz klawiaturą numeryczną lub przecinkiem.\nAby znaleźć SK hynix, wpisz 000660. Przed otwarciem wyniku sprawdź giełdę i walutę. Każdy dostawca zwraca własne wyniki."
+
+#: src/ui/workspace/help/topics.rs
+msgid "Open Filters in the economic calendar. Choose U.S. highlights for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls.\nChoose events, countries or categories and set the impact levels you want. Changes are saved automatically. Reset shows all U.S. events."
+msgstr "Otwórz filtry w kalendarzu ekonomicznym. Najważniejsze wydarzenia z USA obejmują CPI, PPI, decyzje i protokoły Fed, wnioski o zasiłek dla bezrobotnych oraz zatrudnienie poza rolnictwem.\nWybierz wydarzenia, kraje lub kategorie oraz poziomy wpływu. Zmiany są zapisywane automatycznie. Reset przywraca wszystkie wydarzenia z USA."
+
+#: src/ui/workspace/help/topics.rs
+msgid "Right-click a chart to copy that chart. In the camera menu, choose all charts for a clean grid, the window for the visible workspace, or the sidebar alone.\nCopy window leaves out the right sidebar by default. Include sidebar is remembered, even when you use a shortcut. Check tab names and annotations before sharing.\nCopy image sends the picture to your clipboard. Copy link uploads the chart to the image host you set up."
+msgstr "Kliknij wykres prawym przyciskiem, aby go skopiować. W menu aparatu wybierz wszystkie wykresy, aby skopiować samą siatkę, okno dla widocznego obszaru roboczego lub sam panel boczny.\nKopiowanie okna domyślnie pomija prawy panel. Wybór dołączenia panelu jest pamiętany także przy użyciu skrótu. Przed udostępnieniem sprawdź nazwy kart i adnotacje.\nSkopiowany obraz pozostaje w schowku. Kopiowanie linku wysyła wykres do skonfigurowanej usługi hostingu obrazów."
+
+#: src/ui/shortcut/custom.rs
+msgid "Order ticket"
+msgstr "Formularz zlecenia"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review buy limit"
+msgstr "Sprawdź kupno z limitem"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review sell limit"
+msgstr "Sprawdź sprzedaż z limitem"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree"
+msgstr "Ukryj drzewo obiektów"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree"
+msgstr "Pokaż drzewo obiektów"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Includes appearance, chart settings, shortcuts, calendar and screener filters, and templates made with built-in indicators. Excludes API keys, accounts, custom scripts, lists and workspaces."
+msgstr "Obejmuje wygląd, ustawienia wykresów, skróty klawiszowe, filtry kalendarza i skanera oraz szablony z wbudowanymi wskaźnikami. Nie obejmuje kluczy API, kont, własnych skryptów, list ani obszarów roboczych."
+
+#: src/ui/workspace/help/guide.rs
+msgid "Open calendar"
+msgstr "Otwórz kalendarz"

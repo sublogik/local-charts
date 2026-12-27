@@ -129,6 +129,7 @@ pub enum WorkspaceAction {
     OpenBrokerSettings,
     /// Open Settings on the Snapshots page (the camera menu's "Configure Snapshots…").
     OpenSnapshotSettings,
+    OpenShortcutSettings,
     /// Pause or resume a price alert (its line on a chart).
     SetAlertState {
         id: crate::model::alert::AlertId,
@@ -264,6 +265,11 @@ pub struct ChartWorkspace {
     /// Carries one chart's navigation to the others of this workspace, and no further.
     sync_hub: SyncHub,
     focused: Option<u64>,
+    /// A viewing mode. The grid, its ratios and subscriptions survive maximizing a chart.
+    solo_chart: bool,
+    data_window: bool,
+    layout_key: bool,
+    symbol_note: Option<input::note::Note>,
     next_id: u64,
     indicator_picker: IndicatorPicker,
     symbol_picker: SymbolPicker,
@@ -432,6 +438,10 @@ impl ChartWorkspace {
             sync: ChartSyncSettings::default(),
             sync_hub: SyncHub::default(),
             focused: None,
+            solo_chart: false,
+            data_window: false,
+            layout_key: false,
+            symbol_note: None,
             next_id: 1,
             indicator_picker: IndicatorPicker::new(
                 store.clone(),
@@ -759,6 +769,7 @@ impl ChartWorkspace {
             .inner;
         actions.extend(rail_actions);
 
+        let before_right_panels = ui.available_rect_before_wrap();
         self.show_watchlist_panel(ui, &ctx);
         self.show_calendar_panel(ui);
         self.show_market_flow_panel(ui, &ctx);
@@ -806,7 +817,21 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_logs_panel(ui));
         }
+        if self.data_window {
+            egui::Panel::right(egui::Id::unique(("chart_data", self.id)))
+                .resizable(true)
+                .default_size(290.)
+                .min_size(230.)
+                .max_size(560.)
+                .frame(
+                    egui::Frame::new()
+                        .fill(ui::theme::chrome())
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| self.show_data_window(ui));
+        }
         self.show_script_dock(ui);
+        self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
                 .resizable(true)
@@ -860,6 +885,7 @@ impl ChartWorkspace {
         }
         self.show_setup_dialog(&ctx);
         self.show_screener(&ctx);
+        self.show_symbol_note(&ctx);
         self.show_study_templates(&ctx);
         let stock = self
             .focused_market_chart()
@@ -874,7 +900,13 @@ impl ChartWorkspace {
                 Action::Symbol(None) => self.open_symbol_picker(),
                 Action::Symbol(Some(feed)) => self.open_stock_picker(feed),
                 Action::Screener => self.open_screener(),
+                Action::Calendar => {
+                    if self.calendar_panel.is_none() {
+                        self.toggle_calendar();
+                    }
+                }
                 Action::ChartSettings => self.open_focused_chart_settings(),
+                Action::Shortcuts => actions.push(WorkspaceAction::OpenShortcutSettings),
                 Action::Templates => self.open_study_templates(),
                 Action::AskForPosts => self.save_preview_preference(false),
             }
@@ -1001,6 +1033,8 @@ mod tests {
         for _ in 0..3 {
             workspace_frame(&ctx, &mut workspace, &paper, &mut time, Vec::new());
         }
+        crate::ui::window::digits::install(&ctx);
+        crate::ui::window::digits::test_pad();
         workspace_frame(
             &ctx,
             &mut workspace,
@@ -1036,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn a_digit_typed_after_clicking_the_chart_opens_the_interval_box() {
+    fn a_keypad_digit_after_clicking_the_chart_opens_the_interval_box() {
         use egui::{Event, Modifiers, PointerButton};
         let ctx = egui::Context::default();
         let mut workspace = empty_workspace(1);
@@ -1066,6 +1100,8 @@ mod tests {
         for _ in 0..3 {
             workspace_frame(&ctx, &mut workspace, &paper, &mut time, Vec::new());
         }
+        crate::ui::window::digits::install(&ctx);
+        crate::ui::window::digits::test_pad();
         workspace_frame(
             &ctx,
             &mut workspace,
@@ -1077,6 +1113,46 @@ mod tests {
             workspace.interval_jump.is_some(),
             "a click on the chart leaves the keyboard to the shortcuts"
         );
+    }
+
+    #[test]
+    fn chart_typing_opens_a_live_search_and_fast_followup_keys_append() {
+        for (start, end, whole) in [
+            ("0", "00660", "000660"),
+            ("A", "APL", "AAPL"),
+            ("SK", " hynix", "SK hynix"),
+        ] {
+            let ctx = egui::Context::default();
+            crate::ui::window::digits::install(&ctx);
+            let mut workspace = empty_workspace(1);
+            workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
+            let store: SharedStore =
+                Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+            let paper = Arc::new(Mutex::new(PaperHost::load(store)));
+            let mut time = 0.;
+            for _ in 0..3 {
+                workspace_frame(&ctx, &mut workspace, &paper, &mut time, vec![]);
+            }
+            workspace_frame(
+                &ctx,
+                &mut workspace,
+                &paper,
+                &mut time,
+                vec![egui::Event::Text(start.into())],
+            );
+            assert!(workspace.symbol_picker.is_open());
+            assert!(workspace.interval_jump.is_none());
+            workspace_frame(
+                &ctx,
+                &mut workspace,
+                &paper,
+                &mut time,
+                end.chars()
+                    .map(|c| egui::Event::Text(c.to_string()))
+                    .collect(),
+            );
+            assert_eq!(workspace.symbol_picker.query(), whole);
+        }
     }
 
     #[test]
@@ -1111,7 +1187,7 @@ mod tests {
         ));
         let paper = Arc::new(Mutex::new(PaperHost::load(store)));
         let mut time = 0.0;
-        let digit = || vec![egui::Event::Text("5".into())];
+        let digit = || vec![egui::Event::Text(",".into()), egui::Event::Text("5".into())];
         workspace_frame(&ctx, &mut workspace, &paper, &mut time, Vec::new());
         workspace_frame(&ctx, &mut workspace, &paper, &mut time, digit());
         for _ in 0..3 {
@@ -1140,6 +1216,8 @@ mod tests {
         let paper = Arc::new(Mutex::new(PaperHost::load(store)));
         let mut time = 0.0;
         workspace_frame(&ctx, &mut workspace, &paper, &mut time, Vec::new());
+        crate::ui::window::digits::install(&ctx);
+        crate::ui::window::digits::test_pad();
         workspace_frame(
             &ctx,
             &mut workspace,

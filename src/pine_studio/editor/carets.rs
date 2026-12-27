@@ -48,13 +48,13 @@ impl CaretState {
     }
 }
 
-fn primary_sel(ctx: &egui::Context, id: Id) -> Option<Sel> {
+pub(super) fn primary_sel(ctx: &egui::Context, id: Id) -> Option<Sel> {
     let range = TextEditState::load(ctx, id)?.cursor.char_range()?;
     Some(Sel::new(range.secondary.index.0, range.primary.index.0))
 }
 
 /// Puts `selections` where they live: the primary into egui's state, the rest here.
-fn write(ctx: &egui::Context, state: &mut EditorState, selections: &Selections) {
+pub(super) fn write(ctx: &egui::Context, state: &mut EditorState, selections: &Selections) {
     let primary = selections.primary_sel();
     let mut edit_state = TextEditState::load(ctx, state.id).unwrap_or_default();
     edit_state.cursor.set_char_range(Some(CCursorRange::two(
@@ -332,6 +332,9 @@ fn note_pointer(ctx: &egui::Context, state: &mut EditorState, text_area: Rect, l
             continue;
         }
         match button {
+            PointerButton::Primary if modifiers.alt && modifiers.shift => {
+                state.carets.column_press = Some(*pos);
+            }
             PointerButton::Primary if modifiers.alt || modifiers.command => {
                 let command = modifiers.command && !modifiers.alt;
                 let prior = primary_sel(ctx, state.id);
@@ -409,7 +412,11 @@ pub(super) fn resolve(
             (Some(range), _) => state.go_to_range(ctx, range),
             (None, Some((name, sites))) => state.open_call_list(ctx, press.pos, name, sites),
             (None, None) => {
-                if let Some(prior) = press.prior {
+                if press.command
+                    && let Some(url) = super::completion::reference_at(state, index)
+                {
+                    ctx.open_url(egui::OpenUrl::new_tab(url));
+                } else if let Some(prior) = press.prior {
                     state.carets.extra.push(prior);
                     let selections = Selections::with_extras(
                         primary_sel(ctx, state.id).unwrap_or(prior),
@@ -439,6 +446,7 @@ pub(super) fn resolve(
     };
     let held = ctx.input(|input| {
         input.pointer.button_down(PointerButton::Middle)
+            || (input.pointer.primary_down() && input.modifiers.alt && input.modifiers.shift)
             || (input.pointer.button_down(PointerButton::Secondary) && input.modifiers.shift)
     });
     let pointer = ctx.input(|input| input.pointer.latest_pos());

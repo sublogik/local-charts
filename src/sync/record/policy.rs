@@ -289,6 +289,10 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "timeframePicker.hidden"
         | "chart.defaultTemplate" => SettingPolicy::Portable(Merge::LastWriterWins),
         "watchlist.flags" | "watchlist.symbolDisplay" => SettingPolicy::Portable(Merge::ThreeWay),
+        "localCharts.stockScreens" | "calendar.filters" | "equity_screener.v1" => {
+            SettingPolicy::Local
+        }
+        key if key.starts_with("localCharts.symbolNote.") => SettingPolicy::Local,
         _ => SettingPolicy::Local,
     }
 }
@@ -433,6 +437,12 @@ mod tests {
             "drawing.favoritesBar",
             // Present mode and GPU backend are this machine's GPU and display, not another Mac's.
             "graphics.prefs",
+            // Update consent, timing, downloads and keyboard layout belong to this device.
+            "localCharts.checkForUpdates",
+            "localCharts.updateCheckTime",
+            "localCharts.frequentUpdates",
+            "localCharts.downloadUpdates",
+            "localCharts.shortcuts",
             // The last window's frame names this Mac's displays.
             "window.frame",
             // How dense the script inputs read depends on this computer's screen.

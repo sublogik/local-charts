@@ -101,6 +101,9 @@ impl PineStudio {
                 self.refresh();
             }
             Cmd::BeginRename(id) => {
+                if self.focus_other_editor(&id) {
+                    return;
+                }
                 if let Some(script) = self.script_named(&id) {
                     self.sheet = Some(Sheet::Rename {
                         name: script.name.clone(),
@@ -123,6 +126,9 @@ impl PineStudio {
             }
             Cmd::Export(id) => self.begin_export(ctx, &id),
             Cmd::AskDelete(id) => {
+                if self.focus_other_editor(&id) {
+                    return;
+                }
                 if let Some(script) = self.script_named(&id) {
                     self.sheet = Some(Sheet::ConfirmDelete {
                         name: script.name.clone(),
@@ -132,6 +138,7 @@ impl PineStudio {
             }
             Cmd::NewScript => {
                 self.sheet = Some(Sheet::New {
+                    kind: ScriptType::Indicator,
                     name: String::new(),
                     error: None,
                     needs_focus: true,
@@ -144,6 +151,7 @@ impl PineStudio {
             Cmd::AddToChart(id) => {
                 if let Some(script) = self.script_named(&id) {
                     self.actions.push(PineStudioAction::AddToChart {
+                        update: false,
                         script_id: script.id.clone(),
                         name: script.name.clone(),
                         source: script.source.clone(),
@@ -325,11 +333,20 @@ impl PineStudio {
         self.refresh();
     }
 
+    #[cfg(test)]
     pub(crate) fn create_script(&mut self, name: &str) -> Result<(), String> {
+        self.create_typed_script(name, ScriptType::Indicator)
+    }
+
+    pub(super) fn create_typed_script(
+        &mut self,
+        name: &str,
+        kind: ScriptType,
+    ) -> Result<(), String> {
         let Some(store) = self.script_store.as_mut() else {
             return Err(tr!("The scripts folder isn't available.").to_owned());
         };
-        match store.create(name, ScriptType::Indicator, None, false) {
+        match store.create(name, kind, None, false) {
             Ok(script) => {
                 self.refresh();
                 self.cmds.push(Cmd::Select(script.id));

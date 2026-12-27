@@ -131,6 +131,9 @@ pub struct AlertCenterState {
     pub search: String,
     pending_delete: Option<AlertToDelete>,
     confirming_clear: bool,
+    cursor: Option<Id>,
+    selection: kit::row_keys::Selection<Id>,
+    scroll_to: Option<Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -140,6 +143,66 @@ enum AlertToDelete {
 }
 
 impl AlertCenterState {
+    fn clear_rows(&mut self) {
+        self.cursor = None;
+        self.selection.clear();
+        self.scroll_to = None;
+    }
+
+    /// Resolve the keyboard against *this* tab's filtered order, including both
+    /// alert engines. History rows can be selected but never delete a rule.
+    fn row_keys(&mut self, ui: &egui::Ui, order: &[Id]) -> bool {
+        self.scroll_to = None;
+        if self.cursor.is_some_and(|id| !order.contains(&id)) {
+            self.clear_rows();
+        }
+        self.selection.retain(order.iter());
+        if order.is_empty()
+            || self.confirming_clear
+            || self.pending_delete.is_some()
+            || !kit::focus::chords_reach(ui)
+            || kit::focus::any_menu_open(ui.ctx())
+            || kit::popover::is_open(ui.ctx())
+            || ui.input(|i| i.pointer.any_pressed())
+        {
+            return false;
+        }
+        if let Some(intent) = kit::row_keys::Intent::take(ui, true, false) {
+            self.selection.apply(intent, &mut self.cursor, order);
+            self.scroll_to = self.cursor;
+            return false;
+        }
+        self.tab != AlertTab::History
+            && self.cursor.is_some()
+            && ui.input_mut(|i| crate::ui::shortcut::DELETE_ALERTS.consume_once(i))
+    }
+
+    pub(super) fn select_card(&mut self, ui: &egui::Ui, response: &egui::Response) {
+        let id = response.id;
+        if response.clicked() {
+            if ui.input(|i| i.modifiers.command) {
+                self.selection.toggle(&mut self.cursor, id);
+            } else {
+                self.selection.clear();
+                self.cursor = Some(id);
+            }
+        }
+        if self.selection.contains(self.cursor.as_ref(), &id) {
+            ui.painter().rect_filled(response.rect, 10., theme::ink(16));
+        }
+        if self.cursor == Some(id) {
+            ui.painter().rect_stroke(
+                response.rect,
+                10.,
+                Stroke::new(1., theme::ink(76)),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if self.scroll_to == Some(id) {
+            response.scroll_to_me(None);
+        }
+    }
+
     pub(super) fn confirm_script_delete(&mut self, id: u64) {
         self.pending_delete = Some(AlertToDelete::Script(id));
     }
@@ -493,7 +556,12 @@ pub fn show(
         return actions;
     }
 
+    let tab = state.tab;
+    let query = state.search.clone();
     header(ui, state, input, &mut actions);
+    if state.tab != tab || state.search != query {
+        state.clear_rows();
+    }
     ui.painter().hline(
         full.x_range(),
         ui.cursor().top(),
@@ -901,6 +969,7 @@ fn rules_view(
     let mut rows: Vec<_> = prices.chain(scripts).collect();
     let height = ui.available_height();
     if rows.is_empty() {
+        state.clear_rows();
         empty_page(ui, tab, &state.search, tab_count(tab, input) > 0, height);
         return;
     }
@@ -911,6 +980,24 @@ fn rules_view(
             Row::Script(alert) => alert.created_at_ms,
         })
     });
+    let order: Vec<_> = rows
+        .iter()
+        .map(|row| match row {
+            Row::Price(row) => Id::unique(("alert-card", row.id)),
+            Row::Script(row) => Id::unique(("script-alert-card", row.id)),
+        })
+        .collect();
+    if state.row_keys(ui, &order) {
+        for (row, id) in rows.iter().zip(&order) {
+            if state.selection.contains(state.cursor.as_ref(), id) {
+                actions.push(match row {
+                    Row::Price(alert) => AlertCenterAction::Delete(alert.id),
+                    Row::Script(alert) => AlertCenterAction::DeleteScript(alert.id, alert.revision),
+                });
+            }
+        }
+        state.clear_rows();
+    }
     let fired = last_fired_by_rule(input.history);
     let mut script_fired = HashMap::new();
     for event in input.script_history {
@@ -1007,6 +1094,7 @@ fn rule_row(
     actions: &mut Vec<AlertCenterAction>,
 ) {
     let (rect, response) = card(ui, Id::unique(("alert-card", alert.id)));
+    state.select_card(ui, &response);
     let hovered = ui.rect_contains_pointer(rect);
     let quote = (input.quote)(&alert.asset.key());
     let live = live_price(alert, quote);
@@ -1177,7 +1265,7 @@ fn rule_row(
         },
     );
 
-    if response.double_clicked() {
+    if response.double_clicked() && !ui.input(|i| i.modifiers.command) {
         actions.push(AlertCenterAction::Edit(alert.id));
     }
     let spoken = tr!(
@@ -1222,6 +1310,7 @@ fn history_view(ui: &mut egui::Ui, state: &mut AlertCenterState, input: &AlertCe
     let footer_height = 45.0;
     let body_height = (ui.available_height() - footer_height).max(60.0);
     if events.is_empty() {
+        state.clear_rows();
         empty_page(ui, AlertTab::History, &state.search, total > 0, body_height);
     } else {
         let rules: HashMap<AlertId, &PriceAlert> =
@@ -1235,6 +1324,15 @@ fn history_view(ui: &mut egui::Ui, state: &mut AlertCenterState, input: &AlertCe
             input.now_ms,
             input.utc_offset_secs,
         );
+        let order: Vec<_> = sections
+            .iter()
+            .flat_map(|section| &section.items)
+            .map(|row| match row {
+                Event::Price(event) => Id::unique(("alert-event", event.id)),
+                Event::Script(event) => Id::unique(("script-alert-event", event.id)),
+            })
+            .collect();
+        state.row_keys(ui, &order);
         ui.allocate_ui(Vec2::new(ui.available_width(), body_height), |ui| {
             card_scroll(ui, body_height, |ui| {
                 for section in sections {
@@ -1242,9 +1340,15 @@ fn history_view(ui: &mut egui::Ui, state: &mut AlertCenterState, input: &AlertCe
                     for event in section.items {
                         match event {
                             Event::Price(event) => {
-                                history_row(ui, input, event, rules.get(&event.alert_id).copied());
+                                history_row(
+                                    ui,
+                                    state,
+                                    input,
+                                    event,
+                                    rules.get(&event.alert_id).copied(),
+                                );
                             }
-                            Event::Script(event) => script_history_row(ui, input, event),
+                            Event::Script(event) => script_history_row(ui, state, input, event),
                         }
                     }
                 }
@@ -1285,11 +1389,13 @@ pub fn webhook_chip(delivered: usize, total: usize) -> (String, Tone) {
 
 fn history_row(
     ui: &mut egui::Ui,
+    state: &mut AlertCenterState,
     input: &AlertCenterInput,
     event: &AlertTriggerEvent,
     rule: Option<&PriceAlert>,
 ) {
-    let (rect, _) = card(ui, Id::unique(("alert-event", event.id)));
+    let (rect, response) = card(ui, Id::unique(("alert-event", event.id)));
+    state.select_card(ui, &response);
     let center_y = rect.center().y;
     let icon = icon_rect(rect);
     alert_icon(ui, icon, &event.asset);
@@ -1403,8 +1509,14 @@ fn history_row(
     );
 }
 
-fn script_history_row(ui: &mut egui::Ui, input: &AlertCenterInput, event: &PineAlertHistoryEvent) {
+fn script_history_row(
+    ui: &mut egui::Ui,
+    state: &mut AlertCenterState,
+    input: &AlertCenterInput,
+    event: &PineAlertHistoryEvent,
+) {
     let (rect, response) = card(ui, Id::unique(("script-alert-event", event.id)));
+    state.select_card(ui, &response);
     let center_y = rect.center().y;
     let icon = icon_rect(rect);
     let (source, symbol, session) = script_list::market_parts(&event.symbol_key);
@@ -1632,6 +1744,67 @@ mod tests {
             now_ms: 10_000_000,
             utc_offset_secs: 0,
         }
+    }
+
+    #[test]
+    fn arrow_ranges_are_filtered_and_history_cannot_delete_alerts() {
+        use egui::{Event, Key, Modifiers as M};
+        let mut state = AlertCenterState::default();
+        let alerts = [
+            alert("AAA", "Alpha", AlertState::Active, 10),
+            alert("BBB", "Beta", AlertState::Active, 20),
+            alert("CCC", "Cup", AlertState::Active, 30),
+        ];
+        let history = [event(&alerts[0], 220), event(&alerts[2], 110)];
+        let health = AlertRuntimeHealth::default();
+        let input = input(&alerts, &history, &health);
+        let mut screen = crate::ui::render_tests::Screen::new(egui::vec2(960., 710.));
+        let mut press = |state: &mut AlertCenterState, key, modifiers| {
+            let mut commands = vec![];
+            let events = [true, false]
+                .into_iter()
+                .map(|pressed| Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    modifiers,
+                    repeat: false,
+                })
+                .collect();
+            let _ = screen.run(events, |ui| {
+                commands.extend(show(ui, state, &input));
+            });
+            commands
+        };
+        let primary = M::COMMAND
+            | if crate::ui::shortcut::is_mac() {
+                M::MAC_CMD
+            } else {
+                M::CTRL
+            };
+        assert!(press(&mut state, Key::Delete, M::SHIFT).is_empty());
+        assert!(press(&mut state, Key::ArrowDown, M::NONE).is_empty());
+        assert_eq!(state.cursor, Some(Id::unique(("alert-card", alerts[2].id))));
+        assert!(press(&mut state, Key::ArrowDown, M::SHIFT).is_empty());
+        let commands = press(&mut state, Key::Delete, M::SHIFT);
+        assert!(
+            matches!(&commands[..],[AlertCenterAction::Delete(a),AlertCenterAction::Delete(b)] if *a==alerts[2].id && *b==alerts[1].id)
+        );
+        assert!(press(&mut state, Key::Delete, M::SHIFT).is_empty());
+        state.search = "AAA".to_owned();
+        press(&mut state, Key::A, primary);
+        let commands = press(&mut state, Key::Backspace, M::SHIFT);
+        assert!(matches!(commands.as_slice(),[AlertCenterAction::Delete(id)] if *id==alerts[0].id));
+        state.search.clear();
+        state.tab = AlertTab::History;
+        press(&mut state, Key::Space, M::NONE);
+        assert_eq!(
+            state.cursor,
+            Some(Id::unique(("alert-event", history[0].id)))
+        );
+        press(&mut state, Key::A, primary);
+        assert!(state.selection.multiple());
+        assert!(press(&mut state, Key::Delete, M::SHIFT).is_empty());
     }
 
     #[test]

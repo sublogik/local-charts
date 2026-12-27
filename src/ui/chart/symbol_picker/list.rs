@@ -14,14 +14,14 @@ use crate::ui::{kit::source_logo, theme};
 use degenview_market::venue::search::SearchResult;
 use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::AssetNames;
-use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Id, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
-pub const ROW_HEIGHT: f32 = 56.0;
-pub const TITLE_SIZE: f32 = 15.0;
-pub const SUBTITLE_SIZE: f32 = 13.0;
-const DESCRIPTION_SIZE: f32 = 14.0;
+pub const ROW_HEIGHT: f32 = 46.0;
+pub const TITLE_SIZE: f32 = 14.0;
+pub const SUBTITLE_SIZE: f32 = 12.0;
+const DESCRIPTION_SIZE: f32 = 13.0;
 /// The corner radius of the highlighted row's box.
-const RADIUS: f32 = 10.0;
+const RADIUS: f32 = 4.0;
 
 /// How a row is drawn this frame.
 #[derive(Clone, Copy)]
@@ -140,7 +140,14 @@ pub fn row(
     );
     result_icon(ui, icon, result);
     let venue = result.source.name_beside(&result.full_symbol);
-    venue_block(ui, rect, columns, (result.source, venue), hit_kind(result));
+    let listing = describe::listing(result);
+    venue_block(
+        ui,
+        rect,
+        columns,
+        (result.source, venue),
+        listing.as_deref().unwrap_or_else(|| hit_kind(result)),
+    );
 
     // A prediction market's name is a sentence and a formula's is as long as its markets: each
     // takes the description's column too, and a chance stands before the exchange.
@@ -235,8 +242,6 @@ pub fn paint_background(ui: &Ui, rect: Rect, highlighted: bool, hovered: bool) {
     if highlighted {
         ui.painter()
             .rect_filled(rect, RADIUS, theme::selected_tint(false));
-        ui.painter()
-            .rect_stroke(rect, RADIUS, theme::selected_stroke(), StrokeKind::Inside);
     } else if hovered {
         ui.painter().rect_filled(rect, RADIUS, theme::ink(10));
     }

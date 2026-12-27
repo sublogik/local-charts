@@ -3,10 +3,11 @@
 //! would be told.
 
 use super::ChartWorkspace;
-use super::test_support::{candle, chart_with_drawings, empty_workspace};
+use super::test_support::{candle, chart_with_drawings_on, empty_workspace};
 use crate::host::paper::PaperHost;
 use crate::model::Drawing;
 use crate::model::drawings::groups;
+use degenview_market_core::{DataSource, InstrumentId, Timeframe};
 use eframe::egui::{self, Event, Key, Modifiers, PointerButton, Pos2, pos2};
 use std::sync::{Arc, Mutex};
 
@@ -38,7 +39,12 @@ impl App {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let mut workspace = empty_workspace(1);
-        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1, 2, 3]);
+        workspace.shared_timeframe = Timeframe::MINUTE_1;
+        let chart = chart_with_drawings_on(
+            &mut workspace,
+            &InstrumentId::new(DataSource::Custom, "TREEFIXTURE"),
+            &[1, 2, 3],
+        );
         for (drawing, name) in workspace.charts[0]
             .drawings
             .shown_mut()
@@ -47,7 +53,7 @@ impl App {
         {
             drawing.filing_mut().unwrap().name = name.to_owned();
         }
-        workspace.charts[0].candles = (0..40).map(|i| candle(i * 60_000, 1.5)).collect();
+        Self::install_series(&mut workspace);
         workspace.charts[0].drawings.reserve_ids(4);
         let store = Arc::new(Mutex::new(
             crate::store::Store::open_in_memory().expect("in-memory store"),
@@ -66,6 +72,17 @@ impl App {
         app.press(Key::O, Modifiers::ALT);
         app.rest();
         app
+    }
+
+    // Every UI frame polls the chart, including the one between pressing and
+    // releasing a menu item. The object tree tests own the candles, so use a
+    // local series without a live socket and detach the initial request on
+    // both creation and restore. The loading scenario can then remove exactly
+    // this series without a background reply putting it back.
+    fn install_series(workspace: &mut ChartWorkspace) {
+        let chart = &mut workspace.charts[0];
+        chart.forget_candles();
+        chart.candles = (0..40).map(|i| candle(i * 60_000, 1.5)).collect();
     }
 
     fn frame(&mut self, events: Vec<Event>) {
@@ -383,6 +400,7 @@ fn duplicate_from_the_menu() {
     app.right_click(app.row("Beta"));
     app.click(app.entry("Duplicate"));
     assert_eq!(app.drawings().len(), 4);
+    assert_eq!(app.workspace.charts[0].candles.len(), 40);
 }
 
 /// A layout's chart and drawing ids start over, so the old selection would name other drawings.
@@ -397,7 +415,7 @@ fn a_selection_does_not_follow_into_another_layout() {
     app.workspace.request_open_saved_view(layout, &app.ctx);
     // The reopened chart shows the same drawings under the same ids.
     app.chart = app.workspace.charts[0].id;
-    app.workspace.charts[0].candles = (0..40).map(|i| candle(i * 60_000, 1.5)).collect();
+    App::install_series(&mut app.workspace);
     app.rest();
     assert_eq!(app.selected(), [0u64; 0]);
     app.press(Key::Delete, Modifiers::NONE);
@@ -411,6 +429,7 @@ fn a_duplicate_asked_for_while_the_chart_loads_is_not_made_later() {
     app.rest();
     app.right_click(app.row("Beta"));
     app.click(app.entry("Duplicate"));
+    assert!(app.workspace.charts[0].candles.is_empty());
     app.workspace.charts[0].candles = candles;
     app.rest();
     assert_eq!(app.tree(), "Gamma Beta Alpha");

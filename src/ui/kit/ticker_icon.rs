@@ -146,13 +146,10 @@ pub fn fits_a_circle(size: Vec2) -> bool {
     size.x <= size.y * 3.0
 }
 
-/// [`fits_a_circle`] of the picture at `source`; true while it has not loaded.
+/// [`fits_a_circle`] of the picture at `source`; keep the monogram on pending or failed loads.
 fn holds(ctx: &egui::Context, source: egui::ImageSource<'_>, shown: Vec2) -> bool {
-    egui::Image::new(source)
-        .load_for_size(ctx, shown)
-        .ok()
-        .and_then(|texture| texture.size())
-        .is_none_or(fits_a_circle)
+    matches!(egui::Image::new(source).load_for_size(ctx,shown),
+        Ok(egui::load::TexturePoll::Ready{texture}) if fits_a_circle(texture.size))
 }
 
 /// An image clipped to the circle `rect` is the bounds of, multiplied by `tint`.

@@ -142,6 +142,7 @@ fn vwap(
         for edge in [&upper, &lower] {
             if edge.len() >= 2 {
                 screen.styled.push(Styled {
+                    level: None,
                     path: edge.clone(),
                     color: band.color,
                     width: 1.0,
@@ -252,6 +253,7 @@ fn profile(
     histogram(&mut screen, &built, options, proj, left, right);
     // The point of control and the edges of the value area, across the range.
     let line = |price: f64, to: f32, color: Rgba, width: f32, dash: LineDash| Styled {
+        level: None,
         path: vec![
             pos2(left, proj.scale.y(price)),
             pos2(to, proj.scale.y(price)),

@@ -35,8 +35,80 @@ impl ChartWorkspace {
         class: Option<OrderClass>,
         price: Option<Decimal>,
     ) {
+        if self.trade.sheet.is_sending() {
+            return;
+        }
         self.trade.open_panel();
+        // Bind before seeding a clicked price. Drawing the sheet on a new market
+        // normally clears its old values, including a price just clicked in the book.
+        if let Some(market) = self.focused_market_chart().and_then(Self::broker_market) {
+            self.trade.sheet.follow(&market, self.trade.venue);
+        }
         self.trade.sheet.start(side, class, price);
+    }
+
+    /// Chart shortcuts and depth cells only seed the existing ticket. No submit,
+    /// no credentials, and no fallback to a different order type or venue.
+    pub(in crate::workspace) fn review_order(
+        &mut self,
+        chart_id: u64,
+        side: Side,
+        class: OrderClass,
+        price: Option<Decimal>,
+    ) {
+        use crate::i18n::tr;
+        if self.trade.sheet.is_sending() {
+            return;
+        }
+        let Some(index) = self.chart_index(chart_id) else {
+            return;
+        };
+        let chart = &self.charts[index];
+        if self.replay_blocks_trading() {
+            self.say(tr!("Orders are unavailable during replay."), true);
+            return;
+        }
+        if !chart.is_market() || !chart.source.has_tradable_price_of(&chart.symbol) {
+            self.say(tr!("Trading is unavailable for this chart."), true);
+            return;
+        }
+        if class != OrderClass::Market && price.is_none_or(|p| p <= Decimal::ZERO) {
+            self.say(tr!("There is no price at that point."), true);
+            return;
+        }
+        if self.trade.venue.is_live() {
+            let Some((backend, _)) = self.active_broker() else {
+                self.say(tr!("Choose a broker in the trading panel first."), true);
+                return;
+            };
+            let Some(market) = Self::broker_market(chart) else {
+                return;
+            };
+            if let Some(reason) = backend.chart_unavailable(Some(&market), false) {
+                self.say(reason.text(), true);
+                return;
+            }
+            if let crate::trading::model::MarketAccess::Ready(rules) = backend.market(&market)
+                && rules.caps.allows(class)
+            {
+                if class == OrderClass::Market {
+                    self.open_live_ticket(
+                        index,
+                        crate::model::chart::context::LiveOrderRequest {
+                            side,
+                            kind: degenview_brokers::model::ticket::TicketKind::Market,
+                            price: None,
+                        },
+                    );
+                    return;
+                }
+            } else {
+                self.say(tr!("This order type is unavailable for this market."), true);
+                return;
+            }
+        }
+        self.focus_chart(chart_id);
+        self.start_order(side, Some(class), price);
     }
 
     pub(in crate::workspace) fn show_trade_sheet(

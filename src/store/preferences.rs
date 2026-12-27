@@ -2,6 +2,8 @@
 //! configuration, contact address, script source, lists, paths or chart state.
 use super::Store;
 use crate::i18n::Preference;
+use crate::model::shortcuts::Overrides;
+
 use crate::model::app_theme::{AppTheme, AppThemeRef, AppThemeSlots, SLOTS_KEY, THEME_KEY};
 use crate::model::chart::ib_desk::CandlePreset;
 use crate::model::drawings::favorites::{BarPrefs, FavoriteTools};
@@ -21,6 +23,8 @@ const TEMPLATES: &str = "stock.studyTemplates.v1";
 const SCREEN: &str = "equity_screener.v1";
 const CANDLES: &str = "stock.candles.v1";
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
+
+type CheckBindings = fn(&Overrides) -> bool;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Problem {
@@ -199,6 +203,8 @@ settings! {
     indicators:Vec<String> => super::indicator_picker::FAVORITES_KEY,
     tools:FavoriteTools=>super::drawing_favorites::KEY,
     toolbar:BarPrefs=>super::drawing_favorites::BAR_KEY,
+    calendar:degenview_calendar::week::Filters=>super::calendar::KEY,
+    shortcuts:crate::model::shortcuts::Overrides=>crate::model::shortcuts::SETTING,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -215,9 +221,31 @@ impl Backup {
         if self.format != MAGIC || self.version != VERSION {
             return Err(Problem::Invalid);
         }
+        if let Some(filters) = &self.choices.calendar
+            && filters
+                .countries
+                .iter()
+                .any(|c| c.len() != 2 || !c.bytes().all(|b| b.is_ascii_lowercase()))
+        {
+            return Err(Problem::Invalid);
+        }
+        if let Some(map) = &self.choices.shortcuts
+            && !crate::model::shortcuts::valid_shape(map)
+        {
+            return Err(Problem::Invalid);
+        }
         if let Some(screen) = &self.screen
             && (screen != &screen.portable()
                 || screen.selected_mas & !ALL_MAS != 0
+                || screen.columns.len() > 64
+                || screen.columns.iter().any(|col| match col {
+                    crate::model::screener::Column::Sma(i) => *i >= 12,
+                    crate::model::screener::Column::ReturnAt(i) => {
+                        *i >= degenview_market_core::screener::Performance::LABELS.len()
+                    }
+                    crate::model::screener::Column::Study(_) => true,
+                    _ => false,
+                })
                 || screen
                     .overrides
                     .iter()
@@ -246,13 +274,28 @@ impl Backup {
         }
         Ok(())
     }
-    pub fn decode(text: &str) -> Result<Self, Problem> {
+    // The active platform owns the command table. Validate against it before
+    // offering an import and again on restart, even if an update changed a key.
+    fn validate_import(&self, accepts: CheckBindings) -> Result<(), Problem> {
+        self.validate()?;
+        if self
+            .choices
+            .shortcuts
+            .as_ref()
+            .is_some_and(|map| !accepts(map))
+        {
+            return Err(Problem::Invalid);
+        }
+        Ok(())
+    }
+
+    pub fn decode(text: &str, accepts: CheckBindings) -> Result<Self, Problem> {
         if text.len() > MAX_BYTES {
             return Err(Problem::Size);
         }
         let backup: Self = serde_json::from_str(text.trim_start_matches('\u{feff}'))
             .map_err(|_| Problem::Invalid)?;
-        backup.validate()?;
+        backup.validate_import(accepts)?;
         Ok(backup)
     }
     pub fn capture(store: &Store) -> Result<Self, Problem> {
@@ -293,11 +336,11 @@ pub fn cancel(store: &Store) -> Result<(), Problem> {
     Ok(())
 }
 
-pub fn apply_pending(store: &Store) -> Result<(), Problem> {
+pub fn apply_pending(store: &Store, accepts: CheckBindings) -> Result<(), Problem> {
     let Some(backup) = store.setting_strict::<Backup>(PENDING)? else {
         return Ok(());
     };
-    backup.validate()?;
+    backup.validate_import(accepts)?;
     store.in_transaction(|| {
         backup.choices.write(store)?;
         if let Some(settings) = backup.screen {
@@ -320,6 +363,13 @@ pub fn apply_pending(store: &Store) -> Result<(), Problem> {
 mod tests {
     use super::*;
     use crate::model::pine::instance::PineInstance;
+    use crate::model::shortcuts::{SETTING, Stroke};
+    use degenview_calendar::week::Filters;
+
+    // Only the command router can check whether a binding is usable.
+    fn take_window_shortcut(map: &Overrides) -> bool {
+        map.keys().all(|k| k == "COPY_WINDOW")
+    }
     use degenview_market_core::{DataSource, Timeframe};
     #[test]
     fn only_selected_choices_cross_profiles_and_the_original_book_remains() {
@@ -327,6 +377,19 @@ mod tests {
         from.set_setting("sec.contact", &"PRIVATE_ADDRESS").unwrap();
         from.set_setting("api_key", &"PRIVATE_CREDENTIAL").unwrap();
         from.set_chart_timezone(ChartTimezone::Tokyo).unwrap();
+        let bindings = Overrides::from([(
+            "COPY_WINDOW".into(),
+            Some(Stroke {
+                key: "F8".into(),
+                primary: false,
+                control: false,
+                alt: false,
+                shift: false,
+            }),
+        )]);
+        from.set_setting(SETTING, &bindings).unwrap();
+        let calendar = Filters::us_highlights();
+        from.set_calendar_filters(&calendar).unwrap();
         let mut p = Preferences::default();
         p.source = DataSource::Schwab;
         p.selected_mas = 12;
@@ -360,16 +423,30 @@ mod tests {
         local.source = DataSource::Alpaca;
         local.lists.insert(local.source, "LOCAL".into());
         to.set_setting(SCREEN, &local).unwrap();
-        let backup = Backup::decode(&json).unwrap();
+        assert!(matches!(
+            Backup::decode(&json, |_| false),
+            Err(Problem::Invalid)
+        ));
+        let backup = Backup::decode(&json, take_window_shortcut).unwrap();
         assert_eq!(backup.count(), 1);
         backup.stage(&to).unwrap();
         assert!(pending(&to));
         assert_ne!(to.chart_timezone(), ChartTimezone::Tokyo);
         cancel(&to).unwrap();
-        apply_pending(&to).unwrap();
+        apply_pending(&to, take_window_shortcut).unwrap();
         assert_ne!(to.chart_timezone(), ChartTimezone::Tokyo);
         backup.stage(&to).unwrap();
-        apply_pending(&to).unwrap();
+        let original = Overrides::from([("SNAPSHOT_COPY_IMAGE".into(), None)]);
+        to.set_setting(SETTING, &original).unwrap();
+        // A newly reserved key between review and restart cannot overwrite
+        // working bindings or partially apply unrelated settings.
+        assert_eq!(apply_pending(&to, |_| false), Err(Problem::Invalid));
+        assert!(pending(&to));
+        assert_eq!(to.setting::<Overrides>(SETTING), Some(original));
+        assert_ne!(to.chart_timezone(), ChartTimezone::Tokyo);
+        apply_pending(&to, take_window_shortcut).unwrap();
+        assert_eq!(to.setting::<Overrides>(SETTING), Some(bindings));
+        assert_eq!(*to.calendar_filters(), calendar);
         assert_eq!(to.chart_timezone(), ChartTimezone::Tokyo);
         assert!(!pending(&to));
         let restored = to.setting::<Preferences>(SCREEN).unwrap();
@@ -389,12 +466,12 @@ mod tests {
     fn unknown_or_damaged_settings_never_change_a_preference() {
         let store = Store::open_in_memory().unwrap();
         for bad in ["{}", "null", "{\"format\":\"something else\"}"] {
-            assert!(Backup::decode(bad).is_err())
+            assert!(Backup::decode(bad, take_window_shortcut).is_err())
         }
         let json = Backup::capture(&store).unwrap().encode().unwrap();
         let mut unknown: serde_json::Value = serde_json::from_str(&json).unwrap();
         unknown["api_key"] = "any".into();
-        assert!(Backup::decode(&unknown.to_string()).is_err());
+        assert!(Backup::decode(&unknown.to_string(), take_window_shortcut).is_err());
         assert!(!pending(&store));
     }
 }

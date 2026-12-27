@@ -25,6 +25,7 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
     };
     match section {
         SettingsSection::Appearance => art.appearance(),
+        SettingsSection::Shortcuts => art.keyboard(),
         SettingsSection::MarketData => art.market_data(),
         SettingsSection::Graphics => art.graphics(),
         SettingsSection::PineStudio => art.pine_studio(),
@@ -44,6 +45,26 @@ pub fn paint(ui: &Ui, rect: Rect, section: SettingsSection) {
 }
 
 impl Art<'_> {
+    fn keyboard(&self) {
+        let frame = Rect::from_center_size(self.centre, vec2(62., 40.));
+        self.painter
+            .rect_stroke(frame, 7., Stroke::new(1.5, self.tint), StrokeKind::Inside);
+        for row in [-1, 0, 1] {
+            for column in -2..=2 {
+                if row == 1 && (column == -1 || column == 1) {
+                    continue;
+                }
+                let width = if row == 1 && column == 0 { 28. } else { 7. };
+                let at = self.centre + vec2(column as f32 * 10., row as f32 * 10.);
+                self.painter.rect_filled(
+                    Rect::from_center_size(at, vec2(width, 6.)),
+                    2.,
+                    self.tint,
+                );
+            }
+        }
+    }
+
     /// Frame-time bars under a budget line, with a gauge chip over the corner.
     fn graphics(&self) {
         let card = self.scene();

@@ -170,6 +170,9 @@ impl SettingsHost {
     }
 
     pub fn set_open(&mut self, open: bool) {
+        if !open {
+            self.state.shortcuts.cancel();
+        }
         self.open = open;
     }
 
@@ -243,6 +246,11 @@ impl SettingsHost {
     }
 
     /// Opens Settings on the Snapshots page (the chart camera menu's "Configure Snapshots…").
+    pub fn open_shortcuts(&mut self) {
+        self.state.section = SettingsSection::Shortcuts;
+        self.open = true;
+    }
+
     pub fn open_snapshots(&mut self) {
         self.state.section = crate::ui::settings::window::SettingsSection::Snapshots;
         self.open = true;
@@ -399,6 +407,15 @@ impl SettingsHost {
                 SettingsAction::SetTabTitleStyle(style) => {
                     // The page draws under the store's lock, so it is written through it.
                     let _ = self.tab_titles.set(Some(store), style);
+                }
+                SettingsAction::SetShortcuts(map) => {
+                    use crate::ui::shortcut::custom;
+                    self.state.shortcuts.failed = !custom::valid(&map)
+                        || store
+                            .set_setting(crate::model::shortcuts::SETTING, &map)
+                            .is_err()
+                        || !custom::install(map);
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
                 }
                 SettingsAction::SetLanguage(preference) => {
                     // Taken as the choice even when the save fails, so the card offers the restart

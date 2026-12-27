@@ -278,6 +278,13 @@ fn is_catalog_index_found(result: &SearchResult, needle: &str) -> bool {
 }
 
 fn tier(result: &SearchResult, needle: &str) -> u8 {
+    // A direct-entry fallback is useful for an unlisted or newly listed share.
+    // It must not outrank a company match (APPLE before Apple Inc.) on another feed.
+    if matches!(result.source, DataSource::Schwab | DataSource::Massive)
+        && result.company().is_none()
+    {
+        return 5;
+    }
     let ticker = normalize(result.ticker());
     let base = normalize(&result.base_asset());
     let pair = match &result.quote {
@@ -847,8 +854,10 @@ mod tests {
     fn a_company_name_finds_its_shares() {
         let apple = SearchResult::new(Alpaca, "AAPL — Apple Inc.", "AAPL");
         let pineapple = SearchResult::new(Alpaca, "PAPL — Pineapple Holdings", "PAPL");
-        let results = rank_results(vec![pineapple, apple], "apple");
+        let typed = SearchResult::new(DataSource::Schwab, "APPLE", "APPLE");
+        let results = rank_results(vec![typed, pineapple, apple], "apple");
         assert_eq!(results[0].full_symbol, "AAPL");
+        assert_eq!(results[2].full_symbol, "APPLE");
     }
 
     #[test]

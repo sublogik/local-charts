@@ -6,11 +6,35 @@ use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::AssetNames;
 use degenview_market_core::market::grammar::biquote::Class;
 
+/// The precise listing sits beside the feed name even in a narrow result.
+pub(super) fn listing(result: &SearchResult) -> Option<String> {
+    let id = &result.full_symbol;
+    match result.source {
+        DataSource::Ibkr => {
+            let l = degenview_market_core::market::ibkr_listing::parse(id)?;
+            Some(format!("{} · {}", l.exchange, l.currency))
+        }
+        DataSource::Yahoo => {
+            let l = degenview_market_core::market::yahoo_listing::find(id)?;
+            Some(format!("{} · {}", l.exchange?, l.currency))
+        }
+        _ => None,
+    }
+}
+
 /// The Description column: what the market trades. A pool or a forex pair is named on both
 /// sides, since neither side is a given; a prediction market says which event it belongs to.
 pub fn column(result: &SearchResult, names: &AssetNames) -> String {
     if result.source.is_prediction_market() {
         return event_title(result).to_owned();
+    }
+    if result.source == DataSource::Ibkr
+        && listing(result).is_some()
+        && let Some((_, company)) = result
+            .symbol
+            .split_once(degenview_market::venue::search::NAME_SEPARATOR)
+    {
+        return company.split(" · ").next().unwrap_or(company).to_owned();
     }
     if matches!(
         result.source,

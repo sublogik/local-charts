@@ -105,6 +105,14 @@ pub static VIETNAM_ZONE: ZoneRules = ZoneRules {
     week_starts_sunday: false,
 };
 
+/// Korea Standard Time for the current KRX trading calendar.
+pub static SEOUL_ZONE: ZoneRules = ZoneRules {
+    name: "Asia/Seoul",
+    first_offset_ms: 9 * 60 * 60_000,
+    changes: &[],
+    week_starts_sunday: false,
+};
+
 /// Riyadh: UTC+3 all year. Saudi Arabia has kept it since 1 January 1962 and has no summer time.
 /// Its weeks open on Sunday: the Saudi Exchange trades Sunday to Thursday, and TradingView's weekly
 /// bars of `TADAWUL:2222` begin on Sunday (measured 2026-12-15: the week of the 13th holds Sunday

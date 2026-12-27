@@ -14,6 +14,8 @@ pub struct Price(i128);
 
 impl Price {
     pub const ZERO: Self = Self(0);
+    /// Decimal places of units(), regardless of the display grouping.
+    pub const UNIT_SCALE: u32 = DECIMALS as u32;
 
     /// Exactly the decimal `text` says (`"58884.13000000"`). `None` for anything that is not a
     /// plain non-negative decimal, that needs more than twelve places, or that does not fit.

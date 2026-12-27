@@ -201,25 +201,26 @@ const LONDON_CHART: &str = r#"{"chart":{"result":[{"meta":{"symbol":"VOD.L","cur
 "error":null}}"#;
 
 #[test]
-fn a_market_that_is_not_a_us_stock_in_dollars_is_never_charted_or_priced() {
+fn london_shares_preserve_pence_and_reject_a_quote_in_pounds() {
     use crate::venue::candles::{CandleRequest, CandleSource};
     use degenview_market_core::{Timeframe, VenueSymbol};
     let rig = Rig::new();
     rig.http.on("/v8/finance/chart/VOD.L?", LONDON_CHART);
-    let error = venue(&rig)
+    let bars = venue(&rig)
         .fetch_candles(&CandleRequest::latest(
             &VenueSymbol::new(DataSource::Yahoo, "VOD.L"),
             Timeframe::DAY_1,
             3,
         ))
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::UnknownSymbol);
+        .expect("London listing");
+    assert_eq!(bars[0].close, 100.5);
+    assert_eq!(DataSource::Yahoo.price_currency("VOD.L"), "GBp");
 
     let rig = Rig::new();
     rig.http.on(
         "/v7/finance/quote?",
         r#"{"quoteResponse":{"result":[{"symbol":"VOD.L","exchange":"LSE","quoteType":"EQUITY",
-        "currency":"GBp","regularMarketPrice":107.2}],"error":null}}"#,
+        "currency":"GBP","regularMarketPrice":1.072}],"error":null}}"#,
     );
     let fetched = venue(&rig)
         .fetch_quotes(

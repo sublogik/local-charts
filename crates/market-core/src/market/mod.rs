@@ -14,6 +14,7 @@ pub mod feed;
 pub mod formula;
 pub mod grammar;
 pub mod history;
+pub mod ibkr_listing;
 pub mod index;
 pub(crate) mod instrument;
 pub(crate) mod kline;

@@ -27,6 +27,16 @@ fn pair(source: DataSource, symbol: &str, base: &str, quote: &str) -> SearchResu
 fn stub_search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
     use DataSource::{Alpaca, Binance, CoinGecko, Coinbase, DexScreener};
     match (source, query) {
+        (DataSource::Ibkr, "000660") => Ok(vec![SearchResult::new(
+            DataSource::Ibkr,
+            "000660 — SK hynix · KRX · KRW",
+            "000660@KRX.KRW.135790",
+        )]),
+        (DataSource::Yahoo, "000660") => Ok(vec![SearchResult::new(
+            DataSource::Yahoo,
+            "000660.KS — SK hynix",
+            "000660.KS",
+        )]),
         (Binance, "btc") => Ok(vec![
             pair(Binance, "BTCTRY", "BTC", "TRY"),
             pair(Binance, "BTCFDUSD", "BTC", "FDUSD"),
@@ -849,6 +859,7 @@ fn a_stock_without_options_says_so_and_leads_back() {
 #[test]
 fn the_previews_button_opens_a_stocks_option_chain() {
     let mut rig = Rig::new(1100.0, "");
+    rig.picker.caches.preview = true;
     rig.picker.set_scope(Scope::Options);
     rig.settle();
     assert_eq!(rig.picker.options.underlying(), None);
@@ -1291,9 +1302,10 @@ fn typing_still_searches_after_a_click_on_a_tab_or_a_menu() {
 #[test]
 fn a_click_outside_the_sheet_closes_it_and_a_click_inside_does_not() {
     let mut rig = Rig::new(1100.0, "btc");
-    // The sheet is centred: its empty footer is inside it and the window's corner is not.
-    rig.frame(vec![egui::Event::PointerMoved(pos2(950.0, 690.0))]);
-    rig.frame(click_at(pos2(950.0, 690.0)));
+    // The footer is inside the modal at any sheet height.
+    let footer = rig.at_text("Navigate");
+    rig.frame(vec![egui::Event::PointerMoved(footer)]);
+    rig.frame(click_at(footer));
     rig.frame(Vec::new());
     assert!(rig.picker.is_open(), "a click in the sheet leaves it open");
     rig.frame(vec![egui::Event::PointerMoved(pos2(6.0, 6.0))]);
@@ -2356,6 +2368,8 @@ fn every_exchange_s_row_says_what_it_trades() {
 #[test]
 fn the_preview_s_button_does_what_return_does() {
     let mut rig = Rig::new(1100.0, "btc");
+    rig.picker.caches.preview = true;
+    rig.settle();
     let button = rig.at_text("Replace chart");
     rig.frame(vec![egui::Event::PointerMoved(button)]);
     let output = rig.frame(click_at(button));
@@ -2369,6 +2383,7 @@ fn the_preview_s_button_does_what_return_does() {
 fn the_button_adds_nothing_a_watchlist_already_holds() {
     let mut rig = Rig::new(1100.0, "");
     rig.picker.open_for_watchlist("Favorites");
+    rig.picker.caches.preview = true;
     rig.in_list = vec![binance("BTCUSDT")];
     rig.type_text("btc");
     let button = rig.at_text("Add to watchlist");
@@ -2596,7 +2611,7 @@ fn a_picker_opened_from_a_sheet_lies_over_it_though_the_layer_is_older() {
 
 /// Pine Studio and a script alert have no workspace to price the highlighted market for them.
 #[test]
-fn a_scripts_picker_asks_for_the_price_of_the_highlighted_market() {
+fn a_scripts_picker_only_requests_quotes_with_the_preview_visible() {
     let book = WatchlistQuoteBook::default();
     let coordinator = WatchlistQuoteCoordinator::with_provider(
         book.clone(),
@@ -2604,7 +2619,7 @@ fn a_scripts_picker_asks_for_the_price_of_the_highlighted_market() {
         Arc::new(NoPrices),
         Config::default(),
     );
-    let mut rig = Rig::new(800.0, "btc");
+    let mut rig = Rig::new(980.0, "btc");
     rig.picker.open_for_script("BTCUSDT", None);
     rig.settle();
     install_quotes(
@@ -2620,7 +2635,17 @@ fn a_scripts_picker_asks_for_the_price_of_the_highlighted_market() {
         picker.show_for_script(ui.ctx());
     });
 
+    assert!(!coordinator.has_subscriptions());
+    picker.caches.preview = true;
+    rig.screen.run(Vec::new(), |ui| {
+        picker.show_for_script(ui.ctx());
+    });
     assert!(coordinator.has_subscriptions());
+    picker.caches.preview = false;
+    rig.screen.run(Vec::new(), |ui| {
+        picker.show_for_script(ui.ctx());
+    });
+    assert!(!coordinator.has_subscriptions());
 }
 
 struct NoPrices;
@@ -2640,5 +2665,46 @@ impl QuoteProvider for NoPrices {
 
     fn resolve_chain(&self, _: DataSource, _: &str) -> Option<String> {
         None
+    }
+}
+
+#[test]
+fn numeric_search_lists_the_venue_and_currency_and_opens_the_qualified_instrument() {
+    let mut rig = Rig::new(1000., "000660");
+    rig.picker.set_scope(Scope::Stocks);
+    rig.settle();
+    let (_, out) = rig.frame_with_output(vec![]);
+    let words = Screen::words(&out);
+    assert!(words.iter().any(|w| w == "KRX · KRW"), "{words:?}");
+    assert!(words.iter().any(|w| w == "000660"), "{words:?}");
+    assert!(!words.iter().any(|w| w.contains("@KRX.")));
+    if gallery_dir().is_some() {
+        rig.screen.save("picker-korea", out);
+    }
+    assert!(
+        !words
+            .iter()
+            .any(|w| w.contains("stock history with Alpaca"))
+    );
+    let at = rig.at_text("Interactive Brokers");
+    rig.frame(vec![egui::Event::PointerMoved(at)]);
+    let picked = rig.frame(click_at(at));
+    assert!(
+        matches!(&picked,Some(Output::Replace(item)) if item.source==DataSource::Ibkr && item.full_symbol=="000660@KRX.KRW.135790"),
+        "{picked:?}"
+    );
+}
+#[test]
+#[ignore = "a compact market list and its optional detail view"]
+fn gallery_of_new_search() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut rig = Rig::new(1000., "btc");
+    for expanded in [false, true] {
+        rig.picker.caches.preview = expanded;
+        rig.settle();
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("picker-new-{expanded}"), out);
     }
 }

@@ -1,7 +1,6 @@
 //! The Settings window and its pages.
 
 pub mod about;
-mod desktop_preferences;
 pub mod ai;
 pub mod alpaca_sign_in;
 pub mod api_keys;
@@ -13,6 +12,7 @@ pub mod brokers;
 pub mod card;
 pub mod connection_test;
 pub mod data_sources;
+pub(crate) mod desktop_preferences;
 pub mod dxfeed;
 pub(in crate::ui) mod equity_access;
 pub(in crate::ui) mod fold_card;
@@ -26,6 +26,7 @@ pub mod network;
 pub mod pine_studio;
 pub mod provider_card;
 pub mod sec_edgar;
+pub mod shortcuts;
 pub mod snapshots;
 pub mod storage;
 pub mod sync;

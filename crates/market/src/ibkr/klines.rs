@@ -1,10 +1,10 @@
-//! Interactive Brokers' US equities, including the session before the exchange opens.
+//! Interactive Brokers equities. US stocks can combine extended and overnight feeds.
 //!
 //! The program answers the bars that end at a moment, counted in trading time, and is asked for
 //! more than are wanted so that a holiday cannot leave a page short of its count (`wire`): a page
 //! that comes back short is the start of the share's history. A bar of minutes is stamped where it
-//! opens; a day carries its trading date, which is put at the UTC midnight of that date, as the
-//! other stock sources' days are.
+//! opens. A daily bar carries the trading date, placed on the same grid as
+//! the intraday candles of that contract.
 
 use super::Ibkr;
 use super::wire::{self, provider_error};
@@ -14,7 +14,7 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use degenview_market_core::market::bucket::FoldPlan;
+use degenview_market_core::market::bucket::{FoldPlan, Grid};
 use degenview_market_core::market::session::SessionMode;
 use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
@@ -55,17 +55,24 @@ impl KlineEndpoint for Session<'_> {
         before: Option<i64>,
     ) -> Result<Vec<Kline>, ProviderError> {
         let ticker = wire::ticker(id);
+        let listing = degenview_market_core::market::ibkr_listing::parse(id);
+        let foreign = listing.is_some();
+        let hours = if foreign {
+            SessionMode::Regular
+        } else {
+            self.hours
+        };
         // A live request is sliced by count before it reaches the session filter.
         // SMART trades an extra seven hours each day, including immediately before
         // 04:00. Reach past that night even on a one-bar refresh.
-        let count = if self.hours == SessionMode::Extended && before.is_none() {
+        let count = if hours == SessionMode::Extended && before.is_none() {
             let per_hour = (3_600_000 / base.nominal_ms()) as usize;
             limit + 7 * per_hour * limit.div_ceil(16 * per_hour)
         } else {
             limit
         };
         let request = BarsRequest {
-            feed: if self.hours.is_regular() {
+            feed: if hours.is_regular() {
                 BarFeed::Regular
             } else {
                 BarFeed::Extended
@@ -84,7 +91,7 @@ impl KlineEndpoint for Session<'_> {
         // The additional venue can include weekend trading as well as the 20:00 ET
         // gap in SMART. Keep only the chart's trading days. In overlapping history
         // the consolidated candle wins as a whole, including its volume.
-        let night = if self.hours == SessionMode::Hours24 {
+        let night = if hours == SessionMode::Hours24 {
             match self.venue.gateway.bars(&BarsRequest {
                 feed: BarFeed::Overnight,
                 ..request
@@ -96,13 +103,15 @@ impl KlineEndpoint for Session<'_> {
         } else {
             Vec::new()
         };
-        let grid = self.hours.grid();
+        let grid = listing.map_or_else(|| hours.grid(), |listing| listing.grid());
         let mut candles = normalize(
             night
                 .into_iter()
                 .chain(bars)
-                .filter_map(|bar| kline(bar, base))
-                .filter(|candle| !base.is_intraday() || grid.is_trading(candle.open_time))
+                .filter_map(|bar| kline(bar, base, grid))
+                .filter(|candle| {
+                    foreign || !base.is_intraday() || grid.is_trading(candle.open_time)
+                })
                 .collect(),
         );
         if let Some(before) = before {
@@ -118,10 +127,16 @@ fn is_no_data(error: &crate::ports::gateway::Error) -> bool {
 }
 
 /// A bar as a candle of `length`, or `None` for one with a price that is no number.
-fn kline(bar: Bar, length: Timeframe) -> Option<Kline> {
+fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
     let open_time = match bar.stamp {
         Stamp::Instant(ms) => ms,
-        Stamp::Day(days) => days.checked_mul(DAY_MS)?,
+        Stamp::Day(days) => {
+            let date = days.checked_mul(DAY_MS)?;
+            match grid {
+                Grid::Zoned(zone) => zone.utc_ms(date),
+                _ => date,
+            }
+        }
     };
     [bar.open, bar.high, bar.low, bar.close]
         .iter()

@@ -279,6 +279,7 @@ fn new_script_asks_for_a_name_unless_a_sheet_is_already_up() {
     assert!(matches!(manager.cmds.as_slice(), [Cmd::NewScript]));
     manager.cmds.clear();
     manager.sheet = Some(Sheet::New {
+        kind: ScriptType::Indicator,
         name: "kept".into(),
         error: None,
         needs_focus: false,
@@ -959,7 +960,7 @@ fn find_with_the_edit_menu_up_leaves_the_keyboard_in_the_find_field() {
     assert!(window.find_open());
     assert_eq!(
         window.focused(),
-        Some(egui::Id::unique("script-find-field"))
+        Some(window.editor_id().with("script-find-field"))
     );
 }
 
@@ -1547,4 +1548,126 @@ plot(show ? ta.sma(src, length) : na)
             }
         }
     });
+}
+
+#[test]
+fn palette_keeps_the_editors_selection_and_searches_without_typing_into_code() {
+    use egui::Key;
+    let mut window = EditorWindow::new("palette-selection");
+    let before = window.manager.open.as_ref().unwrap().editor.source.clone();
+    window.frames(vec![key_event(Key::F1, false)]);
+    assert!(window.manager.palette.is_some());
+    assert_ne!(window.focused(), Some(window.editor_id()));
+    window.frames(vec![
+        Event::Text("nothing to run".to_owned()),
+        key_event(Key::Enter, false),
+    ]);
+    assert!(window.manager.palette.is_some());
+    let mut release = key_event(Key::F1, false);
+    if let Event::Key { pressed, .. } = &mut release {
+        *pressed = false;
+    }
+    window.frames(vec![release, key_event(Key::Escape, false)]);
+    assert!(window.manager.palette.is_none());
+    assert_eq!(window.focused(), Some(window.editor_id()));
+    let editor = &mut window.manager.open.as_mut().unwrap().editor;
+    assert!(editor.menu_state(&window.screen.ctx).selection);
+    assert_eq!(editor.source, before);
+    window.frames(vec![key_event(Key::F1, false)]);
+    window.frames(vec![Event::Text(
+        crate::i18n::tr!("New strategy").to_owned(),
+    )]);
+    window.frames(vec![key_event(Key::Enter, false)]);
+    assert!(window.manager.palette.is_none());
+    assert!(matches!(
+        window.manager.sheet,
+        Some(Sheet::New {
+            kind: ScriptType::Strategy,
+            ..
+        })
+    ));
+    assert_eq!(window.manager.open.as_ref().unwrap().editor.source, before);
+}
+
+#[test]
+#[ignore = "renders the editor using local example scripts"]
+fn editor_command_gallery() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    let _theme = crate::ui::theme::RestoreDefaultTheme;
+    let (mut manager, root, _) = edited("editor-command-gallery");
+    manager.prefs.chart_visible = false;
+    for (tag, width) in [("wide", 960.), ("narrow", 490.)] {
+        let mut screen = Screen::new(vec2(width, 600.));
+        settle(&mut manager, &mut screen);
+        manager.open_palette(&screen.ctx);
+        let frame = picker_frames(&mut manager, &mut screen, Vec::new());
+        screen.save(&format!("editor-commands-{tag}"), frame);
+        manager.palette = None;
+        let find = &mut manager.open.as_mut().unwrap().editor.find;
+        find.open = true;
+        find.replace_open = true;
+        find.query = "plot".into();
+        find.replacement = "plotchar".into();
+        let frame = picker_frames(&mut manager, &mut screen, Vec::new());
+        screen.save(&format!("editor-replace-{tag}"), frame);
+        manager.open.as_mut().unwrap().editor.find.open = false;
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn restored_editors_claim_their_own_script_before_rendering() {
+    let (first, root) = manager("two-open-editors");
+    let editors = tabs::Editors::default();
+    let mut first = first.in_tabs(&editors, Some(Document::Library));
+    first.first_load();
+    let (a, b) = (first.scripts[0].id.clone(), first.scripts[1].id.clone());
+    first.open_script(&a);
+    let mut screen = Screen::new(vec2(800., 600.));
+    first.prefs.chart_visible = false;
+    first.edit_command(editor::EditAction::SelectAll);
+    settle(&mut first, &mut screen);
+    screen.run(vec![Event::Text("// draft".into())], |ui| {
+        first.ui(ui, None);
+    });
+    let store = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    let mut second = PineStudio::with_script_store(2, first.shared.clone(), Some(store))
+        .in_tabs(&editors, Some(Document::Script(b.clone())));
+    first.open_script(&b);
+    assert_eq!(first.actions.pop(), Some(PineStudioAction::FocusEditor(2)));
+    assert_eq!(first.document(), Document::Script(a.clone()));
+    assert!(
+        first
+            .open
+            .as_ref()
+            .unwrap()
+            .editor
+            .source
+            .ends_with("// draft")
+    );
+    second.first_load();
+    assert_eq!(second.document(), Document::Script(b.clone()));
+    first.flush_draft();
+    assert!(second.unsaved_scripts().is_empty());
+    let source = target(Some(&a), None, None);
+    second.reveal_source(&source);
+    assert_eq!(
+        second.actions.pop(),
+        Some(PineStudioAction::RevealSource(source))
+    );
+    assert_eq!(second.document(), Document::Script(b));
+    drop(first);
+    second.open_script(&a);
+    assert!(
+        second
+            .open
+            .as_ref()
+            .unwrap()
+            .editor
+            .source
+            .ends_with("// draft")
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

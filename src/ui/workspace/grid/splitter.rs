@@ -17,6 +17,7 @@ pub struct Resize {
     /// The column whose cards are sized; `None` sizes the columns.
     column: Option<u64>,
     shares: Vec<u32>,
+    rows: Vec<(u64, Vec<u32>)>,
 }
 
 impl Resize {
@@ -24,6 +25,20 @@ impl Resize {
         match self.column {
             Some(column) => grid::set_row_heights(columns, column, &self.shares),
             None => grid::set_widths(columns, &self.shares),
+        }
+        for (id, weights) in &self.rows {
+            grid::set_row_heights(columns, *id, weights);
+        }
+    }
+
+    fn reset(columns: &[ChartColumn]) -> Self {
+        Self {
+            column: None,
+            shares: vec![1; columns.len()],
+            rows: columns
+                .iter()
+                .map(|c| (c.id, vec![1; c.chart_ids().len()]))
+                .collect(),
         }
     }
 }
@@ -186,11 +201,7 @@ fn follow(
 ) -> Option<Resize> {
     if response.double_clicked() {
         *drag = None;
-        let count = edge.shares(columns).len();
-        return Some(Resize {
-            column: edge.column,
-            shares: vec![1; count],
-        });
+        return Some(Resize::reset(columns));
     }
     if response.drag_started() {
         *drag = Some(EdgeDrag {
@@ -201,6 +212,7 @@ fn follow(
             preview: Resize {
                 column: edge.column,
                 shares: edge.shares(columns),
+                rows: Vec::new(),
             },
         });
     }
@@ -232,7 +244,13 @@ fn follow(
             ),
         };
         let shares = grid::drag_edge(&edge.shares(columns), edge.index, delta, total, min);
-        if shares != held.preview.shares {
+        let rows = if ui.input(|i| i.modifiers.shift) {
+            aligned_edges(columns, edge, delta, total, min)
+        } else {
+            Vec::new()
+        };
+        if shares != held.preview.shares || rows != held.preview.rows {
+            held.preview.rows = rows;
             held.preview.shares = shares;
             ui.ctx().request_repaint();
         }
@@ -242,7 +260,8 @@ fn follow(
     }
     let held = drag.take()?;
     ui.ctx().request_repaint();
-    (held.preview.shares != edge.shares(columns)).then_some(held.preview)
+    (held.preview.shares != edge.shares(columns) || !held.preview.rows.is_empty())
+        .then_some(held.preview)
 }
 
 /// An edge shows itself only under the pointer: at rest the seam between the cards is all there is.
@@ -251,5 +270,69 @@ fn paint(ui: &Ui, response: &Response, line: Rect, cursor: CursorIcon) {
         ui.ctx().set_cursor_icon(cursor);
         let line = line.expand(0.5);
         ui.painter().rect_filled(line, 0.0, theme::text_tertiary());
+    }
+}
+
+/// Shift moves all boundaries on the same line, even across columns with different
+/// numbers of panels. Each column retains its unrelated splits and minimum heights.
+fn aligned_edges(
+    columns: &[ChartColumn],
+    edge: Edge,
+    delta: f32,
+    total: f32,
+    min: f32,
+) -> Vec<(u64, Vec<u32>)> {
+    let Some(id) = edge.column else {
+        return Vec::new();
+    };
+    let Some(&(_, start)) = grid::spans(total, &edge.shares(columns)).get(edge.index) else {
+        return Vec::new();
+    };
+    columns
+        .iter()
+        .filter(|c| c.id != id)
+        .filter_map(|c| {
+            let shares = c.row_shares();
+            let index = grid::spans(total, &shares)
+                .iter()
+                .take(shares.len().saturating_sub(1))
+                .position(|(_, y)| (start - y).abs() <= 1.0)?;
+            let moved = grid::drag_edge(&shares, index, delta, total, min);
+            (moved != shares).then_some((c.id, moved))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn shift_adjusts_only_aligned_edges_and_reset_keeps_chart_membership() {
+        let mut cols = vec![
+            ChartColumn::new(1, vec![1, 2]),
+            ChartColumn::new(2, vec![3, 4]),
+            ChartColumn::new(3, vec![5, 6, 7]),
+        ];
+        let original = cols.clone();
+        let edge = Edge {
+            column: Some(1),
+            index: 0,
+        };
+        let rows = aligned_edges(&cols, edge, 65., 800., MIN_ROW_HEIGHT);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, 2);
+        let changed = grid::drag_edge(&edge.shares(&cols), 0, 65., 800., MIN_ROW_HEIGHT);
+        Resize {
+            column: Some(1),
+            shares: changed,
+            rows,
+        }
+        .apply(&mut cols);
+        assert_ne!(cols[1], original[1]);
+        assert_eq!(cols[0].row_shares(), cols[1].row_shares());
+        assert_eq!(cols[2], original[2]);
+        grid::set_widths(&mut cols, &[3, 2, 1]);
+        Resize::reset(&cols).apply(&mut cols);
+        assert_eq!(cols, original);
     }
 }

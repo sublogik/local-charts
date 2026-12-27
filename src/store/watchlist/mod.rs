@@ -718,6 +718,24 @@ impl WatchlistStore {
         self.persist_flags();
     }
 
+    /// A single keyboard action commits the entire visible selection at once. Keep
+    /// existing colours when filling gaps in a mixed selection.
+    pub fn toggle_flags(&mut self, instruments: &[InstrumentId]) {
+        if self.load_failed || instruments.is_empty() {
+            return;
+        }
+        let keys: Vec<_> = instruments.iter().map(InstrumentId::key).collect();
+        let clear = keys.iter().all(|key| self.flags.contains_key(key));
+        for key in keys {
+            if clear {
+                self.flags.remove(&key);
+            } else {
+                self.flags.entry(key).or_insert(WatchlistFlag::Red);
+            }
+        }
+        self.persist_flags();
+    }
+
     // MARK: Import / export
 
     /// Imports `text` into a list. The list is replaced only when the whole import worked.

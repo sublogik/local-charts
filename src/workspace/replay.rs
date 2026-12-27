@@ -429,15 +429,44 @@ impl ChartWorkspace {
         self.start_replay_on(self.resolved_focused_id(), picked, &symbol, timeline);
     }
 
-    /// The date sheet over the window, while it is open; a chosen date starts the replay there.
+    fn jump_timeline(&self) -> Vec<i64> {
+        let Some(id) = self.resolved_focused_id() else {
+            return Vec::new();
+        };
+        let Some(chart) = self.charts.iter().find(|c| c.id == id && c.is_market()) else {
+            return Vec::new();
+        };
+        let cut = self.replay.cut_for(chart, self.shared_timeframe);
+        super::chart::displayed_candles(&chart.candles, cut)
+            .iter()
+            .map(|k| k.open_time)
+            .collect()
+    }
+
+    pub(super) fn open_jump_to_date(&mut self) {
+        self.replay.date_sheet.jump_to(&self.jump_timeline());
+    }
+
+    /// Both commands use the same bar picker. A jump moves the viewport without changing replay.
     pub(super) fn show_replay_date_sheet(&mut self, ctx: &egui::Context) {
         if !self.replay.date_sheet.is_open() {
             return;
         }
-        let timeline = self.replay_timeline();
+        let jump = self.replay.date_sheet.is_jump();
+        let timeline = if jump {
+            self.jump_timeline()
+        } else {
+            self.replay_timeline()
+        };
         if let Some(date_sheet::ReplayDateSheetResult::Start(ms)) =
             date_sheet::show(ctx, &mut self.replay.date_sheet, &timeline)
         {
+            if jump {
+                if let Some(id) = self.resolved_focused_id() {
+                    self.scroll_chart_to(id, ms);
+                }
+                return;
+            }
             let (symbol, timeline) = self.focused_chart_data();
             self.start_replay_on(self.resolved_focused_id(), ms, &symbol, timeline);
         }

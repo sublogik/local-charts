@@ -12,6 +12,7 @@ pub mod diff;
 pub(in crate::pine_studio) mod diff_view;
 pub mod edit_ops;
 pub(in crate::pine_studio) mod find;
+pub(in crate::pine_studio) mod folding;
 pub mod multi_cursor;
 pub(in crate::pine_studio) mod signature;
 pub mod symbols;
@@ -50,6 +51,7 @@ mod completion_view;
 mod edit_actions;
 mod gutter;
 mod indent_guides;
+pub(in crate::pine_studio) mod keymap;
 mod menu_state;
 mod navigation;
 mod signature_view;
@@ -172,8 +174,9 @@ pub struct EditorState {
     /// The caret position last scrolled to, so only a caret move scrolls (not a mouse wheel).
     caret_seen: Option<usize>,
     /// How far down the text the editor was scrolled when last drawn.
-    #[cfg(test)]
     scroll_y: f32,
+    keys: keymap::Keyboard,
+    folds: folding::Folds,
     /// A match to select (char range) on the next frame.
     select_to: Option<std::ops::Range<usize>>,
     /// What a debugging session shows in the text and the gutter, set by the host each frame.
@@ -224,9 +227,13 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
     ui.allocate_rect(full, Sense::hover());
     let bar = super::drawer::bottom_bar::rect(full);
     let area = Rect::from_min_max(full.min, egui::pos2(full.max.x, bar.min.y));
-    handle_find_shortcuts(ui.ctx(), state);
+    let interactive = ui.memory(|m| m.is_above_modal_layer(ui.layer_id()));
+    let focus = ui.memory(|m| m.focused());
+    if interactive && focus.is_none_or(|id| id == state.id || find::owns_focus(state.id, id)) {
+        handle_find_shortcuts(ui.ctx(), state);
+    }
     let find_height = if state.find.open {
-        find::BAR_HEIGHT
+        state.find.height()
     } else {
         0.0
     };
@@ -239,7 +246,8 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
     let profile_column =
         Rect::from_min_max(code.min, egui::pos2(code.min.x + profile_width, code.max.y));
     let font = editor_appearance::editor_font();
-    let gutter_width = gutter_width(ui, &font, state.source.split('\n').count());
+    let fold_space = if state.sample { 0.0 } else { 14.0 };
+    let gutter_width = gutter_width(ui, &font, state.source.split('\n').count()) + fold_space;
     let gutter = Rect::from_min_max(
         egui::pos2(profile_column.max.x, code.min.y),
         egui::pos2(profile_column.max.x + gutter_width, code.max.y),
@@ -259,14 +267,16 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
             Stroke::new(1.0, separator),
         );
     }
+    let mut edited = false;
     if state.find.open {
         let bar_rect =
             Rect::from_min_max(area.min, egui::pos2(area.max.x, area.min.y + find_height));
-        run_find_bar(ui, bar_rect, state);
+        edited |= run_find_bar(ui, bar_rect, state);
     }
 
     swatches::keys(ui.ctx(), state);
-    let mut edited = completion_keys(ui.ctx(), state);
+    edited |= keymap::apply(ui.ctx(), state, text_area.height(), &font);
+    edited |= completion_keys(ui.ctx(), state);
     navigation::keys(ui.ctx(), state);
     navigation::call_list_keys(ui.ctx(), state);
     edited |= navigation::edit_menu(ui.ctx(), state);
@@ -287,6 +297,10 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
     if state.swatches.open.is_none() {
         draw_signature(ui, state, &look, &font);
     }
+    if !state.sample {
+        folding::gutter(ui, gutter, &rows, state, &look, fold_space);
+    }
+    let gutter = Rect::from_min_max(gutter.min, gutter.max - egui::vec2(fold_space, 0.0));
     paint_gutter(ui, gutter, &rows, &state.debug, &look, &font);
     if state.profile.is_some() {
         profile_gutter(ui, profile_column, &rows, state);
@@ -303,6 +317,7 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
         ui.ctx().request_repaint_after(DRAFT_DELAY);
     }
 
+    keymap::record(ui.ctx(), state);
     status_bar(ui, bar, state, &changes);
     output
 }
@@ -310,16 +325,26 @@ pub fn show(ui: &mut Ui, state: &mut EditorState) -> EditorOutput {
 /// `shortcut::FIND` opens the find bar (seeded with a single-line selection); `FIND_NEXT` /
 /// `FIND_PREVIOUS` step through matches.
 fn handle_find_shortcuts(ctx: &egui::Context, state: &mut EditorState) {
-    let (open, next, previous) = ctx.input(|i| {
+    let (open, replace, line, next, previous) = ctx.input_mut(|i| {
         (
-            shortcut::FIND.peek(i),
-            shortcut::FIND_NEXT.peek(i),
-            shortcut::FIND_PREVIOUS.peek(i),
+            shortcut::FIND.consume_once(i),
+            shortcut::EDITOR_REPLACE.consume_once(i),
+            shortcut::GO_TO_LINE.consume_once(i),
+            shortcut::FIND_NEXT.consume(i),
+            shortcut::FIND_PREVIOUS.consume(i),
         )
     });
-    if open {
+    if open || replace {
         open_find(ctx, state);
-    } else if (next || previous) && state.find.open {
+        state.find.replace_open |= replace;
+    } else if line {
+        state.find.open = true;
+        state.find.needs_focus = true;
+        state.find.line = Some(String::new());
+    } else if (next || previous) && state.find.line.is_none() {
+        if !state.find.open {
+            open_find(ctx, state);
+        }
         step_match(state, next);
     }
 }
@@ -342,12 +367,16 @@ fn open_find(ctx: &egui::Context, state: &mut EditorState) {
         state.find.query = text;
         state.find.current = 0;
     }
+    state.find.line = None;
     state.find.open = true;
     state.find.needs_focus = true;
+    let found = state.find.spans(&state.source);
+    state.find.current = find::nearest(&found, edit_actions::selection(ctx, state).start);
+    state.select_to = found.get(state.find.current).cloned();
 }
 
 fn step_match(state: &mut EditorState, forward: bool) {
-    let found = find::matches(&state.source, &state.find.query);
+    let found = state.find.spans(&state.source);
     if let Some(index) = find::step(
         state.find.current.min(found.len().saturating_sub(1)),
         found.len(),
@@ -358,12 +387,21 @@ fn step_match(state: &mut EditorState, forward: bool) {
     }
 }
 
-fn run_find_bar(ui: &mut Ui, rect: Rect, state: &mut EditorState) {
-    let count = find::matches(&state.source, &state.find.query).len();
-    match find::show(ui, rect, &mut state.find, count) {
+fn run_find_bar(ui: &mut Ui, rect: Rect, state: &mut EditorState) -> bool {
+    let count = if state.find.line.is_none() {
+        state.find.spans(&state.source).len()
+    } else {
+        0
+    };
+    let lines = if state.find.line.is_some() {
+        state.source.split('\n').count()
+    } else {
+        0
+    };
+    match find::show(ui, rect, state.id, &mut state.find, count, lines) {
         FindEvent::None => {}
         FindEvent::QueryChanged => {
-            let found = find::matches(&state.source, &state.find.query);
+            let found = state.find.spans(&state.source);
             let caret = TextEditState::load(ui.ctx(), state.id)
                 .and_then(|edit| edit.cursor.char_range())
                 .map_or(0, |range| {
@@ -374,11 +412,57 @@ fn run_find_bar(ui: &mut Ui, rect: Rect, state: &mut EditorState) {
         }
         FindEvent::Next => step_match(state, true),
         FindEvent::Previous => step_match(state, false),
-        FindEvent::Close => {
+        FindEvent::Replace(all) => {
+            if let Some(edit) = state.find.replace(&state.source, all) {
+                let caret = edit.selection.end;
+                apply_undoable(ui.ctx(), state, &edit);
+                let found = state.find.spans(&state.source);
+                state.find.current = find::nearest(&found, caret);
+                state.select_to = found.get(state.find.current).cloned();
+                if !all {
+                    ui.memory_mut(|memory| {
+                        memory.request_focus(state.id.with("script-replacement-field"))
+                    });
+                }
+                return true;
+            }
+        }
+        FindEvent::SelectAll => {
+            let found = state.find.spans(&state.source);
+            if !found.is_empty() && !state.find.truncated() {
+                let selections = multi_cursor::Selections {
+                    sels: found
+                        .iter()
+                        .map(|range| multi_cursor::Sel::new(range.start, range.end))
+                        .collect(),
+                    primary: state.find.current.min(found.len() - 1),
+                };
+                state.select_to = None;
+                carets::write(ui.ctx(), state, &selections);
+                state.find.open = false;
+                ui.memory_mut(|memory| memory.request_focus(state.id));
+            }
+        }
+        FindEvent::Goto(line) => {
+            state.show_line(line);
+            let index = state
+                .source
+                .split_inclusive('\n')
+                .take(line - 1)
+                .map(|l| l.chars().count())
+                .sum::<usize>();
+            state.select_to = Some(index..index);
+            state.find.line = None;
             state.find.open = false;
             ui.memory_mut(|memory| memory.request_focus(state.id));
         }
+        FindEvent::Close => {
+            state.find.open = false;
+            state.find.line = None;
+            ui.memory_mut(|memory| memory.request_focus(state.id));
+        }
     }
+    false
 }
 
 /// What the gutter needs from the text view: each line's top and height on screen.

@@ -25,9 +25,15 @@ impl ChartCard {
         response: &Response,
         proj: &Projection,
         plot: Rect,
+        allow_temporary: bool,
     ) {
-        if !self.cursor.caps().highlights {
-            self.demo.clear();
+        let active = self.cursor.caps().highlights;
+        // Alt-drag on an idle plot borrows this cursor for one stroke. Keep
+        // updating the stroke and its fade even after Alt is released.
+        let temporary = allow_temporary
+            && self.cursor.caps().edits_drawings
+            && ui.input(|i| i.modifiers == egui::Modifiers::ALT);
+        if !active && !temporary && self.demo.marks().is_empty() {
             return;
         }
         let primary = egui::PointerButton::Primary;
@@ -41,7 +47,8 @@ impl ChartCard {
                 input.focused,
             )
         });
-        if response.drag_started_by(primary)
+        if (active || temporary)
+            && response.drag_started_by(primary)
             && let Some(origin) = press.filter(|point| plot.contains(*point))
         {
             self.demo.begin(proj.anchor(origin), now);
@@ -57,7 +64,8 @@ impl ChartCard {
         if self.demo.is_drawing() && (!down || !focused || response.drag_stopped_by(primary)) {
             self.demo.end(now);
         }
-        if alt
+        if active
+            && alt
             && response.clicked_by(primary)
             && let Some(point) = response
                 .interact_pointer_pos()

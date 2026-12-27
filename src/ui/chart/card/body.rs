@@ -223,11 +223,14 @@ impl ChartCard {
     /// The panes the layout drew are the card's panes; a maximized one that is gone is dropped.
     pub(super) fn keep_panes_in_step(&mut self, layout: &FrameLayout) {
         self.pane_ids = layout.pane_specs.iter().map(|pane| pane.id).collect();
-        if self
-            .maximized_pane
-            .is_some_and(|id| !self.pane_ids.contains(&id))
+        if self.pane_ids.is_empty()
+            || self
+                .pane_focus
+                .script()
+                .is_some_and(|id| !self.pane_ids.contains(&id))
+            || (self.pane_focus == PaneFocus::Indicators && !layout.heights.main_collapsed)
         {
-            self.maximized_pane = None;
+            self.restore_panes();
         }
     }
 
@@ -331,6 +334,12 @@ impl ChartCard {
                     ui.ctx(),
                 ),
                 plot,
+                drawing.tool == crate::model::Tool::Cursor
+                    && !self.layer.is_measuring()
+                    && !self.layer.claims_drag()
+                    && !self.layer.is_over_drawing()
+                    && !zooming
+                    && !self.snapshot_select,
             );
         }
         // Not while a drawing tool is armed: its press places anchors and drags out shapes, which
@@ -387,7 +396,18 @@ impl ChartCard {
         };
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.set_marker_cursor(ui.ctx());
-        self.handle_axis_double_click(response, &regions);
+        let pane_click = !taken
+            && !zooming
+            && !self.snapshot_select
+            && drawing.tool == crate::model::Tool::Cursor
+            && self.cursor.caps().edits_drawings
+            && !self.layer.is_over_drawing()
+            && !self.layer.is_placing()
+            && !self.setup.press_spent
+            && self.handle_pane_double_click(ui, response, layout);
+        if !pane_click {
+            self.handle_axis_double_click(response, &regions);
+        }
         let view = if self.viewport == before {
             view
         } else {
@@ -916,7 +936,7 @@ impl ChartCard {
         self.layer = layer;
         let hovered = self.crosshair_bar(crosshair, chart_id, (symbol, source), plot, &view, bars);
         self.bar_change = self.header_change(&painter, &data, &layout, &view, hovered);
-        if layout.main_visible && self.cursor.caps().highlights {
+        if layout.main_visible && !self.demo.marks().is_empty() {
             let now = ui.input(|input| input.time);
             self.paint_demonstration(&painter, plot, &projection, now);
         }
@@ -977,6 +997,13 @@ impl ChartCard {
                 &|at| self.shared_period((symbol, source), bars, at),
                 hover_magnet,
             );
+            if offered
+                && let (Some(anchor), Some(HoverLevel::Price(price))) =
+                    (pointer.hover_anchor, pointer.hover_level)
+                && price.is_finite()
+            {
+                pointer.price_action = Some(Anchor { price, ..anchor });
+            }
         }
 
         pointer.clicked = response.clicked() && !self.marker_claims_drag();

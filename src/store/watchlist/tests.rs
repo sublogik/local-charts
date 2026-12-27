@@ -76,6 +76,18 @@ fn round_trips_lists_and_flags_through_the_store() {
             &InstrumentId::new(DataSource::Binance, "BTCUSDT"),
             Some(WatchlistFlag::Blue),
         );
+        let selected = [item("BTCUSDT").instrument, item("DOGEUSDT").instrument];
+        store.toggle_flags(&selected);
+        assert_eq!(
+            store.flags().get(&selected[0].key()),
+            Some(&WatchlistFlag::Blue)
+        );
+        assert_eq!(
+            store.flags().get(&selected[1].key()),
+            Some(&WatchlistFlag::Red)
+        );
+        store.toggle_flags(&selected[1..]);
+        assert!(!store.flags().contains_key(&selected[1].key()));
         let _ = id;
     }
     let reloaded = WatchlistStore::new(shared);

@@ -143,7 +143,7 @@ pub fn native_name(symbol: &TvSymbol) -> Option<(DataSource, String)> {
     }
     match source {
         DataSource::Alpaca => Some((source, symbol.ticker().to_owned())),
-        // A Toronto exchange's ticker is Yahoo's with a suffix after it.
+        // A listed venue maps to Yahoo's local ticker spelling and suffix.
         DataSource::Yahoo if yahoo_listing::suffix_of(symbol.exchange()).is_some() => {
             venue::parse(&symbol.0, source).map(|query| (source, query.symbol))
         }
@@ -319,6 +319,16 @@ mod tests {
                 keyless_stock_name(&symbol(tv)),
                 Some((DataSource::Yahoo, name.to_owned())),
                 "{tv}"
+            );
+        }
+        for (tv, ticker) in [
+            ("KRX:000660", "000660.KS"),
+            ("HKEX:700", "0700.HK"),
+            ("XETR:SAP", "SAP.DE"),
+        ] {
+            assert_eq!(
+                native_name(&symbol(tv)),
+                Some((DataSource::Yahoo, ticker.to_owned()))
             );
         }
         for text in ["BINANCE:BTCUSDT", "XETR:SAP", "CME_MINI:ES1!"] {

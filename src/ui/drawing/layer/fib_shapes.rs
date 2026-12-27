@@ -101,6 +101,11 @@ pub(super) fn look(level: &FibLevel, style: &DrawingStyle) -> Rgba {
 pub(super) fn styled(path: Vec<Pos2>, level: &FibLevel, color: Rgba) -> Styled {
     Styled {
         path,
+        level: Some(super::shape::LevelKey {
+            ratio: level.ratio,
+            alt: level.alt,
+            family: super::shape::LevelFamily::Main,
+        }),
         color,
         width: level.width,
         dash: level.dash,
@@ -827,7 +832,12 @@ fn speed_fan(style: &DrawingStyle, fib: &FibStyle, proj: &Projection, anchors: &
             if direction.length() > 1e-3 {
                 let direction = direction.normalized();
                 if let Some((from, to)) = lines::line_in_rect(origin, through, plot, false, true) {
-                    rays.push(styled(vec![from, to], level, color));
+                    let ray = styled(vec![from, to], level, color);
+                    rays.push(if *price {
+                        ray
+                    } else {
+                        ray.family(super::shape::LevelFamily::Second)
+                    });
                 }
                 if let Some(before) = previous {
                     let polygon = fib_geometry::fan_band(origin, before, direction, plot);

@@ -44,6 +44,8 @@ pub struct ToolbarInput<'a> {
     pub active_layout: Option<u64>,
     pub watchlist_visible: bool,
     pub market_flow_visible: bool,
+    pub calendar_visible: bool,
+    pub open_layout_menu: bool,
     /// Doji's window is open.
     pub doji_visible: bool,
     pub object_tree_visible: bool,
@@ -131,6 +133,7 @@ pub enum ToolbarAction {
     OpenIndicators,
     OpenStudyTemplates,
     OpenScreener,
+    ToggleCalendar,
     /// Open the focused chart's settings sheet.
     OpenChartSettings,
     ToggleReplay,
@@ -138,6 +141,10 @@ pub enum ToolbarAction {
     CreateAlert,
     /// Take this snapshot of the focused chart.
     Snapshot(crate::model::chart::snapshot::SnapshotAction),
+    CopyGridImage,
+    CopyWindow,
+    CopySidebar,
+    IncludeSidebar(bool),
     /// Start choosing which part of the charts to capture.
     SelectPortion,
     /// Open the Snapshots page of Settings.
@@ -173,7 +180,8 @@ type Item = bar::Item<ToolbarAction, Menu>;
 type Button = bar::Button<ToolbarAction, Menu>;
 
 pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
-    bar::show(
+    let mut has_layout_button = false;
+    let mut actions = bar::show(
         ui,
         &left_items(input),
         &right_items(input),
@@ -232,11 +240,26 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                     None => {}
                 }
             }
-            Menu::Layout => layout_popup(ui, response, input, actions),
+            Menu::Layout => {
+                has_layout_button = true;
+                layout_popup(ui, response, input, actions);
+            }
             Menu::Snapshot => {
                 match crate::ui::workspace::snapshot_menu::menu(ui, response, &input.snapshot) {
                     Some(crate::ui::workspace::snapshot_menu::Pick::Take(picked)) => {
                         actions.push(ToolbarAction::Snapshot(picked));
+                    }
+                    Some(crate::ui::workspace::snapshot_menu::Pick::CopyLayout) => {
+                        actions.push(ToolbarAction::CopyGridImage)
+                    }
+                    Some(crate::ui::workspace::snapshot_menu::Pick::CopyWindow) => {
+                        actions.push(ToolbarAction::CopyWindow)
+                    }
+                    Some(crate::ui::workspace::snapshot_menu::Pick::CopySidebar) => {
+                        actions.push(ToolbarAction::CopySidebar)
+                    }
+                    Some(crate::ui::workspace::snapshot_menu::Pick::IncludeSidebar(on)) => {
+                        actions.push(ToolbarAction::IncludeSidebar(on))
                     }
                     Some(crate::ui::workspace::snapshot_menu::Pick::SelectPortion) => {
                         actions.push(ToolbarAction::SelectPortion);
@@ -248,7 +271,20 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
                 }
             }
         },
-    )
+    );
+    // The layout name is the first item dropped from a narrow toolbar.
+    // Keep the same popup ID and rows when the keyboard opens it without
+    // a visible button. The anchor is hover-only so it takes no clicks.
+    if !has_layout_button && (input.open_layout_menu || egui::Popup::is_any_open(ui.ctx())) {
+        let anchor = ui.max_rect().right_bottom() - vec2(8., 0.);
+        let response = ui.interact(
+            Rect::from_center_size(anchor, Vec2::ZERO),
+            ui.scope_id().with(Id::unique("layout")),
+            Sense::hover(),
+        );
+        layout_popup(ui, &response, input, &mut actions);
+    }
+    actions
 }
 
 fn stock_feed_menu(
@@ -315,16 +351,10 @@ fn stock_feed_menu(
 fn left_items(input: &ToolbarInput) -> Vec<Item> {
     let mut items = Vec::new();
     // The market on the chart, as its exchange names it; a click searches for another.
-    let mut symbol = Button::new(
-        "symbol",
-        tr!(
-            "Search symbol ({shortcut})",
-            shortcut = shortcut::SYMBOL_SEARCH.label()
-        ),
-    )
-    .icon(Icon::Magnifier)
-    .label(input.symbol.unwrap_or(tr!("Search")))
-    .on_click(ToolbarAction::OpenSymbolSearch);
+    let mut symbol = Button::new("symbol", shortcut::SYMBOL_SEARCH.hint(tr!("Search symbol")))
+        .icon(Icon::Magnifier)
+        .label(input.symbol.unwrap_or(tr!("Search")))
+        .on_click(ToolbarAction::OpenSymbolSearch);
     symbol.weight = BOLD;
     symbol.keep_label = true;
     symbol.access = Some(match input.symbol {
@@ -386,6 +416,15 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
                 .icon(Icon::Filter)
                 .label(tr!("Screener"))
                 .on_click(ToolbarAction::OpenScreener),
+        ));
+        items.push(Item::Button(
+            Button::new(
+                "calendar",
+                shortcut::ECONOMIC_CALENDAR.hint(tr!("Economic calendar")),
+            )
+            .icon(Icon::Calendar)
+            .active(input.calendar_visible)
+            .on_click(ToolbarAction::ToggleCalendar),
         ));
     }
     items.push(Item::Separator);
@@ -485,12 +524,11 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         tr!("Show Watchlists")
     };
-    let tree_hint = shortcut::OBJECT_TREE.label();
-    let object_tree_tip = if input.object_tree_visible {
-        tr!("Hide object tree ({shortcut})", shortcut = tree_hint)
+    let object_tree_tip = shortcut::OBJECT_TREE.hint(if input.object_tree_visible {
+        tr!("Hide object tree")
     } else {
-        tr!("Show object tree ({shortcut})", shortcut = tree_hint)
-    };
+        tr!("Show object tree")
+    });
     let doji_tip = if input.doji_visible {
         tr!(
             "Hide Doji ({shortcut})",
@@ -572,6 +610,9 @@ fn layout_popup(
     input: &ToolbarInput,
     actions: &mut Vec<ToolbarAction>,
 ) {
+    if input.open_layout_menu {
+        egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(response));
+    }
     // As wide as the fixed rows and the layout names need. A layout row also holds a trash button
     // at its end, which the two em spaces stand in for when measuring.
     let save_hint = shortcut::SAVE.label();
@@ -834,6 +875,8 @@ mod tests {
             active_layout: None,
             watchlist_visible: true,
             market_flow_visible: false,
+            calendar_visible: false,
+            open_layout_menu: false,
             doji_visible: false,
             object_tree_visible: false,
             can_list_objects: focused,
@@ -855,6 +898,9 @@ mod tests {
             can_replay: focused,
             grid: None,
             snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu {
+                multiple: true,
+                sidebar_visible: true,
+                include_sidebar: false,
                 busy: false,
                 working: false,
                 hosting_unavailable: None,
@@ -1407,6 +1453,38 @@ mod tests {
             ..chart
         });
         assert!(click_on(&input, 1400.0, ToolbarAction::OpenIndicators).is_empty());
+    }
+
+    #[test]
+    fn the_layout_shortcut_opens_the_same_menu_once_and_a_choice_loads() {
+        use crate::ui::render_tests::Clicker;
+        let layouts = [(1, "Morning".to_owned()), (2, "Swing trades".to_owned())];
+        for width in [620., 1410.] {
+            let mut screen = Clicker::new(vec2(width, 440.));
+            let mut input = input(&layouts, true);
+            input.active_layout = Some(1);
+            let mut actions = vec![];
+            let mut frame = 0;
+            let mut body = |ui: &mut Ui| {
+                frame += 1;
+                input.open_layout_menu = frame == 3;
+                let bar =
+                    Rect::from_min_size(ui.max_rect().min, vec2(ui.available_width(), HEIGHT));
+                let mut bar_ui = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+                actions.extend(show(&mut bar_ui, &input));
+            };
+            for _ in 0..7 {
+                screen.frame(vec![], &mut body);
+            }
+            assert!(
+                screen.words().iter().any(|label| label == "Save layout"),
+                "{:?}",
+                screen.words()
+            );
+            screen.save(&format!("layout-shortcut-{width}"), &mut body);
+            screen.click_text("Swing trades", &mut body);
+            assert_eq!(actions, [ToolbarAction::OpenLayout(2)]);
+        }
     }
 
     #[test]

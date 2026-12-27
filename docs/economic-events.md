@@ -1,7 +1,16 @@
 # Economic events
 
-Important economic releases marked along the bottom of a chart, with their actual, forecast and
-prior figures. The behaviour follows TradingView's, measured on its chart on 2026-12-19.
+Press **Ctrl+Shift+E** on a chart to see the week. Select the filter summary, then
+**U.S. highlights** for CPI, PPI, FOMC, jobless claims and nonfarm payrolls. You can combine
+impact levels or change the countries and reports. Your choices are saved. Here is a sample week.
+
+<p>
+  <img src="images/windows-calendar.png" width="320" alt="Weekly economic events with times and actual, forecast and prior figures">
+  <img src="images/windows-calendar-filters.png" width="320" alt="United States highlights and selectable impact levels">
+</p>
+
+The markers along the bottom of a chart have separate rules. Selecting calendar filters
+does not change which releases appear as markers.
 
 ## What is marked
 
@@ -46,8 +55,9 @@ come out at the replay's moment shows no actual figure.
 
 ## Calendar panel
 
-**See all economic events**, at the foot of a release's popover, opens a docked panel on the right
-of the tab (`ui::calendar::panel`, `workspace::calendar`), as TradingView's Calendar panel does:
+Use the calendar button, **Ctrl+Shift+E** or **See all economic events** in a release popover.
+The panel docks to the right of the chart. The main entry points are `ui::calendar::panel`
+and `workspace::calendar`. The default key can be changed in **Settings → Keyboard shortcuts**.
 
 - one week from Monday, the week and day of the release clicked; the week button opens a month to
   pick another, with **Today**;
@@ -57,9 +67,14 @@ of the tab (`ui::calendar::panel`, `workspace::calendar`), as TradingView's Cale
   flag, importance, name, actual, forecast and prior. A release with no time of day keeps its own
   date;
 - every rating, holidays included, unlike the chart's markers;
-- filters (kept in the `calendar.filters` setting, this Mac only): only high importance,
-  categories (the provider's `sector`) and countries. The default is the G20, TradingView's
-  "Top 20 economies"; a country picked adds to it, and with nothing picked every country shows;
+- the local `calendar.filters` setting stores impact levels, report types, categories and countries.
+  New profiles and **Reset** show all US releases. Older profiles keep their saved countries and
+  categories, including Top 20 economies. An old high-only selection maps to High.
+  Low, Medium and High can be combined. All also includes unrated holidays.
+- **U.S. highlights** combines CPI, PPI, FOMC, jobless claims and nonfarm payrolls without restricting
+  impact. The 16 report families use the feed's English series names (`week::Report::of`).
+  Within one filter, matching any selected option is enough. A report must pass every active filter.
+  Use All events to include releases outside those families. Filtering does not change chart markers.
 - country names are the app's own, translated (`ui::calendar::countries`): the provider names many
   only by code;
 - in a replay, no actual figure for what had not come out yet.
@@ -121,4 +136,4 @@ still lacks its figure, and right after the next one is due; a failure keeps the
 
 - Which releases count as important is the provider's rating, not TradingView's.
 - The calendar panel lists economic releases only: no Earnings, Dividends or IPOs tabs.
-- It has no time zone filter (it follows the chart's) and no toolbar button of its own.
+- The time zone follows the chart. There is no separate calendar time zone setting.

@@ -30,10 +30,16 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y=8.;
         heading(ui,tr!("Updates"));
-        let mut on=state.auto;
-        kit::switch_row(ui,tr!("Check GitHub daily"),&mut on);
-        if on!=state.auto{desktop.schedule(on,ui.ctx());}
-        note(ui,tr!("Checks go directly to GitHub. No settings are sent. You choose when to download and install."),false);
+        let mut plan = state.plan;
+        kit::switch_row(ui, tr!("Check GitHub in the background"), &mut plan.enabled);
+        if plan.enabled {
+            kit::segmented(ui, ui.scope_id().with("check interval"), &[
+                (true,tr!("Every 30 minutes")), (false,tr!("Daily"))
+            ], &mut plan.frequent);
+            kit::switch_row(ui, tr!("Download updates automatically"), &mut plan.download);
+        }
+        if plan != state.plan {desktop.configure(plan, ui.ctx());}
+        note(ui,tr!("Checks go directly to GitHub. No settings are sent. You choose when to restart."),false);
         if let Some(problem)=state.problem{
             note(ui,match problem{
                 Problem::Offline=>tr!("Could not reach GitHub. Try again later."),
@@ -54,10 +60,10 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
             ui.add(egui::ProgressBar::new(done as f32/total.max(1) as f32).show_percentage());
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }else if state.ready{
-            note(ui,tr!("SHA-256 verified. The installer will open after all windows close. Your profile is kept."),false);
+            note(ui,tr!("SHA-256 verified. Local Charts will save your session, install the update and reopen."),false);
             row(ui,|ui|{
                 let enabled=!matches!(state.status,Task::Busy|Task::Confirm(_));
-                if kit::sheet_button(ui,tr!("Install and exit"),true,enabled).clicked(){quit=desktop.arm();}
+                if kit::sheet_button(ui,tr!("Restart to update"),true,enabled).clicked(){quit=desktop.arm();}
                 kit::open_button(ui,tr!("View Release"),RELEASES);
             });
         }else{
@@ -76,7 +82,7 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y=10.;
         heading(ui,tr!("Settings backup"));
-        note(ui,tr!("Includes appearance, chart preferences, screener filters and templates made with built-in indicators. Excludes keys, accounts, custom scripts, lists and workspaces."),false);
+        note(ui,tr!("Includes appearance, chart settings, shortcuts, calendar and screener filters, and templates made with built-in indicators. Excludes API keys, accounts, custom scripts, lists and workspaces."),false);
         match state.status{
             Task::Busy=>note(ui,tr!("Loading…"),false),
             Task::Confirm(count)=>{
@@ -109,6 +115,94 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
     quit
 }
 
+#[derive(PartialEq, Debug, Clone, Copy)]
+pub(crate) enum UpdateAction {
+    Review,
+    Restart,
+}
+
+/// A single quiet, dismissible action above the lower toolbar in the focused window.
+/// The version opens the full status page even after a failed background transfer.
+pub(crate) fn prompt(ctx: &egui::Context, desktop: &Desktop) -> Option<UpdateAction> {
+    let state = desktop.notice()?;
+    let release = state.available.as_ref()?;
+    let mut action = None;
+    egui::Area::new(egui::Id::unique("local charts update"))
+        .order(egui::Order::Foreground)
+        .anchor(egui::Align2::LEFT_BOTTOM, vec2(12., -38.))
+        .movable(false)
+        .show(ctx, |ui| {
+            kit::menu_frame()
+                .inner_margin(egui::Margin::symmetric(8, 6))
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(8., 4.);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.set_height(kit::SHEET_BUTTON_HEIGHT);
+                        let title = format!("Local Charts  {}", release.version);
+                        if ui
+                            .add(
+                                egui::Label::new(kit::text(
+                                    &title,
+                                    12.5,
+                                    kit::MEDIUM,
+                                    theme::text_secondary(),
+                                ))
+                                .sense(egui::Sense::click()),
+                            )
+                            .on_hover_text(tr!("Review update"))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            action = Some(UpdateAction::Review);
+                        }
+                        if let Some(bytes) = state.downloaded {
+                            let ratio = bytes as f32 / release.size.max(1) as f32;
+                            ui.add(
+                                egui::ProgressBar::new(ratio)
+                                    .desired_width(112.)
+                                    .fill(theme::text_secondary())
+                                    .show_percentage(),
+                            );
+                            ctx.request_repaint_after(Duration::from_millis(200));
+                        } else if state.ready {
+                            let enabled = !matches!(state.status, Task::Busy | Task::Confirm(_));
+                            if kit::sheet_button(ui, tr!("Restart to update"), true, enabled)
+                                .clicked()
+                                && desktop.arm()
+                            {
+                                action = Some(UpdateAction::Restart);
+                            }
+                        } else if state.problem.is_some() {
+                            if kit::sheet_button(ui, tr!("Review update"), false, true).clicked() {
+                                action = Some(UpdateAction::Review);
+                            }
+                        } else if kit::sheet_button(
+                            ui,
+                            tr!("Download update"),
+                            true,
+                            !state.checking,
+                        )
+                        .clicked()
+                        {
+                            desktop.download(ctx);
+                        }
+                        if crate::ui::icons::button(
+                            ui,
+                            crate::ui::icons::Icon::Xmark,
+                            24.,
+                            theme::text_secondary(),
+                            tr!("Later"),
+                        )
+                        .clicked()
+                        {
+                            desktop.dismiss_notice();
+                        }
+                    });
+                });
+        });
+    action
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,7 +215,7 @@ mod tests {
     // Hold it in the test driver so an accidental blocking read fails on a
     // timeout instead of locking the test runner forever.
     #[test]
-    fn about_checks_and_daily_switch_survive_a_locked_profile() {
+    fn about_checks_and_background_switch_survive_a_locked_profile() {
         let db = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
         let desktop = Desktop::default();
         desktop.connect(&db);
@@ -178,9 +272,9 @@ mod tests {
                     }
                     _ => None,
                 })
-                .expect("daily switch");
+                .expect("background switch");
             click(switch);
-            assert!(target.view().auto);
+            assert!(target.view().plan.enabled);
             click(at("Check for Updates…"));
             assert!(target.view().checking);
             let start = Instant::now();
@@ -203,5 +297,62 @@ mod tests {
             Some(true)
         );
         assert!(db.setting::<i64>("localCharts.updateCheckTime").is_some());
+    }
+
+    #[test]
+    fn restart_is_only_available_when_verified_and_quit_can_be_cancelled() {
+        use crate::ui::render_tests::Clicker;
+        let host = Desktop::default();
+        host.present_sample(false);
+        let mut screen = Clicker::new(vec2(680., 185.));
+        let outcome = std::cell::Cell::new(None);
+        let mut draw = |ui: &mut egui::Ui| {
+            if let Some(value) = prompt(ui.ctx(), &host) {
+                outcome.set(Some(value));
+            }
+        };
+        for _ in 0..3 {
+            screen.frame(vec![], &mut draw);
+        }
+        assert!(screen.words().iter().any(|word| word == "Download update"));
+        assert!(!host.arm());
+        host.present_sample(true);
+        for _ in 0..3 {
+            screen.frame(vec![], &mut draw);
+        }
+        screen.click_text("Restart to update", &mut draw);
+        assert_eq!(outcome.get(), Some(UpdateAction::Restart));
+        assert!(host.notice().is_none());
+        host.disarm();
+        assert!(host.notice().unwrap().ready);
+    }
+    #[test]
+    #[ignore = "renders local previews with a simulated release"]
+    fn gallery_of_background_updates() {
+        use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::theme::{self, AppTheme};
+        if gallery_dir().is_none() {
+            return;
+        }
+        let _theme = theme::RestoreDefaultTheme;
+        let host = Desktop::default();
+        for (look, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+            let mut screen = Screen::new(vec2(562., 620.));
+            theme::apply(&screen.ctx, mode);
+            for ready in [false, true] {
+                host.present_sample(ready);
+                let draw = |ui: &mut Ui| {
+                    egui::CentralPanel::default().show(ui, |ui| {
+                        show(ui, &host);
+                    });
+                    prompt(ui.ctx(), &host);
+                };
+                for _ in 0..4 {
+                    screen.run(vec![], draw);
+                }
+                let out = screen.run(vec![], draw);
+                screen.save(&format!("update-{look}-{ready}"), out);
+            }
+        }
     }
 }

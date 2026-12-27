@@ -41,6 +41,7 @@ pub mod portfolio;
 pub mod preferences;
 pub mod script_settings;
 pub mod scripts;
+mod stock_screens;
 pub mod sync;
 pub mod synced_drawing;
 pub mod timeframe_picker;

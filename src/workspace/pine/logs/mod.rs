@@ -230,7 +230,7 @@ impl ChartWorkspace {
 
     /// Takes the chart to the bar holding `time_ms`. A bar older than the candles held is not
     /// fetched for: paging older history starts the script over and clears its messages.
-    fn scroll_chart_to(&mut self, chart_id: u64, time_ms: i64) {
+    pub(in crate::workspace) fn scroll_chart_to(&mut self, chart_id: u64, time_ms: i64) {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };

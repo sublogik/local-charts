@@ -236,6 +236,13 @@ pub(super) fn edited(
                         super::constrained(Tool::GannSquareFixed, from, toward, false, proj);
                     proj.bar_anchor(corner, MagnetMode::Off).0
                 }
+                (
+                    Some(Geometry::Gann {
+                        kind: GannKind::Box,
+                        ..
+                    }),
+                    Some(other),
+                ) if shift && index < 2 => super::fixed_box(*other, target, proj),
                 _ if shift => shift_held(original, index, now, proj).unwrap_or(target),
                 _ => target,
             };

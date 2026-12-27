@@ -37,6 +37,7 @@ pub const MIN_SIZE: Vec2 = Vec2::new(520.0, 650.0);
 pub enum SettingsSection {
     #[default]
     Appearance,
+    Shortcuts,
     PineStudio,
     MarketData,
     MetaTrader,
@@ -55,8 +56,9 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Appearance,
+        Self::Shortcuts,
         Self::PineStudio,
         Self::MarketData,
         Self::MetaTrader,
@@ -87,6 +89,7 @@ impl SettingsSection {
     pub fn title(self) -> &'static str {
         match self {
             Self::Appearance => tr!("Appearance"),
+            Self::Shortcuts => tr!("Keyboard shortcuts"),
             Self::MarketData => tr!("Market Data"),
             Self::Graphics => tr!("Graphics"),
             Self::PineStudio => tr!("Pine Studio"),
@@ -108,6 +111,7 @@ impl SettingsSection {
     /// The sidebar badge colour, as in the system Settings app.
     pub fn tint(self) -> Color32 {
         match self {
+            Self::Shortcuts => Color32::from_gray(153),
             Self::Appearance => Color32::from_rgb(94, 92, 230),
             Self::MarketData => Color32::from_rgb(255, 159, 10),
             Self::Graphics => Color32::from_rgb(255, 149, 0),
@@ -131,6 +135,7 @@ impl SettingsSection {
     pub fn key(self) -> &'static str {
         match self {
             Self::Appearance => "appearance",
+            Self::Shortcuts => "keyboard-shortcuts",
             Self::MarketData => "market-data",
             Self::Graphics => "graphics",
             Self::PineStudio => "pinestudio",
@@ -152,6 +157,7 @@ impl SettingsSection {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsAction {
+    SetShortcuts(crate::model::shortcuts::Overrides),
     Webhook(WebhookSettingsAction),
     /// A request from the Storage page: read the cache sizes, or clear the cache.
     Storage(StorageAction),
@@ -223,6 +229,7 @@ pub struct SettingsInput<'a> {
 #[derive(Default)]
 pub struct SettingsState {
     pub section: SettingsSection,
+    pub shortcuts: super::shortcuts::State,
     pub webhooks: WebhookSettingsState,
     pub market_data: market_data::MarketDataState,
     pub brokers: crate::ui::settings::brokers::BrokersState,
@@ -381,6 +388,7 @@ impl SettingsSection {
     pub(in crate::ui) fn icon(self) -> Icon {
         match self {
             Self::Appearance => Icon::Paintbrush,
+            Self::Shortcuts => Icon::Key,
             Self::MarketData => Icon::Link,
             Self::Graphics => Icon::GraphicsCard,
             Self::PineStudio => Icon::AngleBrackets,
@@ -466,6 +474,9 @@ pub fn show(
     let content = Rect::from_min_max(Pos2::new(sidebar_rect.right() + 1.0, full.top()), full.max);
     let mut page = ui.new_child(egui::UiBuilder::new().max_rect(content));
     let section = state.section;
+    if section != SettingsSection::Shortcuts {
+        state.shortcuts.cancel();
+    }
     if section != SettingsSection::Storage {
         // Coming back to the page reads the sizes again.
         state.storage.leave();
@@ -531,6 +542,9 @@ pub fn show(
                 },
             );
             actions.extend(graphics_actions.into_iter().map(SettingsAction::Graphics));
+        }
+        SettingsSection::Shortcuts => {
+            super::shortcuts::page(&mut page, &mut state.shortcuts, &mut actions);
         }
         SettingsSection::PineStudio => {
             crate::ui::settings::pine_studio::page(

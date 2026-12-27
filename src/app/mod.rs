@@ -74,6 +74,10 @@ enum AppAction {
     },
     OpenPortfolio,
     OpenPine,
+    NewEditor {
+        window: bool,
+    },
+    FocusEditor(u64),
     /// Open the Pine Studio on the source of a Pine logs message.
     OpenPineSource(crate::model::pine::logs_view::SourceTarget),
     /// The Setup Assistant's "Choose What to Import": the import, started past its welcome.
@@ -100,6 +104,7 @@ enum AppAction {
     ApplyGraphics(crate::graphics::prefs::GraphicsPrefs),
     /// Open Settings on the Snapshots page.
     OpenSnapshotSettings,
+    OpenShortcutSettings,
     /// Open Settings on the Pine Studio page, where the editor's themes are.
     OpenEditorThemeSettings,
     OpenAlerts,
@@ -130,6 +135,7 @@ enum AppAction {
     OpenWatchlistInNewTab(WatchlistInstrument),
     /// Add a Pine script to the focused chart (the Pine Studio's "Add to Chart").
     AddPineScript {
+        update: bool,
         script_id: Option<String>,
         name: String,
         source: String,
@@ -175,6 +181,7 @@ pub struct DegenViewApp {
     /// The editor's themes and typography, shared by every window and Settings.
     app_themes: AppThemeHost,
     editor_themes: EditorThemeHost,
+    editor_tabs: crate::pine_studio::Editors,
     /// The MCP server, the questions its clients raise, and what the app remembers between
     /// their requests.
     mcp: McpState,
@@ -214,6 +221,7 @@ impl DegenViewApp {
         crate::ui::theme::install(&creation.egui_ctx, mode);
         app_themes.attach(&creation.egui_ctx);
         crate::ui::kit::window_text::install(&creation.egui_ctx);
+        crate::ui::window::digits::install(&creation.egui_ctx);
         egui_extras::install_image_loaders(&creation.egui_ctx);
         crate::service::annotation::asset_host::install(
             &creation.egui_ctx,
@@ -237,6 +245,11 @@ impl DegenViewApp {
                     }
                 });
             }
+            crate::ui::shortcut::custom::install(
+                store
+                    .setting(crate::model::shortcuts::SETTING)
+                    .unwrap_or_default(),
+            );
             crate::service::ibkr::load(&store);
         }
         background::adopt_script_favorites(&store);
@@ -414,6 +427,7 @@ impl DegenViewApp {
             .into_iter()
             .partition(|tab| matches!(tab, PersistedTab::Unknown(_)));
 
+        let editor_tabs = crate::pine_studio::Editors::default();
         let (slots, next_id) = if saved_tabs.is_empty() {
             let (first_id, next_id) = if kept.iter().any(|tab| tab.id() == 1) {
                 (next_id, next_id + 1)
@@ -435,7 +449,6 @@ impl DegenViewApp {
             )
         } else {
             let mut has_portfolio = false;
-            let mut has_pine = false;
             let tabs = saved_tabs
                 .into_iter()
                 .filter_map(|saved| match saved {
@@ -452,6 +465,7 @@ impl DegenViewApp {
                     PersistedTab::Special(PersistedSpecialTab {
                         id,
                         kind: PersistedSpecialTabKind::Portfolio,
+                        ..
                     }) if !has_portfolio => {
                         has_portfolio = true;
                         Some(TabSlot::new(TabContent::Portfolio(Box::new(
@@ -461,13 +475,11 @@ impl DegenViewApp {
                     PersistedTab::Special(PersistedSpecialTab {
                         id,
                         kind: PersistedSpecialTabKind::Pine,
-                    }) if !has_pine => {
-                        has_pine = true;
-                        Some(TabSlot::new(TabContent::Pine(Box::new(PineStudio::new(
-                            id,
-                            store.clone(),
-                            editor_themes.clone(),
-                        )))))
+                        editor,
+                    }) => {
+                        let studio = PineStudio::new(id, store.clone(), editor_themes.clone())
+                            .in_tabs(&editor_tabs, editor);
+                        Some(TabSlot::new(TabContent::Pine(Box::new(studio))))
                     }
                     PersistedTab::Special(_) | PersistedTab::Unknown(_) => None,
                 })
@@ -520,6 +532,7 @@ impl DegenViewApp {
             depth: crate::host::depth::DepthHost::default(),
             app_themes,
             editor_themes,
+            editor_tabs,
             mcp,
             alerts,
             pine_host,

@@ -594,6 +594,7 @@ fn pitchfork(
             push(&mut screen, piece);
         } else if let Some((from, to)) = piece {
             screen.styled.push(Styled {
+                level: None,
                 path: vec![from, to],
                 color: prong.color,
                 width: prong.width,

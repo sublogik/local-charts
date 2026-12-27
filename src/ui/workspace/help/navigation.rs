@@ -27,6 +27,8 @@ impl Topic {
             Self::Studies => Icon::ChartLine,
             Self::Templates => Icon::Layers,
             Self::Shortcuts => Icon::Pencil,
+            Self::Calendar => Icon::Calendar,
+            Self::Capture => Icon::Camera,
             Self::Paste => Icon::Clipboard,
             Self::Scan => Icon::Filter,
             Self::Missing => Icon::InfoCircle,
@@ -234,11 +236,27 @@ impl Help {
         let groups = self.query.trim().is_empty();
         // The row height adapts to the actual viewport. Smaller windows keep
         // comfortable targets and scroll, rather than clipping the last topic.
-        let gap = if room.height() >= 576.0 { DIVIDER } else { 8.0 };
+        let headings = if groups {
+            1 + topics
+                .windows(2)
+                .filter(|pair| pair[0].group() != pair[1].group())
+                .count()
+        } else {
+            0
+        };
+        let groups_height = |title: f32, gap: f32| {
+            headings as f32 * title + headings.saturating_sub(1) as f32 * gap
+        };
+        let compact = room.height() < topics.len() as f32 * 28.0 + groups_height(GROUP, DIVIDER);
+        let (heading, gap) = if compact && !narrow {
+            (20.0, 8.0)
+        } else {
+            (GROUP, DIVIDER)
+        };
         let height = if narrow {
             40.0
         } else if groups {
-            ((room.height() - 3.0 * GROUP - 2.0 * gap) / topics.len() as f32)
+            ((room.height() - groups_height(heading, gap)) / topics.len() as f32)
                 .floor()
                 .clamp(28.0, 32.0)
         } else {
@@ -255,8 +273,10 @@ impl Help {
                         if prior.is_some() {
                             ui.add_space(gap);
                         }
-                        let (r, _) = ui
-                            .allocate_exact_size(vec2(ui.available_width(), GROUP), Sense::hover());
+                        let (r, _) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), heading),
+                            Sense::hover(),
+                        );
                         let title = kit::galley_fitted(
                             ui,
                             &group.to_uppercase(),

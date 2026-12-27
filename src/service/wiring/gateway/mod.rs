@@ -74,6 +74,7 @@ pub struct TwsGateway {
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
     last_history: Mutex<Option<Instant>>,
+    symbol_search: Mutex<lookup::Search>,
     daily: daily::Pages,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     meter: Meter,

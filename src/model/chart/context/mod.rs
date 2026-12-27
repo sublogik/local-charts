@@ -175,6 +175,7 @@ pub struct OrderFacts {
 /// The chart's current state, for labels and eligibility.
 #[derive(Clone, Debug)]
 pub struct Facts {
+    pub snapshot_busy: bool,
     pub price_format: PriceFormat,
     /// The chart's last price (replay-cut), what a pending order is placed relative to.
     pub last_price: Option<f64>,
@@ -229,6 +230,7 @@ pub struct Facts {
 impl Default for Facts {
     fn default() -> Self {
         Self {
+            snapshot_busy: false,
             price_format: PriceFormat::AUTO,
             last_price: None,
             tick: 0.0,
@@ -268,6 +270,8 @@ impl Default for Facts {
 /// shortcut table, so a hint is only ever printed for a binding that exists.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Hint {
+    CopyImage,
+    SymbolNote,
     Paste,
     ResetView,
     InvertScale,
@@ -282,6 +286,8 @@ pub enum Hint {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     CopyPrice,
+    CopyChartImage,
+    SymbolNote,
     Paste,
     DuplicateChart,
     RemoveChart,
@@ -853,7 +859,13 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
             } else {
                 item
             };
-            items.push(item);
+            // Reuse exactly the same validation, tick rounding and review
+            // dialog when a limit ticket is requested by keyboard.
+            items.push(match (side, kind) {
+                (Side::Buy, TicketKind::Limit) => item.hint(Hint::BuyLimit),
+                (Side::Sell, TicketKind::Limit) => item.hint(Hint::SellLimit),
+                _ => item,
+            });
         }
     }
     items
@@ -872,6 +884,12 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         ),
     )
     .disabled_unless(price.is_some(), no_price());
+    let image = Item::new(Command::CopyChartImage, tr!("Copy chart image"))
+        .hint(Hint::CopyImage)
+        .disabled_unless(
+            !facts.snapshot_busy,
+            tr!("A snapshot is already being made."),
+        );
     let paste = Item::new(Command::Paste, tr!("Paste"))
         .hint(Hint::Paste)
         .disabled_unless(facts.clipboard, nothing_to_paste());
@@ -928,7 +946,12 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     let settings = vec![Item::new(Command::OpenSettings, tr!("Settings…"))];
     grouped(vec![
         vec![reset_chart_view()],
-        vec![copy, paste],
+        vec![
+            copy,
+            image,
+            paste,
+            Item::new(Command::SymbolNote, tr!("Symbol note")).hint(Hint::SymbolNote),
+        ],
         trading,
         cursor,
         utilities,

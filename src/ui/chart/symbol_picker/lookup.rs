@@ -164,7 +164,7 @@ fn is_symbol(symbol: &str) -> bool {
     !symbol.is_empty() && !symbol.contains(char::is_whitespace)
 }
 
-/// A venue's name is one short word: letters and digits, like `POLONIEX` or `HKEX`.
+/// A venue's name is one short word: letters and digits, like `POLONIEX` or `BITFINEX`.
 fn looks_like_venue(prefix: &str) -> bool {
     (2..=MAX_PREFIX_CHARS).contains(&prefix.chars().count())
         && prefix
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn a_venue_nothing_serves_is_named_and_searched_everywhere() {
-        for prefix in ["poloniex", "BITFINEX", "HKEX", "SSE", "CME"] {
+        for prefix in ["poloniex", "BITFINEX", "CME"] {
             let lookup = of(&format!("{prefix}:BTCUSDT"), Scope::All);
             assert_eq!(lookup.unsupported, Some(prefix.to_uppercase()));
             assert_eq!(lookup.query, "BTCUSDT");

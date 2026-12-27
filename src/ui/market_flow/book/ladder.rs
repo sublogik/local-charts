@@ -105,12 +105,77 @@ pub(super) fn show(
                 let marked = last_trade
                     .filter(|(at, _)| *at == row)
                     .map(|(_, trade)| taker_color(trade.taker));
-                draw_row(ui, &drawing, rect, &ladder.rows[row], row, marked);
+                let level = &ladder.rows[row];
+                draw_row(ui, &drawing, rect, level, row, marked);
+                if let Some(ticket) = pick(ui, &drawing.columns, rect, level.price, decimals) {
+                    state.ticket = Some(ticket);
+                }
             }
             Line::Spread => draw_spread(&painter, rect, ladder, snapshot.tick),
         }
     }
     scroll(ui, state, ladder, area);
+}
+
+/// Both the side and exact price are part of the widget identity. A moving
+/// book must not turn a press at one price into a release at another price.
+fn pick(
+    ui: &Ui,
+    columns: &Columns,
+    row: Rect,
+    price: Price,
+    decimals: u8,
+) -> Option<super::state::Ticket> {
+    if price <= Price::ZERO {
+        return None;
+    }
+    for (bid, (left, right)) in [(true, columns.bid), (false, columns.ask)] {
+        let rect = Rect::from_x_y_ranges(left..=right, row.y_range());
+        let response = ui.interact(
+            rect,
+            ui.scope_id().with(("order-cell", bid, price.units())),
+            Sense::click(),
+        );
+        let activate = response.clicked();
+        if response.hovered() || activate {
+            let modifiers = ui.input(|i| i.modifiers);
+            let stop = modifiers.ctrl || modifiers.command;
+            if modifiers.alt || modifiers.shift {
+                continue;
+            }
+            if activate {
+                return Some(super::state::Ticket { bid, stop, price });
+            }
+            let label = match (bid, stop) {
+                (true, false) => tr!(
+                    "Review buy limit at {price}",
+                    price = price_text(price, decimals)
+                ),
+                (false, false) => tr!(
+                    "Review sell limit at {price}",
+                    price = price_text(price, decimals)
+                ),
+                (true, true) => tr!(
+                    "Review buy stop at {price}",
+                    price = price_text(price, decimals)
+                ),
+                (false, true) => tr!(
+                    "Review sell stop at {price}",
+                    price = price_text(price, decimals)
+                ),
+            };
+            ui.painter().rect_stroke(
+                rect.shrink(0.5),
+                2.,
+                Stroke::new(1., theme::ink(100)),
+                StrokeKind::Inside,
+            );
+            accessibility::label(response, label.clone())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(label);
+        }
+    }
+    None
 }
 
 /// Remembers how many price rows `capacity` lines hold, for the next frame to ask the host for.
@@ -492,5 +557,52 @@ mod tests {
         for line in text.lines() {
             assert!(line.starts_with('[') && line.ends_with(']'), "{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod ticket_tests {
+    use super::*;
+    #[test]
+    fn only_a_release_on_the_same_book_side_and_price_requests_review() {
+        use egui::{Event, Modifiers as M, PointerButton};
+        let mut screen = crate::ui::render_tests::Screen::new(vec2(400., 100.));
+        let row = Rect::from_min_size(pos2(5., 21.), vec2(380., 20.));
+        let columns = Columns::new(row, 72.);
+        let middle = |(a, b): (f32, f32)| pos2((a + b) / 2., row.center().y);
+        let price = Price::parse("0.000000001251").unwrap();
+        let mut draw = |at: egui::Pos2, pressed: Option<bool>, m, price| {
+            let mut events = vec![Event::ModifiersChanged(m), Event::PointerMoved(at)];
+            if let Some(pressed) = pressed {
+                events.push(Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: m,
+                });
+            }
+            let mut ticket = None;
+            let _ = screen.run(events, |ui| {
+                ticket = pick(ui, &columns, row, price, price.decimals()).or(ticket);
+            });
+            ticket
+        };
+        for (col, m, bid, stop) in [
+            (columns.bid, M::NONE, true, false),
+            (columns.ask, M::CTRL, false, true),
+        ] {
+            let at = middle(col);
+            draw(at, None, m, price);
+            assert!(draw(at, Some(true), m, price).is_none());
+            let choice = draw(at, Some(false), m, price).unwrap();
+            assert_eq!((choice.bid, choice.stop, choice.price), (bid, stop, price));
+        }
+        let at = middle(columns.bid);
+        draw(at, Some(true), M::NONE, price);
+        assert!(draw(at, Some(false), M::NONE, Price::parse("5.78").unwrap()).is_none());
+        let at = middle(columns.price);
+        draw(at, None, M::NONE, price);
+        draw(at, Some(true), M::NONE, price);
+        assert!(draw(at, Some(false), M::NONE, price).is_none());
     }
 }

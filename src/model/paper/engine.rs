@@ -208,6 +208,8 @@ impl PaperTradingEngine {
             time_in_force: request.time_in_force,
             status: PaperOrderStatus::PendingSubmission,
             role: PaperOrderRole::Entry,
+            take_profit: request.take_profit,
+            stop_loss: request.stop_loss,
             parent_order_id: None,
             oco_group_id: None,
             stop_triggered: false,
@@ -235,13 +237,7 @@ impl PaperTradingEngine {
             },
         );
 
-        match self.try_accept(
-            &mut order,
-            &account,
-            timestamp,
-            request.take_profit,
-            request.stop_loss,
-        ) {
+        match self.try_accept(&mut order, &account, timestamp) {
             Ok(()) => Ok(id),
             Err(error) => {
                 order.status = PaperOrderStatus::Rejected;
@@ -266,8 +262,6 @@ impl PaperTradingEngine {
         order: &mut PaperOrder,
         account: &PaperAccount,
         timestamp: i64,
-        take_profit: Option<f64>,
-        stop_loss: Option<f64>,
     ) -> Result<(), PaperTradingError> {
         let (margin, needed) = self.funds_needed(order, account)?;
         let available = self.available_excluding(account.id, order.id);
@@ -287,7 +281,7 @@ impl PaperTradingEngine {
             "PAPER order accepted".to_owned(),
             PaperNote::OrderAccepted,
         );
-        self.evaluate(order.id, Some((take_profit, stop_loss)))
+        self.evaluate(order.id)
     }
 
     pub fn cancel(&mut self, order_id: u64) -> Result<(), PaperTradingError> {
@@ -323,6 +317,111 @@ impl PaperTradingEngine {
         order_id: u64,
         changes: PaperOrderChanges,
     ) -> Result<(), PaperTradingError> {
+        let order = self.prepare_change(order_id, changes)?;
+        self.commit_changes([order])
+    }
+
+    /// Validate the full set first. A price out of bounds must leave every leg untouched.
+    pub fn move_order(
+        &mut self,
+        order_id: u64,
+        price: f64,
+        together: bool,
+    ) -> Result<(), PaperTradingError> {
+        let anchor = self
+            .snapshot
+            .orders
+            .iter()
+            .find(|order| order.id == order_id)
+            .ok_or(PaperTradingError::OrderNotFound)?;
+        let from = anchor
+            .marker_price()
+            .ok_or(PaperTradingError::InvalidTransition)?;
+        let delta = price - from;
+        let mut staged = vec![self.moved_order(anchor, price, together)?];
+        if together {
+            for linked in self
+                .snapshot
+                .orders
+                .iter()
+                .filter(|order| anchor.linked_exit(order))
+            {
+                staged.push(self.shifted_order(linked, delta)?);
+            }
+        }
+        self.commit_changes(staged)
+    }
+
+    /// A filled position has a fixed cost basis. Only its working exit orders can move.
+    pub fn shift_exits(
+        &mut self,
+        account_id: u64,
+        key: &str,
+        delta: f64,
+    ) -> Result<(), PaperTradingError> {
+        let staged = self
+            .snapshot
+            .orders
+            .iter()
+            .filter(|order| order.protects(account_id, key))
+            .map(|order| self.shifted_order(order, delta))
+            .collect::<Result<Vec<_>, _>>()?;
+        if staged.is_empty() {
+            return Err(PaperTradingError::InvalidTransition);
+        }
+        self.commit_changes(staged)
+    }
+
+    fn shifted_order(
+        &self,
+        order: &PaperOrder,
+        delta: f64,
+    ) -> Result<PaperOrder, PaperTradingError> {
+        let base = order
+            .marker_price()
+            .ok_or(PaperTradingError::InvalidTransition)?;
+        let price = super::ticket::rounded_to_tick(base + delta, &order.instrument);
+        self.moved_order(order, price, true)
+    }
+
+    fn moved_order(
+        &self,
+        order: &PaperOrder,
+        price: f64,
+        together: bool,
+    ) -> Result<PaperOrder, PaperTradingError> {
+        let stop = order.kind == PaperOrderType::Stop
+            || (order.kind == PaperOrderType::StopLimit && !order.stop_triggered);
+        let mut changes = PaperOrderChanges::default();
+        let from = order
+            .marker_price()
+            .ok_or(PaperTradingError::InvalidTransition)?;
+        let translate = |base: f64| {
+            let shifted = super::ticket::rounded_to_tick(base + (price - from), &order.instrument);
+            validate_price(shifted, &order.instrument)?;
+            Ok::<_, PaperTradingError>(shifted)
+        };
+        if stop {
+            changes.stop_price = Some(price);
+            if together && order.kind == PaperOrderType::StopLimit {
+                changes.limit_price = order.limit_price.map(translate).transpose()?;
+            }
+        } else {
+            changes.limit_price = Some(price);
+        }
+        let mut staged = self.prepare_change(order.id, changes)?;
+        if together {
+            staged.take_profit = order.take_profit.map(translate).transpose()?;
+            staged.stop_loss = order.stop_loss.map(translate).transpose()?;
+        }
+        Ok(staged)
+    }
+
+    fn prepare_change(
+        &self,
+        order_id: u64,
+        changes: PaperOrderChanges,
+    ) -> Result<PaperOrder, PaperTradingError> {
         let Some(mut order) = self
             .snapshot
             .orders
@@ -365,20 +464,34 @@ impl PaperTradingEngine {
             });
         }
         order.reserved_margin = margin;
-        self.replace(order.clone());
-        self.event(
-            order.clone(),
-            PaperOrderEventKind::Modified,
-            "PAPER order modified".to_owned(),
-            PaperNote::OrderModified,
-        );
-        match self.evaluate(order.id, None) {
-            Err(error @ PaperTradingError::InsufficientFunds { .. }) => {
-                self.reject_working(order.id, &error);
-                Err(error)
-            }
-            other => other,
+        Ok(order)
+    }
+
+    fn commit_changes(
+        &mut self,
+        orders: impl IntoIterator<Item = PaperOrder>,
+    ) -> Result<(), PaperTradingError> {
+        // Install every change before checking fills. A fill can cancel its OCO sibling.
+        let mut ids = Vec::new();
+        for order in orders {
+            ids.push(order.id);
+            self.replace(order.clone());
+            self.event(
+                order,
+                PaperOrderEventKind::Modified,
+                "PAPER order modified".to_owned(),
+                PaperNote::OrderModified,
+            );
         }
+        for id in ids {
+            if let Err(error) = self.evaluate(id) {
+                if matches!(error, PaperTradingError::InsufficientFunds { .. }) {
+                    self.reject_working(id, &error);
+                }
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 
     /// `process_except` with no account skipped.
@@ -419,7 +532,7 @@ impl PaperTradingEngine {
         // One order's failure must not leave the rest of the quote's orders unevaluated.
         let mut first_error = None;
         for id in ids {
-            match self.evaluate(id, None) {
+            match self.evaluate(id) {
                 Ok(()) => {}
                 Err(error @ PaperTradingError::InsufficientFunds { .. }) => {
                     // Reserved at a better price than it filled at (a gap through a stop, slippage,
@@ -637,11 +750,7 @@ impl PaperTradingEngine {
 
     // MARK: Execution
 
-    fn evaluate(
-        &mut self,
-        order_id: u64,
-        bracket: Option<(Option<f64>, Option<f64>)>,
-    ) -> Result<(), PaperTradingError> {
+    fn evaluate(&mut self, order_id: u64) -> Result<(), PaperTradingError> {
         let Some(mut order) = self
             .snapshot
             .orders
@@ -723,7 +832,7 @@ impl PaperTradingEngine {
             price += direction * ticks * order.instrument.tick_size;
         }
         let quantity = order.remaining_quantity();
-        self.fill(&mut order, quantity, price, source, bracket)
+        self.fill(&mut order, quantity, price, source)
     }
 
     fn fill(
@@ -732,7 +841,6 @@ impl PaperTradingEngine {
         quantity: f64,
         price: f64,
         source: PaperFillPriceSource,
-        bracket: Option<(Option<f64>, Option<f64>)>,
     ) -> Result<(), PaperTradingError> {
         if quantity <= 0.0 || !order.status.is_working() {
             return Ok(());
@@ -814,10 +922,8 @@ impl PaperTradingEngine {
         if order.status == PaperOrderStatus::Filled {
             let group = order.oco_group_id;
             self.cancel_oco_counterpart(order.id, group);
-            if order.role == PaperOrderRole::Entry
-                && let Some((take_profit, stop_loss)) = bracket
-            {
-                self.create_bracket_children(order, take_profit, stop_loss);
+            if order.role == PaperOrderRole::Entry {
+                self.create_bracket_children(order);
             }
         }
         Ok(())
@@ -919,12 +1025,8 @@ impl PaperTradingEngine {
         gross
     }
 
-    fn create_bracket_children(
-        &mut self,
-        parent: &PaperOrder,
-        take_profit: Option<f64>,
-        stop_loss: Option<f64>,
-    ) {
+    fn create_bracket_children(&mut self, parent: &PaperOrder) {
+        let (take_profit, stop_loss) = (parent.take_profit, parent.stop_loss);
         if take_profit.is_none() && stop_loss.is_none() {
             return;
         }
@@ -998,6 +1100,8 @@ impl PaperTradingEngine {
             time_in_force: PaperTimeInForce::GoodTilCanceled,
             status: PaperOrderStatus::Working,
             role,
+            take_profit: None,
+            stop_loss: None,
             parent_order_id: Some(parent.id),
             oco_group_id: Some(group),
             stop_triggered: false,
@@ -1413,7 +1517,7 @@ fn side_label(side: PaperOrderSide) -> &'static str {
 }
 
 fn validate_price(value: f64, instrument: &PaperInstrument) -> Result<(), PaperTradingError> {
-    if value <= 0.0 {
+    if !value.is_finite() || value <= 0.0 {
         return Err(PaperTradingError::InvalidPrice(
             "Price must be greater than zero.".to_owned(),
         ));
@@ -1806,6 +1910,95 @@ mod tests {
             .iter()
             .filter(|order| order.role != PaperOrderRole::Entry && order.status.is_working())
             .collect()
+    }
+
+    #[test]
+    fn resting_brackets_survive_a_save_move_and_later_fill() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 110.0)).unwrap();
+        let entry = engine
+            .submit(PaperOrderRequest {
+                kind: PaperOrderType::Limit,
+                limit_price: Some(100.0),
+                ..bracketed_buy(account, 1.0)
+            })
+            .unwrap();
+        assert!(working_protection(&engine).is_empty());
+        let saved = serde_json::to_string(engine.snapshot()).unwrap();
+        let mut engine = PaperTradingEngine::new(serde_json::from_str(&saved).unwrap());
+        engine.move_order(entry, 98.0, true).unwrap();
+        engine.move_order(entry, 99.0, false).unwrap();
+        assert_eq!(find(&engine, entry).take_profit, Some(118.0));
+        assert_eq!(find(&engine, entry).stop_loss, Some(48.0));
+        engine.process(quote("Binance:BTCUSDT", 97.0)).unwrap();
+        let exits = working_protection(&engine);
+        assert_eq!(exits.len(), 2);
+        assert!(exits.iter().all(|leg| leg.parent_order_id == Some(entry)));
+        assert!(exits.iter().any(|leg| leg.limit_price == Some(118.0)));
+        assert!(exits.iter().any(|leg| leg.stop_price == Some(48.0)));
+        engine.process(quote("Binance:BTCUSDT", 47.0)).unwrap();
+        assert!(working_protection(&engine).is_empty());
+        assert!(engine.snapshot().positions.is_empty());
+    }
+
+    #[test]
+    fn shift_drag_checks_the_whole_pair_before_moving_or_evaluating_either_leg() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        let entry = engine.submit(bracketed_buy(account, 1.0)).unwrap();
+        let other = engine.submit(bracketed_buy(account, 1.0)).unwrap();
+        let legs = working_protection(&engine);
+        let child = |limit: bool| {
+            legs.iter()
+                .find(|leg| {
+                    leg.parent_order_id == Some(entry) && leg.limit_price.is_some() == limit
+                })
+                .unwrap()
+                .id
+        };
+        let (take, stop) = (child(true), child(false));
+        let before = engine.snapshot().clone();
+        assert!(engine.move_order(take, 70.0, true).is_err());
+        assert_eq!(engine.snapshot(), &before);
+        engine.move_order(stop, 54.0, true).unwrap();
+        assert_eq!(find(&engine, take).limit_price, Some(124.0));
+        assert_eq!(find(&engine, stop).stop_price, Some(54.0));
+        assert_eq!(
+            working_protection(&engine)
+                .iter()
+                .find(|leg| leg.parent_order_id == Some(other) && leg.limit_price.is_some())
+                .unwrap()
+                .limit_price,
+            Some(120.0)
+        );
+        engine.shift_exits(account, "Binance:BTCUSDT", 2.0).unwrap();
+        assert_eq!(find(&engine, stop).stop_price, Some(56.0));
+        assert_eq!(find(&engine, take).limit_price, Some(126.0));
+        assert_eq!(engine.snapshot().positions, before.positions);
+        engine.move_order(take, 98.0, true).unwrap();
+        assert_eq!(find(&engine, take).status, PaperOrderStatus::Filled);
+        assert!(!find(&engine, stop).status.is_working());
+        assert_eq!(working_protection(&engine).len(), 2);
+    }
+
+    #[test]
+    fn moving_a_pending_stop_limit_with_shift_translates_each_level() {
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 90.0)).unwrap();
+        let entry = engine
+            .submit(PaperOrderRequest {
+                kind: PaperOrderType::StopLimit,
+                stop_price: Some(100.0),
+                limit_price: Some(102.0),
+                ..bracketed_buy(account, 1.0)
+            })
+            .unwrap();
+        engine.move_order(entry, 104.0, true).unwrap();
+        let moved = find(&engine, entry);
+        assert_eq!(moved.stop_price, Some(104.0));
+        assert_eq!(moved.limit_price, Some(106.0));
+        assert_eq!(moved.take_profit, Some(124.0));
+        assert_eq!(moved.stop_loss, Some(54.0));
     }
 
     fn small_engine(balance: f64, settings: PaperAccountSettings) -> (PaperTradingEngine, u64) {

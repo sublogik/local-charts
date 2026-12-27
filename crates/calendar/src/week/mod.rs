@@ -1,6 +1,7 @@
 //! The calendar panel's rules: which week is shown, which day a release is listed under and what
-//! the filters let through. TradingView's, seen on its Calendar panel on 2026-12-19: a week from
-//! Monday, the G20 economies and every category and importance unless asked otherwise. Pure.
+//! the filters let through. Weeks start on Monday. The host selects the initial region.
+mod report;
+pub use report::Report;
 
 #[cfg(test)]
 mod tests;
@@ -43,7 +44,11 @@ pub fn monday_of(day: i64) -> i64 {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Filters {
-    pub high_only: bool,
+    /// Empty means every impact, including unrated holidays. Older profiles had one checkbox.
+    #[serde(alias = "high_only", deserialize_with = "read_impacts")]
+    pub impacts: BTreeSet<Importance>,
+    /// Report families are ORed together, then intersected with the other filters.
+    pub reports: BTreeSet<Report>,
     /// The [`TOP_ECONOMIES`], beside those picked in [`Self::countries`].
     pub top_economies: bool,
     /// Economies picked one by one. With none and no top economies, every economy.
@@ -55,7 +60,8 @@ pub struct Filters {
 impl Default for Filters {
     fn default() -> Self {
         Self {
-            high_only: false,
+            impacts: BTreeSet::new(),
+            reports: BTreeSet::new(),
             top_economies: true,
             countries: BTreeSet::new(),
             sectors: BTreeSet::new(),
@@ -63,7 +69,42 @@ impl Default for Filters {
     }
 }
 
+fn read_impacts<'de, D: serde::Deserializer<'de>>(de: D) -> Result<BTreeSet<Importance>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Levels(BTreeSet<Importance>),
+        HighOnly(bool),
+    }
+    Ok(match Saved::deserialize(de)? {
+        Saved::Levels(levels) => levels,
+        Saved::HighOnly(true) => BTreeSet::from([Importance::High]),
+        Saved::HighOnly(false) => BTreeSet::new(),
+    })
+}
+
 impl Filters {
+    pub fn united_states() -> Self {
+        Self {
+            top_economies: false,
+            countries: BTreeSet::from(["us".into()]),
+            ..Self::default()
+        }
+    }
+
+    pub fn us_highlights() -> Self {
+        Self {
+            reports: BTreeSet::from([
+                Report::Cpi,
+                Report::Ppi,
+                Report::Fomc,
+                Report::Claims,
+                Report::Payrolls,
+            ]),
+            ..Self::united_states()
+        }
+    }
+
     pub fn shows(&self, release: &EconomicEvent) -> bool {
         let country = release.country.as_str();
         let every_country = !self.top_economies && self.countries.is_empty();
@@ -74,7 +115,11 @@ impl Filters {
             || release
                 .sector
                 .is_some_and(|sector| self.sectors.contains(&sector));
-        of_country && of_sector && (!self.high_only || release.importance == Importance::High)
+        of_country
+            && of_sector
+            && (self.impacts.is_empty() || self.impacts.contains(&release.importance))
+            && (self.reports.is_empty()
+                || Report::of(&release.name).is_some_and(|name| self.reports.contains(&name)))
     }
 }
 

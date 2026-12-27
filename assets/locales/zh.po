@@ -3725,7 +3725,7 @@ msgstr "拥有写入权限的客户端将直接删除提醒、图表、绘图、
 msgid "Clock resolution"
 msgstr "时钟精度"
 
-#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/diff_view.rs src/pine_studio/editor/find/mod.rs
 #: src/ui/chart/indicator_picker/mod.rs src/ui/chart/symbol_picker/mod.rs
 #: src/ui/kit/dialog/mod.rs src/ui/paper/tables.rs
 #: src/ui/snapshot_studio/window/mod.rs src/ui/window/chrome.rs
@@ -6862,7 +6862,7 @@ msgstr "筛选，或输入模型名称"
 msgid "Final equity"
 msgstr "最终权益"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Find"
 msgstr "查找"
 
@@ -7839,14 +7839,6 @@ msgid "Updates"
 msgstr "更新"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Check GitHub daily"
-msgstr "每天检查 GitHub"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Checks go directly to GitHub. No settings are sent. You choose when to download and install."
-msgstr "直接向 GitHub 查询，不发送设置。由你决定何时下载和安装。"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Could not reach GitHub. Try again later."
 msgstr "无法连接 GitHub，请稍后重试。"
 
@@ -7861,14 +7853,6 @@ msgstr "无法验证版本或校验和。已阻止安装。"
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not save the update. Check disk space and permissions."
 msgstr "无法保存更新。请检查磁盘空间和权限。"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "SHA-256 verified. The installer will open after all windows close. Your profile is kept."
-msgstr "SHA-256 验证成功。关闭所有窗口后将打开安装程序，并保留个人配置。"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "Install and exit"
-msgstr "安装并退出"
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Download update"
@@ -7895,10 +7879,6 @@ msgid "Choose a supported Local Charts settings file."
 msgstr "请选择支持的 Local Charts 设置文件。"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Includes appearance, chart preferences, screener filters and templates made with built-in indicators. Excludes keys, accounts, custom scripts, lists and workspaces."
-msgstr "包含外观、图表偏好、筛选条件和使用内置指标的模板。不包含密钥、账户、自定义脚本、列表和工作区。"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Apply these preferences on next launch? Templates with the same name are kept separately."
 msgstr "下次启动时应用设置吗？同名模板会分开保留。"
 
@@ -7913,10 +7893,6 @@ msgstr "无法读写设置。请检查文件权限后重试。"
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not start the installer."
 msgstr "无法启动安装程序。"
-
-#: src/ui/settings/desktop_preferences.rs
-msgid "An update is available. Review it in Settings before downloading."
-msgstr "有可用更新。下载前请在设置中查看。"
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Review update"
@@ -8508,10 +8484,6 @@ msgstr "隐藏详情，{caption}"
 #: src/ui/workspace/favorites_bar.rs
 msgid "Hide favorites toolbar"
 msgstr "隐藏收藏工具栏"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Hide object tree ({shortcut})"
-msgstr "隐藏对象树（{shortcut}）"
 
 #: src/ui/chart/settings/compare.rs
 msgid "Hide on the chart"
@@ -11116,7 +11088,7 @@ msgstr "下一项更改（↓ 或 J）"
 msgid "Next extreme"
 msgstr "下一个极值点"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Next match"
 msgstr "下一个匹配项"
 
@@ -11503,7 +11475,7 @@ msgstr "此市场暂无报价"
 msgid "No report"
 msgstr "没有报告"
 
-#: src/pine_studio/editor/find.rs src/ui/chart/symbol_picker/mod.rs
+#: src/pine_studio/editor/find/mod.rs src/ui/chart/symbol_picker/mod.rs
 msgid "No results"
 msgstr "无结果"
 
@@ -13276,7 +13248,7 @@ msgstr "上一处更改"
 msgid "Previous change (↑ or K)"
 msgstr "上一项更改（↑ 或 K）"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "Previous match"
 msgstr "上一个匹配项"
 
@@ -15265,10 +15237,6 @@ msgstr "搜索股票和加密货币"
 msgid "Search symbol"
 msgstr "搜索标的"
 
-#: src/ui/workspace/toolbar.rs
-msgid "Search symbol ({shortcut})"
-msgstr "搜索标的（{shortcut}）"
-
 #: src/ui/chart/symbol_picker/search.rs
 msgid "Search symbol…"
 msgstr "搜索标的…"
@@ -15821,10 +15789,6 @@ msgstr "显示更多（已显示 {total} 项中的 {loaded} 项）"
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Show more themes"
 msgstr "显示更多主题"
-
-#: src/ui/workspace/toolbar.rs
-msgid "Show object tree ({shortcut})"
-msgstr "显示对象树（{shortcut}）"
 
 #: src/ui/drawing/properties/visibility.rs
 msgid "Show on"
@@ -21634,7 +21598,7 @@ msgstr "每张合约 {currency}"
 msgid "{currency} per order"
 msgstr "每笔订单 {currency}"
 
-#: src/pine_studio/editor/find.rs
+#: src/pine_studio/editor/find/mod.rs
 msgid "{current} of {count}"
 msgstr "{current}/{count}"
 
@@ -22456,7 +22420,7 @@ msgstr "{symbol}，{venue}。数量以基础币种计。暂无成交。增减为
 msgid "{symbol}, {venue}. Sizes are in the base coin. Traded since {time}. Stack is size added or taken away over the last 10 seconds."
 msgstr "{symbol}，{venue}。数量以基础币种计。自 {time} 起的成交。增减为近 10 秒新增或撤走的挂单量。"
 
-#: src/ui/shortcut.rs
+#: src/ui/shortcut/mod.rs
 msgid "{text} ({shortcut})"
 msgstr "{text}（{shortcut}）"
 
@@ -27303,47 +27267,43 @@ msgctxt "badge on a broker that only takes customers in the United States"
 msgid "US only"
 msgstr "仅限美国"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Economic calendar"
 msgstr "财经日历"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Close economic calendar"
 msgstr "关闭财经日历"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Filters"
 msgstr "筛选"
 
-#: src/ui/calendar/panel.rs
-msgid "Only high importance"
-msgstr "仅高重要性"
-
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Categories"
 msgstr "类别"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "All categories"
 msgstr "所有类别"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Countries"
 msgstr "国家和地区"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Top 20 economies"
 msgstr "前 20 大经济体"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "Loading the economic calendar…"
 msgstr "正在加载财经日历…"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases for this week. The calendar reaches about 90 days back and ahead."
 msgstr "本周没有数据发布。日历覆盖前后约 90 天。"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgid "No releases match the filters this week."
 msgstr "本周没有符合筛选条件的数据。"
 
@@ -27359,57 +27319,57 @@ msgstr "中重要性"
 msgid "See all economic events"
 msgstr "查看所有财经事件"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "GDP"
 msgstr "GDP"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Jobs"
 msgstr "就业"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Prices"
 msgstr "物价"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Money"
 msgstr "货币"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Trade"
 msgstr "贸易"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Government"
 msgstr "政府"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Business"
 msgstr "企业"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Consumer"
 msgstr "消费"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Housing"
 msgstr "房地产"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Markets"
 msgstr "市场"
 
-#: src/ui/calendar/panel.rs
+#: src/ui/calendar/panel/mod.rs
 msgctxt "economic category"
 msgid "Holidays"
 msgstr "假日"
@@ -28398,3 +28358,543 @@ msgstr "为密钥授予“Unified account management”的读取权限，以及�
 #: src/ui/settings/broker_words.rs
 msgid "Demo keys read and trade the demo account only. No real money is involved."
 msgstr "模拟密钥只读取和交易模拟账户。不涉及真实资金。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy selected chart"
+msgstr "复制所选图表"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy all charts"
+msgstr "复制所有图表"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy window"
+msgstr "复制窗口"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Include sidebar"
+msgstr "包含侧边栏"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy sidebar only"
+msgstr "仅复制侧边栏"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copy chart image"
+msgstr "复制图表图片"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Open a sidebar first."
+msgstr "请先打开侧边栏。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window with all visible side panels."
+msgstr "复制此窗口及所有可见的侧边面板。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies this window without the right sidebar."
+msgstr "复制此窗口，不含右侧栏。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Copies the chart grid without toolbars or side panels."
+msgstr "复制图表网格，不含工具栏和侧边面板。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Could not copy this window. Try again with the chart tab active."
+msgstr "无法复制此窗口。请切回图表标签页后重试。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Window copied"
+msgstr "已复制窗口"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Sidebar copied"
+msgstr "已复制侧边栏"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "Trading details are hidden in snapshots. Copy the charts or change your snapshot settings."
+msgstr "快照会隐藏交易详情。请复制图表或更改快照设置。"
+
+#: src/ui/workspace/snapshot_menu.rs src/workspace/chart/snapshot/window.rs src/model/chart/context/mod.rs
+msgid "The window is too large to copy. Make it smaller and try again."
+msgstr "窗口太大，无法复制。请缩小后重试。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Check GitHub in the background"
+msgstr "在后台检查 GitHub"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Every 30 minutes"
+msgstr "每 30 分钟"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Download updates automatically"
+msgstr "自动下载更新"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Checks go directly to GitHub. No settings are sent. You choose when to restart."
+msgstr "直接向 GitHub 检查更新，不会发送设置。由你决定何时重启。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Restart to update"
+msgstr "重启以更新"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "SHA-256 verified. Local Charts will save your session, install the update and reopen."
+msgstr "SHA-256 验证通过。Local Charts 将保存会话、安装更新并重新打开。"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Go to last bar"
+msgstr "转到最后一根 K 线"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Select an action and press its new shortcut. Press Esc to cancel."
+msgstr "选择操作并按下新的快捷键。按 Esc 取消。"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Search shortcuts"
+msgstr "搜索快捷键"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Could not save your shortcuts."
+msgstr "无法保存快捷键。"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Restore all keyboard shortcuts?"
+msgstr "恢复所有快捷键？"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Copy window uses the Include sidebar setting in the camera menu."
+msgstr "复制窗口会沿用相机菜单中的“包含侧边栏”设置。"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Press shortcut…"
+msgstr "按下快捷键…"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Assign"
+msgstr "分配"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Clear shortcut"
+msgstr "清除快捷键"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "{key} is assigned to {action}. Move it here?"
+msgstr "{key} 已分配给“{action}”。要改用在这里吗？"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Move shortcut"
+msgstr "移动快捷键"
+
+#: src/ui/settings/shortcuts.rs src/ui/shortcut/custom.rs
+msgid "Choose a different combination with Ctrl, Alt or a function key."
+msgstr "请选择其他包含 Ctrl、Alt 或功能键的组合。"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "CPI · Consumer prices"
+msgstr "CPI · 消费者价格"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PPI · Producer prices"
+msgstr "PPI · 生产者价格"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "FOMC · Fed decisions and minutes"
+msgstr "FOMC · 美联储决议和会议纪要"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Jobless claims"
+msgstr "失业救济金申请人数"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "NFP · Nonfarm payrolls"
+msgstr "NFP · 非农就业人数"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PCE · Consumer spending prices"
+msgstr "PCE · 个人消费支出价格指数"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "GDP · Economic growth"
+msgstr "GDP · 经济增长"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Unemployment rate"
+msgstr "失业率"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Retail sales"
+msgstr "零售额"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "PMI · Purchasing managers"
+msgstr "PMI · 采购经理指数"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "JOLTS · Job openings"
+msgstr "JOLTS · 职位空缺"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Hourly earnings"
+msgstr "每小时工资"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "ADP · Private employment"
+msgstr "ADP · 私营部门就业"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Consumer confidence"
+msgstr "消费者信心"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Crude oil inventories"
+msgstr "原油库存"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All events"
+msgstr "所有事件"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All countries"
+msgstr "所有国家"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "All impact levels"
+msgstr "所有影响级别"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Impact"
+msgstr "影响程度"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Medium"
+msgstr "中"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Previous week"
+msgstr "上一周"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Next week"
+msgstr "下一周"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "U.S. highlights"
+msgstr "美国重点"
+
+#: src/ui/calendar/panel/filters.rs src/ui/calendar/panel/mod.rs
+msgid "Calendar refresh failed. Showing the last available events."
+msgstr "日历更新失败。显示上次获取的事件。"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Open layout"
+msgstr "打开布局"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Data window"
+msgstr "数据窗口"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Ask Doji"
+msgstr "询问 Doji"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Switch session"
+msgstr "切换交易时段"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to date"
+msgstr "转到日期"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add symbol note"
+msgstr "添加品种笔记"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Full screen"
+msgstr "全屏"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move left one bar"
+msgstr "向左移动一根 K 线"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Move right one bar"
+msgstr "向右移动一根 K 线"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll left"
+msgstr "向左滚动"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Scroll right"
+msgstr "向右滚动"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Go to first bar"
+msgstr "转到第一根 K 线"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Next chart"
+msgstr "下一张图表"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Previous chart"
+msgstr "上一张图表"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Maximize chart"
+msgstr "最大化图表"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Play or pause"
+msgstr "播放或暂停"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Step forward"
+msgstr "前进一步"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Add to another watchlist"
+msgstr "添加到其他自选列表"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Change watchlist"
+msgstr "切换自选列表"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Order book"
+msgstr "订单簿"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review buy order"
+msgstr "查看买入订单"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Review sell order"
+msgstr "查看卖出订单"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "Pick a date and time within the loaded chart history."
+msgstr "在已加载的图表历史范围内选择日期和时间。"
+
+#: src/ui/shortcut/custom.rs src/ui/chart/table_view.rs src/workspace/input/navigation.rs src/ui/replay/date_sheet.rs
+msgid "This chart has no other trading sessions at this interval."
+msgstr "此图表在这个周期没有其他交易时段。"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "New screen"
+msgstr "新筛选器"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Save screen"
+msgstr "保存筛选器"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Delete screen"
+msgstr "删除筛选器"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Screen name"
+msgstr "筛选器名称"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saved screens"
+msgstr "已保存的筛选器"
+
+#: src/ui/workspace/screener/screens.rs src/ui/workspace/screener/controls/mod.rs
+msgid "Saves filters, columns and moving averages on this computer. Your data source and ticker list stay separate."
+msgstr "在此电脑上保存筛选条件、列和移动平均线。数据源和股票代码列表单独保留。"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Symbol note"
+msgstr "品种笔记"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Could not read this note. The saved copy is unchanged. {error}"
+msgstr "无法读取这条笔记。已保存的副本未更改。{error}"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "Only on this computer. Open this note from any chart of this listing."
+msgstr "仅保存在此电脑上。可在此上市品种的任意图表中打开这条笔记。"
+
+#: src/model/chart/context/mod.rs src/workspace/input/note.rs
+msgid "This note changed in another window. Copy your edits, then reopen the note."
+msgstr "此笔记已在另一个窗口中更改。请先复制您的修改，再重新打开笔记。"
+
+#: src/workspace/screener.rs
+msgid "Could not read saved screens. {error}"
+msgstr "无法读取已保存的筛选器。{error}"
+
+#: src/workspace/screener.rs
+msgid "Another window changed this screen. Save your edits under a new name."
+msgstr "此筛选器已在另一个窗口中更改。请用新名称保存您的修改。"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Orders are unavailable during replay."
+msgstr "回放期间无法使用订单功能。"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Trading is unavailable for this chart."
+msgstr "此图表无法进行交易。"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable for this market."
+msgstr "此市场不支持这种订单类型。"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "This order type is unavailable at this price."
+msgstr "此价格无法使用这种订单类型。"
+
+#: src/workspace/trade/sheet.rs src/workspace/chart/context/mod.rs
+msgid "Move the pointer to a price on the chart first."
+msgstr "请先将指针移至图表上的价格。"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy limit at {price}"
+msgstr "查看价格为 {price} 的买入限价单"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell limit at {price}"
+msgstr "查看价格为 {price} 的卖出限价单"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review buy stop at {price}"
+msgstr "查看价格为 {price} 的买入止损单"
+
+#: src/ui/market_flow/book/ladder.rs
+msgid "Review sell stop at {price}"
+msgstr "查看价格为 {price} 的卖出止损单"
+
+#: src/ui/paper/chart_trading.rs
+msgid "Shift+drag to move attached exits. The entry price stays fixed."
+msgstr "按住 Shift 拖动可移动关联的离场单。入场价保持不变。"
+
+#: src/ui/paper/chart_trading.rs
+msgid "Drag to change the price. Hold Shift to move linked prices together."
+msgstr "拖动可更改价格。按住 Shift 可一起移动关联价格。"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Go to line"
+msgstr "转到行"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "1 to {count}"
+msgstr "1 到 {count}"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Replace all"
+msgstr "全部替换"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "Too many matches. Narrow the search to replace or select all."
+msgstr "匹配项过多。请缩小搜索范围后再全部替换或选择。"
+
+#: src/pine_studio/editor/find/mod.rs
+msgid "The replacement is too large."
+msgstr "替换文本过大。"
+
+#: src/pine_studio/sheets.rs
+msgid "New strategy"
+msgstr "新建策略"
+
+#: src/pine_studio/palette.rs
+msgid "Search commands"
+msgstr "搜索命令"
+
+#: src/pine_studio/palette.rs
+msgid "Add or update on chart"
+msgstr "添加到图表或更新"
+
+#: src/pine_studio/palette.rs
+msgid "Trim trailing whitespace"
+msgstr "删除行尾空白"
+
+#: src/pine_studio/palette.rs
+msgid "New indicator"
+msgstr "新建指标"
+
+#: src/pine_studio/palette.rs
+msgid "New window"
+msgstr "新建窗口"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold block"
+msgstr "折叠代码块"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold block"
+msgstr "展开代码块"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold all blocks"
+msgstr "折叠所有代码块"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold all blocks"
+msgstr "展开所有代码块"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Fold nested blocks"
+msgstr "折叠嵌套代码块"
+
+#: src/pine_studio/palette.rs src/pine_studio/editor/folding/mod.rs
+msgid "Unfold nested blocks"
+msgstr "展开嵌套代码块"
+
+#: src/ui/chart/session_stats_view/result.rs
+msgid "Each day follows the trading date of this listing."
+msgstr "每天以此品种在上市交易所的交易日期为准。"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Edit shortcuts"
+msgstr "编辑快捷键"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I follow specific reports?"
+msgstr "如何跟踪特定报告？"
+
+#: src/ui/workspace/help/topics.rs
+msgid "What will appear in my screenshot?"
+msgstr "屏幕截图会包含什么？"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Type on a chart to search. Letters and top-row numbers start a ticker. Use the number pad or comma to change the interval.\nFor SK hynix, search for 000660. Check the exchange and currency before opening a result. Each provider returns its own matches."
+msgstr "在图表上输入即可搜索。英文字母和上排数字会启动代码搜索。使用数字小键盘或逗号键可更改周期。\n如要查找 SK hynix，请输入 000660。打开前请确认交易所和币种。各提供商的搜索结果有所不同。"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Open Filters in the economic calendar. Choose U.S. highlights for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls.\nChoose events, countries or categories and set the impact levels you want. Changes are saved automatically. Reset shows all U.S. events."
+msgstr "打开经济日历的筛选器。选择美国焦点即可查看 CPI、PPI、美联储决议与会议纪要、失业救济申请和非农就业数据。\n选择事件、国家或类别，并设置影响程度。更改会自动保存。重置后会显示所有美国事件。"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Right-click a chart to copy that chart. In the camera menu, choose all charts for a clean grid, the window for the visible workspace, or the sidebar alone.\nCopy window leaves out the right sidebar by default. Include sidebar is remembered, even when you use a shortcut. Check tab names and annotations before sharing.\nCopy image sends the picture to your clipboard. Copy link uploads the chart to the image host you set up."
+msgstr "在图表上右键单击即可复制该图表。在相机菜单中，可选择所有图表以复制纯图表网格、窗口以复制可见工作区，或仅复制侧栏。\n复制窗口默认不含右侧栏。“包含侧栏”的选择会保留，使用快捷键时也适用。分享前请检查标签页名称和注释。\n复制的图片会留在剪贴板。复制链接会将图表上传到你设置的图片托管服务。"
+
+#: src/ui/shortcut/custom.rs
+msgid "Order ticket"
+msgstr "下单面板"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review buy limit"
+msgstr "确认限价买单"
+
+#: src/ui/shortcut/custom.rs
+msgid "Review sell limit"
+msgstr "确认限价卖单"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Hide object tree"
+msgstr "隐藏对象树"
+
+#: src/ui/workspace/toolbar.rs
+msgid "Show object tree"
+msgstr "显示对象树"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Includes appearance, chart settings, shortcuts, calendar and screener filters, and templates made with built-in indicators. Excludes API keys, accounts, custom scripts, lists and workspaces."
+msgstr "包含外观、图表设置、快捷键、日历和筛选器的筛选条件，以及用内置指标制作的模板。不包含 API 密钥、账户、自定义脚本、列表和工作区。"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Open calendar"
+msgstr "打开日历"

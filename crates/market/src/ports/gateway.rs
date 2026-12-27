@@ -57,6 +57,8 @@ pub struct BarsRequest<'a> {
 /// A share or fund the program lists.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Share {
+    /// Stable IB contract identifier, distinct even for listings with the same ticker.
+    pub con_id: i32,
     /// As the program writes it (`BRK B`).
     pub ticker: String,
     /// The company or fund.

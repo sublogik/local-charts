@@ -51,7 +51,8 @@ impl ChartCard {
         })
     }
 
-    /// The level the button shows now, for a keyboard shortcut that acts at it.
+    /// The level the button shows now, for pointer and menu tests.
+    #[cfg(test)]
     pub fn plus_spot(&self) -> Option<&PlusSpot> {
         self.plus.as_ref().map(|plus| &plus.spot)
     }
@@ -162,10 +163,22 @@ impl ChartCard {
             }
         };
         let side = style.tag_half_height() * 2.0;
-        let rect = Rect::from_center_size(
-            Pos2::new(plot.right() - side / 2.0 - 1.0, y),
-            Vec2::splat(side),
-        );
+        let right = plot.right() - side / 2. - 1.;
+        let x = ui.input(|i| {
+            let m = i.modifiers;
+            if m.ctrl
+                && m.alt
+                && !m.shift
+                && !m.mac_cmd
+                && right > plot.left() + side / 2.
+                && let Some(pos) = i.pointer.hover_pos().filter(|p| layout.rect.contains(*p))
+            {
+                pos.x.clamp(plot.left() + side / 2., right)
+            } else {
+                right
+            }
+        });
+        let rect = Rect::from_center_size(Pos2::new(x, y), Vec2::splat(side));
         let hovered = ui.rect_contains_pointer(rect);
         if hovered {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

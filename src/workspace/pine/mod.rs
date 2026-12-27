@@ -748,6 +748,20 @@ mod tests {
         assert!(!applied[0].visible);
         assert_eq!(applied[0].input_values(), inputs);
 
+        // Ctrl+Enter applies the draft in place and preserves its instance settings.
+        for _ in 0..2 {
+            let draft = NewScript::new(Some("s1".into()), "SMA", "plot(open)");
+            assert_eq!(workspace.apply_editor_script(draft), AddOutcome::Added(id));
+        }
+        let updated = instance(&workspace);
+        assert_eq!(updated.len(), 1);
+        assert_eq!(updated[0].id, id);
+        assert_eq!(updated[0].source.as_ref(), "plot(open)");
+        assert!(!updated[0].visible);
+        assert_eq!(updated[0].input_values(), inputs);
+        workspace.undo(&ctx);
+        assert_eq!(instance(&workspace)[0].source.as_ref(), "src");
+
         // Saying what is already true is not a change, so it is not an undo step.
         let change = |id, inputs: &HashMap<String, InputValue>, visible| {
             let change = ScriptChange {

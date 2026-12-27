@@ -1,10 +1,10 @@
-//! What the calendar panel lists: its filters, one `setting` kept on this Mac.
+//! What the calendar panel lists: its filters, one `setting` kept on this device.
 
 use super::Store;
 use degenview_calendar::week::Filters;
 use std::sync::Arc;
 
-const KEY: &str = "calendar.filters";
+pub(super) const KEY: &str = "calendar.filters";
 
 impl Store {
     /// The filters, read again only after a write.
@@ -12,7 +12,7 @@ impl Store {
         self.frame_caches
             .calendar_filters
             .get(self.change_stamp(), || {
-                self.setting(KEY).unwrap_or_default()
+                self.setting(KEY).unwrap_or_else(Filters::united_states)
             })
     }
 
@@ -28,9 +28,10 @@ mod tests {
     #[test]
     fn filters_are_kept() {
         let store = Store::open_in_memory().expect("open");
-        assert_eq!(*store.calendar_filters(), Filters::default());
+        assert_eq!(*store.calendar_filters(), Filters::united_states());
         let mut filters = Filters {
-            high_only: true,
+            impacts: [degenview_calendar::Importance::High].into(),
+            reports: Filters::us_highlights().reports,
             ..Filters::default()
         };
         filters.countries.insert("ch".into());

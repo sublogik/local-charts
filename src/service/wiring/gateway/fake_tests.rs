@@ -92,15 +92,20 @@ fn every_client_id_held_is_not_running_with_the_address() {
 }
 
 #[test]
-fn a_search_keeps_usd_shares_with_their_names_and_kinds() {
+fn a_search_keeps_multiple_venues_with_their_names_and_kinds() {
     let (fake, gateway) = rig();
     let found = gateway.search("AAPL").expect("search");
     let tickers: Vec<_> = found
         .iter()
         .map(|share| (share.ticker.as_str(), share.exchange.as_str()))
         .collect();
-    // The Mexican listing and the warrant are left out; the pink sheet is the venue's to judge.
-    assert_eq!(tickers, [("AAPL", "NASDAQ"), ("AAPLX", "PINK")]);
+    // The warrant is a different security type. Both stock listings remain selectable.
+    assert_eq!(
+        tickers,
+        [("AAPL", "NASDAQ"), ("AAPL", "MEXI"), ("AAPLX", "PINK")]
+    );
+    assert_eq!(found[1].currency, "MXN");
+    assert_eq!(found[1].con_id, 38_709_041);
     assert_eq!(found[0].name, "APPLE INC");
     assert!(!found[0].fund);
 
@@ -929,4 +934,38 @@ fn weekly_desk_over_simulated_gateway() {
     eprintln!("Gateway requests {activity:?}");
     assert_eq!(activity.quotes, 0);
     assert_eq!(activity.refused, 0);
+}
+
+#[test]
+fn a_krw_contract_round_trips_through_symbol_search_bars_and_a_single_quote() {
+    use degenview_market_core::market::ibkr_listing::Listing;
+    let (fake, gateway) = rig();
+    let found = gateway.search("HYNIX").unwrap();
+    assert_eq!(found.len(), 1);
+    let stock = &found[0];
+    assert_eq!(stock.ticker, "000660");
+    assert_eq!(stock.exchange, "KRX");
+    assert_eq!(stock.currency, "KRW");
+    assert_eq!(stock.con_id, 135_790);
+    assert_eq!(gateway.search("hynix").unwrap(), found);
+    assert_eq!(fake.requests_of("search").len(), 1);
+    assert!(fake.requests_of("market-data").is_empty());
+    let id = Listing::id(
+        &stock.ticker,
+        &stock.exchange,
+        &stock.currency,
+        stock.con_id,
+    )
+    .unwrap();
+    let contract = super::bars::contract(&id);
+    assert_eq!(contract.contract_id, stock.con_id);
+    assert_eq!(contract.currency.to_string(), "KRW");
+    assert_eq!(contract.primary_exchange.to_string(), "KRX");
+    let bars = gateway.bars(&newest(&id, Timeframe::MINUTE_1, 10)).unwrap();
+    assert!(!bars.is_empty());
+    let prices = gateway.prices(&[&id]).unwrap();
+    assert_eq!(prices.len(), 1);
+    assert_eq!(prices[0].ticker, id);
+    assert_eq!(fake.requests_of("market-data").len(), 1);
+    assert_eq!(fake.wait_for("cancel-market-data", 1).len(), 1);
 }

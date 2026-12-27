@@ -18,6 +18,7 @@
 
 pub mod registry;
 pub(crate) mod search;
+pub(crate) mod us;
 
 use crate::error::ProviderError;
 use crate::ports::cache::CacheStore;

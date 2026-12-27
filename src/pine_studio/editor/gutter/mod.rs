@@ -57,7 +57,7 @@ pub(super) fn paint_gutter(
     let painter = ui.painter().with_clip_rect(gutter);
     let font = code.at(ui.ctx(), line_number_size(code));
     for (index, (top, height)) in rows.rows.iter().enumerate() {
-        if top + height < gutter.min.y || *top > gutter.max.y {
+        if *height <= 0.0 || top + height < gutter.min.y || *top > gutter.max.y {
             continue;
         }
         let line = index + 1;

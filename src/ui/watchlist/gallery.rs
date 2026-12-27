@@ -376,3 +376,53 @@ fn the_sidebar_draws_in_the_pseudo_locale() {
         }
     });
 }
+
+/// The keyboard opens the same chooser as the title or the chart membership menu.
+#[test]
+#[ignore = "writes pictures"]
+fn list_shortcut_gallery() {
+    let _restore = theme::RestoreDefaultTheme;
+    let mut list = Watchlist::new("Favorites");
+    let item = WatchlistInstrument::from_market(DataSource::Ibkr, "AMD", "AMD");
+    list.add(item.clone(), None).unwrap();
+    let lists = [
+        list,
+        Watchlist::new("Daily breakouts"),
+        Watchlist::new("Korean equities"),
+    ];
+    let input = WatchlistSidebarInput {
+        volume: &|_| None,
+        fundamentals: &|_| None,
+        today: crate::model::chart::events::new_york(0).0,
+        lists: &lists,
+        flags: &Flags::default(),
+        quote: &|_| None,
+        trends: &HashMap::new(),
+        focused_market: None,
+        load_failed: false,
+        error: None,
+        import_report: None,
+    };
+    for choose in [false, true] {
+        let mut state = WatchlistSidebarState::default();
+        let mut screen = Screen::new(Vec2::new(358.0, 466.0));
+        screen.ctx.set_theme(egui::ThemePreference::Dark);
+        let mut last = None;
+        for pass in 0..6 {
+            if pass == 1 {
+                state.show_lists = true;
+                state.add_to = choose.then(|| item.clone());
+            }
+            last = Some(screen.run(vec![], |ui| {
+                theme::sync(ui.ctx());
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(theme::chrome()))
+                    .show(ui, |ui| {
+                        sidebar::show(ui, &mut state, &input);
+                    });
+            }));
+        }
+        assert!(egui::Popup::is_any_open(&screen.ctx));
+        screen.save(&format!("list-choose-{choose}"), last.unwrap());
+    }
+}

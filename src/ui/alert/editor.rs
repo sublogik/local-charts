@@ -88,6 +88,8 @@ pub fn show(
 ) -> Option<PriceAlertEditorOutcome> {
     let mut outcome = None;
     let modal_id = kit::sheet::window_id(ctx, Id::unique("price-alert-editor"));
+    let blocked = kit::focus::any_menu_open(ctx) || kit::popover::is_open(ctx);
+    let submit = !blocked && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
     let shown = egui::Modal::new(modal_id)
         .backdrop_color(Color32::from_black_alpha(110))
         .frame(
@@ -142,7 +144,7 @@ pub fn show(
     let (escape, enter) = ctx.input(|input| {
         (
             input.key_pressed(egui::Key::Escape),
-            input.key_pressed(egui::Key::Enter) && !input.modifiers.shift,
+            crate::ui::shortcut::OPEN_ROW.peek(input),
         )
     });
     let typing_message = ctx.memory(|memory| {
@@ -154,7 +156,11 @@ pub fn show(
     });
     if escape {
         outcome = Some(PriceAlertEditorOutcome::Cancel);
-    } else if enter && !typing_message && outcome.is_none() && state.draft.can_save() {
+    } else if !blocked
+        && (submit || enter && !typing_message)
+        && outcome.is_none()
+        && state.draft.can_save()
+    {
         outcome = state
             .draft
             .result(now_ms)
@@ -803,6 +809,45 @@ mod tests {
         screen.frame(Vec::new(), &mut body);
         screen.click_at(egui::Pos2::new(420.0, 20.0), &mut body);
         assert!(screen.context().memory(|memory| memory.has_focus(id)));
+    }
+
+    #[test]
+    fn primary_enter_submits_only_a_valid_alert() {
+        use egui::{Event, Key, Modifiers as M};
+        let mut screen = Screen::new(egui::vec2(920., 780.));
+        let modifiers = M::COMMAND
+            | if crate::ui::shortcut::is_mac() {
+                M::MAC_CMD
+            } else {
+                M::CTRL
+            };
+        let mut press = |state: &mut PriceAlertEditorState| {
+            let mut result = None;
+            let keys = [true, false]
+                .into_iter()
+                .map(|pressed| Event::Key {
+                    key: Key::Enter,
+                    physical_key: None,
+                    pressed,
+                    modifiers,
+                    repeat: false,
+                })
+                .collect();
+            let _ = screen.run(keys, |ui| {
+                result = show(ui.ctx(), state, &[], 5000).or(result.take());
+            });
+            result
+        };
+        assert!(press(&mut PriceAlertEditorState::new(asset(), None)).is_none());
+        let alert = PriceAlert::new(
+            asset(),
+            crate::model::alert::AlertCondition::CrossesAbove { target: 250. },
+            100,
+        );
+        let mut edit = PriceAlertEditorState::new(asset(), Some(alert.clone()));
+        assert!(
+            matches!(press(&mut edit),Some(PriceAlertEditorOutcome::Save(saved)) if saved.id==alert.id)
+        );
     }
 
     #[test]

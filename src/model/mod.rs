@@ -27,6 +27,7 @@ pub mod portfolio;
 pub mod screener;
 pub mod session_stats;
 pub mod setup;
+pub mod shortcuts;
 pub mod study_templates;
 pub mod tab;
 pub mod timezone;

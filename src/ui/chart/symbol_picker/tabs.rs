@@ -13,7 +13,7 @@ use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 /// The height of the tabs' well and of the pull-down beside it.
 const CONTROL: f32 = 32.0;
-const TAB_TEXT: f32 = 14.0;
+const TAB_TEXT: f32 = 13.0;
 
 /// The tabs, `selected` raised, and the filter at their right. Returns what was chosen this frame.
 pub(super) fn tab_row(
@@ -51,13 +51,12 @@ pub(super) fn tab_row(
         area.min,
         pos2(tabs_right, area.bottom()),
     ));
-    // The tabs sit in one well, the chosen one raised on a pill.
+    // Keep the same hit area as the filter and use a single underline for the current scope.
     let all: f32 = widths.iter().map(|label| label + fit.padding).sum();
     let well = Rect::from_min_size(
         pos2(area.left() + PADDING, area.center().y - CONTROL / 2.0),
         vec2(all + 2.0 * outline::INSET, CONTROL),
     );
-    outline::paint_track(&painter, well, outline::RADIUS, outline::Wash::Rest);
     let mut scope = None;
     let mut x = well.left() + outline::INSET;
     for tab in tabs {
@@ -90,12 +89,14 @@ pub(super) fn tab_row(
             theme::text_secondary()
         };
         if active {
-            outline::paint_plate(
-                &painter,
-                rect.shrink2(vec2(0.0, outline::INSET)),
-                outline::PLATE_RADIUS,
-                false,
+            let half = label.size().x / 2.;
+            painter.hline(
+                (rect.center().x - half)..=(rect.center().x + half),
+                area.bottom() - 1.,
+                egui::Stroke::new(2., theme::text_primary()),
             );
+        } else if response.hovered() {
+            painter.rect_filled(rect, 4., theme::quaternary(0.4));
         }
         painter.galley(
             pos2(

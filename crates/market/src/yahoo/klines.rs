@@ -628,7 +628,11 @@ fn close_ms(timeframe: Timeframe, grid: Grid, open_ms: i64) -> i64 {
 /// it was read (not on a bar's boundary) with no volume. It is the forming bar's only figure, so it
 /// is put in the bar it falls in, and the next answer's finished bar takes its place.
 fn open_ms(timeframe: Timeframe, grid: Grid, symbol: &str, stamp_ms: i64) -> i64 {
-    if timeframe.is_intraday() && grid == Grid::UsEquities {
+    if matches!(grid, Grid::Zoned(_)) {
+        // Group on the exchange clock, including sub-hour offsets such as
+        // Kolkata. Daily stamps may arrive at midnight or the session open.
+        grid.bucket_start_ms(timeframe, stamp_ms)
+    } else if timeframe.is_intraday() && matches!(grid, Grid::UsEquities | Grid::Toronto) {
         // A share's hour runs from 09:30 and its last is a half hour, so Yahoo's stamps are put
         // in the bucket the session grid says (flooring 10:30 to the hour would be 10:00). On a
         // half day Yahoo stamps the last hour at the close, 13:00, though it holds the half hour
@@ -640,9 +644,6 @@ fn open_ms(timeframe: Timeframe, grid: Grid, symbol: &str, stamp_ms: i64) -> i64
     } else if grid == Grid::WeekdayUtc {
         degenview_market_core::market::yahoo_listing::day_open_ms(symbol, stamp_ms)
             .unwrap_or(stamp_ms)
-    } else if matches!(grid, Grid::Zoned(_)) {
-        // Stamped at the session's open (10:00 in Riyadh); the bucket is the zone's own day.
-        grid.bucket_start_ms(timeframe, stamp_ms)
     } else if grid.is_forex_day() {
         grid.dated_ms(stamp_ms)
     } else {
@@ -685,7 +686,8 @@ fn take_closing_print(bars: &mut Vec<Kline>, length: Timeframe, grid: Grid) {
 fn take_session_close_print(bars: &mut Vec<Kline>, length: Timeframe, schedule: &Schedule) {
     let mut kept: Vec<Kline> = Vec::with_capacity(bars.len());
     for bar in bars.drain(..) {
-        if !schedule.is_close(bar.open_time) {
+        // A genuine auction bar with traded volume must stay intact.
+        if bar.volume > 0.0 || !schedule.is_close(bar.open_time) {
             kept.push(bar);
         } else if let Some(last) = kept
             .last_mut()
@@ -969,6 +971,38 @@ mod tests {
                     .kind,
                 ErrorKind::UnknownSymbol,
                 "{symbol} {kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_exchange_dates_match_the_broker_and_auction_volume_survives() {
+        let monday = degenview_market_core::calendar::days_from_civil(2026, 12, 14) * DAY_MS;
+        let seoul = market_body("000660.KS", "EQUITY", "KRW", &[monday / 1000]);
+        let bars = parse_bars(&seoul, Timeframe::DAY_1, i64::MAX).unwrap();
+        let grid = DataSource::Ibkr.market_grid("000660@KRX.KRW.123456");
+        assert_eq!(bars[0].open_time, monday - 9 * 3_600_000);
+        assert_eq!(
+            bars[0].open_time,
+            grid.bucket_start_ms(Timeframe::WEEK_1, monday)
+        );
+        // Last half-hour of regular trading and an actual filled auction trade.
+        let close = monday / 1000 + 6 * 3600 + 1800;
+        let trades = market_body("000660.KS", "EQUITY", "KRW", &[close - 1800, close]);
+        let bars = parse_bars(&trades, Timeframe::MINUTE_30, i64::MAX).unwrap();
+        assert_eq!(bars.iter().map(|b| b.volume).sum::<f64>(), 1000.0);
+        assert_eq!(bars.last().unwrap().close, 11.);
+        for (source, ticker) in [
+            (DataSource::Yahoo, "RELIANCE.NS"),
+            (DataSource::Ibkr, "RELIANCE@NSE.INR.123456"),
+        ] {
+            let instrument = VenueSymbol::new(source, ticker);
+            let plan = instrument.plan(Timeframe::HOUR_1).unwrap();
+            assert_eq!(plan.base(), Timeframe::MINUTE_15);
+            let ten_am = monday + 270 * 60_000;
+            assert_eq!(
+                plan.grid().bucket_start_ms(Timeframe::HOUR_1, ten_am + 1),
+                ten_am
             );
         }
     }

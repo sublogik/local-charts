@@ -137,6 +137,15 @@ impl Context {
         }
     }
 
+    /// Matched delimiter pairs in character offsets, with comments and quoted
+    /// text ignored exactly as for bracket navigation.
+    pub(super) fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.delimiters.iter().filter_map(|&(at, _, partner)| {
+            let end = self.delimiters.get(partner?)?.0;
+            (at < end).then_some((at, end))
+        })
+    }
+
     pub fn caret(&self) -> usize {
         self.sel.start
     }
@@ -322,6 +331,10 @@ impl LineEdits {
 /// Cmd/Ctrl+/ — comments every selected line at the shallowest indentation among them, or, when they are
 /// all commented already, removes the `//` (and the space after it).
 pub fn toggle_comment(context: &Context) -> Option<Edit> {
+    set_comment(context, None)
+}
+
+pub(super) fn set_comment(context: &Context, enabled: Option<bool>) -> Option<Edit> {
     let lines = context.covered_lines();
     let mut candidates: Vec<&Range<usize>> = lines
         .iter()
@@ -338,8 +351,11 @@ pub fn toggle_comment(context: &Context) -> Option<Edit> {
         context.chars.get(start) == Some(&'/') && context.chars.get(start + 1) == Some(&'/')
     };
     let mut edits = LineEdits::default();
-    if candidates.iter().all(|l| is_commented(l)) {
-        for line in candidates {
+    if enabled.map_or_else(
+        || candidates.iter().all(|l| is_commented(l)),
+        |enabled| !enabled,
+    ) {
+        for line in candidates.into_iter().filter(|line| is_commented(line)) {
             let start = line.start + context.leading_ws_len(line.start);
             let space = context.unit(start + 2) == Some(' ');
             edits.remove(start, if space { 3 } else { 2 });
@@ -351,11 +367,16 @@ pub fn toggle_comment(context: &Context) -> Option<Edit> {
             .min()
             .unwrap_or(0);
         for line in candidates {
+            if enabled == Some(true) && is_commented(line) {
+                continue;
+            }
             edits.insert(line.start + column, &format!("{MARKER} "));
         }
     }
     edits.make(context)
 }
+
+pub(super) mod lines;
 
 fn line_block(context: &Context) -> Range<usize> {
     let lines = context.covered_lines();

@@ -2,6 +2,7 @@
 
 pub mod chrome;
 pub mod corners;
+pub mod digits;
 pub mod tab_bar;
 pub mod tab_link_menu;
 pub mod update_indicator;

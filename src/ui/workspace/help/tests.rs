@@ -30,13 +30,23 @@ fn all_five_sources_have_guides_and_aliases_find_the_intended_instructions() {
         ("KK_6M", Topic::Scan),
         ("Excel cells", Topic::Paste),
         ("tweet", Topic::Paste),
-        ("screenshot", Topic::Paste),
+        ("paste screenshot", Topic::Paste),
+        ("copy window", Topic::Capture),
+        ("KRX", Topic::Feeds),
+        ("numpad", Topic::Feeds),
+        ("CPI", Topic::Calendar),
+        ("NFP", Topic::Calendar),
+        ("jobless claims", Topic::Calendar),
+        ("number pad", Topic::Feeds),
+        ("Ctrl+Shift+S", Topic::Shortcuts),
         ("IBKR requests", Topic::Diagnostics),
         ("cpu", Topic::Diagnostics),
         ("memory", Topic::Diagnostics),
     ] {
         assert_eq!(Topic::find(query).first(), Some(&topic), "{query}");
     }
+    let screenshots = Topic::find("screenshot");
+    assert!(screenshots.contains(&Topic::Paste) && screenshots.contains(&Topic::Shortcuts));
     assert!(Topic::find("no-such-article").is_empty());
 }
 
@@ -47,6 +57,16 @@ fn the_gateway_meter_and_paste_help_are_accessible_in_a_short_window() {
         (Topic::Diagnostics, "Gateway activity", "ibkr-activity"),
         (Topic::Paste, "What can I paste onto a chart?", "paste-help"),
         (Topic::Shortcuts, "Vertical line", "drawing-keys"),
+        (
+            Topic::Capture,
+            "What will appear in my screenshot?",
+            "capture-help",
+        ),
+        (
+            Topic::Calendar,
+            "How do I follow specific reports?",
+            "calendar-help",
+        ),
     ] {
         let mut screen = Clicker::new(vec2(930.0, 745.0));
         egui_extras::install_image_loaders(&screen.context());
@@ -55,15 +75,75 @@ fn the_gateway_meter_and_paste_help_are_accessible_in_a_short_window() {
             ..Default::default()
         };
         help.open();
+        let mut picked = None;
         let mut body = |ui: &mut Ui| {
-            help.show(ui.ctx(), Some(DataSource::Ibkr));
+            if let Some(action) = help.show(ui.ctx(), Some(DataSource::Ibkr)) {
+                picked = Some(action);
+            }
         };
         for _ in 0..4 {
             screen.frame(Vec::new(), &mut body);
         }
         assert!(screen.words().iter().any(|line| line == expected));
         screen.save(image, &mut body);
+        if matches!(topic, Topic::Capture | Topic::Shortcuts) {
+            screen.click_text("Edit shortcuts", &mut body);
+            assert_eq!(picked, Some(Action::Shortcuts));
+        } else if topic == Topic::Calendar {
+            // This is the article's action, distinct from the "Economic calendar" topic.
+            screen.click("Open calendar", &mut body);
+            assert_eq!(picked, Some(Action::Calendar));
+        }
     }
+}
+
+#[test]
+fn the_calendar_article_has_a_distinct_keyboard_action() {
+    let mut screen = Clicker::new(vec2(930.0, 745.0));
+    let ctx = screen.context();
+    egui_extras::install_image_loaders(&ctx);
+    let mut help = Help::default();
+    help.open();
+    let mut result = None;
+    let mut body = |ui: &mut Ui| {
+        if let Some(action) = help.show(ui.ctx(), None) {
+            result = Some(action);
+        }
+    };
+    for _ in 0..4 {
+        screen.frame(vec![], &mut body);
+    }
+    screen.click("Economic calendar", &mut body);
+    let mut press = |screen: &mut Clicker, key| {
+        for pressed in [true, false] {
+            screen.frame(
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                &mut body,
+            );
+        }
+    };
+    let on_action = |screen: &Clicker| {
+        let button = screen.rect_of("Open calendar");
+        ctx.memory(|memory| memory.focused())
+            .and_then(|id| ctx.read_response(id))
+            .is_some_and(|focused| focused.rect.contains(button.center()))
+    };
+    for _ in 0..50 {
+        if on_action(&screen) {
+            break;
+        }
+        press(&mut screen, Key::Tab);
+    }
+    assert!(on_action(&screen), "Tab must reach the calendar button");
+    press(&mut screen, Key::Enter);
+    assert_eq!(result, Some(Action::Calendar));
+    assert!(!help.open);
 }
 
 #[test]

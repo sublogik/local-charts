@@ -51,6 +51,8 @@ fn order(id: u64, symbol: &str, side: PaperOrderSide, kind: PaperOrderType) -> P
         time_in_force: Default::default(),
         status: PaperOrderStatus::Working,
         role: PaperOrderRole::Entry,
+        take_profit: None,
+        stop_loss: None,
         parent_order_id: None,
         oco_group_id: None,
         stop_triggered: false,

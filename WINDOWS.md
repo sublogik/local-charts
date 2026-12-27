@@ -6,6 +6,8 @@ This is an independent edition of [DegenView](https://github.com/degenview/degen
 
 ## Build and run
 
+To follow the build links in an installed copy, extract `Local-Charts-Source.zip` from the app folder and open `WINDOWS.md` there.
+
 Install Rust and the native Windows build tools listed in [BUILDING.md](BUILDING.md). From PowerShell in the repository root, run
 
 ```powershell
@@ -14,9 +16,9 @@ Install Rust and the native Windows build tools listed in [BUILDING.md](BUILDING
 
 The personal executable is `dist\Local Charts.exe`. Once built, open it directly. On a busy machine use `.\Build-LocalCharts.ps1 -Jobs 1`. For a provider-neutral build use `.\Build-LocalCharts.ps1 -Share`. See [Windows packaging](packaging/windows/local-charts.md) to reproduce the installer.
 
-Both editions use the same per-user profile in `%LOCALAPPDATA%\Local Charts`. The app reuses an earlier profile if present. Only the personal build opens the three-chart NVDA desk and selects the usual local paper Gateway port on a new profile. The shareable installer leaves the provider choice to each user. Open the installed app from **Start → Local Charts**. Saved settings and tabs take precedence after the first run. Open **Settings → About** for **Check for Updates** or enable **Check GitHub daily**. Choose **Download update**, then **Install and exit**. Confirm the installer after the windows close. Updates retain your profile.
+Both editions use the same per-user profile in `%LOCALAPPDATA%\Local Charts`. The app reuses an earlier profile if present. Only the personal build opens the three-chart NVDA desk and selects the usual local paper Gateway port on a new profile. The shareable installer leaves the provider choice to each user. Open the installed app from **Start → Local Charts**. Saved settings and tabs take precedence after the first run. Open **Settings → About** for **Check for Updates** or enable **Check GitHub in the background**. Choose **Every 30 minutes** or **Daily**. Automatic downloads are optional. When setup is verified, **Restart to update** closes the app, runs setup and reopens it. Updates retain your profile. In version 1.0.1 choose **Download update** and then **Install and exit**.
 
-**Export settings** and **Import settings** on the same page handle appearance, time zones, chart and drawing preferences, favorites, screener filters and templates made with built-in studies. Import asks for confirmation and takes effect at the next launch. You can undo a pending import. Template names and configured indicator inputs are in the JSON. Keep the file private. Back up your workspace separately. Uninstall keeps your settings unless you explicitly request removal.
+**Export settings** and **Import settings** on the same page handle appearance, time zones, chart and drawing preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates made with built-in studies. Import asks for confirmation and takes effect at the next launch. You can undo a pending import. Template names and configured indicator inputs are in the JSON. Keep the file private. Back up your workspace separately. Uninstall keeps your settings unless you explicitly request removal.
 
 ## Windows and tabs
 
@@ -30,6 +32,8 @@ Use **Ctrl+T** for a new tab. Drag a tab out of the strip to give it its own win
 
 Press **F1** and search for **shortcuts** for the chart reference. A line uses the chart under your pointer, even if another chart was selected. Away from the plot, the same shortcut selects the tool for your next click.
 
+In Local Charts 1.1, use **Settings → Keyboard shortcuts** to search, reassign or clear chart actions. This includes all the camera options. The [full Windows reference](docs/windows-shortcuts.md) covers the chart, lists, scanner, order review and Pine Studio. Highlights follow.
+
 | Shortcut | Action |
 | --- | --- |
 | Alt+H · Alt+V | Horizontal line · vertical line |
@@ -38,8 +42,24 @@ Press **F1** and search for **shortcuts** for the chart reference. A line uses t
 | Ctrl+Alt+H | Hide or show drawings |
 | Ctrl+Z · Ctrl+Y | Undo · redo |
 | Ctrl+K · / | Search symbols · open indicators |
+| Letters · top-row digits | Start typing a company or ticker, including leading zeros |
+| Numpad digits · comma | Choose an interval |
+| Ctrl+Shift+E | Show or hide the economic calendar |
+| Ctrl+Shift+S · Ctrl+Alt+S | Copy · save the selected chart |
 | Alt+R · Alt+I | Reset the view · invert the price scale |
 | Alt+P · Alt+L | Toggle percentage · logarithmic scale |
+
+## Capture only what you want to share
+
+In the camera menu, choose **Copy selected chart**, **Copy all charts**, **Copy window** or **Copy sidebar only**. Right-clicking an individual chart and choosing **Copy chart image** copies that chart. For a clean view of all visible charts without toolbars, use **Copy all charts**.
+
+**Include sidebar** starts off. The switch applies to **Copy window**, including its assigned keys. Keep it off to omit the entire right side, including the watchlist and stock details. Other visible text, such as notes or tab names, may still appear. Local copy actions use the clipboard. **Copy link** sends the chart image to the host you authorize.
+
+## Filter your economic calendar
+
+Open the calendar from a chart with **Ctrl+Shift+E**. Select the filter summary below the week. **U.S. highlights** sets up CPI, PPI, FOMC, jobless claims and nonfarm payrolls. Choose one or more impact levels or keep **All**. **Events**, **Countries** and **Categories** can be combined. For example, select **All events** before filtering broadly by category. Changes save as you make them. **Reset** restores all US releases.
+
+Dates follow the chart time zone. A dash means the value is unavailable. Future releases can have forecasts with no actual figure yet. If a week looks empty, check the filters and date range. The panel uses the economic calendar feed separately from your broker.
 
 ## Help and resource use
 

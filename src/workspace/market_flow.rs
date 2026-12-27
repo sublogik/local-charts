@@ -36,6 +36,11 @@ impl MarketFlowPane {
         self.visible
     }
 
+    pub(super) fn toggle_book(&mut self) {
+        self.visible = !self.visible || self.view.mode != Mode::Book;
+        self.view.mode = Mode::Book;
+    }
+
     pub(super) fn toggle(&mut self) {
         self.visible = !self.visible;
     }
@@ -125,6 +130,26 @@ impl ChartWorkspace {
         };
         if closed {
             pane.visible = false;
+        } else if mode == Mode::Book
+            && let Some(request) = pane.view.book.ticket.take()
+            && market.is_some()
+            && self.focused_depth_market() == market
+            && let Some(id) = self.resolved_focused_id()
+        {
+            use crate::trading::model::OrderClass;
+            use degenview_brokers::{Decimal, Side};
+            let price = Decimal::try_from_i128_with_scale(
+                request.price.units(),
+                degenview_market_core::depth::Price::UNIT_SCALE,
+            )
+            .ok();
+            let side = if request.bid { Side::Buy } else { Side::Sell };
+            let class = if request.stop {
+                OrderClass::Stop
+            } else {
+                OrderClass::Limit
+            };
+            self.review_order(id, side, class, price);
         }
     }
 }

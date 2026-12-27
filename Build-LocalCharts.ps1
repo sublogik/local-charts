@@ -3,9 +3,11 @@
 param(
     [switch] $Run,
     [switch] $Share,
+    [switch] $Development,
     [ValidateRange(1, 32)] [int] $Jobs = 2
 )
 $ErrorActionPreference = 'Stop'
+if ($Development -and -not $Share) { throw 'Use -Share to stage a development build.' }
 if ($Run -and $Share) { throw 'The Share build only stages an executable. Omit -Run.' }
 $vars = @('CARGO_ENCODED_RUSTFLAGS','CARGO_BUILD_BUILD_DIR','DEGENVIEW_BUILD_ID','RAYON_NUM_THREADS')
 $original = @{}
@@ -14,7 +16,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $target = Join-Path $PSScriptRoot 'target\desktop'
     $env:CARGO_BUILD_BUILD_DIR = Join-Path $target 'build-artifacts'
-    $env:DEGENVIEW_BUILD_ID = if ($Share) { 'desktop' } else { 'local' }
+    $env:DEGENVIEW_BUILD_ID = if ($Development) { 'development' } elseif ($Share) { 'desktop' } else { 'local' }
     $env:RAYON_NUM_THREADS = "$Jobs"
     # Keep .cargo/config.toml's static CRT. Rust's last matching mapping wins.
     $flags = @('-C', 'target-feature=+crt-static')

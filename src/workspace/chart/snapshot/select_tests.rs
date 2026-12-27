@@ -993,3 +993,31 @@ fn a_snapshot_holds_the_measurement_on_screen_with_the_drawings_hidden_too() {
         assert_eq!(parts.drawings, vec![measured], "hidden: {hidden}");
     }
 }
+
+#[test]
+fn copying_all_charts_bypasses_studio_and_preserves_both_views() {
+    let mut rig = Rig::new(&["BTCUSDT", "ETHUSDT"]);
+    let views = [rig.view_of(0), rig.view_of(1)];
+    let all = rig.frame_of(0).union(rig.frame_of(1));
+    let focus = rig.workspace.resolved_focused_id();
+    rig.workspace.copy_chart_layout(&rig.ctx);
+    assert!(!rig.workspace.studio_open());
+    let mut copied = Vec::new();
+    crate::service::work_queue::wait_until("copy grid", || {
+        let mut out = rig.ctx.run_ui(egui::RawInput::default(), |_| {
+            rig.workspace.poll_snapshot(&rig.ctx)
+        });
+        out.textures_delta.clear();
+        for command in out.platform_output.commands {
+            if let egui::OutputCommand::CopyImage(image) = command {
+                copied.push(image.size);
+            }
+        }
+        !rig.workspace.snapshot_busy()
+    });
+    assert_eq!(copied.len(), 1);
+    assert!(copied[0][0].abs_diff((all.width() * 2.0).round() as usize) <= 1);
+    assert!(copied[0][1].abs_diff((all.height() * 2.0).round() as usize) <= 1);
+    assert_eq!(focus, rig.workspace.resolved_focused_id());
+    assert_eq!(views, [rig.view_of(0), rig.view_of(1)]);
+}

@@ -93,8 +93,9 @@ pub(in crate::workspace) struct ContextState {
     table: TableViewState,
     tree: TreeState,
     stats: StatsViewState,
-    /// A plus button shortcut waiting for the frame's paper account.
-    plus_key: Option<(u64, PlusSpot, Hint)>,
+    /// Resolve the chart and price *after* processing this frame's pointer movement.
+    plus_key: Option<Hint>,
+    pub(in crate::workspace) price_action: Option<(u64, Anchor)>,
     /// A one-point drawing requested before this frame's chart geometry is available.
     pub(in crate::workspace) line_key: Option<Tool>,
 }
@@ -108,6 +109,7 @@ impl ContextState {
         self.templates_chart = None;
         self.hover = None;
         self.plus_key = None;
+        self.price_action = None;
         self.line_key = None;
         self.tree.forget_chart();
     }
@@ -203,41 +205,58 @@ impl ChartWorkspace {
     /// the button's own menu offers, so a key does nothing where the row would be greyed out or
     /// missing, and none of them places an order by itself.
     pub(in crate::workspace) fn handle_plus_keys(&mut self, ui: &egui::Ui) {
-        let Some((chart_id, spot)) = self
-            .charts
-            .iter()
-            .find_map(|chart| chart.chart.plus_spot().map(|spot| (chart.id, spot.clone())))
-        else {
+        if ui.input_mut(|i| shortcut::ADD_ORDER.consume_once(i)) {
+            self.trade.toggle_sheet();
             return;
-        };
-        for (hint, shortcut) in [
+        }
+        self.context.plus_key = [
             (Hint::AddAlert, shortcut::ADD_ALERT),
             (Hint::BuyLimit, shortcut::BUY_LIMIT),
             (Hint::SellLimit, shortcut::SELL_LIMIT),
-            (Hint::AddOrder, shortcut::ADD_ORDER),
-        ] {
-            if ui.input_mut(|input| shortcut.consume(input)) {
-                self.context.plus_key = Some((chart_id, spot.clone(), hint));
-            }
-        }
+        ]
+        .into_iter()
+        .find_map(|(hint, key)| {
+            ui.input_mut(|input| key.consume_once(input))
+                .then_some(hint)
+        });
     }
 
-    /// Runs the key [`Self::handle_plus_keys`] took, now that the paper account is at hand.
+    /// The grid has now refreshed the crosshair and its price. Using the previous
+    /// frame can start a ticket for the wrong instrument after a fast pointer move.
     fn run_plus_key(&mut self, ctx: &Context, host: &mut PaperHost) -> Vec<WorkspaceAction> {
-        let Some((chart_id, spot, hint)) = self.context.plus_key.take() else {
+        let Some(hint) = self.context.plus_key.take() else {
             return Vec::new();
         };
-        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
+        if hint != Hint::AddAlert && self.trade.sheet().is_sending() {
+            return Vec::new();
+        }
+        let Some((chart, anchor)) = self.context.price_action.take().and_then(|(id, anchor)| {
+            self.charts
+                .iter()
+                .find(|chart| chart.id == id && chart.is_market())
+                .map(|chart| (chart, anchor))
+        }) else {
+            if hint == Hint::AddAlert {
+                if let Some(chart) = self.focused_market_chart() {
+                    self.start_alert_at(chart.id, chart.market_close());
+                }
+            } else {
+                self.say(
+                    tr!("Move the pointer to a price on the chart first."),
+                    false,
+                );
+            }
             return Vec::new();
         };
+        let chart_id = chart.id;
         let context = ChartContext {
             chart_id,
             symbol: chart.symbol.clone(),
             title: chart.display_title(),
             source: chart.source,
-            time_ms: Some(spot.time_ms),
-            price: Some(spot.value),
-            target: chart::context::Target::PriceAdd { pane: spot.pane },
+            time_ms: Some(anchor.time_ms),
+            price: Some(anchor.price),
+            target: chart::context::Target::PriceAdd { pane: None },
         };
         let Some(facts) = self.context_facts(ctx, &context, &[]) else {
             return Vec::new();
@@ -250,7 +269,17 @@ impl ChartWorkspace {
             });
         match command {
             Some(command) => self.run_context_command(ctx, host, context, command),
-            None => Vec::new(),
+            None => {
+                self.say(
+                    if hint == Hint::AddAlert {
+                        tr!("Alerts are not available for this chart.")
+                    } else {
+                        tr!("This order type is unavailable at this price.")
+                    },
+                    false,
+                );
+                Vec::new()
+            }
         }
     }
 
@@ -430,6 +459,7 @@ impl ChartWorkspace {
             && crate::host::fundamentals::security(&InstrumentId::new(chart.source, &chart.symbol))
                 .is_some();
         let mut facts = Facts {
+            snapshot_busy: self.snapshot_busy(),
             financials: has_financials,
             price_format: chart.chart.price_format(),
             last_price,
@@ -682,6 +712,12 @@ impl ChartWorkspace {
                     None => self.say(tr!("There is no price at that point."), true),
                 }
             }
+            Command::SymbolNote => self.open_symbol_note(chart_id),
+            Command::CopyChartImage => self.begin_snapshot(
+                ctx,
+                chart_id,
+                crate::model::chart::snapshot::SnapshotAction::CopyImage,
+            ),
             Command::Paste => self.paste(ctx, &context),
             Command::DuplicateChart => self.duplicate_chart(chart_id, ctx),
             Command::RemoveChart => self.removing_chart = Some(chart_id),
@@ -936,6 +972,7 @@ impl ChartWorkspace {
             self.say(tr!("Paper trading is not available for this chart."), true);
             return;
         }
+        self.focus_chart(chart.id);
         let price = price
             .is_finite()
             .then(|| price.to_string().parse::<degenview_brokers::Decimal>().ok())
@@ -1230,9 +1267,15 @@ impl ChartWorkspace {
             self.context.logs.chart = None;
         }
         let table = self.context.table_chart;
+        let inspecting = self
+            .data_window
+            .then(|| self.resolved_focused_id())
+            .flatten();
         let replaying = self.replay.is_engaged();
         for chart in &mut self.charts {
-            chart.chart.set_table_wanted(table == Some(chart.id));
+            chart
+                .chart
+                .set_table_wanted(table == Some(chart.id) || inspecting == Some(chart.id));
             let mut lines = if chart.is_market() {
                 crate::model::alert::line::lines_for(
                     &self.context.alerts,
@@ -1368,6 +1411,38 @@ impl ChartWorkspace {
             alert: Box::new(alert),
             baseline: last.map(|last| last * rate),
         })
+    }
+
+    pub(in crate::workspace) fn show_data_window(&mut self, ui: &mut egui::Ui) {
+        let Some(chart) = self
+            .charts
+            .iter()
+            .find(|c| Some(c.id) == self.resolved_focused_id() && c.is_market())
+        else {
+            self.data_window = false;
+            return;
+        };
+        let title = format!(
+            "{} · {}",
+            chart.display_title(),
+            chart.timeframe_in(self.shared_timeframe).label()
+        );
+        let time = self
+            .crosshair
+            .as_ref()
+            .filter(|c| c.owner_id == chart.id || self.sync.crosshair)
+            .and_then(|c| c.time)
+            .map(|period| period.from);
+        let feed = chart.chart.table_feed();
+        if table_view::data_window(
+            ui,
+            &title,
+            feed.as_deref(),
+            chart.chart.price_format(),
+            time,
+        ) {
+            self.data_window = false;
+        }
     }
 
     pub(in crate::workspace) fn show_table_panel(&mut self, ui: &mut egui::Ui) {

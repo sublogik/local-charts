@@ -880,6 +880,11 @@ impl DataSource {
     /// `AAPL` on Alpaca. Nothing is reformatted, only upper-cased where the exchange's own ids are
     /// (CoinGecko ids and Alpaca tickers). A chart, a search hit and a watchlist row all use it.
     pub fn display_symbol(self, symbol: &str) -> String {
+        if self == Self::Ibkr
+            && let Some(listing) = crate::market::ibkr_listing::parse(symbol.trim())
+        {
+            return listing.ticker.to_owned();
+        }
         grammar::of(self).display(symbol.trim())
     }
 
@@ -887,6 +892,11 @@ impl DataSource {
     /// `BTC/USDT` and `BTC — Grayscale Bitcoin Mini Trust`. A symbol that names no pair is returned
     /// as it is. Never shown as a market's name: use [`Self::display_symbol`] for that.
     pub fn base_asset(self, symbol: &str) -> String {
+        if self == Self::Ibkr
+            && let Some(listing) = crate::market::ibkr_listing::parse(symbol.trim())
+        {
+            return listing.ticker.to_owned();
+        }
         grammar::of(self).base_asset(symbol.trim())
     }
 
@@ -934,6 +944,11 @@ impl DataSource {
     /// What a market's prices are in: the quote its pair spells out, else US dollars, which is
     /// what stocks, aggregators' coins, DEX pools and prediction markets are priced in.
     pub fn price_currency(self, symbol: &str) -> String {
+        if self == Self::Ibkr
+            && let Some(listing) = crate::market::ibkr_listing::parse(symbol)
+        {
+            return listing.currency.to_owned();
+        }
         // Open interest is counted in the asset (in dollars for Bybit's inverse contracts, which
         // are each a dollar of it).
         if self.open_interest_of(symbol).is_some() {

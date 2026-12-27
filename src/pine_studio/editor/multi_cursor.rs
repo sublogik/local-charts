@@ -538,6 +538,55 @@ pub fn select_next(text: &str, selections: &Selections) -> Option<Selections> {
     Some(Selections { sels, primary }.normalized())
 }
 
+/// Move just the active selection to the next occurrence. Leave other carets alone.
+pub(super) fn move_next_match(text: &str, selections: &Selections) -> Option<Selections> {
+    let expanded;
+    let current = if selections.sels.iter().all(|s| s.is_empty()) {
+        expanded = select_next(text, selections)?;
+        &expanded
+    } else {
+        selections
+    };
+    let original = current.primary_sel();
+    let mut next = select_next(text, current)?;
+    let remove = next
+        .sels
+        .iter()
+        .position(|sel| sel.range() == original.range())?;
+    if next.primary == remove {
+        return None;
+    }
+    next.sels.remove(remove);
+    if next.primary > remove {
+        next.primary -= 1;
+    }
+    Some(next)
+}
+
+/// Place a caret at the end of each selected line. A selection ending at the
+/// next line's first character leaves that line out.
+pub(super) fn at_line_ends(text: &str, selections: &Selections) -> Selections {
+    let chars: Vec<char> = text.chars().collect();
+    let mut sels = Vec::new();
+    let mut primary = 0;
+    for (i, sel) in selections.sels.iter().enumerate() {
+        let range = sel.range();
+        let mut from = line_start(&chars, range.start);
+        loop {
+            let end = line_end(&chars, from);
+            sels.push(Sel::caret(end));
+            if i == selections.primary {
+                primary = sels.len() - 1;
+            }
+            from = end + usize::from(chars.get(end) == Some(&'\r')) + 1;
+            if from >= range.end || from > chars.len() {
+                break;
+            }
+        }
+    }
+    Selections { sels, primary }.normalized()
+}
+
 /// Alt+F3: a selection on every match of the primary selection (or the word at the caret).
 pub fn select_all_matches(text: &str, selections: &Selections) -> Option<Selections> {
     let chars: Vec<char> = text.chars().collect();
@@ -938,4 +987,18 @@ mod tests {
         .normalized();
         assert_eq!(sels.sels.len(), MAX);
     }
+}
+
+#[test]
+fn moving_one_occurrence_leaves_the_other_selections_and_line_ends_handle_crlf() {
+    let text = "aa\naa\naa";
+    let original = Selections {
+        sels: vec![Sel::new(0, 2), Sel::new(3, 5)],
+        primary: 1,
+    };
+    let next = move_next_match(text, &original).unwrap();
+    assert_eq!(next.sels, [Sel::new(0, 2), Sel::new(6, 8)]);
+    assert_eq!(next.primary, 1);
+    let ends = at_line_ends("α\r\n🚀\r\nfoo", &Selections::single(Sel::new(0, 6)));
+    assert_eq!(ends.sels, [Sel::caret(1), Sel::caret(4)]);
 }

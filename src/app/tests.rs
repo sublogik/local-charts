@@ -129,6 +129,7 @@ fn old_chart_tab_shape_and_portfolio_tab_both_decode() {
         PersistedTab::Special(PersistedSpecialTab {
             id: 9,
             kind: PersistedSpecialTabKind::Portfolio,
+            editor: None,
         })
     );
 }

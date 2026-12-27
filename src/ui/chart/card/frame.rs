@@ -287,7 +287,7 @@ impl ChartCard {
         } else {
             data.outputs.iter().map(|(output, _, _)| output).collect()
         };
-        let pane_specs: Vec<PaneSpec> = pane_outputs
+        let mut pane_specs: Vec<PaneSpec> = pane_outputs
             .iter()
             .map(|(id, _)| {
                 let pane = self
@@ -299,17 +299,15 @@ impl ChartCard {
             })
             .collect();
         let maximized = self
-            .maximized_pane
+            .pane_focus
+            .script()
             .filter(|id| pane_specs.iter().any(|pane| pane.id == *id));
         let time_axis_height = style.time_axis_height();
         // What stays above a maximized pane: the header, drawn over the card's top, and the time
         // axis under it.
-        let heights = chart::canvas::split_panes(
-            rect.height(),
-            &pane_specs,
-            maximized,
-            top_inset + time_axis_height,
-        );
+        let heights =
+            self.pane_focus
+                .heights(rect.height(), &mut pane_specs, top_inset + time_axis_height);
         let pane_total: f32 = heights.panes.iter().sum();
         let pane_area_top = rect.max.y - pane_total;
         let rect = Rect::from_min_max(rect.min, Pos2::new(rect.max.x, pane_area_top));

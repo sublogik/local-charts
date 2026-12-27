@@ -97,6 +97,17 @@ impl PineStudio {
             });
             return;
         };
+        // A library log can name a library without knowing its script id. Once
+        // resolved, deliver the location (not just focus) to the owning editor.
+        if self.membership.other(&script.id).is_some() {
+            self.actions.push(super::PineStudioAction::RevealSource(
+                crate::model::pine::logs_view::SourceTarget {
+                    script_id: Some(script.id.clone()),
+                    ..target.clone()
+                },
+            ));
+            return;
+        }
         let changed = target
             .ran_source
             .as_ref()
@@ -119,6 +130,9 @@ impl PineStudio {
     }
 
     pub(crate) fn open_script(&mut self, id: &str) {
+        if self.focus_other_editor(id) {
+            return;
+        }
         self.flush_draft();
         let Some((script, draft)) = self.with_store(|store| {
             let script = store.script(id)?;
@@ -130,6 +144,10 @@ impl PineStudio {
         let Some(script) = script else {
             return;
         };
+        if let Err(tab) = self.membership.select(Some(id)) {
+            self.actions.push(super::PineStudioAction::FocusEditor(tab));
+            return;
+        }
         let source = draft
             .filter(|d| d.source != script.source)
             .map(|d| d.source)
@@ -164,6 +182,7 @@ impl PineStudio {
     pub(super) fn close_script(&mut self) {
         self.flush_draft();
         self.open = None;
+        let _ = self.membership.select(None);
         self.prefs.selected_script_id = None;
     }
 

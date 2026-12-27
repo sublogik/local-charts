@@ -29,7 +29,7 @@ impl ChartCard {
 
     /// Brings a pane that fills the chart back down, so every pane and the price chart show.
     pub fn restore_panes(&mut self) {
-        self.maximized_pane = None;
+        self.pane_focus = PaneFocus::Normal;
     }
 
     /// Opens a script's own pane if it is folded to its title strip.
@@ -99,8 +99,8 @@ impl ChartCard {
         match command {
             ScriptCommand::Remove(id) => {
                 self.remove_pine_instance(*id);
-                if self.maximized_pane == Some(*id) {
-                    self.maximized_pane = None;
+                if self.pane_focus == PaneFocus::Script(*id) {
+                    self.pane_focus = PaneFocus::Normal;
                 }
             }
             ScriptCommand::MoveTo(id, index) => self.move_pine_instance(*id, *index),
@@ -437,22 +437,27 @@ impl ChartCard {
                 }
             }
             PaneAction::ToggleCollapse => {
+                if self.pane_focus == PaneFocus::Price {
+                    self.restore_panes();
+                    self.unfold_pane(id);
+                    return;
+                }
                 if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                     instance.pane.collapsed = !instance.pane.collapsed;
                 }
-                if self.maximized_pane == Some(id) {
-                    self.maximized_pane = None;
+                if self.pane_focus == PaneFocus::Script(id) {
+                    self.pane_focus = PaneFocus::Normal;
                 }
             }
             PaneAction::ToggleMaximize => {
-                if self.maximized_pane == Some(id) {
-                    self.maximized_pane = None;
+                if self.pane_focus == PaneFocus::Script(id) {
+                    self.pane_focus = PaneFocus::Normal;
                 } else {
                     // A maximized pane is expanded: that is the state it returns to.
                     if let Some(instance) = self.instances.iter_mut().find(|i| i.id == id) {
                         instance.pane.collapsed = false;
                     }
-                    self.maximized_pane = Some(id);
+                    self.pane_focus = PaneFocus::Script(id);
                 }
             }
             PaneAction::Remove => self.script_commands.push(ScriptCommand::Remove(id)),

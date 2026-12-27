@@ -146,7 +146,20 @@ impl WatchlistPane {
         self.visible
     }
 
+    pub(super) fn list_keys(&self) -> bool {
+        self.visible && self.sidebar.owns_keys()
+    }
+
+    pub(super) fn allow_browsing(&mut self, browse: bool) {
+        self.sidebar.browse = browse;
+    }
+
     pub(super) fn set_visible(&mut self, visible: bool) {
+        if !visible {
+            self.sidebar.disarm();
+            self.sidebar.show_lists = false;
+            self.sidebar.add_to = None;
+        }
         self.visible = visible;
     }
 
@@ -172,7 +185,7 @@ impl WatchlistPane {
     }
 
     pub(super) fn toggle(&mut self) {
-        self.visible = !self.visible;
+        self.set_visible(!self.visible);
     }
 
     /// Shows why a change was refused (a failed save shows the store's own message).
@@ -223,6 +236,36 @@ impl WatchlistPane {
 
 impl ChartWorkspace {
     /// The sidebar at the right while it is shown; hidden, its quote demand stops.
+    pub(super) fn handle_watchlist_keys(&mut self, ui: &egui::Ui) -> bool {
+        use crate::ui::shortcut::*;
+        let change = ui.input_mut(|i| CHANGE_WATCHLIST.consume_once(i));
+        let choose = ui.input_mut(|i| CHOOSE_WATCHLIST.consume_once(i));
+        if !change && !choose && !ui.input_mut(|i| ADD_TO_WATCHLIST.consume_once(i)) {
+            return false;
+        }
+        let item = self
+            .resolved_focused_id()
+            .and_then(|id| self.charts.iter().find(|c| c.id == id))
+            .map(|chart| self.favorite_item(chart));
+        self.watchlist_pane.set_visible(true);
+        let sidebar = &mut self.watchlist_pane.sidebar;
+        sidebar.stock.list_folded = false;
+        if change || choose {
+            sidebar.show_lists = true;
+            sidebar.add_to = if choose { item } else { None };
+        } else if let Some(item) = item {
+            let mut store = lock(&self.watchlist);
+            if let Some(list) = sidebar.shown_list(store.lists()) {
+                let id = list.id;
+                let result = store.add_to_list(id, item).map(|_| ());
+                self.watchlist_pane.report(result);
+            } else {
+                sidebar.prompt_new_list_with(item);
+            }
+        }
+        true
+    }
+
     pub(super) fn show_watchlist_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if !self.watchlist_pane.visible {
             self.suspend_watchlist_demand();
@@ -474,6 +517,7 @@ impl ChartWorkspace {
                         let result = store.set_symbol_display(list, display).map(|_| ());
                         report_watchlist(&mut self.watchlist_pane.notice, result);
                     }
+                    WatchlistAction::ToggleFlags(items) => store.toggle_flags(&items),
                     WatchlistAction::SetFlag { instrument, flag } => {
                         store.set_flag(&instrument, flag);
                     }

@@ -8,8 +8,13 @@ use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
 use std::time::{Duration, Instant};
 
-/// The most shares of a search whose names are asked for.
-const LISTED: usize = 12;
+/// IBKR permits one matching-symbol request per second across this connection.
+/// Duplicate lookups share the answer. Never queue a separate quote for each result.
+#[derive(Default)]
+pub(super) struct Search {
+    sent: Option<Instant>,
+    last: Option<(String, Vec<Share>)>,
+}
 /// How long a price may take to arrive.
 const PRICE_WITHIN: Duration = Duration::from_secs(3);
 
@@ -21,35 +26,74 @@ pub(super) struct Details {
 }
 
 pub(super) fn search(gateway: &TwsGateway, query: &str) -> Result<Vec<Share>, Error> {
-    let found = gateway.call(|client| client.matching_symbols(query))?;
-    let mut shares = Vec::new();
+    let mut lane = lock(&gateway.symbol_search);
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(sent) = lane.sent {
+        if let Some((held, results)) = &lane.last
+            && query.eq_ignore_ascii_case(held)
+            && sent.elapsed() < Duration::from_secs(15)
+        {
+            return Ok(results.clone());
+        }
+        let remaining = Duration::from_secs(1).saturating_sub(sent.elapsed());
+        if !remaining.is_zero() {
+            std::thread::sleep(remaining);
+        }
+    }
+    lane.last = None;
+    let found = gateway.call(|client| {
+        lane.sent = Some(Instant::now());
+        client.matching_symbols(query)
+    })?;
+    let mut shares = Vec::with_capacity(found.len());
+    let mut requested = 0;
     for description in found {
         let contract = description.contract;
-        if contract.security_type != Some(SecurityType::Stock) || contract.currency != "USD" {
+        if contract.security_type != Some(SecurityType::Stock) {
             continue;
         }
         let ticker = contract.symbol.to_string();
-        let details = details(gateway, &ticker, &contract);
+        let exchange = contract.primary_exchange.to_string();
+        let currency = contract.currency.to_string();
+        // Newer TWS versions include names. Avoid 16 serial round-trips for one
+        // keystroke. Fetch the missing type/name for exact ticker hits and a small
+        // number of older-server results, without dropping the remaining symbols.
+        let exact = query.eq_ignore_ascii_case(&ticker);
+        let extra = if exact || (contract.description.is_empty() && requested < 3) {
+            requested += 1;
+            details(gateway, &ticker, &contract)
+        } else {
+            None
+        };
+        let name = extra
+            .as_ref()
+            .map(|details| details.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| (!contract.description.is_empty()).then(|| contract.description.clone()))
+            .unwrap_or_else(|| ticker.clone());
         shares.push(Share {
-            name: details
-                .as_ref()
-                .map(|details| details.name.clone())
-                .unwrap_or_else(|| ticker.clone()),
-            fund: details.as_ref().is_some_and(|details| details.fund),
+            con_id: contract.contract_id,
+            fund: extra.as_ref().is_some_and(|d| d.fund)
+                || name.to_uppercase().split_whitespace().any(|s| s == "ETF"),
+            name,
             ticker,
-            exchange: contract.primary_exchange.to_string(),
-            currency: contract.currency.to_string(),
+            exchange,
+            currency,
         });
-        if shares.len() >= LISTED {
-            break;
-        }
     }
+    lane.last = Some((query.to_owned(), shares.clone()));
     Ok(shares)
 }
 
 /// The name and kind of a share, asked once and kept for the session.
 pub(super) fn details(gateway: &TwsGateway, ticker: &str, contract: &Contract) -> Option<Details> {
-    let key = format!("{ticker}:{}", contract.primary_exchange);
+    let key = format!(
+        "{ticker}:{}:{}:{}",
+        contract.primary_exchange, contract.currency, contract.contract_id
+    );
     if let Some(held) = lock(&gateway.details).get(&key) {
         return Some(held.clone());
     }

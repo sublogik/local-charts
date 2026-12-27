@@ -18,6 +18,8 @@ pub(super) enum PersistedSpecialTabKind {
 pub(super) struct PersistedSpecialTab {
     pub(super) id: u64,
     pub(super) kind: PersistedSpecialTabKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) editor: Option<crate::pine_studio::Document>,
 }
 
 /// Untagged keeps every existing chart-tab row byte-compatible. Special tabs have a required
@@ -210,9 +212,11 @@ fn persisted_session(tabs: &TabState) -> Result<PersistedSession, String> {
                 TabContent::Portfolio(portfolio) => PersistedTab::Special(PersistedSpecialTab {
                     id: portfolio.id(),
                     kind: PersistedSpecialTabKind::Portfolio,
+                    editor: None,
                 }),
                 TabContent::Pine(pine) => PersistedTab::Special(PersistedSpecialTab {
                     id: pine.id(),
+                    editor: Some(pine.document()),
                     kind: PersistedSpecialTabKind::Pine,
                 }),
             })
@@ -256,6 +260,7 @@ mod tests {
         PersistedTab::Special(PersistedSpecialTab {
             id,
             kind: PersistedSpecialTabKind::Portfolio,
+            editor: None,
         })
     }
 
@@ -285,6 +290,7 @@ mod tests {
             decode(json!({ "id": 3, "kind": "pine" })),
             PersistedTab::Special(PersistedSpecialTab {
                 id: 3,
+                editor: None,
                 kind: PersistedSpecialTabKind::Pine,
             })
         );

@@ -64,7 +64,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tabs::{Filter, FilterMenu};
 use watchlists::WatchlistGroup;
 
-const SIZE: Vec2 = vec2(1000.0, 660.0);
+const SIZE: Vec2 = vec2(1000.0, 600.0);
 /// The sheet's width on a chain: its two sides and their figures need the room.
 const OPTIONS_WIDTH: f32 = 1320.0;
 /// How fast the sheet's width eases to its goal: the share of the way left, per second, is
@@ -75,9 +75,9 @@ const MIN_WIDTH: f32 = 560.0;
 /// The smallest window the picker's sheet fits whole: its narrowest width and least height, with
 /// the 24 a side it keeps from the window's edges. A window that hosts the picker is no smaller.
 pub const MIN_HOST_SIZE: [f32; 2] = [MIN_WIDTH + 48.0, 400.0 + 48.0];
-const PADDING: f32 = 20.0;
-const TABS: f32 = 52.0;
-const FOOTER: f32 = 52.0;
+const PADDING: f32 = 16.0;
+const TABS: f32 = 44.0;
+const FOOTER: f32 = 44.0;
 /// The detail panel's share of the sheet, and the narrowest and widest it gets.
 const DETAIL_SHARE: f32 = 0.344;
 const DETAIL_MIN: f32 = 300.0;
@@ -283,6 +283,8 @@ pub struct SymbolPicker {
 /// What survives closing the picker: reopening keeps what was read and asks again for what
 /// failed.
 struct Caches {
+    /// The preview is opt-in, and stays as chosen when this tab reopens search.
+    preview: bool,
     /// What the markets' assets are called.
     names: Names,
     /// The preview's chart of the highlighted market.
@@ -292,6 +294,7 @@ struct Caches {
 impl Caches {
     fn new(backend: Backend) -> Self {
         Self {
+            preview: false,
             names: Names::default(),
             chart: PreviewChart::new(backend.candles),
         }
@@ -300,6 +303,7 @@ impl Caches {
     /// The same caches for a freshly opened picker.
     fn reopened(&self) -> Self {
         Self {
+            preview: self.preview,
             names: self.names.reopened(),
             chart: self.chart.reopened(),
         }
@@ -426,6 +430,13 @@ impl SymbolPicker {
         self.own_series = None;
     }
 
+    /// Typing begins a new cross-provider lookup. Keep the caret after the complete seed,
+    /// including leading zeros and several characters received on a single frame.
+    pub fn open_typed(&mut self, seed: &str) {
+        self.open_for(seed, None, PickMode::Chart);
+        self.selection = Some(CCursorRange::one(CCursor::new(seed.chars().count())));
+    }
+
     /// The workspace should hand over the user's watchlists (see [`Self::set_watchlists`]).
     pub fn wants_watchlists(&self) -> bool {
         self.open && self.scope == Scope::Watchlists
@@ -522,6 +533,7 @@ impl SymbolPicker {
         let related = self
             .highlighted
             .as_ref()
+            .filter(|_| self.caches.preview && size.x >= DETAIL_MIN_WIDTH)
             .and_then(Item::market)
             .cloned()
             .and_then(|result| self.search.related(ctx, &result));
@@ -1161,10 +1173,30 @@ impl SymbolPicker {
         env: &Env,
     ) -> Option<(Pick, PickKind)> {
         let mut picked = None;
-        let search_area = Rect::from_min_size(
+        let mut search_area = Rect::from_min_size(
             full.min + vec2(PADDING, PADDING),
             vec2(full.width() - 2.0 * PADDING, kit::search_box::LARGE_HEIGHT),
         );
+        if full.width() >= DETAIL_MIN_WIDTH {
+            let label = tr!("Preview");
+            let width = kit::galley(
+                ui,
+                label,
+                kit::size::BODY,
+                kit::REGULAR,
+                theme::text_primary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x
+            .ceil()
+                + 50.;
+            let at = pos2(search_area.right() - width, search_area.center().y - 17.);
+            let slot = Rect::from_min_size(at, vec2(width, 34.));
+            let mut side = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+            kit::switch_row(&mut side, label, &mut self.caches.preview);
+            search_area.max.x = at.x - 16.;
+        }
         let mut field = ui.new_child(egui::UiBuilder::new().max_rect(search_area));
         // egui takes the keyboard from the box on any click outside it. The box is the picker's only
         // field, so it takes it back, but not from under an open menu.
@@ -1240,7 +1272,7 @@ impl SymbolPicker {
             Stroke::new(1.0, theme::separator()),
         );
 
-        let detail_width = if full.width() >= DETAIL_MIN_WIDTH {
+        let detail_width = if self.caches.preview && full.width() >= DETAIL_MIN_WIDTH {
             (full.width() * DETAIL_SHARE)
                 .clamp(DETAIL_MIN, DETAIL_MAX)
                 .round()
@@ -1330,7 +1362,17 @@ impl SymbolPicker {
             lookup,
             self.scope,
             self.pick_needs_credentials,
-            self.offer_dismissed,
+            // A US-stock promotion is irrelevant when looking up an international listing.
+            // Targeted connection errors and the selected feed's setup still take precedence.
+            self.offer_dismissed
+                || self
+                    .highlighted
+                    .as_ref()
+                    .and_then(Item::market)
+                    .is_some_and(|m| {
+                        matches!(m.source, DataSource::Ibkr | DataSource::Yahoo)
+                            && m.source.price_currency(&m.full_symbol) != "USD"
+                    }),
         )
     }
 

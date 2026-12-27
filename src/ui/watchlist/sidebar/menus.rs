@@ -314,36 +314,46 @@ pub fn membership_menu(
     };
     let submenu = submenu_width_now(ui);
     let response = kit::menu_submenu(ui, row, submenu, |ui| {
-        for list in lists {
-            let member = list.contains(&item.instrument);
-            let toggle = kit::menu_row(
-                ui,
-                kit::MenuRow {
-                    checked: member,
-                    ..kit::MenuRow::new(&list.name)
-                },
-            );
-            if toggle.clicked() {
-                actions.push(if member {
-                    WatchlistAction::RemoveFromList {
-                        list: list.id,
-                        instrument: item.instrument.clone(),
-                    }
-                } else {
-                    WatchlistAction::AddToList {
-                        list: list.id,
-                        item: item.clone(),
-                    }
-                });
-            }
-        }
-        kit::menu_separator(ui);
-        if kit::menu_item(ui, Icon::Plus, tr!("New Watchlist…"), true, false) {
-            on_new_list(item.clone());
-            ui.close();
-        }
+        membership_rows(ui, lists, item, actions, on_new_list);
     });
     if disabled {
         response.on_hover_text(tr!("Watchlists are unavailable"));
+    }
+}
+
+pub(super) fn membership_rows(
+    ui: &mut egui::Ui,
+    lists: &[Watchlist],
+    item: &WatchlistInstrument,
+    actions: &mut Vec<WatchlistAction>,
+    on_new_list: impl FnOnce(WatchlistInstrument),
+) {
+    for list in lists {
+        let member = list.contains(&item.instrument);
+        let toggle = kit::menu_row(
+            ui,
+            kit::MenuRow {
+                checked: member,
+                ..kit::MenuRow::new(&list.name)
+            },
+        );
+        if toggle.clicked() {
+            actions.push(if member {
+                WatchlistAction::RemoveFromList {
+                    list: list.id,
+                    instrument: item.instrument.clone(),
+                }
+            } else {
+                WatchlistAction::AddToList {
+                    list: list.id,
+                    item: item.clone(),
+                }
+            });
+        }
+    }
+    kit::menu_separator(ui);
+    if kit::menu_item(ui, Icon::Plus, tr!("New Watchlist…"), true, false) {
+        on_new_list(item.clone());
+        ui.close();
     }
 }

@@ -127,12 +127,37 @@ fn the_background_menu_carries_the_clicked_price_and_symbol() {
         Some(Hint::ResetView)
     );
     assert_eq!(labels[1], "Copy price 118,151");
-    assert_eq!(labels[2], "Paste");
-    assert_eq!(labels[3], "Add alert on BTCUSD at 118,151…");
-    assert_eq!(labels[4], "Sell 0.5 BTCUSD @ 118,151 limit");
-    assert_eq!(labels[5], "Buy 0.5 BTCUSD @ 118,151 stop");
-    assert_eq!(labels[6], "Add order on BTCUSD at 118,151…");
-    assert_eq!(labels[7], "Lock vertical cursor line by time");
+    assert_eq!(labels[2], "Copy chart image");
+    assert_eq!(
+        find(&menu, &Command::CopyChartImage).unwrap().hint,
+        Some(Hint::CopyImage)
+    );
+    assert_eq!(labels[3], "Paste");
+    assert_eq!(
+        find(&menu, &Command::SymbolNote).unwrap().hint,
+        Some(Hint::SymbolNote)
+    );
+    assert!(
+        labels
+            .iter()
+            .any(|l| l == "Add alert on BTCUSD at 118,151…")
+    );
+    assert!(
+        labels
+            .iter()
+            .any(|l| l == "Sell 0.5 BTCUSD @ 118,151 limit")
+    );
+    assert!(labels.iter().any(|l| l == "Buy 0.5 BTCUSD @ 118,151 stop"));
+    assert!(
+        labels
+            .iter()
+            .any(|l| l == "Add order on BTCUSD at 118,151…")
+    );
+    assert!(
+        labels
+            .iter()
+            .any(|l| l == "Lock vertical cursor line by time")
+    );
     assert!(labels.contains(&"Remove 17 drawings".to_owned()));
     assert!(labels.contains(&"Remove 5 indicators".to_owned()));
     assert_eq!(labels.last().unwrap(), "Settings…");
@@ -142,8 +167,8 @@ fn the_background_menu_carries_the_clicked_price_and_symbol() {
 fn below_the_market_the_entries_flip() {
     let menu = menu(&context(Some(117_000.0)), &facts());
     let labels = labels(&menu);
-    assert_eq!(labels[4], "Buy 0.5 BTCUSD @ 117,000 limit");
-    assert_eq!(labels[5], "Sell 0.5 BTCUSD @ 117,000 stop");
+    assert!(labels.iter().any(|l| l == "Buy 0.5 BTCUSD @ 117,000 limit"));
+    assert!(labels.iter().any(|l| l == "Sell 0.5 BTCUSD @ 117,000 stop"));
 }
 
 #[test]
@@ -151,7 +176,14 @@ fn quantity_is_never_invented() {
     let mut facts = facts();
     facts.quantity.clear();
     let menu = menu(&context(Some(118_150.0)), &facts);
-    assert_eq!(labels(&menu)[4], "Sell BTCUSD @ 118,150 limit");
+    let request = Command::QuickOrder(QuickOrder {
+        side: PaperOrderSide::Sell,
+        kind: PaperOrderType::Limit,
+    });
+    assert_eq!(
+        find(&menu, &request).unwrap().label,
+        "Sell BTCUSD @ 118,150 limit"
+    );
 }
 
 #[test]
@@ -726,6 +758,10 @@ fn a_live_venue_offers_live_orders_in_place_of_paper_ones_and_each_opens_the_tic
         labels(&menu)
     );
     assert!(live.iter().all(|item| item.is_enabled()));
+    assert_eq!(
+        live.iter().filter_map(|item| item.hint).collect::<Vec<_>>(),
+        [Hint::BuyLimit, Hint::SellLimit]
+    );
     assert!(
         items(&menu).iter().all(|item| !matches!(
             item.command,

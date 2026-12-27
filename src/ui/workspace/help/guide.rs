@@ -183,6 +183,8 @@ pub(super) fn actions(ui: &mut Ui, goal: Action, docs: Option<&str>) -> Option<A
         Action::Screener => tr!("Screener"),
         Action::Symbol(_) => tr!("Search symbol"),
         Action::ChartSettings => tr!("Chart settings"),
+        Action::Calendar => tr!("Open calendar"),
+        Action::Shortcuts => tr!("Edit shortcuts"),
         Action::Templates => tr!("Templates"),
         Action::AskForPosts => tr!("Ask before loading X previews"),
     };
@@ -253,7 +255,6 @@ pub(super) fn actions(ui: &mut Ui, goal: Action, docs: Option<&str>) -> Option<A
 
 /// Use the same bindings as the toolbar. Long labels wrap before the key column.
 pub(super) fn shortcuts(ui: &mut Ui) {
-    use crate::model::Tool;
     use crate::ui::shortcut as keys;
     let section = |ui: &mut Ui, text| {
         ui.add_space(18.0);
@@ -262,10 +263,14 @@ pub(super) fn shortcuts(ui: &mut Ui) {
         rule(ui);
     };
     let row = |ui: &mut Ui, name: &str, binding: keys::Shortcut| {
+        let keys = binding.label();
+        if keys.is_empty() {
+            return;
+        }
         let width = ui.available_width();
         let cap = kit::galley(
             ui,
-            &binding.label(),
+            &keys,
             12.0,
             kit::MEDIUM,
             theme::text_primary(),
@@ -292,35 +297,40 @@ pub(super) fn shortcuts(ui: &mut Ui) {
         ui.painter()
             .galley(key.center() - cap.size() * 0.5, cap, theme::text_primary());
     };
-    section(ui, tr!("Drawings"));
-    for tool in [
-        Tool::HorizontalLine,
-        Tool::VerticalLine,
-        Tool::Crossline,
-        Tool::HorizontalRay,
-        Tool::TrendLine,
-        Tool::FibRetracement,
-        Tool::Rectangle,
+    let entries = keys::custom::entries();
+    // Show the same commands and assignments as Settings. Omit unassigned
+    // actions and keep the most frequently consulted tools near the top.
+    for group in [
+        tr!("Drawings"),
+        tr!("Snapshots"),
+        tr!("Charts"),
+        tr!("Navigation"),
+        tr!("Replay"),
+        tr!("Watchlist"),
+        tr!("Trading"),
     ] {
-        if let Some(binding) = keys::tool(tool) {
-            row(ui, tool.label(), binding);
+        let mut heading = false;
+        for entry in entries.iter().filter(|entry| entry.group == group) {
+            if entry.shortcut.label().is_empty() {
+                continue;
+            }
+            if !heading {
+                section(ui, group);
+                heading = true;
+            }
+            row(ui, entry.title, entry.shortcut);
         }
     }
-    row(ui, tr!("Hide all drawings"), keys::HIDE_DRAWINGS);
-    section(ui, tr!("Chart"));
-    for (label, shortcut) in [
-        (tr!("Indicators"), keys::OPEN_INDICATORS),
-        (tr!("Search symbol"), keys::SYMBOL_SEARCH),
-        (tr!("Reset chart view"), keys::RESET_VIEW),
-        (tr!("Invert scale"), keys::SCALE_INVERT),
-        (tr!("Percent"), keys::SCALE_PERCENT),
-        (tr!("Logarithmic"), keys::SCALE_LOGARITHMIC),
-        (tr!("Undo"), keys::UNDO),
-        (tr!("Redo"), keys::REDO),
-    ] {
-        row(ui, label, shortcut);
-    }
+    section(ui, tr!("Stock screener"));
+    row(ui, tr!("New screen"), keys::NEW_SCREEN);
+    row(ui, tr!("Save screen"), keys::SAVE);
+    row(ui, tr!("Add filter"), keys::FIND_FILTER);
+    row(ui, tr!("Add column"), keys::ADD_COLUMN);
+    row(ui, tr!("Maximize"), keys::MAXIMIZE_SCREEN);
     section(ui, tr!("Tabs"));
+    row(ui, tr!("Save layout"), keys::SAVE);
+    row(ui, tr!("Undo"), keys::UNDO);
+    row(ui, tr!("Redo"), keys::REDO);
     row(ui, tr!("New tab"), keys::NEW_TAB);
     row(ui, tr!("Close Tab"), keys::CLOSE_TAB);
     if crate::build_info::WINDOW_CLOSE_EXITS {
@@ -340,7 +350,9 @@ impl Help {
             Templates => [Studies, Layout],
             Scan => [Layout, Missing],
             Paste => [Privacy, Shortcuts],
-            Shortcuts => [Paste, Layout],
+            Shortcuts => [Capture, Layout],
+            Capture => [Shortcuts, Privacy],
+            Calendar => [Sessions, Shortcuts],
             Missing => [Diagnostics, Sessions],
             Diagnostics => [Ibkr, Missing],
             Feeds | Privacy => return,

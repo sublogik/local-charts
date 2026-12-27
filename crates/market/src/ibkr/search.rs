@@ -1,5 +1,4 @@
-//! The shares and funds the program lists, found by the program's own symbol search, kept to those
-//! listed in the US and priced in dollars: the markets this source charts.
+//! Shares and funds reported by TWS, preserving the identity of each exchange listing.
 
 use super::Ibkr;
 use super::wire::{self, provider_error};
@@ -9,18 +8,32 @@ use crate::ports::gateway::Share;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
 use degenview_market_core::DataSource;
 use degenview_market_core::market::asset_name::company_name;
-use degenview_market_core::market::option;
+use degenview_market_core::market::{ibkr_listing::Listing, option};
 
-/// The US exchanges the program names a share's primary listing by. The over-the-counter markets
-/// (`PINK`, `OTC`) are left out: their shares trade on other hours and in other ways.
-const US_EXCHANGES: [&str; 7] = ["NASDAQ", "NYSE", "AMEX", "ARCA", "NYSEARCA", "BATS", "IEX"];
-
-/// Whether `share` is one this source charts.
-fn is_listed_here(share: &Share) -> bool {
-    share.currency.eq_ignore_ascii_case("USD")
-        && US_EXCHANGES
-            .iter()
-            .any(|exchange| share.exchange.eq_ignore_ascii_case(exchange))
+/// Existing US SMART watchlists and archives keep their original ids. All other listings
+/// use the broker's own contract identity, never a guess based on the spelling of a ticker.
+fn hit(share: &Share) -> Option<SearchResult> {
+    let ticker = wire::id(&share.ticker);
+    let name = company_name(&share.name);
+    let primary = share.exchange.to_uppercase();
+    let domestic = share.currency.eq_ignore_ascii_case("USD")
+        && matches!(
+            primary.as_str(),
+            "NASDAQ" | "NYSE" | "AMEX" | "ARCA" | "NYSEARCA" | "BATS" | "IEX" | "ISLAND"
+        );
+    let (id, label) = if domestic {
+        (ticker.clone(), format!("{ticker}{NAME_SEPARATOR}{name}"))
+    } else {
+        let id = Listing::id(&ticker, &primary, &share.currency, share.con_id)?;
+        (
+            id,
+            format!(
+                "{ticker}{NAME_SEPARATOR}{name} · {primary} · {}",
+                share.currency
+            ),
+        )
+    };
+    Some(SearchResult::new(DataSource::Ibkr, label, id).fund(share.fund))
 }
 
 impl SymbolSearch for Ibkr {
@@ -46,19 +59,7 @@ impl SymbolSearch for Ibkr {
             .gateway
             .search(&wire::ticker(&pattern))
             .map_err(provider_error)?;
-        let hits = shares
-            .iter()
-            .filter(|share| is_listed_here(share))
-            .map(|share| {
-                let id = wire::id(&share.ticker);
-                SearchResult::new(
-                    DataSource::Ibkr,
-                    format!("{id}{NAME_SEPARATOR}{}", company_name(&share.name)),
-                    id,
-                )
-                .fund(share.fund)
-            })
-            .collect();
+        let hits = shares.iter().filter_map(hit).collect();
         Ok(Found::ranked(
             hits,
             pattern.to_uppercase(),

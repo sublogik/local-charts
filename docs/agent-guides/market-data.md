@@ -163,12 +163,13 @@ watchlists.
   and a stock venue's cut counts each separately (`rank::first_of_each_kind`), so a query's funds never
   crowd its shares out of the first 30. Yahoo says it itself (`quoteType` `ETF`). **Alpaca's `/v2/assets`
   does not** (SPY, QQQ and AAPL carry the same fields; "Invesco QQQ Trust, Series 1" and "SPDR Gold
-  Trust" have no "ETF" in their names; measured 2026-12-09), so `alpaca/funds.rs` reads Nasdaq Trader's
-  symbol directories (`nasdaqlisted.txt`, `otherlisted.txt`: keyless, one pipe-separated row a symbol with
-  an `ETF` column of `Y`/`N`, found by its header name because the two files put it in different columns)
-  into a second catalog (`catalog_us_funds_v1`, once a day like the asset list) and marks a hit that is
-  among them: 5,864 of Alpaca's 14,472 assets. With the directories unreachable and no copy held, search
-  still answers and lists the funds as shares until the next search finds them. Biquote's shares carry no
+  Trust" have no "ETF" in their names; measured 2026-12-09), so `catalog/us.rs` reads the two public Nasdaq Trader
+  directories (`nasdaqlisted.txt`, `otherlisted.txt`). The shared daily catalogs
+  `catalog_us_nasdaq_v2` and `catalog_us_other_v2` hold ticker, company, exchange and ETF flag.
+  Alpaca looks up the fund flag for its own assets. Schwab and Massive use the names for local
+  matches plus direct ticker entry. An unavailable directory backs off independently and an older
+  copy is reused when available. Neither directory request carries any credentials or query text.
+  Biquote's shares carry no
   flag, so it has no ETFs. A recent pick keeps the flag (`RecentMarket::etf`).
 - `VENUE:SYMBOL` text (`BINANCE:BTCUSDT`, `NASDAQ:AAPL`) is read only by `degenview_market_core::market::venue`
   (watchlist slugs plus `US_EXCHANGES`, and `TSX`/`TSXV`/`TADAWUL`/`BVC`, which are Yahoo's `.TO`/`.V`/`.SR`/`.CL`); the watchlist import, the picker and Pine scripts all use

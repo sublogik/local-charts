@@ -1,6 +1,6 @@
 //! Opt-in Windows updates for Local Charts. Only the stable asset in this
 //! repository is eligible. A GitHub digest verifies integrity, not a publisher
-//! signature. Opening the interactive installer always takes another decision.
+//! signature. Only an explicit restart may launch the installer.
 use super::download;
 use crate::service::net::http;
 use serde::Deserialize;
@@ -26,7 +26,7 @@ pub enum Problem {
     Disk,
     Integrity,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     pub version: String,
     pub size: u64,
@@ -57,20 +57,14 @@ struct Asset {
     browser_download_url: String,
     digest: Option<String>,
 }
-fn version(s: &str) -> Result<[u16; 3], Problem> {
-    let mut parts = s.split('.');
-    let mut digits = [0; 3];
-    for n in &mut digits {
-        let part = parts.next().ok_or(Problem::Invalid)?;
-        *n = part.parse::<u16>().map_err(|_| Problem::Invalid)?;
-        if n.to_string() != part {
-            return Err(Problem::Invalid);
-        }
-    }
-    if parts.next().is_some() {
+/// Only the local build may be a candidate. The remote must be a stable,
+/// canonical Windows version, even if GitHub labels a prerelease as stable.
+fn stable_is_newer(tag: &str, current: &str) -> Result<bool, Problem> {
+    let Some((next, None)) = super::windows_version::parse(tag) else {
         return Err(Problem::Invalid);
-    }
-    Ok(digits)
+    };
+    let (running, candidate) = super::windows_version::parse(current).ok_or(Problem::Invalid)?;
+    Ok(next > running || (next == running && candidate.is_some()))
 }
 fn parse(body: &str, current: &str) -> Result<Option<Release>, Problem> {
     let listing: Listing = serde_json::from_str(body).map_err(|_| Problem::Invalid)?;
@@ -78,7 +72,7 @@ fn parse(body: &str, current: &str) -> Result<Option<Release>, Problem> {
         return Err(Problem::Invalid);
     }
     let tag = listing.tag_name.strip_prefix('v').ok_or(Problem::Invalid)?;
-    if version(tag)? <= version(current)? {
+    if !stable_is_newer(tag, current)? {
         return Ok(None);
     }
     let mut candidates = listing.assets.into_iter().filter(|a| a.name == ASSET);
@@ -106,6 +100,10 @@ fn parse(body: &str, current: &str) -> Result<Option<Release>, Problem> {
     Ok(Some(release))
 }
 pub fn check() -> Result<Option<Release>, Problem> {
+    check_for(VERSION)
+}
+
+fn check_for(current: &str) -> Result<Option<Release>, Problem> {
     let body = http::get_text_with_limit(
         API,
         &[
@@ -120,7 +118,7 @@ pub fn check() -> Result<Option<Release>, Problem> {
         http::Error::Status(404) => Problem::Missing,
         _ => Problem::Offline,
     })?;
-    parse(&body, VERSION)
+    parse(&body, current)
 }
 fn transfer(
     mut input: impl Read,
@@ -162,15 +160,36 @@ pub fn prepare(release: Release, progress: &dyn Fn(u64)) -> Result<Installer, Pr
     let folder = crate::paths::cache_dir()
         .ok_or(Problem::Disk)?
         .join("Updates");
-    fs::create_dir_all(&folder).map_err(|_| Problem::Disk)?;
+    prepare_in(&folder, release, |release, file| {
+        download::stream(&release.url(), release.size, |reader| {
+            Ok(transfer(reader, file, release, progress))
+        })
+        .map_err(|_| Problem::Offline)?
+    })
+}
+
+fn prepare_in(
+    folder: &Path,
+    release: Release,
+    fetch: impl FnOnce(&Release, &mut File) -> Result<(), Problem>,
+) -> Result<Installer, Problem> {
+    fs::create_dir_all(folder).map_err(|_| Problem::Disk)?;
     let path = folder.join(format!(
         "Local-Charts-Setup-{}-{}.exe",
         release.version,
         &release.digest[..12]
     ));
-    if path.exists() {
-        verify(&path, &release)?;
-        return Ok(Installer { release, path });
+    // An interrupted copy or disk corruption must not poison every future
+    // attempt. Never launch it. Replace only our own regular cache file, and
+    // only after the entire replacement has passed the same integrity check.
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() => match verify(&path, &release) {
+            Ok(()) => return Ok(Installer { release, path }),
+            Err(Problem::Integrity) => {}
+            Err(problem) => return Err(problem),
+        },
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        _ => return Err(Problem::Disk),
     }
     let temporary = folder.join(format!(
         "update-{}-{}.part",
@@ -182,12 +201,8 @@ pub fn prepare(release: Release, progress: &dyn Fn(u64)) -> Result<Installer, Pr
         .create_new(true)
         .open(&temporary)
         .map_err(|_| Problem::Disk)?;
-    let result = download::stream(&release.url(), release.size, |reader| {
-        Ok(transfer(reader, &mut file, &release, progress))
-    })
-    .map_err(|_| Problem::Offline)
-    .and_then(|v| v)
-    .and_then(|()| file.sync_all().map_err(|_| Problem::Disk));
+    let result =
+        fetch(&release, &mut file).and_then(|()| file.sync_all().map_err(|_| Problem::Disk));
     drop(file);
     let result = result.and_then(|()| fs::rename(&temporary, &path).map_err(|_| Problem::Disk));
     if let Err(problem) = result {
@@ -203,36 +218,62 @@ impl Installer {
             return Err(Problem::Invalid);
         }
         std::process::Command::new(&self.path)
-            .arg("/NORESTART")
+            // Show setup progress and errors, never reboot the PC or close another app.
+            // Only this explicit update path relaunches the app once setup succeeds.
+            .args([
+                "/SP-",
+                "/SILENT",
+                "/NORESTART",
+                "/NOCLOSEAPPLICATIONS",
+                "/LOCALCHARTSRESTART=1",
+            ])
             .spawn()
             .map_err(|_| Problem::Disk)?;
         Ok(())
     }
 }
 #[cfg(test)]
+pub(crate) fn sample_installer(version: &str) -> Installer {
+    Installer {
+        release: Release {
+            version: version.to_owned(),
+            size: 37 * 1024 * 1024,
+            digest: "a".repeat(64),
+        },
+        // Never runnable, even if a test attempts to exit.
+        path: PathBuf::new(),
+    }
+}
+#[cfg(test)]
 mod tests {
     use super::*;
-    /// Run the previous release's test executable with a scratch cache. It must
-    /// discover and verify the published installer without starting it.
+    /// Check both the running build and a simulated older installation. Use a
+    /// scratch cache and verify the published installer without starting it.
     #[test]
     #[ignore = "contacts GitHub Releases, requires a scratch cache and an expected stable version"]
     fn validate_published_desktop_release() {
         assert!(std::env::var_os(crate::paths::CACHE_DIR_ENV).is_some());
         let expected = std::env::var("LOCAL_CHARTS_EXPECT_RELEASE").unwrap();
         let result = check().expect("GitHub latest stable release");
-        if expected == VERSION {
+        let (from, next) = if !stable_is_newer(&expected, VERSION).unwrap() {
             assert!(
                 result.is_none(),
-                "the current version cannot update to itself"
+                "a current installation cannot update to itself or downgrade"
             );
-            return;
-        }
-        let next = result.expect("a newer stable release");
+            (
+                "0.0.0",
+                check_for("0.0.0")
+                    .expect("GitHub latest stable release")
+                    .expect("published installer"),
+            )
+        } else {
+            (VERSION, result.expect("a newer stable release"))
+        };
         assert_eq!(next.version, expected);
         let staged = prepare(next, &|_| {}).expect("verified setup download");
         verify(&staged.path, &staged.release).expect("second verification from disk");
         println!(
-            "Checked {VERSION} → {expected}, {} bytes, SHA-256 {}",
+            "Checked {from} → {expected}, {} bytes, SHA-256 {}",
             staged.release.size, staged.release.digest
         );
     }
@@ -243,6 +284,40 @@ mod tests {
         }]})
     }
     #[test]
+    fn a_corrupt_cached_installer_can_be_replaced_only_by_a_verified_download() {
+        let release = parse(&example().to_string(), "1.0.0").unwrap().unwrap();
+        let root = std::env::temp_dir().join(format!(
+            "lc-update-cache-{}-{}",
+            std::process::id(),
+            crate::clock::now_ms()
+        ));
+        let prepare = |body: &[u8]| {
+            prepare_in(&root, release.clone(), |release, file| {
+                transfer(body, file, release, &|_| {})
+            })
+        };
+        let path = prepare(b"abc").unwrap().path;
+        assert!(
+            prepare_in(&root, release.clone(), |_, _| panic!(
+                "re-downloaded good cache"
+            ))
+            .is_ok()
+        );
+        fs::write(&path, b"xyz").unwrap();
+        assert_eq!(verify(&path, &release), Err(Problem::Integrity));
+        assert!(matches!(prepare(b"abd"), Err(Problem::Integrity)));
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        assert_eq!(fs::read(&path).unwrap(), b"xyz");
+        assert_eq!(prepare(b"abc").unwrap().path, path);
+        assert_eq!(verify(&path, &release), Ok(()));
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(matches!(prepare(b"abc"), Err(Problem::Disk)));
+        fs::remove_dir(&path).unwrap();
+        fs::remove_dir(&root).unwrap();
+    }
+
+    #[test]
     fn only_an_exact_newer_stable_release_with_a_digest_qualifies() {
         let fixture = example();
         let parse_json = |v: &serde_json::Value| parse(&v.to_string(), "1.9.0");
@@ -250,6 +325,36 @@ mod tests {
         assert_eq!(release.version, "1.12.0");
         assert!(parse(&fixture.to_string(), "1.12.0").unwrap().is_none());
         assert!(parse(&fixture.to_string(), "2.0.0").unwrap().is_none());
+        assert!(
+            parse(&fixture.to_string(), "1.12.0-rc.1")
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            parse(&fixture.to_string(), "1.13.0-rc.1")
+                .unwrap()
+                .is_none()
+        );
+        for bad in [
+            "01.0.0",
+            "+1.0.0",
+            "1.0.",
+            "1.1.2-rc.+3",
+            "65536.0.0",
+            "v1.0.0",
+            "1.0.0+test",
+            "1.0.0-rc.0",
+            "1.0.0-rc.02",
+            "1.0.0-rc.2.3",
+            "1.0.0-beta.1",
+            "1.0.0-rc.1 ",
+        ] {
+            assert_eq!(stable_is_newer("1.12.0", bad), Err(Problem::Invalid));
+        }
+        assert_eq!(
+            stable_is_newer("1.12.0-rc.1", "1.10.0"),
+            Err(Problem::Invalid)
+        );
         for (key, value) in [
             ("tag_name", "v1.12.0-beta".into()),
             ("prerelease", true.into()),

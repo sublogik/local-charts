@@ -13,10 +13,9 @@
 //!
 //! **What the bars can and cannot say.**
 //! - A "day" is a trading session. A US stock's session is the regular hours in New York, a bar
-//!   belonging to it when it overlaps 09:30–16:00 (13:00 on a half day) on a weekday; every
-//!   other market is taken to trade round the clock and a day is the UTC date (the same two kinds
-//!   of symbol the Pine `session.*` variables know). Daily bars are one day each, by their UTC
-//!   date.
+//!   belonging to it when it overlaps 09:30–16:00 (13:00 on a half day) on a weekday.
+//!   A foreign listing keeps its exchange date on both daily and intraday charts.
+//!   Continuous markets use the UTC date.
 //! - This build has no bars under an hour. On hourly bars the day opens with the first bar's open.
 //!   A US stock's hourly bars are cut on its session (09:30, `bucket::Grid::UsEquities`), so that
 //!   is the session's open; bars that begin before 09:30 would make it an extended-hours price,
@@ -37,6 +36,7 @@
 use crate::i18n::tr;
 use degenview_market_core::Kline;
 use degenview_market_core::calendar::days_from_civil;
+use degenview_market_core::market::bucket::Grid;
 use degenview_market_core::market::session;
 use degenview_market_core::market::session::SessionMode;
 use degenview_market_core::market::yahoo_listing::SessionDays;
@@ -371,7 +371,9 @@ pub enum MarketHours {
     /// A future or a currency pair: the trading day that rolls over at 17:00 New York, over a
     /// week that runs from Sunday evening to Friday evening.
     TradingDay,
-    /// A European fund: the trading date of its exchange, which for a session from 09:00 to 17:30
+    /// A listed stock whose candles carry the date from its provider grid.
+    ListingDays(Grid),
+    /// A Central European stock or fund: the trading date of its exchange, which for a session from 09:00 to 17:30
     /// Central European time is the UTC date.
     ExchangeDays,
     /// A Saudi Exchange listing: the trading date on the Riyadh clock, which for a session from
@@ -401,11 +403,19 @@ impl MarketHours {
         let symbol = &*symbol;
         if source.trading_day_contract(symbol).is_some() {
             Self::TradingDay
+        } else if source == degenview_market_core::DataSource::Ibkr
+            && let Some(listing) = degenview_market_core::market::ibkr_listing::parse(symbol)
+        {
+            match listing.grid() {
+                Grid::Toronto => Self::TorontoStock,
+                grid => Self::ListingDays(grid),
+            }
         } else if source == degenview_market_core::DataSource::Yahoo
             && let Some(listing) = degenview_market_core::market::yahoo_listing::find(symbol)
         {
             match listing.days {
                 SessionDays::CentralEurope => Self::ExchangeDays,
+                SessionDays::Listing => Self::ListingDays(listing.grid),
                 SessionDays::Toronto => Self::TorontoStock,
                 SessionDays::Riyadh => Self::SaudiDays,
                 SessionDays::Bogota => Self::ColombianDays,
@@ -432,7 +442,7 @@ impl MarketHours {
             Self::UsStock => "US regular hours",
             Self::TorontoStock => "Toronto regular hours",
             Self::TradingDay => "trading days",
-            Self::ExchangeDays => "exchange days",
+            Self::ExchangeDays | Self::ListingDays(_) => "exchange days",
             Self::SaudiDays => "Saudi exchange days",
             Self::ColombianDays => "Colombian exchange days",
         }
@@ -450,7 +460,7 @@ impl MarketHours {
             Self::UsStock => tr!("US regular hours"),
             Self::TorontoStock => tr!("Toronto regular hours"),
             Self::TradingDay => tr!("Trading days"),
-            Self::ExchangeDays => tr!("Exchange days"),
+            Self::ExchangeDays | Self::ListingDays(_) => tr!("Exchange days"),
             Self::SaudiDays => tr!("Saudi exchange days"),
             Self::ColombianDays => tr!("Colombian exchange days"),
         }
@@ -667,7 +677,18 @@ fn sessions(bars: &[Kline], hours: MarketHours, intraday: bool) -> Vec<Day> {
         if !usable(bar) {
             continue;
         }
-        let date = if !intraday {
+        let date = if let MarketHours::ListingDays(grid) = hours {
+            // Seoul opens Monday's daily bar on Sunday afternoon UTC. Both
+            // chart intervals must put the session in the same weekday bin.
+            let c = calendar::components(grid.dated_ms(bar.open_time));
+            (c.year, c.month, c.day)
+        } else if hours == MarketHours::SaudiDays {
+            let c = calendar::components(
+                Grid::Zoned(&degenview_market_core::market::bucket::RIYADH_ZONE)
+                    .dated_ms(bar.open_time),
+            );
+            (c.year, c.month, c.day)
+        } else if !intraday {
             // A daily bar is its UTC date: Alpaca stamps it 04:00 or 05:00 UTC, crypto 00:00.
             let c = calendar::components(bar.open_time);
             (c.year, c.month, c.day)

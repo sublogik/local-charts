@@ -88,7 +88,11 @@ impl Panel {
             ctx.into(),
         ));
     }
-    fn frame(&mut self, ctx: &egui::Context) -> Option<Action> {
+    fn frame(
+        &mut self,
+        ctx: &egui::Context,
+        flags: &crate::model::watchlist::layout::Flags,
+    ) -> Option<Action> {
         if let Some(result) = self.file_job.as_mut().and_then(local::Job::poll) {
             self.file_job = None;
             // Retain the local source even if a required column is missing.
@@ -145,6 +149,7 @@ impl Panel {
             ctx,
             &mut self.prefs,
             Input {
+                flags: Some(flags),
                 daily: self.daily.is_some(),
                 busy: self.job.is_some() || self.file_job.is_some(),
                 rows: &p.rows,
@@ -218,12 +223,18 @@ impl ChartWorkspace {
             }
             prefs
         };
-        let prefs = lock(&self.store)
+        let mut prefs = lock(&self.store)
             .setting::<Preferences>(KEY)
             .filter(|p| SOURCES.contains(&p.source))
             .unwrap_or_else(defaults);
         if !prefs.same_request(&self.screener.prefs) {
             self.screener.reset();
+        }
+        match lock(&self.store).stock_screens() {
+            Ok(library) => prefs.saved = library,
+            Err(e) => {
+                self.screener.error = Some(tr!("Could not read saved screens. {error}", error = e))
+            }
         }
         self.screener.prefs = prefs;
         self.screener.open = true;
@@ -233,15 +244,39 @@ impl ChartWorkspace {
         if !self.screener.open {
             return;
         }
-        let Some(action) = self.screener.frame(ctx) else {
+        let before = self.screener.prefs.saved.clone();
+        let action = self.screener.frame(ctx, lock(&self.watchlist).flags());
+        let Some(action) = action else {
             return;
         };
+        if matches!(&action, Action::Save) {
+            match lock(&self.store).edit_stock_screens(&before, &self.screener.prefs.saved) {
+                Ok((latest, ok)) => {
+                    self.screener.prefs.saved = latest;
+                    if !ok {
+                        self.screener.error=Some(tr!("Another window changed this screen. Save your edits under a new name.").to_owned());
+                    }
+                }
+                Err(e) => {
+                    self.screener.prefs.saved = before;
+                    self.screener.error = Some(tr!("Could not save it: {error}", error = e));
+                }
+            }
+        }
         let prefs = &self.screener.prefs;
         self.watchlist_pane.sync_ma_selection(prefs.selected_mas);
         if let Err(err) = lock(&self.store).set_setting(KEY, prefs) {
             self.screener.error = Some(err.to_string());
         }
         match action {
+            Action::Save => {}
+            Action::Flag(tickers) => {
+                let items: Vec<_> = tickers
+                    .iter()
+                    .map(|ticker| InstrumentId::new(prefs.source, ticker))
+                    .collect();
+                lock(&self.watchlist).toggle_flags(&items);
+            }
             Action::Run => self.screener.run(ctx),
             Action::Daily => self.screener.open_file(ctx, true, false),
             Action::Snapshot => self.screener.open_file(ctx, false, false),

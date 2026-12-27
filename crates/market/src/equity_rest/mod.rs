@@ -2,10 +2,12 @@
 //! supplies one server-scoped bearer value. Refresh credentials never enter a venue.
 mod bars;
 mod quotes;
+mod search;
 #[cfg(test)]
 mod tests;
 mod wire;
 
+use crate::catalog::us::Directory;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::clock::Clock;
 use crate::ports::context::MarketContext;
@@ -15,7 +17,7 @@ use crate::venue::Venue;
 use crate::venue::candles::Candles;
 use crate::venue::info::{Caching, VenueInfo};
 use crate::venue::quotes::QuoteSource;
-use crate::venue::search::{Found, SearchResult, SymbolSearch};
+use crate::venue::search::SymbolSearch;
 use degenview_market_core::DataSource;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +26,7 @@ pub type Schwab = Equities<false>;
 pub type Massive = Equities<true>;
 
 pub struct Equities<const MASSIVE: bool> {
+    directory: Arc<Directory>,
     clock: Arc<dyn Clock>,
     keys: Arc<dyn Credentials>,
     http: Arc<dyn Http>,
@@ -48,8 +51,14 @@ impl<const MASSIVE: bool> Equities<MASSIVE> {
         DataSource::Schwab
     };
 
+    #[cfg(test)]
     pub fn new(context: &MarketContext) -> Self {
+        Self::with_directory(context, Directory::new(context))
+    }
+
+    pub(crate) fn with_directory(context: &MarketContext, directory: Arc<Directory>) -> Self {
         Self {
+            directory,
             clock: context.clock.clone(),
             keys: context.credentials.clone(),
             http: context.http.clone(),
@@ -113,28 +122,10 @@ impl<const MASSIVE: bool> Venue for Equities<MASSIVE> {
 
 fn valid_ticker(ticker: &str) -> bool {
     !ticker.is_empty()
-        && ticker.len() <= 12
+        && ticker.len() <= 14
         && ticker.as_bytes()[0].is_ascii_uppercase()
         && ticker
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
         && !ticker.contains("..")
-}
-
-impl<const MASSIVE: bool> SymbolSearch for Equities<MASSIVE> {
-    fn search_tickers(&self, query: &str) -> Result<Found, ProviderError> {
-        // Exact symbol entry does not spend a market-data request on each keystroke.
-        let id = Self::ID.display_symbol(query.trim());
-        if !valid_ticker(&id) {
-            return Ok(Found::none());
-        }
-        if !self.keys.equity_configured(Self::ID) {
-            return Err(Self::error(ErrorKind::MissingKey));
-        }
-        Ok(Found::answered(vec![SearchResult::new(
-            Self::ID,
-            id.clone(),
-            id,
-        )]))
-    }
 }

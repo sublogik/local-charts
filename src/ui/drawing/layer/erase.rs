@@ -16,12 +16,72 @@ const SAMPLE_STEP: f32 = 4.0;
 pub(super) struct Sweep {
     last: Pos2,
     pub(super) ids: Vec<u64>,
+    partial: bool,
+    edits: Vec<(Drawing, Drawing)>,
+}
+
+impl Sweep {
+    fn new(last: Pos2, partial: bool) -> Self {
+        Self {
+            last,
+            ids: Vec::new(),
+            partial,
+            edits: Vec::new(),
+        }
+    }
+
+    fn commit(self, frame: &mut DrawingFrame) {
+        if !self.edits.is_empty() {
+            frame
+                .commands
+                .push(DrawingCommand::ReplaceUnchanged(self.edits));
+        }
+        frame
+            .commands
+            .extend(self.ids.into_iter().map(DrawingCommand::Remove));
+    }
+
+    // Partial erasing never falls through to removing the whole object. Each projected
+    // level points back to its own settings row, including a fan's separate time levels.
+    fn hide_level(&mut self, drawing: &Drawing, key: shape::LevelKey) {
+        let Some(tool) = drawing.tool() else { return };
+        let index = self
+            .edits
+            .iter()
+            .position(|(old, _)| old.id() == drawing.id());
+        let current = index.map_or(drawing, |i| &self.edits[i].1);
+        let Some(mut style) = current.style().copied() else {
+            return;
+        };
+        let mut fib = fib_shapes::fib_style(tool, &style);
+        let levels = match key.family {
+            shape::LevelFamily::Main => fib.levels.as_mut_slice(),
+            shape::LevelFamily::Second => fib.second.as_mut_slice(),
+            shape::LevelFamily::Third => fib.third.as_mut_slice(),
+        };
+        let Some(level) = levels
+            .iter_mut()
+            .find(|level| level.enabled && level.ratio == key.ratio && level.alt == key.alt)
+        else {
+            return;
+        };
+        level.enabled = false;
+        style.fib = Some(fib);
+        if let Some(index) = index {
+            self.edits[index].1.set_style(style);
+        } else {
+            let mut updated = drawing.clone();
+            updated.set_style(style);
+            self.edits.push((drawing.clone(), updated));
+        }
+    }
 }
 
 /// A primary press that began in one frame.
 struct Press {
     /// Where the button went down.
     origin: Pos2,
+    partial: bool,
     /// The button also came up in the same frame.
     released: bool,
 }
@@ -34,13 +94,14 @@ fn primary_press(events: &[egui::Event]) -> Option<Press> {
             pos,
             button: egui::PointerButton::Primary,
             pressed,
-            ..
+            modifiers,
         } = event
         {
             match (&mut press, pressed) {
                 (None, true) => {
                     press = Some(Press {
                         origin: *pos,
+                        partial: modifiers.command,
                         released: false,
                     })
                 }
@@ -97,9 +158,7 @@ impl DrawingLayer {
                 if let Some(point) = pointer {
                     self.sweep_to(&mut sweep, proj.clamp(point), frame, proj);
                 }
-                frame
-                    .commands
-                    .extend(sweep.ids.into_iter().map(DrawingCommand::Remove));
+                sweep.commit(frame);
             }
             return;
         }
@@ -115,18 +174,13 @@ impl DrawingLayer {
                 // plot and no widget over it (an alert tag, an order pill) took the press.
                 || (press.released && response.hovered()))
         {
-            let mut sweep = Sweep {
-                last: press.origin,
-                ids: Vec::new(),
-            };
+            let mut sweep = Sweep::new(press.origin, press.partial);
             self.sweep_to(&mut sweep, press.origin, frame, proj);
             if let Some(now) = pointer {
                 self.sweep_to(&mut sweep, proj.clamp(now), frame, proj);
             }
             if press.released {
-                frame
-                    .commands
-                    .extend(sweep.ids.into_iter().map(DrawingCommand::Remove));
+                sweep.commit(frame);
             } else {
                 self.sweep = Some(sweep);
             }
@@ -164,6 +218,47 @@ impl DrawingLayer {
         }
     }
 
+    pub(super) fn erase_level(
+        &mut self,
+        id: u64,
+        at: Pos2,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
+        let mut sweep = Sweep::new(at, true);
+        self.level_at(&mut sweep, id, at, frame, proj);
+        sweep.commit(frame);
+    }
+
+    fn level_at(
+        &mut self,
+        sweep: &mut Sweep,
+        id: u64,
+        at: Pos2,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) {
+        let Some(drawing) = frame.drawings.iter().find(|drawing| drawing.id() == id) else {
+            return;
+        };
+        let Some(screen) = self.screen(drawing, proj) else {
+            return;
+        };
+        let closest = screen
+            .styled
+            .iter()
+            .rev()
+            .filter_map(|stroke| {
+                let key = stroke.level?;
+                let d = geo::distance_to_polyline(at, &stroke.path, false);
+                (d <= HIT_TOLERANCE + stroke.width / 2.0).then_some((d, key))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, key)) = closest {
+            sweep.hide_level(drawing, key);
+        }
+    }
+
     /// Tests the pointer's way from where the sweep last was to `to`, marking each unlocked
     /// drawing it crosses once.
     fn sweep_to(&mut self, sweep: &mut Sweep, to: Pos2, frame: &DrawingFrame, proj: &Projection) {
@@ -175,9 +270,12 @@ impl DrawingLayer {
             let at = from + (to - from) * (step as f32 / steps as f32);
             if let Some(hit) = self.hit_test(frame, at, proj, false)
                 && !hit.locked
-                && !sweep.ids.contains(&hit.id)
             {
-                sweep.ids.push(hit.id);
+                if sweep.partial {
+                    self.level_at(sweep, hit.id, at, frame, proj);
+                } else if !sweep.ids.contains(&hit.id) {
+                    sweep.ids.push(hit.id);
+                }
             }
         }
         sweep.last = to;

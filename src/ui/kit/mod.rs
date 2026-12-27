@@ -36,6 +36,7 @@ mod palette;
 mod pill;
 pub mod popover;
 mod promise;
+pub(crate) mod row_keys;
 pub mod ruler;
 pub mod scroll;
 pub mod search_box;

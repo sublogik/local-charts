@@ -453,6 +453,11 @@ pub struct PaperOrder {
     pub role: PaperOrderRole,
     #[serde(default)]
     pub parent_order_id: Option<u64>,
+    /// Pending exits travel with a resting entry until its fill creates working OCO orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take_profit: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_loss: Option<f64>,
     #[serde(default)]
     pub oco_group_id: Option<u64>,
     #[serde(default)]
@@ -468,6 +473,34 @@ pub struct PaperOrder {
 }
 
 impl PaperOrder {
+    /// A stop-limit rests at its trigger until it fires, then at its limit.
+    pub fn marker_price(&self) -> Option<f64> {
+        match self.kind {
+            PaperOrderType::Limit => self.limit_price,
+            PaperOrderType::Stop => self.stop_price,
+            PaperOrderType::StopLimit if self.stop_triggered => self.limit_price,
+            PaperOrderType::StopLimit => self.stop_price,
+            PaperOrderType::Market => None,
+        }
+    }
+
+    pub fn protects(&self, account_id: u64, key: &str) -> bool {
+        self.account_id == account_id
+            && self.instrument.key == key
+            && self.role != PaperOrderRole::Entry
+            && self.status.is_working()
+    }
+
+    pub fn linked_exit(&self, other: &Self) -> bool {
+        self.role != PaperOrderRole::Entry
+            && other.id != self.id
+            && self.oco_group_id.is_some()
+            && self.oco_group_id == other.oco_group_id
+            && self.parent_order_id.is_some()
+            && self.parent_order_id == other.parent_order_id
+            && other.protects(self.account_id, &self.instrument.key)
+    }
+
     pub fn remaining_quantity(&self) -> f64 {
         (self.original_quantity - self.filled_quantity).max(0.0)
     }
@@ -927,6 +960,8 @@ mod tests {
             time_in_force: PaperTimeInForce::GoodTilCanceled,
             status: PaperOrderStatus::PartiallyFilled,
             role: PaperOrderRole::Entry,
+            take_profit: None,
+            stop_loss: None,
             parent_order_id: None,
             oco_group_id: None,
             stop_triggered: false,

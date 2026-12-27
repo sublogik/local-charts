@@ -17,7 +17,11 @@ AppVersion={#AppVersion}
 AppPublisher=Local Charts
 AppPublisherURL=https://github.com/sublogik/local-charts
 AppUpdatesURL=https://github.com/sublogik/local-charts/releases/latest
+#ifdef Development
+AppVerName=Local Charts {#AppVersion} (development)
+#else
 AppVerName=Local Charts {#AppVersion}
+#endif
 VersionInfoDescription=Local Charts for Windows
 VersionInfoProductName=Local Charts
 VersionInfoProductTextVersion={#AppVersion}
@@ -47,7 +51,11 @@ OutputDir=..\..\target\installer-output
 #ifdef Personal
 OutputBaseFilename=Local-Charts-Personal
 #else
+  #ifdef Development
+OutputBaseFilename=Local-Charts-Development-Setup
+  #else
 OutputBaseFilename=Local-Charts-Setup
+  #endif
 #endif
 
 [Languages]
@@ -72,6 +80,15 @@ Source: "..\..\docs\indicator-templates.md"; DestDir: "{app}\docs"; Flags: ignor
 Source: "..\..\docs\privacy.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\..\docs\performance.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "..\..\docs\interactive-brokers.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\..\docs\windows-shortcuts.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\..\docs\economic-events.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\..\docs\snapshots.md"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-shortcut-remap.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-symbol-search.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-performance.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-calendar.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-calendar-filters.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\docs\images\windows-camera.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
 Source: "..\..\assets\fonts\OFL-JetBrainsMono.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\assets\fonts\OFL-NotoSansSymbols2.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "..\..\assets\fonts\OFL-Inter.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
@@ -90,6 +107,7 @@ Root: HKCU; Subkey: "Software\Classes\localcharts-notification"; Flags: dontcrea
 
 [Run]
 Filename: "{app}\Local Charts.exe"; Description: "{cm:LaunchProgram,Local Charts}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Local Charts.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: RestartLocalCharts
 
 [CustomMessages]
 en.RemoveProfile=Also permanently delete your Local Charts settings, workspaces, watchlists, drawings, cached data and saved Alpaca, Massive and Schwab credentials on this computer?%n%nChoose No to keep them for a future installation.
@@ -110,6 +128,11 @@ hi.ProfileKept=कुछ स्थानीय डेटा नहीं हट�
 pl.ProfileKept=Nie usunięto wszystkich danych. Zamknij Local Charts i sprawdź folder profilu oraz Menedżer poświadczeń systemu Windows.
 
 [Code]
+function RestartLocalCharts: Boolean;
+begin
+  Result := ExpandConstant('{param:LOCALCHARTSRESTART|0}') = '1';
+end;
+
 function ProfileAttributes(Name: String): LongWord;
   external 'GetFileAttributesW@kernel32.dll stdcall uninstallonly';
 function DeleteSavedItem(Target: String; Kind, Flags: LongWord): BOOL;

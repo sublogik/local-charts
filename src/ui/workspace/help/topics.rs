@@ -15,6 +15,8 @@ pub(super) enum Topic {
     Studies,
     Templates,
     Shortcuts,
+    Calendar,
+    Capture,
     Paste,
     Scan,
     Missing,
@@ -42,6 +44,8 @@ impl Topic {
             | Self::Studies
             | Self::Templates
             | Self::Shortcuts
+            | Self::Calendar
+            | Self::Capture
             | Self::Paste
             | Self::Scan => {
                 tr!("Charts")
@@ -65,6 +69,8 @@ impl Topic {
             Self::Studies => tr!("Indicators"),
             Self::Templates => tr!("Indicator templates"),
             Self::Shortcuts => tr!("Keyboard shortcuts"),
+            Self::Calendar => tr!("Economic calendar"),
+            Self::Capture => tr!("Snapshots"),
             Self::Paste => tr!("Paste on a chart"),
             Self::Scan => tr!("Stock screener"),
             Self::Missing => tr!("Missing data"),
@@ -76,7 +82,15 @@ impl Topic {
     /// from the visible instructions. Always search the localized guide as well.
     fn aliases(self) -> &'static str {
         match self {
-            Self::Feeds => "provider source feed compare backup switch default multiple",
+            Self::Feeds => {
+                "provider source feed compare backup switch default multiple search symbols ticker korea korean krx hynix 000660 top row number keys numpad keypad interval"
+            }
+            Self::Calendar => {
+                "economic events calendar cpi ppi fomc nfp payrolls jobless claims fed usa inflation news impact ctrl+shift+e"
+            }
+            Self::Capture => {
+                "screenshot image sidebar window camera watchlist privacy copy window selected chart share upload link"
+            }
             Self::Ibkr => {
                 "ib ibkr tws interactive brokers 4001 4002 7496 7497 paper socket connect settings permissions"
             }
@@ -99,9 +113,11 @@ impl Topic {
             Self::Studies => {
                 "volume profile vrvp vpvr moving averages ema sma 8 12 21 20 50 100 200"
             }
-            Self::Scan => "scanner kk_1m kk_3m kk_6m adr market cap filters presets csv local file conditions interval settings period closest sma",
+            Self::Scan => {
+                "scanner kk_1m kk_3m kk_6m adr market cap filters presets csv local file conditions interval settings period closest sma"
+            }
             Self::Shortcuts => {
-                "hotkeys keys shortcuts keyboard alt+h alt+v alt+c alt+j alt+t alt+f alt+shift+r shift+alt+r ctrl+alt+h alt+i alt+p alt+l alt+r ctrl+k ctrl+z ctrl+y horizontal vertical ray line crossline fib retracement rectangle trend reset undo redo"
+                "hotkeys keys shortcuts keyboard snapshots screenshot reassign customize remap ctrl+shift+s alt+h alt+v alt+c alt+j alt+t alt+f alt+shift+r shift+alt+r ctrl+alt+h alt+i alt+p alt+l alt+r ctrl+k ctrl+z ctrl+y horizontal vertical ray line crossline fib retracement rectangle trend reset undo redo"
             }
             Self::Paste => {
                 "copy paste excel table spreadsheet cells screenshot image clipboard text note x twitter tweet post preview collapse expand scroll"
@@ -117,6 +133,12 @@ impl Topic {
 
     pub(super) fn related(self) -> Option<(&'static str, &'static str)> {
         match self {
+            Self::Feeds => Some((
+                tr!("Search symbol"),
+                tr!(
+                    "Type on a chart to search. Letters and top-row numbers start a ticker. Use the number pad or comma to change the interval.\nFor SK hynix, search for 000660. Check the exchange and currency before opening a result. Each provider returns its own matches."
+                ),
+            )),
             Self::Layout => Some((
                 tr!("Reopen the same windows"),
                 tr!(
@@ -145,6 +167,8 @@ impl Topic {
             Self::Sessions,
             Self::Studies,
             Self::Templates,
+            Self::Calendar,
+            Self::Capture,
             Self::Shortcuts,
             Self::Paste,
             Self::Scan,
@@ -157,7 +181,15 @@ impl Topic {
         }
         let search = query.to_lowercase();
         let tokens = search.split_whitespace().collect::<Vec<_>>();
+        // Search the active bindings too. A reassigned key must be discoverable in Help.
+        let key_match = crate::ui::shortcut::custom::entries().iter().any(|entry| {
+            let command = format!("{} {}", entry.title, entry.shortcut.label()).to_lowercase();
+            tokens.iter().all(|word| command.contains(word))
+        });
         results.retain(|topic| {
+            if *topic == Self::Shortcuts && key_match {
+                return true;
+            }
             let (title, answer, _, _) = topic.article(None);
             let (related, detail) = topic.related().unwrap_or_default();
             let haystack = format!(
@@ -284,12 +316,28 @@ impl Topic {
                 Action::ChartSettings,
                 None,
             ),
+            Self::Calendar => (
+                tr!("How do I follow specific reports?"),
+                tr!(
+                    "Open Filters in the economic calendar. Choose U.S. highlights for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls.\nChoose events, countries or categories and set the impact levels you want. Changes are saved automatically. Reset shows all U.S. events."
+                ),
+                Action::Calendar,
+                None,
+            ),
+            Self::Capture => (
+                tr!("What will appear in my screenshot?"),
+                tr!(
+                    "Right-click a chart to copy that chart. In the camera menu, choose all charts for a clean grid, the window for the visible workspace, or the sidebar alone.\nCopy window leaves out the right sidebar by default. Include sidebar is remembered, even when you use a shortcut. Check tab names and annotations before sharing.\nCopy image sends the picture to your clipboard. Copy link uploads the chart to the image host you set up."
+                ),
+                Action::Shortcuts,
+                None,
+            ),
             Self::Shortcuts => (
                 tr!("Keyboard shortcuts"),
                 tr!(
                     "Point at a chart and press a line shortcut to draw there. For a trend line, retracement or rectangle, click the two endpoints. Press Esc to cancel."
                 ),
-                Action::ChartSettings,
+                Action::Shortcuts,
                 None,
             ),
             Self::Paste => (

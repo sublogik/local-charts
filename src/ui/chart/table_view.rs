@@ -222,6 +222,114 @@ fn chip(ui: &mut Ui, text: &str) {
     );
 }
 
+/// Show just the candle under the crosshair, using the table feed so transformed
+/// bars, prices, indicator values and replay cutoffs agree in both views.
+pub fn data_window(
+    ui: &mut Ui,
+    title: &str,
+    feed: Option<&TableFeed>,
+    price: PriceFormat,
+    time: Option<i64>,
+) -> bool {
+    ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+    let close = ui
+        .allocate_ui_with_layout(
+            vec2(ui.available_width(), 42.),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                ui.add_space(14.);
+                ui.label(kit::text(
+                    tr!("Data window"),
+                    kit::size::HEADLINE,
+                    kit::SEMIBOLD,
+                    theme::text_primary(),
+                ));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_space(10.);
+                    icons::button(ui, Icon::Xmark, 26., theme::text_secondary(), tr!("Close"))
+                        .clicked()
+                })
+                .inner
+            },
+        )
+        .inner;
+    kit::panel_divider(ui);
+    let Some(feed) = feed.filter(|f| !f.is_empty()) else {
+        empty(ui);
+        return close;
+    };
+    let bar = time.map_or(feed.len() - 1, |at| {
+        feed.bars
+            .partition_point(|b| b.open_time <= at)
+            .saturating_sub(1)
+    });
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Frame::new()
+                .inner_margin(egui::Margin::same(14))
+                .show(ui, |ui| {
+                    ui.label(kit::text(
+                        title,
+                        kit::size::BODY,
+                        kit::SEMIBOLD,
+                        theme::text_primary(),
+                    ));
+                    ui.add_space(4.);
+                    ui.label(kit::text(
+                        feed.cell(bar, Field::Time, price),
+                        kit::size::SUBHEADLINE,
+                        kit::REGULAR,
+                        theme::text_secondary(),
+                    ));
+                    ui.add_space(12.);
+                    for column in feed.columns().into_iter().skip(1) {
+                        let value = feed.cell(bar, column, price);
+                        let name = feed.title(column);
+                        let ink = value_color(feed, bar, column);
+                        let width = ui.available_width();
+                        let (row, response) =
+                            ui.allocate_exact_size(vec2(width, 30.), Sense::hover());
+                        if !ui.is_rect_visible(row) {
+                            continue;
+                        }
+                        let reading = kit::galley(
+                            ui,
+                            &value,
+                            kit::size::BODY,
+                            kit::MEDIUM,
+                            ink,
+                            width * 0.57,
+                        );
+                        let key = kit::galley(
+                            ui,
+                            &name,
+                            kit::size::BODY,
+                            kit::REGULAR,
+                            theme::text_secondary(),
+                            width - reading.size().x - 12.,
+                        );
+                        ui.painter().galley(
+                            pos2(row.left(), row.center().y - key.size().y / 2.),
+                            key,
+                            theme::text_secondary(),
+                        );
+                        ui.painter().galley(
+                            pos2(
+                                row.right() - reading.size().x,
+                                row.center().y - reading.size().y / 2.,
+                            ),
+                            reading,
+                            ink,
+                        );
+                        response.on_hover_text(format!("{name}  {value}"));
+                        kit::divider(ui);
+                    }
+                });
+        });
+    close
+}
+
 fn empty(ui: &mut Ui) {
     let rect = ui.available_rect_before_wrap();
     let painter = ui.painter();

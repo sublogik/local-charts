@@ -225,7 +225,9 @@ fn gann_box(
         if let Some((from, to)) =
             lines::line_in_rect(pos2(*x, top), pos2(*x, bottom), plot, false, false)
         {
-            screen.styled.push(styled(vec![from, to], level, color));
+            screen.styled.push(
+                styled(vec![from, to], level, color).family(super::shape::LevelFamily::Second),
+            );
         }
         if fib.show_labels {
             fan_labels(
@@ -360,7 +362,9 @@ fn square(
         let Some((from, to)) = lines::line_in_rect(from, to, plot, false, false) else {
             continue;
         };
-        screen.styled.push(styled(vec![from, to], &level, color));
+        screen
+            .styled
+            .push(styled(vec![from, to], &level, color).family(super::shape::LevelFamily::Second));
         if fib.show_labels
             && let Some(label) = ray_label(fib::gann::angle_label(level.ratio), color, to, clip)
         {
@@ -407,7 +411,9 @@ fn arcs(
             let color = look(level, style);
             if let Some(runs) = fib_geometry::arc(center, rx, ry, range, clip) {
                 for run in runs.into_iter().filter(|run| run.len() >= 2) {
-                    screen.styled.push(styled(run, level, color));
+                    screen
+                        .styled
+                        .push(styled(run, level, color).family(super::shape::LevelFamily::Third));
                 }
             }
             let sector = fib_geometry::disc(center, rx, ry, range, Some(center), clip);

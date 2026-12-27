@@ -38,7 +38,13 @@ pub(super) fn is_charted(
     } else if option::parse(symbol).is_some() {
         kind == Some("OPTION") && currency == Some("USD")
     } else {
-        is_us_stock(exchange, kind, currency) || is_listed_abroad(symbol, kind, currency)
+        if yahoo_listing::find(symbol).is_some() {
+            // Unlike search, a price must identify its unit. A supported suffix
+            // cannot be reinterpreted as a US listing when the units disagree.
+            currency.is_some() && is_listed_abroad(symbol, kind, currency)
+        } else {
+            is_us_stock(exchange, kind, currency)
+        }
     }
 }
 
@@ -57,13 +63,12 @@ pub(super) fn is_us_stock(
         && currency == Some("USD")
 }
 
-/// A listing outside the US is accepted only when its Yahoo suffix is supported ([`yahoo_listing`]:
-/// shares and ETFs in Toronto, in Saudi Arabia and in Colombia, ETFs in Europe) and any reported
-/// currency agrees with it.
+/// Search often omits the currency. If present, require the suffix's exact
+/// price unit. In particular, GBp is worth one hundredth of GBP.
 pub(super) fn is_listed_abroad(symbol: &str, kind: Option<&str>, currency: Option<&str>) -> bool {
     yahoo_listing::find(symbol).is_some_and(|listing| {
-        let charted = kind == Some("ETF") || (listing.shares && kind == Some("EQUITY"));
-        charted && currency.is_none_or(|reported| reported.eq_ignore_ascii_case(listing.currency))
+        matches!(kind, Some("ETF" | "EQUITY"))
+            && currency.is_none_or(|reported| reported == listing.currency)
     })
 }
 
@@ -173,14 +178,24 @@ mod tests {
     }
 
     #[test]
-    fn only_a_supported_foreign_etf_with_its_suffix_currency_is_charted() {
+    fn only_supported_foreign_shares_and_funds_with_confirmed_units_are_charted() {
         assert!(is_charted("DCAM.PA", Some("PAR"), Some("ETF"), Some("EUR")));
-        assert!(!is_charted(
-            "DCAM.PA",
-            Some("PAR"),
+        assert!(is_charted(
+            "BMW.DE",
+            Some("GER"),
             Some("EQUITY"),
             Some("EUR")
         ));
+        assert!(is_charted(
+            "VOD.L",
+            Some("LSE"),
+            Some("EQUITY"),
+            Some("GBp")
+        ));
+        for unit in [Some("GBP"), Some("USD"), None] {
+            assert!(!is_charted("VOD.L", Some("LSE"), Some("EQUITY"), unit));
+            assert!(!is_charted("VOD.L", Some("NMS"), Some("EQUITY"), unit));
+        }
         assert!(!is_charted(
             "DCAM.PA",
             Some("PAR"),

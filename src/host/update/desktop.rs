@@ -1,5 +1,5 @@
 //! Shared by all windows. No network traffic until the user presses Check
-//! or chooses the daily check. Only Install arms the normal quit sequence.
+//! or chooses scheduled checks. Only Restart arms the normal quit sequence.
 use crate::i18n::tr;
 use crate::service::system::file_dialog;
 use crate::service::update::desktop::{self as update, Installer, Problem, Release};
@@ -19,6 +19,50 @@ use std::time::{Duration, Instant};
 const AUTO: &str = "localCharts.checkForUpdates";
 const LAST: &str = "localCharts.updateCheckTime";
 const DAY: i64 = 86_400_000;
+const HALF_HOUR: i64 = 1_800_000;
+const FREQUENT: &str = "localCharts.frequentUpdates";
+const DOWNLOAD: &str = "localCharts.downloadUpdates";
+
+/// A legacy daily check must never silently turn into permission to download a binary.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plan {
+    pub enabled: bool,
+    pub frequent: bool,
+    pub download: bool,
+}
+impl Plan {
+    fn read(db: &crate::store::Store) -> Self {
+        let enabled = db.setting::<bool>(AUTO).unwrap_or(false);
+        Self {
+            enabled,
+            // New users see the shorter interval when they first enable checks.
+            frequent: db.setting::<bool>(FREQUENT).unwrap_or(!enabled),
+            download: enabled && db.setting::<bool>(DOWNLOAD).unwrap_or(false),
+        }
+    }
+    fn write(self, db: &crate::store::Store) -> rusqlite::Result<()> {
+        db.in_transaction(|| {
+            db.set_setting(AUTO, &self.enabled)?;
+            db.set_setting(FREQUENT, &self.frequent)?;
+            db.set_setting(DOWNLOAD, &self.download)
+        })
+    }
+    fn interval(self) -> i64 {
+        if self.frequent { HALF_HOUR } else { DAY }
+    }
+    fn delay(self, now: i64, last: i64) -> Option<Duration> {
+        if !self.enabled {
+            return None;
+        }
+        let age = now.saturating_sub(last);
+        let ms = if age < 0 {
+            0
+        } else {
+            self.interval().saturating_sub(age)
+        };
+        Some(Duration::from_millis(ms.max(0) as u64))
+    }
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Task {
@@ -49,18 +93,24 @@ struct State {
     release: Option<Release>,
     ready: Option<Installer>,
     problem: Option<Problem>,
+    download_problem: Option<Problem>,
     checked: bool,
-    auto: bool,
+    plan: Plan,
     // The Settings viewport already holds SharedStore while drawing About.
     // Stage the user's choice here and save it on a root frame after drawing.
-    pending_auto: Option<bool>,
+    pending_plan: Option<Plan>,
+    last: i64,
+    start_download: bool,
     pending_last: Option<i64>,
     viewer: Option<egui::ViewportId>,
     #[cfg(test)]
     check_override: Option<fn() -> Result<Option<Release>, Problem>>,
     next: Option<Instant>,
     manual: bool,
-    notice: bool,
+    dismissed: Option<String>,
+    attempted: Option<String>,
+    #[cfg(test)]
+    prepare_override: Option<fn(Release) -> Result<Installer, Problem>>,
     armed: bool,
     file: Option<Pending<FileResult>>,
     review: Option<Box<Backup>>,
@@ -69,7 +119,7 @@ struct State {
 #[derive(Clone, Default)]
 pub struct Desktop(Arc<Mutex<State>>);
 pub struct Display {
-    pub auto: bool,
+    pub plan: Plan,
     pub checked: bool,
     pub checking: bool,
     pub problem: Option<Problem>,
@@ -80,65 +130,76 @@ pub struct Display {
 }
 impl Desktop {
     pub fn connect(&self, store: &SharedStore) {
-        let (auto, last, staged) = {
+        let (plan, last, staged) = {
             let db = lock(store);
             (
-                db.setting::<bool>(AUTO).unwrap_or(false),
+                Plan::read(&db),
                 db.setting::<i64>(LAST).unwrap_or(0),
                 preferences::pending(&db),
             )
         };
         let mut s = lock(&self.0);
         s.store = Some(store.clone());
-        s.auto = auto;
+        s.plan = plan;
+        s.last = last;
         if staged {
             s.status = Task::Staged;
         }
-        if auto {
-            let age = crate::clock::now_ms().saturating_sub(last);
-            let delay = if age < 0 {
-                15_000
-            } else {
-                (DAY - age).max(15_000)
-            };
-            s.next = Some(Instant::now() + Duration::from_millis(delay as u64));
-        }
+        s.next = plan
+            .delay(crate::clock::now_ms(), last)
+            .map(|delay| Instant::now() + delay.max(Duration::from_secs(15)));
     }
     pub fn view(&self) -> Display {
         let s = lock(&self.0);
+        Self::display(&s)
+    }
+    fn display(s: &State) -> Display {
         Display {
-            auto: s.auto,
+            plan: s.plan,
             checked: s.checked,
             checking: s.check.is_some(),
-            problem: s.problem,
+            problem: s.problem.or(s.download_problem),
             available: s.release.clone(),
             downloaded: s.download.as_ref().map(|_| s.bytes.load(Ordering::Relaxed)),
             ready: s.ready.is_some(),
             status: s.status,
         }
     }
-    pub fn schedule(&self, enabled: bool, ctx: &egui::Context) {
+    pub fn configure(&self, mut plan: Plan, ctx: &egui::Context) {
         let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         s.viewer = Some(viewer);
-        s.pending_auto = Some(enabled);
-        s.auto = enabled;
-        if !enabled {
-            s.notice = false;
+        if !plan.enabled {
+            plan.download = false;
         }
-        s.next = enabled.then(Instant::now);
+        s.pending_plan = Some(plan);
+        if plan.download && !s.plan.download && s.release.is_some() {
+            s.start_download = true;
+            s.dismissed = None;
+            s.attempted = None;
+        }
+        s.plan = plan;
+        if !plan.enabled {
+            s.start_download = false;
+            if s.ready.is_none() {
+                s.dismissed = s.release.as_ref().map(|r| r.version.clone());
+            }
+        }
+        s.next = plan
+            .delay(crate::clock::now_ms(), s.last)
+            .map(|delay| Instant::now() + delay);
         drop(s);
         ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
     // Never wait for the database while holding the updater mutex. A busy
     // profile leaves both writes pending and the next frame retries them.
     fn save_preferences(&self, ctx: &egui::Context) {
-        let (store, auto, last) = {
+        let (store, plan, last) = {
             let s = lock(&self.0);
-            if s.pending_auto.is_none() && s.pending_last.is_none() {
+            if s.pending_plan.is_none() && s.pending_last.is_none() {
                 return;
             }
-            (s.store.clone(), s.pending_auto, s.pending_last)
+            (s.store.clone(), s.pending_plan, s.pending_last)
         };
         let Some(store) = store else {
             return;
@@ -151,16 +212,19 @@ impl Desktop {
                 return;
             }
         };
-        let failed = auto.is_some_and(|value| db.set_setting(AUTO, &value).is_err());
+        let failed = plan.is_some_and(|value| value.write(&db).is_err());
         let stamp_failed = last.is_some_and(|value| db.set_setting(LAST, &value).is_err());
-        let actual = failed && db.setting::<bool>(AUTO).unwrap_or(false);
+        let actual = failed.then(|| Plan::read(&db));
         drop(db);
         let mut s = lock(&self.0);
-        if s.pending_auto == auto {
-            s.pending_auto = None;
-            if failed {
-                s.auto = actual;
-                s.next = actual.then(|| Instant::now() + Duration::from_millis(DAY as u64));
+        if s.pending_plan == plan {
+            s.pending_plan = None;
+            if let Some(actual) = actual {
+                s.plan = actual;
+                s.start_download = false;
+                s.next = actual
+                    .delay(crate::clock::now_ms(), s.last)
+                    .map(|d| Instant::now() + d.max(Duration::from_secs(15)));
             }
         }
         if s.pending_last == last {
@@ -174,20 +238,38 @@ impl Desktop {
     pub(crate) fn simulate_check(&self, run: fn() -> Result<Option<Release>, Problem>) {
         lock(&self.0).check_override = Some(run);
     }
-    pub fn notice(&self) -> Option<String> {
+    #[cfg(test)]
+    pub(crate) fn present_sample(&self, ready: bool) {
+        let mut s = lock(&self.0);
+        let installer = update::sample_installer("1.2.3");
+        s.release = Some(installer.release.clone());
+        s.ready = ready.then_some(installer);
+        s.plan = Plan {
+            enabled: true,
+            frequent: true,
+            download: ready,
+        };
+    }
+    pub fn notice(&self) -> Option<Display> {
         let s = lock(&self.0);
-        if s.notice {
-            Some(s.release.as_ref()?.version.clone())
-        } else {
-            None
+        let release = s.release.as_ref()?;
+        if s.armed || s.dismissed.as_ref() == Some(&release.version) {
+            return None;
         }
+        Some(Self::display(&s))
     }
     pub fn dismiss_notice(&self) {
-        lock(&self.0).notice = false;
+        let mut s = lock(&self.0);
+        s.dismissed = s.release.as_ref().map(|release| release.version.clone());
     }
     pub fn tick(&self, ctx: &egui::Context) {
         self.save_preferences(ctx);
         let mut s = lock(&self.0);
+        // A confirmed restart is tied to exactly the version the user chose.
+        // If the quit is cancelled we can resume polling the outstanding work.
+        if s.armed {
+            return;
+        }
         let mut repaint = false;
         if let Some(outcome) = s
             .check
@@ -198,10 +280,29 @@ impl Desktop {
             s.checked = true;
             match outcome {
                 Ok(release) => {
-                    s.notice = s.auto && !s.manual && release.is_some();
-                    s.release = release;
+                    if s.manual {
+                        s.dismissed = None;
+                    }
+                    if s.manual || s.plan.enabled {
+                        if s.release != release {
+                            s.ready = None;
+                            s.attempted = None;
+                            s.download_problem = None;
+                        }
+                        s.release = release;
+                        s.start_download = s.plan.download && s.ready.is_none();
+                    }
                 }
-                Err(problem) => s.problem = Some(problem),
+                Err(problem) => {
+                    // A transient outage doesn't revoke a verified local copy.
+                    // A withdrawn or unverified listing does.
+                    if problem != Problem::Offline {
+                        s.ready = None;
+                        s.release = None;
+                        s.download_problem = None;
+                    }
+                    s.problem = Some(problem);
+                }
             }
             repaint = true;
         }
@@ -213,7 +314,7 @@ impl Desktop {
             s.download = None;
             match outcome {
                 Ok(installer) => s.ready = Some(installer),
-                Err(problem) => s.problem = Some(problem),
+                Err(problem) => s.download_problem = Some(problem),
             }
             repaint = true;
         }
@@ -237,19 +338,33 @@ impl Desktop {
             };
             repaint = true;
         }
-        let mut later = None;
-        if let Some(next) = s.next
-            && s.pending_auto.is_none()
-        {
-            let delay = next.saturating_duration_since(Instant::now());
-            if delay.is_zero() {
-                s.next = Some(Instant::now() + Duration::from_millis(DAY as u64));
+        if s.pending_plan.is_none() && s.check.is_none() && s.download.is_none() {
+            if std::mem::take(&mut s.start_download)
+                && s.ready.is_none()
+                && s.plan.enabled
+                && s.plan.download
+                && s.release.as_ref().is_some_and(|release| {
+                    s.attempted.as_ref() != Some(&release.version)
+                        && s.dismissed.as_ref() != Some(&release.version)
+                })
+            {
+                Self::start_download(&mut s, ctx);
+                repaint = true;
+            } else if s.next.is_some_and(|next| Instant::now() >= next) {
                 Self::begin(&mut s, ctx, false);
                 repaint = true;
-            } else {
-                later = Some(delay);
             }
         }
+        // Keep the selected cadence even if a prepared installer has been
+        // deferred. A newer stable release can supersede that file.
+        let later = if s.check.is_some() || s.download.is_some() {
+            Some(Duration::from_millis(250))
+        } else if s.pending_plan.is_some() {
+            None
+        } else {
+            s.next
+                .map(|next| next.saturating_duration_since(Instant::now()))
+        };
         let viewer = s.viewer;
         drop(s);
         if repaint {
@@ -261,19 +376,19 @@ impl Desktop {
             }
         }
         if let Some(delay) = later {
-            ctx.request_repaint_after(delay);
+            ctx.request_repaint_after_for(delay, egui::ViewportId::ROOT);
         }
     }
     fn begin(s: &mut State, ctx: &egui::Context, manual: bool) {
-        if s.download.is_some() || s.check.is_some() || s.ready.is_some() {
+        if s.download.is_some() || s.check.is_some() || s.armed {
             return;
         }
         s.manual = manual;
         s.problem = None;
-        s.notice = false;
-        if s.auto {
-            s.next = Some(Instant::now() + Duration::from_millis(DAY as u64));
-            s.pending_last = Some(crate::clock::now_ms());
+        s.last = crate::clock::now_ms();
+        if s.plan.enabled {
+            s.next = Some(Instant::now() + Duration::from_millis(s.plan.interval() as u64));
+            s.pending_last = Some(s.last);
         }
         #[cfg(test)]
         let request = s.check_override.unwrap_or(update::check);
@@ -293,17 +408,30 @@ impl Desktop {
         let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         s.viewer = Some(viewer);
+        Self::start_download(&mut s, ctx);
+        drop(s);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+    fn start_download(s: &mut State, ctx: &egui::Context) {
         let Some(release) = s.release.clone() else {
             return;
         };
         if s.check.is_some() || s.download.is_some() || s.ready.is_some() {
             return;
         }
-        s.notice = false;
+        s.dismissed = None;
+        s.attempted = Some(release.version.clone());
         s.problem = None;
+        s.download_problem = None;
         let bytes = s.bytes.clone();
         bytes.store(0, Ordering::Relaxed);
+        #[cfg(test)]
+        let prepare = s.prepare_override;
         s.download = Some(work_queue::UPDATES.start(Some(ctx.into()), move || {
+            #[cfg(test)]
+            if let Some(prepare) = prepare {
+                return prepare(release);
+            }
             update::prepare(release, &|n| bytes.store(n, Ordering::Relaxed))
         }));
     }
@@ -368,7 +496,7 @@ impl Desktop {
                 let Ok(text) = file_dialog::read_text_up_to(&path, preferences::MAX_BYTES) else {
                     return FileResult::Failed;
                 };
-                match Backup::decode(&text) {
+                match Backup::decode(&text, crate::ui::shortcut::custom::accept_import) {
                     Ok(v) => FileResult::Read(Box::new(v)),
                     Err(_) => FileResult::Invalid,
                 }
@@ -415,7 +543,13 @@ mod tests {
         let ctx = egui::Context::default();
         {
             let held = lock(&db);
-            host.schedule(true, &ctx);
+            host.configure(
+                Plan {
+                    enabled: true,
+                    ..Default::default()
+                },
+                &ctx,
+            );
             host.tick(&ctx);
             assert!(!host.view().checking);
             assert!(held.setting::<bool>(AUTO).is_none());
@@ -445,14 +579,172 @@ mod tests {
         let ctx = egui::Context::default();
         host.tick(&ctx);
         assert!(!host.view().checking);
-        assert!(!host.view().auto);
+        assert!(!host.view().plan.enabled);
         assert!(!host.arm());
         assert!(host.launch().is_ok());
-        host.schedule(true, &ctx);
-        host.schedule(false, &ctx);
+        host.configure(
+            Plan {
+                enabled: true,
+                ..Default::default()
+            },
+            &ctx,
+        );
+        host.configure(Plan::default(), &ctx);
         host.tick(&ctx);
         assert_eq!(lock(&db).setting::<bool>(AUTO), Some(false));
         assert!(!host.view().checking);
         assert!(host.notice().is_none());
+    }
+
+    #[test]
+    fn existing_daily_consent_survives_and_frequent_checks_resume_without_bursts() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let now = crate::clock::now_ms();
+        let host = Desktop::default();
+        lock(&db).set_setting(AUTO, &true).unwrap();
+        lock(&db).set_setting(LAST, &(now - 60_000)).unwrap();
+        host.connect(&db);
+        let daily = host.view().plan;
+        assert!(daily.enabled && !daily.frequent && !daily.download);
+        assert_eq!(
+            daily.delay(now, now - 60_000),
+            Some(Duration::from_secs(86_340))
+        );
+        let plan = Plan {
+            enabled: true,
+            frequent: true,
+            download: true,
+        };
+        host.configure(plan, &ctx);
+        host.tick(&ctx);
+        let resumed = Desktop::default();
+        resumed.connect(&db);
+        assert_eq!(resumed.view().plan, plan);
+        assert!(!resumed.view().checking);
+        assert_eq!(
+            plan.delay(now, now - 60_000),
+            Some(Duration::from_secs(1740))
+        );
+        assert_eq!(plan.delay(now, now - HALF_HOUR), Some(Duration::ZERO));
+        assert_eq!(plan.delay(now, now + DAY), Some(Duration::ZERO));
+        assert_eq!(Plan::default().delay(now, 0), None);
+    }
+    fn fake_release() -> Result<Option<Release>, Problem> {
+        Ok(Some(update::sample_installer("1.2.3").release))
+    }
+    fn until(host: &Desktop, ctx: &egui::Context, done: impl Fn(&Display) -> bool) {
+        work_queue::wait_until("desktop update", || {
+            host.tick(ctx);
+            done(&host.view())
+        });
+    }
+    #[test]
+    fn check_download_restart_are_three_separate_decisions_and_later_silences_one_version() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        host.simulate_check(fake_release);
+        lock(&host.0).prepare_override = Some(|_| Ok(update::sample_installer("1.2.3")));
+        host.configure(
+            Plan {
+                enabled: true,
+                frequent: true,
+                download: false,
+            },
+            &ctx,
+        );
+        until(&host, &ctx, |s| s.checked);
+        assert!(host.notice().is_some());
+        assert!(!host.arm());
+        assert_eq!(host.view().downloaded, None);
+        host.dismiss_notice();
+        lock(&host.0).next = Some(Instant::now());
+        host.tick(&ctx);
+        until(&host, &ctx, |s| !s.checking);
+        assert!(host.notice().is_none());
+        host.simulate_check(|| Ok(Some(update::sample_installer("1.2.4").release)));
+        lock(&host.0).next = Some(Instant::now());
+        host.tick(&ctx);
+        until(&host, &ctx, |s| !s.checking);
+        assert_eq!(host.notice().unwrap().available.unwrap().version, "1.2.4");
+        lock(&host.0).prepare_override = Some(|_| Ok(update::sample_installer("1.2.4")));
+        host.configure(
+            Plan {
+                enabled: true,
+                frequent: true,
+                download: true,
+            },
+            &ctx,
+        );
+        until(&host, &ctx, |s| s.ready);
+        assert!(host.notice().unwrap().ready);
+        assert!(!lock(&host.0).armed);
+        assert!(host.arm());
+        assert!(host.notice().is_none());
+        host.disarm();
+        assert!(host.notice().unwrap().ready);
+        assert!(host.launch().is_ok());
+
+        // Deferring one restart must not leave a long-running app stuck on
+        // an old build. A changed listing requires a fresh verification.
+        host.dismiss_notice();
+        host.simulate_check(|| Ok(Some(update::sample_installer("1.2.5").release)));
+        lock(&host.0).prepare_override =
+            Some(|release| Ok(update::sample_installer(&release.version)));
+        lock(&host.0).next = Some(Instant::now());
+        host.tick(&ctx);
+        until(&host, &ctx, |s| !s.checking && s.ready);
+        let ready = host.notice().unwrap();
+        assert_eq!(ready.available.unwrap().version, "1.2.5");
+        assert_eq!(
+            lock(&host.0).ready.as_ref().unwrap().release.version,
+            "1.2.5"
+        );
+        host.simulate_check(|| Err(Problem::Offline));
+        host.check(&ctx);
+        until(&host, &ctx, |s| !s.checking);
+        assert!(host.view().ready);
+        host.simulate_check(|| Err(Problem::Invalid));
+        host.check(&ctx);
+        until(&host, &ctx, |s| !s.checking);
+        assert!(!host.view().ready);
+        assert!(host.notice().is_none());
+        assert!(!host.arm());
+    }
+    #[test]
+    fn a_failed_automatic_download_never_arms_or_redownloads_in_a_loop() {
+        static CALLS: AtomicU64 = AtomicU64::new(0);
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        host.simulate_check(fake_release);
+        lock(&host.0).prepare_override = Some(|_| {
+            CALLS.fetch_add(1, Ordering::Relaxed);
+            Err(Problem::Integrity)
+        });
+        host.configure(
+            Plan {
+                enabled: true,
+                frequent: true,
+                download: true,
+            },
+            &ctx,
+        );
+        until(&host, &ctx, |s| s.problem.is_some());
+        assert!(!host.arm());
+        assert_eq!(host.notice().unwrap().problem, Some(Problem::Integrity));
+        for _ in 0..2 {
+            lock(&host.0).next = Some(Instant::now());
+            host.tick(&ctx);
+            until(&host, &ctx, |s| !s.checking && s.downloaded.is_none());
+        }
+        assert_eq!(CALLS.load(Ordering::Relaxed), 1);
+        assert_eq!(host.notice().unwrap().problem, Some(Problem::Integrity));
+        host.download(&ctx);
+        until(&host, &ctx, |s| s.problem.is_some());
+        assert_eq!(CALLS.load(Ordering::Relaxed), 2);
     }
 }

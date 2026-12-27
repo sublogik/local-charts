@@ -543,6 +543,22 @@ fn a_yahoo_future_or_currency_pair_keeps_trading_days_where_its_stocks_keep_the_
         MarketHours::for_market(DataSource::Binance, "GC=F"),
         MarketHours::Continuous
     );
+    for (source, symbol) in [
+        (DataSource::Yahoo, "000660.KS"),
+        (DataSource::Ibkr, "000660@KRX.KRW.123456"),
+        (DataSource::Yahoo, "2222.SR"),
+    ] {
+        let hours = MarketHours::for_market(source, symbol);
+        let grid = source.market_grid(symbol);
+        let day = ms(2026, 11, 30, 0, 0);
+        let midnight = grid.bucket_start_ms(degenview_market_core::Timeframe::DAY_1, day);
+        assert!(midnight < day);
+        for (start, length, intraday) in [(midnight, DAY_MS, false), (day + HOUR * 3, HOUR, true)] {
+            let bars = [bar(start, length, 10., 11., 9., 10.)];
+            let result = sessions(&bars, hours, intraday);
+            assert_eq!(result[0].date, (2026, 11, 30), "{symbol}");
+        }
+    }
     // Twelve Data's shares keep the US session, its pairs and coins the UTC days.
     for (symbol, hours) in [
         ("AAPL", MarketHours::UsStock),

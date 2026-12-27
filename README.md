@@ -4,7 +4,7 @@
 
 <h1 align="center">Local Charts</h1>
 
-<p align="center">A native Windows charting app for US stocks. Use your own data feed and keep your workspace on your PC.</p>
+<p align="center">Native Windows charts, stock screening and an economic calendar. Bring your own data feed and keep your workspace on your PC.</p>
 
 <p align="center">
   <strong><a href="https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe">Download for Windows x64</a></strong> &nbsp; · &nbsp;
@@ -15,7 +15,7 @@
 
 ![Local Charts on Windows showing one-minute, fifteen-minute and daily candlesticks for the same sample symbol](docs/images/windows-charts.png)
 
-*The screenshots show the Windows interface with simulated prices and example companies.*
+*Screenshots use sample data. The download link points to the latest stable release. Version 1.1 adds international listings, U.S. calendar highlights, saved screens, more capture options, editable shortcuts and background updates.*
 
 ## Open your first chart
 
@@ -62,27 +62,56 @@ Applied filters stay above the table. Click a name to open its settings, a value
 
 Use a separate feed per chart. Local Charts keeps each provider’s bars separate. See the [connection guide](docs/stock-data-sources.md) for sign-in steps, sessions and limitations.
 
+### Find the right listing
+
+With a chart focused, type a company name or ticker. Use the top row for numeric tickers and the keypad for intervals. For SK hynix, type **000660** and look for **KRX · KRW** on Interactive Brokers, or **000660.KS** on Yahoo Finance. Turn on **Preview** if you want a chart alongside the results. [Search and coverage by feed](docs/stock-data-sources.md#find-a-listing).
+
+## Economic calendar
+
+Press **Ctrl+Shift+E** or use the calendar button. Open **Filters → U.S. highlights** for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls. Pick individual reports, impact levels, countries or categories to build a different view. Filters save locally as you change them.
+
+<p>
+  <img src="docs/images/windows-calendar.png" width="320" alt="An example week of US economic reports grouped by day with actual, forecast and prior values">
+  <img src="docs/images/windows-calendar-filters.png" width="320" alt="US highlights in the calendar filter panel with five report groups selected">
+</p>
+
+## Capturing a view
+
+Use the camera menu to copy the **selected chart**, **all charts** in the layout, **the application window**, or **just the right sidebar**. You can also select a region. Right-clicking a chart and choosing **Copy chart image** always targets that chart.
+
+**Include sidebar** is off by default. Turn it on in the camera menu to include the right panels in **Copy window**. The choice is remembered and also applies to its keyboard shortcut. Window and sidebar captures go straight to your clipboard. Check other visible content, including tab names, before sharing. **Copy link** is a separate action that uploads a chart to your chosen image host with permission.
+
 ## Shortcuts
 
 | Keys | Action |
 | --- | --- |
 | **Alt+H** · **Alt+V** | Draw a horizontal or vertical line under the pointer |
 | **Alt+T** · **Alt+F** · **Alt+Shift+R** | Select trend line, Fibonacci retracement or rectangle |
+| **Letters or top-row digits** | Start a symbol search, including leading zeros |
+| **Numpad digits** · **,** | Change the interval on Windows |
 | **Ctrl+K** · **/** | Search symbols or open indicators |
+| **Ctrl+Shift+S** · **Ctrl+Alt+S** | Copy or save the selected chart |
+| **Ctrl+,** | Open Settings |
 | **Ctrl+T** · **Ctrl+W** | Open or close a tab |
 | **F1** | Open Help & FAQ |
 
-[Windows guide](WINDOWS.md) · [Indicator templates](docs/indicator-templates.md) · [Resource use](docs/performance.md)
+To change a binding, open **Settings → Keyboard shortcuts**. Click an action, press a combination and confirm **Move shortcut** if another chart action uses it. Press **Esc** to cancel, or restore an individual action or all defaults. To use **Ctrl+Shift+S** for the whole window, select **Copy window** and press those keys. The menu will reflect the new assignment.
+
+[All Windows shortcuts and gestures](docs/windows-shortcuts.md) · [Windows guide](WINDOWS.md) · [Indicator templates](docs/indicator-templates.md) · [Resource use](docs/performance.md)
 
 ## Updates and backups
 
+**Upgrading from 1.0.1?** Open **Settings → About → Check for Updates…**. Choose **Download update**, then **Install and exit**. Follow the setup prompts. Setup updates your current installation and keeps your profile.
+
 **Upgrading from 1.0.0?** Use the [Windows installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) directly. Close Local Charts and install over the existing copy. Version 1.0.1 fixes a freeze in the update settings.
 
-Press **Ctrl+,** to open Settings, then select **About → Check for Updates…**. Choose **Download update** and wait for the checksum to match. **Install and exit** saves your session and closes the app before launching the installer. You can turn on **Check GitHub daily** for automatic checks. Downloading and installing stay under your control.
+In **1.1 and later**, press **Ctrl+,** and open **About**. Use **Check for Updates…** for a manual check, or turn on **Check GitHub in the background** and choose a 30-minute or daily schedule. Checks are off on a fresh install. Existing daily schedules stay daily. **Download updates automatically** is a separate opt-in.
+
+A published stable release appears at the bottom left. Choose **Download update** if needed. Once the installer matches the SHA-256 digest from GitHub, choose **Restart to update**. Local Charts checks for unsaved scripts, saves the session, closes its windows and runs setup. Setup reopens Local Charts after a successful installation. You can dismiss the prompt and return to **About** later.
 
 You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
 
-Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, scanner filters and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
+Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
 
 ## Privacy
 
@@ -102,8 +131,9 @@ The app is written in Rust. The provider selection build is at `target\share-pay
 
 - **Data and sessions**  Five stock sources, explicit provider choice, US session controls and Gateway activity counters.
 - **Workspace**  Windows shortcuts, multiwindow restore, chart grids, collapsible details, indicator templates and pasteable cards.
-- **Research**  Editable stock screens, local CSV analysis, SEC metrics and multi-timeframe moving-average distances.
-- **Windows**  A per-user installer, a local setup guide, settings import and export, and an optional GitHub update check.
+- **Research**  Named stock screens, local CSV analysis, SEC metrics, multi-timeframe moving-average distances and economic report filters.
+- **Workflow**  Type-to-search, a compact symbol picker, configurable shortcuts, private window captures and expanded Pine Studio editing.
+- **Windows**  A per-user installer, a local setup guide, settings import and export, and optional GitHub downloads with a restart prompt.
 
 ## Credits and license
 

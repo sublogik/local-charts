@@ -180,6 +180,17 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
 /// What `ticker` names to the program: an option contract by its OCC symbol, which is the
 /// program's local symbol with the root padded to six, else a share.
 pub(super) fn contract(ticker: &str) -> Contract {
+    if let Some(listing) = degenview_market_core::market::ibkr_listing::parse(ticker) {
+        return Contract {
+            contract_id: listing.con_id,
+            security_type: Some(SecurityType::Stock),
+            symbol: listing.ticker.replace('.', " ").into(),
+            exchange: "SMART".into(),
+            primary_exchange: listing.exchange.into(),
+            currency: listing.currency.into(),
+            ..Contract::default()
+        };
+    }
     if option::parse(ticker).is_some() {
         let (root, tail) = ticker.split_at(ticker.len() - OCC_TAIL);
         return Contract {

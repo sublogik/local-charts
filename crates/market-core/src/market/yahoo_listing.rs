@@ -1,16 +1,7 @@
-//! Yahoo Finance listings outside the US, named by suffix: ETFs on supported central-European
-//! exchanges, shares and ETFs on the Toronto exchanges (`.TO` the TSX, `.V` TSX Venture), shares
-//! and funds on the Saudi Exchange (`.SR`, Tadawul) and shares and funds on the Bolsa de Valores
-//! de Colombia (`.CL`, `BVC`).
-//!
-//! Each is one row of [`LISTINGS`]: what its prices are in, where its candles are cut and when its
-//! exchange trades ([`schedule`]). A new market is a new row.
-//!
-//! The Saudi Exchange cuts its buckets on the Riyadh clock (`Grid::Zoned`), the Colombian one on
-//! Bogotá's, though its hours are New York's ([`schedule::BVC`]). The Toronto exchanges
-//! keep New York's hours on their own calendar (`Grid::Toronto`), which says when they trade. The
-//! European ones do not use the New York session: we normalize Yahoo's local-midnight daily stamps
-//! to UTC dates and use a weekday UTC grid, and their intraday candles are cut on UTC.
+//! Stocks and ETFs outside the US, identified by their Yahoo Finance suffix.
+//! Each listing names its price unit, candle grid, regular schedule and trading date.
+//! Session grids handle US and Canadian holidays. Asian markets use exchange-local
+//! days. In Europe, convert local dates to UTC dates before grouping days and weeks.
 
 use crate::market::bucket::{BOGOTA_ZONE, Grid, RIYADH_ZONE};
 use crate::market::schedule::{self, Clock, Schedule};
@@ -21,6 +12,8 @@ use crate::market::schedule::{self, Clock, Schedule};
 pub enum SessionDays {
     /// The exchange's trading date, on Central European hours.
     CentralEurope,
+    /// The trading date carried by the listing's own grid.
+    Listing,
     /// The regular session in Toronto.
     Toronto,
     /// The Saudi Exchange's trading date.
@@ -40,8 +33,6 @@ pub struct Listing {
     pub grid: Grid,
     /// When its exchange trades; `None` where the grid's session says that.
     pub schedule: Option<&'static Schedule>,
-    /// Whether its shares are charted, and not its ETFs alone.
-    pub shares: bool,
     /// Whether Yahoo stamps one more price at the moment a session shuts, with no volume.
     pub closing_print: bool,
     /// What a day of it is in session statistics.
@@ -53,7 +44,6 @@ const EUROPE: Listing = Listing {
     exchange: None,
     grid: Grid::WeekdayUtc,
     schedule: Some(&schedule::CENTRAL_EUROPE),
-    shares: false,
     closing_print: false,
     days: SessionDays::CentralEurope,
 };
@@ -68,7 +58,6 @@ const TSX: Listing = Listing {
     exchange: Some("TSX"),
     grid: Grid::Toronto,
     schedule: None,
-    shares: true,
     closing_print: false,
     days: SessionDays::Toronto,
 };
@@ -83,7 +72,6 @@ const TADAWUL: Listing = Listing {
     exchange: Some("TADAWUL"),
     grid: Grid::Zoned(&RIYADH_ZONE),
     schedule: Some(&schedule::TADAWUL),
-    shares: true,
     closing_print: true,
     days: SessionDays::Riyadh,
 };
@@ -93,23 +81,106 @@ const BVC: Listing = Listing {
     exchange: Some("BVC"),
     grid: Grid::Zoned(&BOGOTA_ZONE),
     schedule: Some(&schedule::BVC),
-    shares: true,
     closing_print: false,
     days: SessionDays::Bogota,
 };
 
-/// The supported suffixes and what each says of its market.
-const LISTINGS: [(&str, Listing); 12] = [
+const fn asia(
+    exchange: &'static str,
+    currency: &'static str,
+    schedule: &'static Schedule,
+) -> Listing {
+    let Clock::Zone(zone) = schedule.clock() else {
+        panic!("local clock required")
+    };
+    Listing {
+        currency,
+        exchange: Some(exchange),
+        grid: Grid::Zoned(zone),
+        schedule: Some(schedule),
+        closing_print: true,
+        days: SessionDays::Listing,
+    }
+}
+
+/// Suffixes must be unambiguous. In London, GBp means pence. GBP funds must
+/// not be presented on a pence scale even though the codes differ only in case.
+const LISTINGS: &[(&str, Listing)] = &[
+    ("KS", asia("KRX", "KRW", &schedule::KOREA)),
+    ("KQ", asia("KOSDAQ", "KRW", &schedule::KOREA)),
+    ("T", asia("TSE", "JPY", &schedule::JAPAN)),
+    ("HK", asia("HKEX", "HKD", &schedule::HONG_KONG)),
+    ("TW", asia("TWSE", "TWD", &schedule::TAIWAN)),
+    ("TWO", asia("TPEX", "TWD", &schedule::TAIWAN)),
+    ("SS", asia("SSE", "CNY", &schedule::CHINA)),
+    ("SZ", asia("SZSE", "CNY", &schedule::CHINA)),
+    ("SI", asia("SGX", "SGD", &schedule::SINGAPORE)),
+    ("NS", asia("NSE", "INR", &schedule::INDIA)),
+    ("BO", asia("BSE", "INR", &schedule::INDIA)),
+    (
+        "L",
+        Listing {
+            exchange: Some("LSE"),
+            currency: "GBp",
+            schedule: Some(&schedule::LONDON),
+            days: SessionDays::Listing,
+            ..EUROPE
+        },
+    ),
     ("PA", EUROPE),
-    ("DE", EUROPE),
+    (
+        "DE",
+        Listing {
+            exchange: Some("XETR"),
+            ..EUROPE
+        },
+    ),
     ("AS", EUROPE),
-    ("MI", EUROPE),
-    ("MC", EUROPE),
+    (
+        "MI",
+        Listing {
+            exchange: Some("MIL"),
+            ..EUROPE
+        },
+    ),
+    (
+        "MC",
+        Listing {
+            exchange: Some("BME"),
+            ..EUROPE
+        },
+    ),
     ("BR", EUROPE),
-    ("VI", EUROPE),
-    ("SW", SWITZERLAND),
+    (
+        "VI",
+        Listing {
+            exchange: Some("VIE"),
+            ..EUROPE
+        },
+    ),
+    (
+        "SW",
+        Listing {
+            exchange: Some("SIX"),
+            ..SWITZERLAND
+        },
+    ),
     ("TO", TSX),
     ("V", TSX_VENTURE),
+    (
+        "CN",
+        Listing {
+            exchange: Some("CSE"),
+            ..TSX
+        },
+    ),
+    (
+        "NE",
+        Listing {
+            exchange: Some("NEO"),
+            ..TSX
+        },
+    ),
     ("SR", TADAWUL),
     ("CL", BVC),
 ];
@@ -161,8 +232,9 @@ pub fn currency(symbol: &str) -> Option<&'static str> {
 /// The UTC midnight of the local trading date to which a European listing's daily candle belongs:
 /// Yahoo stamps it at its local midnight. `None` for any other symbol.
 pub fn day_open_ms(symbol: &str, stamp_ms: i64) -> Option<i64> {
-    find(symbol).filter(|listing| listing.grid == Grid::WeekdayUtc)?;
-    Some(Clock::CentralEurope.local_ms(stamp_ms).div_euclid(DAY_MS) * DAY_MS)
+    let listing = find(symbol).filter(|listing| listing.grid == Grid::WeekdayUtc)?;
+    let clock = listing.schedule?.clock();
+    Some(clock.local_ms(stamp_ms).div_euclid(DAY_MS) * DAY_MS)
 }
 
 const DAY_MS: i64 = 86_400_000;
@@ -181,11 +253,50 @@ mod tests {
             ("VUSA.AS", "EUR"),
             ("SPY.SW", "CHF"),
             ("ECOPETROL.CL", "COP"),
+            ("000660.KS", "KRW"),
+            ("247540.KQ", "KRW"),
+            ("0700.HK", "HKD"),
+            ("2330.TW", "TWD"),
+            ("6488.TWO", "TWD"),
+            ("7203.T", "JPY"),
+            ("600519.SS", "CNY"),
+            ("000001.SZ", "CNY"),
+            ("D05.SI", "SGD"),
+            ("RELIANCE.NS", "INR"),
+            ("RELIANCE.BO", "INR"),
+            ("VOD.L", "GBp"),
+            ("GTII.CN", "CAD"),
         ] {
             assert_eq!(currency(symbol), Some(expected), "{symbol}");
         }
         assert_eq!(currency("SPY"), None);
-        assert_eq!(currency("EWJ.T"), None);
+        assert_eq!(currency("EWJ.XX"), None);
+    }
+
+    #[test]
+    fn local_dates_breaks_and_fractional_offsets_follow_the_listing() {
+        let monday = crate::calendar::days_from_civil(2026, 7, 6) * DAY_MS;
+        let korea = super::find("000660.KS").unwrap();
+        let session = korea.schedule.unwrap();
+        assert!(!session.is_open(monday - 1));
+        assert!(session.is_open(monday));
+        assert!(session.is_open(monday + 6 * HOUR_MS));
+        assert!(!session.is_open(monday + 7 * HOUR_MS));
+        assert!(!session.is_open(monday - DAY_MS));
+        assert_eq!(korea.grid.dated_ms(monday - 9 * HOUR_MS), monday);
+        let hk = super::find("0700.HK").unwrap().schedule.unwrap();
+        assert!(hk.is_open(monday + 2 * HOUR_MS));
+        assert!(!hk.is_open(monday + 4 * HOUR_MS));
+        assert!(hk.is_open(monday + 5 * HOUR_MS));
+        let nse = super::find("RELIANCE.NS").unwrap().schedule.unwrap();
+        let open = monday + 225 * 60_000;
+        assert!(!nse.is_open(open - 1));
+        assert!(nse.is_open(open));
+        assert_eq!(super::day_open_ms("VOD.L", monday - HOUR_MS), Some(monday));
+        assert_eq!(
+            super::day_open_ms("VOD.L", monday - HOUR_MS - 1),
+            Some(monday - DAY_MS)
+        );
     }
 
     #[test]
@@ -196,7 +307,6 @@ mod tests {
         assert_eq!(listing.currency, "COP");
         assert_eq!(listing.grid, Grid::Zoned(&BOGOTA_ZONE));
         assert_eq!(listing.schedule, Some(&schedule::BVC));
-        assert!(listing.shares);
         assert_eq!(currency("ecopetrol.cl"), Some("COP"));
         assert_eq!(suffix_of("bvc"), Some("CL"));
     }
@@ -230,7 +340,7 @@ mod tests {
         assert_eq!(listing.currency, "SAR");
         assert_eq!(listing.grid, Grid::Zoned(&RIYADH_ZONE));
         assert_eq!(listing.schedule, Some(&schedule::TADAWUL));
-        assert!(listing.shares && listing.closing_print);
+        assert!(listing.closing_print);
         assert_eq!(currency("1120.sr"), Some("SAR"));
         assert_eq!(suffix_of("tadawul"), Some("SR"));
         assert_eq!(find("2222"), None);

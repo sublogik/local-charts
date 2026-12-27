@@ -2,13 +2,12 @@
 //! asset list for search. All need the saved keys.
 //!
 //! Its concerns are beside this file: `klines` (bars, and the SIP delay that decides which
-//! requests are worth making), `catalog` (the asset list and the search over it), `funds` (which
-//! of its assets are ETFs, from the US listing directories), `wire` (the
+//! requests are worth making), `catalog` (asset search using the shared US directory
+//! for ETF status), `wire` (the
 //! saved keys and what the statuses of each kind of request mean), `options` (chains), `quotes`
 //! (watchlist prices) and `quote_stream` (the trades of the stocks readers name, tick by tick).
 
 mod catalog;
-mod funds;
 mod klines;
 mod options;
 mod quote_stream;
@@ -18,7 +17,7 @@ mod tests;
 mod wire;
 
 use self::catalog::Asset;
-use super::catalog::Catalog;
+use super::catalog::{Catalog, us::Directory};
 use super::ports::clock::Clock;
 use super::ports::context::MarketContext;
 use super::ports::credentials::Credentials;
@@ -43,8 +42,8 @@ pub struct Alpaca {
     credentials: Arc<dyn Credentials>,
     /// Every tradable asset (the response is tens of megabytes), downloaded at most once a day.
     catalog: Catalog<Asset>,
-    /// The symbols the US listings mark as ETFs, which the asset list does not say.
-    funds: Catalog<String>,
+    /// The asset list does not identify ETFs.
+    directory: Arc<Directory>,
     /// What the delayed tape last said of each symbol, so that it is not asked on every quote
     /// round.
     extended: Mutex<HashMap<String, quotes::HeldExtended>>,
@@ -53,7 +52,12 @@ pub struct Alpaca {
 }
 
 impl Alpaca {
+    #[cfg(test)]
     pub fn new(context: &MarketContext) -> Self {
+        Self::with_directory(context, Directory::new(context))
+    }
+
+    pub(crate) fn with_directory(context: &MarketContext, directory: Arc<Directory>) -> Self {
         Self {
             http: context.http.clone(),
             clock: context.clock.clone(),
@@ -65,11 +69,7 @@ impl Alpaca {
                 "catalog_alpaca_v2",
                 context,
             ),
-            funds: Catalog::new(
-                Listing::spot(DataSource::Alpaca),
-                "catalog_us_funds_v1",
-                context,
-            ),
+            directory,
             extended: Mutex::default(),
             contracts: Mutex::default(),
         }

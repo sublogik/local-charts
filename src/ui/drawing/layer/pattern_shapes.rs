@@ -68,6 +68,7 @@ fn middle(a: Pos2, b: Pos2) -> Pos2 {
 /// A dashed line a ratio is measured along.
 fn measuring(from: Pos2, to: Pos2, style: &DrawingStyle) -> Styled {
     Styled {
+        level: None,
         path: vec![from, to],
         color: style.stroke.color,
         width: MEASURE_WIDTH,
@@ -259,6 +260,7 @@ fn cycle_shape(
     match kind {
         CycleKind::CyclicLines => {
             screen.styled.push(Styled {
+                level: None,
                 path: vec![pa, pb],
                 color: JOINING_LINE,
                 width: 1.0,

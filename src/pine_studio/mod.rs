@@ -12,14 +12,18 @@ pub mod debug;
 pub mod drawer;
 pub mod editor;
 pub mod inputs;
+mod keyboard;
 pub mod library;
 mod menu_bar;
 mod migrate_swift;
 mod open_script;
+mod palette;
 mod preview;
 pub mod profiler;
 mod rail;
 mod sheets;
+mod tabs;
+pub(crate) use tabs::{Document, Editors};
 pub mod theme_preview;
 mod workspace;
 
@@ -52,8 +56,14 @@ use std::time::{Duration, Instant};
 /// What the Pine Studio asks the app to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PineStudioAction {
+    NewEditor {
+        window: bool,
+    },
+    FocusEditor(u64),
+    RevealSource(crate::model::pine::logs_view::SourceTarget),
     /// Add the script to the focused chart.
     AddToChart {
+        update: bool,
         script_id: String,
         name: String,
         source: String,
@@ -115,6 +125,7 @@ pub(crate) struct OpenScript {
 
 pub(crate) enum Sheet {
     New {
+        kind: ScriptType,
         name: String,
         error: Option<String>,
         needs_focus: bool,
@@ -137,6 +148,9 @@ pub struct PineStudio {
     id: u64,
     shared: SharedStore,
     script_store: Option<ScriptStore>,
+    membership: tabs::Membership,
+    keys: keyboard::Keys,
+    palette: Option<palette::Palette>,
     pub(crate) scripts: Vec<LocalScript>,
     loaded: bool,
     last_scan: Instant,
@@ -190,6 +204,9 @@ impl PineStudio {
         let prefs = LayoutPrefs::load(&shared);
         Self {
             id,
+            membership: Default::default(),
+            keys: Default::default(),
+            palette: None,
             picker: Picker::new(shared.clone(), id),
             preview: workspace::PreviewState::load(&shared),
             logs: drawer::logs::LogsPane::load(&shared),
@@ -309,7 +326,9 @@ impl PineStudio {
         let others: Vec<LocalScript> = self
             .scripts
             .iter()
-            .filter(|script| Some(&script.id) != open_id.as_ref())
+            .filter(|script| {
+                Some(&script.id) != open_id.as_ref() && self.membership.other(&script.id).is_none()
+            })
             .cloned()
             .collect();
         for script in others {
@@ -439,6 +458,7 @@ impl PineStudio {
         // Before the toolbar and the editor: a picker takes the arrows, Return and Escape
         // before either sees them.
         self.picker_ui(&ctx);
+        self.palette_ui(&ctx);
         if let Some(source) = self.preview.market_picker(&ctx) {
             self.open_market_settings(source);
         }
@@ -500,10 +520,13 @@ impl PineStudio {
 
     /// Whether the script picker or the market picker covers the studio.
     fn under_picker(&self) -> bool {
-        self.picker.is_open() || self.preview.picking_market()
+        self.palette.is_some() || self.picker.is_open() || self.preview.picking_market()
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
+        if self.editor_shortcuts(ctx) {
+            return;
+        }
         let (save, picker, chart, new_script) = ctx.input(|i| {
             (
                 shortcut::SAVE.peek(i),
@@ -636,6 +659,10 @@ impl PineStudio {
             && self.scripts.iter().any(|s| s.id == id)
         {
             self.open_script(&id);
+        }
+        if self.open.is_none() {
+            let _ = self.membership.select(None);
+            self.prefs.selected_script_id = None;
         }
     }
 

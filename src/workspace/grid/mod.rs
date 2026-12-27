@@ -79,8 +79,19 @@ impl ChartWorkspace {
         // Before the cards are drawn, or a chart takes the Escape that ends the drag.
         splitter::settle(ui.ctx(), &mut self.grid_resize);
         // What is drawn: the grid, with the sizes of an edge being dragged.
-        let mut plan = self.columns.clone();
-        if let Some(held) = &self.grid_resize {
+        if self.charts.len() <= 1 {
+            self.solo_chart = false;
+        }
+        let mut plan = if self.solo_chart
+            && let Some(id) = self.resolved_focused_id()
+        {
+            vec![degenview_chart_core::grid::ChartColumn::new(id, vec![id])]
+        } else {
+            self.columns.clone()
+        };
+        if !self.solo_chart
+            && let Some(held) = &self.grid_resize
+        {
             held.preview().apply(&mut plan);
         }
         let index_map: HashMap<u64, usize> = self
@@ -90,13 +101,15 @@ impl ChartWorkspace {
             .map(|(index, chart)| (chart.id, index))
             .collect();
         let focused = self.focused;
-        let multi = self.charts.len() > 1;
+        let multi = self.charts.len() > 1 && !self.solo_chart;
+        let mut toggle_solo = None;
         let crosshair = self.crosshair;
         let share_crosshair = self.sync.crosshair;
         let mut crosshair_update: Option<CrosshairInfo> = None;
         let mut hover_update: Option<(u64, crate::model::Anchor)> = None;
         let placing_line = self.context.line_key.is_some();
         let mut line_anchor = None;
+        let mut price_action = None;
         self.tools.give_pointer_to_tool();
         self.give_pointer_to_tool_over_selection();
         let selecting_portion = self.is_selecting_portion();
@@ -597,6 +610,9 @@ impl ChartWorkspace {
                         if let Some(anchor) = pointer.hover_anchor {
                             hover_update = Some((chart_id, anchor));
                         }
+                        if let Some(anchor) = pointer.price_action {
+                            price_action = Some((chart_id, anchor));
+                        }
                         if placing_line && let Some((anchor, pane)) = pointer.drawing_anchor() {
                             line_anchor = Some((chart_id, anchor, pane));
                         }
@@ -613,6 +629,24 @@ impl ChartWorkspace {
 
                 if drawn.focus_requested {
                     commands.push(ChartCommand::Focus(chart_id));
+                }
+                if self.charts.len() > 1
+                    && !sheet_up
+                    && !selecting_portion
+                    && !replay_selecting
+                    && !zoom_armed
+                    && !placing_line
+                    && active_tool == crate::model::Tool::Cursor
+                    && cursor.caps().edits_drawings
+                    && !self.covered_for_keys(&ctx)
+                    && price_action.is_some_and(|(id, _)| id == chart_id)
+                    && ui.input(|i| {
+                        i.modifiers == egui::Modifiers::ALT
+                            && i.pointer.primary_clicked()
+                            && i.pointer.interact_pos().is_some_and(|p| rect.contains(p))
+                    })
+                {
+                    toggle_solo = Some(chart_id);
                 }
                 if drawn.remove_requested {
                     commands.push(ChartCommand::Remove(chart_id));
@@ -649,13 +683,15 @@ impl ChartWorkspace {
         // After the cards, so an edge wins over the plot under it.
         let resizable =
             dragged.is_none() && !selecting_portion && !replay_selecting && !logs_picking;
-        if let Some(resize) = splitter::show(
-            ui,
-            grid_rect,
-            &self.columns,
-            &mut self.grid_resize,
-            resizable,
-        ) {
+        if !self.solo_chart
+            && let Some(resize) = splitter::show(
+                ui,
+                grid_rect,
+                &self.columns,
+                &mut self.grid_resize,
+                resizable,
+            )
+        {
             resize.apply(&mut self.columns);
         }
 
@@ -667,15 +703,23 @@ impl ChartWorkspace {
             ctx.request_repaint();
         }
 
-        self.drive_grid_drag(
-            &ctx,
-            dragged,
-            grid_rect,
-            zones,
-            can_add_column,
-            previewed,
-            &mut commands,
-        );
+        if !self.solo_chart {
+            self.drive_grid_drag(
+                &ctx,
+                dragged,
+                grid_rect,
+                zones,
+                can_add_column,
+                previewed,
+                &mut commands,
+            );
+        }
+        if let Some(id) = toggle_solo {
+            self.solo_chart = !self.solo_chart;
+            self.grid_resize = None;
+            commands.push(ChartCommand::Focus(id));
+            ctx.request_repaint();
+        }
         drawing_escape |= self.drive_portion_selection(&ctx, grid_rect);
         self.show_favorites_bar(&ctx, grid_rect, window);
 
@@ -731,6 +775,7 @@ impl ChartWorkspace {
             }
         }
 
+        self.context.price_action = price_action;
         let previous_crosshair = self.crosshair;
         self.crosshair = crosshair_update;
         if self.crosshair != previous_crosshair {

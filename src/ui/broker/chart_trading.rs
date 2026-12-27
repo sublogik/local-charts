@@ -22,6 +22,7 @@ use crate::model::broker::ticket::display;
 use crate::ui::accessibility;
 use crate::ui::broker::badge::LIVE;
 use crate::ui::chart::card::PriceScale;
+use crate::ui::paper::chart_trading::MarkerDrag;
 use crate::ui::paper::chart_trading::{Drag, Pill, marker, paint_resting_marker};
 use crate::ui::theme;
 
@@ -109,7 +110,18 @@ impl BrokerCardState {
             let y = dragging.unwrap_or_else(|| scale.y(line.price));
             let shown = landing.map_or_else(|| line.price_text.clone(), display);
             let pill = line_pill(line, &shown);
-            let result = marker(ui, plot, y, &pill, id, line.can_edit);
+            let result = marker(
+                ui,
+                plot,
+                y,
+                &pill,
+                id,
+                if line.can_edit {
+                    MarkerDrag::Single
+                } else {
+                    MarkerDrag::Off
+                },
+            );
             if result.closed && line.can_cancel {
                 ui.ctx().data_mut(|data| data.remove::<f32>(id.with("y")));
                 actions.push(BrokerOverlayAction::Cancel(line.id.clone()));

@@ -586,6 +586,8 @@ mod tests {
             time_in_force: PaperTimeInForce::Day,
             status: PaperOrderStatus::PartiallyFilled,
             role: PaperOrderRole::Entry,
+            take_profit: None,
+            stop_loss: None,
             parent_order_id: None,
             oco_group_id: None,
             stop_triggered: false,

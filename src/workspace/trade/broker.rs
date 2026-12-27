@@ -28,7 +28,7 @@ use degenview_brokers::model::ticket::TicketKind;
 
 impl ChartWorkspace {
     /// The venue of the broker this tab trades at, and how the user trades there.
-    fn active_broker(&self) -> Option<(Arc<dyn TradingBackend>, BrokerPrefs)> {
+    pub(super) fn active_broker(&self) -> Option<(Arc<dyn TradingBackend>, BrokerPrefs)> {
         let hub = self.trade.hub.as_ref()?;
         let prefs = hub.prefs(self.trade.venue)?;
         Some((hub.backend(self.trade.venue)?, prefs))
@@ -47,7 +47,7 @@ impl ChartWorkspace {
         self.replay.is_engaged()
     }
 
-    fn broker_market(chart: &Chart) -> Option<MarketRef> {
+    pub(super) fn broker_market(chart: &Chart) -> Option<MarketRef> {
         chart.is_market().then(|| MarketRef {
             source: chart.source.watchlist_slug().to_lowercase(),
             symbol: chart.symbol.clone(),
@@ -197,6 +197,10 @@ impl ChartWorkspace {
             TicketKind::Limit => OrderClass::Limit,
             TicketKind::StopLimit => OrderClass::StopLimit,
         };
+        if self.trade.sheet.is_sending() {
+            return;
+        }
+        self.focus_chart(self.charts[chart_index].id);
         self.start_order(request.side, Some(class), request.price);
         if request.kind == TicketKind::Market && request.side == Side::Buy {
             self.trade.sheet.draft.spend_in_quote = prefs.spend_in_quote_by_default;

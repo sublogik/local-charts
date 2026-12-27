@@ -55,7 +55,11 @@ pub fn run_gui_with(
     // Apply confirmed preference imports after the former session has flushed,
     // before any tab, window or provider begins reading the new settings.
     if paths::PERSONAL
-        && store::preferences::apply_pending(&degenview_market_core::lock::lock(&store)).is_err()
+        && store::preferences::apply_pending(
+            &degenview_market_core::lock::lock(&store),
+            ui::shortcut::custom::accept_import,
+        )
+        .is_err()
     {
         crash_report::note("settings import rolled back");
     }
@@ -112,6 +116,11 @@ pub fn run_gui_with(
         // Before the renderer starts: a driver that crashes while it is probed leaves no other trace.
         crash_report::note(graphics.note());
         let options = eframe::NativeOptions {
+            #[cfg(windows)]
+            event_loop_builder: Some(Box::new(|builder| {
+                use winit::platform::windows::EventLoopBuilderExtWindows;
+                builder.with_msg_hook(ui::window::digits::observe);
+            })),
             wgpu_options: graphics.configure(eframe::NativeOptions::default().wgpu_options),
             viewport: egui::ViewportBuilder::default()
                 .with_title(build_info::NAME)

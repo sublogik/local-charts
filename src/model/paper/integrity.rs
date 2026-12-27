@@ -75,6 +75,8 @@ impl PaperTradingSnapshot {
             let prices = [
                 order.limit_price,
                 order.stop_price,
+                order.take_profit,
+                order.stop_loss,
                 order.average_fill_price,
             ];
             if prices

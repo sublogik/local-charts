@@ -118,12 +118,36 @@ pub(super) struct Styled {
     pub color: Rgba,
     pub width: f32,
     pub dash: LineDash,
+    /// Identifies the exact source of a projected Fib or Gann level, even after sorting.
+    pub level: Option<LevelKey>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct LevelKey {
+    pub ratio: f32,
+    pub alt: bool,
+    pub family: LevelFamily,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LevelFamily {
+    Main,
+    Second,
+    Third,
 }
 
 impl Styled {
+    pub(super) fn family(mut self, family: LevelFamily) -> Self {
+        if let Some(level) = self.level.as_mut() {
+            level.family = family;
+        }
+        self
+    }
+
     pub(super) fn new(path: Vec<Pos2>, line: &MiddleLine) -> Self {
         Self {
             path,
+            level: None,
             color: line.color,
             width: line.width,
             dash: line.dash,

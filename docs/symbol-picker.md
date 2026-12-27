@@ -3,8 +3,13 @@
 `src/ui/chart/symbol_picker/` is the one modal for choosing what goes on a chart: a market, a
 prediction market, a CoinMarketCap index or a view of the user's portfolios. It opens from
 
+- typing on a focused market chart. `workspace/input::symbol_seed` carries the initial text into
+  live search. Top-row digits preserve leading zeros. Windows reports the two digit rows with
+  the same egui key, so `ui/window/digits.rs` tracks only which row produced the first digit
+  in this app's input frame. The keypad and comma open the interval picker. A text editor or
+  open modal keeps the keyboard.
 - the symbol button at the left of the toolbar and ⌘K / Ctrl+K (`shortcut::SYMBOL_SEARCH`, handled in
-  `workspace/input.rs`): **Chart** mode, a pick replaces the focused chart's market;
+  `workspace/input/mod.rs`): **Chart** mode, a pick replaces the focused chart's market;
 - the new-tab page's search launcher: **Add** mode, a pick adds a chart
   (`ChartWorkspace::open_add_picker`); the toolbar has no Add Chart button, ⇧Return and the row's plus
   add from Chart mode;
@@ -226,7 +231,9 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
   Watchlists. A list too narrow for 110 pt of description drops that column and says the description
   under the symbol instead. Prediction, index and portfolio rows run their titles across Symbol and
   Description and share the Venue column.
-- **Detail panel** (300 to 344 pt; hidden when the *sheet* is narrower than 760 pt): small artwork,
+- **Preview** starts off to keep the list compact. Enabling it restores the detail panel where
+  there is enough room. With preview off, the highlighted result does not need a quote subscription.
+- **Detail panel** (300 to 344 pt, hidden when the sheet is narrower than 760 pt) contains artwork,
   ticker and what it trades, price and change from the quote feed (the percent at two decimals, with
   the amount beside it, trimmed of trailing zeros, only while both fit), one line with the exchange
   and, to its right, "Open 24/7" for crypto or the stock's market state (a long exchange name is cut
@@ -332,7 +339,13 @@ ranking, so the dollar markets are never cut off by the odd quotes.
 for its rate-limit slot instead of running beside its candle requests; the rest run on search workers
 of their own, so a busy chart never delays the list. It keeps every
 answer under `(query, provider)` so switching tabs or venues re-reads instead of re-asking, and
-reports a failing provider without hiding the others. Stocks need an Alpaca key: a missing key
+reports a failing provider without hiding the others. Interactive Brokers returns qualified
+contracts, keeping the primary exchange and currency beside the ticker. Yahoo supports suffixes
+for international listings. Schwab and Massive search company names in the cached US directories
+and allow direct ticker entry for shares outside those files. Directory entries are spelling
+suggestions. Coverage depends on the selected provider. See [feed examples](stock-data-sources.md#find-a-listing).
+
+Alpaca requires a key. A missing key
 (`ErrorKind::MissingKey`) shows a card pinned to the bottom of the list with an Open Settings
 button (`Output::OpenAlpacaSettings`); any other Alpaca failure shows its message without the button.
 On a broad search, where stocks still come from Yahoo Finance, the card only advertises Alpaca and has

@@ -141,6 +141,7 @@ pub enum WatchlistAction {
         instrument: InstrumentId,
         flag: Option<WatchlistFlag>,
     },
+    ToggleFlags(Vec<InstrumentId>),
     // Exchange.
     Import {
         list: EntryId,
@@ -243,6 +244,11 @@ pub struct WatchlistSidebarState {
     /// that deletes a drawing would also drop the symbol from its list. A press outside the
     /// sidebar takes it back.
     keys_armed: bool,
+    group: crate::ui::kit::row_keys::Selection<EntryId>,
+    /// Passive browsing uses the chart's spare arrow and space keys only.
+    pub(crate) browse: bool,
+    pub(crate) show_lists: bool,
+    pub(crate) add_to: Option<WatchlistInstrument>,
     prompt: Option<PromptKind>,
     prompt_text: String,
     confirm_delete: bool,
@@ -275,6 +281,10 @@ impl Default for WatchlistSidebarState {
             focus_filter: false,
             selected_entry: None,
             keys_armed: false,
+            group: Default::default(),
+            browse: false,
+            show_lists: false,
+            add_to: None,
             prompt: None,
             prompt_text: String::new(),
             confirm_delete: false,
@@ -333,8 +343,18 @@ impl WatchlistSidebarState {
         self.selected_list = id;
     }
 
+    pub(crate) fn owns_keys(&self) -> bool {
+        self.keys_armed && !self.stock.list_folded
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.keys_armed = false;
+        self.group.clear();
+    }
+
     /// Selects a row the person picked, so that Enter and Delete act on it.
     pub fn select_entry(&mut self, id: EntryId) {
+        self.group.clear();
         self.selected_entry = Some(id);
         self.keys_armed = true;
     }
@@ -350,11 +370,12 @@ impl WatchlistSidebarState {
                     .is_some_and(|pos| !panel.contains(pos))
         });
         if pressed_elsewhere {
-            self.keys_armed = false;
+            self.disarm();
         }
     }
 
     pub fn select_list(&mut self, id: EntryId) {
+        self.disarm();
         self.selected_list = Some(id);
     }
 
@@ -421,7 +442,12 @@ impl WatchlistSidebarState {
                 .any(|row| matches!(row, Row::Instrument { item, .. } if item.id == id))
         {
             self.selected_entry = None;
+            self.disarm();
         }
+        self.group.retain(rows.iter().filter_map(|row| match row {
+            Row::Instrument { item, .. } => Some(&item.id),
+            _ => None,
+        }));
     }
 
     /// The highlighted row follows the focused chart's market.
@@ -438,7 +464,7 @@ impl WatchlistSidebarState {
                 .map(|item| item.id)
         });
         if followed != self.selected_entry {
-            self.keys_armed = false;
+            self.disarm();
         }
         self.selected_entry = followed;
     }
@@ -520,7 +546,7 @@ pub fn show(
         if folded {
             state.demand.clear();
             state.demands_trends = false;
-            state.keys_armed = false;
+            state.disarm();
         }
         if state.shows_detail {
             detail::show(ui, state, input, Some(list), &mut actions, folded);

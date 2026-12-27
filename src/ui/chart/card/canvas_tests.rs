@@ -2884,14 +2884,14 @@ fn pane_buttons_move_collapse_maximize_and_remove_the_right_script() {
         "a collapsed script still runs and keeps its pane"
     );
     harness.pane_button(ids[1], PaneAction::ToggleMaximize);
-    assert_eq!(harness.card.maximized_pane, Some(ids[1]));
+    assert_eq!(harness.card.pane_focus.script(), Some(ids[1]));
     assert!(
         !harness.card.pine_instances()[1].pane.collapsed,
         "maximizing expands"
     );
     harness.draw();
     harness.pane_button(ids[1], PaneAction::ToggleMaximize);
-    assert_eq!(harness.card.maximized_pane, None);
+    assert_eq!(harness.card.pane_focus.script(), None);
 
     harness.pane_button(ids[0], PaneAction::Remove);
     assert_eq!(
@@ -2926,6 +2926,53 @@ fn pane_heights(harness: &Harness) -> (chart::canvas::PaneHeights, f32) {
     let heights = chart::canvas::split_panes(area.height(), &specs, None, 0.0);
     let line = area.top() + heights.main;
     (heights, line)
+}
+
+#[test]
+fn double_click_focuses_panes_and_command_double_click_folds_only_its_target() {
+    fn twice(harness: &mut Harness, at: Pos2, command: bool) {
+        harness.modifiers = if command {
+            egui::Modifiers::COMMAND
+        } else {
+            egui::Modifiers::NONE
+        };
+        harness.clock += 1.0;
+        harness.pointer = Some(at);
+        harness.frame();
+        for _ in 0..2 {
+            harness.clock += 0.08;
+            harness.tap = true;
+            harness.frame();
+        }
+        harness.frame();
+    }
+    let mut harness = with_panes(ChartCanvas::default());
+    harness.draw();
+    let (heights, line) = pane_heights(&harness);
+    let area = harness.card.body_rect;
+    let first = Pos2::new(area.center().x, line + heights.panes[0] * 0.6);
+    let id = harness.card.pane_ids[0];
+    twice(&mut harness, first, false);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Script(id));
+    twice(&mut harness, area.center(), false);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Normal);
+    twice(&mut harness, first, true);
+    assert!(harness.card.pine_instances()[0].pane.collapsed);
+    assert!(!harness.card.pine_instances()[1].pane.collapsed);
+    twice(&mut harness, area.center(), false);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Price);
+    twice(&mut harness, area.center(), false);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Normal);
+    assert!(harness.card.pine_instances()[0].pane.collapsed);
+    assert!(!harness.card.pine_instances()[1].pane.collapsed);
+    twice(&mut harness, area.center(), true);
+    assert_eq!(harness.card.pane_focus, PaneFocus::Indicators);
+    twice(
+        &mut harness,
+        Pos2::new(area.center().x, area.top() + 12.0),
+        true,
+    );
+    assert_eq!(harness.card.pane_focus, PaneFocus::Normal);
 }
 
 #[test]
@@ -3129,7 +3176,8 @@ fn a_maximized_pane_leaves_the_time_axis_and_a_vanished_one_restores_the_chart()
     harness.pane_button(ids[0], PaneAction::Remove);
     harness.draw();
     assert_eq!(
-        harness.card.maximized_pane, None,
+        harness.card.pane_focus.script(),
+        None,
         "nothing is left maximized"
     );
     let (restored, _) = harness.draw();
@@ -3521,6 +3569,22 @@ fn a_picks_tag_is_clear_of_the_status_line_and_the_legend() {
             "{kind:?}: a taller legend moves it down"
         );
     }
+}
+
+#[test]
+fn control_alt_offers_the_plus_menu_at_the_pointer_without_moving_the_price() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    harness.draw();
+    let at = harness.card.probe.as_ref().unwrap().plot.center();
+    frame_with_crosshair(&mut harness, at);
+    let price = harness.card.plus_spot().unwrap().value;
+    harness.modifiers = egui::Modifiers::CTRL | egui::Modifiers::ALT;
+    frame_with_crosshair(&mut harness, at);
+    harness.tap = true;
+    let (_, pointer) = harness.frame();
+    let request = pointer.context.expect("the price menu at the cursor");
+    assert_eq!(request.target, Target::PriceAdd { pane: None });
+    assert_eq!(request.price, Some(price));
 }
 
 #[test]

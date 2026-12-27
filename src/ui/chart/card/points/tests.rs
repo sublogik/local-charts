@@ -400,7 +400,7 @@ fn a_pane_squeezed_beside_a_maximized_one_takes_no_click() {
     wait_for_panes(&mut harness, 2, other);
     harness.pane_button(other, crate::ui::chart::buttons::PaneAction::ToggleMaximize);
     harness.draw();
-    assert_eq!(harness.card.maximized_pane, Some(other));
+    assert_eq!(harness.card.pane_focus.script(), Some(other));
     let width = harness.card.probe.expect("a plot").plot.center().x;
     for y in (0..harness.size.y as i32).step_by(4) {
         click(&mut harness, Pos2::new(width, y as f32));

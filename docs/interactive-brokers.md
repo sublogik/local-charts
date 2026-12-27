@@ -1,11 +1,28 @@
 # Interactive Brokers (Trader Workstation / IB Gateway)
 
-`DataSource::Ibkr` charts and prices **US shares, funds and their options** from the person's own Trader Workstation
+`DataSource::Ibkr` charts and prices **shares, funds and US equity options** from the person's own Trader Workstation
 (TWS) or IB Gateway, through its API socket. The program holds the sign-in to Interactive Brokers, so
 the app keeps **no key, token or password** for it, and it never places an order (market data only;
 live trading is Settings ▸ Brokers). What the person sees is what their market data subscriptions
 allow: real-time where they subscribe, delayed otherwise (the connection asks for
 `DelayedFrozen`, which is real-time when subscribed and delayed when not).
+
+### International stocks
+
+The symbol picker uses the [Gateway symbol search](https://www.interactivebrokers.com/docs/tws-api/doc/contracts/stock-symbol-search).
+Its answers are capped at 16 matches per request. The Gateway adapter spaces requests by one
+second and reuses the last query briefly. Refine by ticker, for example 000660 for SK hynix.
+For an alternate listing, check the primary exchange and currency. A listing outside the
+original US SMART set carries the returned contract ID, exchange and currency through history,
+quotes, tabs and cache keys. A matching contract does not guarantee a subscription.
+
+International shares use the broker's regular-session feed. Korea uses Asia/Seoul and the
+[KRX regular session](https://global.krx.co.kr/contents/GLB/06/0602/0602010201/GLB0602010201T1.jsp).
+The exchange code also selects trading clocks for supported listings in Japan, Hong Kong,
+Taiwan, mainland China, Singapore, India, Canada, London and continental Europe. Exchanges
+without local clock rules use UTC buckets and the bars supplied by the broker. US extended
+and overnight filters remain available for eligible US shares. The picker keeps same-ticker
+contracts distinct across charts, watchlists and historical caches. See [listing examples](stock-data-sources.md#find-a-listing).
 
 ## Shape
 

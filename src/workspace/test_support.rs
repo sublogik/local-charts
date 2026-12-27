@@ -60,10 +60,20 @@ pub(super) fn chart_with_drawings(
     symbol: &str,
     ids: &[u64],
 ) -> u64 {
+    chart_with_drawings_on(
+        workspace,
+        &InstrumentId::new(DataSource::Binance, symbol),
+        ids,
+    )
+}
+
+pub(super) fn chart_with_drawings_on(
+    workspace: &mut ChartWorkspace,
+    instrument: &InstrumentId,
+    ids: &[u64],
+) -> u64 {
     let ctx = egui::Context::default();
-    let chart_id = workspace
-        .add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx)
-        .chart_id;
+    let chart_id = workspace.add_chart_for(instrument, &ctx).chart_id;
     let chart = workspace
         .charts
         .iter_mut()

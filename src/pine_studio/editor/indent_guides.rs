@@ -72,6 +72,9 @@ pub(super) fn indent_guides(
         let Some(row) = galley.rows.get(line) else {
             break;
         };
+        if row.row.size.y <= 0.0 {
+            continue;
+        }
         let top = origin.y + row.pos.y;
         let bottom = top + row.row.size.y;
         for guide in 1..=*level {

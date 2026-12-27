@@ -144,6 +144,9 @@ pub(super) fn paint(
         let Some(placed) = rows.get(map.lines[index]) else {
             continue;
         };
+        if placed.row.size.y <= 0.0 {
+            continue;
+        }
         // The colour's first glyph sits after the room opened for the swatch.
         let x = match placed.row.glyphs.get(map.columns[index]) {
             Some(glyph) => origin.x + placed.pos.x + glyph.pos.x,

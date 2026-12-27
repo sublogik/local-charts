@@ -11,46 +11,7 @@ use degenview_market_core::screener::{Field, Filters, Metric, Performance, Prese
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use std::cmp::Ordering;
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
-pub(super) enum Section {
-    #[default]
-    Overview,
-    Averages,
-    Performance,
-    Hours,
-    All,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
-enum Column {
-    Ticker,
-    Trend,
-    Adr,
-    Atr,
-    Average,
-    Relative,
-    AtTime,
-    Volume,
-    Pre,
-    Post,
-    Cap,
-    Price,
-    PreChange,
-    Change,
-    #[default]
-    Gain,
-    Below,
-    Gap,
-    Rsi,
-    Day,
-    Closest,
-    Level,
-    Dollars,
-    Percent,
-    Sma(usize),
-    Study(Field),
-    ReturnAt(usize),
-}
+pub(super) use crate::model::screener::{Column, Section};
 use Column::*;
 
 impl Section {
@@ -112,7 +73,7 @@ pub(super) struct Sort {
 }
 
 impl Column {
-    fn title(self, preset: Preset, filters: &Filters) -> String {
+    pub(super) fn title(self, preset: Preset, filters: &Filters) -> String {
         let period = |id| filters.period(preset, id);
         let units = |id: Metric| {
             filters
@@ -314,10 +275,11 @@ fn compact(value: f64) -> String {
 }
 
 impl Sort {
-    pub(super) fn prepare(&mut self, section: Section, extended: bool, mask: u16) {
-        self.selected = mask;
+    pub(super) fn prepare(&mut self, section: Section, prefs: &Preferences) {
+        self.selected = prefs.selected_mas;
         if !matches!(self.column, Study(_) | ReturnAt(_))
-            && !section.columns(extended).contains(&self.column)
+            && !prefs.columns.contains(&self.column)
+            && !section.columns(prefs.extended).contains(&self.column)
         {
             self.reset(section);
         }
@@ -631,18 +593,96 @@ fn result_columns(
     fields
 }
 
+/// Only offer fields the existing result set can display. Dynamic studies come
+/// from the applied filters. Changing the grid never creates a supplier request.
+pub(super) fn choices(prefs: &Preferences, section: Section) -> Vec<Column> {
+    let filters = prefs.filters();
+    let base = result_columns(section, prefs.extended, prefs.preset, &filters);
+    let mut choices = Vec::new();
+    for page in Section::all(prefs.extended) {
+        for col in result_columns(page, prefs.extended, prefs.preset, &filters) {
+            if !matches!(col, Ticker | Study(_)) && !base.contains(&col) && !choices.contains(&col)
+            {
+                choices.push(col);
+            }
+        }
+    }
+    choices
+}
+
+fn with_columns(prefs: &Preferences, section: Section, filters: &Filters) -> Vec<Column> {
+    let mut fields = result_columns(section, prefs.extended, prefs.preset, filters);
+    if !prefs.columns.is_empty() {
+        // Validate stored column IDs against the catalog, including SMA and return indices.
+        let choices = choices(prefs, section);
+        let mut position = fields.iter().position(|c| *c == Price).unwrap_or(0) + 1;
+        for &column in &prefs.columns {
+            if choices.contains(&column) && !fields.contains(&column) {
+                fields.insert(position, column);
+                position += 1;
+            }
+        }
+    }
+    fields
+}
+
+#[derive(Default)]
+pub(super) struct Selection {
+    pub(super) cursor: Option<String>,
+    group: kit::row_keys::Selection<String>,
+}
+
+impl Selection {
+    fn keys(&mut self, ui: &Ui, displayed: &[&Row]) -> (Option<super::Action>, Option<usize>) {
+        use kit::row_keys::Intent;
+        if !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
+            return (None, None);
+        }
+        let pos = |cursor: Option<&String>| {
+            cursor.and_then(|symbol| displayed.iter().position(|r| r.stock.ticker == *symbol))
+        };
+        if ui.input_mut(|i| crate::ui::shortcut::OPEN_ROW.consume_once(i)) {
+            return (
+                pos(self.cursor.as_ref())
+                    .map(|i| super::Action::Chart(displayed[i].stock.ticker.clone())),
+                None,
+            );
+        }
+        let Some(intent) = Intent::take(ui, true, true) else {
+            return (None, None);
+        };
+        if intent == Intent::Flag {
+            let tickers = displayed
+                .iter()
+                .filter(|row| self.group.contains(self.cursor.as_ref(), &row.stock.ticker))
+                .map(|row| row.stock.ticker.clone())
+                .collect::<Vec<_>>();
+            return (
+                (!tickers.is_empty()).then_some(super::Action::Flag(tickers)),
+                None,
+            );
+        }
+        let order: Vec<_> = displayed.iter().map(|r| r.stock.ticker.clone()).collect();
+        self.group.apply(intent, &mut self.cursor, &order);
+        (None, pos(self.cursor.as_ref()))
+    }
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     displayed: Vec<&Row>,
-    sort: &mut Sort,
-    section: Section,
+    view: &mut super::View,
     prefs: &Preferences,
-) -> Option<String> {
+    flags: Option<&crate::model::watchlist::layout::Flags>,
+) -> Option<super::Action> {
+    let section = view.section;
+    let sort = &mut view.sort;
+    let selection = &mut view.selection;
+    let (mut pick, scroll_to) = selection.keys(ui, &displayed);
     let viewport = ui.available_width();
     let filters = prefs.filters();
-    let extended = prefs.extended;
     let compact = viewport < 1070.0;
-    let fields = result_columns(section, extended, prefs.preset, &filters);
+    let fields = with_columns(prefs, section, &filters);
     if !fields.contains(&sort.column) {
         sort.reset(section);
     }
@@ -680,7 +720,6 @@ pub(super) fn show(
     } else {
         34.0
     };
-    let mut pick = None;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let line = Stroke::new(1.0, theme::ink(22));
     let left_edge = ui.cursor().left();
@@ -771,6 +810,13 @@ pub(super) fn show(
                 .id_salt(("stocks-y", section))
                 .auto_shrink([false, false])
                 .show_rows(ui, height, displayed.len(), |ui, range| {
+                    if let Some(index) = scroll_to {
+                        let top = ui.cursor().top() + (index as f32 - range.start as f32) * height;
+                        ui.scroll_to_rect(
+                            Rect::from_min_size(pos2(pinned, top), vec2(frozen, height)),
+                            None,
+                        );
+                    }
                     for i in range {
                         let row = displayed[i];
                         let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -784,11 +830,25 @@ pub(super) fn show(
                         hit.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Button, true, &row.stock.ticker)
                         });
-                        if hit.hovered() || hit.has_focus() {
-                            ui.painter().rect_filled(rect, 0.0, theme::ink(13));
+                        let ticker_id = &row.stock.ticker;
+                        let selected = selection
+                            .group
+                            .contains(selection.cursor.as_ref(), ticker_id);
+                        if selected || hit.hovered() || hit.has_focus() {
+                            ui.painter().rect_filled(
+                                rect,
+                                0.0,
+                                theme::ink(if selected { 27 } else { 13 }),
+                            );
                         }
                         if hit.clicked() {
-                            pick = Some(row.stock.ticker.clone());
+                            if ui.input(|i| i.modifiers.command) {
+                                selection
+                                    .group
+                                    .toggle(&mut selection.cursor, ticker_id.clone());
+                            } else {
+                                pick = Some(super::Action::Chart(ticker_id.clone()));
+                            }
                         }
                         ui.painter().hline(rect.x_range(), rect.bottom(), line);
                         let old = ui.clip_rect();
@@ -804,6 +864,20 @@ pub(super) fn show(
                         ui.set_clip_rect(old);
                         let identity = cell(rect, pinned - rect.left(), frozen);
                         ticker(ui, identity, row);
+                        if let Some(flags) = flags
+                            && !flags.is_empty()
+                            && let Some(flag) = flags.get(
+                                &degenview_market_core::InstrumentId::new(prefs.source, ticker_id)
+                                    .key(),
+                            )
+                        {
+                            crate::ui::watchlist::style::paint_flag(
+                                ui.painter(),
+                                identity.left(),
+                                identity.center().y,
+                                *flag,
+                            );
+                        }
                         if scrolled {
                             ui.painter().vline(identity.right(), rect.y_range(), line);
                         }

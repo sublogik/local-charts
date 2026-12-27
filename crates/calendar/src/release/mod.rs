@@ -30,7 +30,8 @@ pub struct EconomicEvent {
 }
 
 /// How much a release matters, as the provider rates it.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Importance {
     /// A holiday.
     #[default]

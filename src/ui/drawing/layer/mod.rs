@@ -894,6 +894,26 @@ fn baseline(placed: &[Anchor], proj: &Projection) -> Option<Pos2> {
     }
 }
 
+/// Keep each eighth of a Shift-drawn box on a whole bar and a whole displayed
+/// price increment. Work in data coordinates so zoom, log scales and uneven bar widths
+/// never change the increments. The first point is fixed, including on backwards boxes.
+fn fixed_box(first: Anchor, target: Anchor, proj: &Projection) -> Anchor {
+    fn step(delta: f64, unit: f64) -> f64 {
+        if delta == 0.0 || !delta.is_finite() || unit <= 0.0 || !unit.is_finite() {
+            return delta;
+        }
+        let increment = 8.0 * unit;
+        delta.signum() * (delta.abs() / increment).round().max(1.0) * increment
+    }
+    let start = proj.times.index_of(first.time_ms).round();
+    let bars = proj.times.index_of(target.time_ms).round() - start;
+    let unit = proj.format.tick_size(first.price);
+    Anchor {
+        time_ms: proj.times.time_at(start + step(bars, 1.0)),
+        price: first.price + step(target.price - first.price, unit),
+    }
+}
+
 /// Where a second anchor is held to keep a shape: a box under Shift square, a line under Shift on
 /// a multiple of 45 degrees. `None` where the pointer is free.
 fn held(tool: Tool, first: Option<Pos2>, pointer: Pos2, shift: bool) -> Option<Pos2> {
@@ -1254,7 +1274,22 @@ impl DrawingLayer {
             && let Some(point) = click::position(ui, response, PointerButton::Middle)
                 .filter(|point| plot.contains(*point))
         {
-            self.middle_click(point, frame, proj);
+            let partial = ui.input(|input| {
+                input
+                    .events
+                    .iter()
+                    .find_map(|event| match event {
+                        egui::Event::PointerButton {
+                            button: PointerButton::Middle,
+                            pressed: false,
+                            modifiers,
+                            ..
+                        } => Some(modifiers.command),
+                        _ => None,
+                    })
+                    .unwrap_or(input.modifiers.command)
+            });
+            self.middle_click(point, partial, frame, proj);
         }
         if frame.erases() {
             self.update_eraser(ui, response, proj, frame, pointer, unseen);
@@ -1358,9 +1393,8 @@ impl DrawingLayer {
             && !draft.dragging
             && let Some(point) = pointer.filter(|point| plot.contains(*point))
         {
-            let first = baseline(&draft.placed, proj);
-            let point = constrained(draft.tool, first, point, modifiers.shift, proj);
-            draft.rubber = Self::anchor_for(draft.tool, point, modifiers, frame, proj);
+            draft.rubber =
+                Self::draft_anchor(draft.tool, &draft.placed, point, modifiers, frame, proj);
         }
 
         self.set_cursor(ui, pointer.filter(|_| response.hovered()), frame, plot);
@@ -1415,6 +1449,22 @@ impl DrawingLayer {
     ) -> Anchor {
         proj.bar_anchor(point, Self::point_magnet(tool, modifiers, frame))
             .0
+    }
+
+    fn draft_anchor(
+        tool: Tool,
+        placed: &[Anchor],
+        point: Pos2,
+        modifiers: egui::Modifiers,
+        frame: &DrawingFrame,
+        proj: &Projection,
+    ) -> Anchor {
+        let point = constrained(tool, baseline(placed, proj), point, modifiers.shift, proj);
+        let target = Self::anchor_for(tool, point, modifiers, frame, proj);
+        match placed {
+            [first] if modifiers.shift && tool == Tool::GannBox => fixed_box(*first, target, proj),
+            _ => target,
+        }
     }
 
     fn handle_keys(
@@ -1713,9 +1763,8 @@ impl DrawingLayer {
                         draft.placed.push(anchor);
                     }
                 } else {
-                    let first = baseline(&draft.placed, proj);
-                    let point = constrained(tool, first, pointer, modifiers.shift, proj);
-                    draft.rubber = Self::anchor_for(tool, point, modifiers, frame, proj);
+                    draft.rubber =
+                        Self::draft_anchor(tool, &draft.placed, pointer, modifiers, frame, proj);
                 }
             }
             _ => {}
@@ -1751,10 +1800,8 @@ impl DrawingLayer {
                     self.commit_draft(draft, false, frame, proj);
                     return;
                 }
-                let first = baseline(&draft.placed, proj);
                 let release = at.map(|point| {
-                    let point = constrained(tool, first, point, modifiers.shift, proj);
-                    Self::anchor_for(tool, point, modifiers, frame, proj)
+                    Self::draft_anchor(tool, &draft.placed, point, modifiers, frame, proj)
                 });
                 let opening = draft.opening_press;
                 let dragged_far =
@@ -1818,11 +1865,8 @@ impl DrawingLayer {
                     return;
                 }
             }
-            let first = baseline(&draft.placed, proj);
-            let point = constrained(tool, first, point, modifiers.shift, proj);
-            draft
-                .placed
-                .push(Self::anchor_for(tool, point, modifiers, frame, proj));
+            let target = Self::draft_anchor(tool, &draft.placed, point, modifiers, frame, proj);
+            draft.placed.push(target);
             draft.dragging = false;
             self.after_placement(draft, frame, proj);
             return;
@@ -1968,7 +2012,13 @@ impl DrawingLayer {
 
     /// Removes the drawing under the pointer, or the whole selection when it is part of it, as
     /// TradingView does, whatever tool is held. A locked drawing is not a target. Not while a drag or an Eraser sweep holds the drawings.
-    fn middle_click(&mut self, point: Pos2, frame: &mut DrawingFrame, proj: &Projection) {
+    fn middle_click(
+        &mut self,
+        point: Pos2,
+        partial: bool,
+        frame: &mut DrawingFrame,
+        proj: &Projection,
+    ) {
         if self.sweep.is_some() || matches!(self.gesture, Some(Gesture::Edit(_))) {
             frame.middle_claimed = true;
             return;
@@ -1978,6 +2028,10 @@ impl DrawingLayer {
         let Some(hit) = hit.filter(|hit| !hit.locked) else {
             return;
         };
+        if partial {
+            self.erase_level(hit.id, point, frame, proj);
+            return;
+        }
         let ids = if frame.is_selected(hit.id) {
             frame.selected.clone()
         } else {

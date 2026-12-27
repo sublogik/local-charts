@@ -81,7 +81,7 @@ impl PineStudio {
     }
 
     /// What the menus over the editor read, for the open script.
-    fn menu_bar_state(&self, profile_status: &Status) -> Option<MenuBarState> {
+    pub(super) fn menu_bar_state(&self, profile_status: &Status) -> Option<MenuBarState> {
         let open = self.open.as_ref()?;
         Some(MenuBarState {
             editor_id: open.editor.focus_id(),

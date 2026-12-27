@@ -52,6 +52,7 @@ fn minute_bars(first_ms: i64, step_minutes: i64, count: usize) -> Vec<Bar> {
 
 fn share(ticker: &str, name: &str, exchange: &str, currency: &str, fund: bool) -> Share {
     Share {
+        con_id: 101,
         ticker: ticker.to_owned(),
         name: name.to_owned(),
         exchange: exchange.to_owned(),
@@ -357,16 +358,17 @@ fn what_the_program_refuses_is_told_by_kind() {
 }
 
 #[test]
-fn a_search_keeps_the_us_listings_priced_in_dollars_and_marks_the_funds() {
+fn a_search_distinguishes_foreign_and_domestic_listings_and_marks_the_funds() {
     let rig = Rig::new();
     rig.gateway.answer_shares(vec![
         share("AAPL", "APPLE INC", "NASDAQ", "USD", false),
         share("SPY", "SPDR S&P 500 ETF TRUST", "ARCA", "USD", true),
         share("BRK B", "BERKSHIRE HATHAWAY INC-CL B", "NYSE", "USD", false),
-        // Listed elsewhere, or in another currency, or over the counter: not this source's markets.
+        // A user can choose each venue independently.
         share("AAPL", "APPLE INC", "MEXI", "MXN", false),
         share("APC", "APPLE INC", "IBIS", "EUR", false),
         share("APLE", "APPLE HOSPITALITY", "PINK", "USD", false),
+        share("000660", "SK HYNIX", "KRX", "KRW", false),
     ]);
     let found = venue(&rig).search_tickers(" apple ").unwrap();
     assert_eq!(
@@ -391,6 +393,26 @@ fn a_search_keeps_the_us_listings_priced_in_dollars_and_marks_the_funds() {
             (
                 &*format!("BRK.B{NAME_SEPARATOR}BERKSHIRE HATHAWAY INC-CL B"),
                 "BRK.B",
+                false
+            ),
+            (
+                &*format!("AAPL{NAME_SEPARATOR}APPLE INC · MEXI · MXN"),
+                "AAPL@MEXI.MXN.101",
+                false
+            ),
+            (
+                &*format!("APC{NAME_SEPARATOR}APPLE INC · IBIS · EUR"),
+                "APC@IBIS.EUR.101",
+                false
+            ),
+            (
+                &*format!("APLE{NAME_SEPARATOR}APPLE HOSPITALITY · PINK · USD"),
+                "APLE@PINK.USD.101",
+                false
+            ),
+            (
+                &*format!("000660{NAME_SEPARATOR}SK HYNIX · KRX · KRW"),
+                "000660@KRX.KRW.101",
                 false
             ),
         ]
@@ -560,4 +582,35 @@ fn the_chain_of_a_class_share_is_found_from_its_option_root() {
 
     assert_eq!(chain.underlying, "BRK.B");
     assert_eq!(chain.calls.len(), 1);
+}
+
+#[test]
+fn a_regular_korean_session_survives_when_new_york_is_closed() {
+    let rig = Rig::new();
+    let id = "000660@KRX.KRW.135790";
+    // Wednesday 16 December 2026 00:00 UTC is 09:00 in Seoul.
+    let first = 20_803 * 86_400_000;
+    rig.gateway.answer_bars(minute_bars(first, 1, 3));
+    let rows = venue(&rig)
+        .fetch_candles(&CandleRequest::latest(&symbol(id), Timeframe::MINUTE_1, 3))
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].open_time, first);
+    assert!(
+        matches!(&rig.gateway.asked()[0],GatewayAsked::Bars{feed:BarFeed::Regular,ticker,..} if ticker==id)
+    );
+
+    // TWS gives a local calendar date. The corresponding Seoul midnight is
+    // the previous UTC afternoon, including on the first day of a week.
+    let grid = DataSource::Ibkr.market_grid(id);
+    for (length, day) in [(Timeframe::DAY_1, FRIDAY), (Timeframe::WEEK_1, FRIDAY - 4)] {
+        let rig = Rig::new();
+        rig.gateway.answer_bars(vec![bar(Stamp::Day(FRIDAY), 10.0)]);
+        let rows = venue(&rig)
+            .fetch_candles(&CandleRequest::latest(&symbol(id), length, 1))
+            .expect("Korean daily history");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].open_time, day * DAY_MS - 9 * 3_600_000);
+        assert_eq!(grid.trading_day(rows[0].open_time), day);
+    }
 }

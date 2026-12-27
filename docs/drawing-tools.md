@@ -279,6 +279,9 @@ the plot: it places no point. Measured on TradingView (web, signed in, 2026-12-0
 line half placed, both axes scale and the line stays half placed. **Different here:** there a drag
 of the plot also pans while it sets the second point; here the draft's drag does not pan.
 
+**Ctrl+middle-click** or holding **Ctrl** with the Eraser edits just the touched level of a supported
+Fibonacci or Gann drawing. A miss leaves the whole object intact. See [Eraser](chart-cursors.md#the-eraser).
+
 A middle click removes the drawing under the pointer, with any tool held and with the Eraser; on a
 drawing that is part of the selection it removes the whole selection, by the same rule as Delete
 (saved drawings come back with one undo step; a Ruler is a measurement and undo does not bring it

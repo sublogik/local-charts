@@ -3,7 +3,7 @@
 
 use super::{PineStudio, PineStudioAction, Sheet, library::unsaved};
 use crate::i18n::tr;
-use crate::model::pine::script::ScriptId;
+use crate::model::pine::script::{ScriptId, ScriptType};
 use crate::ui::alert::pine_editor::{self, PineAlertEditorOutcome, PineAlertEditorState};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::sheet;
@@ -28,10 +28,11 @@ impl PineStudio {
         } else if let Some(sheet) = self.sheet.take() {
             self.sheet = match sheet {
                 Sheet::New {
+                    kind,
                     name,
                     error,
                     needs_focus,
-                } => self.new_script_sheet(ctx, name, error, needs_focus),
+                } => self.new_script_sheet(ctx, kind, name, error, needs_focus),
                 Sheet::Rename {
                     id,
                     name,
@@ -70,6 +71,7 @@ impl PineStudio {
     fn new_script_sheet(
         &mut self,
         ctx: &egui::Context,
+        kind: ScriptType,
         mut name: String,
         error: Option<String>,
         mut needs_focus: bool,
@@ -84,7 +86,11 @@ impl PineStudio {
             &NameSheet {
                 salt: "new",
                 icon: Icon::AngleBrackets,
-                title: tr!("New Script"),
+                title: if kind == ScriptType::Strategy {
+                    tr!("New strategy")
+                } else {
+                    tr!("New Script")
+                },
                 subtitle: tr!("Create a script file in your library."),
                 action: tr!("Create"),
             },
@@ -95,15 +101,17 @@ impl PineStudio {
         );
         match event {
             NameEvent::Cancel => None,
-            NameEvent::Submit => match self.create_script(&name) {
+            NameEvent::Submit => match self.create_typed_script(&name, kind) {
                 Ok(()) => None,
                 Err(message) => Some(Sheet::New {
+                    kind,
                     name,
                     error: Some(message),
                     needs_focus: true,
                 }),
             },
             NameEvent::Editing => Some(Sheet::New {
+                kind,
                 error: error.filter(|_| name == entered),
                 name,
                 needs_focus,

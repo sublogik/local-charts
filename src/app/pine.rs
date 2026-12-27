@@ -35,13 +35,22 @@ impl DegenViewApp {
             return;
         }
 
+        self.create_editor_tab(None, false);
+    }
+
+    pub(super) fn create_editor_tab(
+        &mut self,
+        document: Option<crate::pine_studio::Document>,
+        window: bool,
+    ) {
         let id = self.tabs.allocate_id();
-        let slot = TabSlot::new(TabContent::Pine(Box::new(PineStudio::new(
-            id,
-            self.store.clone(),
-            self.editor_themes.clone(),
-        ))));
+        let studio = PineStudio::new(id, self.store.clone(), self.editor_themes.clone())
+            .in_tabs(&self.editor_tabs, document);
+        let slot = TabSlot::new(TabContent::Pine(Box::new(studio)));
         self.tabs.register(slot, None);
+        if window {
+            self.tabs.windows().detach_active();
+        }
     }
 
     /// Opens the Pine Studio (the tab there already is, or a new one) on a log message's call.
@@ -50,14 +59,36 @@ impl DegenViewApp {
         ctx: &egui::Context,
         target: &crate::model::pine::logs_view::SourceTarget,
     ) {
-        self.open_pine(ctx);
-        for tab in self.tabs.slots() {
-            if let Ok(mut content) = tab.content.lock()
-                && let TabContent::Pine(pine) = &mut *content
-            {
-                pine.reveal_source(target);
-                break;
+        // A log may refer to a hidden editor, including one restored in another window.
+        let owner = target
+            .script_id
+            .as_deref()
+            .and_then(|id| self.editor_tabs.owner(id));
+        let id = owner.or_else(|| {
+            self.tabs
+                .find(|content| matches!(content, TabContent::Pine(_)))
+        });
+        let id = match id {
+            Some(id) => {
+                self.tabs.show(ctx, id);
+                id
             }
+            None => {
+                self.create_editor_tab(Some(crate::pine_studio::Document::Library), false);
+                let Some(id) = self
+                    .tabs
+                    .find(|content| matches!(content, TabContent::Pine(_)))
+                else {
+                    return;
+                };
+                id
+            }
+        };
+        if let Some(tab) = self.tabs.slots().iter().find(|slot| slot.id() == id)
+            && let Ok(mut content) = tab.content.lock()
+            && let TabContent::Pine(pine) = &mut *content
+        {
+            pine.reveal_source(target);
         }
     }
 

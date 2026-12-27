@@ -140,6 +140,7 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenTwelveDataSettings => AppAction::OpenTwelveDataSettings,
                     WorkspaceAction::OpenBrokerSettings => AppAction::OpenBrokerSettings,
                     WorkspaceAction::OpenSnapshotSettings => AppAction::OpenSnapshotSettings,
+                    WorkspaceAction::OpenShortcutSettings => AppAction::OpenShortcutSettings,
                     WorkspaceAction::SetAlertState { id, state } => {
                         AppAction::SetAlertState { id, state }
                     }
@@ -181,11 +182,16 @@ pub(super) fn show_tab(
                 && let Ok(mut pending) = env.app_actions.lock()
             {
                 pending.extend(pine_actions.into_iter().map(|action| match action {
+                    PineStudioAction::NewEditor { window } => AppAction::NewEditor { window },
+                    PineStudioAction::RevealSource(target) => AppAction::OpenPineSource(target),
+                    PineStudioAction::FocusEditor(id) => AppAction::FocusEditor(id),
                     PineStudioAction::AddToChart {
+                        update,
                         script_id,
                         name,
                         source,
                     } => AppAction::AddPineScript {
+                        update,
                         script_id: Some(script_id),
                         name,
                         source,

@@ -7,6 +7,10 @@ use ibapi::client::blocking::BlockingStream;
 use prost::Message;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 use time::{Date, Month, OffsetDateTime};
 
@@ -91,6 +95,7 @@ pub(in crate::service) fn open(address: &str) -> io::Result<impl BlockingStream 
 // accumulates input. A timeout partway through a frame must preserve its prefix.
 struct Framed<S> {
     inner: S,
+    stopped: Arc<AtomicBool>,
     packet: Vec<u8>,
     read: usize,
     sent: usize,
@@ -100,6 +105,7 @@ impl<S> Framed<S> {
     fn new(inner: S) -> Self {
         Self {
             inner,
+            stopped: Arc::new(AtomicBool::new(false)),
             packet: Vec::new(),
             read: 0,
             sent: 0,
@@ -114,6 +120,9 @@ impl<S: Read> Framed<S> {
         }
         self.packet.resize(end, 0);
         while self.read < end {
+            if self.stopped.load(Ordering::Acquire) {
+                return Err(io::ErrorKind::ConnectionAborted.into());
+            }
             let n = self.inner.read(&mut self.packet[self.read..end])?;
             if n == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
@@ -128,6 +137,9 @@ impl<S: Read> Read for Framed<S> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         if out.is_empty() {
             return Ok(0);
+        }
+        if self.stopped.load(Ordering::Acquire) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
         }
         if self.sent == 0 {
             self.fill_to(4)?;
@@ -163,12 +175,18 @@ impl<S: Write> Write for Framed<S> {
 
 impl<S: BlockingStream> BlockingStream for Framed<S> {
     fn try_clone(&self) -> io::Result<Self> {
-        self.inner.try_clone().map(Self::new)
+        Ok(Self {
+            stopped: self.stopped.clone(),
+            ..Self::new(self.inner.try_clone()?)
+        })
     }
     fn set_read_timeout(&self, timeout: Option<Duration>) -> io::Result<()> {
         self.inner.set_read_timeout(timeout)
     }
     fn shutdown(&self) -> io::Result<()> {
+        // Even if Windows has more frames buffered on the other handle, stop at
+        // the next read. A busy stream may otherwise never reach a read timeout.
+        self.stopped.store(true, Ordering::Release);
         self.inner.shutdown()
     }
 }

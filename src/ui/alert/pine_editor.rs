@@ -601,6 +601,10 @@ pub fn show_sheet(
 ) -> Option<PineAlertEditorOutcome> {
     state.poll(ctx);
     let market_was_open = state.market_picker.is_open();
+    let save_key = !market_was_open
+        && !kit::focus::any_menu_open(&ctx)
+        && !kit::popover::is_open(&ctx)
+        && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
     let has_inputs = state.schema.inputs.iter().any(is_listed);
     let room = ctx.content_rect().width() - 24.0;
     let side_by_side = has_inputs && room >= MIN_WIDE;
@@ -631,7 +635,7 @@ pub fn show_sheet(
                 side_by_side,
                 Some(max_height),
             );
-            footer(ui, state, &mut outcome, submit, can_save);
+            footer(ui, state, &mut outcome, submit, can_save, save_key);
         },
     );
     if market_was_open || state.market_picker.is_open() {
@@ -653,6 +657,10 @@ pub fn show_window(
     let ctx = ui.ctx().clone();
     state.poll(&ctx);
     let market_was_open = state.market_picker.is_open();
+    let save_key = !market_was_open
+        && !kit::focus::any_menu_open(&ctx)
+        && !kit::popover::is_open(&ctx)
+        && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
     let has_inputs = state.schema.inputs.iter().any(is_listed);
     let side_by_side = has_inputs && ui.available_width() >= MIN_WIDE;
     let id = sheet::window_id(&ctx, Id::unique("pine-alert-editor"));
@@ -670,7 +678,7 @@ pub fn show_window(
         .show_separator_line(false)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            footer(ui, state, &mut outcome, submit, can_save);
+            footer(ui, state, &mut outcome, submit, can_save, save_key);
         });
     egui::CentralPanel::default().frame(chrome).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -817,6 +825,7 @@ fn footer(
     outcome: &mut Option<PineAlertEditorOutcome>,
     submit: &str,
     can_save: bool,
+    save_key: bool,
 ) {
     // One note at a time, the script's own problem first.
     let footer_note = if state.lacks_alerts() {
@@ -854,7 +863,9 @@ fn footer(
             }
         },
         |ui| {
-            if kit::sheet_button(ui, submit, true, can_save).clicked() {
+            if kit::sheet_button(ui, submit, true, can_save).clicked()
+                || (can_save && save_key && state.can_save())
+            {
                 state.save_error = None;
                 *outcome = Some(state.save());
             }

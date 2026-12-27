@@ -9,18 +9,28 @@
 - The Schwab access token is kept in memory. The approved app's credentials and refresh token can be stored for reconnecting. Remove the saved authorization with **Forget**. Revoke provider access separately if necessary. Do not send sign-in links or screenshots containing codes to anyone.
 - IB Gateway handles the brokerage login itself. Local Charts saves connection preferences. Use the read-only socket API on your own computer. Keep that socket private.
 - The uninstaller keeps your profile by default. In an interactive uninstall, choosing Yes to permanent deletion also removes the active standard profile, including charts and drawings, plus the named LocalCharts stock credentials. A custom data folder and unrelated credentials are outside this cleanup. Silent uninstall and updates preserve settings.
-- **Settings → About** exports selected preferences as a local JSON file. It includes user-defined template names and indicator choices. It omits workspaces, credentials, symbol lists, SEC contact details and templates using custom script source. Treat the file as personal.
-- **Check for Updates** contacts GitHub for public release metadata. The optional daily check starts disabled. Choosing Download requests the installer from GitHub and its release asset hosts. These hosts receive normal request information, including your IP address. The app sends no settings, keys, watchlists or charts to GitHub. [Update code](../src/service/update/desktop.rs) · [Backup fields](../src/store/preferences.rs).
+- **Settings → About** exports selected preferences as a local JSON file. It includes user-defined template names, indicator choices, keyboard shortcuts, and calendar and screener filters. Importing a backup leaves your snapshot privacy choices and update permissions on this device as they are. It omits workspaces, credentials, symbol lists, SEC contact details and templates using custom script source. Treat the file as personal.
+- **Check for Updates** contacts GitHub for public release metadata. Background checks start disabled. If enabled, they run every 30 minutes or daily while the app is open. The separate automatic download option or a manual download requests the installer from GitHub and its release asset hosts. The installer runs only after an explicit restart choice. These hosts receive normal request information, including your IP address. The app sends no settings, keys, watchlists or charts to GitHub. [Update code](../src/service/update/desktop.rs) · [Backup fields](../src/store/preferences.rs).
+
+### Screen captures and sharing
+
+**Copy selected chart**, **Copy all charts**, **Copy window** and **Copy sidebar only** use the Windows clipboard. The window capture omits the right sidebar unless you enable **Include sidebar**. A keyboard shortcut uses the same switch. Other visible text, including annotations and tab names, can still be in the picture.
+
+**Copy link** is an upload. The chart image goes to your chosen host after you authorize it. The host controls access and retention. See [snapshot sharing](snapshots.md#consent-and-privacy).
 
 ## When the app connects
 
 You choose the market data providers. They receive the requests, symbols and authentication needed for their own services. Alpaca uses direct key authentication. Schwab uses its own authorization page and API. Yahoo Finance can be used without a key. Remote providers can see network information such as your IP address.
+
+Symbol search can send queries to providers in the selected scope. Select one venue to narrow the search. The [Nasdaq Trader symbol directories](https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs) are shared locally by Alpaca, Schwab and Massive. Those public files are downloaded without your ticker query or broker credentials. The economic calendar requests releases for a date range from [biquote](economic-events.md#data). Its country, report, category and impact choices are applied on this computer.
 
 Charts can also request reference data, market calendars, symbol icons and other supporting content. Optional features such as AI tools, external data sources, webhooks, link previews or sharing can send content to the services you select. Their terms and privacy policies apply. A browser or a proxy may have its own history. Windows clipboard history, synchronization, backups and system diagnostics are separate from Local Charts.
 
 Text, spreadsheet and screenshot pastes are handled locally. An X card can calculate its timestamp offline. With permission, the preview request sends a public post URL to `publish.x.com`. No chart or broker credentials are needed. Opening an external link is a separate browser action. You can undo the remembered preview choice in **F1 → Privacy**.
 
 ## Verify independently
+
+To follow the source links on this page offline, extract the installed `Local-Charts-Source.zip` and open `docs/privacy.md` inside it.
 
 1. In **F1 → Privacy**, review **Connection attempts**. It lists recognized destinations from instrumented clients since launch or reset. This view stores only in-memory flags. It omits URL paths, tickers, credentials and exact times. Unknown destinations are grouped as **Other**. This is a convenience view with partial coverage.
 2. For an independent check, use [Microsoft TCPView](https://learn.microsoft.com/en-us/sysinternals/downloads/tcpview) or Windows Resource Monitor. Filter by `Local Charts.exe`. Compare the setup screen, one requested chart, then an optional X preview. Short connections may finish between samples. Inspect Gateway separately.

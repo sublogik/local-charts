@@ -1,6 +1,13 @@
+#[cfg(windows)]
+#[path = "src/service/update/windows_version.rs"]
+mod windows_version;
+
 fn main() {
     let version = include_str!("packaging/windows/VERSION").trim();
     println!("cargo:rerun-if-changed=packaging/windows/VERSION");
+    println!("cargo:rerun-if-changed=src/service/update/windows_version.rs");
+    #[cfg(windows)]
+    let (parts, _) = windows_version::parse(version).expect("Windows version X.Y.Z or X.Y.Z-rc.N");
     println!("cargo:rustc-env=LOCAL_CHARTS_VERSION={version}");
     build_id();
     build_time();
@@ -9,11 +16,6 @@ fn main() {
     {
         let mut resource = winresource::WindowsResource::new();
         let icon = if std::env::var_os("CARGO_FEATURE_PERSONAL_IBKR").is_some() {
-            let parts: Vec<u16> = version
-                .split('.')
-                .map(|v| v.parse().expect("numeric version"))
-                .collect();
-            assert_eq!(parts.len(), 3);
             let packed = (u64::from(parts[0]) << 48)
                 | (u64::from(parts[1]) << 32)
                 | (u64::from(parts[2]) << 16);

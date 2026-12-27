@@ -91,6 +91,9 @@ dev-unsealed-mcp = []
 dev-mock-broker = ["degenview-brokers/testing"]
 
 [dependencies]
+# Bounded, non-backtracking patterns for Pine Studio's local find/replace. Already
+# in the locked build graph through time-tz.
+regex = "=1.13.2"
 # The patched eframe 0.37 in our own crate (a hidden viewport is never presented, windows show after
 # their first painted frame; issue #622 and #733): AGENTS.md "Supply chain".
 # The library is still called `eframe`, so `use eframe::...` is unchanged.

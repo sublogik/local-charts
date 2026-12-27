@@ -1,5 +1,17 @@
 # Chart navigation
 
+## Keyboard and pane controls
+
+The [Windows shortcut guide](windows-shortcuts.md#navigate-and-arrange-charts) lists default
+bindings. Dragging a grid seam with Shift also moves aligned seams. Double-click a divider to
+reset proportions. Alt+click on an idle plot or Alt+Enter focuses one chart at full grid size.
+The layout tracks and other charts stay intact. Tab and Shift+Tab change the focused chart.
+
+Double-click a pane to enlarge or restore it. Ctrl+double-click collapses or expands it.
+These gestures use the plot, leaving the axes' own reset actions intact. One-point drawing,
+alert and limit-ticket shortcuts resolve the price on the current frame, after pointer input.
+A price used for a limit ticket must be on the visible price plot, clear of header controls.
+
 ## One viewport
 
 `model::chart::viewport::ChartViewport` is the only description of what part of a chart is on screen. It
@@ -60,6 +72,8 @@ measurement](drawing-tools.md) leaves the axes and panes to be dragged.
 | Alt+R (⌥R), the plot or time-axis menu's Reset chart view | The same, on the focused chart (the menu: the clicked one). Linked charts follow all three. A text field keeps the key. |
 | Scroll / zoom buttons | As before; the scroll buttons stop at the newest bar, only a drag goes on into empty space. |
 | Scroll to the most recent bar button, Alt+Shift+→ (⌥⇧→) | `right_offset = 0` (`HorizontalViewport::follow_latest`): the newest bar goes back to where the right margin puts it, the zoom and the price range stay. The shortcut acts on the focused chart, linked charts follow, a text field keeps the key. See [the button](#scroll-to-the-most-recent-bar-button). |
+| Shift + wheel | Pan horizontally through time. |
+| Alt + drag on an idle price plot | Draw a [temporary demonstration stroke](chart-cursors.md#demonstration). |
 | Wheel | Zoom the bars about the right edge, as the time-axis drag and the zoom buttons do (`HorizontalViewport::zoom_at` with the anchor at 1, which is `set_visible`). |
 | Ctrl/⌘ + wheel, trackpad pinch | Zoom the bars about the pointer: the bar under it stays under it (`zoom_at`; `f` is the pointer's fraction of the plot's width, `right_offset += (1 − f)(S − S′)` for `S` slots before and `S′` after, the offset moved before it is clamped). Ctrl/⌘ + wheel steps as the plain wheel does; a pinch is egui's zoom factor (spreading shows fewer bars). A pointer off the plot zooms about the right edge. |
 | Wheel, Ctrl/⌘ + wheel or pinch over the price axis | Stretches the price range (`VerticalViewport::stretch`, applied to the current range for each event; wheeling up makes the candles taller like dragging up). Autoscale stays on; a manual range scales about its centre. The time is left alone. |

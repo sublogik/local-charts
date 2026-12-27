@@ -153,9 +153,16 @@ impl ChartWorkspace {
                     account_id,
                     instrument_key,
                 } => host.close_position(account_id, &instrument_key).map(drop),
-                PaperOverlayAction::ModifyOrder { order_id, price } => {
-                    host.move_order(order_id, price)
-                }
+                PaperOverlayAction::ModifyOrder {
+                    order_id,
+                    price,
+                    together,
+                } => host.move_order(order_id, price, together),
+                PaperOverlayAction::ShiftExits {
+                    account_id,
+                    instrument_key,
+                    delta,
+                } => host.shift_exits(account_id, &instrument_key, delta),
                 PaperOverlayAction::CancelOrder(id) => host.cancel(id),
             };
             if let Err(error) = result {

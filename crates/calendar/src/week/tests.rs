@@ -42,7 +42,7 @@ fn the_filters_pick_economies_categories_and_importance() {
     assert!(!filters.shows(&american) && filters.shows(&swiss));
     filters.countries.clear();
     assert!(filters.shows(&american) && filters.shows(&swiss));
-    filters.high_only = true;
+    filters.impacts.insert(Importance::High);
     assert!(filters.shows(&american) && !filters.shows(&swiss));
     filters.sectors.insert(Sector::Jobs);
     assert!(!filters.shows(&american));
@@ -95,4 +95,66 @@ fn a_days_releases_are_listed_by_time_and_those_of_one_time_as_held() {
     let listed = days(&held, MONDAY, &Filters::default(), |_| 0);
     let order: Vec<&str> = listed[0].1.iter().map(|one| one.country.as_str()).collect();
     assert_eq!(order, ["jp", "gb", "us", "de"]);
+}
+
+#[test]
+fn the_saved_high_only_switch_migrates_and_multiple_levels_round_trip() {
+    let mut filters: Filters =
+        serde_json::from_str(r#"{"high_only":true,"countries":["kr"],"top_economies":false}"#)
+            .unwrap();
+    let korean = |level| release(MONDAY, "kr", level);
+    assert!(filters.shows(&korean(Importance::High)));
+    assert!(!filters.shows(&korean(Importance::Medium)));
+    assert!(!filters.shows(&release(MONDAY, "us", Importance::High)));
+    filters.impacts.insert(Importance::Medium);
+    assert!(filters.shows(&korean(Importance::Medium)));
+    assert!(!filters.shows(&korean(Importance::Low)));
+    assert!(!filters.shows(&korean(Importance::None)));
+    filters.reports.insert(Report::Cpi);
+    let json = serde_json::to_string(&filters).unwrap();
+    assert_eq!(serde_json::from_str::<Filters>(&json).unwrap(), filters);
+    assert_eq!(
+        serde_json::from_str::<Filters>(r#"{"high_only":false}"#).unwrap(),
+        Filters::default()
+    );
+}
+
+#[test]
+fn us_highlights_recognize_report_families_without_including_unrelated_news() {
+    let mut f = Filters::us_highlights();
+    let mut row = release(MONDAY, "us", Importance::Medium);
+    for name in [
+        "Core CPI n.s.a. m/m",
+        "Consumer Price Index",
+        "Core PPI y/y",
+        "Producer Price Index",
+        "Fed Interest Rate Decision",
+        "FOMC Minutes",
+        "FOMC Press Conference",
+        "Initial Jobless Claims",
+        "Continuing Jobless Claims",
+        "Nonfarm Payrolls",
+        "Non-Farm Payrolls",
+        "NFP",
+    ] {
+        row.name = name.into();
+        assert!(f.shows(&row), "{name}");
+    }
+    for name in [
+        "ADP Nonfarm Employment Change",
+        "Philadelphia Fed Manufacturing Index",
+        "Fed Governor Speech",
+        "PCE Price Index",
+        "CPIH",
+    ] {
+        row.name = name.into();
+        assert!(!f.shows(&row), "{name}");
+    }
+    row.name = "CPI".into();
+    row.country = "de".into();
+    assert!(!f.shows(&row));
+    f.countries.clear();
+    assert!(f.shows(&row));
+    f.sectors.insert(Sector::Jobs);
+    assert!(!f.shows(&row));
 }

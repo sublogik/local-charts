@@ -423,3 +423,77 @@ fn a_one_frame_gesture_on_empty_space_or_starting_off_the_plot_erases_nothing() 
     rig.frame(events);
     assert_eq!(rig.drawings.len(), 1, "a press that began off the plot");
 }
+
+#[test]
+fn command_eraser_and_middle_click_hide_a_single_level_without_deleting_the_object() {
+    for middle in [false, true] {
+        let mut rig = Rig::new();
+        rig.place(Tool::FibRetracement);
+        let id = rig.last().id();
+        rig.tool = Tool::Cursor;
+        rig.selected.clear();
+        if !middle {
+            rig.cursor = CursorMode::Eraser;
+        }
+        rig.settle();
+        let projected = rig.screen_of(id);
+        let level = projected
+            .styled
+            .iter()
+            .find(|line| line.level.is_some_and(|key| key.ratio == 0.5) && line.path.len() > 1)
+            .unwrap();
+        let at = level.path[0].lerp(level.path[1], 0.35);
+        let count = projected
+            .styled
+            .iter()
+            .filter(|line| line.level.is_some())
+            .count();
+        assert!(count > 1);
+        let before = rig.undo_steps;
+        rig.modifiers = Modifiers::COMMAND;
+        if middle {
+            rig.middle_click(at);
+        } else {
+            rig.click(at);
+        }
+        assert_eq!(rig.drawings.len(), 1);
+        assert_eq!(rig.undo_steps, before + 1);
+        let after = rig.screen_of(id);
+        assert!(
+            after
+                .styled
+                .iter()
+                .all(|line| !line.level.is_some_and(|key| key.ratio == 0.5))
+        );
+        assert_eq!(
+            after
+                .styled
+                .iter()
+                .filter(|line| line.level.is_some())
+                .count(),
+            count - 1
+        );
+    }
+}
+
+#[test]
+fn partial_erasing_never_removes_an_unrelated_drawing_or_any_part_of_a_locked_one() {
+    let (mut rig, _) = erasing();
+    rig.modifiers = Modifiers::COMMAND;
+    let before = rig.drawings.clone();
+    rig.click(inside(0.0));
+    assert_eq!(rig.drawings, before);
+
+    let mut rig = Rig::new();
+    rig.place(Tool::FibRetracement);
+    let id = rig.last().id();
+    lock(&mut rig, 0);
+    rig.tool = Tool::Cursor;
+    rig.cursor = CursorMode::Eraser;
+    rig.settle();
+    let at = rig.body(id);
+    let before = rig.drawings.clone();
+    rig.modifiers = Modifiers::COMMAND;
+    rig.click(at);
+    assert_eq!(rig.drawings, before);
+}

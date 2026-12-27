@@ -610,3 +610,156 @@ fn ranking_the_selected_average_uses_absolute_distance_and_missing_always_goes_l
     assert!(rig.word("XYZ").y > rig.word("ABC").y);
     assert!(rig.word("XYZ").y < rig.word("NONE").y);
 }
+
+fn hotkey(key: egui::Key, modifiers: egui::Modifiers) -> Vec<Event> {
+    [true, false]
+        .into_iter()
+        .map(|pressed| Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            modifiers,
+            repeat: false,
+        })
+        .collect()
+}
+fn primary() -> egui::Modifiers {
+    use egui::Modifiers as M;
+    M::COMMAND
+        | if crate::ui::shortcut::is_mac() {
+            M::MAC_CMD
+        } else {
+            M::CTRL
+        }
+}
+
+#[test]
+fn rows_and_group_flags_use_the_current_table_order_and_enter_opens_one_chart() {
+    use egui::{Key, Modifiers as M};
+    let mut rig = Rig::new(1500., 880.);
+    rig.settle();
+    assert_eq!(rig.frame(hotkey(Key::ArrowDown, M::NONE)), None);
+    let first = rig.view.selection.cursor.clone().unwrap();
+    rig.frame(hotkey(Key::ArrowDown, M::SHIFT));
+    assert_ne!(rig.view.selection.cursor.as_ref(), Some(&first));
+    assert!(
+        matches!(rig.frame(hotkey(Key::Enter,M::ALT)),Some(Action::Flag(tickers)) if tickers.len()==2)
+    );
+    rig.frame(hotkey(Key::Space, M::SHIFT));
+    assert_eq!(
+        rig.frame(hotkey(Key::Enter, M::ALT)),
+        Some(Action::Flag(vec![first.clone()]))
+    );
+    rig.frame(hotkey(Key::A, primary()));
+    assert!(
+        matches!(rig.frame(hotkey(Key::Enter,M::ALT)),Some(Action::Flag(tickers)) if tickers.len()==2)
+    );
+    assert_eq!(
+        rig.frame(hotkey(Key::Enter, M::NONE)),
+        Some(Action::Chart(first))
+    );
+}
+
+#[test]
+fn screen_library_restores_columns_and_rules_without_forwarding_a_list_or_launching_a_scan() {
+    use crate::model::screener::Column;
+    use egui::{Key, Modifiers as M};
+    let mut rig = Rig::new(1500., 880.);
+    rig.prefs.lists.insert(DataSource::Ibkr, "SAMPLE".into());
+    rig.prefs.columns.push(Column::Sma(3));
+    rig.prefs.selected_mas = 8;
+    rig.settle();
+    let before = rig.prefs.clone();
+    assert_eq!(rig.frame(hotkey(Key::S, primary())), None);
+    rig.settle();
+    rig.frame(vec![Event::Text("Day setup".into())]);
+    rig.settle();
+    let save = rig.word("Save");
+    assert_eq!(rig.click(save), Some(Action::Save));
+    assert!(rig.prefs.saved.contains_key("Day setup"));
+    assert!(rig.prefs.portable().saved.is_empty());
+    rig.settle();
+    assert_eq!(rig.frame(hotkey(Key::N, M::SHIFT)), None);
+    assert_eq!(rig.prefs.filters().active(rig.prefs.preset).count(), 0);
+    assert!(rig.prefs.columns.is_empty());
+    rig.settle();
+    // New screen focuses the filter search. Ctrl+Z belongs to its text until we leave it.
+    rig.frame(hotkey(Key::Z, primary()));
+    assert!(rig.prefs.columns.is_empty());
+    rig.click(egui::pos2(931., 734.));
+    rig.settle();
+    assert!(!rig.ctx.text_edit_focused());
+    assert_eq!(rig.frame(hotkey(Key::Z, primary())), None);
+    assert_eq!(rig.prefs.filters(), before.filters());
+    assert_eq!(rig.prefs.columns, before.columns);
+    rig.frame(hotkey(Key::Y, primary()));
+    assert!(rig.prefs.columns.is_empty());
+    rig.prefs.source = DataSource::Schwab;
+    rig.prefs.lists.insert(DataSource::Schwab, "XYZ".into());
+    rig.settle();
+    rig.frame(hotkey(Key::Period, M::NONE));
+    rig.settle();
+    let name = rig.word("Day setup");
+    assert_eq!(rig.click(name), None);
+    assert_eq!(rig.prefs.filters(), before.filters());
+    assert_eq!(rig.prefs.columns, before.columns);
+    assert_eq!(rig.prefs.source, DataSource::Schwab);
+    assert_eq!(rig.prefs.lists[&DataSource::Schwab], "XYZ");
+    rig.settle();
+    rig.frame(hotkey(Key::M, M::SHIFT));
+    assert!(rig.view.screens.maximized());
+    rig.frame(hotkey(Key::M, M::SHIFT));
+    assert!(!rig.view.screens.maximized());
+    rig.frame(hotkey(Key::C, M::SHIFT));
+    rig.settle();
+    assert!(
+        rig.words
+            .iter()
+            .any(|(w, _)| w.eq_ignore_ascii_case("add column"))
+    );
+}
+
+#[test]
+fn screener_shortcut_gallery() {
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use egui::{Key, Modifiers as M};
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (name, key, modifiers) in [
+        ("columns", Key::C, M::SHIFT),
+        ("library", Key::Period, M::NONE),
+        ("save", Key::S, primary()),
+    ] {
+        let mut rig = Rig::new(1270., 710.);
+        let mut screen = Screen::new(rig.size);
+        screen.ctx.set_pixels_per_point(1.0);
+        egui_extras::install_image_loaders(&screen.ctx);
+        let saved = crate::model::screener::Screen::capture(&rig.prefs, table::Section::Overview);
+        std::sync::Arc::make_mut(&mut rig.prefs.saved).insert("Daily breakouts".to_owned(), saved);
+        for pass in 0..8 {
+            if pass == 1 {
+                screen.ctx.set_pixels_per_point(1.0);
+            }
+            let events = if pass == 2 {
+                hotkey(key, modifiers)
+            } else {
+                vec![]
+            };
+            let output = screen.run(events, |ui| {
+                rig.view.show(
+                    ui.ctx(),
+                    &mut rig.prefs,
+                    Input {
+                        rows: &rig.rows,
+                        stamp: 1234,
+                        ..Default::default()
+                    },
+                );
+            });
+            if pass == 7 {
+                screen.save(&format!("screen-{name}"), output);
+            }
+        }
+    }
+}

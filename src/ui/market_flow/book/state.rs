@@ -40,10 +40,20 @@ impl BigTrade {
 /// default size has room for.
 const FIRST_ROWS: usize = 14;
 
+/// A single cell requested a ticket. The workspace consumes it in the same
+/// frame and validates the chart, venue, and order type.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ticket {
+    pub bid: bool,
+    pub stop: bool,
+    pub price: Price,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BookViewState {
     /// The price span of a row; `None` lets the market's price pick it.
     pub group: Option<Price>,
+    pub(crate) ticket: Option<Ticket>,
     /// The price the ladder was scrolled to; `None` follows the market.
     pub centre: Option<Price>,
     pub big: BigTrade,
@@ -60,6 +70,7 @@ impl Default for BookViewState {
     fn default() -> Self {
         Self {
             group: None,
+            ticket: None,
             centre: None,
             big: BigTrade::default(),
             rows: FIRST_ROWS,

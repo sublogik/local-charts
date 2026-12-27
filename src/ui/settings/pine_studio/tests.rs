@@ -82,11 +82,12 @@ fn click_at(position: egui::Pos2) -> Vec<Event> {
 }
 
 #[test]
-fn the_page_is_in_the_sidebar_after_appearance() {
+fn the_editor_and_keyboard_settings_are_available_from_the_sidebar() {
     use crate::ui::settings::window::SettingsSection as S;
-    assert_eq!(S::ALL.len(), 16);
     let visible: Vec<_> = S::visible().collect();
-    assert_eq!(visible[1], S::PineStudio);
+    for section in [S::Appearance, S::Shortcuts, S::PineStudio] {
+        assert_eq!(visible.iter().filter(|&&entry| entry == section).count(), 1);
+    }
     assert_eq!(S::PineStudio.title(), "Pine Studio");
     // The sidebar still fits the smallest window Settings can be.
     use crate::ui::settings::window::{MIN_SIZE, SIDEBAR_ROW, SIDEBAR_TOP};

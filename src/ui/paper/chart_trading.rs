@@ -194,18 +194,6 @@ fn cancel_label(side: PaperOrderSide, kind: PaperOrderType, price: &str) -> Stri
     }
 }
 
-/// The price an order's marker sits at; a market order has none. A stop-limit rests at its stop
-/// until it triggers, then at its limit.
-pub fn marker_price(order: &PaperOrder) -> Option<f64> {
-    match order.kind {
-        PaperOrderType::Limit => order.limit_price,
-        PaperOrderType::Stop => order.stop_price,
-        PaperOrderType::StopLimit if order.stop_triggered => order.limit_price,
-        PaperOrderType::StopLimit => order.stop_price,
-        PaperOrderType::Market => None,
-    }
-}
-
 /// Where a dragged order lands: the pointer's price on the chart scale, on the instrument's tick.
 /// None for a price that would not be positive.
 pub(in crate::ui) fn dropped_price(scale: &PriceScale, y: f32, order: &PaperOrder) -> Option<f64> {
@@ -231,6 +219,12 @@ pub enum PaperOverlayAction {
     ModifyOrder {
         order_id: u64,
         price: f64,
+        together: bool,
+    },
+    ShiftExits {
+        account_id: u64,
+        instrument_key: String,
+        delta: f64,
     },
     CancelOrder(u64),
 }
@@ -258,6 +252,8 @@ pub(in crate::ui) fn show(
 ) -> (Vec<PaperOverlayAction>, Option<MarkerMenu>) {
     let mut actions = Vec::new();
     let mut menu = None;
+    let together = ui.input(|input| input.modifiers.shift);
+    let mut position_move = None;
     for entry in input.positions {
         let pill = position_pill(entry.position, entry.unrealized_pnl, input.currency);
         let y = scale.y(entry.position.average_entry_price);
@@ -266,7 +262,34 @@ pub(in crate::ui) fn show(
             entry.position.account_id,
             &entry.position.instrument.key,
         ));
-        let result = marker(ui, plot, y, &pill, id, false);
+        let position = entry.position;
+        let can_shift = input
+            .orders
+            .iter()
+            .any(|order| order.protects(position.account_id, &position.instrument.key));
+        let result = marker(
+            ui,
+            plot,
+            y,
+            &pill,
+            id,
+            if can_shift {
+                MarkerDrag::Exits
+            } else {
+                MarkerDrag::Off
+            },
+        );
+        if together && let Drag::Moving(at) | Drag::Dropped(at) = result.drag {
+            let delta = scale.price(at) - scale.price(clamped_marker_y(plot, y));
+            if matches!(result.drag, Drag::Dropped(_)) && delta.is_finite() && delta != 0.0 {
+                actions.push(PaperOverlayAction::ShiftExits {
+                    account_id: position.account_id,
+                    instrument_key: position.instrument.key.clone(),
+                    delta,
+                });
+            }
+            position_move = Some((position, delta));
+        }
         if let Some(at) = result.secondary {
             menu = Some(MarkerMenu {
                 target: Target::Position {
@@ -282,20 +305,53 @@ pub(in crate::ui) fn show(
             });
         }
     }
+    // Derive previews from the current pointer. Losing capture must not leave a ghost order.
+    let order_id = |order: &PaperOrder| egui::Id::unique(("paper-order", order.id));
+    let preview = ui.ctx().dragged_id().and_then(|dragged| {
+        let anchor = input
+            .orders
+            .iter()
+            .find(|order| order_id(order).with("body") == dragged)?;
+        let y = ui.input(|input| input.pointer.interact_pos())?.y;
+        let price = dropped_price(scale, clamped_marker_y(plot, y), anchor)?;
+        Some((anchor, price - anchor.marker_price()?))
+    });
     for order in input.orders {
-        let Some(price) = marker_price(order) else {
+        let Some(price) = order.marker_price() else {
             continue;
         };
-        let id = egui::Id::unique(("paper-order", order.id));
-        let base_y = scale.y(price);
-        // While dragging, the pill follows the pointer and shows the price it would land on.
-        let dragging_y = ui.ctx().data(|data| data.get_temp::<f32>(id.with("y")));
-        let shown_price = dragging_y
-            .and_then(|y| dropped_price(scale, y, order))
+        let id = order_id(order);
+        let delta = position_move
+            .filter(|(position, _)| order.protects(position.account_id, &position.instrument.key))
+            .map(|(_, delta)| delta)
+            .or_else(|| {
+                preview
+                    .filter(|(anchor, _)| {
+                        order.id == anchor.id || (together && anchor.linked_exit(order))
+                    })
+                    .map(|(_, delta)| delta)
+            });
+        let shown_price = delta
+            .map(|delta| rounded_to_tick(price + delta, &order.instrument))
             .unwrap_or(price);
-        let y = dragging_y.unwrap_or(base_y);
+        let y = scale.y(shown_price);
         let pill = order_pill(order, shown_price);
-        let result = marker(ui, plot, y, &pill, id, true);
+        let linked = order.take_profit.is_some()
+            || order.stop_loss.is_some()
+            || order.oco_group_id.is_some()
+            || (order.kind == PaperOrderType::StopLimit && !order.stop_triggered);
+        let result = marker(
+            ui,
+            plot,
+            y,
+            &pill,
+            id,
+            if linked {
+                MarkerDrag::Bracket
+            } else {
+                MarkerDrag::Single
+            },
+        );
         if let Some(at) = result.secondary {
             menu = Some(MarkerMenu {
                 target: Target::Order { id: order.id },
@@ -303,24 +359,15 @@ pub(in crate::ui) fn show(
             });
         }
         if result.closed {
-            ui.ctx().data_mut(|data| data.remove::<f32>(id.with("y")));
             actions.push(PaperOverlayAction::CancelOrder(order.id));
-            continue;
-        }
-        match result.drag {
-            Drag::Moving(y) => ui.ctx().data_mut(|data| {
-                data.insert_temp(id.with("y"), y);
-            }),
-            Drag::Dropped(y) => {
-                ui.ctx().data_mut(|data| data.remove::<f32>(id.with("y")));
-                if let Some(price) = dropped_price(scale, y, order) {
-                    actions.push(PaperOverlayAction::ModifyOrder {
-                        order_id: order.id,
-                        price,
-                    });
-                }
-            }
-            Drag::None => {}
+        } else if let Drag::Dropped(y) = result.drag
+            && let Some(price) = dropped_price(scale, y, order)
+        {
+            actions.push(PaperOverlayAction::ModifyOrder {
+                order_id: order.id,
+                price,
+                together,
+            });
         }
     }
     (actions, menu)
@@ -455,6 +502,14 @@ fn paint_pill(painter: &egui::Painter, layout: PillLayout, pill: &Pill, hot: boo
     );
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::ui) enum MarkerDrag {
+    Off,
+    Single,
+    Bracket,
+    Exits,
+}
+
 /// A dashed rule across the plot at `y`, ending in the pill against the right edge.
 pub(in crate::ui) fn marker(
     ui: &mut egui::Ui,
@@ -462,8 +517,9 @@ pub(in crate::ui) fn marker(
     y: f32,
     pill: &Pill,
     id: egui::Id,
-    draggable: bool,
+    mode: MarkerDrag,
 ) -> MarkerResult {
+    let draggable = mode != MarkerDrag::Off;
     let painter = ui.painter().with_clip_rect(plot);
     let layout = layout_pill(&painter, plot, y, pill, ui.visuals().text_color());
     let (y, rect, close_rect) = (layout.y, layout.rect, layout.close_rect);
@@ -512,7 +568,15 @@ pub(in crate::ui) fn marker(
         ui.ctx().request_repaint();
     }
     if draggable && body.hovered() && !close.hovered() {
-        body.on_hover_text(tr!("Drag to modify; release to commit"));
+        body.on_hover_text(match mode {
+            MarkerDrag::Exits => {
+                tr!("Shift+drag to move attached exits. The entry price stays fixed.")
+            }
+            MarkerDrag::Bracket => {
+                tr!("Drag to change the price. Hold Shift to move linked prices together.")
+            }
+            _ => tr!("Drag to modify; release to commit"),
+        });
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
     MarkerResult {
@@ -551,7 +615,7 @@ pub(in crate::ui) fn paint_markers(
         paint_resting_marker(painter, plot, y, &pill, text_color);
     }
     for order in input.orders {
-        let Some(price) = marker_price(order) else {
+        let Some(price) = order.marker_price() else {
             continue;
         };
         let pill = order_pill(order, price);
@@ -673,6 +737,8 @@ mod tests {
             time_in_force: Default::default(),
             status: Default::default(),
             role,
+            take_profit: None,
+            stop_loss: None,
             parent_order_id: None,
             oco_group_id: None,
             stop_triggered: false,
@@ -691,26 +757,26 @@ mod tests {
     fn markers_sit_at_the_price_the_order_rests_at() {
         let mut stop_limit = order(PaperOrderType::StopLimit, PaperOrderRole::Entry);
         assert_eq!(
-            marker_price(&order(PaperOrderType::Limit, PaperOrderRole::Entry)),
+            PaperOrder::marker_price(&order(PaperOrderType::Limit, PaperOrderRole::Entry)),
             Some(95.0)
         );
         assert_eq!(
-            marker_price(&order(PaperOrderType::Stop, PaperOrderRole::Entry)),
+            PaperOrder::marker_price(&order(PaperOrderType::Stop, PaperOrderRole::Entry)),
             Some(110.0)
         );
         assert_eq!(
-            marker_price(&stop_limit),
+            PaperOrder::marker_price(&stop_limit),
             Some(110.0),
             "waiting on its trigger"
         );
         stop_limit.stop_triggered = true;
         assert_eq!(
-            marker_price(&stop_limit),
+            PaperOrder::marker_price(&stop_limit),
             Some(95.0),
             "triggered: now a limit"
         );
         assert_eq!(
-            marker_price(&order(PaperOrderType::Market, PaperOrderRole::Entry)),
+            PaperOrder::marker_price(&order(PaperOrderType::Market, PaperOrderRole::Entry)),
             None
         );
     }

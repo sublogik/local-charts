@@ -2,12 +2,13 @@
 //! Calendar panel does. A header, the week and the filters, then the rows. It reads what it is
 //! handed and returns what it was asked to change.
 
+mod filters;
 use crate::i18n::{datetime, tr, tr_c};
 use crate::model::chart::moment_format;
 use crate::model::timezone::effective_offset_secs;
 use crate::ui::icons::{self, Icon};
+use crate::ui::kit;
 use crate::ui::kit::date_picker;
-use crate::ui::kit::{self, MenuRow};
 use crate::ui::theme;
 use degenview_calendar::week::{self, Filters};
 use degenview_calendar::{Country, EconomicEvent, Sector};
@@ -29,6 +30,8 @@ pub struct PanelState {
     pub reveal: Option<i64>,
     /// The day at the top of the list, which a change of filters keeps in place.
     top: Option<i64>,
+    filter_view: filters::View,
+    picked_day: Option<i64>,
 }
 
 impl PanelState {
@@ -38,6 +41,8 @@ impl PanelState {
             monday: week::monday_of(day),
             reveal: Some(day),
             top: None,
+            filter_view: filters::View::default(),
+            picked_day: Some(day),
         }
     }
 }
@@ -69,10 +74,31 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
     let mut action = None;
     // The content fills the panel however short it is.
     ui.set_min_height(ui.available_height());
-    header(ui, &mut action);
+    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    header(ui, &mut action, &mut state.filter_view);
     kit::panel_divider(ui);
-    week_bar(ui, state, input, &mut action);
+    if state.filter_view.open {
+        if let Some(filters) = state.filter_view.show(ui, input) {
+            state.reveal = state.top.or(state.reveal);
+            return Some(Action::SetFilters(filters));
+        }
+        return action;
+    }
+    week_bar(ui, state, input);
+    filters::summary(ui, input, &mut state.filter_view);
     kit::panel_divider(ui);
+    if input.failed && !input.releases.is_empty() {
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(16, 8))
+            .show(ui, |ui| {
+                ui.label(kit::text(
+                    tr!("Calendar refresh failed. Showing the last available events."),
+                    kit::size::SUBHEADLINE,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                ));
+            });
+    }
     // Another week was just picked: the releases at hand are still the last one's.
     if state.monday != input.monday {
         ui.ctx().request_repaint();
@@ -97,15 +123,21 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let reveal = state.reveal.take();
             let mut listed = days.iter().peekable();
-            // Every day of the week has its heading, as TradingView's panel does.
+            // Omit empty dates except for the requested day. This keeps weekends from
+            // burying the last release and acknowledges a deliberately chosen empty date.
+            state.top = None;
             for day in state.monday..state.monday + 7 {
+                if !listed.peek().is_some_and(|(of, _)| *of == day) && state.picked_day != Some(day)
+                {
+                    continue;
+                }
                 let heading = day_heading(ui, day, day == today);
                 if reveal == Some(day) {
                     ui.scroll_to_rect(heading, Some(Align::TOP));
                 }
                 // The clip reaches a little past the list, and a scroll stops a little short.
                 let slack = heading.height() / 2.0;
-                if heading.top() <= ui.clip_rect().top() + slack || day == state.monday {
+                if heading.top() <= ui.clip_rect().top() + slack || state.top.is_none() {
                     state.top = Some(day);
                 }
                 match listed.next_if(|(of, _)| *of == day) {
@@ -119,14 +151,10 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
                 }
             }
         });
-    // The rows above the day at the top change with the filters: the day stays.
-    if matches!(action, Some(Action::SetFilters(_))) {
-        state.reveal = state.top;
-    }
     action
 }
 
-fn header(ui: &mut Ui, action: &mut Option<Action>) {
+fn header(ui: &mut Ui, action: &mut Option<Action>, filters: &mut filters::View) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
@@ -141,6 +169,13 @@ fn header(ui: &mut Ui, action: &mut Option<Action>) {
             ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(12.0);
+                if filters.open {
+                    if kit::push_button(ui, None, tr!("Done"), true).clicked() {
+                        filters.open = false;
+                        filters.query.clear();
+                    }
+                    return;
+                }
                 let close = icons::button(
                     ui,
                     Icon::Xmark,
@@ -156,19 +191,37 @@ fn header(ui: &mut Ui, action: &mut Option<Action>) {
     );
 }
 
-/// The week listed, which opens a month to pick another from, and the filters.
-fn week_bar(ui: &mut Ui, state: &mut PanelState, input: &Input, action: &mut Option<Action>) {
+/// One click for either adjacent week or today. The date opens the month picker.
+fn week_bar(ui: &mut Ui, state: &mut PanelState, input: &Input) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
-        vec2(width, WEEK_HEIGHT),
+        vec2(width, WEEK_HEIGHT + 8.),
         Layout::left_to_right(Align::Center),
         |ui| {
-            ui.add_space(MARGIN - 6.0);
+            ui.add_space(MARGIN - 6.);
+            let nav = |ui: &mut Ui, icon, title| {
+                icons::button(ui, icon, BUTTON, theme::text_secondary(), title).clicked()
+            };
+            if nav(ui, Icon::ChevronLeft, tr!("Previous week")) {
+                *state = PanelState::at(state.monday - 7);
+                state.reveal = None;
+                state.picked_day = None;
+            }
             week_button(ui, state, input.now_ms, input.tab);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(12.0);
-                filter_button(ui, input, action);
-            });
+            if nav(ui, Icon::ChevronRight, tr!("Next week")) {
+                *state = PanelState::at(state.monday + 7);
+                state.reveal = None;
+                state.picked_day = None;
+            }
+            if ui.available_width() >= kit::push_button_width(ui, None, tr!("Today")) + MARGIN {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_space(MARGIN);
+                    if kit::push_button(ui, None, tr!("Today"), true).clicked() {
+                        *state =
+                            PanelState::at(week::local_day(input.now_ms, effective_offset_secs));
+                    }
+                });
+            }
         },
     );
 }
@@ -216,175 +269,6 @@ fn sector_label(sector: Sector) -> &'static str {
     }
 }
 
-fn filter_button(ui: &mut Ui, input: &Input, action: &mut Option<Action>) {
-    let filters = input.filters;
-    let changed = *filters != Filters::default();
-    let color = if changed {
-        theme::text_primary()
-    } else {
-        theme::text_secondary()
-    };
-    let button = icons::button(ui, Icon::Filter, BUTTON, color, tr!("Filters"));
-    if changed {
-        let dot = button.rect.right_top() + vec2(-5.0, 5.0);
-        ui.painter().circle_filled(dot, 2.5, theme::text_primary());
-    }
-    let high = tr!("Only high importance");
-    let categories = tr!("Categories");
-    let countries = tr!("Countries");
-    let reset = tr!("Reset");
-    // Room for the submenus' chevrons beside their labels.
-    let widths = [
-        high.to_owned(),
-        format!("{categories}    "),
-        format!("{countries}    "),
-    ];
-    let width = kit::menu_width_for(ui, &widths, 0.0);
-    let mut wanted = None;
-    // Open until a click outside: a filter is rarely the only one wanted.
-    let popup = kit::menu_popup(&button)
-        .align(egui::RectAlign::BOTTOM_END)
-        .gap(4.0)
-        .width(width);
-    kit::show_popup(&button, popup, |ui| {
-        ui.set_width(width - kit::MENU_FRAME_MARGIN);
-        ui.spacing_mut().item_spacing = Vec2::ZERO;
-        if kit::menu_row(
-            ui,
-            MenuRow {
-                checked: filters.high_only,
-                ..MenuRow::new(high)
-            },
-        )
-        .clicked()
-        {
-            let mut next = filters.clone();
-            next.high_only = !next.high_only;
-            wanted = Some(next);
-        }
-        submenu(ui, categories, |ui| {
-            categories_menu(ui, filters, &mut wanted)
-        });
-        submenu(ui, countries, |ui| {
-            countries_menu(ui, input.countries, filters, &mut wanted)
-        });
-        kit::menu_separator(ui);
-        if kit::menu_row(
-            ui,
-            MenuRow {
-                enabled: changed,
-                ..MenuRow::new(reset)
-            },
-        )
-        .clicked()
-        {
-            wanted = Some(Filters::default());
-        }
-    });
-    if let Some(filters) = wanted {
-        *action = Some(Action::SetFilters(filters));
-    }
-}
-
-fn submenu(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
-    kit::menu_submenu(ui, MenuRow::new(label), 0.0, content);
-}
-
-fn categories_menu(ui: &mut Ui, filters: &Filters, wanted: &mut Option<Filters>) {
-    let all = tr!("All categories");
-    let mut labels = vec![all];
-    labels.extend(Sector::ALL.map(sector_label));
-    kit::menu_fit(ui, &labels);
-    if kit::menu_row(
-        ui,
-        MenuRow {
-            checked: filters.sectors.is_empty(),
-            ..MenuRow::new(all)
-        },
-    )
-    .clicked()
-    {
-        let mut next = filters.clone();
-        next.sectors.clear();
-        *wanted = Some(next);
-    }
-    kit::menu_separator(ui);
-    for sector in Sector::ALL {
-        let checked = filters.sectors.contains(&sector);
-        if kit::menu_row(
-            ui,
-            MenuRow {
-                checked,
-                ..MenuRow::new(sector_label(sector))
-            },
-        )
-        .clicked()
-        {
-            let mut next = filters.clone();
-            if !next.sectors.remove(&sector) {
-                next.sectors.insert(sector);
-            }
-            *wanted = Some(next);
-        }
-    }
-}
-
-fn countries_menu(
-    ui: &mut Ui,
-    countries: &[Country],
-    filters: &Filters,
-    wanted: &mut Option<Filters>,
-) {
-    let top = tr!("Top 20 economies");
-    let mut named: Vec<(&str, &Country)> = countries
-        .iter()
-        .map(|country| (super::countries::name(country), country))
-        .collect();
-    named.sort_by_cached_key(|(name, _)| super::countries::sort_key(name));
-    let mut labels = vec![top];
-    labels.extend(named.iter().map(|(name, _)| *name));
-    kit::menu_fit(ui, &labels);
-    if kit::menu_row(
-        ui,
-        MenuRow {
-            checked: filters.top_economies,
-            ..MenuRow::new(top)
-        },
-    )
-    .clicked()
-    {
-        let mut next = filters.clone();
-        next.top_economies = !next.top_economies;
-        *wanted = Some(next);
-    }
-    if countries.is_empty() {
-        return;
-    }
-    kit::menu_separator(ui);
-    egui::ScrollArea::vertical()
-        .max_height(kit::MENU_MAX_HEIGHT)
-        .show(ui, |ui| {
-            for (name, country) in &named {
-                let checked = filters.countries.contains(&country.code);
-                if kit::menu_row(
-                    ui,
-                    MenuRow {
-                        checked,
-                        ..MenuRow::new(name)
-                    },
-                )
-                .clicked()
-                {
-                    let mut next = filters.clone();
-                    if !next.countries.remove(&country.code) {
-                        next.countries.insert(country.code.clone());
-                    }
-                    *wanted = Some(next);
-                }
-            }
-        });
-}
-
 /// The day's name over its releases, today's with a bar at its side; returns where it was drawn.
 fn day_heading(ui: &mut Ui, day: i64, today: bool) -> Rect {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
@@ -416,7 +300,7 @@ fn day_heading(ui: &mut Ui, day: i64, today: bool) -> Rect {
 /// The clock time of a release in the chart's zone, empty where only its date is known.
 fn time_of(release: &EconomicEvent) -> String {
     if !release.exact_time {
-        return String::new();
+        return "—".to_owned();
     }
     let offset_ms = effective_offset_secs(release.at_ms).saturating_mul(1_000);
     let seconds = (release.at_ms + offset_ms)
@@ -472,13 +356,19 @@ fn row(ui: &mut Ui, release: &EconomicEvent, now_ms: i64, time_width: f32) {
                     ui.label(kit::text(
                         time_of(release),
                         kit::size::SUBHEADLINE,
-                        kit::REGULAR,
-                        theme::text_secondary(),
-                    ));
+                        kit::MEDIUM,
+                        theme::text_primary(),
+                    ))
+                    .on_hover_text(crate::model::timezone::active_timezone().label());
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 5.0;
-                        super::flag(ui, &release.country);
+                        ui.label(kit::text(
+                            release.country.to_ascii_uppercase(),
+                            kit::size::CAPTION,
+                            kit::MEDIUM,
+                            theme::text_secondary(),
+                        ));
                         super::importance_bars(ui, release.importance);
                     });
                 });
@@ -608,5 +498,133 @@ mod tests {
             MONDAY + 7,
         );
         assert_eq!(state.top, Some(thursday));
+    }
+
+    #[test]
+    fn calendar_controls_filter_the_list_and_keep_future_actuals_private_in_replay() {
+        use crate::model::timezone::{ChartTimezone, with_timezone};
+        use crate::store::Store;
+        use crate::ui::render_tests::Clicker;
+        use degenview_calendar::Importance::{High, Low, Medium};
+        with_timezone(ChartTimezone::NewYork, || {
+            let data = [
+                (0, 13, 30, "Core CPI m/m", High, Some(0.3), Some(0.2), true),
+                (0, 13, 30, "CPI y/y", High, Some(2.9), Some(2.7), true),
+                (
+                    0,
+                    15,
+                    0,
+                    "Business inventories",
+                    Low,
+                    Some(0.2),
+                    Some(0.3),
+                    true,
+                ),
+                (
+                    1,
+                    13,
+                    30,
+                    "Initial Jobless Claims",
+                    High,
+                    Some(999.0),
+                    Some(218.),
+                    false,
+                ),
+                (
+                    1,
+                    13,
+                    30,
+                    "Continuing Jobless Claims",
+                    Medium,
+                    None,
+                    Some(1850.),
+                    false,
+                ),
+                (
+                    2,
+                    19,
+                    0,
+                    "Fed Interest Rate Decision",
+                    High,
+                    None,
+                    Some(4.0),
+                    true,
+                ),
+                (2, 19, 30, "FOMC Press Conference", High, None, None, false),
+            ];
+            let releases: Vec<_> = data
+                .into_iter()
+                .map(
+                    |(day, hour, minute, name, importance, actual, forecast, percent)| {
+                        EconomicEvent {
+                            at_ms: (MONDAY + day) * 86_400_000 + hour * 3_600_000 + minute * 60_000,
+                            name: name.into(),
+                            importance,
+                            actual,
+                            forecast,
+                            prior: forecast.map(|v| if percent { v - 0.1 } else { v + 4. }),
+                            unit: degenview_calendar::Unit {
+                                percent,
+                                scale: if percent { None } else { Some('K') },
+                            },
+                            digits: if percent { 1 } else { 0 },
+                            sector: Some(Sector::Prices),
+                            ..releases_on(&[MONDAY]).pop().unwrap()
+                        }
+                    },
+                )
+                .collect();
+            for width in [402., 300.] {
+                let mut screen = Clicker::new(vec2(width, 760.));
+                let db = Store::open_in_memory().unwrap();
+                let mut state = PanelState::at(MONDAY);
+                let mut body = |ui: &mut Ui| {
+                    let filters = db.calendar_filters();
+                    let input = Input {
+                        releases: &releases,
+                        answered: true,
+                        failed: false,
+                        countries: &[],
+                        filters: &filters,
+                        now_ms: MONDAY * 86_400_000 + 60_000_000,
+                        monday: state.monday,
+                        tab: 5,
+                    };
+                    if let Some(Action::SetFilters(next)) = show(ui, &mut state, &input) {
+                        db.set_calendar_filters(&next).unwrap();
+                    }
+                };
+                for _ in 0..4 {
+                    screen.frame(vec![], &mut body);
+                }
+                assert!(screen.words().iter().any(|s| s == "Business inventories"));
+                assert!(!screen.words().iter().any(|s| s.contains("999K")));
+                screen.save(&format!("calendar-week-{width}"), &mut body);
+                let label = screen
+                    .words()
+                    .into_iter()
+                    .find(|w| w.contains("All impact"))
+                    .unwrap();
+                screen.click_text(&label, &mut body);
+                screen.click_text("U.S. highlights", &mut body);
+                assert_eq!(*db.calendar_filters(), Filters::us_highlights());
+                screen.save(&format!("calendar-preset-{width}"), &mut body);
+                screen.click_text("High", &mut body);
+                assert_eq!(db.calendar_filters().impacts, [High].into());
+                screen.click_text("Medium", &mut body);
+                assert_eq!(db.calendar_filters().impacts, [High, Medium].into());
+                screen.frame(vec![egui::Event::PointerGone], &mut body);
+                screen.save(&format!("calendar-filters-{width}"), &mut body);
+                screen.click_text("Done", &mut body);
+                assert!(
+                    screen
+                        .words()
+                        .iter()
+                        .any(|s| s == "Continuing Jobless Claims")
+                );
+                assert!(!screen.words().iter().any(|s| s == "Business inventories"));
+                assert!(!screen.words().iter().any(|s| s.contains("999K")));
+            }
+        });
     }
 }

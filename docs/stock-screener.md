@@ -4,6 +4,12 @@ Open **Screener** in the chart toolbar. Pick a source and a preset, then press *
 
 Click a column heading to sort. Enter a company name or symbol in the search field to narrow the table. Click a result to open it in the focused chart. **Sync symbol** carries that choice to all linked charts. With the switch off the other tickers stay put.
 
+## Keep several screens
+
+In Local Charts 1.1, press **Ctrl+S** in the screener and name your screen. **Replace** updates an existing name. Press **.** to reopen one or **Shift+N** to start a new one. Each screen stores filters, columns and moving-average choices on this computer. Your source and ticker list stay separate. Run the scan again to get current values.
+
+Use **Shift+C** to add a column and **Shift+M** to switch between the normal and maximized views. **Ctrl+Z** and **Ctrl+Y** step through editing changes. To flag several rows, select them with **Ctrl+click** or **Shift+↑ / ↓**, then press **Alt+Enter**. See [Windows list shortcuts](windows-shortcuts.md#lists-screens-and-alerts).
+
 ## Edit a filter
 
 Choose **Add filter** or press **Shift+F**. Search by name or abbreviation, or browse alphabetically in the sidebar. Select a field, set its comparison in the adjacent editor and click **Apply**.

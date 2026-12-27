@@ -2331,6 +2331,53 @@ fn chart_key(key: egui::Key, modifiers: egui::Modifiers, repeat: bool) -> egui::
 }
 
 #[test]
+fn limit_keys_use_the_new_pointer_and_only_open_a_review_ticket() {
+    use crate::workspace::chart::snapshot::select_tests::Rig as Grid;
+    use degenview_brokers::Side;
+    use egui::{Event, Key, Modifiers};
+    for (side, key, y) in [(Side::Buy, Key::B, 0.79), (Side::Sell, Key::S, 0.14)] {
+        let mut grid = Grid::new(&["BTCUSDT", "ETHUSDT"]).with_studio();
+        grid.workspace.focus_chart(grid.ids[0]);
+        grid.frame(vec![Event::PointerMoved(grid.at(0, (0.45, y)))]);
+        let at = grid.at(1, (0.61, y));
+        let key = chart_key(key, Modifiers::ALT | Modifiers::SHIFT, false);
+        grid.frame(vec![Event::PointerMoved(at), key]);
+        assert_eq!(
+            grid.workspace.resolved_focused_id(),
+            Some(grid.ids[1]),
+            "{side:?}"
+        );
+        let ticket = grid.workspace.trade.sheet();
+        assert_eq!(ticket.draft.side, side);
+        assert_eq!(ticket.draft.class, crate::trading::model::OrderClass::Limit);
+        assert!(!ticket.draft.price_text.is_empty());
+        assert!(!ticket.is_sending());
+        assert!(grid.paper.snapshot().orders.is_empty());
+    }
+
+    let mut grid = Grid::new(&["BTCUSDT", "ETHUSDT"]).with_studio();
+    grid.workspace.focus_chart(grid.ids[0]);
+    let at = grid.at(1, (0.6, 0.79));
+    grid.frame(vec![Event::PointerMoved(at)]);
+    grid.settle();
+    assert!(
+        grid.card(1).plus_spot().is_some(),
+        "a previous price is visible"
+    );
+    let button = grid.card(1).header_control_rects()[0].center();
+    grid.frame(vec![
+        Event::PointerMoved(button),
+        chart_key(Key::B, Modifiers::ALT | Modifiers::SHIFT, false),
+    ]);
+    assert!(
+        !grid.workspace.trade.is_sheet_open(),
+        "no order over a control"
+    );
+    assert_eq!(grid.workspace.resolved_focused_id(), Some(grid.ids[0]));
+    assert!(grid.paper.snapshot().orders.is_empty());
+}
+
+#[test]
 fn drawing_shortcuts_use_the_current_plot_without_clicks_or_repeats() {
     use crate::workspace::chart::snapshot::select_tests::Rig as Grid;
     use egui::{Event, Key, Modifiers};
@@ -2427,4 +2474,45 @@ fn drawing_shortcuts_attach_to_the_indicator_scale_and_ignore_controls() {
     );
     pointer.on_control = true;
     assert_eq!(pointer.drawing_anchor(), None);
+}
+
+#[test]
+fn copy_chart_image_uses_the_right_clicked_chart_even_if_focus_moves() {
+    use crate::workspace::chart::snapshot::select_tests::Rig as Grid;
+    let mut grid = Grid::new(&["BTCUSDT"]);
+    let clicked = grid.ids[0];
+    grid.workspace
+        .open_context_menu(clicked, Rig::request(Some(42.0), None));
+    let menu = grid.workspace.context.menu.take().unwrap();
+    // The newly focused card has never drawn. Only the original chart can produce an image.
+    let second = grid
+        .workspace
+        .add_chart_for(
+            &InstrumentId::new(DataSource::Binance, "ETHUSDT"),
+            &grid.ctx,
+        )
+        .chart_id;
+    grid.workspace.focus_chart(second);
+    grid.workspace.run_context_command(
+        &grid.ctx,
+        &mut grid.paper,
+        menu.context,
+        Command::CopyChartImage,
+    );
+    let mut images = 0;
+    crate::service::work_queue::wait_until("context menu copy", || {
+        let mut out = grid.ctx.run_ui(egui::RawInput::default(), |_| {
+            grid.workspace.poll_snapshot(&grid.ctx)
+        });
+        out.textures_delta.clear();
+        images += out
+            .platform_output
+            .commands
+            .iter()
+            .filter(|item| matches!(item, OutputCommand::CopyImage(_)))
+            .count();
+        !grid.workspace.snapshot_busy()
+    });
+    assert_eq!(images, 1);
+    assert_eq!(grid.workspace.focused, Some(second));
 }

@@ -1,7 +1,7 @@
-//! The menu under the toolbar's camera button: what to do with a picture of the focused chart.
+//! The menu under the toolbar's camera button: local chart, grid, window and sidebar captures.
 //!
-//! The button is the toolbar's and reports the row picked; the workspace takes the snapshot of
-//! the focused chart, or starts the selection of a portion of the workspace. A row that cannot
+//! The button is the toolbar's and reports the row picked; the workspace routes it to the right renderer.
+//! Window and sidebar captures are clipboard only. A row that cannot
 //! work says why instead of doing nothing: the hosted ones need a host in Settings, and every
 //! row waits while a snapshot is being made.
 
@@ -9,10 +9,13 @@ use crate::i18n::tr;
 use crate::model::chart::snapshot::SnapshotAction;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use eframe::egui::{self, Vec2};
+use eframe::egui;
 
 /// What the menu needs to know besides the chart.
 pub struct SnapshotMenu<'a> {
+    pub multiple: bool,
+    pub sidebar_visible: bool,
+    pub include_sidebar: bool,
     /// A snapshot is already being made (or waits for the user's answer to a question about it).
     pub busy: bool,
     /// Something is being done for it right now, not only waited for: the camera turns.
@@ -28,6 +31,10 @@ pub struct SnapshotMenu<'a> {
 pub enum Pick {
     /// Take a snapshot and do this with it.
     Take(SnapshotAction),
+    CopyLayout,
+    CopyWindow,
+    CopySidebar,
+    IncludeSidebar(bool),
     /// Drag a rectangle over the charts to say which part of them to capture.
     SelectPortion,
     /// Open Settings on the Snapshots page.
@@ -48,22 +55,43 @@ fn select_portion_label() -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Row {
     Take(SnapshotAction),
+    CopyLayout,
+    CopyWindow,
+    CopySidebar,
     SelectPortion,
 }
 
 impl Row {
     /// Every row in the order the menu shows them: the local actions, the selection, then the
     /// ones that upload.
-    fn all() -> impl Iterator<Item = Self> {
-        SnapshotAction::ALL.into_iter().flat_map(|action| {
-            std::iter::once(Self::Take(action))
-                .chain((action == SnapshotAction::CopyImage).then_some(Self::SelectPortion))
-        })
+    fn all(multiple: bool) -> impl Iterator<Item = Self> {
+        let actions = SnapshotAction::ALL;
+        let extras = [
+            multiple.then_some(Self::CopyLayout),
+            Some(Self::SelectPortion),
+            Some(Self::CopyWindow),
+            Some(Self::CopySidebar),
+        ];
+        actions
+            .into_iter()
+            .filter(|a| !a.is_hosted())
+            .map(Self::Take)
+            .chain(extras.into_iter().flatten())
+            .chain(
+                actions
+                    .into_iter()
+                    .filter(|a| a.is_hosted())
+                    .map(Self::Take),
+            )
     }
 
     fn label(self) -> &'static str {
         match self {
+            Self::Take(SnapshotAction::CopyImage) => tr!("Copy selected chart"),
             Self::Take(action) => action.label(),
+            Self::CopyLayout => tr!("Copy all charts"),
+            Self::CopyWindow => tr!("Copy window"),
+            Self::CopySidebar => tr!("Copy sidebar only"),
             Self::SelectPortion => select_portion_label(),
         }
     }
@@ -71,6 +99,9 @@ impl Row {
     const fn icon(self) -> Icon {
         match self {
             Self::Take(action) => icon(action),
+            Self::CopyLayout => Icon::SplitColumns,
+            Self::CopyWindow => Icon::MacWindow,
+            Self::CopySidebar => Icon::SidebarRight,
             Self::SelectPortion => Icon::SelectArea,
         }
     }
@@ -78,6 +109,9 @@ impl Row {
     const fn pick(self) -> Pick {
         match self {
             Self::Take(action) => Pick::Take(action),
+            Self::CopyLayout => Pick::CopyLayout,
+            Self::CopyWindow => Pick::CopyWindow,
+            Self::CopySidebar => Pick::CopySidebar,
             Self::SelectPortion => Pick::SelectPortion,
         }
     }
@@ -86,18 +120,29 @@ impl Row {
     fn unavailable(self, menu: &SnapshotMenu) -> Option<String> {
         match self {
             Self::Take(action) => unavailable(action, menu),
-            Self::SelectPortion => menu
+            Self::CopySidebar if !menu.sidebar_visible => {
+                Some(tr!("Open a sidebar first.").to_owned())
+            }
+            Self::CopyLayout | Self::CopyWindow | Self::CopySidebar | Self::SelectPortion => menu
                 .busy
                 .then(|| tr!("A snapshot is already being made.").to_owned()),
         }
     }
 
-    /// The shortcut the row shows: only where one works, and the selection has none.
+    /// Only display active shortcuts for actions that are available in this window.
     fn shortcut(self, menu: &SnapshotMenu) -> Option<String> {
-        match self {
-            Self::Take(action) if unavailable(action, menu).is_none() => (menu.shortcut)(action),
-            Self::Take(_) | Self::SelectPortion => None,
+        use crate::ui::shortcut;
+        if self.unavailable(menu).is_some() {
+            return None;
         }
+        match self {
+            Self::Take(action) => (menu.shortcut)(action),
+            Self::CopyLayout => Some(shortcut::COPY_GRID.label()),
+            Self::CopyWindow => Some(shortcut::COPY_WINDOW.label()),
+            Self::CopySidebar => Some(shortcut::COPY_SIDEBAR.label()),
+            Self::SelectPortion => Some(shortcut::SELECT_PORTION.label()),
+        }
+        .filter(|s| !s.is_empty())
     }
 }
 
@@ -131,59 +176,91 @@ pub fn menu(ui: &mut egui::Ui, response: &egui::Response, menu: &SnapshotMenu) -
         return picked;
     }
     // As wide as the rows and their shortcuts need, worked out only while the menu is open.
-    let hints: Vec<Option<String>> = Row::all().map(|row| row.shortcut(menu)).collect();
-    let rows: Vec<(&str, Option<&str>)> = Row::all()
+    let hints: Vec<Option<String>> = Row::all(menu.multiple)
+        .map(|row| row.shortcut(menu))
+        .collect();
+    let rows: Vec<(&str, Option<&str>)> = Row::all(menu.multiple)
         .zip(&hints)
         .map(|(row, hint)| (row.label(), hint.as_deref()))
-        .chain([(configure_label(), None)])
+        .chain([(tr!("Include sidebar"), None), (configure_label(), None)])
         .collect();
-    let width = kit::menu_width_for_rows(ui, &rows, 0.0);
-    egui::Popup::menu(response)
-        .frame(kit::menu_frame())
-        .width(width)
-        .show(|ui| {
-            ui.set_width(width - kit::MENU_FRAME_MARGIN);
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            kit::menu_heading(ui, tr!("Chart snapshot"));
-            for (row, shortcut) in Row::all().zip(&hints) {
-                let blocked = row.unavailable(menu);
-                let item = kit::menu_row(
-                    ui,
-                    kit::MenuRow {
-                        icon: Some(row.icon()),
-                        shortcut: shortcut.as_deref(),
-                        enabled: blocked.is_none(),
-                        ..kit::MenuRow::new(row.label())
-                    },
-                );
-                if let Some(reason) = &blocked {
-                    item.on_hover_text(reason);
-                } else if item.clicked() {
-                    picked = Some(row.pick());
-                    ui.close();
-                }
+    let popup = kit::menu_popup(response).width(kit::menu_width_for_rows(ui, &rows, 0.0));
+    kit::show_popup(response, popup, |ui| {
+        kit::menu_scope(ui, 0.0);
+        kit::menu_fit_rows(ui, &rows);
+        kit::menu_heading(ui, tr!("Chart snapshot"));
+        for (row, shortcut) in Row::all(menu.multiple).zip(&hints) {
+            if matches!(row, Row::CopyWindow | Row::Take(SnapshotAction::CopyLink)) {
+                kit::menu_separator(ui);
             }
-            // Never blocked: it is where a missing host is fixed.
-            kit::menu_separator(ui);
-            let configure = kit::menu_row(
+            let blocked = row.unavailable(menu);
+            let item = kit::menu_row(
                 ui,
                 kit::MenuRow {
-                    icon: Some(Icon::Sliders),
-                    ..kit::MenuRow::new(configure_label())
+                    icon: Some(row.icon()),
+                    shortcut: shortcut.as_deref(),
+                    enabled: blocked.is_none(),
+                    ..kit::MenuRow::new(row.label())
                 },
             );
-            if configure.clicked() {
-                picked = Some(Pick::Configure);
+            if let Some(reason) = &blocked {
+                item.on_hover_text(reason);
+            } else if item.clicked() {
+                picked = Some(row.pick());
                 ui.close();
+            } else if row == Row::CopyWindow {
+                item.on_hover_text(if menu.include_sidebar {
+                    tr!("Copies this window with all visible side panels.")
+                } else {
+                    tr!("Copies this window without the right sidebar.")
+                });
+            } else if row == Row::CopyLayout {
+                item.on_hover_text(tr!(
+                    "Copies the chart grid without toolbars or side panels."
+                ));
             }
-        });
+            if row == Row::CopyWindow {
+                let switch = |painter: &egui::Painter, rect: egui::Rect, _| {
+                    kit::paint_switch(
+                        painter,
+                        egui::Rect::from_center_size(rect.center(), egui::vec2(22.0, 13.0)),
+                        if menu.include_sidebar { 1.0 } else { 0.0 },
+                        false,
+                    );
+                };
+                let toggle = kit::menu_row(
+                    ui,
+                    kit::MenuRow {
+                        glyph: Some(&switch),
+                        ..kit::MenuRow::new(tr!("Include sidebar"))
+                    },
+                );
+                if toggle.clicked() {
+                    picked = Some(Pick::IncludeSidebar(!menu.include_sidebar));
+                }
+            }
+        }
+        // Never blocked: it is where a missing host is fixed.
+        kit::menu_separator(ui);
+        let configure = kit::menu_row(
+            ui,
+            kit::MenuRow {
+                icon: Some(Icon::Sliders),
+                ..kit::MenuRow::new(configure_label())
+            },
+        );
+        if configure.clicked() {
+            picked = Some(Pick::Configure);
+            ui.close();
+        }
+    });
     picked
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::{Rect, vec2};
+    use eframe::egui::{Rect, Vec2, vec2};
 
     fn none(_: SnapshotAction) -> Option<String> {
         None
@@ -191,17 +268,20 @@ mod tests {
 
     #[test]
     fn every_row_has_its_own_icon_and_label() {
-        let icons: Vec<_> = Row::all().map(Row::icon).collect();
+        let icons: Vec<_> = Row::all(true).map(Row::icon).collect();
         for (i, a) in icons.iter().enumerate() {
             assert!(icons.iter().skip(i + 1).all(|b| a != b), "{a:?} repeats");
         }
-        let labels: Vec<_> = Row::all().map(Row::label).collect();
+        let labels: Vec<_> = Row::all(true).map(Row::label).collect();
         assert_eq!(
             labels,
             [
                 "Download image",
-                "Copy image",
+                "Copy selected chart",
+                "Copy all charts",
                 "Select portion",
+                "Copy window",
+                "Copy sidebar only",
                 "Copy link",
                 "Open in new tab",
                 "Tweet image"
@@ -211,16 +291,20 @@ mod tests {
 
     #[test]
     fn the_selection_sits_after_copy_image_and_before_the_hosted_rows() {
-        let rows: Vec<_> = Row::all().collect();
+        let rows: Vec<_> = Row::all(true).collect();
         assert_eq!(
-            rows[..3],
+            rows[..6],
             [
                 Row::Take(SnapshotAction::Download),
                 Row::Take(SnapshotAction::CopyImage),
-                Row::SelectPortion
+                Row::CopyLayout,
+                Row::SelectPortion,
+                Row::CopyWindow,
+                Row::CopySidebar
             ]
         );
-        assert!(rows[3..].iter().all(|row| matches!(
+        assert!(!Row::all(false).any(|row| row == Row::CopyLayout));
+        assert!(rows[6..].iter().all(|row| matches!(
             row,
             Row::Take(action) if action.is_hosted()
         )));
@@ -228,7 +312,7 @@ mod tests {
             .iter()
             .filter_map(|row| match row {
                 Row::Take(action) => Some(*action),
-                Row::SelectPortion => None,
+                _ => None,
             })
             .collect();
         assert_eq!(actions, SnapshotAction::ALL, "every action, in its order");
@@ -238,6 +322,9 @@ mod tests {
     fn the_selection_has_no_shortcut_and_waits_only_for_a_snapshot_in_progress() {
         let everything = |_: SnapshotAction| Some("⌥⌘S".to_owned());
         let menu = SnapshotMenu {
+            multiple: true,
+            sidebar_visible: true,
+            include_sidebar: false,
             busy: false,
             working: false,
             hosting_unavailable: Some("Set a host"),
@@ -263,6 +350,9 @@ mod tests {
     #[test]
     fn only_the_hosted_rows_wait_for_a_host() {
         let menu = SnapshotMenu {
+            multiple: true,
+            sidebar_visible: true,
+            include_sidebar: false,
             busy: false,
             working: false,
             hosting_unavailable: Some("Set a host"),
@@ -287,6 +377,9 @@ mod tests {
     #[test]
     fn every_row_waits_while_a_snapshot_is_made() {
         let menu = SnapshotMenu {
+            multiple: true,
+            sidebar_visible: true,
+            include_sidebar: false,
             busy: true,
             working: false,
             hosting_unavailable: None,
@@ -351,8 +444,11 @@ mod tests {
     fn the_menu_opens_from_the_button_and_a_click_picks_a_row() {
         let ctx = egui::Context::default();
         let shortcut =
-            |action: SnapshotAction| (action == SnapshotAction::Download).then(|| "⌥⌘S".to_owned());
+            |action: SnapshotAction| crate::ui::shortcut::snapshot(action).map(|s| s.label());
         let menu = SnapshotMenu {
+            multiple: true,
+            sidebar_visible: true,
+            include_sidebar: false,
             busy: false,
             working: false,
             hosting_unavailable: None,
@@ -379,6 +475,9 @@ mod tests {
     fn the_last_row_configures_snapshots_even_when_the_others_wait() {
         let ctx = egui::Context::default();
         let menu = SnapshotMenu {
+            multiple: true,
+            sidebar_visible: true,
+            include_sidebar: false,
             busy: true,
             working: false,
             hosting_unavailable: Some("Set a host"),
@@ -387,10 +486,15 @@ mod tests {
         let (button_rect, _) = frame(&ctx, &menu, Vec::new());
         frame(&ctx, &menu, click(button_rect.center()));
         frame(&ctx, &menu, Vec::new());
-        // Heading, six rows, then the separator, each row 24 points tall.
+        // Heading, local and hosted rows, then the separator, each row 24 points tall.
         let row = egui::pos2(
             button_rect.left() + 40.0,
-            button_rect.bottom() + 6.0 + 24.0 + 6.0 * 24.0 + 9.0 + 12.0,
+            button_rect.bottom()
+                + 6.0
+                + 24.0
+                + (Row::all(true).count() + 1) as f32 * 24.0
+                + 3.0 * 9.0
+                + 12.0,
         );
         let (_, first) = frame(&ctx, &menu, click(row));
         let (_, second) = frame(&ctx, &menu, Vec::new());
@@ -409,11 +513,14 @@ mod tests {
         }
         let _theme = theme::RestoreDefaultTheme;
         let shortcut =
-            |action: SnapshotAction| (action == SnapshotAction::Download).then(|| "⌥⌘S".to_owned());
+            |action: SnapshotAction| crate::ui::shortcut::snapshot(action).map(|s| s.label());
         for (look, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(vec2(300.0, 260.0));
+            let mut screen = Screen::new(vec2(394.0, 425.0));
             theme::apply(&screen.ctx, app_theme);
             let menu_input = SnapshotMenu {
+                multiple: true,
+                sidebar_visible: true,
+                include_sidebar: false,
                 busy: false,
                 working: false,
                 hosting_unavailable: Some("Set a host"),

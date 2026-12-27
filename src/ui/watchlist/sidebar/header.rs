@@ -38,7 +38,7 @@ pub(super) fn header(
         ),
     );
 
-    list_selector(ui, state, input, list, selector_rect);
+    list_selector(ui, state, input, list, selector_rect, actions);
     let enabled = !input.load_failed && list.is_some();
     let add = kit::hover_button(
         ui,
@@ -94,6 +94,7 @@ pub(super) fn list_selector(
     input: &WatchlistSidebarInput,
     list: Option<&Watchlist>,
     rect: Rect,
+    actions: &mut Vec<WatchlistAction>,
 ) {
     const PAD: f32 = 6.0;
     const CHEVRON: f32 = 10.0;
@@ -127,7 +128,14 @@ pub(super) fn list_selector(
     );
     let response =
         crate::ui::accessibility::label(response, tr!("Watchlist: {title}", title = title));
-    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    let popup_id = egui::Popup::default_response_id(&response);
+    if std::mem::take(&mut state.show_lists) && !input.load_failed {
+        egui::Popup::open_id(ui.ctx(), popup_id);
+    }
+    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+    if !open {
+        state.add_to = None;
+    }
     if !input.load_failed {
         if open || response.is_pointer_button_down_on() {
             ui.painter().rect_filled(plate, 6.0, theme::ink(26));
@@ -150,6 +158,29 @@ pub(super) fn list_selector(
         theme::text_secondary(),
     );
     if !(open || response.clicked()) {
+        return;
+    }
+    if let Some(item) = state.add_to.clone() {
+        let mut rows: Vec<_> = input
+            .lists
+            .iter()
+            .map(|list| (list.name.as_str(), None))
+            .collect();
+        rows.push((tr!("Add to Watchlist"), None));
+        rows.push((tr!("New Watchlist…"), None));
+        let width = kit::menu_width_for_rows(ui, &rows, 0.0);
+        kit::menu_popup(&response).width(width).show(|ui| {
+            kit::menu_scope(ui, width - MENU_FRAME);
+            kit::menu_heading(ui, tr!("Add to Watchlist"));
+            egui::ScrollArea::vertical()
+                .max_height(kit::MENU_MAX_HEIGHT)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    super::menus::membership_rows(ui, input.lists, &item, actions, |item| {
+                        state.prompt_new_list_with(item);
+                    });
+                });
+        });
         return;
     }
     // As wide as the list names (with their counts) and the fixed rows need, no wider.

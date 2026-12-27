@@ -354,15 +354,37 @@ impl ChartWorkspace {
             self.say(tr!("A snapshot is already being made."), true);
             return;
         }
+        self.export_capture(ctx, &session.capture, &session.config, export, true);
+    }
+
+    /// Copy the visible markets, at the configured scale, with no account panels or Studio styling.
+    pub(in crate::workspace) fn copy_chart_layout(&mut self, ctx: &Context) {
+        if self.snapshot_busy() {
+            self.say(tr!("A snapshot is already being made."), true);
+            return;
+        }
+        match self.capture_layout(ctx) {
+            Ok(layout) => {
+                let mut config = StudioConfig::new(Area::EntireLayout);
+                config.set_style(crate::model::chart::snapshot::studio::Style::Chart);
+                self.export_capture(ctx, &layout, &config, window::Export::CopyImage, false);
+            }
+            Err(error) => self.say(error.to_string(), true),
+        }
+    }
+
+    fn export_capture(
+        &mut self,
+        ctx: &Context,
+        capture: &Capture,
+        config: &StudioConfig,
+        export: window::Export,
+        from_studio: bool,
+    ) {
         let scale = self.snapshot_prefs().options().scale;
         let composed = {
             let cards = |id: u64| self.card_of(id);
-            compose::scene(
-                &session.capture,
-                &cards,
-                &session.config,
-                Target::Export(scale),
-            )
+            compose::scene(capture, &cards, config, Target::Export(scale))
         };
         let scene = match composed {
             Ok((scene, _)) => scene,
@@ -373,10 +395,10 @@ impl ChartWorkspace {
         };
         let now = now_ms();
         let offset = timezone::local_utc_offset_secs(now);
-        let headline = session.capture.headline();
+        let headline = capture.headline();
         let timeframe =
             headline.map_or_else(String::new, |chart| chart.timeframe().label().to_owned());
-        let name = match (&session.capture, headline) {
+        let name = match (capture, headline) {
             (Capture::Single(chart), _) => {
                 snapshot::file_name(chart.symbol(), &timeframe, now, offset)
             }
@@ -395,7 +417,7 @@ impl ChartWorkspace {
                 title,
                 timeframe,
                 destination: None,
-                studio: Some(export),
+                studio: from_studio.then_some(export),
             },
         );
     }

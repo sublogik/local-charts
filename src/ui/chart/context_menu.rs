@@ -179,6 +179,8 @@ pub fn step_focus(entries: &[Entry], from: Option<usize>, step: i32) -> Option<u
 
 fn hint_label(hint: Hint) -> String {
     match hint {
+        Hint::CopyImage => shortcut::SNAPSHOT_COPY_IMAGE.label(),
+        Hint::SymbolNote => shortcut::SYMBOL_NOTE.label(),
         Hint::Paste => shortcut::PASTE.label(),
         Hint::ResetView => shortcut::RESET_VIEW.label(),
         Hint::InvertScale => shortcut::SCALE_INVERT.label(),

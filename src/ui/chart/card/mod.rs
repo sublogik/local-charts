@@ -199,6 +199,9 @@ pub struct ChartPointer {
     pub hover_level: Option<HoverLevel>,
     /// The time and price under the pointer on the price plot, through the chart's own projection.
     pub hover_anchor: Option<Anchor>,
+    /// A main-plot price eligible for a shortcut in this frame, independent of the
+    /// previous frame's crosshair which still drives the painted plus button.
+    pub price_action: Option<Anchor>,
     /// The chart's plot area, once allocated.
     pub rect: Option<Rect>,
     /// What a control on the overlay card or the indicator legend asked for.
@@ -524,8 +527,8 @@ pub struct ChartCard {
     /// What a stock is listed as (company, exchange), which the workspace reads from its listing
     /// book. Names the market in the header, as TradingView does.
     listing: Option<StockListing>,
-    /// The script pane that fills the chart, if one does. View state, not saved.
-    maximized_pane: Option<u64>,
+    /// Which pane fills the chart. View state, not saved.
+    pane_focus: PaneFocus,
     /// The scripts that had a pane at the last frame, top to bottom.
     pane_ids: Vec<u64>,
     /// The line between panes being dragged. View state, not saved.
@@ -703,7 +706,7 @@ impl Default for ChartCard {
             scale_inverted: false,
             extended: None,
             listing: None,
-            maximized_pane: None,
+            pane_focus: PaneFocus::Normal,
             pane_ids: Vec::new(),
             pane_drag: None,
             time_lock: None,
@@ -1276,10 +1279,13 @@ mod legend;
 mod legend_change;
 mod live_overlays;
 mod navigation;
+pub use navigation::KeyNavigation;
 mod overlay_card;
 mod overlays;
 mod paint;
 mod pane_divider;
+mod pane_focus;
+use pane_focus::PaneFocus;
 mod plot_map;
 mod plus_button;
 mod points;

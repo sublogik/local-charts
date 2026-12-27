@@ -374,27 +374,27 @@ impl PaperHost {
         self.apply_for(account, move |engine| engine.modify(order_id, changes))
     }
 
-    pub fn move_order(&mut self, order_id: u64, price: f64) -> Result<(), PaperHostError> {
-        let order = self
-            .snapshot()
-            .orders
-            .iter()
-            .find(|order| order.id == order_id)
-            .ok_or(PaperHostError::Engine(PaperTradingError::OrderNotFound))?;
-        let changes = if order.kind == PaperOrderType::Stop
-            || (order.kind == PaperOrderType::StopLimit && !order.stop_triggered)
-        {
-            PaperOrderChanges {
-                stop_price: Some(price),
-                ..PaperOrderChanges::default()
-            }
-        } else {
-            PaperOrderChanges {
-                limit_price: Some(price),
-                ..PaperOrderChanges::default()
-            }
-        };
-        self.modify(order_id, changes)
+    pub fn move_order(
+        &mut self,
+        order_id: u64,
+        price: f64,
+        together: bool,
+    ) -> Result<(), PaperHostError> {
+        let account = self.account_of_order(order_id);
+        self.apply_for(account, move |engine| {
+            engine.move_order(order_id, price, together)
+        })
+    }
+
+    pub fn shift_exits(
+        &mut self,
+        account_id: u64,
+        key: &str,
+        delta: f64,
+    ) -> Result<(), PaperHostError> {
+        self.apply_for(Some(account_id), |engine| {
+            engine.shift_exits(account_id, key, delta)
+        })
     }
 
     pub fn process_quote(&mut self, quote: PaperQuote) -> Result<(), PaperHostError> {

@@ -80,6 +80,8 @@ impl ChartWorkspace {
             active_layout: active_view_id,
             watchlist_visible: self.watchlist_pane.is_visible(),
             market_flow_visible: self.market_flow.is_visible(),
+            calendar_visible: self.calendar_panel.is_some(),
+            open_layout_menu: std::mem::take(&mut self.layout_key),
             doji_visible: self
                 .doji
                 .as_ref()
@@ -126,6 +128,9 @@ impl ChartWorkspace {
                 }),
             }),
             snapshot: crate::ui::workspace::snapshot_menu::SnapshotMenu {
+                multiple: self.market_charts() > 1,
+                sidebar_visible: self.snapshot.sidebar.is_some(),
+                include_sidebar: self.include_snapshot_sidebar(),
                 busy: self.snapshot_busy(),
                 working: self.snapshot_working(),
                 hosting_unavailable: hosting_note.as_deref(),
@@ -186,6 +191,10 @@ impl ChartWorkspace {
                         self.begin_snapshot(ctx, chart_id, action);
                     }
                 }
+                ToolbarAction::CopyGridImage => self.copy_chart_layout(ctx),
+                ToolbarAction::CopyWindow => self.copy_window(ctx, false),
+                ToolbarAction::CopySidebar => self.copy_window(ctx, true),
+                ToolbarAction::IncludeSidebar(on) => self.set_snapshot_sidebar(on),
                 ToolbarAction::SelectPortion => self.begin_portion_selection(),
                 ToolbarAction::SnapshotSettings => self.snapshot.settings_requested = true,
                 ToolbarAction::Undo => self.undo(ctx),
@@ -193,6 +202,7 @@ impl ChartWorkspace {
                 ToolbarAction::OpenIndicators => self.indicator_picker.open(),
                 ToolbarAction::OpenStudyTemplates => self.open_study_templates(),
                 ToolbarAction::OpenScreener => self.open_screener(),
+                ToolbarAction::ToggleCalendar => self.toggle_calendar(),
                 ToolbarAction::OpenHelp => self.help.open(),
                 ToolbarAction::StockHelp(source) => self.help.for_provider(source),
                 ToolbarAction::CompareSymbol => self.open_compare_picker(),

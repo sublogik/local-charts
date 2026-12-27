@@ -560,8 +560,18 @@ const STOCKS: &[Stock] = &[
         stock_type: "COMMON",
         base: 470.0,
     },
-    // Listings a search finds that the gateway leaves out: another currency, another kind, a pink
-    // sheet.
+    // Synthetic international instruments for the loopback Gateway.
+    Stock {
+        con_id: 135_790,
+        symbol: "000660",
+        name: "SK HYNIX",
+        primary: "KRX",
+        currency: "KRW",
+        sec_type: "STK",
+        stock_type: "COMMON",
+        base: 345_000.,
+    },
+    // Alternate listings and security kinds.
     Stock {
         con_id: 38_709_041,
         symbol: "AAPL",

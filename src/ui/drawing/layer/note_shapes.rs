@@ -257,6 +257,7 @@ fn signpost(style: &DrawingStyle, text: &str, proj: &Projection, at: Pos2, label
     };
     // The stem and the plain marker are the plate's colour: a signpost has the one.
     screen.styled.push(Styled {
+        level: None,
         path: vec![pos2(at.x, at.y + side * marker), pos2(at.x, near)],
         color: style.fill.color,
         width: style.stroke.width,
@@ -336,6 +337,7 @@ pub(super) fn card(
         // A card laid over its own candle has nothing to point at.
         if edge != candle {
             screen.styled.push(Styled {
+                level: None,
                 path: vec![edge, candle],
                 color: style.stroke.color,
                 width: POST_LINE,

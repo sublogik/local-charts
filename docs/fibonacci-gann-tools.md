@@ -59,7 +59,11 @@ Levels are 2 px, background fill 20 % (transparency 80), labels 12 pt.
 - **Spiral**: `#00BCD4`, 1 px. **Pitchfan**: median `#F23645`; 0.25, 0.382, 0.5, 0.618, 0.75, 1,
   1.5, 1.75, 2 with 0.5 and 1 on.
 - **Gann fan**, 9: 1×8, 1×4, 1×3, 1×2, 1×1, 2×1, 3×1, 4×1, 8×1, all on.
-- **Gann box**: price and time levels as the speed fan; angles off.
+- **Gann box** uses the speed fan's price and time levels with angles off. When placing the second
+  corner, Shift rounds time to groups of eight chart bars and price to groups of eight display
+  ticks at the starting price. A zero distance stays zero. This increment is a Local Charts
+  choice. The [TradingView shortcut list](https://www.tradingview.com/support/shortcuts/) names
+  the gesture without specifying a step size.
 - **Gann square and fixed**: 6 levels (0, 0.25, 0.382, 0.5, 0.618, 1 — **inferred** from the colours
   the library gives them), 11 fan lines (8×1, 5×1, 4×1, 3×1 off; 2×1, 1×1, 1×2 on; 1×3, 1×4, 1×5,
   1×8 off), 11 arcs (1, 1, 1.5, 2, 2, 3, 3, 4, 4, 5, 5 sides; **inferred** that the second number

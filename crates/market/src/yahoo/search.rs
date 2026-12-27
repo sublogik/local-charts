@@ -201,7 +201,12 @@ fn parse_listing(body: &str, ticker: &str) -> Result<Option<StockListing>, Provi
         if !text("symbol")?.eq_ignore_ascii_case(ticker) {
             return None;
         }
-        let us_listing = is_us_stock(text("exchange"), text("quoteType"), Some("USD"));
+        let us_listing = !is_foreign_listing(ticker)
+            && is_us_stock(
+                text("exchange"),
+                text("quoteType"),
+                text("currency").or(Some("USD")),
+            );
         if !us_listing && !is_listed_abroad(ticker, text("quoteType"), text("currency")) {
             return None;
         }
@@ -234,7 +239,12 @@ fn hit(quote: &Value) -> Option<SearchResult> {
     let text = |name: &str| quote.get(name).and_then(Value::as_str).map(str::trim);
     let symbol = text("symbol").filter(|symbol| is_symbol(symbol))?;
     // The chart validates any currency Yahoo includes in the search result.
-    if !(is_us_stock(text("exchange"), text("quoteType"), Some("USD"))
+    if !((!is_foreign_listing(symbol)
+        && is_us_stock(
+            text("exchange"),
+            text("quoteType"),
+            text("currency").or(Some("USD")),
+        ))
         || is_listed_abroad(symbol, text("quoteType"), text("currency")))
     {
         return None;
@@ -257,7 +267,7 @@ mod tests {
     use crate::yahoo::tests::{SEARCH, venue};
 
     #[test]
-    fn only_us_stocks_and_etfs_are_hits_named_by_their_company() {
+    fn supported_stocks_and_etfs_are_hits_named_by_their_company() {
         let hits = parse_hits(SEARCH).expect("hits");
         let labels: Vec<_> = hits
             .iter()
@@ -267,6 +277,7 @@ mod tests {
             labels,
             [
                 ("AAPL — Apple Inc.", "AAPL"),
+                ("APC.DE — APPLE", "APC.DE"),
                 ("SPY — SPDR S&P 500 ETF Trust", "SPY")
             ]
         );
@@ -274,12 +285,12 @@ mod tests {
         // Yahoo's own `quoteType` says which of them is a fund.
         assert_eq!(
             hits.iter().map(|hit| hit.etf).collect::<Vec<_>>(),
-            [false, true]
+            [false, false, true]
         );
     }
 
     #[test]
-    fn a_recognized_foreign_etf_is_a_search_hit_but_a_foreign_share_is_not() {
+    fn search_omits_a_listing_in_an_incompatible_price_unit() {
         let body = r#"{"quotes":[
             {"symbol":"DCAM.PA","shortname":"Ducalion Capital Acquisition","quoteType":"ETF","exchange":"PAR","currency":"EUR"},
             {"symbol":"VOD.L","shortname":"Vodafone Group","quoteType":"EQUITY","exchange":"LSE","currency":"GBP"}]}"#;
@@ -322,7 +333,7 @@ mod tests {
             {"symbol":"VDY.DU","shortname":"OneSpan Inc","quoteType":"EQUITY","exchange":"DUS"}]}"#;
         let hits = parse_hits(body).expect("hits");
         let symbols: Vec<_> = hits.iter().map(|hit| hit.full_symbol.as_str()).collect();
-        assert_eq!(symbols, ["RY.TO", "VDY.TO", "VML.V"]);
+        assert_eq!(symbols, ["RY.TO", "VDY.TO", "VML.V", "VDY.NE"]);
         let listing = parse_listing(body, "RY.TO")
             .expect("answer")
             .expect("listed");
@@ -400,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn a_search_is_one_request_with_the_text_escaped_and_ranked_by_the_app() {
+    fn a_search_escapes_the_text_and_leaves_ranking_to_the_app() {
         let rig = Rig::new();
         rig.http.on("/v1/finance/search?", SEARCH);
         let found = venue(&rig).search_tickers("  apple inc ").expect("found");
@@ -477,8 +488,10 @@ mod tests {
             .expect("answer")
             .expect("listed");
         assert_eq!(spy.exchange.as_deref(), Some("AMEX"));
-        // A London listing and an unknown ticker are no listing.
-        assert_eq!(parse_listing(SEARCH, "APC.DE").expect("answer"), None);
+        let german = parse_listing(SEARCH, "APC.DE")
+            .expect("answer")
+            .expect("listed");
+        assert_eq!(german.exchange.as_deref(), Some("XETR"));
         assert_eq!(parse_listing(SEARCH, "NOPE").expect("answer"), None);
 
         let paris = r#"{"quotes":[{"symbol":"DCAM.PA","longname":"Amundi ETF",

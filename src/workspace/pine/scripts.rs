@@ -36,6 +36,39 @@ impl ChartWorkspace {
         }
     }
 
+    /// The editor's Apply command runs the text in the editor without saving it.
+    /// Reapplying updates matching instances in place, preserving their style and inputs.
+    pub fn apply_editor_script(&mut self, script: NewScript) -> AddOutcome {
+        if let Some(chart_id) = self.resolved_focused_id()
+            && let Some(id) = script.script_id.as_deref()
+            && let Some(chart) = self
+                .charts
+                .iter_mut()
+                .find(|chart| chart.id == chart_id && Chart::takes_indicators(chart))
+            && let Some(existing) = chart
+                .chart
+                .pine_instances()
+                .iter()
+                .find(|instance| instance.script_id.as_deref() == Some(id))
+                .map(|i| i.id)
+        {
+            let before = Snapshot::scripts_of(chart);
+            let current = SavedScript {
+                id: id.to_owned(),
+                name: script.name,
+                source: script.source,
+            };
+            if chart
+                .chart
+                .update_pine_instances(|instance| instance.take_saved(&current))
+            {
+                self.history.record(chart_id, before);
+            }
+            return AddOutcome::Added(existing);
+        }
+        self.add_script_on_focused(script)
+    }
+
     /// Runs a script's newly saved source on every chart it is on, where the person's inputs,
     /// style and layout stay. Not an undo step. Returns whether any chart changed.
     pub fn script_saved(&mut self, saved: &SavedScript) -> bool {

@@ -3,11 +3,13 @@ pub mod amount;
 pub mod financial;
 pub mod snapshot;
 use degenview_market_core::DataSource;
+use degenview_market_core::screener::Field;
 use degenview_market_core::screener::{
     Candidate, Cap, Comparison, Filters, Metric, Preset, parse_list,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 pub const SOURCES: &[DataSource] = &[
     DataSource::Ibkr,
@@ -16,6 +18,81 @@ pub const SOURCES: &[DataSource] = &[
     DataSource::Alpaca,
     DataSource::Yahoo,
 ];
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum Section {
+    #[default]
+    Overview,
+    Averages,
+    Performance,
+    Hours,
+    All,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum Column {
+    Ticker,
+    Trend,
+    Adr,
+    Atr,
+    Average,
+    Relative,
+    AtTime,
+    Volume,
+    Pre,
+    Post,
+    Cap,
+    Price,
+    PreChange,
+    Change,
+    #[default]
+    Gain,
+    Below,
+    Gap,
+    Rsi,
+    Day,
+    Closest,
+    Level,
+    Dollars,
+    Percent,
+    Sma(usize),
+    #[serde(skip)]
+    Study(Field),
+    ReturnAt(usize),
+}
+
+/// A named screen is a reusable calculation and presentation. It never carries
+/// the current provider, symbol universe, file path, or any scan results.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Screen {
+    pub preset: Preset,
+    pub filters: Filters,
+    pub selected_mas: u16,
+    pub extended: bool,
+    pub columns: Vec<Column>,
+    pub section: Section,
+}
+
+impl Screen {
+    pub fn capture(prefs: &Preferences, section: Section) -> Self {
+        Self {
+            preset: prefs.preset,
+            filters: prefs.filters(),
+            selected_mas: prefs.selected_mas,
+            extended: prefs.extended,
+            columns: prefs.columns.clone(),
+            section,
+        }
+    }
+
+    pub fn apply(&self, prefs: &mut Preferences) {
+        prefs.preset = self.preset;
+        prefs.selected_mas = self.selected_mas;
+        prefs.extended = self.extended;
+        prefs.columns.clone_from(&self.columns);
+        prefs.set_filters(self.filters.clone());
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -26,6 +103,9 @@ pub struct Preferences {
     /// Only used to rank the already-loaded rows. Bits are D, W, M × 20, 50, 100, 200.
     pub selected_mas: u16,
     pub preset: Preset,
+    pub columns: Vec<Column>,
+    #[serde(skip)]
+    pub saved: Arc<BTreeMap<String, Screen>>,
     pub overrides: HashMap<Preset, Filters>,
     /// Keep each source's universe separate. Changing source never forwards a ticker list.
     pub lists: HashMap<DataSource, String>,
@@ -39,6 +119,8 @@ impl Default for Preferences {
             extended: true,
             selected_mas: degenview_market_core::screener::ALL_MAS,
             preset: Preset::SixMonths,
+            columns: vec![],
+            saved: Default::default(),
             overrides: HashMap::new(),
             lists: HashMap::new(),
         }
@@ -51,6 +133,8 @@ impl Preferences {
             source: DataSource::Ibkr,
             lists: HashMap::new(),
             custom: false,
+            // User-defined names are free text and stay local, as do symbol lists.
+            saved: Default::default(),
             ..self.clone()
         }
     }
@@ -59,6 +143,7 @@ impl Preferences {
         self.selected_mas = from.selected_mas;
         self.extended = from.extended;
         self.overrides = from.overrides.clone();
+        self.columns.clone_from(&from.columns);
     }
     pub fn same_request(&self, other: &Self) -> bool {
         self.source == other.source
@@ -86,6 +171,16 @@ impl Preferences {
         } else {
             self.overrides.insert(self.preset, new);
         }
+    }
+
+    pub fn clear_rules(&mut self) {
+        let mut blank = self.preset.defaults();
+        let ids: Vec<_> = blank.active(self.preset).map(|(id, _)| id).collect();
+        for id in ids {
+            blank.set(self.preset, id, None);
+        }
+        self.set_filters(blank);
+        self.columns.clear();
     }
 
     pub fn candidates(&self, limit: usize) -> Result<Option<Vec<Candidate>>, Problem> {

@@ -38,6 +38,7 @@ pub(super) fn content(
         });
     }
 
+    let scroll_to = browse_rows(ui, state, rows, actions);
     // Order on screen is the stored order only in Manual with no filter.
     let derived_order =
         list.display.sort.key != WatchlistSortKey::Manual || state.filter.is_active();
@@ -82,7 +83,9 @@ pub(super) fn content(
                         response
                     }
                     Row::Instrument { item, .. } => {
-                        let selected = state.selected_entry == Some(item.id);
+                        let selected = state
+                            .group
+                            .contains(state.selected_entry.as_ref(), &item.id);
                         let style = RowStyle {
                             display: &list.display,
                             flags: input.flags,
@@ -128,9 +131,17 @@ pub(super) fn content(
                                 theme::text_secondary(),
                             );
                         }
+                        if scroll_to == Some(item.id) {
+                            response.scroll_to_me(None);
+                        }
                         if response.clicked() && !more.clicked() {
-                            state.select_entry(item.id);
-                            actions.push(WatchlistAction::Open(item.clone()));
+                            if ui.input(|i| i.modifiers.command) {
+                                state.group.toggle(&mut state.selected_entry, item.id);
+                                state.keys_armed = state.selected_entry.is_some();
+                            } else {
+                                state.select_entry(item.id);
+                                actions.push(WatchlistAction::Open(item.clone()));
+                            }
                         }
                         popup.show(|ui| instrument_menu(ui, state, input, list, item, actions));
                         let width = menu_width(ui, &response);
@@ -187,6 +198,7 @@ pub(super) fn content(
     // and not on the frame the filter box lets go of focus (its Enter confirms the filter, not a
     // row).
     if keys_reach(ui)
+        && !kit::focus::any_menu_open(ui.ctx())
         && state.keys_armed
         && !state.filter_blurred
         && let Some(item) = state.selected_entry.and_then(|id| {
@@ -196,19 +208,65 @@ pub(super) fn content(
             })
         })
     {
-        if ui.input(|input| input.key_pressed(egui::Key::Enter)) {
+        if ui.input_mut(|input| crate::ui::shortcut::OPEN_ROW.consume_once(input)) {
             actions.push(WatchlistAction::Open(item.clone()));
         }
-        if ui.input(|input| {
-            input.key_pressed(egui::Key::Delete) || input.key_pressed(egui::Key::Backspace)
-        }) {
+        // Only remove a single, deliberately picked row. Selecting a range to
+        // flag it must not arm deletion for one arbitrary member of that range.
+        if ui.input_mut(|input| crate::ui::shortcut::REMOVE_ROW.consume_once(input))
+            && !state.group.multiple()
+        {
             actions.push(WatchlistAction::RemoveEntry {
                 list: list.id,
                 entry: item.id,
             });
             state.selected_entry = None;
+            state.disarm();
         }
     }
+}
+
+fn browse_rows(
+    ui: &egui::Ui,
+    state: &mut WatchlistSidebarState,
+    rows: &[Row],
+    actions: &mut Vec<WatchlistAction>,
+) -> Option<crate::model::watchlist::EntryId> {
+    use kit::row_keys::Intent;
+    if (!state.keys_armed && !state.browse)
+        || !keys_reach(ui)
+        || state.filter_blurred
+        || kit::focus::any_menu_open(ui.ctx())
+    {
+        return None;
+    }
+    let intent = Intent::take(ui, state.keys_armed, true)?;
+    let items = rows.iter().filter_map(|row| match row {
+        Row::Instrument { item, .. } => Some(item),
+        _ => None,
+    });
+    if intent == Intent::Flag {
+        let instruments = items
+            .filter(|item| {
+                state
+                    .group
+                    .contains(state.selected_entry.as_ref(), &item.id)
+            })
+            .map(|item| item.instrument.clone())
+            .collect();
+        actions.push(WatchlistAction::ToggleFlags(instruments));
+        return None;
+    }
+    let order: Vec<_> = items.clone().map(|item| item.id).collect();
+    state.group.apply(intent, &mut state.selected_entry, &order);
+    let id = state.selected_entry?;
+    state.keys_armed = true;
+    if matches!(intent, Intent::Move { extend: false, .. })
+        && let Some(item) = items.into_iter().find(|item| item.id == id)
+    {
+        actions.push(WatchlistAction::Open(item.clone()));
+    }
+    Some(id)
 }
 
 /// The row boundary the pointer is nearest to: before the first row whose middle is

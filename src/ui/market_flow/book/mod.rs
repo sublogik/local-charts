@@ -58,6 +58,7 @@ pub struct BookBody<'a> {
 }
 
 pub(super) fn show(ui: &mut Ui, state: &mut BookViewState, body: &BookBody<'_>) {
+    state.ticket = None;
     let area = ui.available_rect_before_wrap();
     let Some(feed) = body.feed else {
         kit::empty_state(
@@ -110,7 +111,9 @@ fn live(ui: &mut Ui, state: &mut BookViewState, feed: BookFeed<'_>) {
     kit::divider(ui);
     let free = (ui.available_height() - reserved).max(2.0 * MIN_PART);
     let ladder_height = (free * LADDER_SHARE).max(MIN_PART);
-    ladder::show(ui, state, feed.snapshot, feed.quote, ladder_height);
+    ui.push_id(("depth-market", feed.venue, feed.symbol), |ui| {
+        ladder::show(ui, state, feed.snapshot, feed.quote, ladder_height);
+    });
     kit::divider(ui);
     tape::show(ui, state, feed.snapshot, feed.quote, free - ladder_height);
     footnote(ui, &note);

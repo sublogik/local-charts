@@ -5,6 +5,8 @@
 //!
 //! Holidays are not modeled: they count as the day of the week they fall on.
 
+mod asia;
+pub use asia::{CHINA, HONG_KONG, INDIA, JAPAN, KOREA, SINGAPORE, TAIWAN};
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +40,8 @@ pub enum Clock {
     Zone(&'static ZoneRules),
     /// Central European time: UTC+1, UTC+2 in summer, by the European Union's rule.
     CentralEurope,
+    /// UK time shares the European summer time transition, an hour behind Paris.
+    London,
     /// New York's: UTC-5, UTC-4 in summer, by the United States' rule.
     NewYork,
 }
@@ -48,6 +52,7 @@ impl Clock {
         match self {
             Self::Zone(zone) => zone.local_ms(utc_ms),
             Self::CentralEurope => utc_ms + central_europe_offset_ms(utc_ms),
+            Self::London => utc_ms + central_europe_offset_ms(utc_ms) - HOUR_MS,
             Self::NewYork => utc_ms + eastern_offset_ms(utc_ms),
         }
     }
@@ -69,6 +74,12 @@ pub struct Schedule {
 }
 
 impl Schedule {
+    /// For exchanges whose bars follow the local date, use one clock for both
+    /// the session windows and candle boundaries.
+    pub(crate) const fn clock(&self) -> Clock {
+        self.clock
+    }
+
     /// Whether the exchange trades at `t_ms`: from each session's open up to its close.
     pub fn is_open(&self, t_ms: i64) -> bool {
         self.sessions_at(t_ms)
@@ -98,7 +109,7 @@ impl Schedule {
         let clock = match self.clock {
             Clock::Zone(zone) => zone.step_ms(),
             // Whole hours from UTC.
-            Clock::CentralEurope | Clock::NewYork => HOUR_MS,
+            Clock::CentralEurope | Clock::London | Clock::NewYork => HOUR_MS,
         };
         self.windows
             .iter()
@@ -138,6 +149,12 @@ const fn window(days: Days, open: i64, close: i64) -> Window {
 pub static CENTRAL_EUROPE: Schedule = Schedule {
     clock: Clock::CentralEurope,
     windows: &[window(MONDAY_TO_FRIDAY, at(9, 0), at(17, 30))],
+};
+
+/// London Stock Exchange, regular continuous trading.
+pub static LONDON: Schedule = Schedule {
+    clock: Clock::London,
+    windows: &[window(MONDAY_TO_FRIDAY, at(8, 0), at(16, 30))],
 };
 
 /// The Saudi Exchange (Tadawul): continuous trading, Sunday to Thursday. Yahoo Finance reports

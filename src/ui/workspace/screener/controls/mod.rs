@@ -198,8 +198,9 @@ pub(super) fn header(
     ui: &mut Ui,
     prefs: &mut Preferences,
     data: &Input,
-    hidden: &mut bool,
+    view: &mut View,
 ) -> Option<Action> {
+    let hidden = &mut view.filters_hidden;
     let bar = strip(ui, 60.0);
     let mut action = None;
     let y = bar.center().y;
@@ -324,12 +325,40 @@ pub(super) fn header(
             }
         });
     }
-    let name = preset_name(prefs.preset);
-    let available = (csv.left() - x - 12.0).max(1.0);
+    let name = view
+        .screens
+        .current
+        .as_deref()
+        .unwrap_or_else(|| preset_name(prefs.preset));
+    let available = (csv.left() - x - 36.0).clamp(1.0, 284.0);
     let caption = kit::galley(ui, name, 20.0, kit::SEMIBOLD, fg, available);
-    let end = x + caption.size().x;
+    let end = x + caption.size().x + 21.;
+    let trigger = hit(
+        ui,
+        at(x - 6., y, end - x + 10., 34.),
+        "screen-menu",
+        tr!("Saved screens"),
+    )
+    .on_hover_text(tr!("Saved screens"));
+    hover(ui, &trigger);
     ui.painter()
         .galley(pos2(x, y - caption.size().y / 2.0), caption, fg);
+    icon(
+        ui,
+        end - 9.,
+        y,
+        14.,
+        Icon::ChevronDown,
+        theme::text_secondary(),
+    );
+    view.screens.menu(
+        ui,
+        &trigger,
+        prefs,
+        hidden,
+        &mut view.desk,
+        &mut view.section,
+    );
     let space = csv.left() - end - 28.0;
     if data.daily {
         let row = if space > 260. {
@@ -517,7 +546,7 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
     let tab_width = Section::all(prefs.extended)
         .map(|s| size(ui, s.name(), 13.0, kit::SEMIBOLD) + 25.0)
         .sum::<f32>();
-    let narrow = width < tab_width + 372.0;
+    let narrow = width < tab_width + 420.0;
     let row = strip(ui, 44.0);
     let y = row.center().y;
     if narrow {
@@ -574,7 +603,20 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
             x += w + 25.0;
         }
     }
-    let tools = if width < 488.0 { strip(ui, 36.0) } else { row };
+    let tools = if width < 533.0 { strip(ui, 36.0) } else { row };
+    let tools = tools.with_max_x(tools.right() - 34.0);
+    let plus = at(tools.right() - 12., tools.center().y, 30., 30.);
+    let add = hit(ui, plus, "column-menu", tr!("Add column")).on_hover_text(tr!("Add column"));
+    hover(ui, &add);
+    icon(
+        ui,
+        plus.center().x,
+        plus.center().y,
+        15.,
+        Icon::Plus,
+        theme::text_secondary(),
+    );
+    view.screens.column_menu(ui, &add, prefs, view.section);
     let search_width = (width * 0.17).clamp(146.0, 244.0).min(width - 140.0);
     let field = at(
         tools.right() - 20.0 - search_width,
@@ -595,9 +637,8 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
         at(field.left() - 115.0, tools.center().y, 103.0, 30.0),
         &mut prefs.selected_mas,
     );
-    rule(ui, tools);
-    view.sort
-        .prepare(view.section, prefs.extended, prefs.selected_mas);
+    rule(ui, tools.with_max_x(tools.right() + 34.0));
+    view.sort.prepare(view.section, prefs);
 }
 
 pub(super) fn footer(
@@ -669,9 +710,9 @@ pub(super) fn footer(
         end -= width + 14.0;
     }
     let mut messages = Vec::new();
-    if !changed && data.daily && data.stamp>0{
-        messages.push(format!("CSV   ·   {} / {}",data.checked,data.total));
-    }else if !changed && data.stamp > 0 {
+    if !changed && data.daily && data.stamp > 0 {
+        messages.push(format!("CSV   ·   {} / {}", data.checked, data.total));
+    } else if !changed && data.stamp > 0 {
         let time = (data.stamp + session::eastern_offset_ms(data.stamp))
             .div_euclid(60_000)
             .rem_euclid(1440);

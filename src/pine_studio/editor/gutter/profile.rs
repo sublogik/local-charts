@@ -62,6 +62,9 @@ pub(in crate::pine_studio::editor) fn profile_gutter(
     let mut hovered: Option<&LineMark> = None;
     for mark in marks.in_view(first, last) {
         let (top, height) = rows.rows[mark.line - 1];
+        if height <= 0.0 {
+            continue;
+        }
         let center_y = top + height / 2.0;
         if pointer_line == Some(mark.line) {
             hovered = Some(mark);

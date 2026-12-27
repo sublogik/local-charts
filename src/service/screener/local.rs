@@ -30,7 +30,7 @@ pub enum Problem {
 }
 pub enum Loaded {
     Snapshot(Table),
-    Daily(PathBuf, Result<Progress,Problem>),
+    Daily(PathBuf, Result<Progress, Problem>),
 }
 type Answer = Result<Option<Loaded>, Problem>;
 pub struct Job {
@@ -68,15 +68,15 @@ pub fn start(
             file
         };
         if let Some((preset, filters)) = daily {
-            let result=(||{
-                let file=std::fs::File::open(&path).map_err(|_|Problem::Read)?;
+            let result = (|| {
+                let file = std::fs::File::open(&path).map_err(|_| Problem::Read)?;
                 let mut history = History::new(preset, filters)?;
                 read(file, &cancel, |row| history.push(row))?;
                 history.finish()
             })();
-            Ok(Some(Loaded::Daily(path,result)))
+            Ok(Some(Loaded::Daily(path, result)))
         } else {
-            let file=std::fs::File::open(&path).map_err(|_|Problem::Read)?;
+            let file = std::fs::File::open(&path).map_err(|_| Problem::Read)?;
             snapshot(file, &cancel).map(Loaded::Snapshot).map(Some)
         }
     });
@@ -290,7 +290,9 @@ impl History {
         {
             return Err(Problem::Daily);
         }
-        if name.len()>400{return Err(Problem::Limit)}
+        if name.len() > 400 {
+            return Err(Problem::Limit);
+        }
         if let Some(stock) = self.stock.as_mut().filter(|s| s.ticker == ticker) {
             stock.cap = cap;
             if !name.is_empty() && stock.name != name {

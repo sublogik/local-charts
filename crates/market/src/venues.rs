@@ -86,8 +86,9 @@ impl Venues {
     /// Every venue, built with `context`. The app has one set (`service::wiring::venues`), which
     /// is what the cache clears, so only the wiring and tests build one.
     pub fn new(context: &MarketContext) -> Self {
+        let us = super::catalog::us::Directory::new(context);
         Self {
-            alpaca: Alpaca::new(context),
+            alpaca: Alpaca::with_directory(context, us.clone()),
             binance: Binance::new(context),
             bingx: BingX::new(context),
             biquote: Biquote::new(context),
@@ -109,8 +110,8 @@ impl Venues {
             gate: Gate::new(context),
             hyperliquid: Hyperliquid::new(context),
             ibkr: Ibkr::new(context),
-            schwab: Schwab::new(context),
-            massive: Massive::new(context),
+            schwab: Schwab::with_directory(context, us.clone()),
+            massive: Massive::with_directory(context, us),
             kalshi: Kalshi::new(context),
             kraken: Kraken::new(context),
             kucoin: KuCoin::new(context),

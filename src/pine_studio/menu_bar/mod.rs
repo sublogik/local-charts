@@ -75,6 +75,45 @@ pub(super) struct MenuBarState {
     pub problems: ProblemsChip,
 }
 
+/// The command palette reuses the menus' enabled states, labels and key hints.
+/// Avoid destructive actions in a list whose default row changes while typing.
+pub(super) fn commands(
+    state: &MenuBarState,
+    editor: &EditorMenuState,
+) -> Vec<(String, Option<String>, Cmd)> {
+    type Row = (String, Option<String>, Cmd);
+    fn visit(entries: Vec<Entry>, group: &str, result: &mut Vec<Row>) {
+        for entry in entries {
+            match entry {
+                Entry::Item(item) if item.enabled && !item.destructive => {
+                    // The default palette action applies the current draft, never the stale saved script.
+                    if matches!(item.command, Cmd::AddToChart(_)) {
+                        continue;
+                    }
+                    let label = if group.is_empty() {
+                        item.label
+                    } else {
+                        format!("{group} › {}", item.label)
+                    };
+                    result.push((label, item.shortcut, item.command));
+                }
+                Entry::Submenu(sub) if sub.enabled => visit(sub.entries, &sub.label, result),
+                Entry::Scroll(entries) => visit(entries, group, result),
+                _ => {}
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    for entries in [
+        file::entries(&state.file),
+        edit::entries(editor),
+        view::entries(&state.view),
+    ] {
+        visit(entries, "", &mut rows);
+    }
+    rows
+}
+
 /// What the strip remembers between frames about the editor's keyboard.
 #[derive(Clone, Copy, Default)]
 struct KeptKeyboard {

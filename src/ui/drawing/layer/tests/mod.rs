@@ -240,6 +240,26 @@ fn dragging_a_body_uses_the_pointer_position_on_release() {
 /// point of a line or a channel goes level and a channel's third is free, while a pitchfork is
 /// placed as it is without Shift.
 #[test]
+fn shift_fixes_the_steps_of_a_gann_box_in_either_direction() {
+    for (start, end) in [
+        (pos2(150.0, 100.0), pos2(650.0, 271.0)),
+        (pos2(650.0, 271.0), pos2(150.0, 100.0)),
+    ] {
+        let mut rig = Rig::with_tool(Tool::GannBox);
+        rig.click(start);
+        rig.modifiers = Modifiers::SHIFT;
+        rig.click(end);
+        let anchors = rig.last().anchors();
+        let (a, b) = (anchors[0], anchors[1]);
+        let steps = (b.price - a.price) / (8.0 * PriceFormat::AUTO.tick_size(a.price));
+        assert!((steps - steps.round()).abs() < 1e-6);
+        let proj = projection(&rig.data, &rig.scale);
+        let bars = proj.times.index_of(b.time_ms) - proj.times.index_of(a.time_ms);
+        assert_eq!(bars, 8.0 * f64::from((end.x - start.x).signum()));
+    }
+}
+
+#[test]
 fn shift_places_lines_and_channels_level_and_leaves_pitchforks_alone() {
     let clicks = [pos2(250.0, 200.0), pos2(550.0, 215.0), pos2(400.0, 300.0)];
     let place = |tool: Tool, shift: [bool; 3]| {

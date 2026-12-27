@@ -49,7 +49,12 @@ fn each_provider_only_uses_its_own_credentials() {
     ] {
         assert_eq!(massive.get(url).unwrap_err().kind, ErrorKind::Unauthorized);
     }
-    assert!(rig.http.sent().is_empty());
+    // Only the public symbol files may have been requested by the search.
+    assert!(rig.http.sent().iter().all(|s| {
+        s.headers.is_empty()
+            && s.url
+                .starts_with("https://www.nasdaqtrader.com/dynamic/SymDir/")
+    }));
 }
 
 #[test]
@@ -285,6 +290,13 @@ fn schwab_offers_supported_minute_bars_and_keeps_class_shares_and_volumes_distin
     assert_eq!(quotes["AMD"].price, 41.25);
     assert!(quotes["AMD"].trade_time_unknown);
     let sent = rig.http.sent();
+    let (directory, sent) = sent.iter().partition::<Vec<_>, _>(|request| {
+        request
+            .url
+            .starts_with("https://www.nasdaqtrader.com/dynamic/SymDir/")
+    });
+    assert_eq!(directory.len(), 2);
+    assert!(directory.iter().all(|request| request.headers.is_empty()));
     assert_eq!(sent.len(), 6);
     assert_eq!(
         sent[5].url,

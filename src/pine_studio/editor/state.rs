@@ -58,8 +58,9 @@ impl EditorState {
             nav: navigation::NavState::default(),
             notice: None,
             swatches: swatches::SwatchState::default(),
-            #[cfg(test)]
             scroll_y: 0.0,
+            keys: Default::default(),
+            folds: Default::default(),
         }
     }
 

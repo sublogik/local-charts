@@ -43,6 +43,10 @@ impl SymbolPicker {
         quotes: &QuoteAccess,
         owner: u64,
     ) -> Option<WatchlistQuote> {
+        if !self.caches.preview || ctx.content_rect().width() < super::DETAIL_MIN_WIDTH + 48. {
+            quotes.coordinator.release(owner);
+            return None;
+        }
         let highlighted = self.highlighted();
         let glanced = highlighted
             .as_ref()

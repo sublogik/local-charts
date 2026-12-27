@@ -28,6 +28,8 @@ fn tradingviews_stored_spelling() {
             "(BINANCE:BTCUSDT/BINANCE:ETHUSDT)-CRYPTOCAP:TOTAL2",
             "BINANCE:BTCUSDT/BINANCE:ETHUSDT-CRYPTOCAP:TOTAL2",
         ),
+        ("HKEX:700/2", "YAHOO:0700.HK/2"),
+        ("KRX:000660*2", "YAHOO:000660.KS*2"),
         ("BTCUSDT/ETHUSDT", "BINANCE:BTCUSDT/BINANCE:ETHUSDT"),
         (
             "(BTC/ETH)-TOTAL2",
@@ -136,7 +138,7 @@ fn what_is_refused() {
     assert!(matches!(error("BTC ETH"), Syntax { .. }));
     assert!(matches!(error("BTC%ETH"), Syntax { .. }));
     assert_eq!(error("2*3"), NoSymbol);
-    assert_eq!(error("HKEX:700/2"), UnknownVenue("HKEX".to_owned()));
+    assert_eq!(error("UNKNOWN:700/2"), UnknownVenue("UNKNOWN".to_owned()));
     assert_eq!(error("2*FORMULA:BTC"), Nested);
     assert_eq!(
         error("POLYMARKET:abc*100"),

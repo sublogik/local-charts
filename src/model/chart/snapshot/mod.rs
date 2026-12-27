@@ -464,6 +464,8 @@ pub struct SnapshotPrefs {
     pub providers: BTreeMap<String, FieldValues>,
     /// Orders, positions and their stops on the chart. Off: they show the account's holdings.
     pub include_trading: bool,
+    /// Window copies omit all right-hand panels unless explicitly included.
+    pub include_sidebar: bool,
     pub scale: SnapshotScale,
     /// The look the Screenshot Studio opens in. Synced like `scale`.
     pub studio: StudioPrefs,
@@ -488,6 +490,7 @@ struct StoredPrefs {
     provider: Option<Option<String>>,
     providers: BTreeMap<String, FieldValues>,
     include_trading: bool,
+    include_sidebar: bool,
     scale: SnapshotScale,
     /// Read part by part (see [`StudioPrefs`]); one that is not an object is the default look.
     studio: Option<serde_json::Value>,
@@ -508,6 +511,7 @@ impl From<StoredPrefs> for SnapshotPrefs {
             provider: stored.provider.clone().flatten(),
             providers: stored.providers,
             include_trading: stored.include_trading,
+            include_sidebar: stored.include_sidebar,
             scale: stored.scale,
             studio: stored
                 .studio

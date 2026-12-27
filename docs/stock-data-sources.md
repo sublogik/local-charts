@@ -6,7 +6,7 @@ Local Charts is a desktop app. Each copy talks to its own market-data provider. 
 
 On a US stock chart, click the provider beside the ticker, for example **IBKR**, then choose a feed. **Market Data** opens the settings for that feed. Credentials are entered on the machine that will use them. The provider menu keeps the ticker, studies and preferred trading hours. **Sync symbol** applies the change to all linked panes. Switch it off first to compare two providers side by side. Use Undo to restore the previous chart market.
 
-In symbol search, use the venue selector or an explicit prefix such as `IBKR:NVDA`, `SCHWAB:AMD`, `MASSIVE:MSFT`, `ALPACA:SPY` or `YAHOO:AAPL`. Use ordinary US ticker symbols for the two new connections. They accept direct ticker entry, without a company-name directory. For a class share use `BRK.B` with Schwab or Massive and `BRK-B` with Yahoo.
+In symbol search, use the venue selector or an explicit prefix such as `IBKR:NVDA`, `SCHWAB:AMD`, `MASSIVE:MSFT`, `ALPACA:SPY` or `YAHOO:AAPL`. Schwab and Massive support direct US ticker entry. For a class share use `BRK.B` with Schwab or Massive and `BRK-B` with Yahoo.
 
 | Feed | Local setup | Intraday sessions in the app | Updates |
 | --- | --- | --- | --- |
@@ -17,6 +17,18 @@ In symbol search, use the venue selector or an explicit prefix such as `IBKR:NVD
 | Yahoo Finance | No key | Regular and extended on Yahoo | Existing Yahoo adapter |
 
 The cache durations are minimum reuse periods. They do not guarantee update intervals. Entitlement, exchange coverage, free plan restrictions, throttling and market hours determine what arrives. A session selection only filters available trades. No trades are invented to fill gaps. Daily and longer periods use regular sessions. An unsupported intraday setting falls back to the available hours and the preferred setting is retained. On Yahoo the extra session choices can offer a switch to Alpaca.
+
+## Find a listing
+
+In Local Charts 1.1, type directly on a chart or press **Ctrl+K**. Use the top row for numeric tickers and the numeric keypad or comma for intervals. Turn **Preview** on for a closer look at a result. Check the venue and trading currency before choosing a share.
+
+- **Interactive Brokers** can return multiple listings for a company. Try **000660** for SK hynix and select the South Korean listing in KRW. If the company name only brings up a US listing, select Interactive Brokers and try the local ticker. [IBKR limits the matches per request](https://www.interactivebrokers.com/docs/tws-api/doc/contracts/stock-symbol-search). A contract can be found even when your subscription does not provide its prices. International listings use regular-session history.
+- **Yahoo Finance** uses provider-specific suffixes for [international exchanges](https://help.yahoo.com/kb/finance-for-web/SLN2310.html). Examples include **000660.KS**, **7203.T**, **0700.HK**, **2330.TW**, **RELIANCE.NS**, **BMW.DE** and **VOD.L**. Some London listings use pence. The app checks the quote unit before mixing bars from different requests.
+- **Schwab and Massive** search US companies and ETFs locally using [Nasdaq Trader listing directories](https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs). Direct symbol entry remains available if a directory is unavailable or a stock is absent. A search suggestion does not establish that the broker offers the instrument. **Alpaca** supplies its own asset list and uses the same public directories for ETF classification.
+
+![Example search for SK hynix by local ticker with exchange and currency beside each result](images/windows-symbol-search.png)
+
+The example uses simulated search results. Coverage, ticker formats and permissions vary. The US sessions and scanner universe described here apply to US stocks.
 
 ## Interactive Brokers
 

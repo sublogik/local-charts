@@ -18,6 +18,7 @@ use degenview_market_core::calendar::{civil_from_days, days_from_civil};
 #[derive(Default)]
 pub struct ReplayDateSheetState {
     open: bool,
+    jump: bool,
     draft_ms: i64,
     display_year: i64,
     display_month: i64,
@@ -30,10 +31,24 @@ impl ReplayDateSheetState {
         self.open
     }
 
+    pub fn jump_to(&mut self, timeline: &[i64]) {
+        self.open(timeline);
+        self.jump = true;
+        if let Some(last) = timeline.last() {
+            self.draft_ms = *last;
+            (self.display_year, self.display_month, ..) = local_fields(*last);
+        }
+    }
+
+    pub fn is_jump(&self) -> bool {
+        self.jump
+    }
+
     /// Open the sheet, seeding the draft to the midpoint of the loaded chart (or now
     /// when the chart has no data yet).
     pub fn open(&mut self, timeline: &[i64]) {
         self.open = true;
+        self.jump = false;
         self.draft_ms = match range_of(timeline) {
             Some((lo, hi)) => lo + (hi - lo) / 2,
             None => now_ms(),
@@ -67,7 +82,17 @@ pub fn show(
             .show(ui, |ui| {
                 ui.set_width(360.0);
                 ui.spacing_mut().item_spacing.y = 14.0;
-                header(ui);
+                if state.jump {
+                    sheet::header(
+                        ui,
+                        Icon::Calendar,
+                        tr!("Go to date"),
+                        tr!("Pick a date and time within the loaded chart history."),
+                        crate::ui::theme::text_secondary(),
+                    );
+                } else {
+                    header(ui);
+                }
                 let before_preset = state.draft_ms;
                 presets(ui, &mut state.draft_ms, range);
                 if state.draft_ms != before_preset {
@@ -75,7 +100,19 @@ pub fn show(
                 }
                 picker(ui, state, range);
                 snap_preview(ui, state.draft_ms, timeline);
-                buttons(ui, &mut result, state.draft_ms, range.is_some());
+                let title = if state.jump {
+                    tr!("Go to date")
+                } else {
+                    tr!("Start Replay")
+                };
+                buttons(ui, &mut result, state.draft_ms, range.is_some(), title);
+                if state.jump
+                    && range.is_some()
+                    && result.is_none()
+                    && kit::focus::take_return(ui.ctx())
+                {
+                    result = Some(ReplayDateSheetResult::Start(state.draft_ms));
+                }
             });
     });
     if result.is_none() && ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
@@ -323,6 +360,7 @@ fn buttons(
     result: &mut Option<ReplayDateSheetResult>,
     draft_ms: i64,
     has_range: bool,
+    title: &str,
 ) {
     // A row of its own height: a bare right-to-left layout takes all the height it is offered.
     let width = ui.available_width();
@@ -330,7 +368,7 @@ fn buttons(
         Vec2::new(width, 28.0),
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
-            if kit::sheet_button(ui, tr!("Start Replay"), true, has_range).clicked() {
+            if kit::sheet_button(ui, title, true, has_range).clicked() {
                 *result = Some(ReplayDateSheetResult::Start(draft_ms));
             }
             if kit::sheet_button(ui, tr!("Cancel"), false, true).clicked() {
