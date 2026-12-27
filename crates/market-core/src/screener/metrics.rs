@@ -44,6 +44,14 @@ impl Performance {
     pub const LABELS: [&'static str; 7] = ["1W", "1M", "3M", "6M", "1Y", "3Y", "5Y"];
     pub const MONTHS: [u16; 7] = [0, 1, 3, 6, 12, 36, 60];
 
+    pub fn anchors(&self) -> [Option<f64>; 7] {
+        self.anchors
+    }
+
+    pub fn from_anchors(anchors: [Option<f64>; 7]) -> Self {
+        Self { anchors }
+    }
+
     pub fn from_daily(rows: &[Kline]) -> Self {
         let Some(latest) = rows.last() else {
             return Self::default();

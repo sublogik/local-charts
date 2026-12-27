@@ -321,6 +321,32 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
         ) {
             d.rule.period = i as u16;
         }
+        let unit_idx = usize::from(d.proximity.unit == ProximityUnit::Dollars);
+        if let Some(i) = choose(ui, "proximity-unit", tr!("Unit"), &["%", "$"], unit_idx) {
+            d.proximity.unit = if i == 0 {
+                ProximityUnit::Percent
+            } else {
+                ProximityUnit::Dollars
+            };
+        }
+        let side_idx = match d.proximity.side {
+            ProximitySide::Any => 0,
+            ProximitySide::Above => 1,
+            ProximitySide::Below => 2,
+        };
+        if let Some(i) = choose(
+            ui,
+            "proximity-side",
+            tr!("Side"),
+            &[tr!("Either side"), tr!("Above"), tr!("Below")],
+            side_idx,
+        ) {
+            d.proximity.side = match i {
+                1 => ProximitySide::Above,
+                2 => ProximitySide::Below,
+                _ => ProximitySide::Any,
+            };
+        }
     }
     let cross = matches!(id, CrossSma | CrossEma);
     if id == Candle {
@@ -598,7 +624,13 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
         rule.is_some(),
     ) && let Some(r) = rule
     {
-        apply(prefs, id, d.original, Some(r));
+        apply_with_proximity(
+            prefs,
+            id,
+            d.original,
+            Some(r),
+            (id == MaDistance).then_some(d.proximity),
+        );
         return true;
     }
     if action(ui, cancel, "cancel-rule", tr!("Cancel"), false, true) {

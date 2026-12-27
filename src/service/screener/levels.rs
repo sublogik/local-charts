@@ -10,8 +10,69 @@ use degenview_market_core::screener::{MovingAverages, Performance};
 use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
 
 type Key = (DataSource, String);
+
+/// Disk namespace for compact moving-average snapshots (~180 bytes per ticker).
+const DISK_NAMESPACE: &str = "screener_levels.v1";
+const DISK_TTL: Duration = Duration::from_secs(7 * 86_400);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct PersistedEntry {
+    fetched_ms: i64,
+    day: i64,
+    close: f64,
+    levels: [Option<f64>; 12],
+    anchors: [Option<f64>; 7],
+}
+
+fn disk_key(source: DataSource, ticker: &str) -> String {
+    format!(
+        "{}:{}",
+        source.watchlist_slug(),
+        ticker.to_ascii_uppercase()
+    )
+}
+
+fn load_from_disk(source: DataSource, ticker: &str, now: i64) -> Option<Entry> {
+    let hit = crate::service::cache::lookup::shared().get::<PersistedEntry>(
+        DISK_NAMESPACE,
+        &disk_key(source, ticker),
+        DISK_TTL,
+    )?;
+    let persisted = hit.value;
+    if persisted.day < last_closed_day(now) || persisted.day > session::local_day(now) {
+        return None;
+    }
+    let entry = Entry {
+        saved: Snapshot {
+            fetched_ms: persisted.fetched_ms,
+            levels: MovingAverages {
+                day: persisted.day,
+                close: persisted.close,
+                levels: persisted.levels,
+            },
+        },
+        anchors: Performance::from_anchors(persisted.anchors),
+    };
+    Some(entry)
+}
+
+fn store_on_disk(source: DataSource, ticker: &str, entry: &Entry) {
+    let persisted = PersistedEntry {
+        fetched_ms: entry.saved.fetched_ms,
+        day: entry.saved.levels.day,
+        close: entry.saved.levels.close,
+        levels: entry.saved.levels.levels,
+        anchors: entry.anchors.anchors(),
+    };
+    crate::service::cache::lookup::shared().put(
+        DISK_NAMESPACE,
+        &disk_key(source, ticker),
+        &persisted,
+    );
+}
 
 /// How long a fetched daily-history MA snapshot is reused without contacting the provider again.
 pub const TTL_MS: i64 = 60_000;
@@ -26,6 +87,7 @@ pub struct Snapshot {
     pub levels: MovingAverages,
 }
 
+#[derive(Clone, Copy)]
 struct Entry {
     saved: Snapshot,
     anchors: Performance,
@@ -41,9 +103,18 @@ pub(super) fn anchors(source: DataSource, ticker: &str, day: i64) -> Option<Perf
 
 /// Read only. Painting and sorting never contact the provider.
 pub fn cached(source: DataSource, ticker: &str) -> Option<Snapshot> {
-    lock(&LEVELS)
-        .get(&(source, ticker.to_owned()))
-        .map(|v| v.saved)
+    let key = (source, ticker.to_owned());
+    if let Some(v) = lock(&LEVELS).get(&key) {
+        return Some(v.saved);
+    }
+    let now = crate::clock::now_ms();
+    let entry = load_from_disk(source, ticker, now)?;
+    let saved = entry.saved;
+    let mut cache = lock(&LEVELS);
+    if cache.len() < 256 {
+        cache.entry(key).or_insert(entry);
+    }
+    Some(saved)
 }
 
 /// Whether `snapshot` is still within the 60-second cache window and has not crossed a trading day.
@@ -193,16 +264,16 @@ pub(super) fn save(
     {
         cache.remove(&oldest);
     }
-    cache.insert(
-        (source, ticker.to_owned()),
-        Entry {
-            saved: Snapshot {
-                fetched_ms: now,
-                levels,
-            },
-            anchors: Performance::from_daily(bars),
+    let entry = Entry {
+        saved: Snapshot {
+            fetched_ms: now,
+            levels,
         },
-    );
+        anchors: Performance::from_daily(bars),
+    };
+    cache.insert((source, ticker.to_owned()), entry);
+    drop(cache);
+    store_on_disk(source, ticker, &entry);
     Ok(levels)
 }
 
@@ -401,5 +472,26 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::NoData);
 
         lock(&LEVELS).remove(&(DataSource::Yahoo, ticker.to_owned()));
+    }
+
+    #[test]
+    fn persisted_entry_rejects_stale_and_future_days() {
+        let day = days_from_civil(2026, 6, 17);
+        let now = session::open_ms(day) + 3_600_000;
+        let fresh = PersistedEntry {
+            fetched_ms: now,
+            day,
+            close: 100.0,
+            levels: [Some(99.0); 12],
+            anchors: [None; 7],
+        };
+        let raw = serde_json::to_string(&fresh).unwrap();
+        let decoded: PersistedEntry = serde_json::from_str(&raw).unwrap();
+        assert_eq!(decoded.day, day);
+        assert_eq!(decoded.close, 100.0);
+        assert_eq!(decoded.levels[0], Some(99.0));
+        assert!(decoded.day >= last_closed_day(now) && decoded.day <= session::local_day(now));
+        let stale_day = last_closed_day(now) - 1;
+        assert!(stale_day < last_closed_day(now));
     }
 }

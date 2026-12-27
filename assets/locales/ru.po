@@ -30872,3 +30872,75 @@ msgstr "Как настроить SEC EDGAR?"
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr "SEC EDGAR бесплатен и не требует учётной записи или API-ключа. Откройте «Рыночные данные» → SEC EDGAR и укажите ваш email. Он отправляется только на sec.gov с каждым запросом.\nПосле сохранения на графиках акций США отображаются даты отчётности, окно «Финансы» загружает отчёты и коэффициенты, а скринер может применять фундаментальные фильтры ко всем источникам акций США."
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr "Напоминания о событиях"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr "Только высокой важности"
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr "Бесплатные макро-шаблоны"
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr "Введите число от 0 до 50."
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr "Резервировать линии котировок"
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr "Оставляйте от 0 до 50 из 100 линий рыночных данных IBKR свободными для другого приложения в том же аккаунте."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr "Диагностика провайдера"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr "Кратковременно записывайте запросы провайдера, коды ответа и ошибки, чтобы приложить их к GitHub-issue. Ключи API, токены, адреса почты и локальные пути удаляются автоматически. Запись останавливается сама по окончании таймера."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr "Начать запись"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr "Идёт запись"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr "Копировать отчёт"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr "Скопировано."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr "Сохранить отчёт…"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr "Отчёт сохранён."
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr "С любой стороны"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr "Переключить алерт MA (0,25%)"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr "Алерт MA добавлен."
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr "Алерт MA удалён."

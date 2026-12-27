@@ -4,7 +4,7 @@
 //!
 //! The program holds the sign-in to Interactive Brokers; the app has no key for it.
 
-pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection};
+pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
 use crate::store::Store;
 use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::venue::candles::CandleRequest;

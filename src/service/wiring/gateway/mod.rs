@@ -26,7 +26,7 @@ mod scanner;
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};
-pub use config::{Connection, KEY as CONNECTION_KEY};
+pub use config::{Connection, KEY as CONNECTION_KEY, MAX_RESERVED_LINES};
 
 use degenview_market::ports::gateway::{
     Bar, BarsRequest, Error, Gateway, OptionMark, Price, Share,

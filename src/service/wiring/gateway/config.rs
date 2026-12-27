@@ -22,9 +22,18 @@ pub struct Connection {
     pub host: String,
     /// `None` looks for the program on its usual ports.
     pub port: Option<u16>,
+    /// Market data lines reserved for another app sharing the same IBKR account (0..=50).
+    pub reserved_lines: u8,
 }
 
+/// Hard cap on lines a user can reserve for another IBKR application.
+pub const MAX_RESERVED_LINES: u8 = 50;
+
 impl Connection {
+    pub fn reserved_lines(&self) -> usize {
+        usize::from(self.reserved_lines.min(MAX_RESERVED_LINES))
+    }
+
     pub fn host(&self) -> &str {
         let host = self.host.trim();
         if host.is_empty() { DEFAULT_HOST } else { host }
@@ -82,6 +91,7 @@ mod tests {
         let connection = Connection {
             host: " 192.168.1.20 ".to_owned(),
             port: Some(7500),
+            reserved_lines: 0,
         };
         assert_eq!(connection.addresses(), ["192.168.1.20:7500"]);
     }

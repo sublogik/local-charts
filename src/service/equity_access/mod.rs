@@ -164,9 +164,18 @@ impl SchwabSession {
     ) -> Result<(), Failure> {
         let code = challenge.code(callback)?;
         let mut active = lock(&self.0);
-        let response = send(&challenge.login, Grant::Code(&code))?;
+        let response = send(&challenge.login, Grant::Code(&code)).map_err(|e| {
+            crate::service::diagnostics::record_provider(
+                DataSource::Schwab,
+                "oauth connect",
+                "failed",
+                &format!("{e:?}"),
+            );
+            e
+        })?;
         let access = accept(&mut challenge.login, response, store)?;
         *active = Some(access);
+        crate::service::diagnostics::record_provider(DataSource::Schwab, "oauth connect", "ok", "");
         Ok(())
     }
 
@@ -187,14 +196,23 @@ impl SchwabSession {
             .ok_or_else(|| error(ErrorKind::MissingKey))?;
         let mut login: Login =
             serde_json::from_str(&json).map_err(|_| error(ErrorKind::Unauthorized))?;
-        let tokens = send(&login, Grant::Refresh(&login.refresh)).map_err(|e| match e {
-            Failure::Network => error(ErrorKind::Transport(
-                degenview_market::ports::http::Error::Network("Schwab OAuth".into()),
-            )),
-            _ => error(ErrorKind::Unauthorized),
+        let tokens = send(&login, Grant::Refresh(&login.refresh)).map_err(|e| {
+            crate::service::diagnostics::record_provider(
+                DataSource::Schwab,
+                "oauth refresh",
+                "failed",
+                &format!("{e:?}"),
+            );
+            match e {
+                Failure::Network => error(ErrorKind::Transport(
+                    degenview_market::ports::http::Error::Network("Schwab OAuth".into()),
+                )),
+                _ => error(ErrorKind::Unauthorized),
+            }
         })?;
         let access =
             accept(&mut login, tokens, store).map_err(|_| error(ErrorKind::Unauthorized))?;
+        crate::service::diagnostics::record_provider(DataSource::Schwab, "oauth refresh", "ok", "");
         let result = access.bearer.clone();
         *active = Some(access);
         Ok(result)
@@ -207,6 +225,12 @@ impl SchwabSession {
             .is_some_and(|current| current.bearer == rejected)
         {
             *active = None;
+            crate::service::diagnostics::record_provider(
+                DataSource::Schwab,
+                "token invalidated",
+                "HTTP 401",
+                "cleared cached bearer token",
+            );
         }
     }
 

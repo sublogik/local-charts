@@ -23,6 +23,7 @@ pub struct IbkrState {
     seen: Connection,
     host: String,
     port: String,
+    reserved_lines: String,
     autosave: Autosave,
     /// A test of the saved connection.
     test: ConnectionTest<Connection, Result<(), ProviderError>>,
@@ -37,20 +38,38 @@ impl IbkrState {
             self.seen = saved.clone();
             self.host = saved.host.clone();
             self.port = saved.port.map(|port| port.to_string()).unwrap_or_default();
+            self.reserved_lines = if saved.reserved_lines == 0 {
+                String::new()
+            } else {
+                saved.reserved_lines.to_string()
+            };
         }
     }
 
     /// Why the draft is not saved, if it is not.
     pub fn problem(&self) -> Option<&'static str> {
         let port = self.port.trim();
-        (!port.is_empty() && !port.parse::<u16>().is_ok_and(|port| port > 0))
-            .then(|| tr!("Enter a port number between 1 and 65535, or leave it empty."))
+        if !port.is_empty() && !port.parse::<u16>().is_ok_and(|port| port > 0) {
+            return Some(tr!(
+                "Enter a port number between 1 and 65535, or leave it empty."
+            ));
+        }
+        let reserved = self.reserved_lines.trim();
+        if !reserved.is_empty()
+            && !reserved
+                .parse::<u8>()
+                .is_ok_and(|n| n <= crate::service::ibkr::MAX_RESERVED_LINES)
+        {
+            return Some(tr!("Enter a number between 0 and 50."));
+        }
+        None
     }
 
     fn draft(&self) -> Connection {
         Connection {
             host: self.host.trim().to_owned(),
             port: self.port.trim().parse().ok(),
+            reserved_lines: self.reserved_lines.trim().parse().unwrap_or(0),
         }
     }
 
@@ -114,6 +133,19 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrState, saved: &Connection) -> Opt
                     false,
                 );
                 state.autosave.watch(&port, false);
+                ui.add_space(12.0);
+                let reserved = field(
+                    ui,
+                    "ibkr-reserved",
+                    tr!("Reserve quote lines"),
+                    Some(tr!(
+                        "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+                    )),
+                    "0",
+                    &mut state.reserved_lines,
+                    false,
+                );
+                state.autosave.watch(&reserved, false);
             });
             test_row(ui, state, saved);
         });
@@ -199,9 +231,15 @@ mod tests {
             state.save(),
             Some(Connection {
                 host: String::new(),
-                port: Some(7497)
+                port: Some(7497),
+                reserved_lines: 0,
             })
         );
+        state.reserved_lines = "51".to_owned();
+        assert!(state.problem().is_some());
+        state.reserved_lines = "20".to_owned();
+        assert_eq!(state.problem(), None);
+        assert_eq!(state.save().map(|c| c.reserved_lines), Some(20));
     }
 
     #[test]
@@ -214,10 +252,15 @@ mod tests {
         state.load(&Connection {
             host: "192.168.1.5".to_owned(),
             port: Some(4001),
+            reserved_lines: 15,
         });
         assert_eq!(
-            (state.host.as_str(), state.port.as_str()),
-            ("192.168.1.5", "4001")
+            (
+                state.host.as_str(),
+                state.port.as_str(),
+                state.reserved_lines.as_str()
+            ),
+            ("192.168.1.5", "4001", "15")
         );
     }
 

@@ -29114,3 +29114,75 @@ msgstr "如何設定 SEC EDGAR？"
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr "SEC EDGAR 免費且無需帳戶或 API 金鑰。開啟「市場資料」→ SEC EDGAR 並輸入你的電子郵件地址。它只會在每次請求時傳送給 sec.gov。\n儲存後，美股圖表會顯示財報日期，財務視窗會載入報表和比率，篩選器也可在美股資料來源上執行基本面篩選。"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr "事件提醒"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr "僅高影響"
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr "免費宏觀預設"
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr "請輸入 0 到 50 之間的數字。"
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr "預留報價線路"
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr "從 IBKR 的 100 條市場數據線路中保留 0–50 條給同一帳戶的其他應用程式使用。"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr "提供者診斷"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr "短時間記錄提供者請求、狀態碼與錯誤，方便貼到 GitHub Issue。API 金鑰、權杖、電子郵件與本機路徑會自動移除。計時結束後會自動停止記錄。"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr "開始記錄"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr "記錄中"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr "複製報告"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr "已複製。"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr "儲存報告…"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr "報告已儲存。"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr "任一側"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr "切換均線提醒 (0.25%)"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr "已新增均線提醒。"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr "已移除均線提醒。"

@@ -88,6 +88,7 @@ struct StockLevels {
     since: Option<Instant>,
     base: Option<levels::Snapshot>,
     pending: Option<Pending<Result<levels::Snapshot, String>>>,
+    alerts_mask: u16,
 }
 
 /// Reprices same-day regular-session moving averages using a fresher same-source regular mark.
@@ -137,8 +138,10 @@ impl WatchlistPane {
                 since: Some(Instant::now()),
                 base: None,
                 pending: None,
+                alerts_mask: 0,
             };
             card.data = None;
+            card.active_ma_alerts = 0;
         }
         let Some(id) = &job.key else { return };
         if card.retry {
@@ -467,6 +470,53 @@ impl ChartWorkspace {
             .and_then(|id| self.quote_book.get_at_chart(id, now_ms));
         self.watchlist_pane
             .sync_levels(ctx, level_quote.as_ref(), now_ms);
+        if let Some(id) = self.watchlist_pane.sidebar.stock.request.clone() {
+            if let Some(ma_index) = self.watchlist_pane.sidebar.stock.toggle_ma_alert.take() {
+                let mut rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
+                    .setting(crate::service::ma_alerts::SETTING_KEY)
+                    .unwrap_or_default();
+                let added = crate::service::ma_alerts::toggle_rule(
+                    &mut rules, id.source, &id.symbol, ma_index, 0.25,
+                );
+                let result =
+                    lock(&self.store).set_setting(crate::service::ma_alerts::SETTING_KEY, &rules);
+                match result {
+                    Ok(()) => {
+                        let mask =
+                            crate::service::ma_alerts::active_mask(&rules, id.source, &id.symbol);
+                        self.watchlist_pane.levels.alerts_mask = mask;
+                        self.watchlist_pane.sidebar.stock.active_ma_alerts = mask;
+                        let msg = if added {
+                            tr!("MA alert added.")
+                        } else {
+                            tr!("MA alert removed.")
+                        };
+                        self.announce(msg.to_owned(), false);
+                    }
+                    Err(error) => {
+                        self.announce(
+                            crate::i18n::tr!("Could not save that choice: {error}", error = error),
+                            true,
+                        );
+                    }
+                }
+            } else if self.watchlist_pane.levels.alerts_mask
+                != self.watchlist_pane.sidebar.stock.active_ma_alerts
+                || (self.watchlist_pane.levels.alerts_mask == 0
+                    && self
+                        .watchlist_pane
+                        .levels
+                        .since
+                        .is_some_and(|t| t.elapsed() < Duration::from_millis(50)))
+            {
+                let rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
+                    .setting(crate::service::ma_alerts::SETTING_KEY)
+                    .unwrap_or_default();
+                let mask = crate::service::ma_alerts::active_mask(&rules, id.source, &id.symbol);
+                self.watchlist_pane.levels.alerts_mask = mask;
+                self.watchlist_pane.sidebar.stock.active_ma_alerts = mask;
+            }
+        }
         // Only the rows on screen ask for prices, not every list in the library.
         self.quote_coordinator.set_sidebar_demand(
             self.id,
@@ -493,6 +543,39 @@ impl ChartWorkspace {
         self.quote_coordinator
             .set_sidebar_demand(self.id, Vec::new(), false);
         self.quote_coordinator.set_sidebar_focus(self.id, None);
+    }
+
+    pub(super) fn tick_ma_alerts(&mut self) {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicI64, Ordering};
+        static LAST_MA_CHECK_MS: AtomicI64 = AtomicI64::new(0);
+        static MA_EVALUATOR: std::sync::LazyLock<Mutex<crate::service::ma_alerts::Evaluator>> =
+            std::sync::LazyLock::new(Mutex::default);
+        const CHECK_EVERY_MS: i64 = 5_000;
+
+        let now = crate::clock::now_ms();
+        let last = LAST_MA_CHECK_MS.load(Ordering::Relaxed);
+        if now - last < CHECK_EVERY_MS {
+            return;
+        }
+        LAST_MA_CHECK_MS.store(now, Ordering::Relaxed);
+        let rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
+            .setting(crate::service::ma_alerts::SETTING_KEY)
+            .unwrap_or_default();
+        if rules.is_empty() {
+            return;
+        }
+        let fired = lock(&MA_EVALUATOR).evaluate(&rules, |id| self.quote_book.get(id));
+        for hit in fired {
+            let ma_name = crate::ui::workspace::screener::ma::name(usize::from(hit.ma_index));
+            self.announce(
+                format!(
+                    "{} {ma_name} · ${:.2} (MA ${:.2}, {:+.2}%)",
+                    hit.symbol, hit.price, hit.ma_level, hit.distance_pct
+                ),
+                false,
+            );
+        }
     }
 
     fn apply_watchlist_actions(&mut self, actions: Vec<WatchlistAction>, ctx: &egui::Context) {

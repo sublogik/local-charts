@@ -29241,3 +29241,75 @@ msgstr "Wie richte ich SEC EDGAR ein?"
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr "SEC EDGAR ist kostenlos und benötigt weder ein Konto noch einen API-Schlüssel. Öffne Marktdaten → SEC EDGAR und gib deine E-Mail-Adresse ein. Sie wird bei jeder Anfrage nur an sec.gov gesendet.\nNach dem Speichern zeigen US-Aktiencharts Quartalszahlen-Termine, das Fenster „Finanzdaten“ lädt Berichte und Kennzahlen, und der Screener kann Fundamentalfilter für US-Aktienquellen ausführen."
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr "Ereigniserinnerungen"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr "Nur hoher Einfluss"
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr "Kostenlose Makro-Vorlagen"
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr "Gib eine Zahl zwischen 0 und 50 ein."
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr "Kursleitungen reservieren"
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr "Halte 0–50 der 100 IBKR-Marktdatenleitungen für eine andere App auf demselben Konto frei."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr "Anbieter-Diagnose"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr "Zeichne Anbieteranfragen, Statuscodes und Fehler kurzzeitig auf, um sie in einem GitHub-Issue zu teilen. API-Schlüssel, Tokens, E-Mail-Adressen und lokale Pfade werden automatisch entfernt. Die Aufzeichnung endet automatisch nach Ablauf des Timers."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr "Aufzeichnung starten"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr "Aufzeichnung läuft"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr "Bericht kopieren"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr "Kopiert."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr "Bericht speichern…"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr "Bericht gespeichert."
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr "Beide Seiten"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr "GD-Alarm umschalten (0,25 %)"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr "GD-Alarm hinzugefügt."
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr "GD-Alarm entfernt."

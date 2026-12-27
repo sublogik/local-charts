@@ -34,6 +34,9 @@ pub struct Help {
     query: String,
     chosen: Topic,
     copied: Option<std::time::Instant>,
+    diag_duration_secs: u64,
+    diag_notice: Option<(String, std::time::Instant)>,
+    diag_save: Option<crate::service::work_queue::Pending<Result<bool, String>>>,
     reveal: bool,
     reading: bool,
     reset_scroll: bool,
@@ -109,6 +112,7 @@ impl Help {
                 ui.ctx()
                     .request_repaint_after(crate::service::system::resources::INTERVAL);
             }
+            self.diagnostics_recorder(ui);
             gateway_usage(ui);
             return None;
         }
@@ -364,6 +368,163 @@ fn connections(ui: &mut Ui) {
         .chain(activity.other().then(|| tr!("Other")))
     {
         ui.label(kit::text(label, 13.0, kit::MEDIUM, theme::text_primary()).monospace());
+    }
+}
+
+impl Help {
+    fn diagnostics_recorder(&mut self, ui: &mut Ui) {
+        use crate::service::diagnostics;
+        use crate::service::equity_access;
+        use crate::service::keychain::api_keys;
+        use crate::service::system::file_dialog;
+        use crate::service::work_queue;
+        use std::time::Duration;
+
+        if self.diag_duration_secs == 0 {
+            self.diag_duration_secs = 300;
+        }
+        if let Some(done) = self
+            .diag_save
+            .as_mut()
+            .and_then(|p| p.poll_or(|| Err(tr!("Unavailable").to_owned())))
+        {
+            self.diag_save = None;
+            match done {
+                Ok(true) => {
+                    self.diag_notice =
+                        Some((tr!("Report saved.").to_owned(), std::time::Instant::now()));
+                }
+                Ok(false) => {}
+                Err(err) => {
+                    self.diag_notice = Some((err, std::time::Instant::now()));
+                }
+            }
+        }
+        let status = diagnostics::status();
+        if status.active {
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
+        }
+        ui.separator();
+        ui.label(kit::text(
+            tr!("Provider diagnostics"),
+            15.0,
+            kit::SEMIBOLD,
+            theme::text_primary(),
+        ));
+        ui.add(
+            egui::Label::new(
+                kit::text(
+                    tr!("Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."),
+                    13.0,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                ),
+            )
+            .wrap(),
+        );
+        ui.horizontal_wrapped(|ui| {
+            let mut chosen = self.diag_duration_secs;
+            kit::segmented(
+                ui,
+                ui.scope_id().with("diag-duration"),
+                &[(120, "2m"), (300, "5m"), (600, "10m")],
+                &mut chosen,
+            );
+            if chosen != self.diag_duration_secs && !status.active {
+                self.diag_duration_secs = chosen;
+            }
+            if status.active {
+                if kit::sheet_button(ui, tr!("Stop"), false, true).clicked() {
+                    diagnostics::stop();
+                }
+                let mins = status.remaining_secs / 60;
+                let secs = status.remaining_secs % 60;
+                ui.label(kit::text(
+                    format!(
+                        "{} · {mins}:{secs:02} · {}",
+                        tr!("Recording"),
+                        status.events
+                    ),
+                    13.0,
+                    kit::MEDIUM,
+                    theme::text_primary(),
+                ));
+            } else {
+                if kit::sheet_button(ui, tr!("Start recording"), false, true).clicked() {
+                    diagnostics::start(self.diag_duration_secs);
+                    self.diag_notice = None;
+                }
+                if status.events > 0 {
+                    ui.label(kit::text(
+                        format!("{}", status.events),
+                        13.0,
+                        kit::MEDIUM,
+                        theme::text_secondary(),
+                    ));
+                }
+            }
+        });
+        let report_providers = || {
+            vec![
+                ("IBKR", true),
+                ("Yahoo", true),
+                (
+                    "Schwab",
+                    equity_access::configured(DataSource::Schwab) == Some(true),
+                ),
+                (
+                    "Massive",
+                    equity_access::configured(DataSource::Massive) == Some(true),
+                ),
+                (
+                    "Alpaca",
+                    api_keys::key_stamp(DataSource::Alpaca).and_then(|s| s.configured)
+                        == Some(true),
+                ),
+                ("SEC EDGAR", crate::service::fundamentals::contact_saved()),
+            ]
+        };
+        let has_report = status.events > 0 || !status.active;
+        ui.horizontal_wrapped(|ui| {
+            if kit::sheet_button(ui, tr!("Copy report"), false, has_report).clicked() {
+                let md = diagnostics::format_markdown_report(
+                    &report_providers(),
+                    crate::service::ibkr::activity(),
+                );
+                ui.ctx().copy_text(md);
+                self.diag_notice = Some((tr!("Copied.").to_owned(), std::time::Instant::now()));
+            }
+            if kit::sheet_button(ui, tr!("Save report…"), false, has_report).clicked()
+                && self.diag_save.is_none()
+            {
+                let md = diagnostics::format_markdown_report(
+                    &report_providers(),
+                    crate::service::ibkr::activity(),
+                );
+                let title = tr!("Save report…");
+                self.diag_save =
+                    Some(work_queue::SNAPSHOTS.start(Some(ui.ctx().into()), move || {
+                        match file_dialog::choose_save_path(title, "local-charts-diagnostics.md") {
+                            Ok(Some(path)) => file_dialog::write_text(&path, &md).map(|()| true),
+                            Ok(None) => Ok(false),
+                            Err(e) => Err(e),
+                        }
+                    }));
+            }
+            if kit::sheet_button(ui, tr!("Clear"), false, status.events > 0 || status.active)
+                .clicked()
+            {
+                diagnostics::clear();
+                self.diag_notice = None;
+            }
+        });
+        if let Some((text, at)) = &self.diag_notice {
+            if at.elapsed() < Duration::from_secs(6) {
+                ui.label(kit::text(text, 12.5, kit::MEDIUM, theme::text_secondary()));
+            } else {
+                self.diag_notice = None;
+            }
+        }
     }
 }
 

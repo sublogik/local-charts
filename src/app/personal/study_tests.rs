@@ -167,6 +167,7 @@ fn populated_fixed_averages_through_the_real_chart_provider() {
     ibkr::apply(ibkr::Connection {
         host: "127.0.0.1".to_owned(),
         port: Some(4002),
+        reserved_lines: 0,
     });
     let mut total = 0;
     for (view, count) in [

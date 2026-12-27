@@ -65,6 +65,11 @@ impl SecContact for SavedContact {
     }
 }
 
+/// Whether a SEC contact address is saved or set in the environment.
+pub fn contact_saved() -> bool {
+    !degenview_market_core::lock::read(&CONTACT).is_empty() || contact_in_environment()
+}
+
 /// Whether the development environment variable holds a usable SEC contact address, which the
 /// service falls back on while none is saved. Read from the environment each time, so a worker
 /// asks rather than a frame.

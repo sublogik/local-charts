@@ -21,6 +21,8 @@ pub(crate) struct Detail {
     pub selected: Option<u16>,
     pub dollars: bool,
     pub retry: bool,
+    pub active_ma_alerts: u16,
+    pub toggle_ma_alert: Option<u8>,
 }
 
 fn fold(ui: &Ui, r: Rect, key: &str, name: &str, open: bool) -> bool {
@@ -97,6 +99,8 @@ impl Detail {
             self.market = Some(id.clone());
             self.data = None;
             self.retry = false;
+            self.active_ma_alerts = 0;
+            self.toggle_ma_alert = None;
         }
     }
     pub(super) fn show(&mut self, ui: &mut Ui, id: &InstrumentId) {
@@ -153,14 +157,28 @@ impl Detail {
             Some(Ok(snapshot)) => {
                 let snapshot = *snapshot;
                 let selected = self.selected.unwrap_or(ALL_MAS);
-                render(ui, snapshot, selected, &mut self.dollars);
+                render(
+                    ui,
+                    snapshot,
+                    selected,
+                    &mut self.dollars,
+                    self.active_ma_alerts,
+                    &mut self.toggle_ma_alert,
+                );
             }
         }
         ui.add_space(8.0);
     }
 }
 
-fn render(ui: &mut Ui, snapshot: Snapshot, selected: u16, dollars: &mut bool) {
+fn render(
+    ui: &mut Ui,
+    snapshot: Snapshot,
+    selected: u16,
+    dollars: &mut bool,
+    active_ma_alerts: u16,
+    toggle_ma_alert: &mut Option<u8>,
+) {
     let levels = &snapshot.levels;
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
@@ -307,15 +325,50 @@ fn render(ui: &mut Ui, snapshot: Snapshot, selected: u16, dollars: &mut bool) {
             ui.painter()
                 .hline(row.x_range(), row.top(), Stroke::new(1.0, theme::ink(25)));
         }
+        let label_rect = cell(row, 0);
+        let armed = (active_ma_alerts & (1u16 << i)) != 0;
+        let ma_resp = crate::ui::accessibility::label(
+            ui.interact(
+                label_rect,
+                ui.scope_id().with(("ma-alert", i)),
+                Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(tr!("Toggle MA alert (0.25%)")),
+            &ma::name(i),
+        );
+        if ma_resp.hovered() {
+            ui.painter()
+                .rect_filled(label_rect.expand2(vec2(2.0, 0.0)), 3.0, theme::ink(14));
+        }
+        let text_rect = if armed {
+            label_rect.with_max_x((label_rect.right() - 11.0).max(label_rect.left() + 8.0))
+        } else {
+            label_rect
+        };
         ma::label(
             ui,
-            cell(row, 0),
+            text_rect,
             &ma::name(i),
             false,
             ma::color(i),
             11.5,
             kit::SEMIBOLD,
         );
+        if armed {
+            icons::paint(
+                ui.painter(),
+                Rect::from_center_size(
+                    pos2(label_rect.right() - 5.0, label_rect.center().y),
+                    Vec2::splat(10.0),
+                ),
+                Icon::Bell,
+                theme::text_primary(),
+            );
+        }
+        if ma_resp.clicked() {
+            *toggle_ma_alert = Some(i as u8);
+        }
         let d = levels.distance(i);
         for j in 1..4 {
             let (text, color) = match d {

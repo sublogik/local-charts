@@ -856,15 +856,18 @@ impl Chart {
         let wanted = self.older.should_request(
             crate::service::pages_back(self.source, timeframe),
             self.chart.near_oldest_bar()
-                || (self.older.untouched() && !self.source.reads_terminal(&self.symbol))
-                || market::history::short_for_scripts(
-                    self.chart.runs_scripts()
-                        || self
-                            .series_publisher
-                            .as_ref()
-                            .is_some_and(service::chart_series::ChartPublisher::has_readers),
-                    self.candles.len(),
-                )
+                || (self.older.untouched()
+                    && !self.source.reads_terminal(&self.symbol)
+                    && self.source != DataSource::Massive)
+                || (self.source != DataSource::Massive
+                    && market::history::short_for_scripts(
+                        self.chart.runs_scripts()
+                            || self
+                                .series_publisher
+                                .as_ref()
+                                .is_some_and(service::chart_series::ChartPublisher::has_readers),
+                        self.candles.len(),
+                    ))
                 || short_for_replay,
             self.candles.len(),
             Instant::now(),

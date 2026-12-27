@@ -736,9 +736,16 @@ impl ChartWorkspace {
         self.handle_keyboard(ui);
         self.handle_clipboard(ui);
         self.tick_content(&ctx);
+        self.tick_calendar_reminders();
+        self.tick_ma_alerts();
         self.tick_replay();
 
-        ctx.request_repaint_after(Duration::from_millis(250));
+        let repaint_ms = if self.replay.status() == crate::model::ReplayStatus::Playing {
+            250
+        } else {
+            1_000
+        };
+        ctx.request_repaint_after(Duration::from_millis(repaint_ms));
 
         let mut actions = egui::Panel::top("workspace_toolbar")
             .exact_size(ui::kit::bar::HEIGHT)

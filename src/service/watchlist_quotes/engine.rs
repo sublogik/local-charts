@@ -72,6 +72,9 @@ impl Default for Config {
     }
 }
 
+/// Maximum time a dispatched quote batch stays marked in-flight before retrying.
+const POLL_CLAIM_MS: i64 = 60_000;
+
 /// How long a look-up of a market's previous close may run before it is asked for again.
 const REFERENCE_CLAIM_MS: i64 = 120_000;
 
@@ -194,6 +197,8 @@ pub struct Engine {
     /// The day of its own grid each source was last published on, so that the quotes of a source
     /// whose day has turned are shown again without waiting for a new price.
     day_seen: HashMap<DataSource, i64>,
+    /// Listings with an async quote poll currently running on their worker lane.
+    in_flight: HashMap<Listing, i64>,
 }
 
 impl Engine {
@@ -220,6 +225,7 @@ impl Engine {
             reference_pending: HashMap::new(),
             formulas: HashMap::new(),
             day_seen: HashMap::new(),
+            in_flight: HashMap::new(),
             supplies: DataSource::ALL
                 .into_iter()
                 .flat_map(|source| {
@@ -852,7 +858,22 @@ impl Engine {
                 .push((key.clone(), request));
         }
         let mut plan = Vec::new();
+        let focused = self.focus_keys();
         for mut planned in by_listing.into_values() {
+            if self
+                .in_flight
+                .get(&planned.listing)
+                .is_some_and(|&claimed| now - claimed < POLL_CLAIM_MS)
+            {
+                continue;
+            }
+            // Prioritize focused/active chart symbols ahead of sidebar-only watchlist rows so
+            // bounded IBKR quote batches serve visible charts first.
+            if planned.listing.source == DataSource::Ibkr {
+                planned
+                    .requests
+                    .sort_by_key(|(key, _)| !focused.contains(key.as_str()));
+            }
             if self.is_due(planned.listing, now) {
                 self.sources
                     .entry(planned.listing)
@@ -872,6 +893,12 @@ impl Engine {
             }
         }
         plan
+    }
+
+    /// Marks `listing` as having an async quote batch running on its worker lane until `apply`
+    /// clears it or `POLL_CLAIM_MS` expires.
+    pub fn claim_in_flight(&mut self, listing: Listing, now: i64) {
+        self.in_flight.insert(listing, now);
     }
 
     // MARK: Applying results
@@ -908,7 +935,23 @@ impl Engine {
     }
 
     pub fn apply(&mut self, planned: &Planned, outcome: &Outcome, now: i64) {
+        self.in_flight.remove(&planned.listing);
         let source = planned.listing.source;
+        if let Some(failure) = outcome.worst_failure() {
+            crate::service::diagnostics::record_provider(
+                source,
+                "watchlist quotes",
+                &format!("{:?}", failure.kind),
+                &quote_message(failure),
+            );
+        } else if !outcome.rejected.is_empty() {
+            crate::service::diagnostics::record_provider(
+                source,
+                "watchlist quotes",
+                "rejected",
+                &format!("{} symbol(s) rejected", outcome.rejected.len()),
+            );
+        }
         let mut state = self
             .sources
             .get(&planned.listing)
@@ -1342,6 +1385,7 @@ pub fn fetch_claimed(
 
 /// One full round against a shared engine: look up missing DEX networks, plan, fetch every
 /// due source in parallel, apply. The engine lock is never held across network calls.
+#[cfg(test)]
 pub fn poll(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn() -> i64) {
     let missing = lock(engine).missing_chains();
     for instrument in missing {
@@ -1353,6 +1397,7 @@ pub fn poll(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn()
 }
 
 /// The prices of every source that is due, fetched in parallel and applied.
+#[cfg(test)]
 fn fetch_round(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn() -> i64) {
     let plan = lock(engine).plan(now());
     if plan.is_empty() {
@@ -3496,5 +3541,40 @@ mod tests {
             .map(|(_, symbols)| symbols.len())
             .collect();
         assert_eq!(sizes, vec![20, 20, 5]);
+    }
+
+    #[test]
+    fn in_flight_prevents_duplicate_dispatch_and_ibkr_orders_focused_chart_first() {
+        let (engine, _book, provider) = setup();
+        let a = id(DataSource::Ibkr, "AAA");
+        let b = id(DataSource::Ibkr, "ZZZ");
+        let focus = id(DataSource::Ibkr, "MMM");
+        for sym in ["AAA", "ZZZ", "MMM"] {
+            provider.price(sym, 10.0);
+        }
+        {
+            let mut e = lock(&engine);
+            e.update(1, vec![a, b, focus.clone()], true, T0);
+            e.set_focus(1, Some(focus.clone()), T0);
+        }
+        let first = lock(&engine).plan(T0);
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].listing.source, DataSource::Ibkr);
+        assert_eq!(first[0].requests[0].0, focus.key());
+        lock(&engine).claim_in_flight(first[0].listing, T0);
+        // Duplicate plan while still in flight returns nothing.
+        assert!(lock(&engine).plan(T0 + 1_000).is_empty());
+        // Once the claim window expires, it can be dispatched again.
+        let retried = lock(&engine).plan(T0 + POLL_CLAIM_MS);
+        assert_eq!(retried.len(), 1);
+        // Completing the batch clears in_flight immediately.
+        let outcome = Outcome {
+            quotes: HashMap::new(),
+            failed: Vec::new(),
+            rejected: HashSet::new(),
+            complete: true,
+        };
+        lock(&engine).apply(&retried[0], &outcome, T0 + POLL_CLAIM_MS);
+        assert!(!lock(&engine).in_flight.contains_key(&retried[0].listing));
     }
 }

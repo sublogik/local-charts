@@ -51,6 +51,7 @@ fn verify_real_gateway_screen() {
     let connection = super::super::ibkr::Connection {
         host: "127.0.0.1".into(),
         port: Some(4002),
+        reserved_lines: 0,
     };
     super::super::ibkr::apply(connection);
     let before = super::super::ibkr::activity();
@@ -151,6 +152,7 @@ fn verify_long_listed_stock_with_gateway() {
     ibkr::apply(ibkr::Connection {
         host: "127.0.0.1".into(),
         port: Some(4002),
+        reserved_lines: 0,
     });
     let before = ibkr::activity();
     let now = crate::clock::now_ms();

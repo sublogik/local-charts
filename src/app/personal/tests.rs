@@ -65,6 +65,7 @@ fn a_distributable_build_never_seeds_a_gateway_or_replaces_the_recipients_settin
     let local = Connection {
         host: "localhost".into(),
         port: Some(7497),
+        reserved_lines: 0,
     };
     store.set_setting(CONNECTION_KEY, &local).unwrap();
     initial_settings(&store, false);

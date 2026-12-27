@@ -236,7 +236,25 @@ fn run(
 
         if active && now - last_round >= interval {
             last_round = now;
-            engine::poll(engine, provider.as_ref(), &now_ms);
+            let missing = lock(engine).missing_chains();
+            for instrument in missing {
+                let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
+                crate::service::work_queue::submit_for(instrument.source, move || {
+                    let chain = provider.resolve_chain(instrument.source, &instrument.symbol);
+                    lock(&engine).set_chain(&instrument, chain);
+                });
+            }
+            // Dispatch each due listing asynchronously onto its own worker lane so a slow IBKR
+            // batch never stalls WebSocket tick drains or Yahoo/Binance/Schwab quotes.
+            let now = now_ms();
+            let due = lock(engine).plan(now);
+            for planned in due {
+                lock(engine).claim_in_flight(planned.listing, now);
+                let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
+                crate::service::work_queue::submit_for(planned.listing.source, move || {
+                    engine::fetch_claimed(&engine, provider.as_ref(), &planned, &now_ms);
+                });
+            }
             let formulas = lock(engine).claim_formulas(now_ms());
             for planned in formulas {
                 let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));

@@ -16,6 +16,7 @@ fn verify_eight_gateway_charts_and_monthly_warmup() {
     context.gateway = Arc::new(TwsGateway::at(Connection {
         host: "127.0.0.1".into(),
         port: Some(4002),
+        reserved_lines: 0,
     }));
     let venue = Venues::new(&context).ibkr;
     let tickers = [
@@ -49,6 +50,7 @@ fn verify_local_gateway_equity_sessions() {
     context.gateway = Arc::new(TwsGateway::at(Connection {
         host: "127.0.0.1".into(),
         port: Some(4002),
+        reserved_lines: 0,
     }));
     let venue = Venues::new(&context).ibkr;
     let stock = VenueSymbol::new(DataSource::Ibkr, "NVDA");

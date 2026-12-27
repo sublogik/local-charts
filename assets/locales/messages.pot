@@ -32103,3 +32103,75 @@ msgstr ""
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr ""
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr ""
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr ""
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr ""
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr ""
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr ""
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr ""
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr ""
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr ""
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr ""

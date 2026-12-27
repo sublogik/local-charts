@@ -52,7 +52,7 @@ struct Entry {
     fetched: Instant,
     /// The `limit` the series was fetched for: a request for more cannot be answered from it.
     requested: u32,
-    candles: Vec<Kline>,
+    candles: Arc<Vec<Kline>>,
 }
 
 #[derive(Default)]
@@ -142,7 +142,7 @@ pub fn fetch(
                 (
                     entry.fetched.elapsed(),
                     entry.requested,
-                    entry.candles.clone(),
+                    Arc::clone(&entry.candles),
                 )
             })
     };
@@ -199,7 +199,7 @@ fn store(key: &str, requested: u32, mut candles: Vec<Kline>, limit: u32) -> Vec<
             Entry {
                 fetched: Instant::now(),
                 requested,
-                candles,
+                candles: Arc::new(candles),
             },
         );
     }

@@ -46,6 +46,11 @@ const QUIET: Duration = Duration::from_secs(60);
 /// Brokers' 50 simultaneous historical request cap.
 const KEPT: usize = 40;
 
+/// Effective kept live-stream cap after reserving capacity for another app sharing the IBKR account.
+fn kept_limit(reserved_lines: usize) -> usize {
+    KEPT.saturating_sub(reserved_lines / 2).clamp(10, KEPT)
+}
+
 /// When a kept request that says nothing is given up on.
 #[derive(Clone, Copy)]
 pub(super) struct Patience {
@@ -446,7 +451,8 @@ fn keep(
         if let Some(old) = kept.remove(&live_key) {
             old.stop();
         }
-        while kept.len() >= KEPT {
+        let cap = kept_limit(super::config::current().reserved_lines());
+        while kept.len() >= cap {
             let Some(oldest) = kept
                 .iter()
                 .min_by_key(|(_, held)| *lock(&held.touched))
@@ -571,6 +577,10 @@ mod tests {
     #[test]
     fn daily_duration_rounds_calendar_years_up_without_over_fetching_and_kept_has_headroom() {
         assert!(KEPT <= 40);
+        assert_eq!(kept_limit(0), 40);
+        assert_eq!(kept_limit(20), 30);
+        assert_eq!(kept_limit(50), 15);
+        assert_eq!(kept_limit(200), 10);
         // 250 bars -> 357 calendar days (fits in days).
         assert_eq!(
             duration(Timeframe::DAY_1, 250, BarFeed::Regular).to_string(),

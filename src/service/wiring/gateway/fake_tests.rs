@@ -25,6 +25,7 @@ fn rig() -> (FakeTws, TwsGateway) {
     let gateway = TwsGateway::at(Connection {
         host: "127.0.0.1".to_owned(),
         port: Some(fake.port()),
+        reserved_lines: 0,
     });
     (fake, gateway)
 }
@@ -77,6 +78,7 @@ fn it_connects_with_the_first_free_client_id_and_says_when_nothing_listens() {
     let gateway = TwsGateway::at(Connection {
         host: "127.0.0.1".to_owned(),
         port: Some(port),
+        reserved_lines: 0,
     });
     match gateway.check() {
         Err(Error::NotRunning(address)) => assert!(address.contains(&port.to_string())),
@@ -546,6 +548,7 @@ fn same_symbol_after_a_port_change_never_reuses_an_old_stream_or_its_late_errors
     gateway.pinned = Some(Connection {
         host: "127.0.0.1".into(),
         port: Some(other.port()),
+        reserved_lines: 0,
     });
     assert_eq!(newest_start(&gateway), first + 600_000);
     gateway.lost(&client);
@@ -961,6 +964,7 @@ fn weekly_desk_over_simulated_gateway() {
     let connection = Connection {
         host: "127.0.0.1".into(),
         port: Some(fake.port()),
+        reserved_lines: 0,
     };
     crate::service::ibkr::apply(connection);
     let start = Instant::now();

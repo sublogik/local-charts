@@ -1,6 +1,138 @@
 {
   "versions": [
     {
+      "version": "1.3.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Added an opt-in Provider Diagnostics recorder in Help → Diagnostics with an automatic stop timer (2, 5 or 10 minutes) that copies or saves a redacted Markdown report for GitHub issues without API keys, tokens, emails or local paths.",
+            "de": "Optionale Anbieter-Diagnoseaufzeichnung unter Hilfe → Diagnose mit automatischem Stopp-Timer (2, 5 oder 10 Minuten), die einen bereinigten Markdown-Bericht für GitHub-Issues ohne API-Schlüssel, Tokens, E-Mail-Adressen oder lokale Pfade kopiert oder speichert.",
+            "es": "Se añadió un grabador opcional de diagnóstico del proveedor en Ayuda → Diagnóstico con temporizador automático (2, 5 o 10 minutos) que copia o guarda un informe Markdown redactado para issues de GitHub sin claves API, tokens, correos ni rutas locales.",
+            "hi": "सहायता → डायग्नोस्टिक्स में वैकल्पिक प्रदाता डायग्नोस्टिक्स रिकॉर्डर जोड़ा गया है, जिसमें ऑटो-स्टॉप टाइमर (2, 5 या 10 मिनट) है और यह API कुंजियों, टोकन, ईमेल और स्थानीय पथों को हटाकर GitHub इश्यू के लिए Markdown रिपोर्ट कॉपी या सहेजता है।",
+            "pl": "Dodano opcjonalny rejestrator diagnostyki dostawcy w Pomoc → Diagnostyka z automatycznym wyłącznikiem czasowym (2, 5 lub 10 minut), który kopiuje lub zapisuje zanonimizowany raport Markdown do zgłoszeń na GitHubie bez kluczy API, tokenów, adresów e-mail ani lokalnych ścieżek.",
+            "ru": "Добавлена опциональная запись диагностики провайдера в разделе Справка → Диагностика с автоматическим таймером остановки (2, 5 или 10 минут), которая копирует или сохраняет очищенный от ключей API, токенов, почты и локальных путей отчёт Markdown для GitHub-issue.",
+            "zh-Hant": "於「說明 → 診斷」新增選用式的提供者診斷記錄器，內建自動停止計時（2、5 或 10 分鐘），可複製或儲存已自動移除 API 金鑰、權杖、電子郵件與本機路徑的 Markdown 報告，方便貼到 GitHub Issue。",
+            "zh": "在“帮助 → 诊断”中新增可选的提供方诊断记录器，内置自动停止计时（2、5 或 10 分钟），可复制或保存已自动移除 API 密钥、令牌、邮箱和本地路径的 Markdown 报告，方便提交到 GitHub Issue。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Added moving-average proximity controls in the stock screener editor and filter chips to switch between percent and dollar thresholds and above, below or either side of the average.",
+            "de": "Steuerelemente für die Nähe zu gleitenden Durchschnitten im Screener-Editor und in den Filter-Chips ermöglichen den Wechsel zwischen Prozent- und Dollar-Schwellen sowie oberhalb, unterhalb oder beiden Seiten.",
+            "es": "Se añadieron controles de proximidad a medias móviles en el editor y las etiquetas del filtro para alternar entre umbrales en porcentaje o dólares y por encima, por debajo o cualquiera de los lados.",
+            "hi": "स्टॉक स्क्रीनर एडिटर और फ़िल्टर चिप्स में मूविंग-एवरेज नज़दीकी नियंत्रण जोड़े गए हैं, जिससे प्रतिशत या डॉलर सीमा और औसत के ऊपर, नीचे या दोनों ओर चुना जा सकता है।",
+            "pl": "Dodano kontrolki bliskości średnich kroczących w edytorze i chipach skanera umożliwiające przełączanie między progami procentowymi i dolarowymi oraz powyżej, poniżej lub po obu stronach średniej.",
+            "ru": "В редактор и чипы скринера добавлены настройки близости к скользящим средним для выбора порогов в процентах или долларах и условия выше, ниже или с любой стороны.",
+            "zh-Hant": "在股票篩選器編輯器與篩選標籤新增均線距離控制項，可切換百分比或美元門檻及高於、低於或任一側。",
+            "zh": "在股票筛选器编辑器和筛选标签中新增均线距离控件，可切换百分比或美元阈值以及高于、低于或任一侧。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Added one-click local moving-average alerts on sidebar MA rows (0.25% threshold or crossing) evaluated strictly from live regular-session quotes and cached averages with zero extra provider requests.",
+            "de": "Ein-Klick-Alarme für gleitende Durchschnitte in den Seitenleisten-Zeilen (0,25 %-Schwelle oder Kreuzung), ausgewertet ausschließlich anhand von Live-Kursen der regulären Sitzung und zwischengespeicherten Durchschnitten ohne zusätzliche Anbieteranfragen.",
+            "es": "Se añadieron alertas locales de medias móviles con un clic en las filas de la barra lateral (umbral del 0,25 % o cruce), evaluadas solo con cotizaciones en vivo de la sesión regular y medias en caché sin peticiones extra.",
+            "hi": "साइडबार MA पंक्तियों पर एक-क्लिक स्थानीय मूविंग-एवरेज अलर्ट (0.25% सीमा या क्रॉसिंग) जोड़े गए हैं, जो बिना अतिरिक्त प्रदाता अनुरोधों के केवल लाइव नियमित-सत्र कोट्स और कैश्ड औसत से जाँचे जाते हैं।",
+            "pl": "Dodano lokalne alerty średnich kroczących jednym kliknięciem w wierszach paska bocznego (próg 0,25% lub przecięcie), obliczane wyłącznie na podstawie notowań na żywo sesji regularnej i buforowanych średnich bez dodatkowych zapytań.",
+            "ru": "Добавлены локальные алерты по скользящим средним в один клик на строках боковой панели (порог 0,25% или пересечение), проверяемые только по живым котировкам основной сессии и кэшированным средним без лишних запросов к провайдеру.",
+            "zh-Hant": "在側邊欄均線列新增一鍵本機均線提醒（0.25% 門檻或穿越），僅使用即時常規盤報價與快取均線計算，不會發出額外請求。",
+            "zh": "在侧边栏均线行新增一键本地均线提醒（0.25% 阈值或穿越），仅使用实时常规盘报价与缓存均线计算，不发送额外请求。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Added economic calendar event reminders in the calendar panel (5, 15 or 30 minutes ahead, optional high-impact filter).",
+            "de": "Erinnerungen für Wirtschaftskalender-Ereignisse im Kalenderpanel (5, 15 oder 30 Minuten vorher, optional nur hoher Einfluss).",
+            "es": "Se añadieron recordatorios de eventos en el panel del calendario económico (5, 15 o 30 minutos antes, con filtro opcional de alto impacto).",
+            "hi": "आर्थिक कैलेंडर पैनल में इवेंट रिमाइंडर जोड़े गए हैं (5, 15 या 30 मिनट पहले, वैकल्पिक उच्च-प्रभाव फ़िल्टर)।",
+            "pl": "Dodano przypomnienia o wydarzeniach w panelu kalendarza ekonomicznego (5, 15 lub 30 minut wcześniej, opcjonalnie tylko wysoki wpływ).",
+            "ru": "В панель экономического календаря добавлены напоминания о событиях (за 5, 15 или 30 минут, опциональный фильтр высокой важности).",
+            "zh-Hant": "在經濟日曆面板新增事件提醒（提前 5、15 或 30 分鐘，可選僅高影響事件）。",
+            "zh": "在经济日历面板新增事件提醒（提前 5、15 或 30 分钟，可选仅高影响事件）。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Added a Reserve quote lines setting (0–50) for Interactive Brokers to keep part of your 100 market-data lines free for another app on the same account.",
+            "de": "Einstellung zum Reservieren von Kursleitungen (0–50) für Interactive Brokers hinzugefügt, damit ein Teil der 100 Marktdatenleitungen für eine andere App auf demselben Konto frei bleibt.",
+            "es": "Se añadió el ajuste Reservar líneas de cotización (0–50) para Interactive Brokers para dejar parte de tus 100 líneas de datos libres para otra aplicación en la misma cuenta.",
+            "hi": "Interactive Brokers के लिए कोट लाइनें आरक्षित करें (0–50) सेटिंग जोड़ी गई है, ताकि उसी खाते पर किसी अन्य ऐप के लिए 100 मार्केट-डेटा लाइनों का हिस्सा मुक्त रहे।",
+            "pl": "Dodano ustawienie rezerwacji linii notowań (0–50) dla Interactive Brokers, aby pozostawić część ze 100 linii danych wolną dla innej aplikacji na tym samym koncie.",
+            "ru": "Для Interactive Brokers добавлена настройка резервирования линий котировок (0–50), чтобы часть из 100 линий данных оставалась свободной для другого приложения на том же аккаунте.",
+            "zh-Hant": "為 Interactive Brokers 新增「預留報價線路」（0–50）設定，保留部分 100 條市場數據線路給同一帳戶的其他應用程式。",
+            "zh": "为 Interactive Brokers 新增“预留报价线路”（0–50）设置，保留部分 100 条市场数据线路给同一账户的其他应用。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Added one-click US Treasury Fiscal Data (Debt, Rates, TGA Balance) and FRED (DGS10) macro presets in Custom Sources.",
+            "de": "Ein-Klick-Makrovorlagen für US Treasury Fiscal Data (Schulden, Zinsen, TGA-Saldo) und FRED (DGS10) in benutzerdefinierten Quellen hinzugefügt.",
+            "es": "Se añadieron preajustes macro en un clic de US Treasury Fiscal Data (deuda, tasas, saldo TGA) y FRED (DGS10) en fuentes personalizadas.",
+            "hi": "कस्टम सोर्सेस में US Treasury Fiscal Data (कर्ज़, दरें, TGA बैलेंस) और FRED (DGS10) के एक-क्लिक मैक्रो प्रीसेट जोड़े गए हैं।",
+            "pl": "Dodano jednokliknięciowe szablony makro US Treasury Fiscal Data (dług, stopy, saldo TGA) i FRED (DGS10) w niestandardowych źródłach.",
+            "ru": "В пользовательские источники добавлены готовые макро-шаблоны в один клик для US Treasury Fiscal Data (долг, ставки, баланс TGA) и FRED (DGS10).",
+            "zh-Hant": "在自訂資料來源新增 US Treasury Fiscal Data（債務、利率、TGA 餘額）與 FRED（DGS10）一鍵宏觀預設。",
+            "zh": "在自定义数据源中新增 US Treasury Fiscal Data（债务、利率、TGA 余额）和 FRED（DGS10）一键宏观预设。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Watchlist quote refreshes now run asynchronously off the main loop, prevent duplicate in-flight requests, and prioritize active chart symbols ahead of sidebar-only rows for Interactive Brokers batches.",
+            "de": "Watchlist-Kursaktualisierungen laufen jetzt asynchron außerhalb der Hauptschleife, verhindern doppelte laufende Anfragen und priorisieren aktive Chart-Symbole vor reinen Seitenleisten-Zeilen bei Interactive-Brokers-Batches.",
+            "es": "Las actualizaciones de cotizaciones de la watchlist ahora se ejecutan de forma asíncrona fuera del bucle principal, evitan solicitudes duplicadas en curso y priorizan los símbolos de gráficos activos sobre las filas de la barra lateral en lotes de Interactive Brokers.",
+            "hi": "वॉचलिस्ट कोट रिफ्रेश अब मुख्य लूप से बाहर असिंक्रोनस चलते हैं, डुप्लीकेट अनुरोध रोकते हैं और Interactive Brokers बैच में सक्रिय चार्ट प्रतीकों को साइडबार पंक्तियों से पहले प्राथमिकता देते हैं।",
+            "pl": "Odświeżanie notowań na liście obserwacyjnej działa teraz asynchronicznie poza główną pętlą, zapobiega duplikatom zapytań w toku i priorytetyzuje aktywne symbole wykresów przed wierszami paska bocznego w pakietach Interactive Brokers.",
+            "ru": "Обновление котировок списка наблюдения теперь выполняется асинхронно вне основного цикла, исключает дублирующиеся запросы и ставит активные графики выше строк боковой панели в пакетах Interactive Brokers.",
+            "zh-Hant": "觀察清單報價更新現已改為非同步執行，避免重複發送進行中的請求，並在 Interactive Brokers 批次查詢中優先處理目前開啟的圖表代碼。",
+            "zh": "自选列表报价刷新现已改为异步执行，避免重复发送进行中的请求，并在 Interactive Brokers 批量查询中优先处理当前打开的图表代码。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Screener moving-average snapshots now persist on disk across restarts for up to 7 days, cached candles share an Arc instead of cloning full histories, idle redraws relax to 1 second when replay is paused, and background preloads are skipped on Massive's free tier.",
+            "de": "Screener-Durchschnittswerte bleiben bis zu 7 Tage auf der Festplatte erhalten, zwischengespeicherte Kerzen teilen ein Arc statt ganze Historien zu kopieren, Ruhe-Neuzeichnungen sinken ohne Replay auf 1 Sekunde und Hintergrund-Vorabladungen werden im kostenlosen Massive-Tarif übersprungen.",
+            "es": "Las instantáneas de medias móviles del filtro persisten en disco hasta 7 días entre reinicios, las velas en caché comparten un Arc en lugar de clonar historiales completos, el redibujado en reposo baja a 1 segundo cuando no hay replay y se omiten las precargas en el plan gratuito de Massive.",
+            "hi": "स्क्रीनर मूविंग-एवरेज स्नैपशॉट अब रीस्टार्ट के बाद भी 7 दिनों तक डिस्क पर सहेजे रहते हैं, कैश्ड कैंडल्स पूर्ण इतिहास कॉपी करने के बजाय Arc साझा करती हैं, रिप्ले बंद होने पर निष्क्रिय रीड्रॉ 1 सेकंड का होता है और Massive के फ़्री टियर पर बैकग्राउंड प्रीलोड रोका जाता है।",
+            "pl": "Migawki średnich kroczących ze skanera zapisują się na dysku do 7 dni między restartami, buforowane świece współdzielą Arc zamiast kopiować całą historię, odświeżanie w spoczynku spada do 1 sekundy bez odtwarzania, a wstępne ładowanie w tle jest pomijane w darmowym planie Massive.",
+            "ru": "Снимки скользящих средних скринера теперь сохраняются на диске до 7 дней между перезапусками, кэшированные свечи разделяют Arc вместо копирования всей истории, перерисовка в простое снижена до 1 секунды при остановленном реплее, а фоновые предзагрузки пропускаются на бесплатном тарифе Massive.",
+            "zh-Hant": "篩選器均線快照現可保存於磁碟最多 7 天以跨重啟保留，快取 K 線改用 Arc 共享避免完整複製，未播放回放時閒置重繪放寬至 1 秒，並在 Massive 免費層略過背景預載。",
+            "zh": "筛选器均线快照现可保存到磁盘最多 7 天以跨重启保留，缓存 K 线改用 Arc 共享避免完整复制，未播放回放时空闲重绘放宽至 1 秒，并在 Massive 免费层跳过后台预载。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Pressing Enter in the stock screener custom ticker list now runs the scan and confirms save/replace prompts cleanly.",
+            "de": "Durch Drücken der Eingabetaste in der eigenen Ticker-Liste des Screeners wird der Scan gestartet und Speicher-/Ersetzen-Dialoge werden direkt bestätigt.",
+            "es": "Al pulsar Intro en la lista personalizada de tickers del filtro ahora se ejecuta el escaneo y se confirman los diálogos de guardar o reemplazar.",
+            "hi": "स्टॉक स्क्रीनर की कस्टम टिकर सूची में Enter दबाने से अब स्कैन चलता है और सहेजने/बदलने के संवाद साफ़ तौर पर पुष्ट होते हैं।",
+            "pl": "Naciśnięcie Enter na własnej liście tickerów w skanerze uruchamia skanowanie i zatwierdza okna zapisywania lub zastępowania.",
+            "ru": "Нажатие Enter в пользовательском списке тикеров скринера теперь запускает скан и корректно подтверждает диалоги сохранения и замены.",
+            "zh-Hant": "在股票篩選器的自訂代碼清單按下 Enter 現會執行掃描並正確確認儲存／取代對話框。",
+            "zh": "在股票筛选器的自定义代码列表按 Enter 现会执行扫描并正确确认保存/替换对话框。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.2.0",
       "date": "2026-12-27",
       "changes": [

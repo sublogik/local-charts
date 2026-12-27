@@ -77,6 +77,13 @@ impl Meter {
     pub(super) fn connected(&self) {
         let mut state = lock(&self.0);
         state.counts.connections += 1;
+        drop(state);
+        crate::service::diagnostics::record_provider(
+            degenview_market_core::DataSource::Ibkr,
+            "gateway",
+            "connected",
+            "",
+        );
     }
 
     pub(super) fn reused(&self) {
@@ -140,6 +147,15 @@ impl Meter {
                 kind,
                 error.clone(),
             ));
+        }
+        drop(state);
+        if let Error::Refused { code, message } = &error {
+            crate::service::diagnostics::record_provider(
+                degenview_market_core::DataSource::Ibkr,
+                "refused",
+                &format!("code {code}"),
+                message,
+            );
         }
         error
     }

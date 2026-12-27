@@ -54,6 +54,48 @@ pub(super) fn step(ui: &mut egui::Ui, open: &mut Sheet, actions: &mut Vec<Action
         },
         &mut form.url,
     );
+    if !stream && !editing {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(kit::text(
+                tr!("Free macro presets"),
+                kit::size::CAPTION,
+                kit::REGULAR,
+                theme::text_secondary(),
+            ));
+            for (label, url, auth, auth_name) in [
+                (
+                    "US Debt",
+                    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?page[size]=100&sort=-record_date",
+                    AuthKind::None,
+                    "",
+                ),
+                (
+                    "US Treasury Rates",
+                    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?page[size]=100&sort=-record_date",
+                    AuthKind::None,
+                    "",
+                ),
+                (
+                    "US TGA Balance",
+                    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?page[size]=100&sort=-record_date",
+                    AuthKind::None,
+                    "",
+                ),
+                (
+                    "FRED (DGS10)",
+                    "https://api.stlouisfed.org/fred/series/observations?series_id=DGS10&file_type=json",
+                    AuthKind::Query,
+                    "api_key",
+                ),
+            ] {
+                if kit::sheet_button(ui, label, false, true).clicked() {
+                    form.url = url.to_owned();
+                    form.auth = auth;
+                    form.auth_name = auth_name.to_owned();
+                }
+            }
+        });
+    }
     let entered = entered.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if let Some(fields) = &mut form.stream {
         multiline(

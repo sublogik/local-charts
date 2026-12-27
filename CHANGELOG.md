@@ -1,8 +1,25 @@
 # Changelog
 
-What changed for people who use DegenView, release by release, newest first. `tools/release.sh` writes
+What changed for people who use Local Charts, release by release, newest first. `tools/release.sh` writes
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
+
+## 1.3.0 (2026-12-27)
+
+### New
+
+- Added an opt-in Provider Diagnostics recorder in Help → Diagnostics with an automatic stop timer (2, 5 or 10 minutes) that copies or saves a redacted Markdown report for GitHub issues without API keys, tokens, emails or local paths.
+- Added moving-average proximity controls in the stock screener editor and filter chips to switch between percent and dollar thresholds and above, below or either side of the average.
+- Added one-click local moving-average alerts on sidebar MA rows (0.25% threshold or crossing) evaluated strictly from live regular-session quotes and cached averages with zero extra provider requests.
+- Added economic calendar event reminders in the calendar panel (5, 15 or 30 minutes ahead, optional high-impact filter).
+- Added a Reserve quote lines setting (0–50) for Interactive Brokers to keep part of your 100 market-data lines free for another app on the same account.
+- Added one-click US Treasury Fiscal Data (Debt, Rates, TGA Balance) and FRED (DGS10) macro presets in Custom Sources.
+
+### Fixed
+
+- Watchlist quote refreshes now run asynchronously off the main loop, prevent duplicate in-flight requests, and prioritize active chart symbols ahead of sidebar-only rows for Interactive Brokers batches.
+- Screener moving-average snapshots now persist on disk across restarts for up to 7 days, cached candles share an Arc instead of cloning full histories, idle redraws relax to 1 second when replay is paused, and background preloads are skipped on Massive's free tier.
+- Pressing Enter in the stock screener custom ticker list now runs the scan and confirms save/replace prompts cleanly.
 
 ## 1.2.0 (2026-12-27)
 

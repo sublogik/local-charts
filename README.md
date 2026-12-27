@@ -15,7 +15,7 @@
 
 ![Local Charts on Windows showing one-minute, fifteen-minute and daily candlesticks for the same sample symbol](docs/images/windows-charts.png)
 
-*Screenshots use sample data. The download link points to the latest stable release. Version 1.1 adds international listings, U.S. calendar highlights, saved screens, more capture options, editable shortcuts and background updates.*
+*Screenshots use sample data. The download link points to the latest stable release. Version 1.3 adds free-first setup (Yahoo Finance, crypto, prediction markets, SEC EDGAR and U.S. Treasury/FRED presets), portable screen templates, scan diffs and MA proximity filters, one-click sidebar MA alerts, calendar event reminders, IBKR reserved quote lines, and an opt-in auto-redacted Provider Diagnostics recorder for GitHub bug reports.*
 
 ## Open your first chart
 
@@ -42,11 +42,11 @@ Open **Performance** to compare **1W, 1M, 3M, 6M, 1Y, 3Y and 5Y** side by side. 
 
 ![Performance view comparing seven return periods using sample stocks](docs/images/windows-performance.png)
 
-Applied filters stay above the table. Click a name to open its settings, a value to edit it in place, or **×** to remove it. Use **Shift+F** to search the alphabetical catalog. Type **1.5B**, **300m** or **500K** directly in a money field. **Run** or **Refresh** sends a scan to a provider. The CSV menu lets you filter an existing export or run daily price history through your presets locally.
+Applied filters stay above the table. Click a name to open its settings, a value to edit it in place, or **×** to remove it. Use **Shift+F** to search the alphabetical catalog. Type **1.5B**, **300m** or **500K** directly in a money field. **Run** or **Refresh** sends a scan to a provider (or press **Enter** in your custom ticker list). Export and import portable screen templates as JSON without credentials or watchlists, and see entered and exited tickers (`+N / −M`) between scans. The CSV menu lets you filter an existing export or run daily price history through your presets locally.
 
 ![Adjusting average daily range in the Windows filter editor](docs/images/windows-filters.png)
 
-**MA distance** ranks stocks by their nearest selected 20, 50, 100 or 200-period simple moving average. See the level, dollar gap and percentage gap across daily, weekly and monthly charts. The watchlist and stock details fold independently.
+**MA distance** ranks stocks by their nearest selected 20, 50, 100 or 200-period simple moving average. Filter by **%** or **$** proximity and choose **above**, **below** or **either side** of the average. See the level, dollar gap and percentage gap across daily, weekly and monthly charts, and click any sidebar MA row to toggle a local moving-average alert (`0.25%` threshold or crossing) evaluated strictly from live regular-session quotes with zero extra provider requests. The watchlist and stock details fold independently.
 
 ![MA distance view with sample prices and colored moving averages](docs/images/windows-averages.png)
 
@@ -54,11 +54,14 @@ Applied filters stay above the table. Click a name to open its settings, a value
 
 | Provider | What you need |
 | --- | --- |
-| Interactive Brokers | IB Gateway or TWS on this PC with read-only API access |
+| Yahoo Finance | No key for supported symbols |
+| Crypto & Prediction Markets | Built in, no key required |
+| SEC EDGAR | Free, email address only (earnings dates & financials) |
+| U.S. Treasury & FRED presets | Free macro presets in **Settings → Custom Sources** (Debt, Rates, TGA Balance, DGS10) |
+| Interactive Brokers | IB Gateway or TWS on this PC with read-only API access; optional **Reserve quote lines (0–50)** keeps part of your 100 lines free for another app |
 | Charles Schwab | An approved Market Data application, app key and secret, then Schwab sign-in |
 | Alpaca | API key ID and secret |
 | Massive (Polygon.io) | API key |
-| Yahoo Finance | No key for supported symbols |
 
 Use a separate feed per chart. Local Charts keeps each provider’s bars separate. See the [connection guide](docs/stock-data-sources.md) for sign-in steps, sessions and limitations.
 
@@ -68,7 +71,7 @@ With a chart focused, type a company name or ticker. Use the top row for numeric
 
 ## Economic calendar
 
-Press **Ctrl+Shift+E** or use the calendar button. Open **Filters → U.S. highlights** for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls. Pick individual reports, impact levels, countries or categories to build a different view. Filters save locally as you change them.
+Press **Ctrl+Shift+E** or use the calendar button. Open **Filters → U.S. highlights** for CPI, PPI, Fed decisions and minutes, jobless claims and nonfarm payrolls. Pick individual reports, impact levels, countries or categories to build a different view. Use the **Event reminders** bell menu to get local notifications **5, 15 or 30 minutes** before a release (with an optional high-impact filter). Filters and reminders save locally as you change them.
 
 <p>
   <img src="docs/images/windows-calendar.png" width="320" alt="An example week of US economic reports grouped by day with actual, forecast and prior values">
@@ -112,6 +115,16 @@ A published stable release appears at the bottom left. Choose **Download update*
 You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
 
 Use **Export settings** on the same page to save a JSON file with appearance, chart preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates composed of built-in indicators. **Import settings** asks for confirmation and applies your choices on the next launch. Workspaces, watchlists, provider accounts, keys and custom scripts stay on the original computer. Uninstall keeps the profile by default.
+
+## Troubleshooting provider issues
+
+If a broker or data feed is not behaving as expected (for example, Schwab, Interactive Brokers, Alpaca or Massive):
+
+1. Press **F1** and open **Help → Diagnostics**.
+2. Choose a duration (**2m**, **5m** or **10m**) and click **Start recording**. Recording stops automatically when the timer ends so it never stays on indefinitely.
+3. Reproduce the issue, then click **Copy report** or **Save report…** and paste the Markdown report into a [GitHub Issue](https://github.com/sublogik/local-charts/issues).
+
+API keys, OAuth tokens, emails and local file paths are stripped automatically before the report is copied or saved.
 
 ## Privacy
 

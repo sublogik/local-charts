@@ -29277,3 +29277,75 @@ msgstr "मैं SEC EDGAR कैसे सेट अप करूँ?"
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr "SEC EDGAR निःशुल्क है और इसके लिए किसी खाते या API कुंजी की आवश्यकता नहीं है। बाज़ार डेटा → SEC EDGAR खोलें और अपना ईमेल पता दर्ज करें। यह प्रत्येक अनुरोध के साथ केवल sec.gov को भेजा जाता है।\nसहेजने के बाद, अमेरिकी स्टॉक चार्ट पर आय की तिथियाँ दिखती हैं, वित्तीय विंडो विवरण और अनुपात लोड करती है, और स्क्रीनर अमेरिकी स्टॉक फ़ीड पर मौलिक फ़िल्टर चला सकता है।"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr "इवेंट रिमाइंडर"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr "केवल उच्च प्रभाव"
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr "निःशुल्क मैक्रो प्रीसेट"
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr "0 और 50 के बीच की संख्या दर्ज करें।"
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr "कोट लाइनें आरक्षित करें"
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr "एक ही खाते पर किसी अन्य ऐप के लिए IBKR की 100 मार्केट-डेटा लाइनों में से 0–50 मुक्त रखें।"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr "प्रदाता डायग्नोस्टिक्स"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr "GitHub इश्यू में साझा करने के लिए कुछ समय तक प्रदाता अनुरोध, स्थिति कोड और त्रुटियाँ रिकॉर्ड करें। API कुंजियाँ, टोकन, ईमेल और स्थानीय पथ अपने आप हटा दिए जाते हैं। टाइमर समाप्त होने पर रिकॉर्डिंग अपने आप रुक जाती है।"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr "रिकॉर्डिंग शुरू करें"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr "रिकॉर्डिंग जारी"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr "रिपोर्ट कॉपी करें"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr "कॉपी हो गया।"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr "रिपोर्ट सहेजें…"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr "रिपोर्ट सहेजी गई।"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr "दोनों ओर"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr "MA अलर्ट टॉगल करें (0.25%)"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr "MA अलर्ट जोड़ा गया।"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr "MA अलर्ट हटाया गया।"

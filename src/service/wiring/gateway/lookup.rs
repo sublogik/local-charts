@@ -24,6 +24,12 @@ const PRICE_WITHIN: Duration = Duration::from_secs(3);
 const PRICE_READ_EVERY: Duration = Duration::from_millis(20);
 /// Maximum number of simultaneous stock `reqMktData` streams in one `prices()` batch.
 const QUOTE_BATCH: usize = 8;
+
+/// Maximum simultaneous stock `reqMktData` streams in one batch after reserving lines for another
+/// app sharing the same IBKR account (100-line account cap).
+fn quote_batch_limit(reserved_lines: usize) -> usize {
+    QUOTE_BATCH.min(100usize.saturating_sub(reserved_lines).max(1))
+}
 /// Maximum number of cached contract detail entries.
 const MAX_DETAILS: usize = 2_048;
 /// Once both last and close have arrived, how long to wait for a trailing `LastTimestamp` /
@@ -284,7 +290,8 @@ pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price
     }
     let _slot = lock(&gateway.stock_quote);
     let mut prices = Vec::with_capacity(unique.len());
-    for batch in unique.chunks(QUOTE_BATCH) {
+    let batch_size = quote_batch_limit(super::config::current().reserved_lines());
+    for batch in unique.chunks(batch_size) {
         if read_price_batch(gateway, batch, &mut prices)? {
             break;
         }

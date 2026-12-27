@@ -43,6 +43,7 @@ pub(super) fn initial_settings(store: &Store, set_gateway: bool) {
             &Connection {
                 host: "127.0.0.1".to_owned(),
                 port: Some(4002),
+                reserved_lines: 0,
             },
         );
     }

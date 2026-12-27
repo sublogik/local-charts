@@ -5,7 +5,10 @@ use crate::model::screener::financial;
 use crate::ui::fundamentals::labels;
 use Comparison::*;
 use Metric::*;
-use degenview_market_core::screener::{Comparison, Field, Filters, Metric, Performance, Rule};
+use degenview_market_core::screener::{
+    Comparison, Field, Filters, MaProximity, Metric, Performance, ProximitySide, ProximityUnit,
+    Rule,
+};
 pub(super) mod editor;
 mod ribbon;
 
@@ -31,6 +34,7 @@ pub(in crate::ui::workspace::screener) struct Draft {
     original: Option<Field>,
     custom_horizon: bool,
     rule: Rule,
+    proximity: MaProximity,
     period: String,
     value: String,
     upper: String,
@@ -248,7 +252,13 @@ fn normalized(id: Metric, mut r: Rule, v: &str, upper: &str) -> Option<Rule> {
     }
     id.valid(r).then_some(r)
 }
-fn apply(prefs: &mut Preferences, id: Metric, old: Option<Field>, rule: Option<Rule>) {
+fn apply_with_proximity(
+    prefs: &mut Preferences,
+    id: Metric,
+    old: Option<Field>,
+    rule: Option<Rule>,
+    proximity: Option<MaProximity>,
+) {
     let p = prefs.preset;
     let mut f = prefs.filters();
     if let Some(r) = rule
@@ -259,11 +269,19 @@ fn apply(prefs: &mut Preferences, id: Metric, old: Option<Field>, rule: Option<R
         return;
     }
     if f.edit(p, id, old, rule) {
+        if let (Some(r), Some(mode)) = (rule, proximity)
+            && id == MaDistance
+        {
+            f.set_ma_proximity(r.period, mode);
+        }
         prefs.set_filters(f);
         if id.extended() && rule.is_some() {
             prefs.extended = true;
         }
     }
+}
+fn apply(prefs: &mut Preferences, id: Metric, old: Option<Field>, rule: Option<Rule>) {
+    apply_with_proximity(prefs, id, old, rule, None);
 }
 impl Desk {
     pub fn cancel(&mut self) -> bool {
@@ -301,6 +319,11 @@ impl Desk {
             original: original.map(|r| r.field(id)),
             custom_horizon: id.months() && Performance::index(rule).is_none(),
             rule,
+            proximity: if id == MaDistance {
+                prefs.filters().ma_proximity(rule.period)
+            } else {
+                MaProximity::default()
+            },
             period: rule.period.to_string(),
             value: caption(id, rule.value),
             upper: caption(id, rule.upper),

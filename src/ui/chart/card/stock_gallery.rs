@@ -137,6 +137,7 @@ fn stock_charts_with_gateway_history() {
     ibkr::apply(ibkr::Connection {
         host: "127.0.0.1".into(),
         port: Some(4002),
+        reserved_lines: 0,
     });
     let mut desk = ColorImage::filled([2442, 1182], Color32::from_gray(48));
     for ((tf, visible), name, x, y, height, count) in [

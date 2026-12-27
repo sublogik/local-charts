@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const DAY: i64 = 86_400_000;
-const CAP: usize = 40;
-const FRESH: Duration = Duration::from_secs(8);
+const CAP: usize = 128;
+const FRESH: Duration = Duration::from_secs(30);
 const PAST: Duration = Duration::from_secs(180);
 
 type Key = (String, End);

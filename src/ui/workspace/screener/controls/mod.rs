@@ -485,7 +485,10 @@ pub(super) fn header(
             let id=ui.scope_id().with("tickers");
             let focus=ui.memory(|m|m.has_focus(id));
             kit::field_frame(focus).show(ui,|ui|{
-                kit::plain_field(ui,id,tickers,"NVDA, AMD, MSFT, AAPL",13.0,kit::MEDIUM,ui.available_width());
+                let response = kit::plain_field(ui,id,tickers,"NVDA, AMD, MSFT, AAPL",13.0,kit::MEDIUM,ui.available_width());
+                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    action = Some(Action::Run);
+                }
             });
             kit::field_hint(ui,tr!("Use up to 50 tickers. Add caps in millions (ABC:450) or set the cap filter to 0."));
         });

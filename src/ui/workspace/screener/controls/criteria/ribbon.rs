@@ -41,8 +41,23 @@ impl Desk {
         let items = active
             .into_iter()
             .map(|(id, r)| {
-                let label = title(id, r);
-                let amount = limits(id, r);
+                let mut label = title(id, r);
+                let mut amount = limits(id, r);
+                if id == MaDistance {
+                    let mode = filters.ma_proximity(r.period);
+                    match mode.side {
+                        ProximitySide::Any => {}
+                        ProximitySide::Above => {
+                            label.push_str(" ↑");
+                        }
+                        ProximitySide::Below => {
+                            label.push_str(" ↓");
+                        }
+                    }
+                    if mode.unit == ProximityUnit::Dollars {
+                        amount = format!("${}", amount.replace('%', ""));
+                    }
+                }
                 let name_width = size(ui, &label, 12.5, kit::REGULAR)
                     + size(ui, operator(r.comparison), 12.5, kit::MEDIUM)
                     + 15.;

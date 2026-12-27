@@ -28,7 +28,8 @@ impl Http for NetHttp {
             },
             _ => &AnyTurn,
         };
-        send(
+        let started = crate::service::diagnostics::is_recording().then(Instant::now);
+        let result = send(
             request,
             |pace| {
                 // Binance's is waited for by each attempt, not once for them all.
@@ -39,34 +40,90 @@ impl Http for NetHttp {
             |url, headers, retry, limit| {
                 http::get_text_with_limit(url, headers, retry, limit, turn)
             },
-        )
+        );
+        if let Some(started) = started {
+            let (status, detail) = match &result {
+                Ok(_) => ("200 OK".to_owned(), String::new()),
+                Err(Error::Status(code)) => (format!("HTTP {code}"), String::new()),
+                Err(Error::BodyTooLarge(limit)) => {
+                    ("body too large".to_owned(), format!("limit={limit}"))
+                }
+                Err(Error::Network(msg)) => ("network error".to_owned(), msg.clone()),
+            };
+            crate::service::diagnostics::record_http(
+                "GET",
+                request.url,
+                &status,
+                started.elapsed().as_millis() as u64,
+                &detail,
+            );
+        }
+        result
     }
 
     fn get_raw(&self, request: &Request<'_>) -> Result<Answer, Error> {
         if let Some(pace) = request.pace {
             wait(pace);
         }
-        http::get_raw(
+        let started = crate::service::diagnostics::is_recording().then(Instant::now);
+        let result = http::get_raw(
             request.url,
             request.headers,
             request.max_body_bytes.unwrap_or(MAX_BODY_BYTES),
         )
         .map(answer)
-        .map_err(Error::from)
+        .map_err(Error::from);
+        if let Some(started) = started {
+            let (status, detail) = match &result {
+                Ok(ans) => (format!("HTTP {}", ans.status), String::new()),
+                Err(Error::Status(code)) => (format!("HTTP {code}"), String::new()),
+                Err(Error::BodyTooLarge(limit)) => {
+                    ("body too large".to_owned(), format!("limit={limit}"))
+                }
+                Err(Error::Network(msg)) => ("network error".to_owned(), msg.clone()),
+            };
+            crate::service::diagnostics::record_http(
+                "GET RAW",
+                request.url,
+                &status,
+                started.elapsed().as_millis() as u64,
+                &detail,
+            );
+        }
+        result
     }
 
     fn post_json(&self, request: &Request<'_>, body: &str) -> Result<Answer, Error> {
         if let Some(pace) = request.pace {
             wait(pace);
         }
-        http::post_json_raw(
+        let started = crate::service::diagnostics::is_recording().then(Instant::now);
+        let result = http::post_json_raw(
             request.url,
             request.headers,
             body,
             request.max_body_bytes.unwrap_or(MAX_BODY_BYTES),
         )
         .map(answer)
-        .map_err(Error::from)
+        .map_err(Error::from);
+        if let Some(started) = started {
+            let (status, detail) = match &result {
+                Ok(ans) => (format!("HTTP {}", ans.status), String::new()),
+                Err(Error::Status(code)) => (format!("HTTP {code}"), String::new()),
+                Err(Error::BodyTooLarge(limit)) => {
+                    ("body too large".to_owned(), format!("limit={limit}"))
+                }
+                Err(Error::Network(msg)) => ("network error".to_owned(), msg.clone()),
+            };
+            crate::service::diagnostics::record_http(
+                "POST",
+                request.url,
+                &status,
+                started.elapsed().as_millis() as u64,
+                &detail,
+            );
+        }
+        result
     }
 
     fn inherit(&self) -> Box<dyn Fn() + Send + Sync> {

@@ -47,6 +47,27 @@ impl PanelState {
     }
 }
 
+/// Local notification preferences for upcoming economic releases.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Reminders {
+    pub enabled: bool,
+    /// Minutes before the release to notify (5, 15, or 30).
+    pub lead_minutes: i64,
+    /// Only remind on high-impact releases.
+    pub high_only: bool,
+}
+
+impl Default for Reminders {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            lead_minutes: 15,
+            high_only: true,
+        }
+    }
+}
+
 /// What the panel lists.
 pub struct Input<'a> {
     pub releases: &'a [EconomicEvent],
@@ -55,6 +76,7 @@ pub struct Input<'a> {
     pub failed: bool,
     pub countries: &'a [Country],
     pub filters: &'a Filters,
+    pub reminders: &'a Reminders,
     /// The moment the charts stand at: a replay has no figure for what came out later.
     pub now_ms: i64,
     /// The Monday of the week [`Self::releases`] were asked for.
@@ -68,6 +90,7 @@ pub struct Input<'a> {
 pub enum Action {
     Close,
     SetFilters(Filters),
+    SetReminders(Reminders),
 }
 
 pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action> {
@@ -75,7 +98,7 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
     // The content fills the panel however short it is.
     ui.set_min_height(ui.available_height());
     ui.spacing_mut().item_spacing = Vec2::ZERO;
-    header(ui, &mut action, &mut state.filter_view);
+    header(ui, &mut action, &mut state.filter_view, input.reminders);
     kit::panel_divider(ui);
     if state.filter_view.open {
         if let Some(filters) = state.filter_view.show(ui, input) {
@@ -154,7 +177,12 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
     action
 }
 
-fn header(ui: &mut Ui, action: &mut Option<Action>, filters: &mut filters::View) {
+fn header(
+    ui: &mut Ui,
+    action: &mut Option<Action>,
+    filters: &mut filters::View,
+    reminders: &Reminders,
+) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(
         vec2(width, TOOLBAR_HEIGHT),
@@ -186,6 +214,55 @@ fn header(ui: &mut Ui, action: &mut Option<Action>, filters: &mut filters::View)
                 if close.clicked() {
                     *action = Some(Action::Close);
                 }
+                let bell_tint = if reminders.enabled {
+                    theme::text_primary()
+                } else {
+                    theme::text_secondary()
+                };
+                let bell = icons::button(ui, Icon::Bell, BUTTON, bell_tint, tr!("Event reminders"));
+                let items = [tr!("Off"), "5m", "15m", "30m", tr!("High impact only")];
+                kit::fitted_menu(ui, &bell, egui::RectAlign::BOTTOM_END, &items, |ui| {
+                    if kit::menu_item_marked(ui, Icon::Check, tr!("Off"), !reminders.enabled) {
+                        *action = Some(Action::SetReminders(Reminders {
+                            enabled: false,
+                            ..*reminders
+                        }));
+                        ui.close();
+                    }
+                    for mins in [5_i64, 15, 30] {
+                        let label = match mins {
+                            5 => "5m",
+                            15 => "15m",
+                            _ => "30m",
+                        };
+                        if kit::menu_item_marked(
+                            ui,
+                            Icon::Check,
+                            label,
+                            reminders.enabled && reminders.lead_minutes == mins,
+                        ) {
+                            *action = Some(Action::SetReminders(Reminders {
+                                enabled: true,
+                                lead_minutes: mins,
+                                ..*reminders
+                            }));
+                            ui.close();
+                        }
+                    }
+                    kit::menu_separator(ui);
+                    if kit::menu_item_marked(
+                        ui,
+                        Icon::Check,
+                        tr!("High impact only"),
+                        reminders.high_only,
+                    ) {
+                        *action = Some(Action::SetReminders(Reminders {
+                            high_only: !reminders.high_only,
+                            ..*reminders
+                        }));
+                        ui.close();
+                    }
+                });
             });
         },
     );
@@ -452,12 +529,14 @@ mod tests {
     /// Draws the panel for a few frames with the releases of the week from `monday`.
     fn draw(state: &mut PanelState, releases: &[EconomicEvent], monday: i64) {
         let filters = Filters::default();
+        let reminders = Reminders::default();
         let input = Input {
             releases,
             answered: true,
             failed: false,
             countries: &[],
             filters: &filters,
+            reminders: &reminders,
             now_ms: MONDAY * 86_400_000,
             monday,
             tab: 1,
@@ -580,12 +659,14 @@ mod tests {
                 let mut state = PanelState::at(MONDAY);
                 let mut body = |ui: &mut Ui| {
                     let filters = db.calendar_filters();
+                    let reminders = Reminders::default();
                     let input = Input {
                         releases: &releases,
                         answered: true,
                         failed: false,
                         countries: &[],
                         filters: &filters,
+                        reminders: &reminders,
                         now_ms: MONDAY * 86_400_000 + 60_000_000,
                         monday: state.monday,
                         tab: 5,

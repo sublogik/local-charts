@@ -472,7 +472,7 @@ impl Library {
                 let confirm=if dialog.delete{tr!("Delete")}else if replace{tr!("Replace")}else{tr!("Save")};
                 ui.add_space(4.);
                 ui.horizontal(|ui|{
-                    if kit::push_button(ui,None,confirm,!name.is_empty()).clicked() || (enter && !name.is_empty() && !replace) {
+                    if kit::push_button(ui,None,confirm,!name.is_empty()).clicked() || (enter && !name.is_empty()) {
                         accepted=true;
                     }
                     if kit::push_button(ui,None,tr!("Cancel"),true).clicked(){cancelled=true;}

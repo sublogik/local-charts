@@ -31748,3 +31748,75 @@ msgstr "Jak skonfigurować SEC EDGAR?"
 #: src/ui/workspace/help/topics.rs
 msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
 msgstr "SEC EDGAR jest bezpłatny i nie wymaga konta ani klucza API. Otwórz Dane rynkowe → SEC EDGAR i wpisz swój adres e-mail. Jest on wysyłany wyłącznie do sec.gov przy każdym żądaniu.\nPo zapisaniu wykresy akcji z USA pokazują daty wyników, okno Finanse wczytuje sprawozdania i wskaźniki, a skaner może uruchamiać filtry fundamentalne na amerykańskich źródłach akcji."
+
+#: src/ui/calendar/panel/mod.rs
+msgid "Event reminders"
+msgstr "Przypomnienia o wydarzeniach"
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
+msgstr "Tylko wysoki wpływ"
+
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr "Darmowe szablony makro"
+
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr "Wpisz liczbę od 0 do 50."
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
+msgstr "Zarezerwuj linie notowań"
+
+#: src/ui/settings/ibkr.rs
+msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
+msgstr "Pozostaw 0–50 ze 100 linii danych rynkowych IBKR wolnych dla innej aplikacji na tym samym koncie."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr "Diagnostyka dostawcy"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
+msgstr "Rejestruj żądania dostawcy, kody statusu i błędy przez krótki czas, aby udostępnić je w zgłoszeniu na GitHubie. Klucze API, tokeny, adresy e-mail i lokalne ścieżki są usuwane automatycznie. Nagrywanie zatrzymuje się samo po upływie czasu."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr "Rozpocznij nagrywanie"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
+msgstr "Nagrywanie"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr "Kopiuj raport"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
+msgstr "Skopiowano."
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
+msgstr "Zapisz raport…"
+
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr "Raport zapisany."
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr "Dowolna strona"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
+msgstr "Przełącz alert MA (0,25%)"
+
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr "Dodano alert MA."
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr "Usunięto alert MA."
