@@ -568,13 +568,16 @@ impl ChartWorkspace {
         let fired = lock(&MA_EVALUATOR).evaluate(&rules, |id| self.quote_book.get(id));
         for hit in fired {
             let ma_name = crate::ui::workspace::screener::ma::name(usize::from(hit.ma_index));
-            self.announce(
-                format!(
-                    "{} {ma_name} · ${:.2} (MA ${:.2}, {:+.2}%)",
-                    hit.symbol, hit.price, hit.ma_level, hit.distance_pct
-                ),
-                false,
+            let body = format!(
+                "${:.2} (MA ${:.2}, {:+.2}%)",
+                hit.price, hit.ma_level, hit.distance_pct
             );
+            crate::service::alert::macos_notifications::send_desktop_toast(
+                format!("ma-alert:{}:{ma_name}", hit.symbol),
+                format!("Local Charts — {} {ma_name}", hit.symbol),
+                body.clone(),
+            );
+            self.announce(format!("{} {ma_name} · {body}", hit.symbol), false);
         }
     }
 

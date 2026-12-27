@@ -468,6 +468,30 @@ impl Desktop {
         }
         Ok(())
     }
+    /// Runs on normal app exit: relaunches only when Restart to update was chosen;
+    /// otherwise silently installs a verified background update without reopening.
+    pub fn launch_on_exit(&self) -> Result<(), String> {
+        let plan = {
+            let mut s = lock(&self.0);
+            let armed = std::mem::take(&mut s.armed);
+            if armed {
+                s.ready.take().map(|target| (target, true))
+            } else if s.plan.enabled && s.plan.download && s.file.is_none() && s.review.is_none() {
+                s.ready.take().map(|target| (target, false))
+            } else {
+                None
+            }
+        };
+        if let Some((target, restart)) = plan {
+            let result = if restart {
+                target.launch()
+            } else {
+                target.launch_without_restart()
+            };
+            result.map_err(|_| tr!("Could not start the installer.").to_owned())?;
+        }
+        Ok(())
+    }
     pub fn file(&self, ctx: &egui::Context, export: bool) {
         let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
@@ -770,5 +794,26 @@ mod tests {
         host.confirm(&ctx, false);
         assert_eq!(lock(&host.0).viewer, Some(ctx.viewport_id()));
         until(&host, &ctx, |s| s.status != Task::Busy);
+    }
+
+    #[test]
+    fn launch_on_exit_consumes_ready_only_when_auto_download_or_armed() {
+        let host = Desktop::default();
+        {
+            let mut s = lock(&host.0);
+            s.ready = Some(update::sample_installer("1.5.0"));
+            s.plan = Plan {
+                enabled: true,
+                frequent: true,
+                download: false,
+            };
+        }
+        assert!(host.launch_on_exit().is_ok());
+        assert!(lock(&host.0).ready.is_some());
+
+        lock(&host.0).plan.download = true;
+        // Sample installer has an empty path so verification fails after consuming `ready`.
+        assert!(host.launch_on_exit().is_err());
+        assert!(lock(&host.0).ready.is_none());
     }
 }

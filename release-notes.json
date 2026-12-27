@@ -1,6 +1,54 @@
 {
   "versions": [
     {
+      "version": "1.4.1",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Ready background updates now install silently when you close Local Charts normally (without reopening), so the next launch is already up to date.",
+            "de": "Bereitliegende Hintergrund-Updates werden nun beim normalen Schließen von Local Charts lautlos installiert (ohne erneutes Öffnen), sodass der nächste Start bereits aktuell ist.",
+            "es": "Las actualizaciones en segundo plano listas ahora se instalan en silencio al cerrar Local Charts normalmente (sin volver a abrir), para que el próximo inicio ya esté actualizado.",
+            "hi": "तैयार बैकग्राउंड अपडेट अब Local Charts को सामान्य रूप से बंद करने पर चुपचाप इंस्टॉल हो जाते हैं (बिना दोबारा खोले), ताकि अगला लॉन्च पहले से अपडेट हो।",
+            "pl": "Gotowe aktualizacje w tle instalują się teraz cicho przy normalnym zamknięciu Local Charts (bez ponownego otwierania), więc następne uruchomienie jest już aktualne.",
+            "ru": "Готовые фоновые обновления теперь тихо устанавливаются при обычном закрытии Local Charts (без повторного открытия), чтобы следующий запуск уже был на новой версии.",
+            "zh-Hant": "背景下載完成的更新現會在您正常關閉 Local Charts 時靜默安裝（不會自動重開），下次啟動時即為最新版本。",
+            "zh": "后台下载完成的更新现会在您正常关闭 Local Charts 时静默安装（不会自动重开），下次启动即为最新版本。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Economic calendar reminders and one-click sidebar moving-average alerts now send native Windows desktop notifications in addition to in-app banners.",
+            "de": "Erinnerungen aus dem Wirtschaftskalender und Ein-Klick-GD-Alarme in der Seitenleiste senden jetzt zusätzlich zu In-App-Hinweisen native Windows-Desktopbenachrichtigungen.",
+            "es": "Los recordatorios del calendario económico y las alertas de medias móviles con un clic en la barra lateral ahora envían notificaciones nativas de Windows además de avisos en la app.",
+            "hi": "आर्थिक कैलेंडर रिमाइंडर और साइडबार के एक-क्लिक मूविंग-एवरेज अलर्ट अब इन-ऐप बैनर के साथ-साथ मूल Windows डेस्कटॉप सूचनाएँ भी भेजते हैं।",
+            "pl": "Przypomnienia z kalendarza ekonomicznego oraz jednokliknięciowe alerty średnich kroczących na pasku bocznym wysyłają teraz natywne powiadomienia Windows oprócz banerów w aplikacji.",
+            "ru": "Напоминания экономического календаря и локальные алерты по скользящим средним на боковой панели теперь отправляют нативные уведомления Windows в дополнение к баннерам в приложении.",
+            "zh-Hant": "經濟日曆提醒與側邊欄一鍵均線提醒除了應用程式內橫幅外，現亦會發送原生 Windows 桌面通知。",
+            "zh": "经济日历提醒和侧边栏一键均线提醒除应用内横幅外，现也会发送原生 Windows 桌面通知。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "The Windows installer now notifies Windows Explorer after upgrades so the taskbar icon refreshes immediately, cleans up all migrated LocalCharts.* provider credentials when removing a profile on uninstall, and adds a guided GitHub Provider Issue form for diagnostic reports.",
+            "de": "Der Windows-Installer benachrichtigt Windows Explorer nach Upgrades, damit sich das Taskleisten-Symbol sofort aktualisiert, entfernt alle migrierten LocalCharts.*-Anbieteranmeldedaten beim Löschen des Profils und ergänzt ein geführtes GitHub-Formular für Diagnoseberichte.",
+            "es": "El instalador de Windows ahora notifica al Explorador de Windows tras las actualizaciones para refrescar el icono de la barra de tareas al instante, limpia todas las credenciales migradas LocalCharts.* al borrar el perfil al desinstalar y añade un formulario guiado en GitHub para informes de diagnóstico.",
+            "hi": "Windows इंस्टॉलर अब अपग्रेड के बाद Windows Explorer को सूचित करता है ताकि टास्कबार आइकन तुरंत रीफ़्रेश हो, अनइंस्टॉल पर प्रोफ़ाइल हटाते समय सभी माइग्रेट की गई LocalCharts.* प्रदाता क्रेडेंशियल साफ़ करता है और डायग्नोस्टिक रिपोर्ट के लिए गाइडेड GitHub इश्यू फ़ॉर्म जोड़ता है।",
+            "pl": "Instalator Windows powiadamia teraz Eksplorator Windows po aktualizacjach, aby ikona na pasku zadań odświeżyła się od razu, usuwa wszystkie zmigrowane poświadczenia LocalCharts.* przy usuwaniu profilu podczas odinstalowywania oraz dodaje formularz GitHub dla raportów diagnostycznych.",
+            "ru": "Установщик Windows теперь уведомляет проводник Windows после обновлений для мгновенного обновления значка на панели задач, очищает все перенесённые учётные данные LocalCharts.* при удалении профиля во время деинсталляции и добавляет форму GitHub для отчётов диагностики.",
+            "zh-Hant": "Windows 安裝程式現於升級後會通知檔案總管以立即更新工作列圖示，解除安裝並移除設定檔時會一併清除所有已移轉的 LocalCharts.* 提供者認證，並新增 GitHub 診斷報告引導表單。",
+            "zh": "Windows 安装程序现于升级后会通知资源管理器以立即刷新任务栏图标，卸载并移除配置文件时会一并清除所有已迁移的 LocalCharts.* 提供方凭据，并新增 GitHub 诊断报告引导表单。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.4.0",
       "date": "2026-12-27",
       "changes": [

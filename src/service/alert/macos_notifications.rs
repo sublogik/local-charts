@@ -60,6 +60,21 @@ pub fn notify_async(
     });
 }
 
+/// Sends a best-effort native desktop notification without blocking the UI thread.
+pub fn send_desktop_toast(identifier: String, title: String, body: String) {
+    if is_disabled() {
+        return;
+    }
+    let content = NotificationContent {
+        title,
+        body,
+        identifier,
+        sound: true,
+        user_info: Vec::new(),
+    };
+    notify_async(default_notifier(), content, |_, _| {});
+}
+
 /// The longest tag that works. Windows refuses more than 64 characters, and takes exactly 64 but
 /// then fails to read the tag back.
 #[cfg(any(windows, test))]

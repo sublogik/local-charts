@@ -1,0 +1,37 @@
+name: Provider / Data Issue
+description: Report a problem with a broker or market data feed using a redacted diagnostic report
+labels: ["provider", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In **Local Charts**, press **F1** → **Help → Diagnostics**, pick **2m**, **5m**, or **10m**, click **Start recording**, reproduce the issue, then click **Copy report**. API keys, OAuth tokens, emails and local file paths are stripped automatically.
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Data provider
+      options:
+        - Interactive Brokers (TWS / IB Gateway)
+        - Charles Schwab
+        - Alpaca
+        - Massive (Polygon.io)
+        - Yahoo Finance
+        - SEC EDGAR
+        - Custom Source / Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Briefly describe what you tried and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Redacted Diagnostic Report
+      description: Paste the Markdown report copied from Help → Diagnostics (never paste raw API keys or passwords).
+      render: markdown
+    validations:
+      required: false

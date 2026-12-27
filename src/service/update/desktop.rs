@@ -213,23 +213,31 @@ fn prepare_in(
 }
 impl Installer {
     pub fn launch(self) -> Result<(), Problem> {
+        self.launch_with(true)
+    }
+
+    pub fn launch_without_restart(self) -> Result<(), Problem> {
+        self.launch_with(false)
+    }
+
+    fn launch_with(self, restart: bool) -> Result<(), Problem> {
         verify(&self.path, &self.release)?;
         if !cfg!(windows) {
             return Err(Problem::Invalid);
         }
-        std::process::Command::new(&self.path)
-            // Show setup progress and errors, never reboot the PC or close another app.
-            // Only this explicit update path relaunches the app once setup succeeds.
-            .args([
-                "/SP-",
-                "/VERYSILENT",
-                "/SUPPRESSMSGBOXES",
-                "/NORESTART",
-                "/NOCLOSEAPPLICATIONS",
-                "/LOCALCHARTSRESTART=1",
-            ])
-            .spawn()
-            .map_err(|_| Problem::Disk)?;
+        let mut cmd = std::process::Command::new(&self.path);
+        // Install silently with no setup window, never reboot the PC or close another app.
+        cmd.args([
+            "/SP-",
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/NOCLOSEAPPLICATIONS",
+        ]);
+        if restart {
+            cmd.arg("/LOCALCHARTSRESTART=1");
+        }
+        cmd.spawn().map_err(|_| Problem::Disk)?;
         Ok(())
     }
 }

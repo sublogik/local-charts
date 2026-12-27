@@ -607,7 +607,7 @@ impl UpdateHost {
     /// already in place, so the caller logs it and the user reopens the app.
     pub fn relaunch_if_armed(&self) -> Result<(), String> {
         if crate::paths::PERSONAL {
-            return self.desktop.launch();
+            return self.desktop.launch_on_exit();
         }
         self.relaunch_with(install::relaunch)
     }

@@ -4,6 +4,17 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.4.1 (2026-12-27)
+
+### New
+
+- Ready background updates now install silently when you close Local Charts normally (without reopening), so the next launch is already up to date.
+- Economic calendar reminders and one-click sidebar moving-average alerts now send native Windows desktop notifications in addition to in-app banners.
+
+### Fixed
+
+- The Windows installer now notifies Windows Explorer after upgrades so the taskbar icon refreshes immediately, cleans up all migrated LocalCharts.* provider credentials when removing a profile on uninstall, and adds a guided GitHub Provider Issue form for diagnostic reports.
+
 ## 1.4.0 (2026-12-27)
 
 ### New

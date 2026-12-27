@@ -40,6 +40,7 @@ DisableProgramGroupPage=yes
 UsePreviousAppDir=no
 DisableReadyPage=no
 ShowLanguageDialog=no
+ChangesAssociations=yes
 WizardStyle=modern
 Compression=lzma2/normal
 CompressionThreads=1
@@ -184,6 +185,11 @@ begin
     if not RemoveKey('LocalCharts.Alpaca/sign-in-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Massive/api-key-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Schwab/api-key-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.Oanda/credentials-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.CoinMarketCap/api-key-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.Tiingo/api-key-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.BitpandaData/api-key-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.TwelveData/api-key-v1') then Complete := False;
   end;
   if not Complete then MsgBox(CustomMessage('ProfileKept'), mbInformation, MB_OK);
 end;

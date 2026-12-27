@@ -69,7 +69,13 @@ impl ChartWorkspace {
         }
         let due = due_reminders(&known.events, &reminders, now, &mut lock(&FIRED_REMINDERS));
         for (title, mins) in due {
-            self.announce(format!("{title} · {mins}m"), false);
+            let body = format!("{title} · {mins}m");
+            crate::service::alert::macos_notifications::send_desktop_toast(
+                format!("calendar-reminder:{title}:{mins}"),
+                "Local Charts — Economic calendar".to_owned(),
+                body.clone(),
+            );
+            self.announce(body, false);
         }
     }
 
