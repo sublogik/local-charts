@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "version": "1.1.1",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "On Windows, the update progress bar moves smoothly. The percentage stays to the right and reaches 100% only after the last byte arrives.",
+            "de": "Unter Windows läuft der Fortschrittsbalken beim Herunterladen eines Updates jetzt flüssig. Die Prozentzahl bleibt rechts und erreicht 100 % erst nach dem letzten Byte.",
+            "es": "En Windows, la barra de descarga de actualizaciones avanza con fluidez. El porcentaje se mantiene a la derecha y solo llega al 100 % cuando se recibe el último byte.",
+            "hi": "Windows में अपडेट डाउनलोड करते समय प्रगति पट्टी अब आसानी से आगे बढ़ती है। प्रतिशत दाईं ओर रहता है और आखिरी बाइट मिलने पर ही 100% दिखाता है।",
+            "pl": "W systemie Windows pasek pobierania aktualizacji przesuwa się płynnie. Wartość procentowa pozostaje po prawej stronie i osiąga 100% dopiero po odebraniu ostatniego bajtu.",
+            "ru": "В Windows индикатор загрузки обновления теперь движется плавно. Процент остаётся справа и достигает 100 % только после получения последнего байта.",
+            "zh-Hant": "在 Windows 上下載更新時，進度條會平順前進。百分比固定顯示在右側，收到最後一個位元組後才會顯示 100%。",
+            "zh": "在 Windows 上下载更新时，进度条会平滑前进。百分比固定显示在右侧，收到最后一个字节后才会显示 100%。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.1.0",
       "date": "2026-12-27",
       "changes": [

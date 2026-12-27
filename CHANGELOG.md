@@ -4,6 +4,12 @@ What changed for people who use DegenView, release by release, newest first. `to
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.1.1 (2026-12-27)
+
+### Fixed
+
+- On Windows, the update progress bar moves smoothly. The percentage stays to the right and reaches 100% only after the last byte arrives.
+
 ## 1.1.0 (2026-12-27)
 
 ### New

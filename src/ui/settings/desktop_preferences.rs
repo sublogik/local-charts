@@ -23,6 +23,70 @@ fn row(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
         draw(ui);
     });
 }
+
+fn animated_fraction(ui: &Ui, id: egui::Id, fraction: f32) -> f32 {
+    let id = id.with(("download", ui.ctx().viewport_id()));
+    let duration = ui.style().animation_time.min(0.08);
+    let mut shown = ui.ctx().animate_value_with_time(id, fraction, duration);
+    if shown > fraction {
+        // A retry must never glide backwards through the previous attempt.
+        shown = ui.ctx().animate_value_with_time(id, fraction, 0.0);
+    }
+    // Interpolation schedules its own frames. When stalled, sample the worker
+    // occasionally instead of continuously redrawing the charts.
+    if shown == fraction {
+        ui.ctx().request_repaint_after(Duration::from_millis(50));
+    }
+    shown
+}
+
+/// The card and the chart notice have independent viewports. Let egui interpolate
+/// only the fill, keeping the numeric readout tied to the latest byte count.
+fn download_progress(ui: &mut Ui, width: f32, received: u64, total: u64) {
+    let (row, response) =
+        ui.allocate_exact_size(vec2(width, kit::SHEET_BUTTON_HEIGHT), egui::Sense::hover());
+    let total = total.max(1);
+    let received = received.min(total);
+    // A large installer can round to 1.0 in f32 with several bytes still missing.
+    let percent = received * 100 / total;
+    response.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(
+            egui::Role::ProgressIndicator,
+            ui.is_enabled(),
+            tr!("Downloading the new version…"),
+        );
+        info.value = Some(percent as f64);
+        info
+    });
+    if !ui.is_rect_visible(row) {
+        return;
+    }
+
+    let shown = animated_fraction(ui, response.id, received as f32 / total as f32);
+    let color = theme::text_primary();
+    let digits = |s: &str| kit::digits(ui, s, kit::size::CALLOUT, kit::MEDIUM, color, row.width());
+    let label = digits(&format!("{percent}%"));
+    let room = row.width() - digits("100%").size().x - 10.0;
+    if room > 0.0 {
+        let track = egui::Rect::from_center_size(
+            row.left_center() + vec2(room * 0.5, 0.0),
+            vec2(room, 6.0),
+        );
+        ui.painter()
+            .rect_filled(track, 3.0, theme::with_alpha(color, 0.14));
+        if shown > 0.0 {
+            let fill = track.with_max_x(track.left() + room * shown);
+            ui.painter()
+                .rect_filled(fill, 3.0, theme::with_alpha(color, 0.82));
+        }
+    }
+    ui.painter().galley(
+        row.right_center() - vec2(label.size().x, label.size().y * 0.5),
+        label,
+        color,
+    );
+}
+
 pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
     let state = desktop.view();
     let mut quit = false;
@@ -55,11 +119,9 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         if state.checking{
             note(ui,tr!("Checking for updates…"),false);
             ui.ctx().request_repaint_after(Duration::from_millis(200));
-        }else if let Some(done)=state.downloaded{
-            let total=state.available.as_ref().map_or(1,|v|v.size);
-            ui.add(egui::ProgressBar::new(done as f32/total.max(1) as f32).show_percentage());
-            ui.ctx().request_repaint_after(Duration::from_millis(200));
-        }else if state.ready{
+        } else if let (Some(done), Some(release)) = (state.downloaded, &state.available) {
+            download_progress(ui, ui.available_width(), done, release.size);
+        } else if state.ready {
             note(ui,tr!("SHA-256 verified. Local Charts will save your session, install the update and reopen."),false);
             row(ui,|ui|{
                 let enabled=!matches!(state.status,Task::Busy|Task::Confirm(_));
@@ -156,14 +218,8 @@ pub(crate) fn prompt(ctx: &egui::Context, desktop: &Desktop) -> Option<UpdateAct
                             action = Some(UpdateAction::Review);
                         }
                         if let Some(bytes) = state.downloaded {
-                            let ratio = bytes as f32 / release.size.max(1) as f32;
-                            ui.add(
-                                egui::ProgressBar::new(ratio)
-                                    .desired_width(112.)
-                                    .fill(theme::text_secondary())
-                                    .show_percentage(),
-                            );
-                            ctx.request_repaint_after(Duration::from_millis(200));
+                            let width = kit::sheet_button_width(ui, tr!("Download update"), true);
+                            download_progress(ui, width, bytes, release.size);
                         } else if state.ready {
                             let enabled = !matches!(state.status, Task::Busy | Task::Confirm(_));
                             if kit::sheet_button(ui, tr!("Restart to update"), true, enabled)
@@ -300,10 +356,40 @@ mod tests {
     }
 
     #[test]
+    fn download_eases_toward_received_bytes_and_resets_on_retry() {
+        let ctx = egui::Context::default();
+        let frame = |time, fraction| {
+            let mut shown = 0.0;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| {
+                    shown = animated_fraction(ui, ui.scope_id(), fraction);
+                },
+            );
+            output.textures_delta.clear();
+            shown
+        };
+        assert_eq!(frame(0.0, 0.0), 0.0);
+        frame(0.02, 0.5);
+        let moving = frame(0.04, 0.5);
+        assert!(moving > 0.0 && moving < 0.5);
+        let next = frame(0.06, 0.7);
+        assert!(next > moving && next <= 0.5);
+        assert_eq!(frame(0.25, 0.7), 0.7);
+        assert_eq!(frame(1.0, 0.7), 0.7);
+        assert_eq!(frame(1.01, 0.0), 0.0);
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        assert_eq!(frame(1.02, 0.75), 0.75);
+    }
+
+    #[test]
     fn restart_is_only_available_when_verified_and_quit_can_be_cancelled() {
         use crate::ui::render_tests::Clicker;
         let host = Desktop::default();
-        host.present_sample(false);
+        host.present_sample();
         let mut screen = Clicker::new(vec2(680., 185.));
         let outcome = std::cell::Cell::new(None);
         let mut draw = |ui: &mut egui::Ui| {
@@ -316,7 +402,18 @@ mod tests {
         }
         assert!(screen.words().iter().any(|word| word == "Download update"));
         assert!(!host.arm());
-        host.present_sample(true);
+        let (bytes, finish) = host.sample_download();
+        let size = host.view().available.unwrap().size;
+        for (received, expected) in [(0, "0%"), (size - 1, "99%"), (size, "100%")] {
+            bytes.store(received, std::sync::atomic::Ordering::Relaxed);
+            screen.frame(vec![], &mut draw);
+            let words = screen.words();
+            assert!(words.iter().any(|word| word == expected));
+            assert!(!words.iter().any(|word| word == "Restart to update"));
+            assert!(!host.arm());
+        }
+        finish();
+        host.tick(&egui::Context::default());
         for _ in 0..3 {
             screen.frame(vec![], &mut draw);
         }
@@ -330,20 +427,28 @@ mod tests {
     #[ignore = "renders local previews with a simulated release"]
     fn gallery_of_background_updates() {
         use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::settings::window::{MIN_SIZE, SIDEBAR_WIDTH};
         use crate::ui::theme::{self, AppTheme};
         if gallery_dir().is_none() {
             return;
         }
         let _theme = theme::RestoreDefaultTheme;
-        let host = Desktop::default();
         for (look, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(vec2(562., 620.));
+            let host = Desktop::default();
+            let mut screen = Screen::new(vec2(496., 720.));
             theme::apply(&screen.ctx, mode);
-            for ready in [false, true] {
-                host.present_sample(ready);
+            let mut save = |name: &str, width: f32| {
                 let draw = |ui: &mut Ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        show(ui, &host);
+                        ui.allocate_ui_with_layout(
+                            vec2(width, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_width(width);
+                                ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+                                show(ui, &host);
+                            },
+                        );
                     });
                     prompt(ui.ctx(), &host);
                 };
@@ -351,8 +456,23 @@ mod tests {
                     screen.run(vec![], draw);
                 }
                 let out = screen.run(vec![], draw);
-                screen.save(&format!("update-{look}-{ready}"), out);
+                screen.save(&format!("update-{look}-{name}"), out);
+            };
+            host.present_sample();
+            save("available", 480.0);
+            let (bytes, finish) = host.sample_download();
+            let total = host.view().available.unwrap().size;
+            for percent in [0, 1, 43, 99, 100] {
+                let count = (total * percent).div_ceil(100);
+                bytes.store(count, std::sync::atomic::Ordering::Relaxed);
+                save(&percent.to_string(), 480.0);
+                if percent == 43 {
+                    save("narrow", MIN_SIZE.x - SIDEBAR_WIDTH - 56.0);
+                }
             }
+            finish();
+            host.tick(&egui::Context::default());
+            save("ready", 480.0);
         }
     }
 }

@@ -239,16 +239,23 @@ impl Desktop {
         lock(&self.0).check_override = Some(run);
     }
     #[cfg(test)]
-    pub(crate) fn present_sample(&self, ready: bool) {
+    pub(crate) fn present_sample(&self) {
         let mut s = lock(&self.0);
-        let installer = update::sample_installer("1.2.3");
-        s.release = Some(installer.release.clone());
-        s.ready = ready.then_some(installer);
+        s.release = Some(update::sample_installer("1.2.3").release);
         s.plan = Plan {
             enabled: true,
             frequent: true,
-            download: ready,
+            download: false,
         };
+    }
+    /// Drive the real byte counter and completion channel without fetching an installer.
+    #[cfg(test)]
+    pub(crate) fn sample_download(&self) -> (Arc<AtomicU64>, impl FnOnce()) {
+        let mut s = lock(&self.0);
+        let installer = update::sample_installer(&s.release.as_ref().unwrap().version);
+        let (send, receive) = std::sync::mpsc::channel();
+        s.download = Some(Pending::from_receiver(receive));
+        (s.bytes.clone(), move || send.send(Ok(installer)).unwrap())
     }
     pub fn notice(&self) -> Option<Display> {
         let s = lock(&self.0);
