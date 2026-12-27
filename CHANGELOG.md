@@ -4,6 +4,22 @@ What changed for people who use DegenView, release by release, newest first. `to
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.1.0 (2026-12-27)
+
+### New
+
+- Start typing a symbol on a chart. The top row keeps leading zeros for tickers like 000660, and the numeric keypad changes the interval.
+- Find international stocks by exchange and currency, including Korean listings on Interactive Brokers and Yahoo Finance.
+- Copy a chart, the grid, the window or just the sidebar. Window captures exclude the right sidebar by default.
+- Choose your own chart and screenshot shortcuts in Settings. Review conflicts before moving a shortcut.
+- Filter the economic calendar by report, impact, country and category. U.S. highlights groups inflation, Fed decisions, claims and payrolls.
+- Optional background checks can download a verified Windows update. Restart from the bottom-left prompt when you are ready.
+- Save several stock screens by name, including their filters, columns and moving averages.
+- Pine Studio adds a command palette, code folding, multiple cursors and find and replace with regular expressions.
+- Use the keyboard to switch charts, manage watchlists and alerts, navigate replay and open orders for review.
+- Search US companies and funds by name with Schwab and Massive using locally cached listings.
+- Use Alt-drag for a temporary sketch, double-click a pane to enlarge it, or erase one Fibonacci level at a time.
+
 ## 0.6.0-rc.61 (2026-12-25)
 
 ### New
