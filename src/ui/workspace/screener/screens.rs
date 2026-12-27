@@ -1,11 +1,98 @@
 //! Named screens and undo history describe the controls alone. Opening a screen
 //! never starts a scan, changes the feed, or restores symbols from a different feed.
-use super::{Preferences, controls, table};
+use super::{Action, Preferences, controls, table};
 use crate::i18n::tr;
-use crate::model::screener::{Screen, Section};
+use crate::model::screener::{Column, Screen, Section};
 use crate::ui::{icons::Icon, kit, shortcut, theme};
 use egui::{self, Context, Ui};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+pub const TEMPLATE_FORMAT: &str = "local-charts-screener-templates";
+pub const TEMPLATE_VERSION: u32 = 1;
+pub const MAX_TEMPLATE_BYTES: usize = 512 * 1024;
+pub const MAX_TEMPLATE_SCREENS: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct TemplateBundle {
+    format: String,
+    version: u32,
+    screens: Vec<NamedTemplate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct NamedTemplate {
+    name: String,
+    screen: Screen,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportError {
+    TooLarge,
+    Invalid,
+}
+
+/// Strips control characters, trims whitespace, and caps length to 64 characters.
+pub fn sanitize_name(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(64)
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
+fn clean_screen(screen: &Screen) -> Screen {
+    let mut cleaned = screen.clone();
+    cleaned.columns.retain(|c| !matches!(c, Column::Study(_)));
+    if matches!(cleaned.sort_column, Some(Column::Study(_))) {
+        cleaned.sort_column = None;
+        cleaned.sort_ascending = None;
+    }
+    cleaned
+}
+
+/// Encodes one named screen as portable JSON containing only filters, columns, MAs and sort.
+/// Data source, ticker lists, watchlists and credentials are never included.
+pub fn export_json(name: &str, screen: &Screen) -> Result<String, serde_json::Error> {
+    let safe_name = sanitize_name(name).unwrap_or_else(|| "Screen".to_owned());
+    let bundle = TemplateBundle {
+        format: TEMPLATE_FORMAT.to_owned(),
+        version: TEMPLATE_VERSION,
+        screens: vec![NamedTemplate {
+            name: safe_name,
+            screen: clean_screen(screen),
+        }],
+    };
+    serde_json::to_string_pretty(&bundle)
+}
+
+/// Parses and validates a portable JSON screen template bundle. Any extra fields such as
+/// data sources, ticker lists or credentials are ignored and stripped.
+pub fn parse_import_json(raw: &str) -> Result<Vec<(String, Screen)>, ImportError> {
+    if raw.len() > MAX_TEMPLATE_BYTES {
+        return Err(ImportError::TooLarge);
+    }
+    let bundle: TemplateBundle = serde_json::from_str(raw).map_err(|_| ImportError::Invalid)?;
+    if bundle.format != TEMPLATE_FORMAT
+        || bundle.version != TEMPLATE_VERSION
+        || bundle.screens.is_empty()
+        || bundle.screens.len() > MAX_TEMPLATE_SCREENS
+    {
+        return Err(ImportError::Invalid);
+    }
+    let mut out = Vec::with_capacity(bundle.screens.len());
+    for entry in bundle.screens {
+        let name = sanitize_name(&entry.name).ok_or(ImportError::Invalid)?;
+        if !entry.screen.filters.valid(entry.screen.preset) {
+            return Err(ImportError::Invalid);
+        }
+        out.push((name, clean_screen(&entry.screen)));
+    }
+    Ok(out)
+}
 
 #[derive(Default)]
 pub(super) struct Library {
@@ -164,17 +251,19 @@ impl Library {
         hidden: &mut bool,
         desk: &mut controls::Desk,
         section: &mut Section,
-    ) {
+    ) -> Option<Action> {
         let id = egui::Popup::default_response_id(response);
         if std::mem::take(&mut self.menu) {
             egui::Popup::open_id(ui.ctx(), id);
         }
         if !response.clicked() && !egui::Popup::is_id_open(ui.ctx(), id) {
-            return;
+            return None;
         }
         let entries = prefs.saved.clone();
         let create = tr!("New screen");
         let save = tr!("Save screen");
+        let export = tr!("Export screen");
+        let import = tr!("Import screens");
         let erase = tr!("Delete screen");
         let expand = if self.maximized() {
             tr!("Restore")
@@ -203,6 +292,8 @@ impl Library {
             .zip(&shortcuts)
             .map(|((label, _), key)| (*label, Some(key.as_str())))
             .collect();
+        rows.push((export, None));
+        rows.push((import, None));
         if self.current.is_some() {
             rows.push((erase, None));
         }
@@ -211,6 +302,7 @@ impl Library {
             rows.push((heading, None));
             rows.extend(entries.keys().map(|name| (name.as_str(), None)));
         }
+        let mut action = None;
         kit::fitted_menu_rows(ui, response, egui::RectAlign::BOTTOM_START, &rows, |ui| {
             for (i, (label, icon)) in commands.into_iter().enumerate() {
                 if kit::menu_row(
@@ -230,6 +322,14 @@ impl Library {
                     }
                     ui.close();
                 }
+            }
+            if kit::menu_item(ui, Icon::ArrowUpRightSquare, export, true, false) {
+                action = Some(Action::ExportTemplate);
+                ui.close();
+            }
+            if kit::menu_item(ui, Icon::Download, import, true, false) {
+                action = Some(Action::ImportTemplate);
+                ui.close();
             }
             if self.current.is_some() && kit::menu_item(ui, Icon::Trash, erase, true, true) {
                 self.name_screen(true);
@@ -263,6 +363,7 @@ impl Library {
                     });
             }
         });
+        action
     }
 
     pub fn column_menu(

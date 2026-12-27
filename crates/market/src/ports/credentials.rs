@@ -66,6 +66,12 @@ pub trait Credentials: Send + Sync {
         source: degenview_market_core::DataSource,
     ) -> Result<String, crate::error::ProviderError>;
 
+    /// Drops an in-memory access token for `source` after HTTP 401 so the next request refreshes
+    /// instead of reusing a revoked or expired token. Compares against `rejected` so a concurrent
+    /// refresh that already installed a newer token is preserved.
+    fn invalidate_equity_token(&self, _source: degenview_market_core::DataSource, _rejected: &str) {
+    }
+
     /// What signs a request to Alpaca: the saved sign-in, else the saved keys.
     fn alpaca(&self) -> Option<AlpacaAuth>;
 

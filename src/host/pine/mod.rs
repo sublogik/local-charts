@@ -143,12 +143,12 @@ impl KlineSecurityDataProvider {
         // Ticker modifiers transform the answer after retrieval. Alternate spellings and
         // constructions should share the venue candles they start with.
         if let (Some(n), Some(span)) = (self.stock_period, chart)
-            && market.source() == degenview_market_core::DataSource::Ibkr
-            && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
+            && uses_stock_history_fast_path(&market, timeframe)
         {
-            return stock_history::read(&market, timeframe, span, n, now_ms())
+            let candles = stock_history::read(&market, timeframe, span, n, now_ms())
                 .map_err(|e| REFUSED.set(Some(e)))
-                .ok();
+                .ok()?;
+            return Some(construct(&key.symbol, candles, now_ms()));
         }
         let raw = raw_security_key(key, &market);
         let settle_ms = settle_ms_of(&raw.symbol);
@@ -382,6 +382,14 @@ impl KlineSecurityDataProvider {
         };
         newest_before(&venue_symbol, timeframe, start_ms..end_ms, count)
     }
+}
+
+/// Whether `stock_history::read` applies to `market` at `timeframe`: only US IBKR stocks on
+/// daily, weekly, or monthly bars match its NYSE session calendar assumptions.
+fn uses_stock_history_fast_path(market: &VenueSymbol, timeframe: Timeframe) -> bool {
+    market.source() == degenview_market_core::DataSource::Ibkr
+        && market.source().is_us_stock(market.as_str())
+        && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
 }
 
 fn raw_security_key(key: &SecurityKey, market: &VenueSymbol) -> SecurityKey {
@@ -793,6 +801,21 @@ mod tests {
             resolve_symbol("BTCUSDT"),
             Some(VenueSymbol::new(DataSource::Binance, "BTCUSDT"))
         );
+    }
+
+    #[test]
+    fn stock_history_fast_path_is_limited_to_us_ibkr_stocks() {
+        let us = VenueSymbol::new(DataSource::Ibkr, "AAPL");
+        let krx = VenueSymbol::new(DataSource::Ibkr, "000660@KRX.KRW.135790");
+        let toronto = VenueSymbol::new(DataSource::Ibkr, "RY@TSE.CAD.135791");
+        let yahoo = VenueSymbol::new(DataSource::Yahoo, "AAPL");
+        assert!(uses_stock_history_fast_path(&us, Timeframe::DAY_1));
+        assert!(uses_stock_history_fast_path(&us, Timeframe::WEEK_1));
+        assert!(uses_stock_history_fast_path(&us, Timeframe::MONTH_1));
+        assert!(!uses_stock_history_fast_path(&us, Timeframe::MINUTE_5));
+        assert!(!uses_stock_history_fast_path(&krx, Timeframe::DAY_1));
+        assert!(!uses_stock_history_fast_path(&toronto, Timeframe::DAY_1));
+        assert!(!uses_stock_history_fast_path(&yahoo, Timeframe::DAY_1));
     }
 
     #[test]

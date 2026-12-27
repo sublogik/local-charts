@@ -19,6 +19,7 @@ fn keys_are_stable() {
     // Saved on people's computers: changing one makes its step look new again.
     let golden = [
         "alpaca",
+        "sec-edgar",
         "oanda",
         "tiingo",
         "dxfeed",
@@ -26,7 +27,6 @@ fn keys_are_stable() {
         "schwab",
         "massive",
         "metatrader",
-        "sec-edgar",
         "icloud-sync",
         "tradingview",
     ];
@@ -203,9 +203,9 @@ fn advance_skips_done_steps() {
         MetaTrader,
     ]);
     assert!(plan.advance(&done));
-    assert_eq!(plan.page(), Page::Step(Oanda));
-    assert!(plan.advance(&done));
     assert_eq!(plan.page(), Page::Step(SecEdgar));
+    assert!(plan.advance(&done));
+    assert_eq!(plan.page(), Page::Step(Oanda));
 }
 
 #[test]
@@ -246,12 +246,15 @@ fn a_step_done_while_walking_is_skipped_later() {
 #[test]
 fn back_never_skips() {
     let mut plan = opened(&all());
-    let done = set(&[Alpaca, Oanda]);
+    let done = set(&[Alpaca, SecEdgar, Oanda]);
     plan.advance(&done);
     assert_eq!(plan.page(), Page::Step(Tiingo));
     assert!(plan.back());
     assert_eq!(plan.page(), Page::Step(Oanda));
     assert!(plan.back());
+    assert_eq!(plan.page(), Page::Step(SecEdgar));
+    assert!(plan.back());
+    assert_eq!(plan.page(), Page::Step(Alpaca));
     assert!(plan.back());
     assert_eq!(plan.page(), Page::Welcome);
     assert!(plan.is_first_page());
@@ -274,8 +277,9 @@ fn position_counts_steps_only() {
     let mut plan = opened(&all());
     assert_eq!(plan.position(), None);
     plan.show(Tiingo);
-    assert_eq!(plan.position(), Some((3, StepKey::ORDER.len())));
-    assert_eq!(plan.index_of(Tiingo), Some(2));
+    assert_eq!(plan.position(), Some((4, StepKey::ORDER.len())));
+    assert_eq!(plan.index_of(SecEdgar), Some(1));
+    assert_eq!(plan.index_of(Tiingo), Some(3));
     assert_eq!(plan.index_of(Sync), Some(9));
     while plan.advance(&StepSet::new()) {}
     assert_eq!(plan.page(), Page::Finish);

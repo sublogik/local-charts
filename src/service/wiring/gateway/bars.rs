@@ -42,9 +42,9 @@ const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// program updates one every five seconds, traded or not; without real-time permission it sends
 /// the first bars and then nothing, not even an error.
 const QUIET: Duration = Duration::from_secs(60);
-/// The most requests kept at once: the program limits what a connection streams.
-// Two intraday feeds and one daily stream on each of 16 different stock charts.
-const KEPT: usize = 48;
+/// The most requests kept at once: leaves at least ten slots of headroom under Interactive
+/// Brokers' 50 simultaneous historical request cap.
+const KEPT: usize = 40;
 
 /// When a kept request that says nothing is given up on.
 #[derive(Clone, Copy)]
@@ -106,11 +106,18 @@ pub(super) struct Live {
     /// When the program last sent a bar.
     heard: std::sync::Mutex<Instant>,
     stopped: AtomicBool,
+    /// Shared subscription handle so `stop()` sends the TWS cancel frame and wakes `next_timeout`
+    /// immediately without polling at a short interval.
+    cancel:
+        std::sync::Mutex<Option<Arc<ibapi::client::blocking::Subscription<HistoricalDataFrame>>>>,
 }
 
 impl Live {
     pub(super) fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
+        if let Some(sub) = lock(&self.cancel).take() {
+            sub.cancel();
+        }
     }
 
     fn touch(&self) {
@@ -252,7 +259,7 @@ fn duration(
         // Calendar days: five of every seven are sessions.
         let days = count * 7 / 5 + 7;
         return if days > 360 {
-            ((days / 250 + 1) as i32).years()
+            (days.div_ceil(365) as i32).years()
         } else {
             (days as i32).days()
         };
@@ -383,6 +390,7 @@ fn ask(
         touched: std::sync::Mutex::new(Instant::now()),
         heard: std::sync::Mutex::new(Instant::now()),
         stopped: AtomicBool::new(false),
+        cancel: std::sync::Mutex::new(None),
     });
     for bar in first.iter().filter_map(bar) {
         live.put(bar);
@@ -425,6 +433,7 @@ fn keep(
     subscription: ibapi::client::blocking::Subscription<HistoricalDataFrame>,
     request_guard: Request,
 ) -> Result<(), Error> {
+    let subscription = Arc::new(subscription);
     {
         let link = lock(&gateway.link);
         if !matches!(link.as_ref(), Some(super::Link::Up { client, wanted, .. })
@@ -432,6 +441,7 @@ fn keep(
         {
             return Err(Error::Disconnected);
         }
+        *lock(&live.cancel) = Some(Arc::clone(&subscription));
         let mut kept = lock(&gateway.live);
         if let Some(old) = kept.remove(&live_key) {
             old.stop();
@@ -478,6 +488,9 @@ fn keep(
                         break;
                     }
                     Some(Ok(SubscriptionItem::Data(_) | SubscriptionItem::Notice(_))) => {}
+                    Some(Err(ibapi::Error::Cancelled)) if live.stopped.load(Ordering::Acquire) => {
+                        break;
+                    }
                     // A gap in the stream or an error: the bars may have missed some, so the
                     // next ask starts it again.
                     Some(Err(ibapi::Error::Notice(n))) => {
@@ -489,6 +502,8 @@ fn keep(
                 }
             }
             // Cancel before reporting a free slot.
+            lock(&live.cancel).take();
+            subscription.cancel();
             drop(subscription);
         })
         .map(|_| ())
@@ -550,6 +565,31 @@ mod tests {
         assert_eq!(
             duration(Timeframe::MINUTE_30, 6_000, BarFeed::Regular).to_string(),
             "365 D"
+        );
+    }
+
+    #[test]
+    fn daily_duration_rounds_calendar_years_up_without_over_fetching_and_kept_has_headroom() {
+        assert!(KEPT <= 40);
+        // 250 bars -> 357 calendar days (fits in days).
+        assert_eq!(
+            duration(Timeframe::DAY_1, 250, BarFeed::Regular).to_string(),
+            "357 D"
+        );
+        // 500 bars -> 707 calendar days -> 2 Y (old `/ 250 + 1` over-fetched 3 Y).
+        assert_eq!(
+            duration(Timeframe::DAY_1, 500, BarFeed::Regular).to_string(),
+            "2 Y"
+        );
+        // 700 bars -> 987 calendar days -> 3 Y (old `/ 250 + 1` over-fetched 4 Y).
+        assert_eq!(
+            duration(Timeframe::DAY_1, 700, BarFeed::Regular).to_string(),
+            "3 Y"
+        );
+        // 300 bars -> 427 calendar days -> 2 Y.
+        assert_eq!(
+            duration(Timeframe::DAY_1, 300, BarFeed::Regular).to_string(),
+            "2 Y"
         );
     }
 

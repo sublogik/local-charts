@@ -32053,3 +32053,53 @@ msgstr ""
 msgctxt "window button"
 msgid "Minimize"
 msgstr ""
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr ""
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr ""
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr ""
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr ""

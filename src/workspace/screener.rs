@@ -1,18 +1,31 @@
 //! The workspace owns one screen. Closing or changing parameters drops the old
 //! worker so results for another period or another account can never land in the table.
 use super::{ChartWorkspace, WorkspaceAction};
-use crate::i18n::tr;
-use crate::model::screener::{Preferences, Problem, SOURCES};
+use crate::i18n::{tr, tr_n};
+use crate::model::screener::{Preferences, Problem, SOURCES, Screen as SavedScreen};
 use crate::model::watchlist::WatchlistInstrument;
 use crate::service::provider_message;
 use crate::service::screener::local;
 use crate::service::screener::{Cache, Failure, Job, LIMIT, Progress, Screen, Universe};
-use crate::ui::workspace::screener::{Action, Input, View};
+use crate::service::system::file_dialog;
+use crate::service::work_queue::{self, Pending};
+use crate::ui::workspace::screener::{Action, Input, ScanDiff, View, screens};
 use degenview_market_core::lock::lock;
 use degenview_market_core::{DataSource, InstrumentId};
 use eframe::egui;
+use std::collections::{BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub(super) const KEY: &str = "equity_screener.v1";
+const MAX_PREVIOUS_SCANS: usize = 32;
+
+enum TemplateResult {
+    Cancelled,
+    Exported,
+    Imported(Vec<(String, SavedScreen)>),
+    Invalid,
+    IoError,
+}
 
 #[derive(Default)]
 pub(super) struct Panel {
@@ -21,10 +34,34 @@ pub(super) struct Panel {
     progress: Progress,
     cache: Cache,
     error: Option<String>,
+    notice: Option<String>,
     job: Option<Job>,
     file_job: Option<local::Job>,
+    template_job: Option<Pending<TemplateResult>>,
     daily: Option<std::path::PathBuf>,
+    previous_scans: HashMap<u64, (u64, BTreeSet<String>)>,
+    scan_clock: u64,
+    active_scan_key: Option<u64>,
+    last_diff: Option<ScanDiff>,
     view: View,
+}
+
+fn scan_key(prefs: &Preferences) -> u64 {
+    let list = prefs
+        .using_list()
+        .then(|| prefs.lists.get(&prefs.source).cloned());
+    let mut hasher = DefaultHasher::new();
+    serde_json::to_string(&(
+        prefs.source,
+        prefs.custom,
+        prefs.extended,
+        prefs.preset,
+        prefs.filters(),
+        list,
+    ))
+    .unwrap_or_default()
+    .hash(&mut hasher);
+    hasher.finish()
 }
 
 impl Panel {
@@ -37,6 +74,9 @@ impl Panel {
         self.file_job = None;
         self.progress = Progress::default();
         self.error = None;
+        self.notice = None;
+        self.active_scan_key = None;
+        self.last_diff = None;
         self.view.clear_filter();
     }
 
@@ -68,7 +108,9 @@ impl Panel {
             extended: self.prefs.extended,
         };
         self.job = self.cache.start(screen, ctx.into());
-        if self.job.is_none() {
+        if self.job.is_some() {
+            self.active_scan_key = Some(scan_key(&self.prefs));
+        } else {
             self.error = Some(
                 tr!(
                     "An IBKR scan is still running. Wait for it to finish before starting another."
@@ -134,9 +176,37 @@ impl Panel {
             && job.poll(&mut self.progress)
         {
             self.job = None;
+            if let Some(key) = self.active_scan_key.take()
+                && self.progress.error.is_none()
+            {
+                let current: BTreeSet<String> = self
+                    .progress
+                    .rows
+                    .iter()
+                    .map(|row| row.stock.ticker.clone())
+                    .collect();
+                self.last_diff = self
+                    .previous_scans
+                    .get(&key)
+                    .map(|(_, previous)| ScanDiff::compute(previous, &current));
+                self.scan_clock = self.scan_clock.saturating_add(1);
+                if !self.previous_scans.contains_key(&key)
+                    && self.previous_scans.len() >= MAX_PREVIOUS_SCANS
+                    && let Some(oldest) = self
+                        .previous_scans
+                        .iter()
+                        .min_by_key(|(_, (tick, _))| *tick)
+                        .map(|(k, _)| *k)
+                {
+                    self.previous_scans.remove(&oldest);
+                }
+                self.previous_scans.insert(key, (self.scan_clock, current));
+            }
         }
         let previous = self.prefs.clone();
         let p = &self.progress;
+        let missing_sec_contact =
+            self.error.is_none() && matches!(p.error, Some(Failure::MissingContact));
         let error = self.error.clone().or_else(|| {
             p.error.as_ref().map(|err| match err {
                 Failure::MissingContact=>tr!("Uses SEC filings. Set an SEC contact in Market Data before running this filter. Some valuations also need Alpaca corporate actions.").to_owned(),
@@ -164,6 +234,9 @@ impl Panel {
                 pending_averages: p.pending_averages,
                 stamp: p.stamp,
                 problem: error.as_deref(),
+                missing_sec_contact,
+                notice: self.notice.as_deref(),
+                scan_diff: self.last_diff.as_ref(),
             },
         );
         if !self.prefs.same_request(&previous) {
@@ -250,6 +323,81 @@ impl ChartWorkspace {
         if !self.screener.open {
             return;
         }
+        if let Some(outcome) = self
+            .screener
+            .template_job
+            .as_mut()
+            .and_then(|p| p.poll_or(|| TemplateResult::IoError))
+        {
+            self.screener.template_job = None;
+            match outcome {
+                TemplateResult::Cancelled => {}
+                TemplateResult::Exported => {
+                    self.screener.error = None;
+                    self.screener.notice = Some(tr!("Screen exported.").to_owned());
+                }
+                TemplateResult::Invalid => {
+                    self.screener.notice = None;
+                    self.screener.error = Some(tr!("Invalid screen template file.").to_owned());
+                }
+                TemplateResult::IoError => {
+                    self.screener.notice = None;
+                    self.screener.error =
+                        Some(tr!("Could not read or write the template file.").to_owned());
+                }
+                TemplateResult::Imported(imported) => {
+                    let count = imported.len() as u64;
+                    let before = self.screener.prefs.saved.clone();
+                    let mut next = before.clone();
+                    let map = std::sync::Arc::make_mut(&mut next);
+                    for (name, screen) in &imported {
+                        map.insert(name.clone(), screen.clone());
+                    }
+                    match lock(&self.store).edit_stock_screens(&before, &next) {
+                        Ok((latest, ok)) => {
+                            self.screener.prefs.saved = latest;
+                            if ok {
+                                self.screener.error = None;
+                                if imported.len() == 1 {
+                                    imported[0].1.apply(&mut self.screener.prefs);
+                                    self.screener.job = None;
+                                    self.screener.file_job = None;
+                                    self.screener.progress = Progress::default();
+                                    self.screener.active_scan_key = None;
+                                    self.screener.last_diff = None;
+                                    self.screener.view.clear_filter();
+                                    self.watchlist_pane.sync_ma_selection(
+                                        self.screener.prefs.selected_mas,
+                                        self.screener.prefs.ma_dollars,
+                                    );
+                                    if let Err(err) =
+                                        lock(&self.store).set_setting(KEY, &self.screener.prefs)
+                                    {
+                                        self.screener.error = Some(err.to_string());
+                                    }
+                                }
+                                self.screener.notice = Some(tr_n!(
+                                    count,
+                                    "Imported {count} screen.",
+                                    "Imported {count} screens."
+                                ));
+                            } else {
+                                self.screener.notice = None;
+                                self.screener.error = Some(
+                                    tr!("Another window changed this screen. Save your edits under a new name.")
+                                        .to_owned(),
+                                );
+                            }
+                        }
+                        Err(e) => {
+                            self.screener.notice = None;
+                            self.screener.error =
+                                Some(tr!("Could not save it: {error}", error = e));
+                        }
+                    }
+                }
+            }
+        }
         let before_prefs = self.screener.prefs.clone();
         let before = before_prefs.saved.clone();
         let action = self.screener.frame(ctx, lock(&self.watchlist).flags());
@@ -286,6 +434,77 @@ impl ChartWorkspace {
         }
         match action {
             Action::Save => {}
+            Action::SecSettings => {
+                self.error_outbox.push(WorkspaceAction::OpenSecSettings);
+            }
+            Action::ExportTemplate => {
+                let name = self
+                    .screener
+                    .view
+                    .current_screen_name()
+                    .unwrap_or("Screen")
+                    .to_owned();
+                let screen = SavedScreen::capture(
+                    &self.screener.prefs,
+                    self.screener.view.current_section(),
+                );
+                let title = tr!("Export screen");
+                self.screener.template_job =
+                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
+                        let Ok(json) = screens::export_json(&name, &screen) else {
+                            return TemplateResult::IoError;
+                        };
+                        let default_name = format!(
+                            "{}.json",
+                            name.chars()
+                                .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                                    c
+                                } else {
+                                    '-'
+                                })
+                                .collect::<String>()
+                                .trim_matches('-')
+                        );
+                        let default_name = if default_name == ".json" {
+                            "screen-template.json".to_owned()
+                        } else {
+                            default_name
+                        };
+                        match file_dialog::choose_save_path(title, &default_name) {
+                            Ok(Some(path)) => {
+                                if file_dialog::write_text(&path, &json).is_ok() {
+                                    TemplateResult::Exported
+                                } else {
+                                    TemplateResult::IoError
+                                }
+                            }
+                            Ok(None) => TemplateResult::Cancelled,
+                            Err(_) => TemplateResult::IoError,
+                        }
+                    }));
+            }
+            Action::ImportTemplate => {
+                let title = tr!("Import screens");
+                self.screener.template_job =
+                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
+                        match file_dialog::choose_json(title) {
+                            Ok(Some(path)) => {
+                                let Ok(text) = file_dialog::read_text_up_to(
+                                    &path,
+                                    screens::MAX_TEMPLATE_BYTES,
+                                ) else {
+                                    return TemplateResult::IoError;
+                                };
+                                match screens::parse_import_json(&text) {
+                                    Ok(list) => TemplateResult::Imported(list),
+                                    Err(_) => TemplateResult::Invalid,
+                                }
+                            }
+                            Ok(None) => TemplateResult::Cancelled,
+                            Err(_) => TemplateResult::IoError,
+                        }
+                    }));
+            }
             Action::Flag(tickers) => {
                 let items: Vec<_> = tickers
                     .iter()
@@ -454,5 +673,64 @@ mod tests {
         tab.open_screened_chart("BRK-B", &ctx);
         assert_eq!(tab.charts[0].source, DataSource::Ibkr);
         assert_eq!(tab.charts[0].symbol, "BRK.B");
+    }
+
+    #[test]
+    fn scan_diff_tracks_entered_and_exited_tickers_per_screen() {
+        let first: BTreeSet<String> = ["AAPL", "MSFT", "NVDA"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let second: BTreeSet<String> = ["MSFT", "AMD", "AVGO"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let diff = ScanDiff::compute(&first, &second);
+        assert_eq!(diff.entered, vec!["AMD", "AVGO"]);
+        assert_eq!(diff.exited, vec!["AAPL", "NVDA"]);
+        let same = ScanDiff::compute(&second, &second);
+        assert!(same.entered.is_empty() && same.exited.is_empty());
+    }
+
+    #[test]
+    fn portable_template_export_import_round_trips_and_strips_extra_fields() {
+        let prefs = Preferences {
+            source: DataSource::Schwab,
+            custom: true,
+            selected_mas: 0b0011_0101,
+            ma_dollars: true,
+            sort_column: Some(crate::model::screener::Column::Dollars),
+            sort_ascending: Some(false),
+            columns: vec![crate::model::screener::Column::Rsi],
+            ..Preferences::default()
+        };
+        let screen = SavedScreen::capture(&prefs, crate::model::screener::Section::Averages);
+        let json = screens::export_json("  Momentum\nBreakout  ", &screen).unwrap();
+        assert!(!json.contains("Schwab"));
+        assert!(!json.contains("lists"));
+        // Inject untrusted fields to confirm import strictly ignores them.
+        let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        value["api_key"] = "secret".into();
+        value["screens"][0]["screen"]["lists"] = serde_json::json!({"Ibkr": "AAPL"});
+        let imported = screens::parse_import_json(&value.to_string()).unwrap();
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].0, "MomentumBreakout");
+        assert_eq!(imported[0].1, screen);
+
+        // Invalid bundles are rejected cleanly.
+        assert_eq!(
+            screens::parse_import_json("{}"),
+            Err(screens::ImportError::Invalid)
+        );
+        assert_eq!(
+            screens::parse_import_json(&"x".repeat(screens::MAX_TEMPLATE_BYTES + 1)),
+            Err(screens::ImportError::TooLarge)
+        );
+        let mut bad = value.clone();
+        bad["version"] = 99.into();
+        assert_eq!(
+            screens::parse_import_json(&bad.to_string()),
+            Err(screens::ImportError::Invalid)
+        );
     }
 }

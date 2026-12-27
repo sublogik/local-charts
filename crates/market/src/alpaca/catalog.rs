@@ -13,6 +13,21 @@ use degenview_market_core::market::option;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+fn contains_query(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if needle.is_ascii() {
+        let needle = needle.as_bytes();
+        haystack
+            .as_bytes()
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle))
+    } else {
+        haystack.to_uppercase().contains(needle)
+    }
+}
+
 impl SymbolSearch for Alpaca {
     fn search_tickers(&self, query: &str) -> Result<Found, ProviderError> {
         // Credentials first: with none saved, a cached list must not make search seem available.
@@ -34,8 +49,7 @@ impl SymbolSearch for Alpaca {
         let results: Vec<SearchResult> = assets
             .iter()
             .filter(|asset| {
-                asset.symbol.to_uppercase().contains(&needle)
-                    || asset.name.to_uppercase().contains(&needle)
+                contains_query(&asset.symbol, &needle) || contains_query(&asset.name, &needle)
             })
             .map(|asset| {
                 SearchResult::new(
@@ -241,5 +255,15 @@ mod tests {
         let found = venue(&rig).search_tickers("tsla").expect("hits").hits;
         assert_eq!(found[0].symbol, "TSLA — Tesla, Inc.");
         assert_eq!(found[0].company(), Some("Tesla, Inc."));
+    }
+
+    #[test]
+    fn ascii_case_insensitive_matching_handles_case_empty_and_non_ascii() {
+        assert!(contains_query("AAPL", ""));
+        assert!(contains_query("Apple Inc.", "APPLE"));
+        assert!(contains_query("aapl", "AAPL"));
+        assert!(!contains_query("AAPL", "APPLE"));
+        assert!(contains_query("Société Générale", "SOCIÉTÉ"));
+        assert!(!contains_query("Apple Inc.", "SOCIÉTÉ"));
     }
 }

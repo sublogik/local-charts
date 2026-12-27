@@ -7,7 +7,9 @@ use degenview_market::error::{ErrorKind, ProviderError};
 use degenview_market::venue::candles::CandleRequest;
 use degenview_market_core::lock::lock;
 use degenview_market_core::market::session::{self, SessionMode};
-use degenview_market_core::screener::{Candidate, Extended, Filters, Metric, Metrics, Preset, Row};
+use degenview_market_core::screener::{
+    Candidate, Extended, Filters, Interval, Metric, Metrics, Preset, Row,
+};
 use degenview_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +22,8 @@ pub mod local;
 mod tests;
 
 const DAY: i64 = 86_400_000;
+const DEFAULT_DAILY_DAYS: i64 = 425;
+const DEFAULT_DAILY_BARS: usize = 286;
 pub const LIMIT: usize = 50;
 
 // The reservation follows the worker, not the tab. Closing a tab while
@@ -140,7 +144,7 @@ impl Cache {
             now: crate::clock::now_ms(),
             notify: notify.clone(),
         };
-        let pending = work_queue::start_for(source, Some(notify), move || {
+        let pending = work_queue::start_background_for(source, Some(notify), move || {
             let _reservation = reservation;
             state.execute()
         });
@@ -169,7 +173,7 @@ impl Cache {
         let (tf, days, max) = if extended {
             (Timeframe::MINUTE_15, 25, 896)
         } else {
-            (Timeframe::DAY_1, 425, 286)
+            (Timeframe::DAY_1, DEFAULT_DAILY_DAYS, DEFAULT_DAILY_BARS)
         };
         let hours = if extended {
             SessionMode::Extended
@@ -342,9 +346,9 @@ impl Run {
     fn evaluate(&self, stock: Candidate) -> Result<Option<Row>, ProviderError> {
         let source = self.screen.universe.source();
         let market = VenueSymbol::new(source, &stock.ticker);
-        let bars = self.cache.bars(&market, false, self.now)?;
         let preset = self.screen.preset;
         let filters = &self.screen.filters;
+        let bars = self.cache.bars(&market, false, self.now)?;
         let Some(mut data) = Metrics::for_screen(&bars, preset, filters) else {
             return Err(ProviderError::new(source, ErrorKind::NoData));
         };
@@ -450,7 +454,6 @@ impl Run {
     }
 }
 fn long_history(p: Preset, filters: &Filters) -> Option<i64> {
-    use degenview_market_core::screener::{Interval, Metric::*};
     filters
         .active(p)
         .filter_map(|(id, r)| {
@@ -459,23 +462,11 @@ fn long_history(p: Preset, filters: &Filters) -> Option<i64> {
                 return (r.period > max).then_some(18);
             }
             let available = match r.interval {
-                Interval::Day => return None,
+                Interval::Day => DEFAULT_DAILY_BARS,
                 Interval::Week => 52,
                 Interval::Month => 12,
             };
-            let n = usize::from(r.period);
-            let need = match id {
-                Rsi | Atr | AtrPercent | Ema | VsEma | CrossEma | Rma | VsRma | Adx | DiPlus
-                | DiMinus | KcTop | KcBottom | Dema | VsDema | Tema | VsTema | StochRsi => {
-                    n * 6 + 1
-                }
-                Macd | MacdSignal | MacdHist => 150,
-                Ao => 34,
-                Uo => 29,
-                Candle => 6,
-                Hma | VsHma => n + (n as f64).sqrt().ceil() as usize,
-                _ => n + 3,
-            };
+            let need = id.required_bars(r.period);
             (need > available).then_some(if need > 210 && r.interval == Interval::Month {
                 25
             } else {

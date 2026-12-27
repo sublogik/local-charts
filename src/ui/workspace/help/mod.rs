@@ -15,6 +15,7 @@ use topics::Topic;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Settings(DataSource),
+    SecSettings,
     Screener,
     Symbol(Option<DataSource>),
     ChartSettings,

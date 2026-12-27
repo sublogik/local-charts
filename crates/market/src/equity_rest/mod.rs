@@ -101,7 +101,19 @@ impl<const MASSIVE: bool> Equities<MASSIVE> {
         if let Some(pace) = self.info().pace {
             request = request.paced(pace);
         }
-        self.http.fetch(Self::ID, &request)
+        let result = self.http.fetch(Self::ID, &request);
+        if !MASSIVE
+            && matches!(
+                result,
+                Err(ProviderError {
+                    kind: ErrorKind::Unauthorized,
+                    ..
+                })
+            )
+        {
+            self.keys.invalidate_equity_token(Self::ID, &token);
+        }
+        result
     }
 }
 

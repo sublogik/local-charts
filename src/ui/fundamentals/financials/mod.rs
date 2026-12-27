@@ -182,7 +182,14 @@ impl FinancialsState {
     }
 }
 
-pub fn show(ui: &mut Ui, state: &mut FinancialsState, input: &Input) {
+/// What a button in the Financials window asked the host to do.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Asked {
+    /// Open Settings on the SEC EDGAR page.
+    SecSettings,
+}
+
+pub fn show(ui: &mut Ui, state: &mut FinancialsState, input: &Input) -> Option<Asked> {
     let snapshot = input.snapshot;
     let company = snapshot.filings.data.as_ref().map(|d| d.value.clone());
     header(ui, input, company.as_deref());
@@ -206,19 +213,18 @@ pub fn show(ui: &mut Ui, state: &mut FinancialsState, input: &Input) {
     // Dividends are the security's own: they need no company.
     if state.page == Page::Dividends {
         dividends::show(ui, input);
-        return;
+        return None;
     }
     let Some(company) = company else {
-        waiting(
+        return waiting(
             ui,
             snapshot.filings.loading,
             snapshot.filings.error.as_ref(),
         );
-        return;
     };
     if state.page == Page::Filings {
         filings::show(ui, &company);
-        return;
+        return None;
     }
     let facts = snapshot.facts.data.as_ref().map(|d| d.value.clone());
     // Releases are the filings' own: without the figures their dates and documents still show.
@@ -228,11 +234,10 @@ pub fn show(ui: &mut Ui, state: &mut FinancialsState, input: &Input) {
             ui.add_space(8.0);
         }
         earnings::show(ui, &company, facts.as_deref());
-        return;
+        return None;
     }
     let Some(facts) = facts else {
-        waiting(ui, snapshot.facts.loading, snapshot.facts.error.as_ref());
-        return;
+        return waiting(ui, snapshot.facts.loading, snapshot.facts.error.as_ref());
     };
     let industry = company
         .industry
@@ -263,6 +268,7 @@ pub fn show(ui: &mut Ui, state: &mut FinancialsState, input: &Input) {
             self::statement(ui, state, &facts, STATEMENTS[chosen], industry);
         }
     }
+    None
 }
 
 /// A statement's period picker, chart and grid.
@@ -374,17 +380,62 @@ fn header(ui: &mut Ui, input: &Input, company: Option<&CompanyFilings>) {
     }
 }
 
-fn waiting(ui: &mut Ui, loading: bool, error: Option<&degenview_fundamentals::Error>) {
+fn waiting(
+    ui: &mut Ui,
+    loading: bool,
+    error: Option<&degenview_fundamentals::Error>,
+) -> Option<Asked> {
     match error {
-        Some(error) if !loading => kit::empty_state(
-            ui,
-            ui.available_rect_before_wrap(),
-            Icon::DocText,
-            tr!("Financials unavailable"),
-            &message::error(error),
-        ),
+        Some(error) if !loading => {
+            if matches!(error, degenview_fundamentals::Error::MissingContact) {
+                let rect = ui.available_rect_before_wrap();
+                let mut asked = None;
+                ui.vertical_centered(|ui| {
+                    ui.add_space((rect.height() * 0.28).max(24.0));
+                    crate::ui::icons::paint(
+                        ui.painter(),
+                        eframe::egui::Rect::from_center_size(
+                            ui.cursor().center_top() + eframe::egui::vec2(0.0, 18.0),
+                            eframe::egui::vec2(32.0, 32.0),
+                        ),
+                        Icon::DocText,
+                        theme::text_tertiary(),
+                    );
+                    ui.add_space(44.0);
+                    ui.label(kit::text(
+                        tr!("Financials unavailable"),
+                        size::TITLE2,
+                        kit::SEMIBOLD,
+                        theme::text_primary(),
+                    ));
+                    ui.add_space(6.0);
+                    ui.add(
+                        eframe::egui::Label::new(kit::text(
+                            message::error(error),
+                            size::SUBHEADLINE,
+                            kit::REGULAR,
+                            theme::text_secondary(),
+                        ))
+                        .wrap(),
+                    );
+                    ui.add_space(14.0);
+                    if kit::sheet_button(ui, tr!("Set up SEC EDGAR"), false, true).clicked() {
+                        asked = Some(Asked::SecSettings);
+                    }
+                });
+                return asked;
+            }
+            kit::empty_state(
+                ui,
+                ui.available_rect_before_wrap(),
+                Icon::DocText,
+                tr!("Financials unavailable"),
+                &message::error(error),
+            );
+        }
         _ => kit::loading::message(ui, ui.available_rect_before_wrap(), tr!("Loading filings…")),
     }
+    None
 }
 
 fn percent(fraction: f64) -> String {

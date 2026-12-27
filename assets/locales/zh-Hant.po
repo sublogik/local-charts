@@ -29065,3 +29065,52 @@ msgstr "包含外觀、圖表設定、快捷鍵、日曆與篩選器的篩選條
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "開啟日曆"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "券商或 API 金鑰"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "僅需電子郵件"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "匯出篩選"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "匯入篩選"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "新進"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "移出"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "無法讀取或寫入範本檔案。"
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "已匯入 {count} 個篩選。"
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "無效的篩選範本檔案。"
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "篩選已匯出。"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "如何設定 SEC EDGAR？"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR 免費且無需帳戶或 API 金鑰。開啟「市場資料」→ SEC EDGAR 並輸入你的電子郵件地址。它只會在每次請求時傳送給 sec.gov。\n儲存後，美股圖表會顯示財報日期，財務視窗會載入報表和比率，篩選器也可在美股資料來源上執行基本面篩選。"

@@ -33,7 +33,9 @@ impl<const MASSIVE: bool> SymbolSearch for Equities<MASSIVE> {
         if !self.keys.equity_configured(Self::ID) {
             return Err(Self::error(ErrorKind::MissingKey));
         }
-        let id = Self::ID.display_symbol(query);
+        // Match class-share spellings like `BRK/B` and `BRK-B` to `BRK.B` (matching `ibkr/wire.rs`),
+        // while keeping `needle` unmodified so hyphenated company names still match.
+        let id = Self::ID.display_symbol(&query.replace(['-', '/'], "."));
         let directory = self.directory.listings(Self::ID);
         let needle = query.as_bytes();
         // Bound the number of allocated hits even for a single letter. Keep an

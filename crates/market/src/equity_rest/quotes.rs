@@ -1,12 +1,13 @@
 //! Stock snapshots for watchlists. Batching keeps a whole short list at one request.
 use super::{Equities, valid_ticker};
 use crate::error::{ErrorKind, ProviderError};
-use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
+use crate::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use degenview_market_core::exchange::Market;
 use degenview_market_core::market::quote::{SourceQuote, VolumeKind};
 use degenview_market_core::market::session;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 fn positive(row: &Value, field: &str) -> Option<f64> {
     row.pointer(field)?
@@ -14,26 +15,40 @@ fn positive(row: &Value, field: &str) -> Option<f64> {
         .filter(|v| v.is_finite() && *v > 0.0)
 }
 
-fn snapshot(row: &Value, massive: bool, now: i64) -> Option<SourceQuote> {
-    let (price, previous, at, volume) = if massive {
+fn trade_time(row: &Value, field: &str) -> Option<i64> {
+    row.pointer(field)
+        .and_then(Value::as_i64)
+        .filter(|t| *t > 0)
+}
+
+pub(super) fn snapshot(row: &Value, massive: bool, now: i64) -> Option<SourceQuote> {
+    let (price, previous, timestamp_ms, volume) = if massive {
         (
             positive(row, "/lastTrade/p").or_else(|| positive(row, "/day/c"))?,
             positive(row, "/prevDay/c"),
             row.pointer("/lastTrade/t")
                 .and_then(Value::as_i64)
-                .map(|t| t / 1_000_000),
+                .map(|t| t / 1_000_000)
+                .filter(|t| *t > 0),
             positive(row, "/day/v"),
         )
     } else {
+        let (price, at) = if let Some(last) = positive(row, "/quote/lastPrice") {
+            (last, trade_time(row, "/quote/tradeTime"))
+        } else {
+            (
+                positive(row, "/regular/regularMarketLastPrice")?,
+                trade_time(row, "/regular/regularMarketTradeTime")
+                    .or_else(|| trade_time(row, "/quote/tradeTime")),
+            )
+        };
         (
-            positive(row, "/quote/lastPrice")
-                .or_else(|| positive(row, "/regular/regularMarketLastPrice"))?,
+            price,
             positive(row, "/quote/closePrice"),
-            row.pointer("/quote/tradeTime").and_then(Value::as_i64),
+            at,
             positive(row, "/quote/totalVolume"),
         )
     };
-    let timestamp_ms = at.filter(|t| *t > 0);
     Some(SourceQuote {
         price,
         previous_day_price: previous,
@@ -41,7 +56,7 @@ fn snapshot(row: &Value, massive: bool, now: i64) -> Option<SourceQuote> {
         trade_time_unknown: timestamp_ms.is_none(),
         volume_24h: volume,
         volume_kind: volume.map(|_| VolumeKind::Shares),
-        market_closed: !session::is_open(now),
+        market_closed: !session::is_trading(now),
         ..SourceQuote::default()
     })
 }
@@ -56,16 +71,25 @@ impl<const MASSIVE: bool> QuoteSource for Equities<MASSIVE> {
         _market: Market,
         requests: &[QuoteRequest],
     ) -> Result<Fetched, ProviderError> {
-        let mut symbols = Vec::new();
+        let mut symbols = Vec::with_capacity(requests.len());
+        let mut allowed = HashSet::with_capacity(requests.len());
+        let mut outcome = Outcome::default();
         for req in requests {
             let name = req.symbol.as_str();
-            if !valid_ticker(name) {
-                return Err(Self::error(ErrorKind::UnknownSymbol));
+            if valid_ticker(name) {
+                if allowed.insert(name) {
+                    symbols.push(name);
+                }
+            } else {
+                outcome.rejected.insert(name.to_owned());
             }
-            symbols.push(name);
         }
         if symbols.is_empty() {
-            return Ok(Fetched::from_quotes(HashMap::new()));
+            return if outcome.rejected.is_empty() {
+                Ok(Fetched::from_quotes(HashMap::new()))
+            } else {
+                Err(Self::error(ErrorKind::UnknownSymbol))
+            };
         }
         let list = symbols.join(",");
         let url = if MASSIVE {
@@ -81,35 +105,56 @@ impl<const MASSIVE: bool> QuoteSource for Equities<MASSIVE> {
         let response = self.get(&url)?;
         let body: Value = serde_json::from_str(&response)
             .map_err(|_| ProviderError::malformed(Self::ID, "quotes"))?;
-        let mut quotes = HashMap::new();
-        let mut push = |name: &str, row: &Value| {
-            let symbol = name.replace('/', ".");
-            if symbols.contains(&symbol.as_str())
-                && let Some(value) = snapshot(row, MASSIVE, self.clock.now_ms())
-            {
-                quotes.insert(symbol, value);
+        let now = self.clock.now_ms();
+        fn normalize(raw: &str) -> Cow<'_, str> {
+            if raw.contains('/') {
+                Cow::Owned(raw.replace('/', "."))
+            } else {
+                Cow::Borrowed(raw)
             }
-        };
+        }
         if MASSIVE {
-            if body["status"] == "NOT_AUTHORIZED" {
-                return Err(Self::error(ErrorKind::NotInPlan));
+            if let Some(status) = body["status"].as_str() {
+                super::wire::check_status(Self::ID, status)?;
             }
             for row in body["tickers"]
                 .as_array()
                 .ok_or_else(|| ProviderError::malformed(Self::ID, "tickers"))?
             {
                 if let Some(ticker) = row["ticker"].as_str() {
-                    push(ticker, row);
+                    let symbol = normalize(ticker);
+                    if allowed.contains(symbol.as_ref())
+                        && let Some(value) = snapshot(row, MASSIVE, now)
+                    {
+                        outcome.quotes.insert(symbol.into_owned(), value);
+                    }
                 }
             }
         } else {
-            for (key, row) in body
+            let map = body
                 .as_object()
-                .ok_or_else(|| ProviderError::malformed(Self::ID, "quotes"))?
+                .ok_or_else(|| ProviderError::malformed(Self::ID, "quotes"))?;
+            if let Some(invalid) = map
+                .get("errors")
+                .and_then(|e| e.get("invalidSymbols"))
+                .and_then(Value::as_array)
             {
-                push(key, row);
+                for item in invalid.iter().filter_map(Value::as_str) {
+                    let symbol = normalize(item);
+                    if allowed.contains(symbol.as_ref()) {
+                        outcome.rejected.insert(symbol.into_owned());
+                    }
+                }
+            }
+            for (key, row) in map {
+                let symbol = normalize(key);
+                if allowed.contains(symbol.as_ref())
+                    && let Some(value) = snapshot(row, MASSIVE, now)
+                {
+                    outcome.quotes.insert(symbol.into_owned(), value);
+                }
             }
         }
-        Ok(Fetched::from_quotes(quotes))
+        Ok(outcome.into())
     }
 }

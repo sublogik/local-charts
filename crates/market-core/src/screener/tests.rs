@@ -831,3 +831,163 @@ fn yesterday_premarket_never_passes_today_before_first_print() {
         None
     );
 }
+
+#[test]
+fn growth_requires_a_statement_period_and_market_cap_floor_accepts_above() {
+    let report = Metric::Report(0);
+    let growth = Metric::Growth(0);
+    assert!(report.valid(Rule {
+        period: 0,
+        ..report.suggested(Preset::Liquid)
+    }));
+    assert!(!growth.valid(Rule {
+        period: 0,
+        ..growth.suggested(Preset::Liquid)
+    }));
+    for period in 1..=4 {
+        assert!(growth.valid(Rule {
+            period,
+            ..growth.suggested(Preset::Liquid)
+        }));
+    }
+    assert!(!growth.valid(Rule {
+        period: 5,
+        ..growth.suggested(Preset::Liquid)
+    }));
+
+    let preset = Preset::Liquid;
+    let mut filters = preset.defaults();
+    let data = Metrics::calculate(&history(), 6).unwrap();
+    let above_300 = Rule {
+        comparison: Comparison::Above,
+        value: 300.0,
+        ..Metric::MarketCap.suggested(preset)
+    };
+    assert!(filters.set(preset, Metric::MarketCap, Some(above_300)));
+    assert!(filters.matches(preset, &data, Cap::AtLeast(300.0)));
+    assert!(!filters.matches(preset, &data, Cap::AtLeast(299.0)));
+    let above_500 = Rule {
+        value: 500.0,
+        ..above_300
+    };
+    assert!(filters.set(preset, Metric::MarketCap, Some(above_500)));
+    assert!(!filters.matches(preset, &data, Cap::AtLeast(300.0)));
+}
+
+#[test]
+fn flat_bars_still_match_inside_bar_gap_up_and_gap_down() {
+    assert_eq!(PATTERNS[13], "Inside bar");
+    assert_eq!(PATTERNS[25], "Gap up");
+    assert_eq!(PATTERNS[26], "Gap down");
+    let m = Metrics::calculate(&history(), 1).unwrap();
+    let prev = Kline {
+        open_time: 0,
+        close_time: DAY - 1,
+        open: 12.0,
+        high: 20.0,
+        low: 10.0,
+        close: 18.0,
+        volume: 100.0,
+    };
+    let flat = |p: f64| {
+        vec![
+            prev.clone(),
+            Kline {
+                open_time: DAY,
+                close_time: 2 * DAY - 1,
+                open: p,
+                high: p,
+                low: p,
+                close: p,
+                volume: 100.0,
+            },
+        ]
+    };
+    assert_eq!(
+        technical::value(Metric::Candle, 13, &flat(15.0), &m),
+        Some(1.0)
+    );
+    assert_eq!(
+        technical::value(Metric::Candle, 25, &flat(21.0), &m),
+        Some(1.0)
+    );
+    assert_eq!(
+        technical::value(Metric::Candle, 26, &flat(9.0), &m),
+        Some(1.0)
+    );
+    assert_eq!(technical::value(Metric::Candle, 0, &flat(15.0), &m), None);
+}
+
+#[test]
+fn short_history_skips_long_period_daily_studies_until_phase_two() {
+    let preset = Preset::Liquid;
+    let mut filters = preset.defaults();
+    let tema_100 = Rule {
+        period: 100,
+        comparison: Comparison::AtLeast,
+        value: 500.0,
+        ..Metric::Tema.suggested(preset)
+    };
+    assert!(Metric::Tema.required_bars(100) > 286);
+    assert!(filters.set(preset, Metric::Tema, Some(tema_100)));
+    let short = Metrics::for_screen(&history(), preset, &filters).unwrap();
+    // Phase 1 must not disqualify a candidate on a long-period daily study not yet loaded.
+    assert!(filters.matches_short_history(preset, &short, Cap::AtLeast(1_000.0)));
+    // Once evaluated in matches_daily without extended history, the missing study fails cleanly.
+    assert!(!filters.matches_daily(preset, &short, Cap::AtLeast(1_000.0)));
+}
+
+#[test]
+fn ma_proximity_filters_unit_side_and_serde_roundtrip() {
+    let preset = Preset::Liquid;
+    let mut m = Metrics::calculate(&history(), 6).unwrap();
+    m.averages = MovingAverages {
+        day: m.day,
+        close: 101.5,
+        levels: [None; 12],
+    };
+    m.averages.levels[3] = Some(100.0);
+    assert!(m.averages.within(
+        3,
+        2.0,
+        MaProximity {
+            unit: ProximityUnit::Dollars,
+            side: ProximitySide::Above,
+        }
+    ));
+    assert!(!m.averages.within(
+        3,
+        2.0,
+        MaProximity {
+            unit: ProximityUnit::Dollars,
+            side: ProximitySide::Below,
+        }
+    ));
+
+    let mut filters = preset.defaults();
+    let rule = Rule {
+        comparison: Comparison::AtMost,
+        value: 2.0,
+        period: 3,
+        ..Metric::MaDistance.suggested(preset)
+    };
+    assert!(filters.set(preset, Metric::MaDistance, Some(rule)));
+    let raw_default = serde_json::to_string(&filters).unwrap();
+    assert!(!raw_default.contains("ma_proximity"));
+    let legacy: Filters = serde_json::from_str(&raw_default).unwrap();
+    assert_eq!(legacy.ma_proximity(3), MaProximity::default());
+    assert!(legacy.matches_average(preset, &m));
+
+    assert!(!filters.set_ma_proximity(12, MaProximity::default()));
+    let mode = MaProximity {
+        unit: ProximityUnit::Dollars,
+        side: ProximitySide::Below,
+    };
+    assert!(filters.set_ma_proximity(3, mode));
+    assert!(!filters.matches_average(preset, &m));
+    let roundtrip: Filters =
+        serde_json::from_str(&serde_json::to_string(&filters).unwrap()).unwrap();
+    assert_eq!(roundtrip.ma_proximity(3), mode);
+    assert!(filters.set(preset, Metric::MaDistance, None));
+    assert_eq!(filters.ma_proximity(3), MaProximity::default());
+}

@@ -595,8 +595,11 @@ fn option_chains_open_one_probe_then_bounded_batches_and_refusal_stops_at_the_pr
         (10, 8, 0)
     );
     fake.options().refuse_market_data = true;
-    let missing = gateway.option_marks(&symbols).unwrap();
-    assert!(missing.iter().all(|mark| mark.bid.is_none()));
+    let error = gateway.option_marks(&symbols).expect_err("probe refused");
+    assert!(
+        matches!(error, Error::Refused { code: 354, .. }),
+        "{error:?}"
+    );
     assert_eq!(fake.requests_of("market-data").len(), 11);
     let activity = gateway.activity();
     assert_eq!(
@@ -840,8 +843,13 @@ fn an_account_refused_market_data_still_lists_contracts_without_waiting() {
     let contracts = contracts_of(&gateway);
     assert_eq!(contracts.len(), 10);
     let started = Instant::now();
-    let marks = gateway.option_marks(&[&contracts[0]]).expect("marks");
-    assert!(marks.iter().all(|mark| mark.bid.is_none()));
+    let error = gateway
+        .option_marks(&[&contracts[0]])
+        .expect_err("probe refused");
+    assert!(
+        matches!(error, Error::Refused { code: 354, .. }),
+        "{error:?}"
+    );
     assert!(
         started.elapsed() < Duration::from_secs(2),
         "a refusal ends the wait"

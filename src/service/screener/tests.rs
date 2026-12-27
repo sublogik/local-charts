@@ -171,3 +171,32 @@ fn verify_long_listed_stock_with_gateway() {
         after.pages - before.pages
     );
 }
+
+#[test]
+fn long_period_daily_studies_defer_to_phase_two_long_history() {
+    use degenview_market_core::screener::Rule;
+
+    let preset = Preset::Liquid;
+    assert_eq!(long_history(preset, &preset.defaults()), None);
+    for (metric, period) in [
+        (Metric::Tema, 100),
+        (Metric::Dema, 150),
+        (Metric::Adx, 150),
+        (Metric::StochRsi, 150),
+    ] {
+        let mut filters = preset.defaults();
+        assert!(filters.set(
+            preset,
+            metric,
+            Some(Rule {
+                period,
+                ..metric.suggested(preset)
+            })
+        ));
+        assert!(
+            metric.required_bars(period) > DEFAULT_DAILY_BARS,
+            "{metric:?}"
+        );
+        assert_eq!(long_history(preset, &filters), Some(18), "{metric:?}");
+    }
+}

@@ -120,6 +120,15 @@ impl ChartWorkspace {
             Some(stock_start::Action::Configure(feed)) => self
                 .error_outbox
                 .push(WorkspaceAction::OpenStockSettings(feed)),
+            Some(stock_start::Action::SecEdgar) => {
+                self.error_outbox.push(WorkspaceAction::OpenSecSettings);
+            }
+            Some(stock_start::Action::Calendar) => {
+                if self.calendar_panel.is_none() {
+                    self.toggle_calendar();
+                }
+            }
+            Some(stock_start::Action::OpenScope(scope)) => self.symbol_picker.open_on_scope(scope),
             Some(stock_start::Action::Open(feed, ticker)) => {
                 self.start_stock_desk(feed, &ticker, ui.ctx())
             }

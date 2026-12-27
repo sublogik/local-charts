@@ -4,7 +4,9 @@ mod averages;
 mod criteria;
 mod metrics;
 mod technical;
-pub use averages::{ALL_MAS, Distance, MovingAverages, PERIODS};
+pub use averages::{
+    ALL_MAS, Distance, MaProximity, MovingAverages, PERIODS, ProximitySide, ProximityUnit,
+};
 pub use criteria::{Comparison, Field, Interval, Metric, Rule};
 pub use metrics::{Extended, Metrics, Performance};
 pub use technical::PATTERNS;
@@ -67,6 +69,7 @@ impl Preset {
             gap: 0.0,
             edits: Default::default(),
             repeats: Vec::new(),
+            ma_proximity: Default::default(),
         };
         match self {
             Self::SixMonths | Self::ThreeMonths | Self::OneMonth => {
@@ -120,6 +123,10 @@ pub struct Filters {
     /// Additional instances of a field at distinct periods. Missing on older workspaces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     repeats: Vec<(Metric, Rule)>,
+    /// Optional unit/side override per `Metric::MaDistance` index (`0..12`). Default is unsigned
+    /// percent distance, matching legacy saved workspaces.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    ma_proximity: std::collections::BTreeMap<u16, MaProximity>,
 }
 
 // JSON object keys cannot represent a parameterized metric. A list of pairs

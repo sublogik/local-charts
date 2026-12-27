@@ -34,6 +34,7 @@ impl StepKey {
     /// but an offer to bring a whole account over, which is best done once the rest is ready.
     pub const ORDER: [Self; 11] = [
         Self::Alpaca,
+        Self::SecEdgar,
         Self::Oanda,
         Self::Tiingo,
         Self::DxFeed,
@@ -41,7 +42,6 @@ impl StepKey {
         Self::Schwab,
         Self::Massive,
         Self::MetaTrader,
-        Self::SecEdgar,
         Self::Sync,
         Self::TradingView,
     ];

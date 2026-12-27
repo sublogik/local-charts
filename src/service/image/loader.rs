@@ -17,6 +17,7 @@
 
 use crate::service::cache::disk::{self, DiskCache, Kind, digest_name};
 use crate::service::work_queue;
+use degenview_market_core::lock::lock;
 use eframe::egui::{
     self,
     load::{Bytes, BytesLoadResult, BytesLoader, BytesPoll, LoadError},
@@ -31,6 +32,8 @@ const SOFT_TTL: Duration = Duration::from_secs(30 * 86_400);
 const FAILURE_RETRY: Duration = Duration::from_secs(180);
 /// The largest image worth caching; a logo is a few kilobytes.
 const MAX_IMAGE_BYTES: u64 = 1024 * 1024;
+/// Maximum in-memory bytes retained for ready images; disk cache serves evicted misses.
+const MAX_MEMORY_BYTES: usize = 24 * 1024 * 1024;
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 /// Downloads an image's bytes.
@@ -40,6 +43,7 @@ enum Entry {
     Ready {
         bytes: Arc<[u8]>,
         mime: &'static str,
+        last_used: u64,
     },
     Pending,
     Failed {
@@ -56,12 +60,74 @@ enum Mode {
     Refresh,
 }
 
+#[derive(Default)]
+struct CacheState {
+    entries: HashMap<String, Entry>,
+    ready_bytes: usize,
+    clock: u64,
+}
+
+impl CacheState {
+    fn next_tick(&mut self) -> u64 {
+        self.clock = self.clock.saturating_add(1);
+        self.clock
+    }
+
+    fn insert_ready(&mut self, uri: String, bytes: Arc<[u8]>, mime: &'static str) {
+        let added = bytes.len();
+        let last_used = self.next_tick();
+        if let Some(Entry::Ready { bytes: old, .. }) = self.entries.insert(
+            uri,
+            Entry::Ready {
+                bytes,
+                mime,
+                last_used,
+            },
+        ) {
+            self.ready_bytes = self.ready_bytes.saturating_sub(old.len());
+        }
+        self.ready_bytes += added;
+    }
+
+    fn remove(&mut self, uri: &str) {
+        if let Some(Entry::Ready { bytes, .. }) = self.entries.remove(uri) {
+            self.ready_bytes = self.ready_bytes.saturating_sub(bytes.len());
+        }
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.ready_bytes = 0;
+    }
+
+    fn evict_to_budget(&mut self, max_bytes: usize) {
+        while self.ready_bytes > max_bytes {
+            let oldest = self
+                .entries
+                .iter()
+                .filter_map(|(key, entry)| match entry {
+                    Entry::Ready {
+                        bytes, last_used, ..
+                    } => Some((key, *last_used, bytes.len())),
+                    _ => None,
+                })
+                .min_by_key(|(_, last_used, _)| *last_used)
+                .map(|(key, _, _)| key.clone());
+            let Some(key) = oldest else {
+                break;
+            };
+            self.remove(&key);
+        }
+    }
+}
+
 struct Inner {
     disk: &'static DiskCache,
     fetch: Fetch,
     spawn: Box<dyn Fn(Job) + Send + Sync>,
     failure_retry: Duration,
-    entries: Mutex<HashMap<String, Entry>>,
+    max_memory_bytes: usize,
+    state: Mutex<CacheState>,
 }
 
 pub struct CachedImageLoader {
@@ -102,7 +168,8 @@ impl CachedImageLoader {
                 fetch,
                 spawn,
                 failure_retry: FAILURE_RETRY,
-                entries: Mutex::new(HashMap::new()),
+                max_memory_bytes: MAX_MEMORY_BYTES,
+                state: Mutex::new(CacheState::default()),
             }),
         }
     }
@@ -121,9 +188,7 @@ impl BytesLoader for CachedImageLoader {
     }
 
     fn forget(&self, uri: &str) {
-        if let Ok(mut entries) = self.inner.entries.lock() {
-            entries.remove(uri);
-        }
+        lock(&self.inner.state).remove(uri);
     }
 
     fn forget_all(&self) {
@@ -131,23 +196,14 @@ impl BytesLoader for CachedImageLoader {
     }
 
     fn has_pending(&self) -> bool {
-        self.inner.entries.lock().is_ok_and(|entries| {
-            entries
-                .values()
-                .any(|entry| matches!(entry, Entry::Pending))
-        })
+        lock(&self.inner.state)
+            .entries
+            .values()
+            .any(|entry| matches!(entry, Entry::Pending))
     }
 
     fn byte_size(&self) -> usize {
-        self.inner.entries.lock().map_or(0, |entries| {
-            entries
-                .values()
-                .map(|entry| match entry {
-                    Entry::Ready { bytes, .. } => bytes.len(),
-                    _ => 0,
-                })
-                .sum()
-        })
+        lock(&self.inner.state).ready_bytes
     }
 }
 
@@ -165,25 +221,28 @@ fn ready(bytes: &Arc<[u8]>, mime: &'static str) -> BytesLoadResult {
 
 impl Inner {
     fn forget_all(&self) {
-        if let Ok(mut entries) = self.entries.lock() {
-            entries.clear();
-        }
+        lock(&self.state).clear();
     }
 
     fn load(self: &Arc<Self>, ctx: &egui::Context, uri: &str) -> BytesLoadResult {
         {
-            let Ok(mut entries) = self.entries.lock() else {
-                return Err(LoadError::Loading("image cache unavailable".to_owned()));
-            };
-            match entries.get(uri) {
-                Some(Entry::Ready { bytes, mime }) => return ready(bytes, mime),
+            let mut state = lock(&self.state);
+            let hit = match state.entries.get(uri) {
+                Some(Entry::Ready { bytes, mime, .. }) => Some((Arc::clone(bytes), *mime)),
                 Some(Entry::Pending) => return Ok(BytesPoll::Pending { size: None }),
                 Some(Entry::Failed { retry_at, message }) if Instant::now() < *retry_at => {
                     return Err(LoadError::Loading(message.clone()));
                 }
-                _ => {}
+                _ => None,
+            };
+            if let Some((bytes, mime)) = hit {
+                let tick = state.next_tick();
+                if let Some(Entry::Ready { last_used, .. }) = state.entries.get_mut(uri) {
+                    *last_used = tick;
+                }
+                return ready(&bytes, mime);
             }
-            entries.insert(uri.to_owned(), Entry::Pending);
+            state.entries.insert(uri.to_owned(), Entry::Pending);
         }
 
         if let Some(stored) = self.disk.read(Kind::Images, &digest_name(uri))
@@ -192,8 +251,10 @@ impl Inner {
             let stale = stored.age(SystemTime::now()) > SOFT_TTL;
             let bytes: Arc<[u8]> = stored.bytes.into();
             let result = ready(&bytes, mime);
-            if let Ok(mut entries) = self.entries.lock() {
-                entries.insert(uri.to_owned(), Entry::Ready { bytes, mime });
+            {
+                let mut state = lock(&self.state);
+                state.insert_ready(uri.to_owned(), bytes, mime);
+                state.evict_to_budget(self.max_memory_bytes);
             }
             if stale {
                 self.spawn_fetch(ctx, uri, Mode::Refresh);
@@ -222,12 +283,7 @@ impl Inner {
                         .disk
                         .write(Kind::Images, &digest_name(&uri), &bytes, generation);
                     if mode == Mode::Load {
-                        inner.settle(&uri, |entry| {
-                            *entry = Entry::Ready {
-                                bytes: bytes.into(),
-                                mime,
-                            };
-                        });
+                        inner.settle_ready(&uri, bytes.into(), mime);
                     }
                 }
                 // A failed refresh leaves the stale copy showing.
@@ -243,11 +299,19 @@ impl Inner {
         }));
     }
 
+    fn settle_ready(&self, uri: &str, bytes: Arc<[u8]>, mime: &'static str) {
+        let mut state = lock(&self.state);
+        if matches!(state.entries.get(uri), Some(Entry::Pending)) {
+            state.insert_ready(uri.to_owned(), bytes, mime);
+            state.evict_to_budget(self.max_memory_bytes);
+        }
+    }
+
     /// Applies `update` to a request still waiting for its answer. If the entry is gone (the
     /// cache was cleared, or the image forgotten) the answer is no longer wanted.
     fn settle(&self, uri: &str, update: impl FnOnce(&mut Entry)) {
-        if let Ok(mut entries) = self.entries.lock()
-            && let Some(entry) = entries.get_mut(uri)
+        let mut state = lock(&self.state);
+        if let Some(entry) = state.entries.get_mut(uri)
             && matches!(entry, Entry::Pending)
         {
             update(entry);
@@ -560,5 +624,31 @@ mod tests {
         ] {
             assert_eq!(sniff_mime(rejected), None, "{rejected:?}");
         }
+    }
+
+    #[test]
+    fn memory_eviction_drops_oldest_ready_entries_while_disk_still_serves_them() {
+        let fixture = Fixture::new();
+        let mut loader = fixture.loader(false);
+        Arc::get_mut(&mut loader.inner).unwrap().max_memory_bytes = PNG.len() * 2;
+        let ctx = egui::Context::default();
+        let (u1, u2, u3) = (
+            "https://cdn.example/1.png",
+            "https://cdn.example/2.png",
+            "https://cdn.example/3.png",
+        );
+        for url in [u1, u2, u3] {
+            let _ = loader.load(&ctx, url);
+        }
+        assert_eq!(loader.byte_size(), PNG.len() * 2);
+        let state = lock(&loader.inner.state);
+        assert!(!state.entries.contains_key(u1));
+        assert!(state.entries.contains_key(u2));
+        assert!(state.entries.contains_key(u3));
+        drop(state);
+
+        // Evicted image reloads from disk without another network fetch.
+        assert!(is_ready(&loader.load(&ctx, u1)));
+        assert_eq!(fixture.fetches(), 3);
     }
 }

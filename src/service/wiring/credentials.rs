@@ -72,6 +72,10 @@ impl Credentials for KeychainCredentials<'_> {
         crate::service::equity_access::token(source)
     }
 
+    fn invalidate_equity_token(&self, source: degenview_market_core::DataSource, rejected: &str) {
+        crate::service::equity_access::invalidate(source, rejected);
+    }
+
     fn alpaca(&self) -> Option<AlpacaAuth> {
         api_keys::alpaca_credentials_with(self.alpaca, self.alpaca_sign_in, &self.env)
     }

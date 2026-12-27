@@ -86,7 +86,7 @@ so they compare; the average counts the current day. For US stocks daily candles
 consolidated (SIP) bars, 15 minutes late on the Basic plan, so the figures are whole-market volume,
 unlike the IEX volume of an intraday chart. The sidebar's scroll bars are always shown.
 
-Under the watchlist's detail card, a US stock (an Alpaca market) is summed up
+Under the watchlist's detail card, a US stock (any US stock feed via `is_us_stock()`, not only Alpaca) is summed up
 (`ui/fundamentals/summary/`): key stats, quarterly diluted EPS, dividends with the payout ratio,
 and one statement charted over five years or quarters, with buttons into the Financials window at
 that page. The panel then scrolls and can be dragged taller; other markets keep the fixed card.
@@ -106,7 +106,7 @@ seasonals, technicals, analyst ratings, bonds and options.
 - **Asking is the only trigger.** A view calls `FundamentalsHost::view` each frame it shows
   something. Nothing is scheduled, so a hidden tab downloads nothing. An MCP client asking
   for company data is the one other trigger (`FundamentalsHost::ask`, on that call only).
-- **Only Alpaca markets are securities** (`host::fundamentals::security`). Never match another
+- **Only US stock markets are securities** (`host::fundamentals::security`, via `DataSource::is_us_stock`). Never match another
   source's symbol to a company.
 - **Markers never touch prices or the scale.** Alpaca's candles are already
   adjusted for splits, not for dividends (`adjustment=split`); showing either changes no data.

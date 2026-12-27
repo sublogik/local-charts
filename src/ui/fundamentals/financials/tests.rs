@@ -235,3 +235,63 @@ fn an_earnings_row_shows_what_its_report_stated_not_a_later_restatement() {
     assert!(shows(100e9), "{words:?}");
     assert!(!shows(103e9), "{words:?}");
 }
+
+#[test]
+fn missing_sec_contact_offers_a_button_to_open_sec_edgar_settings() {
+    let mut snapshot = snapshot();
+    snapshot.filings.data = None;
+    snapshot.filings.loading = false;
+    snapshot.filings.error = Some(degenview_fundamentals::Error::MissingContact);
+    let mut screen = Screen::new(vec2(920.0, 700.0));
+    let mut state = FinancialsState::default();
+    let input = Input {
+        symbol: "AAPL",
+        snapshot: &snapshot,
+        price: None,
+        today: day("2026-02-02"),
+    };
+    let mut asked = None;
+    let mut draw = |screen: &mut Screen, events: Vec<egui::Event>, asked: &mut Option<Asked>| {
+        screen.run(events, |ui| {
+            egui::Frame::new()
+                .fill(theme::chrome())
+                .inner_margin(egui::Margin::same(20))
+                .show(ui, |ui| {
+                    if let Some(a) = show(ui, &mut state, &input) {
+                        *asked = Some(a);
+                    }
+                });
+        })
+    };
+    let mut out = draw(&mut screen, vec![], &mut asked);
+    for _ in 0..3 {
+        out = draw(&mut screen, vec![], &mut asked);
+    }
+    let pos = Screen::position_of(&out, "Set up SEC EDGAR").expect("Set up SEC EDGAR button");
+    draw(
+        &mut screen,
+        vec![egui::Event::PointerMoved(pos)],
+        &mut asked,
+    );
+    draw(
+        &mut screen,
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        }],
+        &mut asked,
+    );
+    draw(
+        &mut screen,
+        vec![egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        }],
+        &mut asked,
+    );
+    assert_eq!(asked, Some(Asked::SecSettings));
+}

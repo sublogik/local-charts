@@ -40,8 +40,12 @@ fn spec(preset: Preset, filters: Filters, scan: &str) -> ScannerSubscription {
             value: n.to_string(),
         })
     };
-    if let Some(rule) = filters.rule(preset, Metric::MarketCap) {
-        add("marketCapAbove1e6", rule.value);
+    if let Some(floor) = filters
+        .rule(preset, Metric::MarketCap)
+        .and_then(|r| r.floor())
+        .filter(|n| n.is_finite() && *n > 0.)
+    {
+        add("marketCapAbove1e6", floor);
     }
     let mut monthly_returns = BTreeMap::<u16, f64>::new();
     for (id, rule) in filters.active(preset) {
@@ -88,17 +92,16 @@ impl TwsGateway {
         filters: Filters,
         scan: &str,
     ) -> Result<Vec<Candidate>, Error> {
-        let cap_filter = filters.rule(preset, Metric::MarketCap);
+        let cap_floor = filters
+            .rule(preset, Metric::MarketCap)
+            .and_then(|r| r.floor())
+            .filter(|n| n.is_finite() && *n > 0.);
         let spec = spec(preset, filters, scan);
         let (subscription, _count) = self.dispatch(super::Kind::Scan, |client| {
             client.scanner_subscription(&spec)
         })?;
         let stop = Instant::now() + Duration::from_secs(12);
-        let cap = if let Some(rule) = cap_filter {
-            Cap::AtLeast(rule.value)
-        } else {
-            Cap::Unknown
-        };
+        let cap = cap_floor.map_or(Cap::Unknown, Cap::AtLeast);
         while let Some(left) = stop.checked_duration_since(Instant::now()) {
             match subscription.next_timeout(left) {
                 Some(Ok(SubscriptionItem::Data(rows))) => {
@@ -291,5 +294,34 @@ mod tests {
             tags(ceiling),
             vec![("marketCapAbove1e6".to_owned(), "300".to_owned())]
         );
+    }
+
+    #[test]
+    fn market_cap_tag_only_emits_for_floor_comparisons() {
+        use degenview_market_core::screener::{Comparison, Rule};
+
+        let preset = Preset::Liquid;
+        for (comparison, expects_tag) in [
+            (Comparison::AtLeast, true),
+            (Comparison::Above, true),
+            (Comparison::Between, true),
+            (Comparison::AtMost, false),
+            (Comparison::Below, false),
+        ] {
+            let mut filters = preset.defaults();
+            let rule = Rule {
+                comparison,
+                value: 300.0,
+                upper: 900.0,
+                ..Metric::MarketCap.suggested(preset)
+            };
+            assert!(filters.set(preset, Metric::MarketCap, Some(rule)));
+            let sub = spec(preset, filters, code(preset));
+            let has_cap = sub
+                .filter_options
+                .iter()
+                .any(|tv| tv.tag == "marketCapAbove1e6");
+            assert_eq!(has_cap, expects_tag, "{comparison:?}");
+        }
     }
 }

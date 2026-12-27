@@ -1,9 +1,48 @@
 //! Twelve simple moving averages on US trading dates. A week starts on
 //! Monday. An unfinished period ends at the most recent regular-session bar.
 use crate::{Kline, calendar::civil_from_days, market::session::bar_day};
+use serde::{Deserialize, Serialize};
 
 pub const PERIODS: [usize; 4] = [20, 50, 100, 200];
 pub const ALL_MAS: u16 = (1 << 12) - 1;
+
+/// Unit used to measure distance from a moving average in proximity filters.
+#[derive(
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize,
+)]
+pub enum ProximityUnit {
+    #[default]
+    Percent,
+    Dollars,
+}
+
+/// Which side of a moving average qualifies in a proximity filter.
+#[derive(
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize,
+)]
+pub enum ProximitySide {
+    #[default]
+    Any,
+    Above,
+    Below,
+}
+
+/// Backward-compatible proximity mode for a `Metric::MaDistance` rule.
+#[derive(
+    Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize,
+)]
+pub struct MaProximity {
+    #[serde(default)]
+    pub unit: ProximityUnit,
+    #[serde(default)]
+    pub side: ProximitySide,
+}
+
+impl MaProximity {
+    pub fn is_default(self) -> bool {
+        self.unit == ProximityUnit::Percent && self.side == ProximitySide::Any
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MovingAverages {
@@ -90,6 +129,30 @@ impl MovingAverages {
             dollars,
             percent,
         })
+    }
+
+    /// Non-negative distance to the MA at `index` in `mode.unit`, returning `None` if unavailable
+    /// or when the close is on the wrong side of the MA for `mode.side`.
+    pub fn proximity(&self, index: usize, mode: MaProximity) -> Option<f64> {
+        let d = self.distance(index)?;
+        let signed = match mode.unit {
+            ProximityUnit::Percent => d.percent,
+            ProximityUnit::Dollars => d.dollars,
+        };
+        match mode.side {
+            ProximitySide::Any => Some(signed.abs()),
+            ProximitySide::Above => (signed >= 0.0).then_some(signed),
+            ProximitySide::Below => (signed <= 0.0).then_some(-signed),
+        }
+    }
+
+    /// Whether the close is within `limit` (inclusive) of the MA at `index` under `mode`.
+    pub fn within(&self, index: usize, limit: f64, mode: MaProximity) -> bool {
+        limit.is_finite()
+            && limit >= 0.0
+            && self
+                .proximity(index, mode)
+                .is_some_and(|dist| dist <= limit)
     }
 
     pub fn closest(&self, selected: u16, dollars: bool) -> Option<Distance> {

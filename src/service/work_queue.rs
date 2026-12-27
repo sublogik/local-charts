@@ -368,6 +368,9 @@ struct Lanes {
     /// requests, and a call waits as long as the program takes to answer or to be found: no chart
     /// of another provider waits behind it.
     ibkr: WorkQueue,
+    /// Background Interactive Brokers work (older pages, screener scans): one worker so
+    /// interactive searches and chart switches on [`Self::ibkr`] never stall behind it.
+    ibkr_background: WorkQueue,
     schwab: WorkQueue,
     massive: WorkQueue,
     /// Alpaca's requests go at once while its budget has room, so as many as the general workers.
@@ -402,6 +405,7 @@ impl Lanes {
             deriv_older: WorkQueue::new(1),
             metatrader: WorkQueue::set_aside(2),
             ibkr: WorkQueue::set_aside(2),
+            ibkr_background: WorkQueue::set_aside(1),
             schwab: WorkQueue::set_aside(2),
             massive: WorkQueue::set_aside(1),
             alpaca: WorkQueue::set_aside(4),
@@ -455,10 +459,22 @@ impl Lanes {
         self.of(source)
     }
 
+    /// [`Self::of`] for background work (such as screener scans) that must not block interactive
+    /// searches or chart switches.
+    fn of_background(&self, source: DataSource) -> &WorkQueue {
+        if source == DataSource::Ibkr {
+            return &self.ibkr_background;
+        }
+        self.of(source)
+    }
+
     /// [`Self::of_market`] for the candles before the ones a chart holds.
     fn of_older(&self, source: DataSource, symbol: &str) -> &WorkQueue {
         if source == DataSource::Deriv {
             return &self.deriv_older;
+        }
+        if source == DataSource::Ibkr {
+            return &self.ibkr_background;
         }
         self.of_market(source, symbol)
     }
@@ -516,6 +532,17 @@ pub fn start_for<T: Send + 'static>(
     LANES.of(source).start(notify, job)
 }
 
+/// Runs a background request (such as a screener scan) to `source`'s provider on the workers
+/// that suit it: Interactive Brokers gets its own single background worker so interactive searches
+/// and chart switches never stall behind multi-minute scans.
+pub fn start_background_for<T: Send + 'static>(
+    source: DataSource,
+    notify: Option<Notify>,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Pending<T> {
+    LANES.of_background(source).start(notify, job)
+}
+
 /// [`submit_for`] a request for the market `symbol` names: a formula's go where its markets'
 /// providers let them.
 pub fn submit_for_market(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
@@ -568,6 +595,16 @@ mod tests {
         assert!(!std::ptr::eq(
             lanes.of_older(DataSource::Deriv, "R_75"),
             newest
+        ));
+        let ibkr_interactive = lanes.of_market(DataSource::Ibkr, "AAPL");
+        let ibkr_older = lanes.of_older(DataSource::Ibkr, "AAPL");
+        let ibkr_background = lanes.of_background(DataSource::Ibkr);
+        assert!(!std::ptr::eq(ibkr_older, ibkr_interactive));
+        assert!(std::ptr::eq(ibkr_older, ibkr_background));
+        assert!(std::ptr::eq(ibkr_background, &lanes.ibkr_background));
+        assert!(std::ptr::eq(
+            lanes.of_background(DataSource::Yahoo),
+            lanes.of(DataSource::Yahoo)
         ));
         assert!(std::ptr::eq(
             lanes.of_older(DataSource::Kraken, "BTC/USD"),
@@ -726,6 +763,8 @@ mod tests {
             poll_until(&mut queue.start(None, may_wait_for_budget)).expect("an answer")
         };
         assert!(may_wait(lanes.of(DataSource::Alpaca)));
+        assert!(may_wait(lanes.of(DataSource::Ibkr)));
+        assert!(may_wait(lanes.of_background(DataSource::Ibkr)));
         assert!(may_wait(lanes.of(DataSource::Binance)));
         assert!(may_wait(lanes.of_market(DataSource::Binance, "BTCUSDT.P")));
         assert!(!may_wait(&lanes.general), "Pine scripts and the like");

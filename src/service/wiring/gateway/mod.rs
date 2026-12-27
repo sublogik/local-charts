@@ -35,6 +35,7 @@ use degenview_market_core::lock::lock;
 use ibapi::client::blocking::Client;
 use ibapi::market_data::MarketDataType;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -85,6 +86,9 @@ pub struct TwsGateway {
     opening: Mutex<HashMap<bars::LiveKey, std::sync::Weak<Mutex<()>>>>,
     patience: bars::Patience,
     details: Mutex<HashMap<String, lookup::Details>>,
+    /// Bumped whenever the connection is reset or switched to another endpoint so cached symbol
+    /// searches never bleed across connections (without taking `symbol_search` under `link`).
+    generation: AtomicU64,
 }
 
 impl Drop for TwsGateway {
@@ -103,6 +107,19 @@ impl TwsGateway {
         for (_, live) in lock(&self.live).drain() {
             live.stop();
         }
+    }
+
+    /// Clears state tied to the previous connection or endpoint. Never locks `symbol_search` so
+    /// callers holding `symbol_search` during a reconnect cannot deadlock; `search` observes the
+    /// bumped generation instead.
+    fn reset(&self) {
+        self.stop_live();
+        lock(&self.details).clear();
+        self.generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
     }
 
     /// A gateway that reaches the program by `connection` whatever the setting says.
@@ -136,8 +153,7 @@ impl TwsGateway {
         }
         // Retire everything belonging to the previous endpoint before a
         // replacement client is allowed to serve even a cache hit.
-        self.stop_live();
-        lock(&self.details).clear();
+        self.reset();
         *link = Some(Link::Idle);
         match connect(&wanted) {
             Ok((client, address)) => {
@@ -167,7 +183,7 @@ impl TwsGateway {
         if matches!(link.as_ref(), Some(Link::Up { client: held, .. }) if Arc::ptr_eq(held, client))
         {
             *link = Some(Link::Idle);
-            self.stop_live();
+            self.reset();
         }
     }
 

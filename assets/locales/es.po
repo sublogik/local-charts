@@ -29129,3 +29129,53 @@ msgstr "Incluye la apariencia, los ajustes de los gráficos, los atajos de tecla
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "Abrir calendario"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "Bróker o clave API"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "Solo correo"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "Exportar filtro"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "Importar filtros"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "Entraron"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "Salieron"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "No se pudo leer o escribir el archivo de plantilla."
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "Se importó {count} filtro."
+msgstr[1] "Se importaron {count} filtros."
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "Archivo de plantilla de filtro no válido."
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "Filtro exportado."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "¿Cómo configuro SEC EDGAR?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR es gratuito y no requiere cuenta ni clave API. Abre Datos de mercado → SEC EDGAR e introduce tu correo electrónico. Solo se envía a sec.gov en cada solicitud.\nUna vez guardado, los gráficos de acciones de EE. UU. muestran fechas de resultados, la ventana Finanzas carga estados y ratios, y el filtro puede ejecutar criterios fundamentales en las fuentes de acciones de EE. UU."

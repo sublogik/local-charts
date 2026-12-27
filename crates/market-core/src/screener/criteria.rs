@@ -1,6 +1,6 @@
 //! Numeric filters use the same values in the editor, in the table and on
 //! the worker. A missing measurement never passes an enabled condition.
-use super::{Cap, Extended, Filters, Metrics, Preset};
+use super::{Cap, Extended, Filters, MaProximity, Metrics, Preset};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -585,8 +585,11 @@ impl Metric {
                     60
                 })
                     .contains(&rule.period)
-            } else if let Report(key) | Growth(key) = self {
+            } else if let Report(key) = self {
                 key < 62 && rule.period <= 4
+            } else if let Growth(key) = self {
+                // Period 0 ("latest") is only valid for Report; Growth requires FY/FQ/FH/TTM.
+                key < 62 && (1..=4).contains(&rule.period)
             } else if let Valuation(key) = self {
                 key < 9 && rule.period == 0
             } else if self == Candle {
@@ -596,6 +599,20 @@ impl Metric {
             } else {
                 rule.period == 0
             }
+    }
+    /// Number of completed bars needed to compute this metric at `period`.
+    pub fn required_bars(self, period: u16) -> usize {
+        let n = usize::from(period);
+        match self {
+            Rsi | Atr | AtrPercent | Ema | VsEma | CrossEma | Rma | VsRma | Adx | DiPlus
+            | DiMinus | KcTop | KcBottom | Dema | VsDema | Tema | VsTema | StochRsi => n * 6 + 1,
+            Macd | MacdSignal | MacdHist => 150,
+            Ao => 34,
+            Uo => 29,
+            Candle => 6,
+            Hma | VsHma => n + (n as f64).sqrt().ceil() as usize,
+            _ => n + 3,
+        }
     }
     pub fn reading(self, m: &Metrics, cap: Cap, rule: Rule) -> Option<f64> {
         if let Some(result) = m.instances.get(&rule.field(self)) {
@@ -681,6 +698,11 @@ impl Filters {
         }) {
             return false;
         }
+        let removed_ma = if id == MaDistance && value.is_none() {
+            self.rule(preset, MaDistance).map(|r| r.period)
+        } else {
+            None
+        };
         let mut value = value;
         if value.is_none()
             && let Some(i) = self.repeats.iter().position(|v| v.0 == id)
@@ -691,6 +713,27 @@ impl Filters {
             self.edits.remove(&id);
         } else {
             self.edits.insert(id, value);
+        }
+        if let Some(period) = removed_ma
+            && !self
+                .active(preset)
+                .any(|(other, r)| other == MaDistance && r.period == period)
+        {
+            self.ma_proximity.remove(&period);
+        }
+        true
+    }
+    pub fn ma_proximity(&self, period: u16) -> MaProximity {
+        self.ma_proximity.get(&period).copied().unwrap_or_default()
+    }
+    pub fn set_ma_proximity(&mut self, period: u16, mode: MaProximity) -> bool {
+        if period >= 12 {
+            return false;
+        }
+        if mode.is_default() {
+            self.ma_proximity.remove(&period);
+        } else {
+            self.ma_proximity.insert(period, mode);
         }
         true
     }
@@ -730,6 +773,13 @@ impl Filters {
                 self.repeats[i].1 = rule;
             } else {
                 self.repeats.remove(i);
+                if id == MaDistance
+                    && !self
+                        .active(preset)
+                        .any(|(other, r)| other == MaDistance && r.period == key.period)
+                {
+                    self.ma_proximity.remove(&key.period);
+                }
             }
         } else {
             return self.set(preset, id, next);
@@ -741,14 +791,16 @@ impl Filters {
             return false;
         }
         let mut seen = std::collections::BTreeSet::new();
-        self.repeats.iter().all(|&(id, r)| {
-            id.repeatable()
-                && self.rule(preset, id).is_some()
-                && self
-                    .rule(preset, id)
-                    .is_none_or(|base| base.field(id) != r.field(id))
-                && seen.insert(r.field(id))
-        }) && self.active(preset).all(|(id, rule)| id.valid(rule))
+        self.ma_proximity.keys().all(|&period| period < 12)
+            && self.repeats.iter().all(|&(id, r)| {
+                id.repeatable()
+                    && self.rule(preset, id).is_some()
+                    && self
+                        .rule(preset, id)
+                        .is_none_or(|base| base.field(id) != r.field(id))
+                    && seen.insert(r.field(id))
+            })
+            && self.active(preset).all(|(id, rule)| id.valid(rule))
     }
     pub fn active(&self, preset: Preset) -> impl Iterator<Item = (Metric, Rule)> + '_ {
         self.primary(preset).chain(self.repeats.iter().copied())
@@ -771,12 +823,17 @@ impl Filters {
     fn matches_prices(&self, preset: Preset, m: &Metrics, cap: Cap, only_daily: bool) -> bool {
         self.active(preset)
             .filter(|(id, r)| {
-                !only_daily || (r.interval == Interval::Day && (!id.months() || r.period <= 12))
+                !only_daily
+                    || (r.interval == Interval::Day
+                        && (!id.months() || r.period <= 12)
+                        && (id.financial() || id.months() || id.required_bars(r.period) <= 286))
             })
             .filter(|(id, _)| !id.extended() && *id != MaDistance && !id.financial())
             .all(|(id, rule)| {
                 if let (MarketCap, Cap::AtLeast(floor)) = (id, cap) {
-                    return matches!(rule.comparison, AtLeast | Above) && rule.accepts(Some(floor));
+                    // A provider floor guarantees >= floor, so both AtLeast and Above match when
+                    // floor >= threshold (avoiding the always-false `v > v` comparison for Above).
+                    return matches!(rule.comparison, AtLeast | Above) && floor >= rule.value;
                 }
                 rule.accepts(id.reading(m, cap, rule))
             })
@@ -784,7 +841,12 @@ impl Filters {
     pub fn matches_average(&self, preset: Preset, m: &Metrics) -> bool {
         self.active(preset)
             .filter(|(id, _)| *id == MaDistance)
-            .all(|(_, r)| r.accepts(MaDistance.reading(m, Cap::Unknown, r)))
+            .all(|(_, r)| {
+                r.accepts(
+                    m.averages
+                        .proximity(usize::from(r.period), self.ma_proximity(r.period)),
+                )
+            })
     }
     pub fn matches(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
         self.matches_daily(preset, m, cap)

@@ -351,18 +351,100 @@ pub(super) fn header(
         Icon::ChevronDown,
         theme::text_secondary(),
     );
-    view.screens.menu(
+    if let Some(menu_action) = view.screens.menu(
         ui,
         &trigger,
         prefs,
         hidden,
         &mut view.desk,
         &mut view.section,
-    );
-    let space = csv.left() - end - 28.0;
+    ) {
+        action = Some(menu_action);
+    }
+    let mut after_title = end;
+    if !data.daily
+        && let Some(diff) = data.scan_diff
+    {
+        let plus = format!("+{}", diff.entered.len());
+        let minus = format!("−{}", diff.exited.len());
+        let pw = size(ui, &plus, 11.5, kit::SEMIBOLD);
+        let mw = size(ui, &minus, 11.5, kit::SEMIBOLD);
+        let sw = size(ui, " / ", 11.5, kit::REGULAR);
+        let badge_w = pw + sw + mw + 14.0;
+        if csv.left() - after_title - 20.0 >= badge_w {
+            let badge = at(after_title + 8.0, y, badge_w, 22.0);
+            ui.painter().rect_filled(badge, 5.0, theme::ink(14));
+            ui.painter().rect_stroke(
+                badge,
+                5.0,
+                Stroke::new(1.0, theme::ink(24)),
+                egui::StrokeKind::Inside,
+            );
+            let mut tx = badge.left() + 7.0;
+            let p_color = if diff.entered.is_empty() {
+                theme::text_secondary()
+            } else {
+                theme::WIN
+            };
+            let m_color = if diff.exited.is_empty() {
+                theme::text_secondary()
+            } else {
+                theme::LOSS
+            };
+            ma::label(
+                ui,
+                at(tx, y, pw + 1.0, 20.0),
+                &plus,
+                false,
+                p_color,
+                11.5,
+                kit::SEMIBOLD,
+            );
+            tx += pw;
+            ma::label(
+                ui,
+                at(tx, y, sw + 1.0, 20.0),
+                " / ",
+                false,
+                theme::text_tertiary(),
+                11.5,
+                kit::REGULAR,
+            );
+            tx += sw;
+            ma::label(
+                ui,
+                at(tx, y, mw + 1.0, 20.0),
+                &minus,
+                false,
+                m_color,
+                11.5,
+                kit::SEMIBOLD,
+            );
+            let preview = |list: &[String]| {
+                if list.is_empty() {
+                    "—".to_owned()
+                } else if list.len() > 20 {
+                    format!("{}, …", list[..20].join(", "))
+                } else {
+                    list.join(", ")
+                }
+            };
+            let tip = format!(
+                "{}: {}\n{}: {}",
+                tr!("Entered"),
+                preview(&diff.entered),
+                tr!("Exited"),
+                preview(&diff.exited)
+            );
+            ui.interact(badge, ui.scope_id().with("scan-diff"), Sense::hover())
+                .on_hover_text(tip);
+            after_title = badge.right();
+        }
+    }
+    let space = csv.left() - after_title - 28.0;
     if data.daily {
         let row = if space > 260. {
-            at(end + 14., y, space, 31.)
+            at(after_title + 14., y, space, 31.)
         } else {
             strip(ui, 35.).shrink2(vec2(18., 0.))
         };
@@ -383,7 +465,7 @@ pub(super) fn header(
             action = Some(Action::Unload);
         }
     } else if space >= 465.0 {
-        sources(ui, at(end + 16.0, y, space, 32.0), prefs);
+        sources(ui, at(after_title + 16.0, y, space, 32.0), prefs);
     } else {
         let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
         sources(

@@ -373,6 +373,13 @@ impl SymbolPicker {
         self.venue = Some(source);
     }
 
+    /// Opens a fresh picker directly on a category tab (for example Crypto or Predictions)
+    /// without starting a request until clicked.
+    pub fn open_on_scope(&mut self, scope: Scope) {
+        self.open_for("", None, PickMode::Chart);
+        self.set_scope(scope);
+    }
+
     /// Opens the picker to add a chart: nothing is searched for at first (recent and popular
     /// markets show), and a pick adds a chart rather than replacing one.
     pub fn open_add(&mut self) {

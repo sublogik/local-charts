@@ -55,12 +55,22 @@ impl<const MASSIVE: bool> KlineEndpoint for History<'_, MASSIVE> {
         } else {
             limit as i64
         };
-        let days = (needed * 7 / 5 + 5).min(if base.is_intraday() {
-            // At most 34 full 24h days of base minutes in Massive's 50,000-bar window.
-            if MASSIVE { 34 } else { 30 }
+        let cap = if base.is_intraday() {
+            if MASSIVE {
+                // At most 34 full 24h days per 50,000 base bars in Massive's window, scaled by
+                // bar width so 30m-based 1h-12h charts are not truncated at 34 days.
+                (34 * minutes).min(365 * 10)
+            } else if minutes == 1 {
+                30
+            } else {
+                // Schwab accepts wider windows for coarser minute bars while keeping each page
+                // wider than PAGING.page * base so RollingWindow does not stop early.
+                (30 * minutes).min(270)
+            }
         } else {
             365 * 10
-        });
+        };
+        let days = (needed * 7 / 5 + 5).min(cap);
         let start = end.saturating_sub(days * DAY).max(0);
         let url = if MASSIVE {
             let interval = if base.is_intraday() {

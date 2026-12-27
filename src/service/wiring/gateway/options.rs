@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 
 /// How long the marks of a chain may take to arrive.
 const MARKS_WITHIN: Duration = Duration::from_secs(4);
+/// Once bid and ask have arrived for every active contract, wait briefly for trailing
+/// last/volume/open-interest ticks instead of burning the full timeout on illiquid OTM strikes.
+const QUOTED_GRACE: Duration = Duration::from_millis(800);
 /// How often the streams are read while they arrive.
 const READ_EVERY: Duration = Duration::from_millis(100);
 /// The program's sizes of a standard contract.
@@ -97,8 +100,14 @@ pub(super) fn marks(gateway: &TwsGateway, symbols: &[&str]) -> Result<Vec<Option
         .collect::<Vec<_>>();
     let (probe, rest) = contracts.split_at(contracts.len().min(1));
     let mut output = Vec::with_capacity(contracts.len());
-    for batch in std::iter::once(probe).chain(rest.chunks(QUOTE_BATCH)) {
-        if read_batch(gateway, batch, &mut output)? {
+    for (index, batch) in std::iter::once(probe)
+        .chain(rest.chunks(QUOTE_BATCH))
+        .enumerate()
+    {
+        if let Some(error) = read_batch(gateway, batch, &mut output)? {
+            if index == 0 {
+                return Err(error);
+            }
             break;
         }
     }
@@ -109,7 +118,7 @@ fn read_batch(
     gateway: &TwsGateway,
     batch: &[(&str, Right)],
     output: &mut Vec<OptionMark>,
-) -> Result<bool, Error> {
+) -> Result<Option<Error>, Error> {
     let mut streams = Vec::with_capacity(batch.len());
     for &(symbol, right) in batch {
         let (subscription, request) = gateway.dispatch(super::Kind::Quote, |client| {
@@ -122,23 +131,32 @@ fn read_batch(
             symbol: symbol.to_owned(),
             ..OptionMark::default()
         };
-        streams.push((subscription, request, right, mark, false));
+        streams.push((subscription, request, right, mark, None::<Instant>, false));
     }
     let asked = Instant::now();
-    let mut refused = false;
-    while !refused
+    let mut refused: Option<Error> = None;
+    while refused.is_none()
         && asked.elapsed() < MARKS_WITHIN
-        && streams.iter().any(|(.., mark, done)| !done && !whole(mark))
+        && streams
+            .iter()
+            .any(|(.., mark, quoted_at, done)| !batch_settled(*done, mark, *quoted_at))
     {
         std::thread::sleep(READ_EVERY);
-        for (subscription, _, right, mark, done) in &mut streams {
+        for (subscription, _, right, mark, quoted_at, done) in &mut streams {
             while let Some(item) = subscription.try_next() {
                 match item {
-                    Ok(SubscriptionItem::Data(tick)) => take(mark, *right, tick),
+                    Ok(SubscriptionItem::Data(tick)) => {
+                        take(mark, *right, tick);
+                        if mark.bid.is_some() && mark.ask.is_some() {
+                            quoted_at.get_or_insert_with(Instant::now);
+                        }
+                    }
                     Ok(SubscriptionItem::Notice(notice)) if !notice.is_error() => {}
                     Ok(SubscriptionItem::Notice(notice)) | Err(ibapi::Error::Notice(notice)) => {
-                        refused |= matches!(notice.code, 100 | 101 | 354 | 10089 | 10168);
-                        gateway.meter.refused(notice.code, notice.message);
+                        let error = gateway.meter.refused(notice.code, notice.message);
+                        if matches!(notice.code, 100 | 101 | 354 | 10089 | 10168) {
+                            refused.get_or_insert(error);
+                        }
                         *done = true;
                         break;
                     }
@@ -155,9 +173,14 @@ fn read_batch(
             }
         }
     }
-    output.extend(streams.into_iter().map(|(_, _, _, mark, _)| mark));
+    output.extend(streams.into_iter().map(|(_, _, _, mark, _, _)| mark));
     Ok(refused)
 }
+
+fn batch_settled(done: bool, mark: &OptionMark, quoted_at: Option<Instant>) -> bool {
+    done || whole(mark) || quoted_at.is_some_and(|at| at.elapsed() >= QUOTED_GRACE)
+}
+
 fn whole(mark: &OptionMark) -> bool {
     mark.bid.is_some()
         && mark.ask.is_some()
@@ -168,7 +191,7 @@ fn whole(mark: &OptionMark) -> bool {
 
 fn take(mark: &mut OptionMark, right: Right, tick: TickTypes) {
     let price = |mark: &mut OptionMark, kind: TickType, price: f64| {
-        if price > 0.0 {
+        if price.is_finite() && price > 0.0 {
             match kind {
                 TickType::Bid | TickType::DelayedBid => mark.bid = Some(price),
                 TickType::Ask | TickType::DelayedAsk => mark.ask = Some(price),
@@ -180,7 +203,7 @@ fn take(mark: &mut OptionMark, right: Right, tick: TickTypes) {
     match tick {
         TickTypes::Price(tick) => price(mark, tick.tick_type, tick.price),
         TickTypes::PriceSize(tick) => price(mark, tick.price_tick_type, tick.price),
-        TickTypes::Size(tick) if tick.size >= 0.0 => {
+        TickTypes::Size(tick) if tick.size >= 0.0 && tick.size.is_finite() => {
             let size = Some(tick.size as u64);
             match (tick.tick_type, right) {
                 (TickType::Volume | TickType::DelayedVolume, _) => mark.volume = size,
@@ -190,5 +213,63 @@ fn take(mark: &mut OptionMark, right: Right, tick: TickTypes) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ibapi::market_data::realtime::{TickPrice, TickSize};
+
+    #[test]
+    fn non_finite_prices_and_sizes_are_ignored() {
+        let mut mark = OptionMark::default();
+        for bad in [0.0, -2.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            take(
+                &mut mark,
+                Right::Call,
+                TickTypes::Price(TickPrice {
+                    tick_type: TickType::Bid,
+                    price: bad,
+                    ..TickPrice::default()
+                }),
+            );
+        }
+        for bad in [-2.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            take(
+                &mut mark,
+                Right::Call,
+                TickTypes::Size(TickSize {
+                    tick_type: TickType::Volume,
+                    size: bad,
+                }),
+            );
+        }
+        assert_eq!((mark.bid, mark.volume), (None, None));
+        take(
+            &mut mark,
+            Right::Call,
+            TickTypes::Size(TickSize {
+                tick_type: TickType::Volume,
+                size: 0.0,
+            }),
+        );
+        assert_eq!(mark.volume, Some(0));
+    }
+
+    #[test]
+    fn batch_settles_after_bid_ask_grace_period() {
+        let quoted = OptionMark {
+            bid: Some(1.0),
+            ask: Some(1.2),
+            ..OptionMark::default()
+        };
+        assert!(!batch_settled(false, &quoted, None));
+        assert!(!batch_settled(false, &quoted, Some(Instant::now())));
+        assert!(batch_settled(
+            false,
+            &quoted,
+            Some(Instant::now() - QUOTED_GRACE)
+        ));
     }
 }

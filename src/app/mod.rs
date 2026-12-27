@@ -569,7 +569,7 @@ impl eframe::App for DegenViewApp {
         self.sync_settings_viewport(ctx);
         self.sync_doji_viewport(ctx);
         self.sync_alerts_viewport(ctx);
-        self.financials.sync_viewport(
+        if self.financials.sync_viewport(
             ctx,
             self.fundamentals
                 .clone()
@@ -578,7 +578,9 @@ impl eframe::App for DegenViewApp {
                     quotes: self.quote_book.clone(),
                     coordinator: self.quote_coordinator.clone(),
                 }),
-        );
+        ) {
+            self.open_settings_page(ctx, SettingsHost::open_sec_edgar);
+        }
         self.tick_alerts(ctx);
         // Runs once per frame (not in `ui`, which also fires for the root viewport).
         self.migrate_pine_alerts();

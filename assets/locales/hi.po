@@ -29227,3 +29227,53 @@ msgstr "इसमें रूप-रंग, चार्ट सेटिंग,
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "कैलेंडर खोलें"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "ब्रोकर या API कुंजी"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "केवल ईमेल"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "स्क्रीन निर्यात करें"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "स्क्रीन आयात करें"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "प्रविष्ट"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "बाहर"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "टेम्पलेट फ़ाइल पढ़ी या लिखी नहीं जा सकी।"
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "{count} स्क्रीन आयात की गई।"
+msgstr[1] "{count} स्क्रीन आयात की गईं।"
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "अमान्य स्क्रीन टेम्पलेट फ़ाइल।"
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "स्क्रीन निर्यात की गई।"
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "मैं SEC EDGAR कैसे सेट अप करूँ?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR निःशुल्क है और इसके लिए किसी खाते या API कुंजी की आवश्यकता नहीं है। बाज़ार डेटा → SEC EDGAR खोलें और अपना ईमेल पता दर्ज करें। यह प्रत्येक अनुरोध के साथ केवल sec.gov को भेजा जाता है।\nसहेजने के बाद, अमेरिकी स्टॉक चार्ट पर आय की तिथियाँ दिखती हैं, वित्तीय विंडो विवरण और अनुपात लोड करती है, और स्क्रीनर अमेरिकी स्टॉक फ़ीड पर मौलिक फ़िल्टर चला सकता है।"

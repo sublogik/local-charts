@@ -228,3 +228,35 @@ fn refresh_rotates_only_long_term_material_in_a_memory_backend() {
         );
     }
 }
+
+#[test]
+fn schwab_invalidate_clears_matching_token_and_preserves_newer_token() {
+    let store = ApiKeyStore::with_backend(SCHWAB_OAUTH, Box::new(MemoryBackend::default()));
+    let session = SchwabSession(Mutex::new(None));
+    let (challenge, callback) = attempt();
+    session
+        .connect(challenge, &callback, &store, |login, grant| {
+            local_exchange(login, grant, CODE_POST, 200, FIRST)
+        })
+        .unwrap();
+    session.invalidate("stale-token");
+    assert_eq!(
+        session
+            .bearer(&store, |_, _| panic!("must not refresh for wrong token"))
+            .unwrap(),
+        "sample-access"
+    );
+    session.invalidate("sample-access");
+    let refreshed = session
+        .bearer(&store, |login, grant| {
+            local_exchange(
+                login,
+                grant,
+                "grant_type=refresh_token&refresh_token=sample-refresh",
+                200,
+                NEXT,
+            )
+        })
+        .unwrap();
+    assert_eq!(refreshed, "sample-new");
+}

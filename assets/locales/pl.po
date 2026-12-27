@@ -31697,3 +31697,54 @@ msgstr "Obejmuje wygląd, ustawienia wykresów, skróty klawiszowe, filtry kalen
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "Otwórz kalendarz"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "Broker lub klucz API"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "Tylko e-mail"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "Eksportuj skaner"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "Importuj skanery"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "Nowe"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "Usunięte"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "Nie udało się odczytać lub zapisać pliku szablonu."
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "Zaimportowano {count} skaner."
+msgstr[1] "Zaimportowano {count} skanery."
+msgstr[2] "Zaimportowano {count} skanerów."
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "Nieprawidłowy plik szablonu skanera."
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "Skaner wyeksportowano."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "Jak skonfigurować SEC EDGAR?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR jest bezpłatny i nie wymaga konta ani klucza API. Otwórz Dane rynkowe → SEC EDGAR i wpisz swój adres e-mail. Jest on wysyłany wyłącznie do sec.gov przy każdym żądaniu.\nPo zapisaniu wykresy akcji z USA pokazują daty wyników, okno Finanse wczytuje sprawozdania i wskaźniki, a skaner może uruchamiać filtry fundamentalne na amerykańskich źródłach akcji."

@@ -22,6 +22,7 @@ impl Topic {
     fn mark(self, ui: &Ui, at: Pos2, ink: egui::Color32) {
         let icon = match self {
             Self::Feeds => Icon::Exchange,
+            Self::SecEdgar => Icon::SecEdgarMark,
             Self::Layout => Icon::SplitColumns,
             Self::Sessions => Icon::Clock,
             Self::Studies => Icon::ChartLine,

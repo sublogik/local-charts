@@ -709,6 +709,9 @@ fn oversized_content_and_schwab_sign_in_codes_never_leave_partial_notes() {
         "hi\tx\n".repeat(31),
         "€".repeat(2001),
         "https://127.0.0.1:8182/?code=test".into(),
+        "http://127.0.0.1:8182/?code=test".into(),
+        "HTTPS://LOCALHOST:8182/?CODE=test".into(),
+        "http://[::1]:8182/?state=abc&code=xyz".into(),
     ] {
         rig.workspace.paste_text(&rig.ctx, &text);
         assert!(rig.message().is_some_and(|(_, error)| error));

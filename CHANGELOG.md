@@ -4,6 +4,25 @@ What changed for people who use DegenView, release by release, newest first. `to
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.2.0 (2026-12-27)
+
+### New
+
+- Start free from the home screen with Yahoo Finance, crypto, prediction markets and the economic calendar first, plus a one-click SEC EDGAR setup link.
+- Open SEC EDGAR settings directly from missing-contact messages in the Screener and Financials window, or from Help & FAQ.
+- Export and import portable stock screen templates as JSON without credentials or watchlists, and see entered and exited tickers between scans.
+- Moving-average proximity filters support percent or dollar thresholds and above, below or either side of the average.
+
+### Fixed
+
+- Watchlist sparklines no longer open Interactive Brokers live bar streams, daily history requests no longer over-fetch by a year, and evicted bar streams cancel immediately with extra headroom below Interactive Brokers' 50-request cap.
+- Interactive Brokers searches and chart switches now use a dedicated lane separate from background screener scans, quote polling batches up to 8 streams at a time, and option chains settle promptly once bid and ask arrive while surfacing permission refusals.
+- Bounded in-memory caches for icons, images, trend sparklines, contract details and previous scan results prevent unbounded memory growth and remove per-frame map clones.
+- Gateway TCP connections now time out promptly for localhost and remote hosts, clear cached searches on reconnect, and ignore non-finite tick prices and sizes.
+- Schwab and Massive intraday charts beyond 15 minutes are no longer truncated at 30 or 34 days, US holidays report as closed, revoked Schwab tokens refresh immediately after 401 errors, and class-share tickers like BRK/B match cleanly.
+- Screener accuracy fixes cover long-period daily studies, negative currency CSV values, trailing blank market caps, Growth period validation, Market Cap above comparisons and flat-bar gap or inside-bar candle patterns.
+- Hardened the chart paste guard against HTTP, IPv6 loopback and uppercase OAuth sign-in callbacks, and ensured Settings backup dialogs repaint promptly after async actions.
+
 ## 1.1.2 (2026-12-27)
 
 ### Fixed

@@ -272,7 +272,7 @@ fn a_step_that_is_set_up_is_skipped_by_next_and_still_reached_by_back() {
     let assistant = rig.assistant(survey(&[
         StepKey::Alpaca,
         StepKey::CoinMarketCap,
-        StepKey::SecEdgar,
+        StepKey::Schwab,
     ]));
     rig.settle(&assistant);
     rig.click(&assistant, "Get Started");
@@ -280,7 +280,7 @@ fn a_step_that_is_set_up_is_skipped_by_next_and_still_reached_by_back() {
     rig.click(&assistant, "Skip");
     assert_eq!(
         page(&assistant),
-        Some(Page::Step(StepKey::SecEdgar)),
+        Some(Page::Step(StepKey::Schwab)),
         "CoinMarketCap has its key"
     );
     rig.click(&assistant, "Back");
@@ -293,7 +293,7 @@ fn a_key_saved_while_the_sheet_is_open_sets_its_step_up_at_once() {
     let assistant = rig.assistant(survey(&[
         StepKey::Alpaca,
         StepKey::CoinMarketCap,
-        StepKey::SecEdgar,
+        StepKey::Schwab,
     ]));
     rig.settle(&assistant);
     rig.click(&assistant, "Get Started");
@@ -302,7 +302,7 @@ fn a_key_saved_while_the_sheet_is_open_sets_its_step_up_at_once() {
     rig.keys.coinmarketcap().save("a key").expect("saved");
     rig.frame(&assistant, Vec::new());
     rig.click(&assistant, "Skip");
-    assert_eq!(page(&assistant), Some(Page::Step(StepKey::SecEdgar)));
+    assert_eq!(page(&assistant), Some(Page::Step(StepKey::Schwab)));
 }
 
 #[test]

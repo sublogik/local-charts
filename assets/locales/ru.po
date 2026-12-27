@@ -30821,3 +30821,54 @@ msgstr "Сохраняются оформление, настройки граф
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "Открыть календарь"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "Брокер или API-ключ"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "Только email"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "Экспорт скринера"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "Импорт скринеров"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "Вошли"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "Вышли"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "Не удалось прочитать или записать файл шаблона."
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "Импортирован {count} скринер."
+msgstr[1] "Импортировано {count} скринера."
+msgstr[2] "Импортировано {count} скринеров."
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "Некорректный файл шаблона скринера."
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "Скринер экспортирован."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "Как настроить SEC EDGAR?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR бесплатен и не требует учётной записи или API-ключа. Откройте «Рыночные данные» → SEC EDGAR и укажите ваш email. Он отправляется только на sec.gov с каждым запросом.\nПосле сохранения на графиках акций США отображаются даты отчётности, окно «Финансы» загружает отчёты и коэффициенты, а скринер может применять фундаментальные фильтры ко всем источникам акций США."

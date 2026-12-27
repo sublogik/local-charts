@@ -86,10 +86,6 @@ fn reusable(saved: Snapshot, now: i64, known: Option<MovingAverages>) -> Option<
     is_fresh(saved, now).then_some(saved)
 }
 
-pub fn recent(source: DataSource, ticker: &str, now: i64) -> Option<Snapshot> {
-    reusable(cached(source, ticker)?, now, None)
-}
-
 fn obtain_with(
     source: DataSource,
     ticker: &str,
@@ -170,14 +166,21 @@ pub(super) fn save(
     }
     let levels = if let Some(today) = known {
         // A different trading day or a shorter response cannot replace
-        // better data that already made it into the table.
-        let mut same = raw.marked(today.day, today.close).ok_or_else(missing)?;
-        for (dest, recent) in same.levels.iter_mut().zip(today.levels) {
-            if recent.is_some() {
-                *dest = recent;
+        // better data that already made it into the table. When 18y history and the 425d sample
+        // disagree by today's forming bar, fall back to `raw` as long as it reaches the last
+        // closed trading day rather than failing the row as NoData.
+        if let Some(mut same) = raw.marked(today.day, today.close) {
+            for (dest, recent) in same.levels.iter_mut().zip(today.levels) {
+                if recent.is_some() {
+                    *dest = recent;
+                }
             }
+            same
+        } else if raw.day >= last_closed_day(now) {
+            raw
+        } else {
+            return Err(missing());
         }
-        same
     } else {
         raw
     };
@@ -360,5 +363,43 @@ mod tests {
         };
         assert!(!day_rolled(fri_snap, session::open_ms(sat)));
         assert!(!needs_sidebar_refresh(fri_snap, session::open_ms(sat)));
+    }
+
+    #[test]
+    fn save_falls_back_to_raw_when_long_history_differs_from_known_by_one_forming_bar() {
+        let ticker = "TEST_SAVE_FALLBACK_ONE_BAR";
+        let prev = days_from_civil(2026, 6, 16);
+        let today = days_from_civil(2026, 6, 17);
+        let now = session::open_ms(today) + 3_600_000;
+        lock(&LEVELS).remove(&(DataSource::Yahoo, ticker.to_owned()));
+
+        let known = MovingAverages {
+            day: today,
+            close: 105.0,
+            levels: [Some(100.0); 12],
+        };
+        let saved = save(
+            DataSource::Yahoo,
+            ticker,
+            now,
+            Some(known),
+            &daily_bars(prev, 100.0),
+        )
+        .expect("falls back to raw when raw covers last_closed_day");
+        assert_eq!(saved.day, prev);
+        assert_eq!(saved.close, 100.0);
+
+        // Stale history older than last_closed_day is still rejected.
+        let err = save(
+            DataSource::Yahoo,
+            ticker,
+            now,
+            Some(known),
+            &daily_bars(prev - 1, 100.0),
+        )
+        .expect_err("stale history rejected");
+        assert_eq!(err.kind, ErrorKind::NoData);
+
+        lock(&LEVELS).remove(&(DataSource::Yahoo, ticker.to_owned()));
     }
 }

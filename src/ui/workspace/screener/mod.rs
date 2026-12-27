@@ -2,7 +2,7 @@
 //! the sheet only edits the parameters and reports a symbol selection.
 mod controls;
 pub(crate) mod ma;
-mod screens;
+pub mod screens;
 mod table;
 #[cfg(test)]
 mod tests;
@@ -13,6 +13,23 @@ use degenview_market_core::DataSource;
 use degenview_market_core::market::session;
 use degenview_market_core::screener::{Preset, Row};
 use eframe::egui::{self, Ui, vec2};
+use std::collections::BTreeSet;
+
+/// Tickers that entered or exited relative to the previous completed scan on the same screen.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ScanDiff {
+    pub entered: Vec<String>,
+    pub exited: Vec<String>,
+}
+
+impl ScanDiff {
+    pub fn compute(previous: &BTreeSet<String>, current: &BTreeSet<String>) -> Self {
+        Self {
+            entered: current.difference(previous).cloned().collect(),
+            exited: previous.difference(current).cloned().collect(),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct View {
@@ -40,6 +57,9 @@ pub enum Action {
     Chart(String),
     Save,
     Flag(Vec<String>),
+    SecSettings,
+    ExportTemplate,
+    ImportTemplate,
 }
 
 #[derive(Default)]
@@ -54,6 +74,9 @@ pub struct Input<'a> {
     pub missing_extended: usize,
     pub pending_averages: usize,
     pub problem: Option<&'a str>,
+    pub missing_sec_contact: bool,
+    pub notice: Option<&'a str>,
+    pub scan_diff: Option<&'a ScanDiff>,
     pub stamp: i64,
 }
 
@@ -87,6 +110,12 @@ impl View {
         self.ranked = table::Ranked::default();
         self.query.clear();
         self.copied = None;
+    }
+    pub fn current_screen_name(&self) -> Option<&str> {
+        self.screens.current.as_deref()
+    }
+    pub fn current_section(&self) -> crate::model::screener::Section {
+        self.section
     }
 
     pub fn show(
@@ -178,9 +207,36 @@ impl View {
                 egui::Frame::new()
                     .inner_margin(egui::Margin::symmetric(20, 6))
                     .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(kit::text(problem, 12.5, kit::MEDIUM, kit::ORANGE))
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add(
+                                egui::Label::new(kit::text(
+                                    problem,
+                                    12.5,
+                                    kit::MEDIUM,
+                                    kit::ORANGE,
+                                ))
                                 .wrap(),
+                            );
+                            if data.missing_sec_contact
+                                && kit::sheet_button(ui, tr!("Set up SEC EDGAR"), false, true)
+                                    .clicked()
+                            {
+                                action = Some(Action::SecSettings);
+                            }
+                        });
+                    });
+            } else if !changed && let Some(notice) = data.notice {
+                egui::Frame::new()
+                    .inner_margin(egui::Margin::symmetric(20, 6))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(kit::text(
+                                notice,
+                                12.5,
+                                kit::MEDIUM,
+                                theme::text_secondary(),
+                            ))
+                            .wrap(),
                         );
                     });
             }

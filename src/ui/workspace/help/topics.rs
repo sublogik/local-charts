@@ -9,6 +9,7 @@ pub(super) enum Topic {
     Alpaca,
     Massive,
     Yahoo,
+    SecEdgar,
     Privacy,
     Layout,
     Sessions,
@@ -63,6 +64,7 @@ impl Topic {
             Self::Alpaca => DataSource::Alpaca.display_name(),
             Self::Massive => DataSource::Massive.display_name(),
             Self::Yahoo => DataSource::Yahoo.display_name(),
+            Self::SecEdgar => "SEC EDGAR",
             Self::Privacy => tr!("Privacy"),
             Self::Layout => tr!("Chart grid"),
             Self::Sessions => tr!("Trading hours"),
@@ -100,6 +102,9 @@ impl Topic {
             Self::Alpaca => "iex sip subscription free api volume",
             Self::Massive => "polygon.io polygon api snapshot rate limit",
             Self::Yahoo => "finance delayed free keyless",
+            Self::SecEdgar => {
+                "sec edgar filings 10-k 10-q 8-k earnings dividends splits financials statements ratios balance sheet cash flow income email contact"
+            }
             Self::Privacy => {
                 "developer server privacy security local telemetry network data password keys credentials storage verify source code"
             }
@@ -163,6 +168,7 @@ impl Topic {
             Self::Alpaca,
             Self::Massive,
             Self::Yahoo,
+            Self::SecEdgar,
             Self::Layout,
             Self::Sessions,
             Self::Studies,
@@ -275,6 +281,14 @@ impl Topic {
                 ),
                 Action::Symbol(Some(DataSource::Yahoo)),
                 None,
+            ),
+            Self::SecEdgar => (
+                tr!("How do I set up SEC EDGAR?"),
+                tr!(
+                    "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+                ),
+                Action::SecSettings,
+                Some("https://www.sec.gov/os/accessing-edgar-data"),
             ),
             Self::Privacy => (
                 tr!("What data do the developers receive?"),

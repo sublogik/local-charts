@@ -294,7 +294,9 @@ impl History {
             return Err(Problem::Limit);
         }
         if let Some(stock) = self.stock.as_mut().filter(|s| s.ticker == ticker) {
-            stock.cap = cap;
+            if cap != Cap::Unknown {
+                stock.cap = cap;
+            }
             if !name.is_empty() && stock.name != name {
                 stock.name = name.to_owned()
             }
@@ -418,5 +420,31 @@ mod tests {
                 .iter()
                 .all(|r| r.data.price == 30. && r.stock.cap == Cap::Millions(3000.))
         );
+    }
+    #[test]
+    fn trailing_blank_market_cap_rows_preserve_resolved_cap() {
+        let mut filters = Preset::Liquid.defaults();
+        filters.cap_m = 300.;
+        let mut h = History::new(Preset::Liquid, filters).unwrap();
+        h.push(
+            "symbol,date,open,high,low,close,volume,market_cap"
+                .split(',')
+                .map(String::from)
+                .collect(),
+        )
+        .unwrap();
+        for d in 1..=22 {
+            let cap = if d == 1 { "3B" } else { "" };
+            h.push(
+                format!("AAA,2026-01-{d:02},30,31,29,30,20M,{cap}")
+                    .split(',')
+                    .map(String::from)
+                    .collect(),
+            )
+            .unwrap();
+        }
+        let p = h.finish().unwrap();
+        assert_eq!(p.rows.len(), 1);
+        assert_eq!(p.rows[0].stock.cap, Cap::Millions(3000.));
     }
 }

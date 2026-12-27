@@ -1,11 +1,19 @@
 //! Stock start page. No market request until a source is chosen. All brokerage
 //! setup goes through the same forms used by an existing chart.
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_c};
 use crate::model::chart::ib_desk::CandlePreset;
-use crate::model::screener::SOURCES;
+use crate::ui::chart::symbol_picker::search::Scope;
+use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, theme};
 use degenview_market_core::DataSource;
 use eframe::egui::{self, Align, Layout, Rect, Sense, Ui, vec2};
+
+const KEYED_FEEDS: [DataSource; 4] = [
+    DataSource::Ibkr,
+    DataSource::Alpaca,
+    DataSource::Schwab,
+    DataSource::Massive,
+];
 
 #[derive(Default)]
 pub struct Start {
@@ -19,6 +27,9 @@ pub struct Start {
 pub enum Action {
     Open(DataSource, String),
     Configure(DataSource),
+    SecEdgar,
+    Calendar,
+    OpenScope(Scope),
     Candles(CandlePreset),
     Templates,
     Privacy,
@@ -54,7 +65,7 @@ impl Start {
             .auto_shrink([false, false])
             .id_salt("stock-start")
             .show(ui, |ui| {
-                ui.add_space(((room.y - 580.0) * 0.4).max(4.0));
+                ui.add_space(((room.y - 620.0) * 0.4).max(4.0));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
@@ -153,7 +164,44 @@ impl Start {
                             theme::text_secondary(),
                         ));
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        for &feed in SOURCES {
+                        // Free zero-setup source first.
+                        let yahoo_active = ticker.is_some();
+                        if row(ui, DataSource::Yahoo, false, yahoo_active)
+                            && yahoo_active
+                            && let Some(ticker) = &ticker
+                        {
+                            action = Some(Action::Open(DataSource::Yahoo, ticker.clone()));
+                        }
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                            if kit::sheet_button(ui, tr!("All markets"), false, true).clicked() {
+                                self.classic = true;
+                            }
+                            if kit::sheet_button(ui, tr!("Economic calendar"), false, true)
+                                .clicked()
+                            {
+                                action = Some(Action::Calendar);
+                            }
+                            if kit::sheet_button(ui, tr!("Crypto"), false, true).clicked() {
+                                action = Some(Action::OpenScope(Scope::Crypto));
+                            }
+                            if kit::sheet_button(ui, tr!("Predictions"), false, true).clicked() {
+                                action = Some(Action::OpenScope(Scope::Predictions));
+                            }
+                        });
+                        ui.add_space(6.0);
+                        if sec_edgar_row(ui) {
+                            action = Some(Action::SecEdgar);
+                        }
+                        ui.add_space(8.0);
+                        ui.label(kit::text(
+                            tr!("Broker or API key"),
+                            14.0,
+                            kit::SEMIBOLD,
+                            theme::text_secondary(),
+                        ));
+                        for feed in KEYED_FEEDS {
                             let needs_setup = matches!(
                                 feed,
                                 DataSource::Schwab | DataSource::Alpaca | DataSource::Massive
@@ -169,9 +217,6 @@ impl Start {
                         }
                         ui.add_space(12.0);
                         ui.horizontal_wrapped(|ui| {
-                            if kit::sheet_button(ui, tr!("All markets"), false, true).clicked() {
-                                self.classic = true
-                            }
                             if kit::sheet_button(ui, tr!("Market Data"), false, true).clicked() {
                                 action = Some(Action::Configure(DataSource::Ibkr))
                             }
@@ -189,17 +234,62 @@ impl Start {
     }
 }
 
+fn sec_edgar_row(ui: &mut Ui) -> bool {
+    let label = "SEC EDGAR";
+    let call = tr!("Set up");
+    let info = format!("{} · {}", tr_c!("price", "Free"), tr!("Email only"));
+    let size = vec2(ui.available_width(), 51.0);
+    let (rect, click) = ui.allocate_exact_size(size, Sense::click());
+    let click = crate::ui::accessibility::label(click, label);
+    if click.hovered() || click.has_focus() {
+        ui.painter()
+            .rect_filled(rect, 8.0, theme::selected_tint(true));
+    }
+    let cy = rect.center().y;
+    let icon_rect = Rect::from_center_size(egui::pos2(rect.left() + 23.0, cy), vec2(20.0, 20.0));
+    icons::paint(
+        ui.painter(),
+        icon_rect,
+        Icon::SecEdgarMark,
+        theme::text_secondary(),
+    );
+    let fg = theme::text_primary();
+    let action = kit::galley(ui, call, 14.0, kit::SEMIBOLD, fg, size.x * 0.32);
+    let right = rect.right() - 13.0 - action.size().x;
+    let left = rect.left() + 50.0;
+    let available = (right - left - 10.0).max(1.0);
+    let name = kit::galley(ui, label, 15.0, kit::SEMIBOLD, fg, available);
+    let desc = kit::galley(
+        ui,
+        &info,
+        12.0,
+        kit::REGULAR,
+        theme::text_secondary(),
+        available,
+    );
+    let draw = |x, y, g: std::sync::Arc<egui::Galley>| {
+        ui.painter()
+            .galley(egui::pos2(x, y - g.size().y * 0.5), g, fg)
+    };
+    draw(left, cy - 8.0, name);
+    draw(left, cy + 9.0, desc);
+    draw(right, cy, action);
+    click
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
 fn row(ui: &mut Ui, feed: DataSource, setup: bool, active: bool) -> bool {
     let label = feed.display_name();
     let call = if setup { tr!("Set up") } else { tr!("Open") };
     let info = match feed {
-        DataSource::Ibkr => "IB Gateway / TWS",
-        DataSource::Yahoo => tr!("No API key"),
-        _ if !setup => tr!("Saved"),
-        DataSource::Schwab => tr!("App key + secret + sign-in"),
-        DataSource::Alpaca => tr!("Key ID + secret"),
-        DataSource::Massive => tr!("API key"),
-        _ => tr!("Sign in"),
+        DataSource::Ibkr => "IB Gateway / TWS".to_owned(),
+        DataSource::Yahoo => format!("{} · {}", tr_c!("price", "Free"), tr!("No API key")),
+        _ if !setup => tr!("Saved").to_owned(),
+        DataSource::Schwab => tr!("App key + secret + sign-in").to_owned(),
+        DataSource::Alpaca => tr!("Key ID + secret").to_owned(),
+        DataSource::Massive => tr!("API key").to_owned(),
+        _ => tr!("Sign in").to_owned(),
     };
     let size = vec2(ui.available_width(), 51.0);
     let (rect, click) = ui.allocate_exact_size(
@@ -226,21 +316,14 @@ fn row(ui: &mut Ui, feed: DataSource, setup: bool, active: bool) -> bool {
     } else {
         theme::text_tertiary()
     };
-    let action = kit::galley(
-        ui,
-        call,
-        14.0,
-        kit::SEMIBOLD,
-        if active { theme::accent() } else { fg },
-        size.x * 0.32,
-    );
+    let action = kit::galley(ui, call, 14.0, kit::SEMIBOLD, fg, size.x * 0.32);
     let right = rect.right() - 13.0 - action.size().x;
     let left = rect.left() + 50.0;
     let available = (right - left - 10.0).max(1.0);
     let name = kit::galley(ui, label, 15.0, kit::SEMIBOLD, fg, available);
     let desc = kit::galley(
         ui,
-        info,
+        &info,
         12.0,
         kit::REGULAR,
         theme::text_secondary(),
@@ -269,7 +352,7 @@ mod tests {
     #[test]
     fn a_new_install_can_open_without_setup_or_choose_a_provider() {
         for width in [398.0, 1140.0] {
-            let mut screen = Clicker::new(vec2(width, 630.0));
+            let mut screen = Clicker::new(vec2(width, 720.0));
             let mut state = Start {
                 ticker: "amd".into(),
                 ..Default::default()
@@ -288,8 +371,17 @@ mod tests {
                 screen.frame(vec![], &mut body);
             }
             screen.save(&format!("start-{width}"), &mut body);
+            // Yahoo Finance appears above broker/key feeds.
+            assert!(
+                screen.rect_of(DataSource::Yahoo.display_name()).top()
+                    < screen.rect_of(DataSource::Ibkr.display_name()).top()
+            );
             screen.click_text("Hollow gray", &mut body);
             screen.click_text("Customize", &mut body);
+            screen.click_text("Economic calendar", &mut body);
+            screen.click_text("Crypto", &mut body);
+            screen.click_text("Predictions", &mut body);
+            screen.click_text("SEC EDGAR", &mut body);
             screen.click_text(DataSource::Schwab.display_name(), &mut body);
             screen.click_text(DataSource::Yahoo.display_name(), &mut body);
             assert_eq!(
@@ -297,6 +389,10 @@ mod tests {
                 [
                     Action::Candles(CandlePreset::Gray),
                     Action::Templates,
+                    Action::Calendar,
+                    Action::OpenScope(Scope::Crypto),
+                    Action::OpenScope(Scope::Predictions),
+                    Action::SecEdgar,
                     Action::Configure(DataSource::Schwab),
                     Action::Open(DataSource::Yahoo, "AMD".into())
                 ]

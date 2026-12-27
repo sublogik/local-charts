@@ -10,6 +10,25 @@ pub(super) fn range_error() -> &'static str {
     )
 }
 
+fn is_oauth_callback(text: &str) -> bool {
+    let Ok(url) = url::Url::parse(text) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let is_loopback = match url.host() {
+        Some(url::Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    };
+    is_loopback
+        && url
+            .query_pairs()
+            .any(|(k, _)| k.eq_ignore_ascii_case("code"))
+}
+
 impl ChartWorkspace {
     pub(in crate::workspace) fn paste_chart(&self) -> Option<u64> {
         let id = self
@@ -64,10 +83,7 @@ impl ChartWorkspace {
             let trimmed = text.trim();
             // An accidentally pasted broker callback must not become a permanent
             // drawing or appear in a shared screenshot.
-            if (trimmed.starts_with("https://127.0.0.1")
-                || trimmed.starts_with("https://localhost"))
-                && (trimmed.contains("?code=") || trimmed.contains("&code="))
-            {
+            if is_oauth_callback(trimmed) {
                 self.say(
                     tr!("Paste this sign-in link in Market Data. It was not added to the chart."),
                     true,

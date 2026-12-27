@@ -897,6 +897,7 @@ impl ChartWorkspace {
                 Action::Settings(source) => {
                     actions.push(WorkspaceAction::OpenStockSettings(source))
                 }
+                Action::SecSettings => actions.push(WorkspaceAction::OpenSecSettings),
                 Action::Symbol(None) => self.open_symbol_picker(),
                 Action::Symbol(Some(feed)) => self.open_stock_picker(feed),
                 Action::Screener => self.open_screener(),

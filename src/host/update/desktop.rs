@@ -466,11 +466,13 @@ impl Desktop {
         Ok(())
     }
     pub fn file(&self, ctx: &egui::Context, export: bool) {
+        let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         let Some(store) = s.store.clone() else { return };
         if matches!(s.status, Task::Busy | Task::Staged | Task::Confirm(_)) || s.armed {
             return;
         }
+        s.viewer = Some(viewer);
         let title = if export {
             tr!("Export settings")
         } else {
@@ -511,8 +513,10 @@ impl Desktop {
         }));
     }
     pub fn confirm(&self, ctx: &egui::Context, apply: bool) {
+        let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         let Some(store) = s.store.clone() else { return };
+        s.viewer = Some(viewer);
         let value = s.review.take();
         if !apply && value.is_some() {
             s.status = Task::Idle;
@@ -753,5 +757,21 @@ mod tests {
         host.download(&ctx);
         until(&host, &ctx, |s| s.problem.is_some());
         assert_eq!(CALLS.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn confirm_records_the_settings_viewport_for_async_repaint() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        {
+            let mut s = lock(&host.0);
+            s.status = Task::Staged;
+            s.viewer = None;
+        }
+        host.confirm(&ctx, false);
+        assert_eq!(lock(&host.0).viewer, Some(ctx.viewport_id()));
+        until(&host, &ctx, |s| s.status != Task::Busy);
     }
 }

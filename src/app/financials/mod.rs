@@ -10,6 +10,7 @@ use degenview_fundamentals::{Part, Priority};
 use degenview_market_core::InstrumentId;
 use degenview_market_core::lock::lock;
 use eframe::egui;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -49,6 +50,7 @@ struct Shown {
 #[derive(Clone, Default)]
 pub(super) struct FinancialsWindow {
     shown: Arc<Mutex<Shown>>,
+    open_sec: Arc<AtomicBool>,
 }
 
 fn viewport_id() -> egui::ViewportId {
@@ -72,8 +74,10 @@ impl FinancialsWindow {
         ctx.request_repaint();
     }
 
-    /// Keeps the window up while a stock is chosen.
-    pub(super) fn sync_viewport(&self, ctx: &egui::Context, sources: Option<Sources>) {
+    /// Keeps the window up while a stock is chosen. Returns `true` when the user asked to open
+    /// SEC EDGAR settings.
+    pub(super) fn sync_viewport(&self, ctx: &egui::Context, sources: Option<Sources>) -> bool {
+        let open_sec = self.open_sec.swap(false, Ordering::AcqRel);
         let (Some(sources), Some(symbol)) = (
             sources,
             lock(&self.shown)
@@ -81,7 +85,7 @@ impl FinancialsWindow {
                 .as_ref()
                 .map(|instrument| instrument.symbol.clone()),
         ) else {
-            return;
+            return open_sec;
         };
         let builder = crate::ui::window::chrome::branded(
             egui::ViewportBuilder::default()
@@ -93,6 +97,7 @@ impl FinancialsWindow {
         ctx.show_viewport_deferred(viewport_id(), builder, move |ui, _class| {
             window.show(ui, &sources);
         });
+        open_sec
     }
 
     fn show(&self, ui: &mut egui::Ui, sources: &Sources) {
@@ -131,7 +136,10 @@ impl FinancialsWindow {
                         price,
                         today: new_york(now_ms()).0,
                     };
-                    financials::show(ui, view, &input);
+                    if financials::show(ui, view, &input) == Some(financials::Asked::SecSettings) {
+                        self.open_sec.store(true, Ordering::Release);
+                        ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+                    }
                 }
             });
     }

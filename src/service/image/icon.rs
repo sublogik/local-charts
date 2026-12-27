@@ -60,6 +60,8 @@ const NEGATIVE_TTL: Duration = Duration::from_secs(86_400);
 const FAILURE_RETRY: Duration = Duration::from_secs(180);
 /// Longest string still plausibly a ticker; anything longer is a contract address.
 const MAX_SYMBOL_LENGTH: usize = 12;
+/// Maximum number of icon entries kept in memory.
+const MAX_CACHE_ENTRIES: usize = 2_048;
 
 #[derive(Default)]
 struct Entry {
@@ -76,6 +78,20 @@ struct Entry {
 fn cache() -> &'static Mutex<HashMap<String, Entry>> {
     static CACHE: OnceLock<Mutex<HashMap<String, Entry>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn ensure_entry(cache: &mut HashMap<String, Entry>, key: String) -> &mut Entry {
+    if !cache.contains_key(&key) && cache.len() >= MAX_CACHE_ENTRIES {
+        let evicted = cache
+            .iter()
+            .find(|(_, entry)| !entry.resolving && entry.url.is_none())
+            .or_else(|| cache.iter().find(|(_, entry)| !entry.resolving))
+            .map(|(k, _)| k.clone());
+        if let Some(evicted) = evicted {
+            cache.remove(&evicted);
+        }
+    }
+    cache.entry(key).or_default()
 }
 
 fn key(source: DataSource, ticker: &str) -> String {
@@ -130,8 +146,13 @@ pub fn get_url(source: DataSource, ticker: &str) -> Option<String> {
         return None;
     }
     let cache_key = key(source, ticker);
-    let mut guard = cache().lock().ok()?;
-    let entry = guard.entry(cache_key.clone()).or_default();
+    let mut guard = lock(cache());
+    if let Some(entry) = guard.get(&cache_key)
+        && entry.seeded
+    {
+        return entry.url.clone();
+    }
+    let entry = ensure_entry(&mut guard, cache_key.clone());
     if !entry.seeded {
         seed(entry, &cache_key, lookup::shared());
     }
@@ -150,7 +171,7 @@ pub fn request_with_base(source: DataSource, ticker: &str, base: &str) {
     let cache_key = key(source, ticker);
     {
         let mut guard = lock(cache());
-        let entry = guard.entry(cache_key.clone()).or_default();
+        let entry = ensure_entry(&mut guard, cache_key.clone());
         if entry.resolving {
             return;
         }
@@ -174,11 +195,10 @@ pub fn request_with_base(source: DataSource, ticker: &str, base: &str) {
         .unwrap_or_else(|| base.to_owned())
         .to_lowercase();
     let ticker = ticker.to_owned();
-    std::thread::spawn(move || {
+    crate::service::work_queue::IMAGES.submit(move || {
         let (url, failed) = resolve(source, &ticker, &base);
-        if let Ok(mut guard) = cache().lock()
-            && let Some(entry) = guard.get_mut(&cache_key)
-        {
+        let mut guard = lock(cache());
+        if let Some(entry) = guard.get_mut(&cache_key) {
             finish(entry, &cache_key, url, failed, lookup::shared());
         }
     });
@@ -873,5 +893,22 @@ mod tests {
         for status in [Some(403), Some(429), Some(500), Some(503), None] {
             assert_eq!(verdict(status, url()), Err(()), "{status:?}");
         }
+    }
+
+    #[test]
+    fn in_memory_icon_cache_is_bounded_without_evicting_inflight_entries() {
+        let mut map = HashMap::new();
+        map.insert(
+            "inflight".to_owned(),
+            Entry {
+                resolving: true,
+                ..Entry::default()
+            },
+        );
+        for index in 0..(MAX_CACHE_ENTRIES + 10) {
+            ensure_entry(&mut map, format!("sym:{index}"));
+        }
+        assert_eq!(map.len(), MAX_CACHE_ENTRIES);
+        assert!(map.contains_key("inflight"));
     }
 }

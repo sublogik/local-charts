@@ -870,3 +870,68 @@ fn screener_table_and_screen_library_persist_sort_direction_and_ma_distance_basi
     assert_eq!(rig.prefs.sort_ascending, Some(false));
     assert!(rig.words.iter().any(|(w, _)| w == "20D"));
 }
+
+#[test]
+fn missing_sec_contact_shows_a_clickable_setup_button() {
+    let mut rig = Rig::new(1400.0, 800.0);
+    let mut action = None;
+    let frame = |rig: &mut Rig, events: Vec<Event>| {
+        let mut got = None;
+        let mut output = rig.ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, rig.size)),
+                events,
+                ..Default::default()
+            },
+            |ui| {
+                got = rig.view.show(
+                    ui.ctx(),
+                    &mut rig.prefs,
+                    Input {
+                        problem: Some("Set an SEC contact."),
+                        missing_sec_contact: true,
+                        stamp: 1_797_987_600_000,
+                        ..Default::default()
+                    },
+                );
+            },
+        );
+        output.textures_delta.clear();
+        rig.words = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) => {
+                    Some((t.galley.text().to_string(), t.pos + t.galley.size() / 2.0))
+                }
+                _ => None,
+            })
+            .collect();
+        got
+    };
+    for _ in 0..4 {
+        frame(&mut rig, vec![]);
+    }
+    let pos = rig.word("Set up SEC EDGAR");
+    frame(&mut rig, vec![Event::PointerMoved(pos)]);
+    frame(
+        &mut rig,
+        vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        }],
+    );
+    action = frame(
+        &mut rig,
+        vec![Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        }],
+    )
+    .or(action);
+    assert_eq!(action, Some(Action::SecSettings));
+}

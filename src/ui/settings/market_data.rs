@@ -35,6 +35,7 @@ impl Service {
     /// In the order the page lists them.
     pub const ALL: [Self; 11] = [
         Self::Alpaca,
+        Self::SecEdgar,
         Self::Ibkr,
         Self::Schwab,
         Self::Massive,
@@ -44,7 +45,6 @@ impl Service {
         Self::Tiingo,
         Self::Bitpanda,
         Self::CoinMarketCap,
-        Self::SecEdgar,
     ];
 
     pub fn title(self) -> &'static str {

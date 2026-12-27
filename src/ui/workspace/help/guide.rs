@@ -180,6 +180,7 @@ pub(super) fn gateway(ui: &mut Ui, text: &str) {
 pub(super) fn actions(ui: &mut Ui, goal: Action, docs: Option<&str>) -> Option<Action> {
     let label = match goal {
         Action::Settings(_) => tr!("Open Settings"),
+        Action::SecSettings => tr!("Set up SEC EDGAR"),
         Action::Screener => tr!("Screener"),
         Action::Symbol(_) => tr!("Search symbol"),
         Action::ChartSettings => tr!("Chart settings"),
@@ -343,7 +344,7 @@ impl Help {
         use Topic::*;
         let links = match self.chosen {
             Ibkr => [Diagnostics, Missing],
-            Alpaca | Yahoo | Massive | Schwab => [Feeds, Missing],
+            Alpaca | Yahoo | Massive | Schwab | SecEdgar => [Feeds, Missing],
             Sessions => [Feeds, Missing],
             Layout => [Sessions, Templates],
             Studies => [Templates, Sessions],

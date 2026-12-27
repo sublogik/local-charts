@@ -263,7 +263,8 @@ pub fn fetch_klines(
 
 /// The newest candles of a market for a glance (a watchlist row's sparkline, the symbol picker's
 /// preview, the new tab's trends): what a venue that keeps its downloads has kept, without asking
-/// it, so resting on a market never spends a rationed plan (Tiingo's); any other venue's as
+/// it, so resting on a market never spends a rationed plan (Tiingo's); Interactive Brokers uses a
+/// bounded one-shot range so previews never open `keepUpToDate` live streams; any other venue's as
 /// [`fetch_klines`] answers.
 pub fn glance_klines(
     source: DataSource,
@@ -271,6 +272,12 @@ pub fn glance_klines(
     timeframe: Timeframe,
     limit: u32,
 ) -> Result<Vec<Kline>, ProviderError> {
+    if source == DataSource::Ibkr {
+        let market = VenueSymbol::new(source, symbol);
+        let request =
+            ibkr_glance_request(&market, timeframe, limit as usize, crate::clock::now_ms());
+        return fetch_candles(&request);
+    }
     let Some(kept) = for_source(source).kept() else {
         return fetch_klines(source, symbol, timeframe, limit);
     };
@@ -280,6 +287,15 @@ pub fn glance_klines(
         limit as usize,
     ))
     .map(normalize)
+}
+
+fn ibkr_glance_request<'a>(
+    market: &'a VenueSymbol,
+    timeframe: Timeframe,
+    limit: usize,
+    now_ms: i64,
+) -> CandleRequest<'a> {
+    CandleRequest::between(market, timeframe, 0, now_ms.saturating_add(1), limit)
 }
 
 /// Whether a glance may ask for this market's price (`QuoteSource::glances`).
@@ -437,3 +453,23 @@ pub fn trending(source: DataSource, limit: usize) -> Result<Vec<SearchResult>, P
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod glance_tests {
+    use super::*;
+
+    #[test]
+    fn ibkr_glance_uses_one_shot_between_request_ending_after_now() {
+        let market = VenueSymbol::new(DataSource::Ibkr, "AAPL");
+        let now_ms = 1_797_435_090_000;
+        let request = ibkr_glance_request(&market, Timeframe::DAY_1, 31, now_ms);
+        assert_eq!(
+            request.span,
+            Span::Between {
+                start_ms: 0,
+                end_ms: now_ms + 1,
+                max: 31,
+            }
+        );
+    }
+}

@@ -200,6 +200,16 @@ impl SchwabSession {
         Ok(result)
     }
 
+    fn invalidate(&self, rejected: &str) {
+        let mut active = lock(&self.0);
+        if active
+            .as_ref()
+            .is_some_and(|current| current.bearer == rejected)
+        {
+            *active = None;
+        }
+    }
+
     fn forget(&self, store: &ApiKeyStore) -> Result<(), Failure> {
         let mut active = lock(&self.0);
         store.remove().map_err(|_| Failure::Storage)?;
@@ -214,6 +224,12 @@ pub(super) fn token(source: DataSource) -> Result<String, ProviderError> {
         DataSource::Massive => ApiKeyStore::massive().api_key().ok_or_else(missing),
         DataSource::Schwab => SESSION.bearer(ApiKeyStore::schwab(), exchange),
         _ => Err(missing()),
+    }
+}
+
+pub(super) fn invalidate(source: DataSource, rejected: &str) {
+    if source == DataSource::Schwab {
+        SESSION.invalidate(rejected);
     }
 }
 fn check(source: DataSource) -> Result<(), Failure> {

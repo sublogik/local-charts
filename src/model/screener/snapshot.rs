@@ -15,17 +15,36 @@ pub fn numeric(raw: &str) -> Option<f64> {
     let inner = value
         .strip_prefix('(')
         .and_then(|raw| raw.strip_suffix(')'));
-    let v = inner.unwrap_or(value).trim();
-    let v = v.strip_prefix('$').unwrap_or(v);
+    let mut v = inner.unwrap_or(value).trim();
+    let mut sign = None;
+    if let Some(rest) = v.strip_prefix(['-', '−']) {
+        sign = Some(true);
+        v = rest.trim_start();
+    } else if let Some(rest) = v.strip_prefix('+') {
+        sign = Some(false);
+        v = rest.trim_start();
+    }
+    if let Some(rest) = v.strip_prefix('$') {
+        v = rest.trim_start();
+        if sign.is_none() {
+            if let Some(rest) = v.strip_prefix(['-', '−']) {
+                sign = Some(true);
+                v = rest.trim_start();
+            } else if let Some(rest) = v.strip_prefix('+') {
+                sign = Some(false);
+                v = rest.trim_start();
+            }
+        }
+    }
     let v = v.strip_suffix(['%', 'x', 'X', '×']).unwrap_or(v);
-    let v = if let Some(unsigned) = v.strip_prefix('−') {
-        format!("-{unsigned}")
-    } else {
-        v.to_owned()
-    };
-    let n = parse_number(&v, true, 1.)?;
+    if v.starts_with(['-', '−', '+']) {
+        return None;
+    }
+    let n = parse_number(v, true, 1.)?;
     if inner.is_some() {
-        (n >= 0.).then_some(-n)
+        (sign.is_none() && n >= 0.).then_some(if n == 0. { 0. } else { -n })
+    } else if sign == Some(true) {
+        Some(if n == 0. { 0. } else { -n })
     } else {
         Some(n)
     }
@@ -332,5 +351,27 @@ mod tests {
         assert!(iso_day("2024-02-29").is_some());
         assert_eq!(numeric("−12.9%"), Some(-12.9));
         assert_eq!(numeric("(3.2M)"), Some(-3200000.));
+        assert_eq!(numeric("-$15.00"), Some(-15.));
+        assert_eq!(numeric("−$1.2B"), Some(-1_200_000_000.));
+        assert_eq!(numeric("+$15.00"), Some(15.));
+        assert_eq!(numeric("$-15.00"), Some(-15.));
+        assert_eq!(numeric("$−15.00"), Some(-15.));
+        assert_eq!(numeric("($15.00)"), Some(-15.));
+        for bad in ["(-$15.00)", "--$15.00", "-$+15.00", "(-15.00)"] {
+            assert_eq!(numeric(bad), None, "{bad}");
+        }
+        let mut signed = Table::new(["Ticker", "Flow"].map(String::from).into());
+        for row in [
+            ["AAA", "$10.00"],
+            ["BBB", "-$15.00"],
+            ["CCC", "−$1.2B"],
+            ["DDD", "—"],
+        ] {
+            signed.push(row.map(String::from).into());
+        }
+        signed.finish();
+        assert_eq!(signed.columns[1].kind, Kind::Number);
+        assert_eq!(signed.columns[1].number(1), Some(-15.));
+        assert_eq!(signed.columns[1].number(2), Some(-1_200_000_000.));
     }
 }

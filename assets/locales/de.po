@@ -29191,3 +29191,53 @@ msgstr "Enthält Darstellung, Charteinstellungen, Tastenkürzel, Kalender- und S
 #: src/ui/workspace/help/guide.rs
 msgid "Open calendar"
 msgstr "Kalender öffnen"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr "Broker oder API-Schlüssel"
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
+msgstr "Nur E-Mail"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Export screen"
+msgstr "Screen exportieren"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Import screens"
+msgstr "Screens importieren"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr "Neu"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr "Entfernt"
+
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr "Die Vorlagendatei konnte nicht gelesen oder geschrieben werden."
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] "{count} Screen importiert."
+msgstr[1] "{count} Screens importiert."
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
+msgstr "Ungültige Screenvorlagendatei."
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
+msgstr "Screen exportiert."
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
+msgstr "Wie richte ich SEC EDGAR ein?"
+
+#: src/ui/workspace/help/topics.rs
+msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+msgstr "SEC EDGAR ist kostenlos und benötigt weder ein Konto noch einen API-Schlüssel. Öffne Marktdaten → SEC EDGAR und gib deine E-Mail-Adresse ein. Sie wird bei jeder Anfrage nur an sec.gov gesendet.\nNach dem Speichern zeigen US-Aktiencharts Quartalszahlen-Termine, das Fenster „Finanzdaten“ lädt Berichte und Kennzahlen, und der Screener kann Fundamentalfilter für US-Aktienquellen ausführen."

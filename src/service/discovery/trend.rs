@@ -5,6 +5,7 @@
 use crate::model::session_stats::MarketHours;
 use crate::service::{self};
 use degenview_market::error::ProviderError;
+use degenview_market_core::lock::lock;
 use degenview_market_core::market::trend::{self, DayVolume, Trend};
 use degenview_market_core::{DataSource, InstrumentId, Kline, Timeframe};
 use std::collections::HashMap;
@@ -22,6 +23,8 @@ const DAY_CANDLES: u32 = 96;
 const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
 /// Calendar days of the watchlist's month.
 pub const MONTH_DAYS: u32 = 30;
+/// Maximum number of markets kept in memory per loader.
+const MAX_SLOTS: usize = 512;
 
 struct Slot {
     /// What the last read found; `None` until the first one ends.
@@ -52,12 +55,19 @@ enum Span {
     LastDay,
 }
 
+#[derive(Default)]
+struct State {
+    slots: HashMap<String, Slot>,
+    /// Cached snapshot rebuilt only after a change to any slot's `trend`.
+    snapshot: Option<Arc<HashMap<String, Trend>>>,
+}
+
 /// Shared with the reading threads, so cloning it is cheap and every clone sees the same closes.
 #[derive(Clone)]
 pub struct TrendLoader {
     span: Span,
     fetch: Fetch,
-    slots: Arc<Mutex<HashMap<String, Slot>>>,
+    state: Arc<Mutex<State>>,
 }
 
 impl TrendLoader {
@@ -75,19 +85,19 @@ impl TrendLoader {
         Self {
             span,
             fetch,
-            slots: Arc::default(),
+            state: Arc::default(),
         }
     }
 
     /// What is known of one market.
     pub fn get(&self, key: &str) -> Option<Trend> {
-        self.slots.lock().ok()?.get(key)?.trend.clone()
+        lock(&self.state).slots.get(key)?.trend.clone()
     }
 
     /// The market's newest daily volume and its average; `None` until read, from a loader of the
     /// last day, or for a market that reports no volume.
     pub fn volume(&self, key: &str) -> Option<DayVolume> {
-        self.slots.lock().ok()?.get(key)?.volume
+        lock(&self.state).slots.get(key)?.volume
     }
 
     /// Like [`Self::request`] for one market whose read is only worth making while `wanted` says
@@ -126,36 +136,48 @@ impl TrendLoader {
 
     /// Gives up a read that was never made, so the next request makes it.
     fn release(&self, key: &str) {
-        let Ok(mut slots) = self.slots.lock() else {
-            return;
-        };
-        let Some(slot) = slots.get_mut(key) else {
+        let mut state = lock(&self.state);
+        let Some(slot) = state.slots.get_mut(key) else {
             return;
         };
         if slot.trend.is_none() {
-            slots.remove(key);
+            state.slots.remove(key);
         } else {
             slot.reading = false;
         }
+        state.snapshot = None;
     }
 
     /// Asks again for the markets that gave nothing, without waiting out their pause: what was
     /// missing (a login, a network) may be there now.
     pub fn forget_unavailable(&self) {
-        if let Ok(mut slots) = self.slots.lock() {
-            slots.retain(|_, slot| slot.reading || slot.trend != Some(Trend::Unavailable));
+        let mut state = lock(&self.state);
+        let before = state.slots.len();
+        state
+            .slots
+            .retain(|_, slot| slot.reading || slot.trend != Some(Trend::Unavailable));
+        if state.slots.len() != before {
+            state.snapshot = None;
         }
     }
 
-    /// What is known so far, by market key. A market still being read for the first time is not in it.
-    pub fn snapshot(&self) -> HashMap<String, Trend> {
-        let Ok(slots) = self.slots.lock() else {
-            return HashMap::new();
-        };
-        slots
-            .iter()
-            .filter_map(|(key, slot)| Some((key.clone(), slot.trend.clone()?)))
-            .collect()
+    /// What is known so far, by market key. A market still being read for the first time is not in
+    /// it. Cached as an `Arc` and rebuilt only when a slot changes, so frame loops never clone the
+    /// whole map.
+    pub fn snapshot(&self) -> Arc<HashMap<String, Trend>> {
+        let mut state = lock(&self.state);
+        if let Some(cached) = &state.snapshot {
+            return Arc::clone(cached);
+        }
+        let built = Arc::new(
+            state
+                .slots
+                .iter()
+                .filter_map(|(key, slot)| Some((key.clone(), slot.trend.clone()?)))
+                .collect(),
+        );
+        state.snapshot = Some(Arc::clone(&built));
+        built
     }
 
     /// Starts reading every market of `wanted` that has no closes yet or whose closes have gone
@@ -168,12 +190,32 @@ impl TrendLoader {
 
     /// Marks the markets of `wanted` that need a read as being read, and returns them.
     fn claim(&self, wanted: &[InstrumentId], now: Instant) -> Vec<InstrumentId> {
-        let Ok(mut slots) = self.slots.lock() else {
-            return Vec::new();
-        };
+        let mut state = lock(&self.state);
         let mut claimed = Vec::new();
         for instrument in wanted {
-            let slot = slots.entry(instrument.key()).or_insert_with(|| Slot {
+            let key = instrument.key();
+            if !state.slots.contains_key(&key) {
+                while state.slots.len() >= MAX_SLOTS {
+                    let evicted = state
+                        .slots
+                        .iter()
+                        .filter(|(_, slot)| !slot.reading)
+                        .min_by_key(|(_, slot)| slot.at)
+                        .or_else(|| state.slots.iter().min_by_key(|(_, slot)| slot.at))
+                        .map(|(k, _)| k.clone());
+                    let Some(evicted) = evicted else {
+                        break;
+                    };
+                    if state
+                        .slots
+                        .remove(&evicted)
+                        .is_some_and(|slot| slot.trend.is_some())
+                    {
+                        state.snapshot = None;
+                    }
+                }
+            }
+            let slot = state.slots.entry(key).or_insert_with(|| Slot {
                 trend: None,
                 volume: None,
                 at: now,
@@ -201,10 +243,8 @@ impl TrendLoader {
 
     /// Records what a read found. A failed refresh keeps the closes already shown.
     fn finish(&self, key: &str, result: Result<Read, ProviderError>, now: Instant) {
-        let Ok(mut slots) = self.slots.lock() else {
-            return;
-        };
-        let Some(slot) = slots.get_mut(key) else {
+        let mut state = lock(&self.state);
+        let Some(slot) = state.slots.get_mut(key) else {
             return;
         };
         slot.reading = false;
@@ -212,10 +252,19 @@ impl TrendLoader {
         if let Ok(read) = &result {
             slot.volume = read.volume;
         }
-        match result {
-            Ok(Read { closes, .. }) if closes.len() >= 2 => slot.trend = Some(Trend::Ready(closes)),
-            _ if matches!(slot.trend, Some(Trend::Ready(_))) => {}
-            _ => slot.trend = Some(Trend::Unavailable),
+        let changed = match result {
+            Ok(Read { closes, .. }) if closes.len() >= 2 => {
+                slot.trend = Some(Trend::Ready(closes));
+                true
+            }
+            _ if matches!(slot.trend, Some(Trend::Ready(_))) => false,
+            _ => {
+                slot.trend = Some(Trend::Unavailable);
+                true
+            }
+        };
+        if changed {
+            state.snapshot = None;
         }
     }
 
@@ -472,5 +521,44 @@ mod tests {
                 "{source:?}"
             );
         }
+    }
+
+    #[test]
+    fn snapshot_is_reused_until_changed_and_slots_are_bounded() {
+        let loader = TrendLoader::new(7, no_candles);
+        let btc = market("BTCUSDT");
+        let now = Instant::now();
+        loader.claim(std::slice::from_ref(&btc), now);
+        loader.finish(
+            &btc.key(),
+            Ok(Read {
+                closes: vec![1.0, 2.0],
+                volume: None,
+            }),
+            now,
+        );
+        let first = loader.snapshot();
+        let second = loader.snapshot();
+        assert!(Arc::ptr_eq(&first, &second));
+
+        for index in 0..(MAX_SLOTS + 20) {
+            let id = market(&format!("SYM{index}USDT"));
+            loader.claim(
+                std::slice::from_ref(&id),
+                now + Duration::from_secs(index as u64 + 1),
+            );
+            loader.finish(
+                &id.key(),
+                Ok(Read {
+                    closes: vec![1.0, 2.0],
+                    volume: None,
+                }),
+                now + Duration::from_secs(index as u64 + 1),
+            );
+        }
+        assert_eq!(lock(&loader.state).slots.len(), MAX_SLOTS);
+        let after = loader.snapshot();
+        assert!(!Arc::ptr_eq(&first, &after));
+        assert!(after.len() <= MAX_SLOTS);
     }
 }

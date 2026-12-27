@@ -333,3 +333,258 @@ fn empty_history_is_distinct_from_invalid_prices_or_volume() {
         ));
     }
 }
+
+#[test]
+fn intraday_history_for_30m_through_12h_is_not_truncated_at_34_days() {
+    let (rig, schwab, massive, open) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Schwab, "test-schwab");
+    rig.credentials
+        .save_equity_token(DataSource::Massive, "test-massive");
+    let end_day = days_from_civil(2026, 12, 23);
+    let mut schwab_bars = Vec::new();
+    let mut massive_bars = Vec::new();
+    for day in (end_day - 70)..=end_day {
+        if !session::is_trading_day(day) {
+            continue;
+        }
+        let mut t = session::open_ms(day);
+        let close = session::close_ms(day);
+        while t < close {
+            schwab_bars.push(
+                json!({"datetime":t,"open":100,"high":101,"low":99,"close":100.5,"volume":500}),
+            );
+            massive_bars.push(json!({"t":t,"o":100,"h":101,"l":99,"c":100.5,"v":500}));
+            t += 30 * MINUTE;
+        }
+    }
+    rig.http.on(
+        "pricehistory?symbol=SPY",
+        &json!({"symbol":"SPY","empty":false,"candles":schwab_bars}).to_string(),
+    );
+    rig.http.on(
+        "/aggs/ticker/SPY/range/30/minute/",
+        &json!({"status":"OK","results":massive_bars}).to_string(),
+    );
+    let day_ms = 86_400_000i64;
+    let tf_4h = Timeframe::parse("4h").unwrap();
+    for (source, feed) in [
+        (DataSource::Schwab, &schwab as &dyn CandleSource),
+        (DataSource::Massive, &massive as &dyn CandleSource),
+    ] {
+        let stock = VenueSymbol::new(source, "SPY").in_session(SessionMode::Regular);
+        let rows = feed
+            .fetch_candles(&CandleRequest::between(
+                &stock,
+                tf_4h,
+                open - 65 * day_ms,
+                open + MINUTE,
+                60,
+            ))
+            .unwrap();
+        assert!(
+            open - rows.first().unwrap().open_time > 35 * day_ms,
+            "{source:?} truncated 4h bars: {} rows",
+            rows.len()
+        );
+    }
+    let sent = rig.http.sent();
+    let schwab_url = &sent
+        .iter()
+        .find(|r| r.url.contains("api.schwabapi.com"))
+        .unwrap()
+        .url;
+    let schwab_start: i64 = schwab_url
+        .split("startDate=")
+        .nth(1)
+        .unwrap()
+        .split('&')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(open + MINUTE - schwab_start > 35 * day_ms, "{schwab_url}");
+    let massive_url = &sent
+        .iter()
+        .find(|r| r.url.contains("api.massive.com"))
+        .unwrap()
+        .url;
+    let massive_start: i64 = massive_url
+        .split("/range/30/minute/")
+        .nth(1)
+        .unwrap()
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(open + MINUTE - massive_start > 35 * day_ms, "{massive_url}");
+}
+
+#[test]
+fn quotes_report_market_closed_on_us_market_holidays() {
+    let christmas = session::open_ms(days_from_civil(2026, 12, 25));
+    let regular_day = session::open_ms(days_from_civil(2026, 12, 23));
+    let schwab_row = json!({"quote":{"lastPrice":100.0,"closePrice":99.0,"tradeTime":christmas}});
+    let massive_row =
+        json!({"lastTrade":{"p":100.0,"t":christmas * 1_000_000},"prevDay":{"c":99.0}});
+    for (massive, row) in [(false, &schwab_row), (true, &massive_row)] {
+        assert!(
+            quotes::snapshot(row, massive, christmas)
+                .unwrap()
+                .market_closed
+        );
+        assert!(
+            !quotes::snapshot(row, massive, regular_day)
+                .unwrap()
+                .market_closed
+        );
+    }
+}
+
+#[test]
+fn schwab_401_invalidates_cached_token_without_touching_massive() {
+    use crate::ports::credentials::Credentials;
+    let (rig, schwab, massive, _) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Schwab, "stale-schwab");
+    rig.credentials
+        .save_equity_token(DataSource::Massive, "keep-massive");
+    rig.http.fail("api.schwabapi.com", Error::Status(401));
+    rig.http.fail("api.massive.com", Error::Status(401));
+    let schwab_stock = VenueSymbol::new(DataSource::Schwab, "SPY");
+    let massive_stock = VenueSymbol::new(DataSource::Massive, "SPY");
+    assert_eq!(
+        schwab
+            .fetch_candles(&CandleRequest::latest(&schwab_stock, Timeframe::DAY_1, 1))
+            .unwrap_err()
+            .kind,
+        ErrorKind::Unauthorized
+    );
+    assert_eq!(
+        rig.credentials
+            .equity_token(DataSource::Schwab)
+            .unwrap_err()
+            .kind,
+        ErrorKind::MissingKey
+    );
+    assert_eq!(
+        massive
+            .fetch_candles(&CandleRequest::latest(&massive_stock, Timeframe::DAY_1, 1))
+            .unwrap_err()
+            .kind,
+        ErrorKind::Unauthorized
+    );
+    assert_eq!(
+        rig.credentials.equity_token(DataSource::Massive).unwrap(),
+        "keep-massive"
+    );
+}
+
+#[test]
+fn massive_error_statuses_in_quote_envelope_are_not_malformed() {
+    let (rig, _, massive, _) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Massive, "test-massive");
+    for (status, expected) in [
+        ("NOT_AUTHORIZED", ErrorKind::NotInPlan),
+        ("UNAUTHORIZED", ErrorKind::Unauthorized),
+        ("RATE_LIMITED", ErrorKind::RateLimited),
+        ("ERROR", ErrorKind::Refused(None)),
+    ] {
+        rig.http.on(
+            "tickers=AAPL",
+            &json!({"status": status, "error": "hidden"}).to_string(),
+        );
+        let err = massive
+            .fetch_quotes(
+                Market::Spot,
+                &[QuoteRequest::plain(DataSource::Massive, "AAPL")],
+            )
+            .unwrap_err();
+        assert_eq!(err.kind, expected, "{status}");
+    }
+}
+
+#[test]
+fn schwab_regular_fallback_preserves_trade_time() {
+    let (_, _, _, open) = feeds();
+    let row = json!({
+        "regular": {"regularMarketLastPrice": 41.25, "regularMarketTradeTime": open},
+        "quote": {"closePrice": 40.5}
+    });
+    let quote = quotes::snapshot(&row, false, open).unwrap();
+    assert_eq!(quote.price, 41.25);
+    assert_eq!(quote.timestamp_ms, Some(open));
+    assert!(!quote.trade_time_unknown);
+}
+
+#[test]
+fn class_share_slashes_and_hyphens_find_dotted_listings_without_breaking_hyphenated_names() {
+    let (rig, schwab, _, _) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Schwab, "test-schwab");
+    rig.http.on(
+        "nasdaqlisted.txt",
+        "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\nKO|The Coca-Cola Company|Q|N|N|100|N|N\nFile Creation Time: 1209202607:00|||||||\n",
+    );
+    rig.http.on(
+        "otherlisted.txt",
+        "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nBRK.B|Berkshire Hathaway Inc. Class B|N|BRK.B|N|100|N|BRK.B\nFile Creation Time: 1209202607:00|||||||\n",
+    );
+    for typed in ["BRK/B", "brk-b", "BRK.B"] {
+        let hits = schwab.search_tickers(typed).unwrap().hits;
+        assert_eq!(hits[0].full_symbol, "BRK.B", "{typed}");
+    }
+    let name_hits = schwab.search_tickers("Coca-Cola").unwrap().hits;
+    assert_eq!(name_hits[0].full_symbol, "KO");
+}
+
+#[test]
+fn quotes_skip_invalid_tickers_and_record_schwab_invalid_symbols_without_aborting_batch() {
+    let (rig, schwab, massive, open) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Schwab, "test");
+    rig.credentials
+        .save_equity_token(DataSource::Massive, "test");
+    rig.http.on(
+        "quotes?symbols=NVDA,AMD",
+        &json!({
+            "NVDA": {"quote": {"lastPrice": 120.0, "closePrice": 118.0, "tradeTime": open}},
+            "errors": {"invalidSymbols": ["AMD"]}
+        })
+        .to_string(),
+    );
+    let schwab_fetched = schwab
+        .fetch_quotes(
+            Market::Spot,
+            &["NVDA", "BAD!TICKER", "AMD"].map(|s| QuoteRequest::plain(DataSource::Schwab, s)),
+        )
+        .unwrap();
+    assert_eq!(schwab_fetched.outcome.quotes["NVDA"].price, 120.0);
+    assert!(schwab_fetched.outcome.rejected.contains("BAD!TICKER"));
+    assert!(schwab_fetched.outcome.rejected.contains("AMD"));
+    rig.http.on(
+        "tickers=NVDA",
+        &json!({"tickers": [{"ticker": "NVDA", "lastTrade": {"p": 120.0, "t": open * 1_000_000}}]})
+            .to_string(),
+    );
+    let massive_fetched = massive
+        .fetch_quotes(
+            Market::Spot,
+            &["NVDA", "BAD!TICKER"].map(|s| QuoteRequest::plain(DataSource::Massive, s)),
+        )
+        .unwrap();
+    assert_eq!(massive_fetched.outcome.quotes["NVDA"].price, 120.0);
+    assert!(massive_fetched.outcome.rejected.contains("BAD!TICKER"));
+    assert_eq!(
+        schwab
+            .fetch_quotes(
+                Market::Spot,
+                &[QuoteRequest::plain(DataSource::Schwab, "BAD!TICKER")]
+            )
+            .unwrap_err()
+            .kind,
+        ErrorKind::UnknownSymbol
+    );
+}

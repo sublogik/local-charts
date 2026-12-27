@@ -6,7 +6,7 @@
 use ibapi::client::blocking::BlockingStream;
 use prost::Message;
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -19,6 +19,8 @@ mod tests;
 
 const HISTORICAL_END: [u8; 4] = (200_i32 + 108).to_be_bytes();
 const MAX_FRAME: usize = 0x00ff_ffff; // ibapi's inbound limit
+const LOOPBACK_CONNECT_TIMEOUT: Duration = Duration::from_millis(350);
+const REMOTE_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Clone, PartialEq, Message)]
 struct Window {
@@ -31,20 +33,26 @@ struct Window {
 }
 
 fn utc(value: &str) -> Option<String> {
-    if !value.bytes().all(|c| c.is_ascii_digit()) {
+    let (negative, digits) = match value.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, value),
+    };
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    let when = match value.len() {
-        8 => Date::from_calendar_date(
-            value[..4].parse().ok()?,
-            Month::try_from(value[4..6].parse::<u8>().ok()?).ok()?,
-            value[6..].parse().ok()?,
+    let when = if !negative && digits.len() == 8 {
+        Date::from_calendar_date(
+            digits[..4].parse().ok()?,
+            Month::try_from(digits[4..6].parse::<u8>().ok()?).ok()?,
+            digits[6..].parse().ok()?,
         )
         .ok()?
         .midnight()
-        .assume_utc(),
-        9..=11 => OffsetDateTime::from_unix_timestamp(value.parse().ok()?).ok()?,
-        _ => return None,
+        .assume_utc()
+    } else if (9..=11).contains(&digits.len()) {
+        OffsetDateTime::from_unix_timestamp(value.parse().ok()?).ok()?
+    } else {
+        return None;
     };
     let (y, m, d) = when.to_calendar_date();
     let (hh, mm, ss) = when.to_hms();
@@ -77,15 +85,44 @@ fn normalize_footer(packet: &mut Vec<u8>) {
     }
 }
 
+fn connect_timeout_for(target: SocketAddr) -> Duration {
+    if target.ip().is_loopback() {
+        LOOPBACK_CONNECT_TIMEOUT
+    } else {
+        REMOTE_CONNECT_TIMEOUT
+    }
+}
+
 pub(in crate::service) fn open(address: &str) -> io::Result<impl BlockingStream + use<>> {
     super::stock_activity::gateway();
-    // Windows can spend seconds retrying each unused local TWS port before
-    // trying Gateway. Only shorten the TCP handshake on this machine.
-    let socket = match address.parse::<std::net::SocketAddr>() {
-        Ok(target) if target.ip().is_loopback() => {
-            TcpStream::connect_timeout(&target, Duration::from_millis(350))?
+    // Resolve hostnames (including "localhost") up front and apply an explicit connect timeout so
+    // unused local TWS ports or unreachable remote hosts fail quickly instead of waiting on the OS
+    // SYN retry schedule.
+    let targets: Vec<SocketAddr> = address.to_socket_addrs()?.collect();
+    if targets.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Gateway address resolved to no socket addresses",
+        ));
+    }
+    let mut last_error = None;
+    let mut socket = None;
+    for target in targets {
+        match TcpStream::connect_timeout(&target, connect_timeout_for(target)) {
+            Ok(stream) => {
+                socket = Some(stream);
+                break;
+            }
+            Err(error) => last_error = Some(error),
         }
-        _ => TcpStream::connect(address)?,
+    }
+    let socket = match socket {
+        Some(stream) => stream,
+        None => {
+            return Err(last_error.unwrap_or_else(|| {
+                io::Error::new(io::ErrorKind::NotConnected, "Gateway connection failed")
+            }));
+        }
     };
     socket.set_nodelay(true)?;
     Ok(Framed::new(socket))
@@ -188,5 +225,28 @@ impl<S: BlockingStream> BlockingStream for Framed<S> {
         // the next read. A busy stream may otherwise never reach a read timeout.
         self.stopped.store(true, Ordering::Release);
         self.inner.shutdown()
+    }
+}
+
+#[cfg(test)]
+mod connect_and_utc_tests {
+    use super::*;
+
+    #[test]
+    fn utc_accepts_negative_pre_1970_unix_timestamps_only_for_epoch_lengths() {
+        assert_eq!(utc("-864000000").as_deref(), Some("19420816-00:00:00"));
+        assert!(utc("-20261224").is_none());
+        assert!(utc("-").is_none());
+        assert!(utc("-abc").is_none());
+    }
+
+    #[test]
+    fn connect_timeout_is_shorter_for_loopback_than_remote_hosts() {
+        let v4_loop: SocketAddr = "127.0.0.1:7497".parse().unwrap();
+        let v6_loop: SocketAddr = "[::1]:7497".parse().unwrap();
+        let remote: SocketAddr = "192.0.2.1:7497".parse().unwrap();
+        assert_eq!(connect_timeout_for(v4_loop), LOOPBACK_CONNECT_TIMEOUT);
+        assert_eq!(connect_timeout_for(v6_loop), LOOPBACK_CONNECT_TIMEOUT);
+        assert_eq!(connect_timeout_for(remote), REMOTE_CONNECT_TIMEOUT);
     }
 }

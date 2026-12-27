@@ -266,6 +266,13 @@ impl Credentials for FakeCredentials {
             .ok_or_else(|| ProviderError::new(source, ErrorKind::MissingKey))
     }
 
+    fn invalidate_equity_token(&self, source: DataSource, rejected: &str) {
+        let mut map = lock(&self.equity);
+        if map.get(&source).is_some_and(|token| token == rejected) {
+            map.remove(&source);
+        }
+    }
+
     fn alpaca(&self) -> Option<AlpacaAuth> {
         self.alpaca_lookups.fetch_add(1, Ordering::SeqCst);
         lock(&self.alpaca).clone()

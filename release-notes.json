@@ -1,6 +1,166 @@
 {
   "versions": [
     {
+      "version": "1.2.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Start free from the home screen with Yahoo Finance, crypto, prediction markets and the economic calendar first, plus a one-click SEC EDGAR setup link.",
+            "de": "Starten Sie kostenlos auf der Startseite mit Yahoo Finance, Krypto, Prognosemärkten und dem Wirtschaftskalender zuerst sowie einem direkten Link zur SEC-EDGAR-Einrichtung.",
+            "es": "Empieza gratis desde la pantalla inicial con Yahoo Finance, cripto, mercados de predicción y el calendario económico primero, además de un acceso directo para configurar SEC EDGAR.",
+            "hi": "होम स्क्रीन से Yahoo Finance, क्रिप्टो, प्रेडिक्शन मार्केट और आर्थिक कैलेंडर के साथ मुफ़्त शुरुआत करें, साथ ही एक-क्लिक SEC EDGAR सेटअप लिंक पाएँ।",
+            "pl": "Zacznij za darmo od ekranu startowego z Yahoo Finance, krypto, rynkami predykcji i kalendarzem ekonomicznym na górze oraz linkiem do szybkiej konfiguracji SEC EDGAR.",
+            "ru": "Начинайте бесплатно со стартового экрана: Yahoo Finance, криптовалюты, рынки прогнозов и экономический календарь теперь вверху, плюс кнопка настройки SEC EDGAR в один клик.",
+            "zh-Hant": "首頁優先顯示免費免設定的 Yahoo Finance、加密貨幣、預測市場與經濟日曆，並提供一鍵 SEC EDGAR 設定連結。",
+            "zh": "首页优先显示免费免设置的 Yahoo Finance、加密货币、预测市场和经济日历，并提供一键 SEC EDGAR 设置链接。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Open SEC EDGAR settings directly from missing-contact messages in the Screener and Financials window, or from Help & FAQ.",
+            "de": "Öffnen Sie die SEC-EDGAR-Einstellungen direkt aus Meldungen im Screener, im Finanzfenster oder über Hilfe & FAQ.",
+            "es": "Abre los ajustes de SEC EDGAR directamente desde los avisos del filtro de acciones, la ventana de finanzas o Ayuda y preguntas frecuentes.",
+            "hi": "स्क्रीनर, फ़ाइनेंशियल विंडो या सहायता और सामान्य प्रश्न से सीधे SEC EDGAR सेटिंग्स खोलें।",
+            "pl": "Otwieraj ustawienia SEC EDGAR bezpośrednio z komunikatów w skanerze, oknie danych finansowych lub w sekcji Pomoc i FAQ.",
+            "ru": "Открывайте настройки SEC EDGAR прямо из сообщений в скринере, окне финансов или из раздела справки.",
+            "zh-Hant": "可直接從篩選器、財務報表視窗或說明與常見問題開啟 SEC EDGAR 設定。",
+            "zh": "可直接从筛选器、财务报表窗口或帮助与常见问题打开 SEC EDGAR 设置。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Export and import portable stock screen templates as JSON without credentials or watchlists, and see entered and exited tickers between scans.",
+            "de": "Exportieren und importieren Sie portable Screener-Vorlagen als JSON ohne Zugangsdaten oder Watchlists und sehen Sie neu aufgenommene sowie ausgeschiedene Werte zwischen Scans.",
+            "es": "Exporta e importa plantillas portables de filtros como JSON sin credenciales ni listas, y consulta los símbolos que entraron o salieron entre escaneos.",
+            "hi": "बिना क्रेडेंशियल या वॉचलिस्ट के JSON में पोर्टेबल स्टॉक स्क्रीन टेम्पलेट निर्यात और आयात करें, और स्कैन के बीच जुड़े व हटे शेयर देखें।",
+            "pl": "Eksportuj i importuj przenośne szablony skanera jako JSON bez danych logowania i list obserwacyjnych oraz sprawdzaj nowe i usunięte spółki między skanami.",
+            "ru": "Экспортируйте и импортируйте шаблоны скринера в формате JSON без учётных данных и списков наблюдения и отслеживайте вошедшие и вышедшие тикеры между сканами.",
+            "zh-Hant": "可匯出與匯入不含憑證與觀察清單的 JSON 篩選範本，並比較前後兩次掃描的新增與移除代碼。",
+            "zh": "可导出和导入不含凭据与自选列表的 JSON 筛选模板，并对比前后两次扫描的新增与移除代码。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Moving-average proximity filters support percent or dollar thresholds and above, below or either side of the average.",
+            "de": "Filter für Abstände zu gleitenden Durchschnitten unterstützen Prozent- oder Dollar-Schwellen sowie oberhalb, unterhalb oder beide Seiten.",
+            "es": "Los filtros de proximidad a medias móviles admiten umbrales en porcentaje o dólares y por encima, por debajo o ambos lados.",
+            "hi": "मूविंग-एवरेज नज़दीकी फ़िल्टर अब प्रतिशत या डॉलर सीमा और औसत के ऊपर, नीचे या दोनों तरफ़ की शर्त का समर्थन करते हैं।",
+            "pl": "Filtry bliskości średnich kroczących obsługują progi procentowe lub dolarowe oraz położenie powyżej, poniżej lub po obu stronach średniej.",
+            "ru": "Фильтры близости к скользящим средним поддерживают пороги в процентах или долларах и условия выше, ниже или с любой стороны.",
+            "zh-Hant": "均線距離篩選支援百分比或美元門檻，並可指定高於、低於或雙側條件。",
+            "zh": "均线距离筛选支持百分比或美元阈值，并可指定高于、低于或双侧条件。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Watchlist sparklines no longer open Interactive Brokers live bar streams, daily history requests no longer over-fetch by a year, and evicted bar streams cancel immediately with extra headroom below Interactive Brokers' 50-request cap.",
+            "de": "Watchlist-Sparklines öffnen keine Live-Balkenströme von Interactive Brokers mehr, Tagesverläufe laden kein zusätzliches Jahr mehr und verdrängte Streams werden sofort beendet, mit Puffer unter dem 50-Anfragen-Limit.",
+            "es": "Los minigráficos de listas ya no abren flujos en vivo de Interactive Brokers, el historial diario ya no pide un año de más y los flujos desalojados se cancelan al instante con margen bajo el límite de 50 solicitudes.",
+            "hi": "वॉचलिस्ट स्पार्कलाइन अब Interactive Brokers की लाइव बार स्ट्रीम नहीं खोलते, दैनिक इतिहास एक अतिरिक्त वर्ष नहीं मँगवाता, और हटाई गई स्ट्रीम तुरंत बंद हो जाती हैं।",
+            "pl": "Miniwykresy na liście nie otwierają już strumieni na żywo Interactive Brokers, historia dzienna nie pobiera nadmiarowego roku, a usuwane strumienie zamykają się od razu poniżej limitu 50 żądań.",
+            "ru": "Спарклайны больше не открывают живые потоки баров Interactive Brokers, дневная история не запрашивает лишний год, а вытесненные потоки отменяются мгновенно с запасом до лимита в 50 запросов.",
+            "zh-Hant": "觀察清單走勢小圖不再開啟 Interactive Brokers 即時 K 線串流，日線歷史不再多抓一年，被淘汰的串流也會立即取消並保留低於 50 個請求上限的餘裕。",
+            "zh": "自选列表迷你图不再开启 Interactive Brokers 实时 K 线流，日线历史不再多抓一年，被淘汰的流也会立即取消并保留低于 50 个请求上限的余量。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Interactive Brokers searches and chart switches now use a dedicated lane separate from background screener scans, quote polling batches up to 8 streams at a time, and option chains settle promptly once bid and ask arrive while surfacing permission refusals.",
+            "de": "Suchen und Chartwechsel bei Interactive Brokers laufen jetzt getrennt von Screener-Scans, Kursabfragen bündeln bis zu 8 Streams gleichzeitig und Optionsketten schließen nach Geld-/Briefkursen zügig ab und melden Berechtigungsfehler.",
+            "es": "Las búsquedas y cambios de gráfico en Interactive Brokers usan una cola separada de los escaneos, las cotizaciones agrupan hasta 8 flujos y las cadenas de opciones terminan pronto tras recibir bid y ask mostrando rechazos de permisos.",
+            "hi": "Interactive Brokers की खोज और चार्ट स्विच अब बैकग्राउंड स्कैन से अलग लेन में चलते हैं, कोट एक बार में 8 स्ट्रीम बैच करते हैं, और ऑप्शन चेन बिड/आस्क मिलते ही जल्दी पूरी होती हैं।",
+            "pl": "Wyszukiwanie i przełączanie wykresów w Interactive Brokers używa osobnej kolejki od skanów w tle, notowania grupują do 8 strumieni naraz, a łańcuchy opcji kończą się szybciej i pokazują błędy uprawnień.",
+            "ru": "Поиск и переключение графиков Interactive Brokers вынесены в отдельную очередь от фоновых сканов, котировки запрашиваются группами до 8 потоков, а доски опционов быстрее завершаются и показывают отказы доступа.",
+            "zh-Hant": "Interactive Brokers 的搜尋與圖表切換已與背景篩選分離，報價批次最多並行 8 條串流，選擇權鏈在收到買賣價後更快完成並回報權限拒絕錯誤。",
+            "zh": "Interactive Brokers 的搜索与图表切换已与后台筛选分离，报价批次最多并行 8 条流，期权链在收到买卖价后更快完成并回报权限拒绝错误。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Bounded in-memory caches for icons, images, trend sparklines, contract details and previous scan results prevent unbounded memory growth and remove per-frame map clones.",
+            "de": "Begrenzte Speicher-Caches für Symbole, Bilder, Trendlinien, Vertragsdetails und frühere Scan-Ergebnisse verhindern unbegrenztes Speicherwachstum und entfernen Karten-Kopien pro Frame.",
+            "es": "Cachés acotadas en memoria para iconos, imágenes, tendencias, detalles de contrato y escaneos previos evitan el crecimiento ilimitado de RAM y eliminan copias por fotograma.",
+            "hi": "आइकन, छवि, ट्रेंड स्पार्कलाइन, कॉन्ट्रैक्ट विवरण और पिछले स्कैन परिणामों के सीमित कैश से अनावश्यक मेमोरी वृद्धि रुकती है।",
+            "pl": "Ograniczone pamięciowe bufory dla ikon, obrazów, minitrendów, szczegółów kontraktów i poprzednich skanów zapobiegają niekontrolowanemu wzrostowi RAM i usuwają kopiowanie map w każdej klatce.",
+            "ru": "Ограниченные кэши в памяти для значков, изображений, трендов, деталей контрактов и прошлых сканов предотвращают рост расхода RAM и убирают копирование карт на каждом кадре.",
+            "zh-Hant": "圖示、圖片、趨勢小圖、合約明細與先前掃描結果皆已加入記憶體快取上限，避免記憶體持續成長並移除每影格複製。",
+            "zh": "图标、图片、趋势迷你图、合约明细与先前扫描结果均已加入内存缓存上限，避免内存持续增长并移除每帧复制。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Gateway TCP connections now time out promptly for localhost and remote hosts, clear cached searches on reconnect, and ignore non-finite tick prices and sizes.",
+            "de": "Gateway-TCP-Verbindungen laufen für localhost und entfernte Hosts schnell ab, leeren Such-Caches beim Neuverbinden und ignorieren ungültige Tick-Preise und -Größen.",
+            "es": "Las conexiones TCP de Gateway caducan rápido en localhost y hosts remotos, limpian búsquedas en caché al reconectar e ignoran precios y tamaños no finitos.",
+            "hi": "Gateway TCP कनेक्शन अब लोकल और रिमोट होस्ट पर जल्दी टाइम-आउट होते हैं, रीकनेक्ट पर कैश खोज साफ़ होती है, और अमान्य टिक मान अनदेखे किए जाते हैं।",
+            "pl": "Połączenia TCP do Gateway szybko przekraczają limit czasu na localhost i zdalnych hostach, czyszczą pamięć wyszukiwania przy ponownym połączeniu i ignorują niefinityczne ceny oraz wolumeny.",
+            "ru": "TCP-подключения к Gateway быстро завершаются по таймауту для localhost и удалённых хостов, очищают кэш поиска при переподключении и игнорируют неконечные цены и объёмы.",
+            "zh-Hant": "Gateway TCP 連線對本機與遠端主機皆會快速逾時，重新連線時清除搜尋快取，並忽略非有限值的報價與數量。",
+            "zh": "Gateway TCP 连接对本机与远程主机均会快速超时，重连时清除搜索缓存，并忽略非有限值的报价与数量。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Schwab and Massive intraday charts beyond 15 minutes are no longer truncated at 30 or 34 days, US holidays report as closed, revoked Schwab tokens refresh immediately after 401 errors, and class-share tickers like BRK/B match cleanly.",
+            "de": "Intraday-Charts über 15 Minuten bei Schwab und Massive enden nicht mehr nach 30 bzw. 34 Tagen, US-Feiertage gelten als geschlossen, widerrufene Schwab-Tokens erneuern sich nach 401-Fehlern sofort und Ticker wie BRK/B werden sauber gefunden.",
+            "es": "Los gráficos intradía mayores de 15 minutos en Schwab y Massive ya no se cortan en 30 o 34 días, los festivos de EE. UU. figuran cerrados, los tokens revocados de Schwab se renuevan tras errores 401 y símbolos como BRK/B coinciden correctamente.",
+            "hi": "Schwab और Massive के 15 मिनट से बड़े इंट्राडे चार्ट अब 30 या 34 दिन पर नहीं कटते, अमेरिकी छुट्टियों पर बाज़ार बंद दिखता है, 401 पर Schwab टोकन तुरंत रीफ़्रेश होता है, और BRK/B जैसे सिंबल सही मिलते हैं।",
+            "pl": "Wykresy intraday powyżej 15 minut w Schwab i Massive nie ucinają się już po 30/34 dniach, święta w USA są oznaczane jako zamknięte, unieważnione tokeny Schwab odświeżają się po błędzie 401, a symbole BRK/B są poprawnie dopasowywane.",
+            "ru": "Внутридневные графики Schwab и Massive старше 15 минут больше не обрезаются на 30/34 днях, праздники США отображаются как закрытие, отозванные токены Schwab обновляются сразу после ошибки 401, а тикеры вроде BRK/B находятся корректно.",
+            "zh-Hant": "Schwab 與 Massive 大於 15 分鐘的盤中圖表不再截斷於 30 或 34 天，美股假日正確顯示休市，Schwab 憑證遇 401 會立即更新，且 BRK/B 等代碼可正確比對。",
+            "zh": "Schwab 与 Massive 大于 15 分钟的盘中图表不再截断于 30 或 34 天，美股假日正确显示休市，Schwab 凭据遇 401 会立即刷新，且 BRK/B 等代码可正确匹配。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Screener accuracy fixes cover long-period daily studies, negative currency CSV values, trailing blank market caps, Growth period validation, Market Cap above comparisons and flat-bar gap or inside-bar candle patterns.",
+            "de": "Screener-Korrekturen betreffen langfristige Tagesindikatoren, negative CSV-Währungswerte, leere Marktkapitalisierungszeilen, Growth-Periodenprüfung, Marktkapitalisierungs-Vergleiche und Gap-/Inside-Bar-Muster bei flachen Kerzen.",
+            "es": "Las mejoras de precisión del filtro cubren estudios diarios largos, importes CSV negativos, capitalizaciones vacías al final, validación de Growth, comparaciones de capitalización y patrones de hueco o barra interna en velas planas.",
+            "hi": "स्क्रीनर सुधारों में लंबी अवधि के दैनिक अध्ययन, नकारात्मक CSV मुद्रा मान, रिक्त मार्केट कैप पंक्तियाँ, Growth अवधि जाँच, मार्केट कैप तुलना और फ़्लैट-बार पैटर्न शामिल हैं।",
+            "pl": "Poprawki dokładności skanera obejmują długie dzienne wskaźniki, ujemne wartości walut w CSV, puste wiersze kapitalizacji, walidację okresów Growth, porównania kapitalizacji oraz formacje luk i świec wewnętrznych na płaskich barach.",
+            "ru": "Исправления точности скринера охватывают длинные дневные индикаторы, отрицательные денежные значения в CSV, пустые строки капитализации, проверку периодов Growth, сравнения капитализации и свечные паттерны на плоских барах.",
+            "zh-Hant": "篩選器修正涵蓋長週期日線指標、負數貨幣 CSV 欄位、尾端空白市值、Growth 週期驗證、市值大於比較以及平盤 K 線的跳空與內包型態。",
+            "zh": "筛选器修正涵盖长周期日线指标、负数货币 CSV 字段、末尾空白市值、Growth 周期校验、市值大于比较以及平盘 K 线的跳空与孕线形态。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Hardened the chart paste guard against HTTP, IPv6 loopback and uppercase OAuth sign-in callbacks, and ensured Settings backup dialogs repaint promptly after async actions.",
+            "de": "Der Einfügeschutz für Charts blockiert jetzt auch HTTP-, IPv6-Loopback- und großgeschriebene OAuth-Callbacks, und Backup-Dialoge in den Einstellungen aktualisieren sich nach asynchronen Aktionen sofort.",
+            "es": "Se reforzó la protección de pegado del gráfico frente a enlaces OAuth con HTTP, IPv6 loopback o mayúsculas, y los diálogos de respaldo en Ajustes se repintan de inmediato.",
+            "hi": "चार्ट पेस्ट सुरक्षा अब HTTP, IPv6 लूपबैक और अपरकेस OAuth कॉलबैक को भी रोकती है, और सेटिंग बैकअप संवाद तुरंत रीपेंट होते हैं।",
+            "pl": "Wzmocniono ochronę wklejania na wykres przed linkami OAuth z HTTP, pętlą zwrotną IPv6 i wielkimi literami, a okna kopii zapasowej w ustawieniach odświeżają się od razu.",
+            "ru": "Усилена защита вставки на график от HTTP-, IPv6-loopback и заглавных OAuth-ссылок, а окна резервного копирования в настройках сразу перерисовываются.",
+            "zh-Hant": "強化圖表貼上防護以攔截 HTTP、IPv6 loopback 及大寫 OAuth 回呼網址，並確保設定備份視窗在非同步操作後立即重繪。",
+            "zh": "强化图表粘贴防护以拦截 HTTP、IPv6 loopback 及大写 OAuth 回调网址，并确保设置备份窗口在异步操作后立即重绘。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.1.2",
       "date": "2026-12-27",
       "changes": [

@@ -88,6 +88,15 @@ pub(super) fn matches(id: usize, bars: &[Kline]) -> Option<bool> {
     let from_end = |n: usize| bars.get(bars.len().checked_sub(n)?).map(Shape::of);
     let a = from_end(1)?;
     let short = a.len * 0.10;
+    if matches!(id, 13 | 25 | 26) {
+        let b = from_end(2)?;
+        return Some(match id {
+            13 => a.h < b.h && a.l > b.l,
+            25 => a.l > b.h,
+            26 => a.h < b.l,
+            _ => unreachable!(),
+        });
+    }
     if a.len == 0. {
         return None;
     }
@@ -120,7 +129,6 @@ pub(super) fn matches(id: usize, bars: &[Kline]) -> Option<bool> {
         10 => bear && a.contains(b),
         11 => bull && b.long() && b.contains(a),
         12 => bear && b.long() && b.contains(a),
-        13 => a.h < b.h && a.l > b.l,
         14 => a.h > b.h && a.l < b.l,
         17 | 18 | 29 | 30 => {
             let c = from_end(3)?;
@@ -151,8 +159,6 @@ pub(super) fn matches(id: usize, bars: &[Kline]) -> Option<bool> {
         22 => bear && b.long() && a.o > b.h && a.c < b.midpoint() && a.c > b.o,
         23 => bear && (a.h - b.h).abs() <= 0.001 * b.h,
         24 => bull && (a.l - b.l).abs() <= 0.001 * b.l,
-        25 => a.l > b.h,
-        26 => a.h < b.l,
         27 => b.bear() && b.long() && b.contains(a) && a.doji(),
         28 => b.bull() && b.long() && b.contains(a) && a.doji(),
         31 => bull && b.long() && a.long() && a.o > b.o,

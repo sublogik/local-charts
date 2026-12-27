@@ -34,6 +34,17 @@ struct Bar {
     volume: f64,
 }
 
+pub(super) fn check_status(source: DataSource, status: &str) -> Result<(), ProviderError> {
+    let kind = match status {
+        "OK" | "DELAYED" => return Ok(()),
+        "NOT_AUTHORIZED" => ErrorKind::NotInPlan,
+        "UNAUTHORIZED" => ErrorKind::Unauthorized,
+        "RATE_LIMITED" => ErrorKind::RateLimited,
+        _ => ErrorKind::Refused(None),
+    };
+    Err(ProviderError::new(source, kind))
+}
+
 pub(super) fn decode(
     source: DataSource,
     body: &str,
@@ -47,16 +58,7 @@ pub(super) fn decode(
     let malformed = || ProviderError::malformed(source, "OHLCV");
     let data: Envelope = serde_json::from_str(body).map_err(|_| malformed())?;
     if let Some(ref status) = data.status {
-        let kind = match status.as_str() {
-            "OK" | "DELAYED" => None,
-            "NOT_AUTHORIZED" => Some(ErrorKind::NotInPlan),
-            "UNAUTHORIZED" => Some(ErrorKind::Unauthorized),
-            "RATE_LIMITED" => Some(ErrorKind::RateLimited),
-            _ => Some(ErrorKind::Refused(None)),
-        };
-        if let Some(kind) = kind {
-            return Err(ProviderError::new(source, kind));
-        }
+        check_status(source, status)?;
     }
     let Some(bars) = data.candles else {
         return if data.empty || data.count == Some(0) {
