@@ -4,6 +4,12 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.4.2 (2026-12-27)
+
+### Fixed
+
+- Futures search now includes Micro E-mini index, metals, crude oil, crypto, energy and CME currency futures on Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) and matches queries with or without a leading slash or TradingView continuous suffix (such as /mes, mes or MES1!).
+
 ## 1.4.1 (2026-12-27)
 
 ### New

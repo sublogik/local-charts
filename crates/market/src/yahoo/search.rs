@@ -50,7 +50,8 @@ impl SymbolSearch for Yahoo {
             .chain(contract::matching(DataSource::Yahoo, query).map(contract_hit))
             .chain(option::parse(query).map(|contract| option_hit(query, &contract)))
             .collect();
-        Found::ranked(hits, query.to_uppercase(), Cut::First(HITS))
+        let rank_query = query.trim_start_matches('/').to_uppercase();
+        Found::ranked(hits, rank_query, Cut::First(HITS))
     }
 }
 

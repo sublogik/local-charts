@@ -453,6 +453,7 @@ impl Desktop {
     pub fn disarm(&self) {
         lock(&self.0).armed = false;
     }
+    #[cfg(test)]
     pub fn launch(&self) -> Result<(), String> {
         let installer = {
             let mut s = lock(&self.0);

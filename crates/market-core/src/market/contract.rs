@@ -215,13 +215,20 @@ const fn vietnam_future(symbol: &'static str, name: &'static str) -> Contract {
 /// bars of 1 minute to a day from Sunday 18:00 New York to Friday 17:00 (futures send an empty row
 /// for the hour of the break, which no bar is made of), and a quote.
 /// Vietcap's: measured 2026-12-19, each answers minute, hour and day bars.
-pub const CONTRACTS: [Contract; 58] = [
-    future("GC=F", "Gold", &["GC", "GOLD"], 2, 0.1, 100.0),
-    future("SI=F", "Silver", &["SI", "SILVER"], 3, 0.005, 5_000.0),
+pub const CONTRACTS: [Contract; 74] = [
+    future("GC=F", "Gold", &["GC", "GC1!", "GOLD"], 2, 0.1, 100.0),
+    future(
+        "SI=F",
+        "Silver",
+        &["SI", "SI1!", "SILVER"],
+        3,
+        0.005,
+        5_000.0,
+    ),
     future(
         "CL=F",
         "WTI Crude Oil",
-        &["CL", "WTI", "USOIL"],
+        &["CL", "CL1!", "WTI", "USOIL"],
         2,
         0.01,
         1_000.0,
@@ -229,23 +236,175 @@ pub const CONTRACTS: [Contract; 58] = [
     future(
         "BZ=F",
         "Brent Crude Oil",
-        &["BZ", "BRENT", "UKOIL"],
+        &["BZ", "BZ1!", "BRENT", "UKOIL"],
         2,
         0.01,
         1_000.0,
     ),
-    future("NG=F", "Natural Gas", &["NG", "NATGAS"], 3, 0.001, 10_000.0),
-    future("HG=F", "Copper", &["HG", "COPPER"], 4, 0.0005, 25_000.0),
-    future("PL=F", "Platinum", &["PL", "PLATINUM"], 2, 0.1, 50.0),
-    future("PA=F", "Palladium", &["PA", "PALLADIUM"], 2, 0.5, 100.0),
-    future("ES=F", "E-mini S&P 500", &["ES"], 2, 0.25, 50.0),
-    future("NQ=F", "E-mini Nasdaq 100", &["NQ"], 2, 0.25, 20.0),
-    future("YM=F", "E-mini Dow", &["YM"], 0, 1.0, 5.0),
-    future("RTY=F", "E-mini Russell 2000", &["RTY"], 1, 0.1, 50.0),
-    treasury("ZT=F", "2-Year Treasury Note", &["ZT"], 256, 2_000.0),
-    treasury("ZF=F", "5-Year Treasury Note", &["ZF"], 128, 1_000.0),
-    treasury("ZN=F", "10-Year Treasury Note", &["ZN"], 64, 1_000.0),
-    treasury("ZB=F", "30-Year Treasury Bond", &["ZB"], 32, 1_000.0),
+    future(
+        "NG=F",
+        "Natural Gas",
+        &["NG", "NG1!", "NATGAS"],
+        3,
+        0.001,
+        10_000.0,
+    ),
+    future(
+        "HG=F",
+        "Copper",
+        &["HG", "HG1!", "COPPER"],
+        4,
+        0.0005,
+        25_000.0,
+    ),
+    future(
+        "PL=F",
+        "Platinum",
+        &["PL", "PL1!", "PLATINUM"],
+        2,
+        0.1,
+        50.0,
+    ),
+    future(
+        "PA=F",
+        "Palladium",
+        &["PA", "PA1!", "PALLADIUM"],
+        2,
+        0.5,
+        100.0,
+    ),
+    future("ES=F", "E-mini S&P 500", &["ES", "ES1!"], 2, 0.25, 50.0),
+    future("NQ=F", "E-mini Nasdaq 100", &["NQ", "NQ1!"], 2, 0.25, 20.0),
+    future("YM=F", "E-mini Dow", &["YM", "YM1!"], 0, 1.0, 5.0),
+    future(
+        "RTY=F",
+        "E-mini Russell 2000",
+        &["RTY", "RTY1!"],
+        1,
+        0.1,
+        50.0,
+    ),
+    future(
+        "MES=F",
+        "Micro E-mini S&P 500",
+        &["MES", "MES1!"],
+        2,
+        0.25,
+        5.0,
+    ),
+    future(
+        "MNQ=F",
+        "Micro E-mini Nasdaq 100",
+        &["MNQ", "MNQ1!"],
+        2,
+        0.25,
+        2.0,
+    ),
+    future("MYM=F", "Micro E-mini Dow", &["MYM", "MYM1!"], 0, 1.0, 0.5),
+    future(
+        "M2K=F",
+        "Micro E-mini Russell 2000",
+        &["M2K", "M2K1!"],
+        1,
+        0.1,
+        5.0,
+    ),
+    future("MGC=F", "Micro Gold", &["MGC", "MGC1!"], 2, 0.1, 10.0),
+    future(
+        "SIL=F",
+        "Micro Silver",
+        &["SIL", "SIL1!"],
+        3,
+        0.005,
+        1_000.0,
+    ),
+    future(
+        "MCL=F",
+        "Micro WTI Crude Oil",
+        &["MCL", "MCL1!"],
+        2,
+        0.01,
+        100.0,
+    ),
+    future("MBT=F", "Micro Bitcoin", &["MBT", "MBT1!"], 2, 5.0, 0.1),
+    future("MET=F", "Micro Ether", &["MET", "MET1!"], 2, 0.5, 0.1),
+    future(
+        "RB=F",
+        "RBOB Gasoline",
+        &["RB", "RB1!", "GASOLINE"],
+        4,
+        0.0001,
+        42_000.0,
+    ),
+    future(
+        "HO=F",
+        "NY Harbor ULSD Heating Oil",
+        &["HO", "HO1!", "HEATING OIL"],
+        4,
+        0.0001,
+        42_000.0,
+    ),
+    future("6E=F", "Euro FX", &["6E", "6E1!"], 5, 0.00005, 125_000.0),
+    future(
+        "6J=F",
+        "Japanese Yen",
+        &["6J", "6J1!"],
+        6,
+        0.000001,
+        12_500_000.0,
+    ),
+    future(
+        "6B=F",
+        "British Pound",
+        &["6B", "6B1!"],
+        4,
+        0.0001,
+        62_500.0,
+    ),
+    future(
+        "6C=F",
+        "Canadian Dollar",
+        &["6C", "6C1!"],
+        5,
+        0.00005,
+        100_000.0,
+    ),
+    future(
+        "6A=F",
+        "Australian Dollar",
+        &["6A", "6A1!"],
+        5,
+        0.00005,
+        100_000.0,
+    ),
+    treasury(
+        "ZT=F",
+        "2-Year Treasury Note",
+        &["ZT", "ZT1!"],
+        256,
+        2_000.0,
+    ),
+    treasury(
+        "ZF=F",
+        "5-Year Treasury Note",
+        &["ZF", "ZF1!"],
+        128,
+        1_000.0,
+    ),
+    treasury(
+        "ZN=F",
+        "10-Year Treasury Note",
+        &["ZN", "ZN1!"],
+        64,
+        1_000.0,
+    ),
+    treasury(
+        "ZB=F",
+        "30-Year Treasury Bond",
+        &["ZB", "ZB1!"],
+        32,
+        1_000.0,
+    ),
     grain("ZC=F", "Corn", &["ZC", "CORN"], "USX", 2, 0.25, 5_000.0),
     grain(
         "ZW=F",
@@ -554,16 +713,23 @@ mod tests {
     #[test]
     fn a_contract_is_found_by_its_id_its_other_tickers_and_its_name() {
         assert_eq!(found("gc=f"), ["GC=F"]);
-        assert_eq!(found("GOLD"), ["GC=F"]);
+        assert_eq!(found("GOLD"), ["GC=F", "MGC=F"]);
         assert_eq!(found("brent"), ["BZ=F"]);
         assert_eq!(found("eurusd"), ["EURUSD=X"]);
         assert_eq!(found("eurusd=x"), ["EURUSD=X"]);
         let yen = [
-            "USDJPY=X", "EURJPY=X", "GBPJPY=X", "AUDJPY=X", "NZDJPY=X", "CADJPY=X", "CHFJPY=X",
+            "6J=F", "USDJPY=X", "EURJPY=X", "GBPJPY=X", "AUDJPY=X", "NZDJPY=X", "CADJPY=X",
+            "CHFJPY=X",
         ];
         assert_eq!(found("yen"), yen);
         assert_eq!(found("treasury"), ["ZT=F", "ZF=F", "ZN=F", "ZB=F"]);
-        assert_eq!(found("crude"), ["CL=F", "BZ=F"]);
+        assert_eq!(found("crude"), ["CL=F", "BZ=F", "MCL=F"]);
+        assert_eq!(found("mes"), ["MES=F"]);
+        assert_eq!(found("/mes"), ["MES=F"]);
+        assert_eq!(found("MES1!"), ["MES=F"]);
+        assert_eq!(found("/mnq"), ["MNQ=F"]);
+        assert_eq!(found("/es"), ["ES=F"]);
+        assert_eq!(found("6e"), ["6E=F"]);
         assert!(found("").is_empty());
         assert!(found("AAPL").is_empty());
     }

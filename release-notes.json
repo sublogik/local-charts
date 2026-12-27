@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "version": "1.4.2",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Futures search now includes Micro E-mini index, metals, crude oil, crypto, energy and CME currency futures on Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) and matches queries with or without a leading slash or TradingView continuous suffix (such as /mes, mes or MES1!).",
+            "de": "Die Futures-Suche umfasst jetzt auch Micro-E-Mini-Index-, Metall-, Rohöl-, Krypto-, Energie- und CME-Währungsfutures auf Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) und findet Suchanfragen mit oder ohne führenden Schrägstrich oder TradingView-Endung (wie /mes, mes oder MES1!).",
+            "es": "La búsqueda de futuros ahora incluye futuros Micro E-mini de índices, metales, petróleo, cripto, energía y divisas CME en Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) y coincide con o sin barra inicial o sufijo continuo de TradingView (como /mes, mes o MES1!).",
+            "hi": "फ़्यूचर्स खोज में अब Yahoo Finance पर Micro E-mini इंडेक्स, धातु, कच्चा तेल, क्रिप्टो, ऊर्जा और CME मुद्रा फ़्यूचर्स (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) शामिल हैं और यह /mes, mes या MES1! जैसी क्वेरी से मेल खाती है।",
+            "pl": "Wyszukiwanie kontraktów futures obejmuje teraz kontrakty Micro E-mini na indeksy, metale, ropę, krypto, energię i waluty CME w Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) i dopasowuje zapytania z ukośnikiem lub bez niego oraz sufiksem ciągłym TradingView (np. /mes, mes lub MES1!).",
+            "ru": "Поиск фьючерсов теперь включает микро-фьючерсы на индексы, металлы, нефть, криптовалюты, энергоносители и валютные фьючерсы CME на Yahoo Finance (MES, MNQ, MYM, M2K, MGC, SIL, MCL, MBT, MET, RB, HO, 6E, 6J, 6B, 6C, 6A) и находит запросы со слешем, без него и с суффиксом TradingView (например, /mes, mes или MES1!).",
+            "zh-Hant": "期貨搜尋現已於 Yahoo Finance 支援微型 E-mini 指數、金屬、原油、加密貨幣、能源與 CME 外匯期貨（MES、MNQ、MYM、M2K、MGC、SIL、MCL、MBT、MET、RB、HO、6E、6J、6B、6C、6A），並可匹配含或不含斜線與 TradingView 連續合約後綴的查詢（如 /mes、mes 或 MES1!）。",
+            "zh": "期货搜索现已在 Yahoo Finance 支持微型 E-mini 指数、金属、原油、加密货币、能源与 CME 外汇期货（MES、MNQ、MYM、M2K、MGC、SIL、MCL、MBT、MET、RB、HO、6E、6J、6B、6C、6A），并可匹配含或不含斜杠与 TradingView 连续合约后缀的查询（如 /mes、mes 或 MES1!）。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.4.1",
       "date": "2026-12-27",
       "changes": [
