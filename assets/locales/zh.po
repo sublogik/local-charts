@@ -13061,10 +13061,6 @@ msgstr "多段线"
 msgid "Popular"
 msgstr "热门"
 
-#: src/ui/portfolio/asset_picker.rs
-msgid "Popular US stocks and ETFs · free IEX feed"
-msgstr "热门美股和 ETF · 免费 IEX 行情"
-
 #: src/ui/chart/symbol_picker/mod.rs src/ui/portfolio/asset_picker.rs
 msgid "Popular topics"
 msgstr "热门话题"
@@ -29019,3 +29015,329 @@ msgstr "已添加均线提醒。"
 #: src/workspace/watchlist.rs
 msgid "MA alert removed."
 msgstr "已移除均线提醒。"
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "1 pt = {value}"
+msgstr "1 点 = {value}"
+
+#: src/store/mod.rs
+msgid ""
+"A workspace recovery file has no matching database. Back up the profile folder"
+" before restoring the database and its recovery files together."
+msgstr "找不到与工作区恢复文件匹配的数据库。请先备份个人资料文件夹，再一并还原数据库及其恢复文件。"
+
+#: src/ui/settings/about.rs
+msgid "Based on DegenView"
+msgstr "基于 DegenView"
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Choose a dated contract to see quotes."
+msgstr "选择有到期日的合约以查看报价。"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Choose which feeds to search. Type a prefix like IBKR:NVDA to use a hidden "
+"feed once. Your charts and watchlists stay unchanged."
+msgstr "选择要搜索的数据源。输入带前缀的代码（如 IBKR:NVDA）即可临时使用隐藏的数据源。图表和自选列表保持不变。"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Click the calendar bell to choose a reminder 5, 15 or 30 minutes before a "
+"release. Clear High impact only to include other impact levels. Reminders "
+"follow your saved filters while Local Charts is running, even when the panel "
+"is closed."
+msgstr "点击日历中的铃铛，选择在数据公布前 5、15 或 30 分钟收到提醒。取消勾选“仅高影响”即可包含其他影响级别。只要 Local Charts 正在运行，即使关闭面板，提醒也会遵循已保存的筛选条件。"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Click to remove. Right-click to change the alert."
+msgstr "点击删除提醒，右键点击修改。"
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Continuous"
+msgstr "连续合约"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Could not access saved feed preferences. Try again."
+msgstr "无法访问已保存的数据源偏好设置。请重试。"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Could not calculate this indicator."
+msgstr "无法计算此指标。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Could not save update settings. Automatic updates are paused for this session."
+msgstr "无法保存更新设置。本次会话已暂停自动更新。"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Crossing only"
+msgstr "仅在穿越时"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Daily bars needed"
+msgstr "所需日线数"
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Dated contracts"
+msgstr "到期合约"
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Expiry unavailable"
+msgstr "到期日不可用"
+
+#: src/ui/chart/symbol_picker/mod.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "Feeds · {count}"
+msgstr "数据源 · {count}"
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Hide contracts"
+msgstr "隐藏合约"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Hide this notice. Ready updates still install on exit."
+msgstr "隐藏此通知。退出时仍会安装已就绪的更新。"
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Historical data only"
+msgstr "仅历史数据"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session beside a symbol for the schedule and the next change. "
+"The badge follows the market clock even when quotes are delayed. Hide it in "
+"Chart Settings → Status line."
+msgstr "将鼠标悬停在代码旁的交易时段上，即可查看日程和下次切换时间。即使报价延迟，标记也遵循市场时钟。可在“图表设置 → 状态行”中隐藏。"
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous futures have historical data only. Choose a dated contract for"
+" live quotes."
+msgstr "IBKR 连续期货仅提供历史数据。请选择有到期日的合约查看实时报价。"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In symbol search, open Feeds to hide providers. Your choices are saved on this"
+" device. Use Show all or Restore defaults to change them back."
+msgstr "在代码搜索中打开“数据源”即可隐藏提供商。选择会保存在此设备上。可选择“全部显示”或“恢复默认设置”来更改。"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In the sidebar, open Details → MA distance. Click an average to turn a 0.25%"
+" alert on or off. Right-click to change the distance or choose Crossing only. "
+"Alerts use today’s averages and existing live quotes from the regular "
+"session."
+msgstr "在侧栏打开“详情”→“均线距离”。点击均线即可开启或关闭距离为 0.25% 的提醒。右键点击可更改距离或选择“仅在穿越时”。提醒使用当天的均线和常规交易时段内已接收的实时报价。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Install updates when I exit"
+msgstr "退出时安装更新"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Looking up IBKR futures…"
+msgstr "正在查找 IBKR 期货…"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "MA alerts wait for a live regular-session quote and today’s averages."
+msgstr "均线提醒正在等待常规交易时段的实时报价和当日均线。"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+#: src/ui/workspace/help/topics.rs
+msgid "Market session"
+msgstr "交易时段"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Match"
+msgstr "匹配方式"
+
+#: src/ui/workspace/screener/table.rs
+msgid "Matching MAs"
+msgstr "符合条件的均线"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Missing at this bar"
+msgstr "此柱缺少数值"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Monthly bars needed"
+msgstr "所需月线数"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Moving averages"
+msgstr "移动平均线"
+
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Near selected MAs"
+msgstr "接近所选均线"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No current result"
+msgstr "无本次结果"
+
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid "No eligible US stocks on this feed."
+msgstr "此数据源中没有符合条件的美股。"
+
+#: src/ui/chart/symbol_picker/results.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "No feeds selected for this tab"
+msgstr "此标签页未选择数据源"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No previous result"
+msgstr "无上次结果"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid ""
+"Only averages with enough history can match. Closest MA keeps its own "
+"selection."
+msgstr "只统计历史数据充足的均线。“最近均线”列的选择保持不变。"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Open Feeds to choose where to search, or type a prefix like IBKR:NVDA."
+msgstr "打开“数据源”选择搜索范围，或输入带前缀的代码（如 IBKR:NVDA）。"
+
+#: src/ui/portfolio/asset_picker.rs
+msgid "Open Feeds to choose which providers to search."
+msgstr "打开“数据源”选择要搜索的提供商。"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Remove market cap filter"
+msgstr "移除市值筛选条件"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Right-click to choose a distance or crossing only."
+msgstr "右键点击可选择距离或仅在穿越时提醒。"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Scheduled hours. Holidays and your feed can affect availability."
+msgstr "以上为计划交易时间，节假日和数据源可能影响实际可用性。"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Search feeds"
+msgstr "搜索数据源"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for continuous history. Expand the contract "
+"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
+"dated contract for live quotes."
+msgstr "搜索 MES 并按 Enter 查看连续合约历史。点击合约数量展开列表，选择到期日，或直接输入 MESH7 等合约代码。IBKR 的实时报价需要指定到期日的合约。"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Select at least one moving average."
+msgstr "请至少选择一条移动平均线。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Settings import failed. Your previous settings are intact. Choose Undo to "
+"cancel the next attempt."
+msgstr "设置导入失败。原有设置保持不变。选择“撤销”可取消下次尝试。"
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Show contracts"
+msgstr "显示合约"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show the current session beside the symbol. Hover for trading hours and the "
+"next change."
+msgstr "在代码旁显示当前交易时段。悬停可查看交易时间和下次切换时间。"
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"The timer limits the event log. Reports also include provider setup, "
+"connection attempts since launch or reset, and Local Charts’ Gateway "
+"activity since launch."
+msgstr "计时器仅限制事件日志的记录时长。报告还包括数据提供商的设置状态、启动或重置以来的连接尝试，以及 Local Charts 启动以来的 Gateway 活动。"
+
+#: src/model/paper/mod.rs
+msgid ""
+"This paper future still uses the original contract size. Close the position "
+"and cancel any working orders before opening a new one."
+msgstr "此模拟期货仍使用原始合约规模。请先平仓并撤销所有有效订单，再开新仓。"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Trades around the clock. Feed availability may vary."
+msgstr "全天候交易。数据源的可用性可能有所不同。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Update verified. Exit to install without reopening, or restart now."
+msgstr "更新已验证。退出即可安装，安装后不会重新打开应用。也可以立即重启应用。"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid ""
+"Uses live regular-session quotes and today’s averages while Local Charts is "
+"open. No extra data requests."
+msgstr "Local Charts 运行时使用常规交易时段的实时报价和当日均线，不额外请求数据。"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from IB Gateway or TWS."
+msgstr "正在等待 IB Gateway 或 TWS 返回合约列表。"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Watchlists have no market caps."
+msgstr "自选列表不包含市值数据。"
+
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid ""
+"Watchlists have no market caps. Remove the market cap filter to continue."
+msgstr "自选列表不包含市值数据。请移除市值筛选条件以继续。"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Weekly bars needed"
+msgstr "所需周线数"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Within"
+msgstr "最大距离"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Within {gap}%"
+msgstr "距离在 {gap}% 以内"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "{eligible} eligible · {skipped} skipped"
+msgstr "可用 {eligible} · 跳过 {skipped}"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "{phase} in {duration}"
+msgstr "{duration}后{phase}"
+
+#: src/app/alert/local.rs
+msgid "{symbol} crossed the {ma} SMA"
+msgstr "{symbol} 穿过 {ma} 简单均线"
+
+#: src/app/alert/local.rs
+msgid "{symbol} near the {ma} SMA"
+msgstr "{symbol} 接近 {ma} 简单均线"
+
+#: src/ui/chart/card/market_hours.rs
+msgctxt "market session"
+msgid "Open"
+msgstr "开盘"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Frozen"
+msgstr "已冻结"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Unverified"
+msgstr "未核实"

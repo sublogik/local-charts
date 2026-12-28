@@ -1,6 +1,6 @@
-//! Opt-in Windows updates for Local Charts. Only the stable asset in this
+//! Configurable Windows updates for Local Charts. Only the stable asset in this
 //! repository is eligible. A GitHub digest verifies integrity, not a publisher
-//! signature. Only an explicit restart may launch the installer.
+//! signature. Verified installers may run on exit or when the user chooses to restart.
 use super::download;
 use crate::service::net::http;
 use serde::Deserialize;

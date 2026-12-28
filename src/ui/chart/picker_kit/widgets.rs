@@ -41,7 +41,7 @@ pub(crate) fn recents_card(
     ui: &mut Ui,
     recents: &mut Vec<RecentMarket>,
     selected: Option<&SearchResult>,
-    offered: fn(&SearchResult) -> bool,
+    offered: impl Fn(&SearchResult) -> bool,
 ) -> RecentsOutcome {
     let mut outcome = RecentsOutcome::default();
     let mut remove = None;

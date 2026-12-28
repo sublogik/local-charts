@@ -2,6 +2,7 @@
 pub mod amount;
 pub mod financial;
 pub mod snapshot;
+use crate::model::watchlist::{EntryId, Watchlist};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::screener::Field;
 use local_charts_market_core::screener::{
@@ -55,6 +56,7 @@ pub enum Column {
     Level,
     Dollars,
     Percent,
+    MatchingMas,
     Sma(usize),
     #[serde(skip)]
     Study(Field),
@@ -81,10 +83,15 @@ pub struct Screen {
 
 impl Screen {
     pub fn capture(prefs: &Preferences, section: Section) -> Self {
-        let persist_sort = !matches!(prefs.sort_column, Some(Column::Study(_)));
+        let filters = prefs.filters();
+        let persist_sort = match prefs.sort_column {
+            Some(Column::Study(_)) => false,
+            Some(Column::MatchingMas) => filters.ma_selection().is_some(),
+            _ => true,
+        };
         Self {
             preset: prefs.preset,
-            filters: prefs.filters(),
+            filters,
             selected_mas: prefs.selected_mas,
             extended: prefs.extended,
             columns: prefs.columns.clone(),
@@ -129,6 +136,9 @@ pub struct Preferences {
     pub overrides: HashMap<Preset, Filters>,
     /// Keep each source's universe separate. Changing source never forwards a ticker list.
     pub lists: HashMap<DataSource, String>,
+    /// Local identity only. A scan never re-routes a watchlist item to a different feed.
+    pub watchlist: Option<EntryId>,
+    pub watchlist_page: usize,
 }
 
 impl Default for Preferences {
@@ -146,6 +156,8 @@ impl Default for Preferences {
             saved: Default::default(),
             overrides: HashMap::new(),
             lists: HashMap::new(),
+            watchlist: None,
+            watchlist_page: 0,
         }
     }
 }
@@ -155,6 +167,8 @@ impl Preferences {
         Self {
             source: DataSource::Ibkr,
             lists: HashMap::new(),
+            watchlist: None,
+            watchlist_page: 0,
             custom: false,
             // User-defined names are free text and stay local, as do symbol lists.
             saved: Default::default(),
@@ -177,11 +191,15 @@ impl Preferences {
             && self.extended == other.extended
             && self.preset == other.preset
             && self.filters() == other.filters()
-            && (!self.using_list() || self.lists.get(&self.source) == other.lists.get(&self.source))
+            && self.watchlist == other.watchlist
+            && self.watchlist_page == other.watchlist_page
+            && (self.watchlist.is_some()
+                || !self.using_list()
+                || self.lists.get(&self.source) == other.lists.get(&self.source))
     }
 
     pub fn using_list(&self) -> bool {
-        self.custom || self.source != DataSource::Ibkr
+        self.watchlist.is_some() || self.custom || self.source != DataSource::Ibkr
     }
 
     pub fn filters(&self) -> Filters {
@@ -192,6 +210,10 @@ impl Preferences {
     }
 
     pub fn set_filters(&mut self, new: Filters) {
+        if self.sort_column == Some(Column::MatchingMas) && new.ma_selection().is_none() {
+            self.sort_column = None;
+            self.sort_ascending = None;
+        }
         if new == self.preset.defaults() {
             self.overrides.remove(&self.preset);
         } else {
@@ -209,13 +231,47 @@ impl Preferences {
         self.columns.clear();
     }
 
-    pub fn candidates(&self, limit: usize) -> Result<Option<Vec<Candidate>>, Problem> {
+    /// The same page and cap check serves the Run control and the worker handoff.
+    pub fn watchlist_symbols<'a>(
+        &self,
+        limit: usize,
+        preview: Option<&'a WatchlistPreview>,
+        filters: &Filters,
+    ) -> Result<&'a [String], Problem> {
+        let items = preview
+            .filter(|v| Some(v.id) == self.watchlist && v.source == self.source)
+            .map(|v| v.page(self.watchlist_page, limit))
+            .filter(|v| !v.is_empty())
+            .ok_or(Problem::Watchlist)?;
+        if filters.rule(self.preset, Metric::MarketCap).is_some() {
+            return Err(Problem::WatchlistCap);
+        }
+        Ok(items)
+    }
+
+    pub fn candidates(
+        &self,
+        limit: usize,
+        preview: Option<&WatchlistPreview>,
+    ) -> Result<Option<Vec<Candidate>>, Problem> {
         let filters = self.filters();
         if !filters.valid(self.preset) {
             return Err(Problem::Filters);
         }
         if !self.extended && filters.active(self.preset).any(|(id, _)| id.extended()) {
             return Err(Problem::Hours);
+        }
+        if self.watchlist.is_some() {
+            return Ok(Some(
+                self.watchlist_symbols(limit, preview, &filters)?
+                    .iter()
+                    .map(|ticker| Candidate {
+                        ticker: ticker.clone(),
+                        name: String::new(),
+                        cap: Cap::Unknown,
+                    })
+                    .collect(),
+            ));
         }
         let cap = filters.rule(self.preset, Metric::MarketCap);
         if !self.using_list() {
@@ -236,8 +292,69 @@ impl Preferences {
     }
 }
 
+/// Computed on a list edit or a feed change. Filters, template exports and
+/// portable settings never contain watchlist symbols or the local list ID.
+#[derive(Clone, Debug)]
+pub struct WatchlistPreview {
+    pub id: EntryId,
+    pub source: DataSource,
+    updated: i64,
+    entries: usize,
+    pub eligible: Vec<String>,
+    pub skipped: usize,
+}
+
+impl WatchlistPreview {
+    pub fn new(list: &Watchlist, source: DataSource) -> Self {
+        let mut eligible = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut total = 0;
+        for entry in list.instruments() {
+            total += 1;
+            let instrument = &entry.instrument;
+            if entry.card.is_some()
+                || instrument.source != source
+                || !source.is_us_stock(&instrument.symbol)
+            {
+                continue;
+            }
+            let ticker = instrument.symbol.to_ascii_uppercase();
+            // Accept only one plain US ticker. Never reinterpret an opaque
+            // contract id, class separator, derivative or name as a new stock.
+            if parse_list(&ticker).is_ok_and(|v| v.len() == 1 && v[0].ticker == ticker)
+                && seen.insert(ticker.clone())
+            {
+                eligible.push(ticker);
+            }
+        }
+        Self {
+            id: list.id,
+            source,
+            updated: list.updated_at_ms,
+            entries: list.entries.len(),
+            skipped: total - eligible.len(),
+            eligible,
+        }
+    }
+
+    pub fn current(&self, list: &Watchlist, source: DataSource) -> bool {
+        self.id == list.id
+            && self.source == source
+            && self.updated == list.updated_at_ms
+            && self.entries == list.entries.len()
+    }
+
+    pub fn page(&self, page: usize, limit: usize) -> &[String] {
+        let start = page.saturating_mul(limit).min(self.eligible.len());
+        let end = start.saturating_add(limit).min(self.eligible.len());
+        &self.eligible[start..end]
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Problem {
+    Watchlist,
+    WatchlistCap,
     Hours,
     Filters,
     CapFloor,
@@ -251,18 +368,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn watchlists_preview_only_this_feed_and_keep_every_page_bounded_and_local() {
+        use crate::model::watchlist::WatchlistInstrument;
+        let source = DataSource::Schwab;
+        let mut list = Watchlist::new("Personal");
+        let mut add = |feed, symbol: &str| {
+            list.push_unchecked(WatchlistInstrument::from_market(feed, symbol, symbol))
+        };
+        for i in 0..53 {
+            add(source, &format!("ABC{i}"));
+        }
+        add(DataSource::Ibkr, "NVDA");
+        add(source, "/MES");
+        add(source, "ABC1");
+        let preview = WatchlistPreview::new(&list, source);
+        assert_eq!((preview.eligible.len(), preview.skipped), (53, 3));
+        let mut prefs = Preferences {
+            source,
+            watchlist: Some(list.id),
+            ..Default::default()
+        };
+        assert_eq!(
+            prefs.candidates(50, Some(&preview)).unwrap_err(),
+            Problem::WatchlistCap
+        );
+        prefs.clear_rules();
+        let first = prefs.candidates(50, Some(&preview)).unwrap().unwrap();
+        assert_eq!(first.len(), 50);
+        assert_eq!(first[0].ticker, "ABC0");
+        prefs.watchlist_page = 1;
+        let last = prefs.candidates(50, Some(&preview)).unwrap().unwrap();
+        assert_eq!(last.len(), 3);
+        assert_eq!(last[0].ticker, "ABC50");
+        assert_eq!(prefs.portable().watchlist, None);
+        assert_eq!(prefs.portable().watchlist_page, 0);
+        prefs.source = DataSource::Ibkr;
+        assert_eq!(
+            prefs.candidates(50, Some(&preview)).unwrap_err(),
+            Problem::Watchlist
+        );
+        assert_eq!(prefs.candidates(50, None).unwrap_err(), Problem::Watchlist);
+    }
+
+    #[test]
     fn changing_providers_never_forwards_tickers_and_missing_caps_are_explicit() {
         let mut prefs = Preferences::default();
-        assert!(prefs.candidates(50).unwrap().is_none());
+        assert!(prefs.candidates(50, None).unwrap().is_none());
         prefs.source = DataSource::Alpaca;
         prefs.lists.insert(prefs.source, "AAA BBB".into());
-        assert_eq!(prefs.candidates(50).unwrap_err(), Problem::Capitalization);
+        assert_eq!(
+            prefs.candidates(50, None).unwrap_err(),
+            Problem::Capitalization
+        );
         let mut filters = prefs.filters();
         filters.cap_m = 0.0;
         prefs.set_filters(filters);
-        assert_eq!(prefs.candidates(50).unwrap().unwrap().len(), 2);
+        assert_eq!(prefs.candidates(50, None).unwrap().unwrap().len(), 2);
         prefs.source = DataSource::Yahoo;
-        assert_eq!(prefs.candidates(50).unwrap_err(), Problem::Count);
+        assert_eq!(prefs.candidates(50, None).unwrap_err(), Problem::Count);
         prefs.preset = Preset::OneMonth;
         assert_eq!(prefs.filters(), Preset::OneMonth.defaults());
         let restored: Preferences =

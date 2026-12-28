@@ -95,10 +95,13 @@ fn a_hidden_built_in_keeps_its_row_without_values() {
     assert!(!row.visible && row.values.is_empty());
 }
 
-#[test]
-fn a_scripts_values_follow_the_bar_and_a_hidden_plot_is_left_out() {
-    use local_charts_pine::outputs::{DISPLAY_ALL, DISPLAY_PANE, PlotOutput, PlotStyle};
-    let plot = |id, values: Vec<Option<f64>>, display| PlotOutput {
+fn plot(
+    id: usize,
+    values: Vec<Option<f64>>,
+    display: u32,
+) -> local_charts_pine::outputs::PlotOutput {
+    use local_charts_pine::outputs::{PlotOutput, PlotStyle};
+    PlotOutput {
         ahead: Default::default(),
         id,
         title: None,
@@ -114,7 +117,66 @@ fn a_scripts_values_follow_the_bar_and_a_hidden_plot_is_left_out() {
         editable: true,
         show_last: None,
         drawn_from: 0,
+    }
+}
+
+#[test]
+fn fixed_history_marks_only_missing_visible_lengths_at_the_selected_bar() {
+    use crate::model::chart::ib_desk::history_study;
+    use local_charts_pine::outputs::{DISPLAY_ALL, DISPLAY_PANE};
+    for (period, study) in [
+        ("D", HistoryStudy::Daily),
+        ("W", HistoryStudy::Weekly),
+        ("M", HistoryStudy::Monthly),
+    ] {
+        let source = include_str!("../ib_desk/averages.pine").replace("PERIOD", period);
+        assert_eq!(history_study(&source), Some(study));
+        assert_eq!(
+            history_study(&source.lines().collect::<Vec<_>>().join("\r\n")),
+            Some(study)
+        );
+        assert_eq!(history_study(&format!("{source}\nplot(close)")), None);
+        let schema = schema(&source);
+        let inputs = HashMap::from([(schema.inputs[2].id.clone(), InputValue::Int(75))]);
+        let output = VisualOutput {
+            plots: vec![
+                plot(0, vec![None, Some(10.)], DISPLAY_ALL),
+                plot(1, vec![None, None], DISPLAY_PANE),
+                plot(2, vec![None, Some(11.)], DISPLAY_ALL),
+                plot(3, vec![None, None], DISPLAY_ALL),
+            ],
+            ..VisualOutput::default()
+        };
+        assert_eq!(
+            history_mark(study, &schema, &inputs, &output, 2, 0),
+            Some(Mark::HistoryNeeded(study, [20, 0, 75, 200]))
+        );
+        assert_eq!(
+            history_mark(study, &schema, &inputs, &output, 2, 1),
+            Some(Mark::HistoryNeeded(study, [0, 0, 0, 200]))
+        );
+        // A truncated output does not diagnose bars the script never evaluated.
+        assert_eq!(history_mark(study, &schema, &inputs, &output, 10, 0), None);
+    }
+    let adr = include_str!("../ib_desk/adr.pine");
+    let study = history_study(adr).unwrap();
+    assert_eq!(study, HistoryStudy::Adr);
+    let schema = schema(adr);
+    let output = VisualOutput {
+        plots: vec![plot(0, vec![None, Some(5.3)], DISPLAY_ALL)],
+        ..VisualOutput::default()
     };
+    let inputs = HashMap::from([(schema.inputs[0].id.clone(), InputValue::Int(32))]);
+    assert_eq!(
+        history_mark(study, &schema, &inputs, &output, 2, 0),
+        Some(Mark::HistoryNeeded(study, [32, 0, 0, 0]))
+    );
+    assert_eq!(history_mark(study, &schema, &inputs, &output, 2, 1), None);
+}
+
+#[test]
+fn a_scripts_values_follow_the_bar_and_a_hidden_plot_is_left_out() {
+    use local_charts_pine::outputs::{DISPLAY_ALL, DISPLAY_PANE};
     let output = VisualOutput {
         plots: vec![
             plot(0, vec![Some(1.0), Some(2.0)], DISPLAY_ALL),

@@ -152,6 +152,10 @@ impl Help {
             ui.add_space(8.0);
             guide::paragraph(ui, detail);
         }
+        if let Some(hint) = self.chosen.feed_controls() {
+            ui.add_space(12.0);
+            guide::paragraph(ui, hint);
+        }
         if let Some(feed) = current
             && matches!(self.chosen, Topic::Feeds | Topic::Missing | Topic::Sessions)
         {
@@ -464,26 +468,26 @@ impl Help {
                 }
             }
         });
+        // Only an explicitly configured service has setup status. An available built-in
+        // provider or a default Gateway address is no evidence of a working connection.
         let report_providers = || {
-            vec![
-                ("IBKR", true),
-                ("Yahoo", true),
-                (
-                    "Schwab",
-                    equity_access::configured(DataSource::Schwab) == Some(true),
-                ),
-                (
-                    "Massive",
-                    equity_access::configured(DataSource::Massive) == Some(true),
-                ),
+            [
+                ("Schwab", equity_access::configured(DataSource::Schwab)),
+                ("Massive", equity_access::configured(DataSource::Massive)),
                 (
                     "Alpaca",
-                    api_keys::key_stamp(DataSource::Alpaca).and_then(|s| s.configured)
-                        == Some(true),
+                    api_keys::key_stamp(DataSource::Alpaca).and_then(|s| s.configured),
                 ),
-                ("SEC EDGAR", crate::service::fundamentals::contact_saved()),
+                (
+                    "SEC EDGAR",
+                    Some(crate::service::fundamentals::contact_saved()),
+                ),
             ]
         };
+        ui.add(egui::Label::new(kit::text(
+            tr!("The timer limits the event log. Reports also include provider setup, connection attempts since launch or reset, and Local Charts’ Gateway activity since launch."),
+            12.5, kit::REGULAR, theme::text_secondary(),
+        )).wrap());
         let has_report = status.events > 0 || !status.active;
         ui.horizontal_wrapped(|ui| {
             if kit::sheet_button(ui, tr!("Copy report"), false, has_report).clicked() {

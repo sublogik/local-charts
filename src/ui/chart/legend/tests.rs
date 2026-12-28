@@ -103,3 +103,64 @@ fn a_long_name_never_pushes_a_rows_buttons_past_the_plot() {
         );
     }
 }
+
+#[test]
+fn history_hint_gallery() {
+    use crate::model::chart::ib_desk::HistoryStudy;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut screen = Screen::new(vec2(404., 174.));
+    screen.ctx.all_styles_mut(|style| {
+        style.interaction.tooltip_delay = 0.;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let row = Row {
+        key: IndicatorKey::Script(1),
+        title: "SMA 1M".into(),
+        full_title: "SMA 1M".into(),
+        inputs: String::new(),
+        values: Vec::new(),
+        visible: true,
+        pending: false,
+        mark: Some(Mark::HistoryNeeded(HistoryStudy::Monthly, [0, 0, 100, 200])),
+        has_settings: true,
+        has_source: false,
+        removable: true,
+    };
+    let look = Look {
+        text: theme::text_primary(),
+        fill: theme::background(),
+        up: theme::WIN,
+        down: theme::LOSS,
+    };
+    let live = Live {
+        interactive: true,
+        ..Default::default()
+    };
+    let place = Rect::from_min_size(pos2(12., 14.), vec2(372., ROW_HEIGHT));
+    for i in 0..10 {
+        let events = if i == 3 {
+            vec![egui::Event::PointerMoved(pos2(35., place.center().y))]
+        } else {
+            Vec::new()
+        };
+        let output = screen.run(events, |ui| {
+            let painter = ui.painter().clone();
+            show_row(
+                ui,
+                &painter,
+                1,
+                &row,
+                place,
+                look,
+                live,
+                &mut Outcome::default(),
+            );
+        });
+        if i == 9 {
+            screen.save("history-hint-monthly", output);
+        }
+    }
+}

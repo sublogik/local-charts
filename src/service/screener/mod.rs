@@ -8,10 +8,10 @@ use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::session::{self, SessionMode};
 use local_charts_market_core::screener::{
-    Candidate, Extended, Filters, Interval, Metric, Metrics, Preset, Row,
+    Candidate, Extended, Filters, Interval, Metric, Metrics, MovingAverages, Preset, Row,
 };
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 mod financial;
@@ -23,7 +23,7 @@ mod tests;
 
 const DAY: i64 = 86_400_000;
 const DEFAULT_DAILY_DAYS: i64 = 425;
-const DEFAULT_DAILY_BARS: usize = 286;
+const DEFAULT_DAILY_BARS: usize = Metrics::SHORT_DAILY_BARS;
 pub const LIMIT: usize = 50;
 
 // The reservation follows the worker, not the tab. Closing a tab while
@@ -82,9 +82,27 @@ pub struct Progress {
     pub missing_extended: usize,
     pub missing_financials: usize,
     pub pending_averages: usize,
+    /// Only a definitively failed rule counts as an exit. A missing quote,
+    /// absent field or symbol outside a broker shortlist is never a rejection.
+    pub rejected: BTreeSet<String>,
+    pub unresolved: Vec<String>,
+    pub completed: bool,
     pub rows: Vec<Row>,
     pub error: Option<Failure>,
     pub stamp: i64,
+}
+
+enum Unresolved {
+    History,
+    Extended,
+    Financial,
+    Provider(ProviderError),
+}
+
+impl From<ProviderError> for Unresolved {
+    fn from(error: ProviderError) -> Self {
+        Self::Provider(error)
+    }
 }
 
 #[derive(Clone)]
@@ -265,6 +283,7 @@ impl Run {
                 let Some(stock) = lock(&queue).pop_front() else {
                     break;
                 };
+                let ticker = stock.ticker.clone();
                 let sample = self.evaluate(stock);
                 let hit = {
                     let mut state = lock(&self.updates);
@@ -277,15 +296,26 @@ impl Run {
                             state.pending_averages += 1;
                             Some((index, row))
                         }
-                        Ok(None) => None,
-                        Err(e) => {
+                        Ok(None) => {
+                            state.rejected.insert(ticker);
+                            None
+                        }
+                        Err(reason) => {
                             state.unavailable += 1;
-                            let stop = stop_on(&e);
-                            if stop || state.error.is_none() {
-                                state.error = Some(Failure::Provider(e));
-                            }
-                            if stop {
-                                self.stopped.store(true, Ordering::Relaxed);
+                            state.unresolved.push(ticker);
+                            match reason {
+                                Unresolved::History => {}
+                                Unresolved::Financial => state.missing_financials += 1,
+                                Unresolved::Extended => state.missing_extended += 1,
+                                Unresolved::Provider(e) => {
+                                    let stop = stop_on(&e);
+                                    if stop || state.error.is_none() {
+                                        state.error = Some(Failure::Provider(e));
+                                    }
+                                    if stop {
+                                        self.stopped.store(true, Ordering::Relaxed);
+                                    }
+                                }
                             }
                             None
                         }
@@ -318,7 +348,11 @@ impl Run {
                 (row.stock.ticker.clone(), row.data.averages)
             };
             let source = self.screen.universe.source();
-            let more = levels::obtain(source, &ticker, self.now, Some(known));
+            let sample = lock(&self.cache.0)
+                .get(&(source, ticker.clone(), false))
+                .map(|(_, bars)| Arc::clone(bars))
+                .unwrap_or_default();
+            let more = levels::obtain(source, &ticker, self.now, Some(known), &sample);
             {
                 let mut state = lock(&self.updates);
                 state.pending_averages -= 1;
@@ -341,72 +375,88 @@ impl Run {
             }
             self.notify.notify();
         }
+        // Only compare complete passes. Per-symbol missing fields may be
+        // compared separately, but a refused or cancelled scan has no baseline.
+        if self.active() {
+            let mut state = lock(&self.updates);
+            state.completed = state.checked == state.total;
+            state.unresolved.sort_unstable();
+        }
     }
 
-    fn evaluate(&self, stock: Candidate) -> Result<Option<Row>, ProviderError> {
+    fn evaluate(&self, stock: Candidate) -> Result<Option<Row>, Unresolved> {
         let source = self.screen.universe.source();
         let market = VenueSymbol::new(source, &stock.ticker);
         let preset = self.screen.preset;
         let filters = &self.screen.filters;
         let bars = self.cache.bars(&market, false, self.now)?;
         let Some(mut data) = Metrics::for_screen(&bars, preset, filters) else {
-            return Err(ProviderError::new(source, ErrorKind::NoData));
+            return Err(ProviderError::new(source, ErrorKind::NoData).into());
         };
         if data.day < last_closed_day(self.now) || data.day > session::local_day(self.now) {
-            return Err(ProviderError::new(source, ErrorKind::NoData));
+            return Err(ProviderError::new(source, ErrorKind::NoData).into());
         }
-        if !filters.matches_short_history(preset, &data, stock.cap) || !self.active() {
+        if !self.active() {
+            return Err(Unresolved::History);
+        }
+        if !filters
+            .price_verdict(preset, &data, stock.cap, true)
+            .ok_or(Unresolved::History)?
+        {
             return Ok(None);
         }
         // Only a longer study which survived the inexpensive conditions can
         // request more history. The same response supplies the 12 MA columns.
-        if let Some(years) = long_history(preset, filters) {
-            let mut full = levels::history(source, &stock.ticker, self.now, years)?;
-            if let Some(first) = bars.first() {
-                let at = full.partition_point(|bar| {
-                    session::bar_day(bar.open_time) < session::bar_day(first.open_time)
-                });
-                full.truncate(at);
-                full.extend_from_slice(&bars);
+        let longer = long_history(preset, filters);
+        if let Some(years) = longer {
+            if filters.has_average_filter(preset)
+                && filters.average_verdict(preset, &data) == Some(false)
+            {
+                return Ok(None);
             }
+            let full = levels::merge_sample(
+                levels::history(source, &stock.ticker, self.now, years)?,
+                &bars,
+            );
             let recent = data.averages;
             data.extend_history(&full, preset, filters)
                 .ok_or_else(|| ProviderError::new(source, ErrorKind::NoData))?;
             data.averages = levels::save(source, &stock.ticker, self.now, Some(recent), &full)?;
         }
-        if !filters.matches_daily(preset, &data, stock.cap) || !self.active() {
+        if !self.active() {
+            return Err(Unresolved::History);
+        }
+        if !filters
+            .price_verdict(preset, &data, stock.cap, false)
+            .ok_or(Unresolved::History)?
+        {
             return Ok(None);
         }
-        if filters.rule(preset, Metric::MaDistance).is_some() {
-            // The short sample may start partway through a weekly or monthly
-            // period. Use the same full-period levels as the result table.
-            if filters
-                .active(preset)
-                .any(|(id, r)| id == Metric::MaDistance && r.period >= 4)
-            {
-                data.averages =
-                    levels::obtain(source, &stock.ticker, self.now, Some(data.averages))?;
-            }
-            if !filters.matches_average(preset, &data) {
-                return Ok(None);
-            }
+        if filters.has_average_filter(preset)
+            && !resolve_averages(filters, preset, &mut data, longer.is_some(), |known| {
+                levels::obtain(source, &stock.ticker, self.now, Some(known), &bars)
+            })?
+        {
+            return Ok(None);
         }
         if filters.active(preset).any(|(id, _)| id.financial())
-            && !self.financial_match(&stock.ticker, &mut data)
+            && !self
+                .financial_match(&stock.ticker, &mut data)
+                .ok_or(Unresolved::Financial)?
         {
             return Ok(None);
         }
         let mut extended = Extended::default();
         if filters.active(preset).any(|(id, _)| id.extended()) {
             if !self.active() {
-                return Ok(None);
+                return Err(Unresolved::Extended);
             }
             let bars = self.cache.bars(&market, true, self.now)?;
             extended = Extended::calculate(&bars, &data, self.now);
-            if extended.day.is_none() {
-                lock(&self.updates).missing_extended += 1;
-            }
-            if !filters.matches_extended(preset, &extended) {
+            if !filters
+                .extended_verdict(preset, &extended)
+                .ok_or(Unresolved::Extended)?
+            {
                 return Ok(None);
             }
         }
@@ -425,12 +475,7 @@ impl Run {
             let market = VenueSymbol::new(source, &row.stock.ticker);
             match self.cache.bars(&market, true, self.now) {
                 Ok(bars) => row.extended = Extended::calculate(&bars, &row.data, self.now),
-                Err(error)
-                    if matches!(
-                        error.kind,
-                        ErrorKind::RateLimited | ErrorKind::Unauthorized | ErrorKind::Blocked
-                    ) =>
-                {
+                Err(error) if stop_on(&error) => {
                     self.stopped.store(true, Ordering::Relaxed);
                     lock(&self.updates).error = Some(Failure::Provider(error));
                 }
@@ -453,6 +498,29 @@ impl Run {
         self.notify.notify();
     }
 }
+
+/// A daily match can decide an Any or At least group without a monthly history.
+/// Optional level enrichment runs after the hit is visible. Never let its
+/// unavailability turn a proven match (or a proven rejection) into a missing row.
+fn resolve_averages(
+    filters: &Filters,
+    preset: Preset,
+    data: &mut Metrics,
+    already_extended: bool,
+    obtain: impl FnOnce(MovingAverages) -> Result<MovingAverages, ProviderError>,
+) -> Result<bool, Unresolved> {
+    if let Some(known) = filters.average_verdict(preset, data) {
+        return Ok(known);
+    }
+    if already_extended || !filters.needs_long_averages(preset) {
+        return Err(Unresolved::History);
+    }
+    data.averages = obtain(data.averages)?;
+    filters
+        .average_verdict(preset, data)
+        .ok_or(Unresolved::History)
+}
+
 fn long_history(p: Preset, filters: &Filters) -> Option<i64> {
     filters
         .active(p)

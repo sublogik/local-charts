@@ -297,11 +297,16 @@ impl AlertHost {
             let Some(quote) = book.get_by_key(&key) else {
                 continue;
             };
-            if quote.delayed
+            if (source == local_charts_market_core::DataSource::Ibkr
+                && !quote.verified_live(source, now_ms))
+                || quote.delayed
                 || quote.previous_close_only
                 || matches!(
                     quote.freshness,
-                    Freshness::Delayed | Freshness::PreviousClose
+                    Freshness::Delayed
+                        | Freshness::PreviousClose
+                        | Freshness::Frozen
+                        | Freshness::Unverified
                 )
             {
                 continue;
@@ -631,13 +636,52 @@ mod tests {
                 .is_empty()
         };
 
-        // Real-time IBKR trade with a fresh trade timestamp fires.
-        assert!(fires(SourceQuote {
-            price: 205.0,
-            previous_day_price: Some(195.0),
-            timestamp_ms: Some(now_ms - 5_000),
-            ..SourceQuote::default()
-        }));
+        // Exercise the actual IBKR adapter with the same recent timestamp for all feed modes.
+        use local_charts_market::ports::fakes::Rig;
+        use local_charts_market::ports::gateway::{MarketDataKind, Price, PriceBasis};
+        use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+        use local_charts_market::venues::Venues;
+        use local_charts_market_core::exchange::Market;
+
+        let rig = Rig::new();
+        let venues = Venues::new(&rig.context());
+        let request = [QuoteRequest::plain(DataSource::Ibkr, "AAPL")];
+        for (data_kind, timed, expected) in [
+            (MarketDataKind::Realtime, true, Freshness::Live),
+            (MarketDataKind::Realtime, false, Freshness::Unverified),
+            (MarketDataKind::Frozen, true, Freshness::Frozen),
+            (MarketDataKind::Unknown, true, Freshness::Unverified),
+            (MarketDataKind::Delayed, true, Freshness::Delayed),
+            (MarketDataKind::DelayedFrozen, true, Freshness::Frozen),
+        ] {
+            rig.gateway.answer_prices(vec![Price {
+                ticker: "AAPL".into(),
+                last: 205.0,
+                previous_close: Some(195.0),
+                trade_at_ms: timed.then_some(now_ms - 5_000),
+                received_at_ms: now_ms,
+                closed: false,
+                data_kind,
+                basis: PriceBasis::Trade,
+            }]);
+            let mut fetched = venues.ibkr.fetch_quotes(Market::Spot, &request).unwrap();
+            let source_quote = fetched.outcome.quotes.remove("AAPL").unwrap();
+            let row =
+                WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &source_quote, now_ms);
+            let live = expected == Freshness::Live;
+            assert_eq!(row.freshness, expected, "{data_kind:?}, timed={timed}");
+            assert_eq!(row.timestamp_ms, timed.then_some(now_ms - 5_000));
+            assert_eq!(row.delivery.unwrap().received_at_ms, now_ms);
+            assert_eq!(row.verified_live(DataSource::Ibkr, now_ms), live);
+            assert_eq!(fires(source_quote), live, "{data_kind:?}, timed={timed}");
+            // A new chart candle must never change the status of the broker quote.
+            let charted = row.at_chart_price(("AAPL", DataSource::Ibkr), 206.0, now_ms);
+            assert_eq!(charted.freshness, expected);
+            assert_eq!(charted.timestamp_ms, row.timestamp_ms);
+            if !live {
+                assert_eq!(charted.last, row.last);
+            }
+        }
 
         // Real-time IBKR trade without a trade timestamp is skipped.
         assert!(!fires(SourceQuote {

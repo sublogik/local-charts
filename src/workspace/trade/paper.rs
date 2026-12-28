@@ -345,8 +345,8 @@ mod tests {
         }
     }
 
-    // 2024-01-15 (Monday) 15:00 UTC = 10:00 in New York.
-    const TRADING: i64 = 1_705_330_800_000;
+    // 2024-01-16 (Tuesday) 15:00 UTC = 10:00 in New York, after MLK Day.
+    const TRADING: i64 = 1_705_417_200_000;
     const AAPL: (&str, DataSource) = ("AAPL", DataSource::Alpaca);
 
     #[test]
@@ -357,6 +357,14 @@ mod tests {
         assert_eq!(quote.last, Some(200.0));
         assert_eq!(quote.timestamp, TRADING);
         assert!(quote.is_market_open);
+        let holiday = snapshot_quote(
+            "alpaca:AAPL".into(),
+            AAPL,
+            Some(&live),
+            TRADING - 86_400_000,
+        )
+        .expect("last trade is still visible on a holiday");
+        assert!(!holiday.is_market_open);
         let closed = snapshot(Some(200.0), Freshness::MarketClosed);
         let quote =
             snapshot_quote("alpaca:AAPL".into(), AAPL, Some(&closed), TRADING).expect("quote");

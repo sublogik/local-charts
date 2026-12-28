@@ -85,16 +85,16 @@ impl Topic {
     fn aliases(self) -> &'static str {
         match self {
             Self::Feeds => {
-                "provider source feed compare backup switch default multiple search symbols ticker korea korean krx hynix 000660 top row number keys numpad keypad interval"
+                "provider source feed feeds compare backup switch default multiple search hide restore reset symbols ticker korea korean krx hynix 000660 top row number keys numpad keypad interval"
             }
             Self::Calendar => {
-                "economic events calendar cpi ppi fomc nfp payrolls jobless claims fed usa inflation news impact ctrl+shift+e"
+                "economic events calendar bell reminder reminders cpi ppi fomc nfp payrolls jobless claims fed usa inflation news impact ctrl+shift+e"
             }
             Self::Capture => {
                 "screenshot image sidebar window camera watchlist privacy copy window selected chart share upload link"
             }
             Self::Ibkr => {
-                "ib ibkr tws interactive brokers 4001 4002 7496 7497 paper socket connect settings permissions"
+                "ib ibkr tws interactive brokers mes es mesh7 mesh2027 futures continuous expiry contract 4001 4002 7496 7497 paper socket connect settings permissions"
             }
             Self::Schwab => {
                 "schwabs ameritrade oauth api callback redirect developer 8182 approved approval production trader individual reconnect ready use"
@@ -116,7 +116,7 @@ impl Topic {
             }
             Self::Sessions => "premarket afterhours extended overnight eth rth 23h 24h session",
             Self::Studies => {
-                "volume profile vrvp vpvr moving averages ema sma 8 12 21 20 50 100 200"
+                "volume profile vrvp vpvr moving averages ma alert alerts crossing distance ema sma 8 12 21 20 50 100 200"
             }
             Self::Scan => {
                 "scanner kk_1m kk_3m kk_6m adr market cap filters presets csv local file conditions interval settings period closest sma"
@@ -136,12 +136,40 @@ impl Topic {
         }
     }
 
+    pub(super) fn feed_controls(self) -> Option<&'static str> {
+        (self == Self::Feeds).then(|| tr!("In symbol search, open Feeds to hide providers. Your choices are saved on this device. Use Show all or Restore defaults to change them back."))
+    }
+
     pub(super) fn related(self) -> Option<(&'static str, &'static str)> {
         match self {
             Self::Feeds => Some((
                 tr!("Search symbol"),
                 tr!(
                     "Type on a chart to search. Letters and top-row numbers start a ticker. Use the number pad or comma to change the interval.\nFor SK hynix, search for 000660. Check the exchange and currency before opening a result. Each provider returns its own matches."
+                ),
+            )),
+            Self::Ibkr => Some((
+                tr!("Futures"),
+                tr!(
+                    "Search for MES and press Enter for continuous history. Expand the contract count to choose an expiry, or type a contract such as MESH7. IBKR requires a dated contract for live quotes."
+                ),
+            )),
+            Self::Sessions => Some((
+                tr!("Market session"),
+                tr!(
+                    "Hover over the session beside a symbol for the schedule and the next change. The badge follows the market clock even when quotes are delayed. Hide it in Chart Settings → Status line."
+                ),
+            )),
+            Self::Studies => Some((
+                tr!("MA distance"),
+                tr!(
+                    "In the sidebar, open Details → MA distance. Click an average to turn a 0.25% alert on or off. Right-click to change the distance or choose Crossing only. Alerts use today’s averages and existing live quotes from the regular session."
+                ),
+            )),
+            Self::Calendar => Some((
+                tr!("Event reminders"),
+                tr!(
+                    "Click the calendar bell to choose a reminder 5, 15 or 30 minutes before a release. Clear High impact only to include other impact levels. Reminders follow your saved filters while Local Charts is running, even when the panel is closed."
                 ),
             )),
             Self::Layout => Some((
@@ -199,10 +227,11 @@ impl Topic {
             let (title, answer, _, _) = topic.article(None);
             let (related, detail) = topic.related().unwrap_or_default();
             let haystack = format!(
-                "{} {} {} {title} {answer} {related} {detail}",
+                "{} {} {} {title} {answer} {related} {detail} {}",
                 topic.name(),
                 topic.group(),
-                topic.aliases()
+                topic.aliases(),
+                topic.feed_controls().unwrap_or_default()
             )
             .to_lowercase();
             tokens.iter().all(|word| haystack.contains(word))

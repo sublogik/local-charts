@@ -687,6 +687,7 @@ fn portfolio_gallery_asset_picker() {
                     &mut recents,
                     &local_charts_market::venue::search::SearchResult {
                         etf: false,
+                        future: None,
                         symbol: symbol.into(),
                         full_symbol: full.into(),
                         source,

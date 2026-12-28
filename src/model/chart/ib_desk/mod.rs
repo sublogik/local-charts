@@ -62,6 +62,46 @@ impl CandlePreset {
     }
 }
 
+/// Only these exact built-in scripts have a fixed, known relationship
+/// between their Pine inputs and the requested history. A matching title,
+/// including a renamed copy with an edited expression, is insufficient.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HistoryStudy {
+    Daily,
+    Weekly,
+    Monthly,
+    Adr,
+}
+
+pub(crate) fn history_study(source: &str) -> Option<HistoryStudy> {
+    use HistoryStudy::*;
+    use std::sync::LazyLock;
+    static AVERAGES: LazyLock<[(String, HistoryStudy); 3]> = LazyLock::new(|| {
+        [("D", Daily), ("W", Weekly), ("M", Monthly)].map(|(interval, study)| {
+            (
+                include_str!("averages.pine").replace("PERIOD", interval),
+                study,
+            )
+        })
+    });
+    let source = source.trim();
+    if !source.starts_with("//@version=6") {
+        return None;
+    }
+    // Existing layouts can cross operating systems. Compare logical lines
+    // without allocating a normalized copy each frame.
+    let matches = |text: &str| {
+        let text = text.trim();
+        source == text || source.lines().eq(text.lines())
+    };
+    if matches(include_str!("adr.pine")) {
+        return Some(Adr);
+    }
+    AVERAGES
+        .iter()
+        .find_map(|(text, study)| matches(text).then_some(*study))
+}
+
 pub const THREE_PANES: [(Timeframe, i64); 3] = [
     (Timeframe::MINUTE_1, 520),
     (Timeframe::MINUTE_15, 275),

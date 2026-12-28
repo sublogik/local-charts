@@ -92,7 +92,7 @@ pub const PROVIDERS: [DataSource; 32] = [
 /// Whether the picker asks `source` on this computer: every provider, but a MetaTrader 5 terminal
 /// and dxFeed only while turned on. Naming one (`MT5:`, `DXFEED:`) still asks, so that the answer
 /// can say so.
-fn offered(source: DataSource) -> bool {
+pub(super) fn offered(source: DataSource) -> bool {
     match source {
         DataSource::MetaTrader => crate::service::metatrader::bridge().settings().enabled,
         DataSource::DxFeed => crate::service::dxfeed::link().settings().enabled,
@@ -251,7 +251,7 @@ impl Scope {
             if let Some(listing) = ibkr_listing::parse(&result.full_symbol) {
                 return match (self, listing.kind) {
                     (Self::All | Self::Watchlists, _) => true,
-                    (Self::Futures, IbkrKind::Future) => true,
+                    (Self::Futures, IbkrKind::Future | IbkrKind::ContinuousFuture) => true,
                     (Self::Indices, IbkrKind::Index) => true,
                     (Self::Forex, IbkrKind::Forex | IbkrKind::Commodity) => true,
                     (Self::Crypto, IbkrKind::Crypto) => true,
@@ -480,12 +480,28 @@ pub fn own_matching(query: &str) -> Vec<SearchResult> {
 
 /// Markets offered before anything is typed and nothing has been picked yet: the largest crypto
 /// dollar pairs and the biggest US stocks ([`well_known`]).
+#[cfg(test)]
 pub fn popular() -> Vec<SearchResult> {
+    popular_for(&Lookup::of("", Scope::All, None))
+}
+
+pub(super) fn popular_for(lookup: &Lookup) -> Vec<SearchResult> {
     let crypto = well_known::COINS.iter().map(|coin| {
         let symbol = format!("{}USDT", coin.ticker);
         SearchResult::new(DataSource::Binance, symbol.clone(), symbol).pair(coin.ticker, "USDT")
     });
-    let source = crate::service::keychain::api_keys::stock_source();
+    let preferred = crate::service::keychain::api_keys::stock_source();
+    let source = [
+        preferred,
+        DataSource::Yahoo,
+        DataSource::Alpaca,
+        DataSource::Ibkr,
+        DataSource::Schwab,
+        DataSource::Massive,
+    ]
+    .into_iter()
+    .find(|&source| lookup.allows(source))
+    .unwrap_or(preferred);
     let stocks = well_known::STOCKS
         .iter()
         .chain(well_known::ETFS.iter())
@@ -547,6 +563,7 @@ fn contract_kind(result: &SearchResult) -> Option<&'static str> {
     {
         use local_charts_market_core::market::ibkr_listing::Kind;
         return match listing.kind {
+            Kind::ContinuousFuture => Some(tr!("Continuous")),
             Kind::Future | Kind::Commodity => Some(tr!("Futures")),
             Kind::Index => Some(tr!("Index")),
             Kind::Forex | Kind::Cfd => Some(tr!("Forex")),
@@ -723,15 +740,15 @@ pub struct Backend {
     /// What a provider whose search failed still knows to match.
     pub known: fn(DataSource, &str) -> Vec<SearchResult>,
     /// The other dollar markets of an asset.
-    pub related: fn(&str) -> Vec<SearchResult>,
+    pub related: fn(&str, &[DataSource]) -> Vec<SearchResult>,
     /// The busiest prediction markets, for the Predictions tab while the box is empty.
     pub trending: fn(DataSource, usize) -> Result<Vec<SearchResult>, ProviderError>,
     /// The top coins, for the names of markets whose exchange lists none.
     pub coin_names: fn() -> Arc<CoinIndex>,
     /// The names the exchanges that publish them list.
-    pub listed_names: fn() -> Arc<Listed>,
+    pub listed_names: fn(&[DataSource]) -> Arc<Listed>,
     /// The perpetuals that are not coins, so none is named as one.
-    pub traditional: fn() -> Arc<Traditional>,
+    pub traditional: fn(&[DataSource]) -> Arc<Traditional>,
     /// The candles the preview's chart draws.
     pub candles: Fetch,
     /// The options on a stock.
@@ -770,6 +787,7 @@ impl Default for SymbolSearch {
 }
 
 /// What the list shows for one query.
+#[derive(Default)]
 pub struct Listing {
     /// Best first, narrowed to the scope and venue.
     pub results: Vec<SearchResult>,
@@ -806,6 +824,15 @@ impl SymbolSearch {
         self.edited = Some(Instant::now());
     }
 
+    /// Exact IBKR roots and contract aliases have priority over partial matches from faster
+    /// venues. Never commit another provider's result while waiting for the requested family.
+    pub(super) fn waiting_for_future(&self, lookup: &Lookup, scope: Scope) -> bool {
+        lookup.requests_ibkr_future(scope)
+            && !self
+                .answers
+                .contains_key(&(lookup.search_key(DataSource::Ibkr, scope), DataSource::Ibkr))
+    }
+
     /// Reads what arrived, starts the searches that are due and returns what to list.
     pub fn listing(&mut self, ctx: &egui::Context, lookup: &Lookup, scope: Scope) -> Listing {
         let answers = &mut self.answers;
@@ -816,7 +843,7 @@ impl SymbolSearch {
             answers.insert(slot.clone(), answer);
             false
         });
-        let key_of = |source| lookup.query_for(source).trim().to_lowercase();
+        let key_of = |source| lookup.search_key(source, scope);
         let venue = lookup.venue;
         // The user's own series are asked when there are any, or when they are asked for.
         let own = (self.has_own || venue == Some(DataSource::Custom)).then_some(DataSource::Custom);
@@ -827,7 +854,7 @@ impl SymbolSearch {
             .filter(|source| scope.includes(*source))
             .filter(|source| match venue {
                 Some(only) => only == *source,
-                None => offered(*source),
+                None => offered(*source) && lookup.allows(*source),
             })
             .collect();
         if lookup.is_empty() || lookup.formula.is_some() {
@@ -906,6 +933,13 @@ impl SymbolSearch {
         }
     }
 
+    /// A changed scope must never reuse the previous related-markets result.
+    pub(super) fn set_visible(&mut self, visible: Arc<[DataSource]>) {
+        self.related = Related::new(self.backend);
+        self.related.visible = visible;
+        self.ask_now();
+    }
+
     /// The other markets that trade `of`'s asset in dollars, from the exchanges whose lists are
     /// held locally. `None` while they are being read; asks once per asset.
     pub fn related(&mut self, ctx: &egui::Context, of: &SearchResult) -> Option<Vec<SearchResult>> {
@@ -919,7 +953,8 @@ impl SymbolSearch {
 
 /// Related markets, fetched on a worker per asset and kept.
 struct Related {
-    lookup: fn(&str) -> Vec<SearchResult>,
+    lookup: fn(&str, &[DataSource]) -> Vec<SearchResult>,
+    visible: Arc<[DataSource]>,
     found: HashMap<String, Vec<SearchResult>>,
     asking: HashMap<String, Pending<Vec<SearchResult>>>,
 }
@@ -928,6 +963,7 @@ impl Related {
     fn new(backend: Backend) -> Self {
         Self {
             lookup: backend.related,
+            visible: PROVIDERS.into(),
             found: HashMap::new(),
             asking: HashMap::new(),
         }
@@ -953,12 +989,19 @@ impl Related {
         }
         let asset = of.base_asset();
         if let Some(found) = self.found.get(&asset) {
-            return Some(found.iter().filter(|hit| !same(hit, of)).cloned().collect());
+            return Some(
+                found
+                    .iter()
+                    .filter(|hit| self.visible.contains(&hit.source) && !same(hit, of))
+                    .cloned()
+                    .collect(),
+            );
         }
         if !self.asking.contains_key(&asset) {
             let lookup = self.lookup;
             let of = asset.clone();
-            let job = work_queue::start(Some(ctx.into()), move || lookup(&of));
+            let visible = self.visible.clone();
+            let job = work_queue::start(Some(ctx.into()), move || lookup(&of, &visible));
             self.asking.insert(asset, job);
         }
         None
@@ -986,7 +1029,7 @@ fn same(a: &SearchResult, b: &SearchResult) -> bool {
 }
 
 /// Every dollar market of `asset` on the exchanges whose lists are held locally.
-fn related_markets(asset: &str) -> Vec<SearchResult> {
+fn related_markets(asset: &str, visible: &[DataSource]) -> Vec<SearchResult> {
     let groups: Vec<Vec<SearchResult>> = [
         DataSource::Binance,
         DataSource::Coinbase,
@@ -1005,6 +1048,7 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
         DataSource::Hyperliquid,
     ]
     .into_iter()
+    .filter(|source| visible.contains(source))
     .map(|source| {
         service::search(source, asset)
             .unwrap_or_default()
@@ -1023,6 +1067,39 @@ fn related_markets(asset: &str) -> Vec<SearchResult> {
 mod tests {
     use super::*;
     use local_charts_market::error::ErrorKind;
+
+    #[test]
+    fn hidden_sources_are_never_queued_and_cannot_leak_cached_answers() {
+        let ctx = egui::Context::default();
+        let mut search = SymbolSearch::new(Backend {
+            search: |_, _| Ok(Vec::new()),
+            ..Backend::LIVE
+        });
+        let mut lookup = Lookup::of("btc", Scope::All, None);
+        lookup.visible = Some(vec![DataSource::Coinbase].into());
+        search.answers.insert(
+            ("btc".into(), DataSource::Binance),
+            Ok(vec![SearchResult::new(
+                DataSource::Binance,
+                "BTCUSDT",
+                "BTCUSDT",
+            )]),
+        );
+        search.ask_now();
+        let listing = search.listing(&ctx, &lookup, Scope::All);
+        assert!(listing.results.is_empty());
+        assert_eq!(search.pending.len(), 1);
+        assert!(
+            search
+                .pending
+                .contains_key(&("btc".to_owned(), DataSource::Coinbase))
+        );
+        let mut explicit = Lookup::of("BINANCE:btc", Scope::All, None);
+        explicit.visible = lookup.visible;
+        let listing = search.listing(&ctx, &explicit, Scope::All);
+        assert_eq!(listing.results.len(), 1);
+        assert_eq!(listing.results[0].source, DataSource::Binance);
+    }
 
     #[test]
     fn the_scopes_cover_their_own_markets() {

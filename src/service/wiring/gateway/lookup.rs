@@ -1,8 +1,12 @@
 //! Searching shares and the latest prices.
 
-use super::{TwsGateway, wire_error};
+use super::{
+    TwsGateway,
+    futures::{Cache, Family},
+    wire_error,
+};
 use ibapi::contracts::tick_types::TickType;
-use ibapi::contracts::{Contract, SecurityType};
+use ibapi::contracts::{Contract, ContractDescription, SecurityType};
 use ibapi::market_data::MarketDataType;
 use ibapi::market_data::realtime::TickTypes;
 use ibapi::subscriptions::SubscriptionItem;
@@ -14,54 +18,7 @@ use local_charts_market_core::market::broker_asset;
 use local_charts_market_core::market::ibkr_listing::{self, Kind as AssetKind};
 use std::time::{Duration, Instant};
 
-/// Major liquid futures roots resolved to IBKR's active front-month contract via `front_month`
-/// when searched with or without a leading `/` or trailing `1!`.
-const FUTURE_ROOTS: &[(&str, &str, &str)] = &[
-    ("MES", "CME", "USD"),
-    ("ES", "CME", "USD"),
-    ("MNQ", "CME", "USD"),
-    ("NQ", "CME", "USD"),
-    ("MYM", "CBOT", "USD"),
-    ("YM", "CBOT", "USD"),
-    ("M2K", "CME", "USD"),
-    ("RTY", "CME", "USD"),
-    ("MGC", "COMEX", "USD"),
-    ("GC", "COMEX", "USD"),
-    ("SIL", "COMEX", "USD"),
-    ("SI", "COMEX", "USD"),
-    ("HG", "COMEX", "USD"),
-    ("MCL", "NYMEX", "USD"),
-    ("CL", "NYMEX", "USD"),
-    ("NG", "NYMEX", "USD"),
-    ("RB", "NYMEX", "USD"),
-    ("HO", "NYMEX", "USD"),
-    ("ZB", "CBOT", "USD"),
-    ("ZN", "CBOT", "USD"),
-    ("ZF", "CBOT", "USD"),
-    ("ZT", "CBOT", "USD"),
-    ("ZC", "CBOT", "USD"),
-    ("ZW", "CBOT", "USD"),
-    ("ZS", "CBOT", "USD"),
-    ("6E", "CME", "USD"),
-    ("6J", "CME", "USD"),
-    ("6B", "CME", "USD"),
-    ("6C", "CME", "USD"),
-    ("6A", "CME", "USD"),
-    ("6S", "CME", "USD"),
-    ("M6E", "CME", "USD"),
-    ("MBT", "CME", "USD"),
-    ("MET", "CME", "USD"),
-    ("VX", "CFE", "USD"),
-    ("VXM", "CFE", "USD"),
-    ("DAX", "EUREX", "EUR"),
-    ("ESTX50", "EUREX", "EUR"),
-    ("NKD", "CME", "USD"),
-];
-
 const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
-/// Maximum front-month futures probes per search to stay light on TWS `contract_details`.
-const MAX_FRONT_MONTH_PROBES: usize = 2;
-
 /// IBKR permits one matching-symbol request per second across this connection.
 /// Duplicate lookups share the answer. Never queue a separate quote for each result.
 #[derive(Default)]
@@ -69,6 +26,7 @@ pub(super) struct Search {
     generation: u64,
     sent: Option<Instant>,
     last: Option<(String, Vec<Share>)>,
+    futures: Cache,
 }
 /// How long a price may take to arrive.
 const PRICE_WITHIN: Duration = Duration::from_secs(3);
@@ -84,6 +42,8 @@ fn quote_batch_limit(reserved_lines: usize) -> usize {
 }
 /// Maximum number of cached contract detail entries.
 const MAX_DETAILS: usize = 2_048;
+/// Recheck direct forex and cryptocurrency mappings on a later search.
+const DIRECT_TTL: Duration = Duration::from_secs(15 * 60);
 /// Once both last and close have arrived, how long to wait for a trailing `LastTimestamp` /
 /// `DelayedLastTimestamp` string tick before finishing the quote without blocking the batch.
 const TIMESTAMP_GRACE: Duration = Duration::from_millis(150);
@@ -95,13 +55,14 @@ const DELAYED_DATA_NOTICE: i32 = 10167;
 pub(super) struct Details {
     pub name: String,
     pub fund: bool,
-    pub resolved: Option<Share>,
+    resolved: Option<(Instant, Share)>,
 }
 
 fn map_security_type(sec_type: Option<&SecurityType>) -> Option<AssetKind> {
     match sec_type? {
         SecurityType::Stock => Some(AssetKind::Stock),
         SecurityType::Future => Some(AssetKind::Future),
+        SecurityType::ContinuousFuture => Some(AssetKind::ContinuousFuture),
         SecurityType::Index => Some(AssetKind::Index),
         SecurityType::ForexPair => Some(AssetKind::Forex),
         SecurityType::Commodity => Some(AssetKind::Commodity),
@@ -128,7 +89,9 @@ fn normalize_search_query(raw: &str) -> (String, bool) {
 
 fn parse_fx_pair(raw: &str) -> Option<(String, String)> {
     let upper = raw.trim().to_ascii_uppercase();
-    let joined = upper.replace(['/', '.'], "");
+    // The market adapter uses the broker's class-share spelling, converting
+    // dots (including the separator in EUR.USD) into spaces.
+    let joined = upper.replace(['/', '.', ' '], "");
     if joined.len() == 6 && broker_asset::is_valid_fx_pair(&joined) {
         Some((joined[..3].to_owned(), joined[3..6].to_owned()))
     } else {
@@ -136,65 +99,39 @@ fn parse_fx_pair(raw: &str) -> Option<(String, String)> {
     }
 }
 
-fn resolve_front_month(
+/// A failed lookup (including a transient outage) says nothing about a later
+/// search. Only cache successful, usable answers from this connection.
+fn resolve_cached(
     gateway: &TwsGateway,
-    root: &str,
-    exchange: &str,
-    currency: &str,
+    key: String,
+    now: Instant,
+    fetch: impl FnOnce() -> Option<Share>,
 ) -> Option<Share> {
-    let key = format!("FUT:{root}:{exchange}:{currency}");
-    if let Some(held) = lock(&gateway.details).get(&key) {
-        return held.resolved.clone();
+    let generation = gateway.generation();
+    if let Some(Details {
+        resolved: Some((at, held)),
+        ..
+    }) = lock(&gateway.details).get(&key)
+        && now.saturating_duration_since(*at) < DIRECT_TTL
+    {
+        return Some(held.clone());
     }
-    let query = Contract::continuous_futures(root)
-        .on_exchange(exchange)
-        .in_currency(currency)
-        .build();
-    let resolved = gateway
-        .call(|client| client.front_month(&query))
-        .ok()
-        .map(|details| {
-            let c = details.contract;
-            let ticker = if !c.local_symbol.is_empty() {
-                c.local_symbol
-            } else {
-                c.symbol.to_string()
-            };
-            let exchange = if !c.exchange.is_empty() {
-                c.exchange.to_string()
-            } else {
-                exchange.to_owned()
-            };
-            let currency = if !c.currency.0.is_empty() {
-                c.currency.to_string()
-            } else {
-                currency.to_owned()
-            };
-            let name = if !details.long_name.is_empty() {
-                details.long_name
-            } else {
-                format!("{root} Futures")
-            };
-            Share {
-                con_id: c.contract_id,
-                kind: AssetKind::Future,
-                ticker,
-                name,
-                exchange,
-                currency,
-                fund: false,
-            }
-        });
+    // The gateway may reconnect in fetch(). Never hold the details lock across I/O.
+    let share = fetch().filter(|share| share.con_id > 0)?;
+    let mut cache = lock(&gateway.details);
+    if gateway.generation() != generation {
+        return None;
+    }
     cache_details(
-        &mut lock(&gateway.details),
+        &mut cache,
         key,
         Details {
             name: String::new(),
             fund: false,
-            resolved: resolved.clone(),
+            resolved: Some((now, share.clone())),
         },
     );
-    resolved
+    Some(share)
 }
 
 fn resolve_direct_contract(
@@ -206,54 +143,62 @@ fn resolve_direct_contract(
     fallback_exchange: String,
     fallback_currency: String,
 ) -> Option<Share> {
-    if let Some(held) = lock(&gateway.details).get(&cache_key) {
-        return held.resolved.clone();
+    resolve_cached(gateway, cache_key, Instant::now(), || {
+        gateway
+            .call(|client| client.contract_details(query).fetch())
+            .ok()
+            .and_then(|rows| rows.into_iter().next())
+            .map(|details| {
+                let c = details.contract;
+                let exchange = if !c.exchange.is_empty() {
+                    c.exchange.to_string()
+                } else {
+                    fallback_exchange
+                };
+                let currency = if !c.currency.0.is_empty() {
+                    c.currency.to_string()
+                } else {
+                    fallback_currency
+                };
+                let name = if !details.long_name.is_empty() {
+                    details.long_name
+                } else {
+                    fallback_ticker.clone()
+                };
+                Share {
+                    con_id: c.contract_id,
+                    kind,
+                    future: None,
+                    ticker: fallback_ticker,
+                    name,
+                    exchange,
+                    currency,
+                    fund: false,
+                }
+            })
+    })
+}
+
+fn matching_symbols(
+    gateway: &TwsGateway,
+    lane: &mut Search,
+    query: &str,
+) -> Result<Vec<ContractDescription>, Error> {
+    if let Some(sent) = lane.sent {
+        let remaining = Duration::from_secs(1).saturating_sub(sent.elapsed());
+        if !remaining.is_zero() {
+            std::thread::sleep(remaining);
+        }
     }
-    let resolved = gateway
-        .call(|client| client.contract_details(query).fetch())
-        .ok()
-        .and_then(|rows| rows.into_iter().next())
-        .map(|details| {
-            let c = details.contract;
-            let exchange = if !c.exchange.is_empty() {
-                c.exchange.to_string()
-            } else {
-                fallback_exchange
-            };
-            let currency = if !c.currency.0.is_empty() {
-                c.currency.to_string()
-            } else {
-                fallback_currency
-            };
-            let name = if !details.long_name.is_empty() {
-                details.long_name
-            } else {
-                fallback_ticker.clone()
-            };
-            Share {
-                con_id: c.contract_id,
-                kind,
-                ticker: fallback_ticker,
-                name,
-                exchange,
-                currency,
-                fund: false,
-            }
-        });
-    cache_details(
-        &mut lock(&gateway.details),
-        cache_key,
-        Details {
-            name: String::new(),
-            fund: false,
-            resolved: resolved.clone(),
-        },
-    );
-    resolved
+    lane.last = None;
+    gateway.call(|client| {
+        lane.sent = Some(Instant::now());
+        client.matching_symbols(query)
+    })
 }
 
 pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>, Error> {
-    let (query, _futures_hint) = normalize_search_query(raw_query);
+    let (query, futures_hint) = normalize_search_query(raw_query);
     if query.is_empty() {
         return Ok(Vec::new());
     }
@@ -265,28 +210,72 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         lane.generation = generation;
         lane.sent = None;
         lane.last = None;
+        lane.futures = Cache::default();
+    }
+    let requested_future = ibkr_listing::future_query(raw_query);
+    if let Some(wanted) = requested_future
+        && (wanted.month.is_some() || futures_hint)
+    {
+        let rows = lane.futures.family(gateway, &wanted.into(), Some(wanted))?;
+        if gateway.generation() != generation {
+            return Err(Error::Disconnected);
+        }
+        return Ok(rows);
     }
     if let Some(sent) = lane.sent {
         if let Some((held, results)) = &lane.last
-            && query.eq_ignore_ascii_case(held)
+            && raw_query.eq_ignore_ascii_case(held)
             && sent.elapsed() < Duration::from_secs(15)
         {
             return Ok(results.clone());
         }
-        let remaining = Duration::from_secs(1).saturating_sub(sent.elapsed());
-        if !remaining.is_zero() {
-            std::thread::sleep(remaining);
+    }
+    let mut families: Vec<Family> = requested_future.into_iter().map(Family::from).collect();
+    let possible = ibkr_listing::possible_root(raw_query);
+    let named = ibkr_listing::dated_root(&query).is_some();
+    if requested_future.is_none()
+        && let Some(root) = possible
+    {
+        families = lane.futures.known_families(root);
+        if families.is_empty() && futures_hint {
+            // reqMatchingSymbols indexes shares and cannot be relied on
+            // for futures. Request the exact root and instrument type.
+            // Only fully qualified contracts in the response are usable.
+            families.push(Family::new(root, "", ""));
         }
     }
-    lane.last = None;
-    let found = gateway.call(|client| {
-        lane.sent = Some(Instant::now());
-        client.matching_symbols(&query)
-    })?;
+    // An unfamiliar stock such as ZQXH7 can look like a contract month.
+    // A confirmed family or an explicit futures search can bypass shares.
+    let found = if !families.is_empty() && (futures_hint || named) {
+        Vec::new()
+    } else {
+        match matching_symbols(gateway, &mut lane, &query) {
+            Ok(found) => found,
+            Err(Error::Refused { code: 200, .. }) if !families.is_empty() || possible.is_some() => {
+                Vec::new()
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    // An unknown plain root may not be in the share index at all. A single
+    // exact contract search can still identify it. Avoid name searches,
+    // stock numbers, currency pairs and the dedicated crypto path.
+    let speculative = families.is_empty() && !futures_hint;
+    if (found.is_empty()
+        || (named
+            && !found
+                .iter()
+                .any(|s| query.eq_ignore_ascii_case(&s.contract.symbol.to_string()))))
+        && families.is_empty()
+        && let Some(root) = possible
+        && parse_fx_pair(&query).is_none()
+        && !PAXOS_CRYPTO.contains(&query.to_ascii_uppercase().trim_end_matches("USD"))
+    {
+        families.push(Family::new(root, "", ""));
+    }
     let mut shares = Vec::with_capacity(found.len());
     let mut seen_ids = std::collections::HashSet::with_capacity(found.len());
     let mut requested = 0;
-    let mut fut_candidates: Vec<(String, String, String)> = Vec::new();
     for description in found {
         let contract = description.contract;
         let Some(kind) = map_security_type(contract.security_type.as_ref()) else {
@@ -309,6 +298,7 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         };
         let exact = query.eq_ignore_ascii_case(&raw_symbol) || query.eq_ignore_ascii_case(&ticker);
         let extra = if kind == AssetKind::Stock
+            && requested_future.is_none()
             && (exact || (contract.description.is_empty() && requested < 3))
         {
             requested += 1;
@@ -325,21 +315,19 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         let fund = kind == AssetKind::Stock
             && (extra.as_ref().is_some_and(|d| d.fund)
                 || name.to_uppercase().split_whitespace().any(|s| s == "ETF"));
-        if description
-            .derivative_security_types
-            .iter()
-            .any(|t| matches!(t, SecurityType::Future))
-            && let Some(&(root, exch, ccy)) = FUTURE_ROOTS
-                .iter()
-                .find(|(root, _, _)| root.eq_ignore_ascii_case(&raw_symbol))
-            && !fut_candidates.iter().any(|(r, _, _)| r == root)
+        // For a family outside the built-in shortcuts, use the broker's
+        // exact exchange listing. Do not guess a venue from a stock that merely
+        // has futures as a derivative.
+        if let Some(family) = Family::from_listing(&contract, &query)
+            && !families.contains(&family)
         {
-            fut_candidates.push((root.to_owned(), exch.to_owned(), ccy.to_owned()));
+            families.push(family);
         }
         if seen_ids.insert(contract.contract_id) {
             shares.push(Share {
                 con_id: contract.contract_id,
                 kind,
+                future: None,
                 fund,
                 name,
                 ticker,
@@ -349,35 +337,31 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         }
     }
 
-    // Resolve matching futures roots (with or without leading `/` or `1!`) to their active front
-    // month contract, capped at MAX_FRONT_MONTH_PROBES per search.
-    let upper = query.to_ascii_uppercase();
-    for &(root, exch, ccy) in FUTURE_ROOTS {
-        if root == upper && !fut_candidates.iter().any(|(r, _, _)| r == root) {
-            fut_candidates.insert(0, (root.to_owned(), exch.to_owned(), ccy.to_owned()));
-        }
-    }
-    for &(root, exch, ccy) in FUTURE_ROOTS {
-        if fut_candidates.len() >= MAX_FRONT_MONTH_PROBES {
-            break;
-        }
-        if root.starts_with(&upper)
-            && root != upper
-            && upper.len() >= 2
-            && !fut_candidates.iter().any(|(r, _, _)| r == root)
+    // A broker may return just one future from matching_symbols. Expand
+    // exact families with contract details; preserve non-futures sharing the
+    // ticker. The continuous series can legitimately share a dated conId.
+    let mut chains = Vec::new();
+    let mut failure = None;
+    for family in families {
+        match lane
+            .futures
+            .family(gateway, &family, family.parse(raw_query))
         {
-            fut_candidates.push((root.to_owned(), exch.to_owned(), ccy.to_owned()));
+            Ok(rows) => chains.extend(rows),
+            // A failed guess for an ordinary symbol is an empty search.
+            // Real connection and entitlement problems remain visible.
+            Err(Error::Refused { code: 200, .. }) if speculative && family.unqualified() => {}
+            Err(error) => failure = Some(error),
         }
     }
-    let has_future = shares.iter().any(|s| s.kind == AssetKind::Future);
-    if !has_future {
-        for (root, exch, ccy) in fut_candidates.into_iter().take(MAX_FRONT_MONTH_PROBES) {
-            if let Some(front) = resolve_front_month(gateway, &root, &exch, &ccy)
-                && seen_ids.insert(front.con_id)
-            {
-                shares.insert(0, front);
-            }
-        }
+    if !chains.is_empty() {
+        shares.retain(|s| !matches!(s.kind, AssetKind::Future | AssetKind::ContinuousFuture));
+        chains.append(&mut shares);
+        shares = chains;
+    } else if shares.is_empty()
+        && let Some(error) = failure
+    {
+        return Err(error);
     }
 
     // Direct IDEALPRO forex resolution when searching e.g. `EURUSD`, `EUR/USD`, or `EUR.USD`.
@@ -403,6 +387,7 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
     }
 
     // Direct PAXOS crypto resolution when searching `BTC`, `BTCUSD`, `ETH`, `ETHUSD`, etc.
+    let upper = query.to_ascii_uppercase();
     let crypto_base = upper
         .strip_suffix("USD")
         .filter(|b| !b.is_empty())
@@ -431,8 +416,10 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         }
     }
 
-    lane.generation = gateway.generation();
-    lane.last = Some((query, shares.clone()));
+    if gateway.generation() != generation {
+        return Err(Error::Disconnected);
+    }
+    lane.last = Some((raw_query.to_owned(), shares.clone()));
     Ok(shares)
 }
 
@@ -632,7 +619,9 @@ pub(super) fn prices(gateway: &TwsGateway, tickers: &[&str]) -> Result<Vec<Price
     let mut unique = Vec::with_capacity(tickers.len());
     let mut seen = std::collections::HashSet::with_capacity(tickers.len());
     for &ticker in tickers {
-        if seen.insert(ticker) {
+        if !local_charts_market_core::DataSource::Ibkr.is_continuous_future(ticker)
+            && seen.insert(ticker)
+        {
             unique.push(ticker);
         }
     }
@@ -879,6 +868,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn broker_fx_symbols_survive_class_share_normalization() {
+        for text in ["EURUSD", "eur/usd", "EUR.USD", "EUR USD"] {
+            assert_eq!(
+                parse_fx_pair(text),
+                Some(("EUR".to_owned(), "USD".to_owned()))
+            );
+        }
+        assert_eq!(parse_fx_pair("BRK B"), None);
+    }
+
+    #[test]
     fn non_finite_or_non_positive_quote_prices_are_ignored() {
         let (mut last, mut bid, mut ask, mut close) = (None, None, None, None);
         for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -917,6 +917,59 @@ mod tests {
             120.0,
         );
         assert_eq!((last, close), (Some(123.45), Some(120.0)));
+    }
+
+    #[test]
+    fn contract_resolution_retries_after_errors_and_refreshes_old_mappings() {
+        let gateway = TwsGateway::default();
+        let key = "FUT:ES:CME:USD";
+        let future = |ticker: &str, con_id| Share {
+            kind: AssetKind::Future,
+            future: None,
+            ticker: ticker.to_owned(),
+            con_id,
+            exchange: "CME".to_owned(),
+            currency: "USD".to_owned(),
+            name: String::new(),
+            fund: false,
+        };
+        let first = future("ESH7", 123);
+        let next = future("ESM7", 456);
+        let now = Instant::now();
+        let later = now + DIRECT_TTL;
+        assert_eq!(resolve_cached(&gateway, key.into(), now, || None), None);
+        assert_eq!(
+            resolve_cached(&gateway, key.into(), now, || Some(future("ES", 0))),
+            None
+        );
+        assert!(lock(&gateway.details).is_empty());
+        assert_eq!(
+            resolve_cached(&gateway, key.into(), now, || Some(first.clone())),
+            Some(first.clone())
+        );
+        assert_eq!(
+            resolve_cached(&gateway, key.into(), now, || panic!(
+                "fresh contract refetched"
+            )),
+            Some(first)
+        );
+        assert_eq!(resolve_cached(&gateway, key.into(), later, || None), None);
+        assert_eq!(
+            resolve_cached(&gateway, key.into(), later, || Some(next.clone())),
+            Some(next)
+        );
+        // A reconnection during another lookup clears the old session's cache.
+        assert_eq!(
+            resolve_cached(&gateway, "CASH:EUR.USD:IDEALPRO".into(), later, || {
+                gateway.reset();
+                Some(Share {
+                    kind: AssetKind::Forex,
+                    ..future("EUR.USD", 789)
+                })
+            }),
+            None
+        );
+        assert!(lock(&gateway.details).is_empty());
     }
 
     #[test]

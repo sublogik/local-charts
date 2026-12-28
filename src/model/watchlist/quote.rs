@@ -8,7 +8,9 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::market::crypto_cap;
 use local_charts_market_core::market::custom;
-use local_charts_market_core::market::quote::{ExtendedQuote, OwnReading, SourceQuote, VolumeKind};
+use local_charts_market_core::market::quote::{
+    ExtendedQuote, MarketDataKind, OwnReading, QuoteDelivery, SourceQuote, VolumeKind,
+};
 use local_charts_market_core::market::session::{self, SessionMode, forex};
 
 /// Text for a value the provider did not supply.
@@ -76,6 +78,8 @@ impl ChangeBasis {
 pub enum Freshness {
     Live,
     Delayed,
+    Frozen,
+    Unverified,
     PreviousClose,
     Stale,
     MarketClosed,
@@ -88,6 +92,8 @@ impl Freshness {
         match self {
             Self::Live => tr!("Live"),
             Self::Delayed => tr_c!("watchlist status", "Delayed"),
+            Self::Frozen => tr_c!("watchlist status", "Frozen"),
+            Self::Unverified => tr_c!("watchlist status", "Unverified"),
             Self::PreviousClose => tr!("Previous close"),
             Self::Stale => tr!("Stale"),
             Self::MarketClosed => tr!("Market closed"),
@@ -123,6 +129,8 @@ pub struct WatchlistQuote {
     pub volume_kind: Option<VolumeKind>,
     pub timestamp_ms: Option<i64>,
     pub freshness: Freshness,
+    /// The original broker response, never refreshed by painting the chart.
+    pub delivery: Option<QuoteDelivery>,
     /// Whether this quote came from a delayed feed (for example IBKR delayed market data).
     pub delayed: bool,
     /// Whether `last` is only the previous session's close (no trade has arrived).
@@ -156,6 +164,7 @@ impl Default for WatchlistQuote {
             volume_kind: None,
             timestamp_ms: None,
             freshness: Freshness::Unavailable,
+            delivery: None,
             delayed: false,
             previous_close_only: false,
             note: None,
@@ -166,6 +175,23 @@ impl Default for WatchlistQuote {
 }
 
 impl WatchlistQuote {
+    /// Whether this is a timed, current trade suitable for a live-only check. The
+    /// regular price-alert engine separately supports markets with published delays.
+    pub fn verified_live(&self, source: DataSource, now_ms: i64) -> bool {
+        let current =
+            |at: i64| (0..=maximum_age_secs(source) * 1_000).contains(&now_ms.saturating_sub(at));
+        self.freshness == Freshness::Live
+            && !self.delayed
+            && !self.previous_close_only
+            && self.timestamp_ms.is_some_and(current)
+            && match self.delivery {
+                Some(delivery) => {
+                    delivery.kind == MarketDataKind::Realtime && current(delivery.received_at_ms)
+                }
+                None => source != DataSource::Ibkr,
+            }
+    }
+
     pub fn shown(&self) -> ShownFigures {
         let Some(extended) = &self.extended else {
             return ShownFigures {
@@ -199,6 +225,15 @@ impl WatchlistQuote {
         let Some(last) = self.last else {
             return self.clone();
         };
+        // The arrival of a candle says nothing about a broker's feed mode or
+        // last-trade time. Do not promote a prior close or an unverified quote.
+        if self.previous_close_only
+            || self.delayed
+            || matches!(self.freshness, Freshness::Frozen | Freshness::Unverified)
+            || (source == DataSource::Ibkr && !self.verified_live(source, provided_ms))
+        {
+            return self.clone();
+        }
         // A market published late is that far behind the provider's answer.
         let reached_ms = source.market_time_ms(symbol, SessionMode::Regular, provided_ms);
         let reference_holds = match self.change_basis {
@@ -220,12 +255,12 @@ impl WatchlistQuote {
             last: Some(price),
             change,
             change_percent,
-            timestamp_ms: Some(reached_ms),
-            freshness: if self.delayed {
-                Freshness::Delayed
+            timestamp_ms: if self.delivery.is_some() {
+                self.timestamp_ms
             } else {
-                Freshness::Live
+                Some(reached_ms)
             },
+            freshness: Freshness::Live,
             previous_close_only: false,
             // The market trades: a pre or post market price is of a break that is over.
             extended: None,
@@ -286,6 +321,20 @@ impl WatchlistQuote {
             })
             .map(|reading| reading.known_ms)
             .min();
+        let received = quote.delivery.map_or(received_at_ms, |d| d.received_at_ms);
+        let delayed = quote.delayed || quote.delivery.is_some_and(|d| d.kind.is_delayed());
+        let timed_feed = matches!(
+            source,
+            DataSource::Ibkr | DataSource::Schwab | DataSource::Massive
+        ) || (matches!(source, DataSource::Alpaca | DataSource::Yahoo)
+            && source.is_us_stock(symbol));
+        let timestamp_ms = if quote.trade_time_unknown || quote.previous_close_only {
+            None
+        } else if timed_feed {
+            quote.timestamp_ms
+        } else {
+            Some(outdated.or(quote.timestamp_ms).unwrap_or(received))
+        };
         Self {
             last: Some(quote.price),
             change,
@@ -293,21 +342,49 @@ impl WatchlistQuote {
             change_basis: Some(ChangeBasis::for_source(source)),
             volume: quote.volume_24h,
             volume_kind: quote.volume_kind,
-            // When the price was last the market's; unknown stays unknown.
-            timestamp_ms: (!quote.trade_time_unknown && !quote.previous_close_only)
-                .then(|| outdated.or(quote.timestamp_ms).unwrap_or(received_at_ms)),
+            timestamp_ms,
+            delivery: quote.delivery,
             freshness: match evaluate_freshness(
                 (symbol, source),
-                confirmed_ms(source, quote.timestamp_ms, received_at_ms),
+                confirmed_ms(source, quote.timestamp_ms, received),
                 received_at_ms,
             ) {
                 _ if outdated.is_some() => Freshness::Stale,
                 Freshness::Live if quote.market_closed => Freshness::MarketClosed,
                 Freshness::Live if quote.previous_close_only => Freshness::PreviousClose,
-                Freshness::Live if quote.delayed => Freshness::Delayed,
+                Freshness::Live
+                    if quote.delivery.is_some_and(|d| {
+                        matches!(
+                            d.kind,
+                            MarketDataKind::Frozen | MarketDataKind::DelayedFrozen
+                        )
+                    }) =>
+                {
+                    Freshness::Frozen
+                }
+                Freshness::Live if delayed => Freshness::Delayed,
+                Freshness::Live if timed_feed => {
+                    let verified = match quote.delivery {
+                        Some(d) => {
+                            d.kind == MarketDataKind::Realtime && d.received_at_ms <= received_at_ms
+                        }
+                        None => source != DataSource::Ibkr,
+                    };
+                    match timestamp_ms {
+                        Some(at) if verified && at <= received_at_ms => {
+                            if received_at_ms.saturating_sub(at) > maximum_age_secs(source) * 1_000
+                            {
+                                Freshness::Stale
+                            } else {
+                                Freshness::Live
+                            }
+                        }
+                        _ => Freshness::Unverified,
+                    }
+                }
                 freshness => freshness,
             },
-            delayed: quote.delayed,
+            delayed,
             previous_close_only: quote.previous_close_only,
             note: None,
             extended: quote.extended,
@@ -550,19 +627,9 @@ pub fn evaluate_freshness(
 pub fn is_shut((symbol, source): (&str, DataSource), now_ms: i64) -> bool {
     let (source, symbol) = source.hours_market(symbol);
     let symbol = &*symbol;
-    let grid = source.market_grid(symbol);
     let market_ms = source.market_time_ms(symbol, SessionMode::Regular, now_ms);
-    // A currency market rests over the weekend, and a future also in the hours its exchange keeps
-    // between sessions.
-    let resting = match source.trading_day_contract(symbol) {
-        Some(_) => !source.trades_at(symbol, SessionMode::Regular, market_ms),
-        None => source.answers_from_kept_prices() && !forex::is_open(now_ms),
-    };
-    // An exchange with hours of its own, not New York's.
-    let exchange_shut = source
-        .schedule(symbol)
-        .is_some_and(|schedule| !schedule.is_open(market_ms));
-    (grid.is_us_session() && !grid.is_open(market_ms)) || resting || exchange_shut
+    !source.trades_at(symbol, SessionMode::Regular, market_ms)
+        || (source.answers_from_kept_prices() && !forex::is_open(now_ms))
 }
 
 // MARK: Formatting
@@ -1179,7 +1246,13 @@ mod tests {
 
     #[test]
     fn freshness_windows_and_market_hours() {
-        let received = MONDAY_10AM_EST;
+        // Jan 15 was Martin Luther King Jr. Day. The next Monday is a trading day.
+        let holiday = MONDAY_10AM_EST;
+        assert_eq!(
+            evaluate_freshness(("X", DataSource::Alpaca), holiday, holiday),
+            Freshness::MarketClosed
+        );
+        let received = holiday + 7 * 86_400_000;
         assert_eq!(
             evaluate_freshness(("X", DataSource::Binance), received, received + 45_000),
             Freshness::Live
@@ -1196,7 +1269,7 @@ mod tests {
             evaluate_freshness(("X", DataSource::Alpaca), received, received),
             Freshness::Live
         );
-        // Sunday 2024-01-14 15:00 UTC: closed, and a closed price is current.
+        // Sunday 2024-01-21 15:00 UTC: closed, and a closed price is current.
         let sunday = received - 86_400_000;
         let closed = evaluate_freshness(("X", DataSource::Alpaca), sunday, sunday);
         assert_eq!(closed, Freshness::MarketClosed);
@@ -1486,6 +1559,38 @@ mod tests {
     }
 
     #[test]
+    fn receipt_does_not_turn_an_untimed_broker_mark_or_an_old_trade_into_a_live_trade() {
+        let now = 1_797_435_090_000;
+        for source in [
+            DataSource::Schwab,
+            DataSource::Massive,
+            DataSource::Alpaca,
+            DataSource::Yahoo,
+        ] {
+            for (stamp, unknown, status) in [
+                (None, false, Freshness::Unverified),
+                (Some(now), true, Freshness::Unverified),
+                (Some(now + 10_000), false, Freshness::Unverified),
+                (Some(now - 900_000), false, Freshness::Stale),
+                (Some(now - 10_000), false, Freshness::Live),
+            ] {
+                let row = WatchlistQuote::from_source(
+                    ("AAPL", source),
+                    &SourceQuote {
+                        price: 123.0,
+                        timestamp_ms: stamp,
+                        trade_time_unknown: unknown,
+                        ..SourceQuote::default()
+                    },
+                    now,
+                );
+                assert_eq!(row.freshness, status, "{source:?}");
+                assert_eq!(row.verified_live(source, now), status == Freshness::Live);
+            }
+        }
+    }
+
+    #[test]
     fn delayed_and_close_only_ibkr_quotes_are_never_labelled_live() {
         // Wednesday 2026-12-16 15:31:30 UTC = 10:31:30 EST (US session open).
         let open_us = 1_797_435_090_000;
@@ -1553,6 +1658,10 @@ mod tests {
         let live = SourceQuote {
             price: 345_000.0,
             timestamp_ms: Some(krx_open),
+            delivery: Some(QuoteDelivery {
+                kind: MarketDataKind::Realtime,
+                received_at_ms: krx_open,
+            }),
             market_closed: false,
             ..SourceQuote::default()
         };
@@ -1569,7 +1678,18 @@ mod tests {
             Freshness::Delayed
         );
         assert_eq!(
-            WatchlistQuote::from_source(krx, &live, krx_closed).freshness,
+            WatchlistQuote::from_source(
+                krx,
+                &SourceQuote {
+                    delivery: Some(QuoteDelivery {
+                        kind: MarketDataKind::Realtime,
+                        received_at_ms: krx_closed
+                    }),
+                    ..live
+                },
+                krx_closed
+            )
+            .freshness,
             Freshness::MarketClosed
         );
     }

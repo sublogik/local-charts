@@ -12,6 +12,34 @@ use crate::trading::backend::TradingBackend;
 use crate::trading::model::{MarketAccess, UnavailableKind};
 
 #[test]
+fn a_broker_future_offers_only_known_terms() {
+    let store = Arc::new(Mutex::new(Store::open_in_memory().expect("store")));
+    let host = Arc::new(Mutex::new(PaperHost::load(store)));
+    let backend = PaperBackend::new(host.clone());
+    host.lock()
+        .unwrap()
+        .ensure_default_account()
+        .expect("account");
+    let market = |symbol: &str| MarketRef {
+        source: local_charts_market_core::DataSource::Schwab
+            .watchlist_slug()
+            .to_owned(),
+        symbol: symbol.to_owned(),
+    };
+    match backend.market(&market("/MES")) {
+        MarketAccess::Ready(rules) => {
+            assert_eq!(rules.price_increment, "0.25".parse().unwrap());
+            assert_eq!(rules.price_precision, "0.01".parse().unwrap());
+        }
+        MarketAccess::Unavailable(reason) => panic!("{}", reason.text),
+    }
+    assert!(matches!(
+        backend.market(&market("/UNKNOWN")),
+        MarketAccess::Unavailable(_)
+    ));
+}
+
+#[test]
 fn the_ticket_refuses_a_market_in_money_the_account_does_not_hold() {
     let store = Arc::new(Mutex::new(Store::open_in_memory().expect("store")));
     let host = Arc::new(Mutex::new(PaperHost::load(store)));

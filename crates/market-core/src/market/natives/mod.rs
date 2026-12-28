@@ -1118,7 +1118,7 @@ impl DataSource {
         (self.counts_down_bars()
             && !self.is_shutting_synthetic(symbol)
             && !self.is_twelvedata_share(symbol))
-            || self.trading_day_contract(symbol).is_some()
+            || self.market_grid(symbol).is_forex_day()
             || self.keeps_session(symbol)
     }
 
@@ -1141,11 +1141,10 @@ impl DataSource {
     /// chart's (a holiday and the nights and weekends around a session are shut). Any other
     /// market is taken to, as a source's candles say.
     pub fn trades_at(self, symbol: &str, session: SessionMode, t_ms: i64) -> bool {
-        if let Some(contract) = self.trading_day_contract(symbol) {
-            return contract.trades_at(t_ms);
+        if let Some(schedule) = self.schedule(symbol) {
+            return schedule.is_open(t_ms);
         }
-        let grid = self.session_grid(symbol, session);
-        !grid.is_us_session() || grid.is_trading(t_ms)
+        self.session_grid(symbol, session).is_market_open(t_ms)
     }
 
     /// Where trading stops in the bar of `timeframe` that the market `symbol` names opens at
@@ -1161,11 +1160,10 @@ impl DataSource {
         opened_ms: i64,
         next_ms: i64,
     ) -> i64 {
-        if let Some(contract) = self.trading_day_contract(symbol) {
-            return contract.bar_end_ms(opened_ms, next_ms);
-        }
         let grid = self.session_grid(symbol, session);
-        if grid.is_us_session() {
+        if grid.is_forex_day() {
+            grid.trading_day_end_ms(opened_ms, next_ms)
+        } else if grid.is_us_session() {
             grid.session_end_ms(timeframe, opened_ms)
         } else {
             next_ms

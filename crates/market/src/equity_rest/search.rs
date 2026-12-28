@@ -135,7 +135,7 @@ impl<const MASSIVE: bool> SymbolSearch for Equities<MASSIVE> {
             || query.len() > 128
             || query
                 .chars()
-                .any(|c| c.is_control() || matches!(c, '=' | '?' | '#' | '@' | '&'))
+                .any(|c| c.is_control() || matches!(c, '=' | '?' | '#' | '@'))
         {
             return Ok(Found::none());
         }
@@ -186,8 +186,19 @@ impl<const MASSIVE: bool> SymbolSearch for Equities<MASSIVE> {
                 extra_best[priority].push((symbol, name));
             }
         }
-        for (symbol, name) in extra_best.into_iter().flatten().take(WIDE_HITS) {
-            hits.push(SearchResult::new(
+        // Company and index names can include an ampersand, e.g. S&P 500.
+        // Name searches stay in the local directory, never in a provider URL.
+        // Keep an exact broker alias first, but list actual directory entries
+        // ahead of incidental substring matches in the multi-asset shortcuts.
+        let mut related = Vec::new();
+        let exact_count = extra_best[0].len();
+        for (i, (symbol, name)) in extra_best.into_iter().flatten().take(WIDE_HITS).enumerate() {
+            let target = if i < exact_count {
+                &mut hits
+            } else {
+                &mut related
+            };
+            target.push(SearchResult::new(
                 Self::ID,
                 format!("{symbol}{NAME_SEPARATOR}{name}"),
                 symbol,
@@ -270,6 +281,7 @@ impl<const MASSIVE: bool> SymbolSearch for Equities<MASSIVE> {
                 hits.push(SearchResult::new(Self::ID, &id, &id));
             }
         }
+        hits.extend(related);
         Ok(Found::answered(hits))
     }
 }

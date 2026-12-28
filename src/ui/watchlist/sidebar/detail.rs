@@ -220,7 +220,9 @@ fn detail_pill(
 fn freshness_color(freshness: Freshness) -> Color32 {
     match freshness {
         Freshness::Live => theme::up(),
-        Freshness::Delayed | Freshness::Stale => theme::ORANGE,
+        Freshness::Delayed | Freshness::Stale | Freshness::Frozen | Freshness::Unverified => {
+            theme::ORANGE
+        }
         Freshness::MarketClosed | Freshness::PreviousClose => theme::text_secondary(),
         Freshness::Unavailable | Freshness::Unsupported => theme::text_tertiary(),
     }

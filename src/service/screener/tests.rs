@@ -24,6 +24,114 @@ fn extended_cache_does_not_reuse_pre_rollover_bars_after_premarket_opens() {
 }
 
 #[test]
+fn a_short_history_is_unresolved_while_an_observed_failed_rule_is_rejected() {
+    let source = DataSource::Yahoo;
+    let day = days_from_civil(2026, 3, 31);
+    let now = session::close_ms(day) + 30 * 60_000;
+    let cache = Cache::default();
+    let mut stocks = Vec::new();
+    for (ticker, price) in [("SHORT", 100.0), ("CHEAP", 1.0)] {
+        let bar = Kline {
+            open_time: day * DAY,
+            close_time: (day + 1) * DAY - 1,
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 5_000_000.0,
+        };
+        lock(&cache.0).insert(
+            (source, ticker.to_owned(), false),
+            (now, Arc::new(vec![bar])),
+        );
+        stocks.push(Candidate {
+            ticker: ticker.into(),
+            name: String::new(),
+            cap: Cap::Millions(500.0),
+        });
+    }
+    let updates = Arc::new(Mutex::new(Progress::default()));
+    let preset = Preset::SixMonths;
+    Run {
+        screen: Screen {
+            universe: Universe::Symbols(source, stocks),
+            preset,
+            filters: preset.defaults(),
+            extended: false,
+        },
+        cache,
+        stopped: Arc::new(AtomicBool::new(false)),
+        updates: updates.clone(),
+        now,
+        notify: Notify::new(|| {}),
+    }
+    .execute();
+    let progress = lock(&updates);
+    assert!(progress.completed);
+    assert_eq!(progress.checked, 2);
+    assert_eq!(progress.unresolved, ["SHORT"]);
+    assert_eq!(progress.unavailable, 1);
+    assert!(progress.rejected.contains("CHEAP"));
+    assert!(!progress.rejected.contains("SHORT"));
+}
+
+#[test]
+fn mixed_averages_only_need_a_long_read_if_it_can_decide_the_verdict() {
+    use local_charts_market_core::screener::{MaRequirement, MaSelection};
+    let preset = Preset::Liquid;
+    let mut filters = preset.defaults();
+    let metric = Metric::MaSelected;
+    assert!(filters.set(preset, metric, Some(metric.suggested(preset))));
+    let bar = Kline {
+        open_time: 0,
+        close_time: DAY - 1,
+        open: 100.,
+        high: 100.,
+        low: 100.,
+        close: 100.,
+        volume: 10.,
+    };
+    let mut data = Metrics::calculate(&[bar], 6).unwrap();
+    data.averages.levels[0] = Some(100.);
+    data.averages.levels[1] = Some(100.);
+    let mut group = MaSelection {
+        mask: (1 << 0) | (1 << 1) | (1 << 11),
+        ..Default::default()
+    };
+    let unnecessary = |_: MovingAverages| -> Result<MovingAverages, ProviderError> {
+        panic!("a conclusive result should not wait on long history")
+    };
+    for requirement in [MaRequirement::Any, MaRequirement::AtLeast(2)] {
+        group.requirement = requirement;
+        assert!(filters.set_ma_selection(group));
+        assert!(matches!(
+            resolve_averages(&filters, preset, &mut data, false, unnecessary),
+            Ok(true)
+        ));
+    }
+    group.requirement = MaRequirement::All;
+    assert!(filters.set_ma_selection(group));
+    data.averages.levels[0] = Some(55.);
+    assert!(matches!(
+        resolve_averages(&filters, preset, &mut data, false, unnecessary),
+        Ok(false)
+    ));
+    data.averages.levels[0] = Some(100.);
+    assert!(matches!(
+        resolve_averages(&filters, preset, &mut data, true, unnecessary),
+        Err(Unresolved::History)
+    ));
+    assert!(matches!(
+        resolve_averages(&filters, preset, &mut data, false, |mut known| {
+            known.levels[11] = Some(100.);
+            Ok(known)
+        }),
+        Ok(true)
+    ));
+    assert_eq!(data.averages.levels[11], Some(100.));
+}
+
+#[test]
 fn a_dropped_job_does_not_start_a_fetch() {
     let stopped = Arc::new(AtomicBool::new(true));
     let progress = Arc::new(Mutex::new(Progress::default()));
@@ -96,7 +204,11 @@ fn verify_real_gateway_screen() {
         status.checked,
         status.unavailable,
         status.rows.len(),
-        status.rows.len() - status.missing_extended,
+        status
+            .rows
+            .iter()
+            .filter(|row| row.extended.day.is_some())
+            .count(),
         status
             .rows
             .iter()
@@ -156,7 +268,7 @@ fn verify_long_listed_stock_with_gateway() {
     });
     let before = ibkr::activity();
     let now = crate::clock::now_ms();
-    let all = levels::obtain(DataSource::Ibkr, "AAPL", now, None).expect("AAPL history");
+    let all = levels::obtain(DataSource::Ibkr, "AAPL", now, None, &[]).expect("AAPL history");
     for index in 0..12 {
         assert!(all.distance(index).is_some(), "missing SMA index {index}");
     }
@@ -164,7 +276,7 @@ fn verify_long_listed_stock_with_gateway() {
     assert_eq!(after.quotes, before.quotes);
     assert_eq!(after.live, before.live);
     assert_eq!(
-        levels::obtain(DataSource::Ibkr, "AAPL", now, Some(all)).unwrap(),
+        levels::obtain(DataSource::Ibkr, "AAPL", now, Some(all), &[]).unwrap(),
         all
     );
     assert_eq!(ibkr::activity().pages, after.pages);

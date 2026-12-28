@@ -299,6 +299,7 @@ impl SymbolSearch for CoinMarketCap {
                 .iter()
                 .map(|(key, title)| SearchResult {
                     etf: false,
+                    future: None,
                     symbol: (*title).to_owned(),
                     full_symbol: (*key).to_owned(),
                     source: DataSource::CoinMarketCap,

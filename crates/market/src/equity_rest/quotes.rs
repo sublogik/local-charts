@@ -23,6 +23,54 @@ fn trade_time(row: &Value, field: &str) -> Option<i64> {
         .filter(|t| *t > 0)
 }
 
+/// Only a trade's own clock may qualify it for a price alert. Quotes and marks
+/// can still price a row without pretending their update was a transaction.
+fn midpoint(row: &Value, bid: &str, ask: &str) -> Option<f64> {
+    let (bid, ask) = (positive(row, bid)?, positive(row, ask)?);
+    (bid <= ask).then_some(bid * 0.5 + ask * 0.5)
+}
+
+fn massive_price(row: &Value, asset: BrokerAsset) -> Option<(f64, Option<i64>)> {
+    if let Some(last) = positive(row, "/lastTrade/p") {
+        let at = trade_time(row, "/lastTrade/t")
+            .map(|t| t / 1_000_000)
+            .filter(|t| *t > 0);
+        return Some((last, at));
+    }
+    let mid = || midpoint(row, "/lastQuote/b", "/lastQuote/a");
+    let close = || positive(row, "/day/c");
+    // Spot FX is quoted on the bid and ask. Prefer those to a daily aggregate.
+    let price = if asset == BrokerAsset::Forex {
+        mid().or_else(close)
+    } else {
+        close().or_else(mid)
+    }?;
+    Some((price, None))
+}
+
+fn schwab_price(row: &Value) -> Option<(f64, Option<i64>)> {
+    if let Some(last) = positive(row, "/quote/lastPrice") {
+        return Some((last, trade_time(row, "/quote/tradeTime")));
+    }
+    if let Some(regular) = positive(row, "/regular/regularMarketLastPrice") {
+        return Some((regular, trade_time(row, "/regular/regularMarketTradeTime")));
+    }
+    let price = positive(row, "/quote/mark")
+        .or_else(|| midpoint(row, "/quote/bidPrice", "/quote/askPrice"))?;
+    Some((price, None))
+}
+
+fn volume(row: &Value, field: &str, asset: BrokerAsset) -> Option<(f64, VolumeKind)> {
+    let kind = match asset {
+        BrokerAsset::Stock => VolumeKind::Shares,
+        BrokerAsset::Future => VolumeKind::Contracts,
+        BrokerAsset::Crypto => VolumeKind::Base,
+        BrokerAsset::Index | BrokerAsset::Forex => return None,
+    };
+    let volume = row.pointer(field)?.as_f64()?;
+    (volume.is_finite() && volume >= 0.0).then_some((volume, kind))
+}
+
 #[cfg(test)]
 pub(super) fn snapshot(row: &Value, massive: bool, now: i64) -> Option<SourceQuote> {
     snapshot_for("SPY", row, massive, now)
@@ -35,69 +83,40 @@ fn snapshot_for(symbol: &str, row: &Value, massive: bool, now: i64) -> Option<So
         DataSource::Schwab
     };
     let closed = !source.market_grid(symbol).is_market_open(now);
-    let (price, previous, timestamp_ms, volume) = if massive {
+    let ((price, timestamp_ms), previous, quantity) = if massive {
+        let asset = massive_asset(symbol);
         (
-            positive(row, "/lastTrade/p")
-                .or_else(|| positive(row, "/day/c"))
-                .or_else(|| {
-                    match (positive(row, "/lastQuote/b"), positive(row, "/lastQuote/a")) {
-                        (Some(b), Some(a)) => Some((b + a) * 0.5),
-                        _ => None,
-                    }
-                })?,
+            massive_price(row, asset)?,
             positive(row, "/prevDay/c"),
-            row.pointer("/lastTrade/t")
-                .or_else(|| row.pointer("/lastQuote/t"))
-                .and_then(Value::as_i64)
-                .map(|t| t / 1_000_000)
-                .filter(|t| *t > 0),
-            positive(row, "/day/v"),
+            volume(row, "/day/v", asset),
         )
     } else {
-        let (price, at) = if let Some(last) = positive(row, "/quote/lastPrice") {
-            (last, trade_time(row, "/quote/tradeTime"))
-        } else if let Some(regular) = positive(row, "/regular/regularMarketLastPrice") {
-            (
-                regular,
-                trade_time(row, "/regular/regularMarketTradeTime")
-                    .or_else(|| trade_time(row, "/quote/tradeTime")),
-            )
-        } else if let Some(mark) = positive(row, "/quote/mark") {
-            (mark, trade_time(row, "/quote/quoteTime"))
-        } else {
-            let (Some(bid), Some(ask)) = (
-                positive(row, "/quote/bidPrice"),
-                positive(row, "/quote/askPrice"),
-            ) else {
-                return None;
-            };
-            ((bid + ask) * 0.5, trade_time(row, "/quote/quoteTime"))
-        };
         (
-            price,
+            schwab_price(row)?,
             positive(row, "/quote/closePrice"),
-            at,
-            positive(row, "/quote/totalVolume"),
+            volume(row, "/quote/totalVolume", schwab_asset(symbol)),
         )
     };
+    let (volume_24h, volume_kind) = quantity.unzip();
     Some(SourceQuote {
         price,
         previous_day_price: previous,
         timestamp_ms,
         trade_time_unknown: timestamp_ms.is_none(),
-        volume_24h: volume,
-        volume_kind: volume.map(|_| VolumeKind::Shares),
+        volume_24h,
+        volume_kind,
+        delayed: !massive && row["realtime"].as_bool() == Some(false),
         market_closed: closed,
         ..SourceQuote::default()
     })
 }
 
 fn index_snapshot(symbol: &str, row: &Value, now: i64) -> Option<SourceQuote> {
-    let price = positive(row, "/value").or_else(|| positive(row, "/session/close"))?;
+    let latest = positive(row, "/value");
+    let price = latest.or_else(|| positive(row, "/session/close"))?;
     let previous = positive(row, "/session/previous_close");
-    let timestamp_ms = row
-        .pointer("/last_updated")
-        .and_then(Value::as_i64)
+    let timestamp_ms = latest
+        .and_then(|_| trade_time(row, "/last_updated"))
         .map(|t| {
             if t > 10_000_000_000_000 {
                 t / 1_000_000
@@ -130,7 +149,7 @@ impl<const MASSIVE: bool> Equities<MASSIVE> {
     fn fetch_massive_group(
         &self,
         url: &str,
-        allowed: &HashSet<&str>,
+        requested: &[&str],
         indices: bool,
         now: i64,
         outcome: &mut Outcome,
@@ -138,7 +157,8 @@ impl<const MASSIVE: bool> Equities<MASSIVE> {
         let response = self.get(url)?;
         let body: Value = serde_json::from_str(&response)
             .map_err(|_| ProviderError::malformed(Self::ID, "quotes"))?;
-        if let Some(status) = body["status"].as_str() {
+        let status = body["status"].as_str();
+        if let Some(status) = status {
             super::wire::check_status(Self::ID, status)?;
         }
         let field = if indices { "results" } else { "tickers" };
@@ -147,14 +167,18 @@ impl<const MASSIVE: bool> Equities<MASSIVE> {
             .ok_or_else(|| ProviderError::malformed(Self::ID, field))?
         {
             if let Some(ticker) = row["ticker"].as_str()
-                && allowed.contains(ticker)
+                && requested.contains(&ticker)
             {
                 let parsed = if indices {
                     index_snapshot(ticker, row, now)
                 } else {
                     snapshot_for(ticker, row, true, now)
                 };
-                if let Some(value) = parsed {
+                if let Some(mut value) = parsed {
+                    value.delayed = status == Some("DELAYED")
+                        || row["timeframe"]
+                            .as_str()
+                            .is_some_and(|s| s.eq_ignore_ascii_case("delayed"));
                     outcome.quotes.insert(ticker.to_owned(), value);
                 }
             }
@@ -205,32 +229,50 @@ impl<const MASSIVE: bool> QuoteSource for Equities<MASSIVE> {
                     BrokerAsset::Stock | BrokerAsset::Future => stocks.push(sym),
                 }
             }
-            if !stocks.is_empty() {
-                let list = stocks.join(",");
-                let url = format!(
-                    "https://api.massive.com/v2/snapshot/locale/us/markets/stocks/tickers?tickers={list}"
-                );
-                self.fetch_massive_group(&url, &allowed, false, now, &mut outcome)?;
-            }
-            if !forex.is_empty() {
-                let list = forex.join(",");
-                let url = format!(
-                    "https://api.massive.com/v2/snapshot/locale/global/markets/forex/tickers?tickers={list}"
-                );
-                self.fetch_massive_group(&url, &allowed, false, now, &mut outcome)?;
-            }
-            if !crypto.is_empty() {
-                let list = crypto.join(",");
-                let url = format!(
-                    "https://api.massive.com/v2/snapshot/locale/global/markets/crypto/tickers?tickers={list}"
-                );
-                self.fetch_massive_group(&url, &allowed, false, now, &mut outcome)?;
-            }
-            if !indices.is_empty() {
-                let list = indices.join(",");
-                let url =
-                    format!("https://api.massive.com/v3/snapshot/indices?ticker.any_of={list}");
-                self.fetch_massive_group(&url, &allowed, true, now, &mut outcome)?;
+            let groups = [
+                (
+                    stocks,
+                    "v2/snapshot/locale/us/markets/stocks/tickers?tickers",
+                    false,
+                ),
+                (
+                    forex,
+                    "v2/snapshot/locale/global/markets/forex/tickers?tickers",
+                    false,
+                ),
+                (
+                    crypto,
+                    "v2/snapshot/locale/global/markets/crypto/tickers?tickers",
+                    false,
+                ),
+                (indices, "v3/snapshot/indices?ticker.any_of", true),
+            ];
+            let mut groups = groups.into_iter().filter(|(group, _, _)| !group.is_empty());
+            while let Some((mut group, endpoint, indices)) = groups.next() {
+                let url = format!("https://api.massive.com/{endpoint}={}", group.join(","));
+                if let Err(error) =
+                    self.fetch_massive_group(&url, &group, indices, now, &mut outcome)
+                {
+                    // A single failed request still reaches the engine's symbol isolation.
+                    if group.len() == allowed.len() && outcome.rejected.is_empty() {
+                        return Err(error);
+                    }
+                    // A product may be outside the plan while others still work. A
+                    // throttled or invalid account cannot serve the remaining products.
+                    let stop = matches!(
+                        error.kind,
+                        ErrorKind::RateLimited
+                            | ErrorKind::Unauthorized
+                            | ErrorKind::MissingKey
+                            | ErrorKind::Blocked
+                    );
+                    if stop {
+                        group.extend(groups.by_ref().flat_map(|(rest, _, _)| rest));
+                    }
+                    outcome
+                        .failed
+                        .push((group.into_iter().map(str::to_owned).collect(), error));
+                }
             }
         } else {
             let names = symbols

@@ -189,8 +189,9 @@ impl PaperTradingEngine {
 
     // MARK: Orders
 
-    pub fn submit(&mut self, request: PaperOrderRequest) -> Result<u64, PaperTradingError> {
+    pub fn submit(&mut self, mut request: PaperOrderRequest) -> Result<u64, PaperTradingError> {
         let account = self.account(request.account_id)?;
+        self.prepare_future(&mut request)?;
         self.validate(&request, &account)?;
         let timestamp = now_ms();
         let id = self.mint();
@@ -255,6 +256,50 @@ impl PaperTradingEngine {
                 Err(error)
             }
         }
+    }
+
+    /// Never combine old one-per-point broker positions with new contracts of
+    /// a different size. An existing position can still be reduced at market
+    /// on the original terms. A new resting order could outlive that position.
+    fn prepare_future(&self, request: &mut PaperOrderRequest) -> Result<(), PaperTradingError> {
+        let instrument = &request.instrument;
+        if !instrument.is_broker_future() {
+            return Ok(());
+        }
+        let Some(saved) = self.snapshot.legacy_future(request.account_id, instrument) else {
+            return if instrument.point_value_is_current() && !instrument.is_legacy_future() {
+                Ok(())
+            } else {
+                Err(PaperTradingError::UnsupportedSymbol)
+            };
+        };
+        let closes = self.snapshot.positions.iter().any(|p| {
+            p.account_id == request.account_id
+                && p.instrument.key == saved.key
+                && p.instrument.is_legacy_future()
+                && request.side.is_buy() == (p.signed_quantity < 0.0)
+                && request.quantity <= p.quantity()
+        });
+        if !closes
+            || request.kind != PaperOrderType::Market
+            || request.take_profit.is_some()
+            || request.stop_loss.is_some()
+        {
+            return Err(PaperTradingError::InvalidQuantity(
+                PaperInstrument::legacy_future_notice().to_owned(),
+            ));
+        }
+        let quote = self
+            .snapshot
+            .quotes
+            .get(&saved.key)
+            .ok_or(PaperTradingError::NoMarketData)?;
+        if !quote.is_market_open || now_ms().saturating_sub(quote.timestamp) > self.quote_max_age_ms
+        {
+            return Err(PaperTradingError::StaleMarketData);
+        }
+        request.instrument = saved.clone();
+        Ok(())
     }
 
     fn try_accept(
@@ -435,6 +480,11 @@ impl PaperTradingEngine {
             return Err(PaperTradingError::InvalidTransition);
         }
         if let Some(quantity) = changes.quantity {
+            if order.instrument.is_legacy_future() && quantity > order.original_quantity {
+                return Err(PaperTradingError::InvalidQuantity(
+                    PaperInstrument::legacy_future_notice().to_owned(),
+                ));
+            }
             if quantity < order.filled_quantity || quantity <= 0.0 {
                 return Err(PaperTradingError::InvalidQuantity(
                     "Quantity cannot be below the already-filled quantity.".to_owned(),
@@ -1546,7 +1596,8 @@ fn validate_step(value: f64, increment: f64, is_price: bool) -> Result<(), Paper
 /// Whether an account can carry `instrument` as it is stored: in its own money, at the market's
 /// point value.
 fn bookable(account: &PaperAccount, instrument: &PaperInstrument) -> bool {
-    account.check_currency(instrument).is_ok() && instrument.point_value_is_current()
+    account.check_currency(instrument).is_ok()
+        && (instrument.point_value_is_current() || instrument.is_legacy_future())
 }
 
 fn commission(

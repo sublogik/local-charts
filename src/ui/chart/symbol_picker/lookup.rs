@@ -19,6 +19,7 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::market::formula::{self, Formula, FormulaError};
 use local_charts_market_core::market::venue::{self, VenueQuery};
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// A prefix this long or longer is a phrase with a colon in it, not a venue.
 const MAX_PREFIX_CHARS: usize = 12;
@@ -30,6 +31,8 @@ pub struct Lookup {
     pub query: String,
     /// The one venue searched: the prefix's, else the pull-down's; `None` is every venue of the tab.
     pub venue: Option<DataSource>,
+    /// Enabled providers on this device for ordinary searches. An explicit prefix wins.
+    pub(super) visible: Option<Arc<[DataSource]>>,
     /// The prefix the text starts with when no provider here serves it.
     pub unsupported: Option<String>,
     /// The formula the text is meant as, or why it cannot be read.
@@ -43,6 +46,7 @@ impl Lookup {
         let plain = Self {
             query: text.to_owned(),
             venue: chosen,
+            visible: None,
             unsupported: None,
             formula: None,
         };
@@ -71,8 +75,7 @@ impl Lookup {
             Some(source) if is_listed(source) => Self {
                 query: symbol,
                 venue: Some(source),
-                unsupported: None,
-                formula: None,
+                ..plain
             },
             // Prediction titles have colons ("Fed: cut"), and a watchlist is filtered, not searched.
             _ if !scope.searches() || scope == Scope::Predictions => plain,
@@ -83,7 +86,7 @@ impl Lookup {
                 query: symbol,
                 venue: None,
                 unsupported: Some(prefix),
-                formula: None,
+                ..plain
             },
         }
     }
@@ -115,6 +118,23 @@ impl Lookup {
         }
     }
 
+    /// A dedicated Futures search can ask IBKR for contract details directly.
+    /// Use the same key for lookup, pending keyboard selections and results.
+    pub(super) fn search_key(&self, source: DataSource, scope: Scope) -> String {
+        let query = self.query_for(source);
+        let key = query.trim().to_lowercase();
+        if source == DataSource::Ibkr
+            && scope == Scope::Futures
+            && local_charts_market_core::market::ibkr_listing::possible_root(&key).is_some()
+            && !key.starts_with('/')
+            && !key.ends_with("1!")
+        {
+            format!("/{key}")
+        } else {
+            key
+        }
+    }
+
     /// Whether `result` is a market of the builder's dex the prefix names, in any case.
     pub fn names_dex_of(&self, result: &SearchResult) -> bool {
         self.unsupported.as_deref().is_some_and(|prefix| {
@@ -142,12 +162,45 @@ impl Lookup {
         self.venue.filter(|venue| !scope.includes(*venue))
     }
 
+    /// A direct request may reach a hidden source without changing saved preferences.
+    pub(super) fn allows(&self, source: DataSource) -> bool {
+        self.venue.map_or_else(
+            || {
+                matches!(source, DataSource::Custom | DataSource::Formula)
+                    || self
+                        .visible
+                        .as_ref()
+                        .is_none_or(|shown| shown.contains(&source))
+            },
+            |only| only == source,
+        )
+    }
+
+    /// A futures shortcut explicitly names a contract family whenever IBKR is in scope.
+    pub(super) fn requests_ibkr_future(&self, scope: Scope) -> bool {
+        matches!(scope, Scope::All | Scope::Futures)
+            && !self.is_empty()
+            && self.formula.is_none()
+            && self.unsupported.is_none()
+            && self.allows(DataSource::Ibkr)
+            && {
+                use local_charts_market_core::market::ibkr_listing;
+                let text = self.query.trim();
+                ibkr_listing::future_query(text).is_some()
+                    || (ibkr_listing::possible_root(text).is_some()
+                        && (scope == Scope::Futures
+                            || text.starts_with('/')
+                            || text.ends_with("1!")
+                            || ibkr_listing::dated_root(text).is_some()))
+            }
+    }
+
     /// The venues one search of `scope` asks, as the no-results card lists them.
     pub fn searched(&self, scope: Scope) -> Vec<DataSource> {
         scope
             .venues()
             .into_iter()
-            .filter(|venue| self.venue.is_none_or(|only| only == *venue))
+            .filter(|venue| self.allows(*venue))
             .collect()
     }
 }

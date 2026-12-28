@@ -958,6 +958,7 @@ fn the_status_line_menu_checks_what_is_on() {
         [
             ("Chart values", true),
             ("Bar change values", true),
+            ("Market session", true),
             ("Indicator titles", true),
             ("Indicator inputs", false),
             ("Indicator values", true),

@@ -19,8 +19,6 @@ use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
 
-const DAY_MS: i64 = 86_400_000;
-
 const PAGING: Paging = Paging {
     // A page of the shortest bars is five sessions: one request, a second or less on this computer.
     page: 2_000,
@@ -30,14 +28,23 @@ const PAGING: Paging = Paging {
     history_start: HistoryStart::ShortPage,
 };
 
-struct Session<'a> {
+struct Session<'a, const CONTINUOUS: bool> {
     venue: &'a Ibkr,
     hours: SessionMode,
 }
 
-impl KlineEndpoint for Session<'_> {
+impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
     const SOURCE: DataSource = DataSource::Ibkr;
-    const PAGING: Paging = PAGING;
+    // IBKR only accepts a window ending now on CONTFUT. Fetch that
+    // window once, rather than re-reading it for each earlier page.
+    const PAGING: Paging = if CONTINUOUS {
+        Paging {
+            page: PAGING.max_candles,
+            ..PAGING
+        }
+    } else {
+        PAGING
+    };
 
     fn fold_plan(
         &self,
@@ -135,22 +142,21 @@ fn is_no_data(error: &crate::ports::gateway::Error) -> bool {
 
 /// A bar as a candle of `length`, or `None` for one with a price that is no number.
 fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
-    let open_time = match bar.stamp {
-        Stamp::Instant(ms) => ms,
-        Stamp::Day(days) => {
-            let date = days.checked_mul(DAY_MS)?;
-            match grid {
-                Grid::Zoned(zone) => zone.utc_ms(date),
-                _ => date,
-            }
-        }
+    let open_time = bar.stamp.open_ms(grid)?;
+    let close_time = if matches!(bar.stamp, Stamp::Day(_))
+        && (grid.is_forex_day() || matches!(grid, Grid::Zoned(_)))
+    {
+        grid.next_bucket_start_ms(length, open_time)
+            .checked_sub(1)?
+    } else {
+        open_time.checked_add(length.nominal_ms() - 1)?
     };
     [bar.open, bar.high, bar.low, bar.close]
         .iter()
         .all(|price| price.is_finite())
         .then_some(Kline {
             open_time,
-            close_time: open_time.checked_add(length.nominal_ms() - 1)?,
+            close_time,
             open: bar.open,
             high: bar.high,
             low: bar.low,
@@ -165,18 +171,17 @@ fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
 impl CandleSource for Ibkr {
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         let symbol = request.symbol.clone().for_timeframe(request.timeframe);
-        let endpoint = Session {
-            venue: self,
-            hours: symbol.session(),
+        let hours = symbol.session();
+        let now = self.clock.now_ms();
+        let request = CandleRequest {
+            symbol: &symbol,
+            ..*request
         };
-        kline_endpoint::candles(
-            &endpoint,
-            self.clock.now_ms(),
-            &CandleRequest {
-                symbol: &symbol,
-                ..*request
-            },
-        )
+        if DataSource::Ibkr.is_continuous_future(symbol.as_str()) {
+            kline_endpoint::candles(&Session::<true> { venue: self, hours }, now, &request)
+        } else {
+            kline_endpoint::candles(&Session::<false> { venue: self, hours }, now, &request)
+        }
     }
 }
 
@@ -197,6 +202,27 @@ mod tests {
             close: price,
             volume,
         }
+    }
+
+    #[test]
+    fn a_globex_daily_candle_starts_in_the_same_bucket_as_sunday_evening() {
+        let monday = days_from_civil(2026, 12, 28);
+        let candle = kline(
+            daily_bar(monday, 7000., Some(19.)),
+            Timeframe::DAY_1,
+            Grid::Globex,
+        )
+        .unwrap();
+        let sunday_night = monday * 86_400_000 - 30 * 60_000;
+        assert_eq!(
+            candle.open_time,
+            Grid::Globex.bucket_start_ms(Timeframe::DAY_1, sunday_night)
+        );
+        assert_eq!(Grid::Globex.trading_day(candle.open_time), monday);
+        assert_eq!(
+            candle.close_time + 1,
+            Grid::Globex.next_bucket_start_ms(Timeframe::DAY_1, sunday_night)
+        );
     }
 
     #[test]

@@ -353,6 +353,9 @@ pub struct ChartCanvas {
 pub struct StatusLine {
     /// The bar's change beside the chart's title.
     pub bar_change: bool,
+    /// The current scheduled market phase, independent of the chart's bar filter.
+    #[serde(skip_serializing_if = "is_on")]
+    pub market_session: bool,
     /// The indicators' names in the legend, and with them their inputs ([`StatusItem::parent`]).
     pub titles: bool,
     pub inputs: bool,
@@ -363,6 +366,7 @@ impl Default for StatusLine {
     fn default() -> Self {
         Self {
             bar_change: true,
+            market_session: true,
             titles: true,
             inputs: true,
             values: true,
@@ -381,6 +385,7 @@ impl StatusLine {
 pub enum StatusItem {
     ChartValues,
     BarChange,
+    MarketSession,
     Titles,
     Inputs,
     Values,
@@ -393,6 +398,7 @@ impl StatusItem {
             StatusItem::Inputs => Some(StatusItem::Titles),
             StatusItem::ChartValues
             | StatusItem::BarChange
+            | StatusItem::MarketSession
             | StatusItem::Titles
             | StatusItem::Values => None,
         }
@@ -415,6 +421,7 @@ impl ChartCanvas {
         match item {
             StatusItem::ChartValues => self.ohlc_readout,
             StatusItem::BarChange => self.status_line.bar_change,
+            StatusItem::MarketSession => self.status_line.market_session,
             StatusItem::Titles => self.status_line.titles,
             StatusItem::Inputs => self.status_line.inputs,
             StatusItem::Values => self.status_line.values,
@@ -425,6 +432,7 @@ impl ChartCanvas {
         let switch = match item {
             StatusItem::ChartValues => &mut self.ohlc_readout,
             StatusItem::BarChange => &mut self.status_line.bar_change,
+            StatusItem::MarketSession => &mut self.status_line.market_session,
             StatusItem::Titles => &mut self.status_line.titles,
             StatusItem::Inputs => &mut self.status_line.inputs,
             StatusItem::Values => &mut self.status_line.values,

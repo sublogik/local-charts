@@ -15,7 +15,9 @@
 
 ![Local Charts on Windows showing one-minute, fifteen-minute and daily candlesticks for the same sample symbol](docs/images/windows-charts.png)
 
-*Screenshots use sample data. The download link points to the latest stable release. Version 1.3 adds free-first setup (Yahoo Finance, crypto, prediction markets, SEC EDGAR and U.S. Treasury/FRED presets), portable screen templates, scan diffs and MA proximity filters, one-click sidebar MA alerts, calendar event reminders, IBKR reserved quote lines, and an opt-in auto-redacted Provider Diagnostics recorder for GitHub bug reports.*
+*Screenshots use sample data. The Windows download link always points to the latest stable release.*
+
+**New in 1.6** · Search a futures root and expand the contract list, choose which feeds appear in search, and check the current trading session on each chart. Multi-timeframe indicators share matching history requests. In the screener, find stocks near several moving averages and scan one watchlist at a time. [Full changelog](CHANGELOG.md).
 
 ## Open your first chart
 
@@ -48,6 +50,8 @@ Applied filters stay above the table. Click a name to open its settings, a value
 
 **MA distance** ranks stocks by their nearest selected 20, 50, 100 or 200-period simple moving average. Filter by **%** or **$** proximity and choose **above**, **below** or **either side** of the average. See the level, dollar gap and percentage gap across daily, weekly and monthly charts, and click any sidebar MA row to toggle a local moving-average alert (`0.25%` threshold or crossing) evaluated strictly from live regular-session quotes with zero extra provider requests. The watchlist and stock details fold independently.
 
+**Near selected MAs** lets you set one distance for several averages. Choose **Any**, **All**, or **At least** and a minimum number of matches. Sort **Matching MAs** to see which stocks are near multiple levels. **Closest MA** keeps its own selection. You can also scan a compatible watchlist in groups of up to 50 symbols.
+
 ![MA distance view with sample prices and colored moving averages](docs/images/windows-averages.png)
 
 ## Bring your own data
@@ -58,7 +62,7 @@ Applied filters stay above the table. Click a name to open its settings, a value
 | Crypto & Prediction Markets | Built in, no key required |
 | SEC EDGAR | Free, email address only (earnings dates & financials) |
 | U.S. Treasury & FRED presets | Free macro presets in **Settings → Custom Sources** (Debt, Rates, TGA Balance, DGS10) |
-| Interactive Brokers | IB Gateway or TWS on this PC with read-only API access; optional **Reserve quote lines (0–50)** keeps part of your 100 lines free for another app |
+| Interactive Brokers | IB Gateway or TWS on this PC with read-only API access. **Reserve quote lines (0–50)** lowers the local chart stream limit when another app shares your account |
 | Charles Schwab | An approved Market Data application, app key and secret, then Schwab sign-in |
 | Alpaca | API key ID and secret |
 | Massive (Polygon.io) | API key |
@@ -68,6 +72,18 @@ Use a separate feed per chart. Local Charts keeps each provider’s bars separat
 ### Find the right listing
 
 With a chart focused, type a company name or ticker. Use the top row for numeric tickers and the keypad for intervals. For SK hynix, type **000660** and look for **KRX · KRW** on Interactive Brokers, or **000660.KS** on Yahoo Finance. Turn on **Preview** if you want a chart alongside the results. [Search and coverage by feed](docs/stock-data-sources.md#find-a-listing).
+
+### Futures and trading hours
+
+Type **MES** and press **Enter** to open the continuous series when Interactive Brokers offers one. Use the arrow beside the contract count to see listed expiries. **→** expands the list, **←** collapses it and **↑** or **↓** selects a row. Type **MESH7** or **MESH2027** to go directly to a March 2027 listing if it is available. **IBKR:MES** searches just that provider.
+
+The continuous series is for historical charts. Select a dated contract for quotes, subject to your [IBKR market data access and continuous futures rules](https://www.interactivebrokers.com/docs/tws-api/contracts/futures). Looking up the list uses contract details and opens no quote streams.
+
+- **Feeds** controls which providers appear in symbol search. Keep only the feeds you use or choose **Restore defaults**. Your choices are saved on this device. A provider prefix works for a single search even when that provider is hidden.
+- **Market session** shows the scheduled phase beside each supported chart symbol. Hover for the market clock, timeline and next change. A market can be open while your prices are delayed. Use **Chart settings → Status line** to hide the badge.
+- A long average needs that many bars of its own timeframe. A recently listed future may have no 200-month average. Hover over the indicator status for missing periods.
+
+![Local Charts on Windows with the MES continuous series and the list of dated contracts expanded over three charts](docs/images/windows-futures.png)
 
 ## Economic calendar
 
@@ -108,9 +124,11 @@ To change a binding, open **Settings → Keyboard shortcuts**. Click an action, 
 
 **Upgrading from 1.0.0?** Use the [Windows installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) directly. Close Local Charts and install over the existing copy. Version 1.0.1 fixes a freeze in the update settings.
 
-In **1.4 and later**, Local Charts checks GitHub once shortly after startup (and every 30 minutes while running), downloads verified updates in the background, and installs them silently with no setup window when you click **Restart to update**. You can pause or change the schedule anytime under **Settings → About** (**Ctrl+,**).
+Open **Settings → About** (**Ctrl+,**) to change how updates work. With no saved preference, Local Charts checks GitHub shortly after startup and every 30 minutes while running. It downloads stable updates in the background, checks the installer against GitHub’s SHA-256 digest and installs a ready update when you exit. The app stays closed.
 
-A published stable release appears at the bottom left. Choose **Download update** if needed. Once the installer matches the SHA-256 digest from GitHub, choose **Restart to update**. Local Charts checks for unsaved scripts, saves the session, closes its windows and runs setup. Setup reopens Local Charts after a successful installation. You can dismiss the prompt and return to **About** later.
+- Choose **Daily** for one scheduled check per day, even across restarts. Turn off **Check GitHub in the background** for manual checks only.
+- Turn off **Download updates automatically** to review each release first. To keep background downloads and choose when to install, turn off **Install updates when I exit**.
+- **Restart to update** in the lower-left notice or **About** checks for unsaved scripts, saves the session and reopens the app after setup. Dismissing the notice leaves your update preferences in place.
 
 You can also run the [latest installer](https://github.com/sublogik/local-charts/releases/latest/download/Local-Charts-Setup.exe) over your current installation. Both routes keep your local profile.
 
@@ -146,7 +164,7 @@ The app is written in Rust. The provider selection build is at `target\share-pay
 - **Workspace**  Windows shortcuts, multiwindow restore, chart grids, collapsible details, indicator templates and pasteable cards.
 - **Research**  Named stock screens, local CSV analysis, SEC metrics, multi-timeframe moving-average distances and economic report filters.
 - **Workflow**  Type-to-search, a compact symbol picker, configurable shortcuts, private window captures and expanded Pine Studio editing.
-- **Windows**  A per-user installer, a local setup guide, settings import and export, and optional GitHub downloads with a restart prompt.
+- **Windows**  A per-user installer, a local setup guide, settings import and export, and controls for GitHub checks, downloads and installation on exit.
 
 ## Credits and license
 

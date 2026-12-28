@@ -8,7 +8,7 @@ use crate::error::ProviderError;
 use crate::ports::gateway::PriceBasis;
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use local_charts_market_core::exchange::Market;
-use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::market::quote::{QuoteDelivery, SourceQuote};
 use std::collections::HashMap;
 
 /// The most shares priced in one round: the program lets a connection hold some 100 prices.
@@ -28,7 +28,14 @@ impl QuoteSource for Ibkr {
             .iter()
             .map(|request| wire::ticker(request.symbol.as_str()))
             .collect();
-        let asked: Vec<&str> = tickers.iter().map(String::as_str).collect();
+        let asked: Vec<&str> = tickers
+            .iter()
+            .map(String::as_str)
+            .filter(|id| !local_charts_market_core::DataSource::Ibkr.is_continuous_future(id))
+            .collect();
+        if asked.is_empty() {
+            return Ok(Fetched::from_quotes(HashMap::new()));
+        }
         let prices = self.gateway.prices(&asked).map_err(provider_error)?;
         let by_ticker: HashMap<String, _> = prices
             .into_iter()
@@ -53,6 +60,10 @@ impl QuoteSource for Ibkr {
                             price.previous_close
                         },
                         timestamp_ms: trade_at_ms,
+                        delivery: Some(QuoteDelivery {
+                            kind: price.data_kind,
+                            received_at_ms: price.received_at_ms,
+                        }),
                         trade_time_unknown: previous_close_only || trade_at_ms.is_none(),
                         market_closed: price.closed,
                         delayed: price.data_kind.is_delayed(),

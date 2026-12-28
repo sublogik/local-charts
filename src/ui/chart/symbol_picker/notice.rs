@@ -31,16 +31,16 @@ pub(super) fn dismiss_offer(store: &Store) {
 /// Whether the view is about `source` alone: its tab, or a `VENUE:` prefix or the pull-down
 /// naming it.
 fn targets(source: DataSource, lookup: &Lookup, scope: Scope, listing: &Listing) -> bool {
-    lookup.venue == Some(source) || nothing_searched(scope, listing)
+    lookup.venue == Some(source) || nothing_searched(lookup, scope, listing)
 }
 
 /// Whether every venue of `scope` failed for a missing key, so the tab found nothing at all: its
 /// first venue's card says what to set up. Yahoo's few currency pairs on the Forex tab are no
 /// search of it: they list only their own markets, and are no reason to leave the others
 /// unexplained.
-fn nothing_searched(scope: Scope, listing: &Listing) -> bool {
-    scope
-        .venues()
+fn nothing_searched(lookup: &Lookup, scope: Scope, listing: &Listing) -> bool {
+    lookup
+        .searched(scope)
         .into_iter()
         .filter(|venue| !(scope == Scope::Forex && *venue == DataSource::Yahoo))
         .all(|venue| {
@@ -60,7 +60,11 @@ fn nothing_searched(scope: Scope, listing: &Listing) -> bool {
 pub(super) fn empty_list_failure<'a>(
     listing: &'a Listing,
     lookup: &Lookup,
+    scope: Scope,
 ) -> Option<&'a (DataSource, ProviderError)> {
+    if let Some(error) = requested_future_error(listing, lookup, scope) {
+        return Some(error);
+    }
     listing.errors.iter().find(|(source, error)| {
         let page = SettingsPage::for_source(*source);
         let unset = matches!(error.kind, ErrorKind::NotListening | ErrorKind::SignedOut)
@@ -69,6 +73,19 @@ pub(super) fn empty_list_failure<'a>(
             && page.and_then(SettingsPage::search_failure_title).is_none()
             && (!unset || lookup.venue == Some(*source))
     })
+}
+
+/// A missing broker family should be explained even when a different venue matched a share
+/// with the same ticker. Other broad searches keep the existing quiet behavior.
+fn requested_future_error<'a>(
+    listing: &'a Listing,
+    lookup: &Lookup,
+    scope: Scope,
+) -> Option<&'a (DataSource, ProviderError)> {
+    listing
+        .errors
+        .iter()
+        .find(|(source, _)| *source == DataSource::Ibkr && lookup.requests_ibkr_future(scope))
 }
 
 /// The card to show, if any. `blocked` is the login a pick was just refused for. Credential
@@ -100,6 +117,19 @@ pub(super) fn notice_for(
     blocked
         .map(|page| page.credentials_notice(true))
         .or_else(|| missing(true))
+        .or_else(|| {
+            if listing.results.is_empty() {
+                return None;
+            }
+            let (source, error) = requested_future_error(listing, lookup, scope)?;
+            Some(Notice {
+                title: source.display_name(),
+                detail: provider_message::message(error),
+                settings: matches!(error.kind, ErrorKind::NotListening | ErrorKind::SignedOut)
+                    .then_some(SettingsPage::Stock(*source)),
+                dismissible: false,
+            })
+        })
         .or_else(|| missing(false))
         .or_else(|| {
             listing.errors.iter().find_map(|(source, error)| {
@@ -352,9 +382,23 @@ mod tests {
                 errors: vec![(DataSource::Ibkr, ProviderError::new(DataSource::Ibkr, kind))],
             };
             let broad = Lookup::of("zzzz", Scope::All, None);
-            assert!(empty_list_failure(&listing, &broad).is_none());
+            assert!(empty_list_failure(&listing, &broad, Scope::All).is_none());
             let asked_for = Lookup::of("zzzz", Scope::All, Some(DataSource::Ibkr));
-            assert!(empty_list_failure(&listing, &asked_for).is_some());
+            assert!(empty_list_failure(&listing, &asked_for, Scope::All).is_some());
+
+            let future = Lookup::of("MES", Scope::All, None);
+            assert!(empty_list_failure(&listing, &future, Scope::All).is_some());
+            assert!(empty_list_failure(&listing, &future, Scope::Stocks).is_none());
+            let mixed = Listing {
+                results: vec![local_charts_market::venue::search::SearchResult::new(
+                    DataSource::Yahoo,
+                    "MES",
+                    "MES",
+                )],
+                ..listing
+            };
+            let card = notice_for(&mixed, &future, Scope::All, None, false).unwrap();
+            assert_eq!(card.settings, Some(SettingsPage::Stock(DataSource::Ibkr)));
         }
     }
 
@@ -367,9 +411,9 @@ mod tests {
             errors: vec![missing(DataSource::DxFeed)],
         };
         let broad = Lookup::of("zzzz", Scope::All, None);
-        assert!(empty_list_failure(&listing, &broad).is_none());
+        assert!(empty_list_failure(&listing, &broad, Scope::All).is_none());
         let asked_for = Lookup::of("zzzz", Scope::All, Some(DataSource::DxFeed));
-        assert!(empty_list_failure(&listing, &asked_for).is_some());
+        assert!(empty_list_failure(&listing, &asked_for, Scope::All).is_some());
     }
 
     #[test]

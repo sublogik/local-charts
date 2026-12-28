@@ -20,7 +20,7 @@ The cache durations are minimum reuse periods. They do not guarantee update inte
 
 ## Find a listing
 
-In Local Charts 1.1, type directly on a chart or press **Ctrl+K**. Use the top row for numeric tickers and the numeric keypad or comma for intervals. Turn **Preview** on for a closer look at a result. Check the venue and trading currency before choosing a share.
+Type directly on a chart or press **Ctrl+K**. Use the top row for numeric tickers and the numeric keypad or comma for intervals. Turn **Preview** on for a closer look at a result. Check the venue and trading currency before choosing a share.
 
 - **Interactive Brokers** can return multiple listings for a company. Try **000660** for SK hynix and select the South Korean listing in KRW. If the company name only brings up a US listing, select Interactive Brokers and try the local ticker. [IBKR limits the matches per request](https://www.interactivebrokers.com/docs/tws-api/doc/contracts/stock-symbol-search). A contract can be found even when your subscription does not provide its prices. International listings use regular-session history.
 - **Yahoo Finance** uses provider-specific suffixes for [international exchanges](https://help.yahoo.com/kb/finance-for-web/SLN2310.html). Examples include **000660.KS**, **7203.T**, **0700.HK**, **2330.TW**, **RELIANCE.NS**, **BMW.DE** and **VOD.L**. Some London listings use pence. The app checks the quote unit before mixing bars from different requests.
@@ -33,6 +33,27 @@ The example uses simulated search results. Coverage, ticker formats and permissi
 ## Interactive Brokers
 
 The personal desk starts with [IB Gateway](interactive-brokers.md) on localhost. The paper port defaults to 4002. Match the port under **Settings → Market Data → Interactive Brokers**. Only the local IBKR integration supplies the US exchange scanner universe. It uses one candidate snapshot per request and evaluates up to 50 returned contracts. Entitlements for the [TWS API](https://www.interactivebrokers.com/docs/market-data/faq) can differ from those in another app.
+
+### Find an IBKR future
+
+Choose **Interactive Brokers** in symbol search. Check the exchange and currency on the result.
+
+| What you want | What to do |
+| --- | --- |
+| A continuous chart | Type a root such as `MES` or `ES` and press **Enter** when the **Continuous** row appears. |
+| The available delivery months | Expand the family with the arrow. Choose a dated contract by its expiry. Opening the list uses no quote lines. |
+| A specific contract | Type its code. For example, `MESH7`, `MESH27` and `MESH2027` can select March 2027 when listed. Use four year digits to avoid ambiguity. |
+| A live chart or watchlist quote | Select a dated contract. IBKR must also provide market data for it. |
+
+[IBKR supplies continuous futures as history only](https://www.interactivebrokers.com/docs/tws-api/contracts/futures). Each request ends at the present. Local Charts can show an earlier period within that window by trimming newer bars. Deep history or replay outside the available window can be empty. For a missing continuous series, expand the family and select a listed month. Local Charts never silently switches a dated search to a different delivery.
+
+### Check whether a price is current
+
+The session label tells you when the market trades. A quote can still be delayed, frozen, unverified or from the previous close. Check the quote status before relying on it for a live price alert. **Help → Diagnostics** shows this app's Gateway activity. Other apps may share your account's data limits.
+
+### Paper positions after an update
+
+For supported IBKR and Schwab futures, new paper trades use the contract's tick size and point value. If an earlier build saved a position with a different size, close it and cancel any working orders in that contract before opening another. Reductions use the original terms. If the contract size is unknown, you can still chart available history, but new simulated orders are unavailable.
 
 ## Charles Schwab
 
@@ -74,13 +95,17 @@ Open the [Alpaca dashboard](https://app.alpaca.markets/) and generate an API key
 
 Open **Screener**, choose the provider, and paste up to 50 tickers. Each provider has a separate list. A market cap filter requires a value in millions after each ticker, for example `ABC:450`. Set that filter to zero to use tickers alone. Run again after editing the list. See [all eleven presets and calculations](stock-screener.md).
 
+## How broker watchlist quotes work
+
+Schwab and Massive prices keep their reported delays. A mark, midpoint or daily price without its own trade time cannot trigger a live trade alert. A Massive plan may allow stock snapshots and exclude an index or currency pair. Local Charts keeps the quotes that succeeded if another group is denied. A rate limit or sign-in failure can stop the rest of that batch.
+
 ## What has been verified without a Schwab account?
 
 Automated tests use a local HTTP server with invented authorization responses, an in-memory credential store and fixed market-data samples. They exercise the sign-in callback, code exchange, token refresh and rotation, removing a login, daily and intraday candles, quotes, class shares, session filtering and handling rejected requests. Run them from the repository root with no account or keys.
 
 ```powershell
-cargo test --locked -j 2 -p degenview-market --lib equity_rest -- --test-threads=2
-cargo test --locked -j 2 -p degenview --lib -- equity_access net::schwab --test-threads=2
+cargo test --locked -j 2 -p local-charts-market --lib equity_rest -- --test-threads=2
+cargo test --locked -j 2 -p local-charts --lib -- equity_access net::schwab --test-threads=2
 ```
 
 To verify live access after approval, run **Test Connection** and compare `SCHWAB:SPY` at 5 minutes and 1 day against the same session in your Schwab account. Reopen the desktop app and load a fresh ticker to exercise the saved authorization. If it fails, report just the step, provider error category and interval. Do not share the callback address or tokens.

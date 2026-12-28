@@ -200,7 +200,7 @@ fn price_status(quote: Option<&WatchlistQuote>) -> &'static str {
         Some(Freshness::Live) => "live",
         Some(Freshness::Delayed) => "delayed",
         Some(Freshness::PreviousClose) => "previous_close",
-        Some(Freshness::Stale) => "stale",
+        Some(Freshness::Stale | Freshness::Frozen | Freshness::Unverified) => "stale",
         Some(Freshness::MarketClosed) => "market_closed",
         Some(Freshness::Unsupported) => "unsupported",
     }

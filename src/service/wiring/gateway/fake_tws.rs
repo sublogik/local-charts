@@ -570,6 +570,16 @@ const STOCKS: &[Stock] = &[
         stock_type: "COMMON",
         base: 470.0,
     },
+    Stock {
+        con_id: 986_456,
+        symbol: "ZQXH7",
+        name: "LOCAL TEST EQUITY",
+        primary: "IBIS",
+        currency: "EUR",
+        sec_type: "STK",
+        stock_type: "COMMON",
+        base: 40.0,
+    },
     // Synthetic international instruments for the loopback Gateway.
     Stock {
         con_id: 135_790,
@@ -621,6 +631,17 @@ const STOCKS: &[Stock] = &[
         sec_type: "STK",
         stock_type: "COMMON",
         base: 2.0,
+    },
+    // Fictitious root intentionally unavailable through the stock index.
+    Stock {
+        con_id: 513_720_001,
+        symbol: "QQS",
+        name: "SAMPLE FUTURE",
+        primary: "EUREX",
+        currency: "EUR",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 1_000.0,
     },
     // Multi-asset contracts: future, index, forex pair, and crypto.
     Stock {
@@ -1156,7 +1177,9 @@ fn contract_of(stock: &Stock) -> wire::Contract {
     } else {
         "SMART"
     };
-    let local_symbol = if stock.sec_type == "FUT" && stock.symbol == "MES" {
+    let local_symbol = if stock.sec_type == "FUT" && stock.symbol == "QQS" {
+        "QQSH7"
+    } else if stock.sec_type == "FUT" && stock.symbol == "MES" {
         "MESM6"
     } else {
         stock.symbol
@@ -1295,7 +1318,8 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                 let descriptions = STOCKS
                     .iter()
                     .filter(|stock| {
-                        !pattern.is_empty()
+                        stock.symbol != "QQS"
+                            && !pattern.is_empty()
                             && (stock.symbol.starts_with(&pattern) || stock.name.contains(&pattern))
                     })
                     .map(|stock| wire::ContractDescription {

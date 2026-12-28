@@ -233,6 +233,12 @@ pub fn price(value: f64, instrument: &PaperInstrument) -> String {
 
 /// One in the last place of [`price`].
 pub fn price_precision(instrument: &PaperInstrument) -> f64 {
+    if instrument.is_broker_future()
+        && !instrument.is_legacy_future()
+        && let Some(decimals) = instrument.source.quoted_decimals(&instrument.symbol)
+    {
+        return 1.0 / 10f64.powi(i32::from(decimals));
+    }
     instrument
         .source
         .contract(&instrument.symbol)

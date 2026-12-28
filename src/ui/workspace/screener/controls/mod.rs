@@ -88,13 +88,8 @@ fn select(
         Icon::ChevronDown,
         theme::text_secondary(),
     );
-    let width = kit::menu_width_for(ui, items, r.width().max(154.0));
-    let popup = egui::Popup::menu(&response)
-        .frame(kit::menu_frame())
-        .width(width);
     let mut choice = None;
-    kit::show_popup(&response, popup, |ui| {
-        ui.set_min_width(width - kit::MENU_FRAME_MARGIN);
+    kit::fitted_menu(ui, &response, egui::RectAlign::BOTTOM_START, items, |ui| {
         egui::ScrollArea::vertical()
             .max_height(kit::MENU_MAX_HEIGHT)
             .show(ui, |ui| {
@@ -109,7 +104,7 @@ fn select(
     choice
 }
 
-fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences) {
+fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences, data: &Input) {
     let y = r.center().y;
     let right = r.right();
     let extended = tr!("Extended hours");
@@ -156,11 +151,26 @@ fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences) {
     if r.width() >= 465.0 {
         divider(ui, check.left() - 10.0, y);
     }
-    let scope = [tr!("US stocks"), tr!("Custom")];
     let remaining = check.left() - r.left() - if r.width() >= 465.0 { 22.0 } else { 4.0 };
     let mut end = r.left() + remaining;
+    let mut scope = Vec::with_capacity(3);
     if prefs.source == DataSource::Ibkr {
-        let now = usize::from(prefs.custom);
+        scope.push(tr!("US stocks"));
+    }
+    let custom = scope.len();
+    scope.push(tr!("Custom"));
+    let watchlist = scope.len();
+    if !data.watchlists.is_empty() || prefs.watchlist.is_some() {
+        scope.push(tr!("Watchlist"));
+    }
+    if scope.len() > 1 {
+        let now = if prefs.watchlist.is_some() {
+            watchlist
+        } else if prefs.using_list() {
+            custom
+        } else {
+            0
+        };
         let w = (size(ui, scope[now], 13.0, kit::MEDIUM) + 34.0).min(remaining * 0.43);
         if let Some(i) = select(
             ui,
@@ -171,7 +181,19 @@ fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences) {
             false,
             None,
         ) {
-            prefs.custom = i == 1;
+            if i == watchlist {
+                prefs.custom = false;
+                prefs.watchlist = data
+                    .watchlists
+                    .iter()
+                    .find(|list| Some(list.id) == data.preferred_watchlist)
+                    .or_else(|| data.watchlists.first())
+                    .map(|list| list.id);
+            } else {
+                prefs.watchlist = None;
+                prefs.custom = i == custom && prefs.source == DataSource::Ibkr;
+            }
+            prefs.watchlist_page = 0;
         }
         end -= w + 4.0;
     }
@@ -189,8 +211,159 @@ fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences) {
         selected,
         false,
         logo,
-    ) {
+    ) && prefs.source != SOURCES[i]
+    {
         prefs.source = SOURCES[i];
+        prefs.watchlist_page = 0;
+    }
+}
+
+/// Preview exactly the local symbols the next manual run will request. Picking
+/// a different provider or page never sends a history or quote request here.
+fn watchlist_preview(ui: &mut Ui, prefs: &mut Preferences, data: &Input) {
+    use crate::service::screener::LIMIT;
+    use local_charts_market_core::screener::Metric;
+    let mut names: Vec<_> = data
+        .watchlists
+        .iter()
+        .map(|list| list.name.as_str())
+        .collect();
+    let selected = data
+        .watchlists
+        .iter()
+        .position(|list| Some(list.id) == prefs.watchlist)
+        .unwrap_or_else(|| {
+            names.push(tr!("Unavailable"));
+            names.len() - 1
+        });
+    let bar = strip(ui, 32.0).shrink2(vec2(14.0, 0.0));
+    let y = bar.center().y;
+    let name_width = (size(ui, names[selected], 13.0, kit::MEDIUM) + 34.0).min(bar.width() * 0.45);
+    if let Some(index) = select(
+        ui,
+        at(bar.left(), y, name_width, 30.0),
+        "watchlist",
+        &names,
+        selected,
+        false,
+        None,
+    ) && let Some(list) = data.watchlists.get(index)
+    {
+        prefs.watchlist = Some(list.id);
+        prefs.watchlist_page = 0;
+    }
+    let preview = data
+        .watchlist
+        .filter(|v| Some(v.id) == prefs.watchlist && v.source == prefs.source);
+    let mut left = bar.left() + name_width + 8.0;
+    let eligible = preview.map_or(0, |v| v.eligible.len());
+    let pages = eligible.div_ceil(LIMIT);
+    prefs.watchlist_page = prefs.watchlist_page.min(pages.saturating_sub(1));
+    if pages > 1 {
+        let ranges = (0..pages)
+            .map(|page| {
+                format!(
+                    "{}–{}",
+                    page * LIMIT + 1,
+                    ((page + 1) * LIMIT).min(eligible)
+                )
+            })
+            .collect::<Vec<_>>();
+        let options = ranges.iter().map(String::as_str).collect::<Vec<_>>();
+        let width = (size(ui, options[prefs.watchlist_page], 13.0, kit::MEDIUM) + 34.0)
+            .min(bar.right() - left);
+        if let Some(page) = select(
+            ui,
+            at(left, y, width, 30.0),
+            "watchlist-page",
+            &options,
+            prefs.watchlist_page,
+            false,
+            None,
+        ) {
+            prefs.watchlist_page = page;
+        }
+        left += width + 8.0;
+    }
+    let page = preview.map_or(&[][..], |v| v.page(prefs.watchlist_page, LIMIT));
+    let status = if page.is_empty() {
+        tr!("No eligible US stocks on this feed.").to_owned()
+    } else {
+        tr!(
+            "{eligible} eligible · {skipped} skipped",
+            eligible = eligible,
+            skipped = preview.map_or(0, |v| v.skipped)
+        )
+    };
+    let area = if bar.right() - left < size(ui, &status, 12.5, kit::MEDIUM) {
+        strip(ui, 26.0).shrink2(vec2(20.0, 0.0))
+    } else {
+        bar.with_min_x(left)
+    };
+    let preview_text = if page.is_empty() {
+        status.clone()
+    } else {
+        format!("{}    {}", status, page.join(", "))
+    };
+    ma::label(
+        ui,
+        area,
+        &preview_text,
+        false,
+        theme::text_secondary(),
+        12.5,
+        kit::MEDIUM,
+    );
+    ui.interact(
+        area,
+        ui.scope_id().with("watchlist-preview"),
+        Sense::hover(),
+    )
+    .on_hover_text(format!(
+        "{}  ·  {}\n{}",
+        prefs.source.display_name(),
+        status,
+        page.join(", ")
+    ));
+    let mut filters = prefs.filters();
+    if !page.is_empty() && filters.rule(prefs.preset, Metric::MarketCap).is_some() {
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(20, 4))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.label(kit::text(
+                        tr!("Watchlists have no market caps."),
+                        12.5,
+                        kit::MEDIUM,
+                        theme::text_secondary(),
+                    ));
+                    if kit::sheet_button(ui, tr!("Remove market cap filter"), false, true).clicked()
+                    {
+                        filters.set(prefs.preset, Metric::MarketCap, None);
+                        prefs.set_filters(filters);
+                    }
+                });
+            });
+    }
+}
+
+/// Keep Stop available while work is running. A daily file uses its own symbols.
+pub(super) fn watchlist_issue(prefs: &Preferences, data: &Input) -> Option<&'static str> {
+    use crate::model::screener::Problem;
+    if data.busy || data.daily || prefs.watchlist.is_none() {
+        return None;
+    }
+    match prefs.watchlist_symbols(
+        crate::service::screener::LIMIT,
+        data.watchlist,
+        &prefs.filters(),
+    ) {
+        Err(Problem::WatchlistCap) => Some(tr!(
+            "Watchlists have no market caps. Remove the market cap filter to continue."
+        )),
+        Err(Problem::Watchlist) => Some(tr!("No eligible US stocks on this feed.")),
+        _ => None,
     }
 }
 
@@ -221,14 +394,26 @@ pub(super) fn header(
     }
     let button_width = (size(ui, run, 13.0, kit::SEMIBOLD) + 49.0).min(bar.width() * 0.33);
     let r = at(close.left() - button_width - 12.0, y, button_width, 31.0);
-    let button = hit(ui, r, "run", run);
-    let fill = if button.hovered() {
+    let blocked = watchlist_issue(prefs, data);
+    let button = if let Some(reason) = blocked {
+        ui.interact(r, ui.scope_id().with("run"), Sense::hover())
+            .on_hover_text(reason)
+    } else {
+        hit(ui, r, "run", run)
+    };
+    let fill = if blocked.is_some() {
+        theme::ink(34)
+    } else if button.hovered() {
         fg.lerp_to_gamma(theme::background(), 0.125)
     } else {
         fg
     };
     ui.painter().rect_filled(r, 6.0, fill);
-    let ink = theme::background();
+    let ink = if blocked.is_some() {
+        theme::text_secondary()
+    } else {
+        theme::background()
+    };
     icon(
         ui,
         r.left() + 18.0,
@@ -250,7 +435,7 @@ pub(super) fn header(
         13.0,
         kit::SEMIBOLD,
     );
-    if button.clicked() {
+    if blocked.is_none() && button.clicked() {
         action = Some(if data.busy { Action::Stop } else { Action::Run });
     }
     let mut x = bar.left() + 18.0;
@@ -370,7 +555,14 @@ pub(super) fn header(
         let pw = size(ui, &plus, 11.5, kit::SEMIBOLD);
         let mw = size(ui, &minus, 11.5, kit::SEMIBOLD);
         let sw = size(ui, " / ", 11.5, kit::REGULAR);
-        let badge_w = pw + sw + mw + 14.0;
+        let unknown = diff.no_previous.len() + diff.no_current.len();
+        let uncertain = format!("  ?{unknown}");
+        let uw = if unknown > 0 {
+            size(ui, &uncertain, 11.5, kit::MEDIUM)
+        } else {
+            0.0
+        };
+        let badge_w = pw + sw + mw + uw + 14.0;
         if csv.left() - after_title - 20.0 >= badge_w {
             let badge = at(after_title + 8.0, y, badge_w, 22.0);
             ui.painter().rect_filled(badge, 5.0, theme::ink(14));
@@ -420,6 +612,17 @@ pub(super) fn header(
                 11.5,
                 kit::SEMIBOLD,
             );
+            if unknown > 0 {
+                ma::label(
+                    ui,
+                    at(tx + mw, y, uw + 1.0, 20.0),
+                    &uncertain,
+                    false,
+                    theme::text_secondary(),
+                    11.5,
+                    kit::MEDIUM,
+                );
+            }
             let preview = |list: &[String]| {
                 if list.is_empty() {
                     "—".to_owned()
@@ -429,13 +632,22 @@ pub(super) fn header(
                     list.join(", ")
                 }
             };
-            let tip = format!(
-                "{}: {}\n{}: {}",
+            let mut tip = format!(
+                "{}  {}\n{}  {}",
                 tr!("Entered"),
                 preview(&diff.entered),
                 tr!("Exited"),
                 preview(&diff.exited)
             );
+            if unknown > 0 {
+                tip.push_str(&format!(
+                    "\n{}  {}\n{}  {}",
+                    tr!("No previous result"),
+                    preview(&diff.no_previous),
+                    tr!("No current result"),
+                    preview(&diff.no_current)
+                ));
+            }
             ui.interact(badge, ui.scope_id().with("scan-diff"), Sense::hover())
                 .on_hover_text(tip);
             after_title = badge.right();
@@ -465,7 +677,7 @@ pub(super) fn header(
             action = Some(Action::Unload);
         }
     } else if space >= 465.0 {
-        sources(ui, at(after_title + 16.0, y, space, 32.0), prefs);
+        sources(ui, at(after_title + 16.0, y, space, 32.0), prefs, data);
     } else {
         let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
         sources(
@@ -477,9 +689,12 @@ pub(super) fn header(
                 32.0,
             ),
             prefs,
+            data,
         );
     }
-    if prefs.using_list() && !data.daily {
+    if prefs.watchlist.is_some() && !data.daily {
+        watchlist_preview(ui, prefs, data);
+    } else if prefs.using_list() && !data.daily {
         egui::Frame::new().inner_margin(egui::Margin::symmetric(20,6)).show(ui,|ui|{
             let tickers=prefs.lists.entry(prefs.source).or_default();
             let id=ui.scope_id().with("tickers");
@@ -550,68 +765,7 @@ fn selection(ui: &Ui, r: Rect, mask: &mut u16) {
             kit::SEMIBOLD,
         );
         rule(ui, head);
-        for (row, unit) in ["1D", "1W", "1M"].into_iter().enumerate() {
-            let bar = strip(ui, 38.0);
-            let y = bar.center().y;
-            let start = bar.left() + 44.0;
-            let group = hit(ui, at(bar.left(), y, 42.0, 30.0), ("group", row), unit);
-            hover(ui, &group);
-            ma::label(
-                ui,
-                group.rect.shrink2(vec2(10.0, 0.0)),
-                unit,
-                false,
-                theme::text_secondary(),
-                12.0,
-                kit::SEMIBOLD,
-            );
-            if group.clicked() {
-                let bits = 15 << (row * 4);
-                if *mask & bits == bits {
-                    *mask &= !bits;
-                } else {
-                    *mask |= bits;
-                }
-            }
-            for col in 0..4 {
-                let i = row * 4 + col;
-                let bit = 1u16 << i;
-                let text = ma::name(i);
-                let r = at(start + col as f32 * 54.0, y, 52.0, 30.0);
-                let pick = hit(ui, r, ("eligible", i), &text);
-                hover(ui, &pick);
-                if pick.clicked() {
-                    *mask ^= bit;
-                }
-                let mark = at(r.left() + 4.0, y, 13.0, 13.0);
-                let on = *mask & bit != 0;
-                if on {
-                    ui.painter().rect_filled(mark, 3.0, ma::color(i));
-                    icons::paint(
-                        ui.painter(),
-                        mark.shrink(1.5),
-                        Icon::Check,
-                        theme::background(),
-                    );
-                } else {
-                    ui.painter().rect_stroke(
-                        mark,
-                        3.0,
-                        Stroke::new(1.0, theme::text_secondary()),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                ma::label(
-                    ui,
-                    r.with_min_x(r.left() + 21.0),
-                    &text[..text.len() - 1],
-                    false,
-                    if on { fg } else { theme::text_secondary() },
-                    12.5,
-                    kit::MEDIUM,
-                );
-            }
-        }
+        criteria::average_grid(ui, mask);
         kit::menu_separator(ui);
         if kit::menu_item_marked(ui, Icon::Check, tr!("All"), *mask == ALL_MAS) {
             *mask = ALL_MAS;
@@ -816,12 +970,14 @@ pub(super) fn footer(
             tr!("Loading…").to_owned()
         });
     }
-    if !changed && data.unavailable + data.missing_extended > 0 {
+    if !changed && data.unavailable > 0 {
+        messages.push(format!("{}  {}", tr!("Unavailable"), data.unavailable));
+    }
+    if !changed && data.missing_extended > 0 {
         messages.push(format!(
-            "{}  {}   ·   {}  {}",
-            tr!("Unavailable"),
-            data.unavailable,
+            "{}  ·  {}  {}",
             tr!("Extended hours"),
+            tr!("Unavailable"),
             data.missing_extended
         ));
     }
@@ -845,7 +1001,15 @@ pub(super) fn footer(
             ui.scope_id().with("scan-status"),
             Sense::hover(),
         )
-        .on_hover_text(caption);
+        .on_hover_text(if !changed && !data.unresolved.is_empty() {
+            format!(
+                "{caption}\n{}  {}",
+                tr!("Unavailable"),
+                data.unresolved.join(", ")
+            )
+        } else {
+            caption
+        });
     }
     if !changed && data.busy && data.total > 0 {
         let fraction = (data.checked as f32 / data.total as f32).min(1.0);

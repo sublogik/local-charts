@@ -8,7 +8,9 @@ use crate::ui::{kit, theme};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Ui, pos2, vec2};
 use local_charts_market_core::calendar::civil_from_days;
 use local_charts_market_core::screener::{Cap as MarketCap, Row};
-use local_charts_market_core::screener::{Field, Filters, Metric, Performance, Preset};
+use local_charts_market_core::screener::{
+    Distance, Field, Filters, MaSelection, Metric, Performance, Preset, ProximityUnit,
+};
 use std::cmp::Ordering;
 
 pub(super) use crate::model::screener::{Column, Section};
@@ -64,12 +66,13 @@ impl Section {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(super) struct Sort {
     column: Column,
     ascending: bool,
     selected: u16,
     dollars: bool,
+    group: Option<(MaSelection, f64)>,
     synced: Option<(Option<Column>, Option<bool>, bool)>,
     reset_section: bool,
 }
@@ -146,6 +149,7 @@ impl Column {
             Dollars => "Δ USD",
             Percent => "Δ %",
             Sma(i) => return format!("{} SMA", ma::name(i)),
+            MatchingMas => tr!("Matching MAs"),
             Study(key) => return super::controls::criteria::title(key.metric, key.rule(preset)),
         }
         .to_owned()
@@ -160,7 +164,7 @@ impl Column {
             Relative | Rsi | Adr | Atr => 68.0,
             Below | Closest => 107.0,
             Dollars | Percent | Level => 75.0,
-            Sma(_) => 130.0,
+            MatchingMas | Sma(_) => 130.0,
             Study(_) => 99.0,
             Gain | ReturnAt(_) => 82.0,
             _ => 78.0,
@@ -184,6 +188,17 @@ impl Column {
                 .distance(i)
                 .map(|d| if sort.dollars { d.dollars } else { d.percent }),
             Ticker => None,
+            MatchingMas => {
+                let (group, limit) = sort.group?;
+                let mask = group.hits(&m.averages, limit);
+                let dollars = group.proximity.unit == ProximityUnit::Dollars;
+                let d = m.averages.closest(mask, dollars)?;
+                Some(if dollars {
+                    d.dollars.abs()
+                } else {
+                    d.percent.abs()
+                })
+            }
             Study(key) => key
                 .metric
                 .reading(m, row.stock.cap, key.rule(Preset::SixMonths)),
@@ -293,6 +308,12 @@ impl Sort {
     }
     pub(super) fn prepare(&mut self, section: Section, prefs: &Preferences) {
         self.selected = prefs.selected_mas;
+        self.group = prefs.overrides.get(&prefs.preset).and_then(|f| {
+            Some((
+                f.ma_selection()?,
+                f.rule(prefs.preset, Metric::MaSelected)?.value,
+            ))
+        });
         let incoming = (prefs.sort_column, prefs.sort_ascending, prefs.ma_dollars);
         if self.reset_section {
             self.reset_section = false;
@@ -312,7 +333,14 @@ impl Sort {
             }
             self.synced = Some(incoming);
         }
-        if !matches!(self.column, Study(_) | ReturnAt(_))
+        // A single proximity rule also contributes its own SMA column outside
+        // MA distance. The final set of visible columns is checked in show().
+        let dynamic = match self.column {
+            Study(_) | ReturnAt(_) | Sma(_) => true,
+            MatchingMas => self.group.is_some(),
+            _ => false,
+        };
+        if !dynamic
             && !prefs.columns.contains(&self.column)
             && !section.columns(prefs.extended).contains(&self.column)
         {
@@ -345,7 +373,7 @@ impl Sort {
         } else {
             matches!(
                 column,
-                Ticker | Below | Percent | Dollars | Closest | Sma(_)
+                Ticker | Below | Percent | Dollars | Closest | Sma(_) | MatchingMas
             )
         };
         if matches!(column, Dollars | Percent) {
@@ -385,7 +413,7 @@ fn cell(rect: Rect, left: f32, width: f32) -> Rect {
 /// its parameters change. Streaming lists stay on their small, uncached path.
 #[derive(Default)]
 pub(super) struct Ranked {
-    key: Option<(Column, bool, u16, bool, String, i64, usize)>,
+    key: Option<(Sort, String, i64, usize)>,
     order: Vec<usize>,
 }
 impl Ranked {
@@ -396,24 +424,16 @@ impl Ranked {
         sort: &Sort,
         stamp: i64,
     ) -> Vec<&'a Row> {
-        let key = (
-            sort.column,
-            sort.ascending,
-            sort.selected,
-            sort.dollars,
-            query.trim().to_lowercase(),
-            stamp,
-            rows.len(),
-        );
+        let key = (*sort, query.trim().to_lowercase(), stamp, rows.len());
         if self.key.as_ref() != Some(&key) {
             self.order.clear();
             self.order.extend(
                 rows.iter()
                     .enumerate()
                     .filter(|(_, r)| {
-                        key.4.is_empty()
-                            || r.stock.ticker.to_lowercase().contains(&key.4)
-                            || r.stock.name.to_lowercase().contains(&key.4)
+                        key.1.is_empty()
+                            || r.stock.ticker.to_lowercase().contains(&key.1)
+                            || r.stock.name.to_lowercase().contains(&key.1)
                     })
                     .map(|(i, _)| i),
             );
@@ -533,34 +553,107 @@ fn ticker(ui: &Ui, r: Rect, row: &Row) {
     }
 }
 
-fn values(ui: &Ui, rect: Rect, col: Column, row: &Row, sort: &Sort) {
+fn dollar_gap(d: Distance) -> String {
+    let mut gap = ma::gap(d, true);
+    gap.insert(usize::from(gap.starts_with(['+', '-'])), '$');
+    gap
+}
+
+fn gaps(ui: &Ui, pad: Rect, d: Distance) {
+    let bottom = pad.with_min_y(pad.center().y - 3.);
+    let gaps = format!("{}  {}", dollar_gap(d), ma::gap(d, false));
+    ma::label(
+        ui,
+        bottom,
+        &gaps,
+        true,
+        ma::ink(d.dollars),
+        11.,
+        kit::MEDIUM,
+    );
+}
+
+fn values(ui: &Ui, rect: Rect, col: Column, row: &Row, sort: &Sort, hits: u16) {
     let pad = rect.shrink2(vec2(10.0, 0.0));
     match col {
         Trend => trend(ui, pad, row.data.trend.as_ref()),
         Ticker => ticker(ui, rect, row),
+        MatchingMas => {
+            if let Some((group, _)) = sort.group
+                && let Some(d) = row
+                    .data
+                    .averages
+                    .closest(hits, group.proximity.unit == ProximityUnit::Dollars)
+            {
+                let top = pad.with_max_y(pad.center().y);
+                let tally = format!("{}/{}", hits.count_ones(), group.mask.count_ones());
+                ma::label(
+                    ui,
+                    top,
+                    &tally,
+                    false,
+                    theme::text_secondary(),
+                    12.,
+                    kit::REGULAR,
+                );
+                ma::label(
+                    ui,
+                    top,
+                    &ma::name(d.index),
+                    true,
+                    ma::color(d.index),
+                    12.5,
+                    kit::SEMIBOLD,
+                );
+                gaps(ui, pad, d);
+            } else {
+                ma::label(
+                    ui,
+                    pad,
+                    "—",
+                    true,
+                    theme::text_tertiary(),
+                    12.75,
+                    kit::REGULAR,
+                );
+            }
+        }
         Sma(i) if row.data.averages.distance(i).is_some() => {
             let d = row.data.averages.distance(i).unwrap();
             let top = pad.with_max_y(pad.center().y);
-            let bottom = pad.with_min_y(pad.center().y - 3.0);
+            let value = ma::money(d.level);
+            if hits & (1 << i) != 0 {
+                let width = kit::galley(
+                    ui,
+                    &value,
+                    12.5,
+                    kit::MEDIUM,
+                    theme::text_primary(),
+                    f32::INFINITY,
+                )
+                .size()
+                .x;
+                let mark = Rect::from_center_size(
+                    pos2(top.right() - width - 10., top.center().y),
+                    vec2(11., 11.),
+                );
+                icons::paint(
+                    &ui.painter().with_clip_rect(top),
+                    mark,
+                    Icon::Check,
+                    ma::color(i),
+                );
+            }
             ma::label(
                 ui,
                 top,
-                &ma::money(d.level),
+                &value,
                 true,
                 theme::text_primary(),
                 12.5,
                 kit::MEDIUM,
             );
-            let gaps = format!("{}  {}", ma::gap(d, true), ma::gap(d, false));
-            ma::label(
-                ui,
-                bottom,
-                &gaps,
-                true,
-                ma::ink(d.dollars),
-                11.0,
-                kit::MEDIUM,
-            );
+            gaps(ui, pad, d);
         }
         _ => {
             let (value, color) = col.text(row, sort);
@@ -631,7 +724,11 @@ fn result_columns(
         if other_interval && let Some(column) = native {
             fields.retain(|c| *c != column);
         }
-        if id.extra() || repeated || other_interval {
+        if matches!(id, Metric::MaSelected | Metric::MaDistance)
+            || id.extra()
+            || repeated
+            || other_interval
+        {
             extra.push(key);
         }
     }
@@ -643,7 +740,18 @@ fn result_columns(
     }
     .unwrap_or(0)
         + 1;
-    fields.splice(start..start, extra.into_iter().map(Study));
+    let applied = extra
+        .into_iter()
+        .filter_map(|key| match key.metric {
+            Metric::MaSelected => Some(MatchingMas),
+            Metric::MaDistance => {
+                let column = Sma(usize::from(key.period));
+                (!fields.contains(&column)).then_some(column)
+            }
+            _ => Some(Study(key)),
+        })
+        .collect::<Vec<_>>();
+    fields.splice(start..start, applied);
     fields
 }
 
@@ -909,11 +1017,35 @@ pub(super) fn show(
                         ui.painter().hline(rect.x_range(), rect.bottom(), line);
                         let old = ui.clip_rect();
                         ui.set_clip_rect(old.intersect(old.with_min_x(pinned + frozen)));
+                        let hits = sort
+                            .group
+                            .map_or(0, |(group, limit)| group.hits(&row.data.averages, limit));
                         let mut x = frozen;
                         for (c, w, _) in &columns[1..] {
                             let r = cell(rect, x, *w);
                             if ui.is_rect_visible(r) {
-                                values(ui, r, *c, row, sort);
+                                values(ui, r, *c, row, sort, hits);
+                                if hits != 0
+                                    && *c == MatchingMas
+                                    && hit.hover_pos().is_some_and(|p| {
+                                        r.contains(p) && ui.clip_rect().contains(p)
+                                    })
+                                {
+                                    let lines = (0..12)
+                                        .filter(|&i| hits & (1 << i) != 0)
+                                        .filter_map(|i| row.data.averages.distance(i))
+                                        .map(|d| {
+                                            format!(
+                                                "{}   ${}   Δ {}   {}",
+                                                ma::name(d.index),
+                                                ma::money(d.level),
+                                                dollar_gap(d),
+                                                ma::gap(d, false)
+                                            )
+                                        })
+                                        .collect::<Vec<_>>();
+                                    hit.clone().on_hover_text(lines.join("\n"));
+                                }
                             }
                             x += w;
                         }
@@ -1021,6 +1153,59 @@ mod tests {
             Closest.value(&row, &sort),
             Some(averages.closest(selected, true).unwrap().index as f64)
         );
+        assert_eq!(Closest.value(&row, &sort), Some(0.0));
+
+        // The group has its own basis, side and eligible levels. A filter sort ranks
+        // the closest qualifying gap even if Closest MA is set to something else.
+        let id = Metric::MaSelected;
+        let p = Preset::Liquid;
+        let rule = id.suggested(p);
+        let column = MatchingMas;
+        let mut filters = p.defaults();
+        assert!(filters.set(p, id, Some(rule)));
+        let cols = result_columns(Section::Overview, false, p, &filters);
+        assert!(cols.contains(&column) && cols.contains(&Closest));
+        let single = Metric::MaDistance;
+        let level = single.suggested(p);
+        assert!(filters.set(p, single, Some(level)));
+        let primary = Sma(usize::from(level.period));
+        for section in [Section::Overview, Section::Averages] {
+            let cols = result_columns(section, false, p, &filters);
+            assert_eq!(cols.iter().filter(|&&c| c == primary).count(), 1);
+        }
+        let mut prefs = Preferences {
+            preset: p,
+            ..Default::default()
+        };
+        prefs.set_filters(filters);
+        for selected in [primary, MatchingMas] {
+            let mut saved = Sort::default();
+            saved.select(selected);
+            saved.write_to(&mut prefs);
+            let mut restored = Sort::default();
+            restored.prepare(Section::Overview, &prefs);
+            assert_eq!(restored.column, selected);
+            assert!(restored.ascending);
+        }
+        let mut group = MaSelection {
+            mask: selected,
+            ..Default::default()
+        };
+        sort.group = Some((group, 2.));
+        sort.select(column);
+        assert!(sort.ascending);
+        assert_eq!(
+            column.value(&row, &sort),
+            Some(averages.distance(1).unwrap().percent.abs())
+        );
+        group.proximity.side = local_charts_market_core::screener::ProximitySide::Above;
+        sort.group = Some((group, 2.));
+        assert_eq!(
+            column.value(&row, &sort),
+            Some(averages.distance(0).unwrap().percent.abs())
+        );
+        sort.group = Some((group, 0.25));
+        assert_eq!(column.value(&row, &sort), None);
         assert_eq!(Closest.value(&row, &sort), Some(0.0));
     }
 }

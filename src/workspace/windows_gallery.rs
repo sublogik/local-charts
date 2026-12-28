@@ -110,16 +110,33 @@ fn tape() -> [Vec<Kline>; 3] {
 
 #[test]
 fn windows_workspace_screenshot_uses_sample_data_only() {
+    render_workspace(false);
+}
+
+#[test]
+#[ignore = "Full Windows picker in context, using synthetic data"]
+fn windows_futures_picker_over_workspace() {
+    render_workspace(true);
+}
+
+fn render_workspace(contracts: bool) {
     if crate::ui::render_tests::gallery_dir().is_none() {
         return;
     }
     let mut workspace = test_support::empty_workspace(1);
     let mut paper = PaperHost::load(workspace.store.clone());
-    let mut screen = Screen::new(egui::vec2(1616.0, 954.0));
+    let mut picker = contracts.then(SymbolPicker::sample_expiries);
+    let mut screen = Screen::new(if contracts {
+        egui::vec2(2560., 1392.)
+    } else {
+        egui::vec2(1616., 954.)
+    });
     screen
         .ctx
         .data_mut(|d| d.insert_temp(egui::Id::unique("windows-edition-preview"), true));
-    screen.ctx.set_pixels_per_point(1.5);
+    screen
+        .ctx
+        .set_pixels_per_point(if contracts { 1. } else { 1.5 });
     egui_extras::install_image_loaders(&screen.ctx);
     let views = [
         (Timeframe::MINUTE_1, 124),
@@ -177,6 +194,21 @@ fn windows_workspace_screenshot_uses_sample_data_only() {
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().fill(ui::theme::background()))
                     .show(ui, |ui| workspace.render_grid(ui, &mut paper, window));
+                if let Some(picker) = &mut picker {
+                    // No quote coordinator or subscription on a gallery screen.
+                    picker.show(
+                        &ctx,
+                        &crate::ui::chart::symbol_picker::Env {
+                            replacing: Some("DEMO"),
+                            quote: None,
+                            on_tab: &[],
+                            overlaid: &[],
+                            can_overlay: true,
+                            cards_on_tab: &[],
+                            in_list: &[],
+                        },
+                    );
+                }
             });
             let ready = workspace.charts.iter().all(|c| {
                 c.chart.pine_instances().iter().all(|script| {
@@ -194,13 +226,19 @@ fn windows_workspace_screenshot_uses_sample_data_only() {
                 })
             });
             if pass >= 5 && ready {
-                assert!(!Screen::words(&output).iter().any(|s| s == "Local Charts"));
+                assert!(Screen::words(&output).iter().any(|s| s == "Local Charts"));
+                assert!(!Screen::words(&output).iter().any(|s| s == "DegenView"));
                 assert!(
                     Screen::words(&output)
                         .iter()
                         .any(|text| text.contains("DEMO"))
                 );
-                screen.save("windows-charts", output);
+                if contracts {
+                    assert!(Screen::words(&output).iter().any(|s| s == "MESH7"));
+                    screen.save("windows-futures-workspace", output);
+                } else {
+                    screen.save("windows-charts", output);
+                }
                 break;
             }
             assert!(

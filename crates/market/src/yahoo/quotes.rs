@@ -83,6 +83,8 @@ fn parse(
         let volume = raw_number(entry.get("regularMarketVolume"))
             // A day's figure, as a daily bar's.
             .filter(|_| DataSource::Yahoo.provides_volume(symbol, Timeframe::DAY_1));
+        let timestamp_ms = seconds(entry.get("regularMarketTime"));
+        let us_stock = DataSource::Yahoo.is_us_stock(symbol);
         quotes.insert(
             symbol.to_uppercase(),
             SourceQuote {
@@ -91,7 +93,13 @@ fn parse(
                     .filter(|close| *close > 0.0),
                 volume_24h: volume,
                 volume_kind: volume.map(|_| volume_kind(symbol)),
-                timestamp_ms: seconds(entry.get("regularMarketTime")),
+                timestamp_ms,
+                // A successful HTTP response is not the time of the last trade. Keep
+                // already modelled publication delays of indices and futures separate.
+                trade_time_unknown: us_stock && timestamp_ms.is_none(),
+                delayed: us_stock
+                    && raw_number(entry.get("exchangeDataDelayedBy"))
+                        .is_some_and(|delay| delay > 0.0),
                 // Only a stock on the New York session has a pre and post market.
                 extended: (DataSource::Yahoo.has_extended_hours(symbol)
                     && !session::is_trading(now_ms))
@@ -110,7 +118,10 @@ fn number(symbol: &str, value: Option<&Value>) -> Option<f64> {
 }
 
 fn seconds(value: Option<&Value>) -> Option<i64> {
-    Some(value?.as_i64()? * 1000)
+    value?
+        .as_i64()
+        .filter(|seconds| *seconds > 0)?
+        .checked_mul(1_000)
 }
 
 /// The pre or post market price of an entry, while it belongs to the break after the regular
@@ -194,6 +205,23 @@ mod tests {
         assert_eq!(aapl.volume_kind, Some(VolumeKind::Shares));
         // The market is open: Yahoo's extended price belongs to a break that is over.
         assert_eq!(aapl.extended, None);
+    }
+
+    #[test]
+    fn stock_quotes_preserve_missing_trade_times_and_reported_delays() {
+        let body = r#"{"quoteResponse":{"result":[
+            {"symbol":"AAPL","exchange":"NMS","quoteType":"EQUITY","currency":"USD","regularMarketPrice":189.0},
+            {"symbol":"MSFT","exchange":"NMS","quoteType":"EQUITY","currency":"USD","regularMarketPrice":99.0,"regularMarketTime":1794841200,"exchangeDataDelayedBy":15},
+            {"symbol":"NVDA","exchange":"NMS","quoteType":"EQUITY","currency":"USD","regularMarketPrice":127.0,"regularMarketTime":1794841200,"exchangeDataDelayedBy":0}
+        ]}}"#;
+        let (quotes, rejected) = parse(body, OPEN).unwrap();
+        assert!(rejected.is_empty());
+        assert_eq!(quotes["AAPL"].price, 189.0);
+        assert!(quotes["AAPL"].trade_time_unknown);
+        assert_eq!(quotes["AAPL"].timestamp_ms, None);
+        assert!(quotes["MSFT"].delayed);
+        assert!(!quotes["NVDA"].delayed && !quotes["NVDA"].trade_time_unknown);
+        assert_eq!(quotes["NVDA"].timestamp_ms, Some(OPEN));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! Shared by all windows. No network traffic until the user presses Check
-//! or chooses scheduled checks. Only Restart arms the normal quit sequence.
+//! All windows share one updater. Background checks, automatic downloads and installation
+//! on a normal exit can be paused separately. Only an explicit restart reopens the app.
 use crate::i18n::tr;
 use crate::service::system::file_dialog;
 use crate::service::update::desktop::{self as update, Installer, Problem, Release};
@@ -22,6 +22,7 @@ const DAY: i64 = 86_400_000;
 const HALF_HOUR: i64 = 1_800_000;
 const FREQUENT: &str = "localCharts.frequentUpdates";
 const DOWNLOAD: &str = "localCharts.downloadUpdates";
+const INSTALL_ON_EXIT: &str = "localCharts.installOnExit";
 
 /// A legacy daily check must never silently turn into permission to download a binary.
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,24 +30,35 @@ pub struct Plan {
     pub enabled: bool,
     pub frequent: bool,
     pub download: bool,
+    pub install_on_exit: bool,
 }
 impl Plan {
     fn read(db: &crate::store::Store) -> Self {
-        let explicit = db.setting::<bool>(AUTO);
-        let enabled = explicit.unwrap_or(true);
+        // An unreadable preference must never switch an automatic action on.
+        let flag = |key| db.setting_strict::<bool>(key).unwrap_or(Some(false));
+        let explicit = flag(AUTO);
+        let download = flag(DOWNLOAD).unwrap_or(explicit.is_none());
         Self {
-            enabled,
-            // Fresh installs check on startup, then every 30 min, and download in the background.
-            // Legacy installs that explicitly set AUTO without FREQUENT keep their daily, manual choice.
-            frequent: db.setting::<bool>(FREQUENT).unwrap_or(explicit.is_none()),
-            download: enabled && db.setting::<bool>(DOWNLOAD).unwrap_or(explicit.is_none()),
+            enabled: explicit.unwrap_or(true),
+            // Existing daily checks without a download choice remain manual.
+            frequent: flag(FREQUENT).unwrap_or(explicit.is_none()),
+            download,
+            // Before this switch existed, automatic downloads installed on exit.
+            install_on_exit: flag(INSTALL_ON_EXIT).unwrap_or(download),
         }
+    }
+    fn downloads(self) -> bool {
+        self.enabled && self.download
+    }
+    pub fn installs_on_exit(self) -> bool {
+        self.downloads() && self.install_on_exit
     }
     fn write(self, db: &crate::store::Store) -> rusqlite::Result<()> {
         db.in_transaction(|| {
             db.set_setting(AUTO, &self.enabled)?;
             db.set_setting(FREQUENT, &self.frequent)?;
-            db.set_setting(DOWNLOAD, &self.download)
+            db.set_setting(DOWNLOAD, &self.download)?;
+            db.set_setting(INSTALL_ON_EXIT, &self.install_on_exit)
         })
     }
     fn interval(self) -> i64 {
@@ -74,8 +86,15 @@ pub enum Task {
     Exported,
     Confirm(usize),
     Staged,
+    ImportFailed,
+    UndoFailed,
     Invalid,
     Failed,
+}
+impl Task {
+    fn pending_import(self) -> bool {
+        matches!(self, Self::Staged | Self::ImportFailed | Self::UndoFailed)
+    }
 }
 enum FileResult {
     Cancel,
@@ -84,6 +103,7 @@ enum FileResult {
     Invalid,
     Staged,
     Undone,
+    UndoFailed,
     Failed,
 }
 #[derive(Default)]
@@ -101,6 +121,7 @@ struct State {
     // The Settings viewport already holds SharedStore while drawing About.
     // Stage the user's choice here and save it on a root frame after drawing.
     pending_plan: Option<Plan>,
+    save_failed: bool,
     last: i64,
     start_download: bool,
     pending_last: Option<i64>,
@@ -122,6 +143,7 @@ struct State {
 pub struct Desktop(Arc<Mutex<State>>);
 pub struct Display {
     pub plan: Plan,
+    pub save_failed: bool,
     pub checked: bool,
     pub checking: bool,
     pub problem: Option<Problem>,
@@ -144,13 +166,22 @@ impl Desktop {
         s.store = Some(store.clone());
         s.plan = plan;
         s.last = last;
+        // Startup applies a confirmed import before connecting the updater. A pending
+        // import here means that transaction rolled back and can still be cancelled.
         if staged {
-            s.status = Task::Staged;
+            s.status = Task::ImportFailed;
         }
-        // Check once shortly after startup when background updates are enabled.
-        s.next = plan
-            .enabled
-            .then(|| Instant::now() + Duration::from_secs(5));
+        // Frequent checks include startup. Daily checks keep their last timestamp across
+        // restarts. Never begin a scheduled check in the first few seconds of startup.
+        s.next = plan.delay(crate::clock::now_ms(), last).map(|remaining| {
+            let startup = Duration::from_secs(5);
+            Instant::now()
+                + if plan.frequent {
+                    startup
+                } else {
+                    remaining.max(startup)
+                }
+        });
     }
     pub fn view(&self) -> Display {
         let s = lock(&self.0);
@@ -159,6 +190,7 @@ impl Desktop {
     fn display(s: &State) -> Display {
         Display {
             plan: s.plan,
+            save_failed: s.save_failed,
             checked: s.checked,
             checking: s.check.is_some(),
             problem: s.problem.or(s.download_problem),
@@ -168,15 +200,13 @@ impl Desktop {
             status: s.status,
         }
     }
-    pub fn configure(&self, mut plan: Plan, ctx: &egui::Context) {
+    pub fn configure(&self, plan: Plan, ctx: &egui::Context) {
         let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         s.viewer = Some(viewer);
-        if !plan.enabled {
-            plan.download = false;
-        }
+        // Pausing the parent switch must not erase the user's other choices.
         s.pending_plan = Some(plan);
-        if plan.download && !s.plan.download && s.release.is_some() {
+        if plan.downloads() && !s.plan.downloads() && s.release.is_some() {
             s.start_download = true;
             s.dismissed = None;
             s.attempted = None;
@@ -196,46 +226,50 @@ impl Desktop {
     }
     // Never wait for the database while holding the updater mutex. A busy
     // profile leaves both writes pending and the next frame retries them.
-    fn save_preferences(&self, ctx: &egui::Context) {
+    fn save_preferences(&self, ctx: &egui::Context) -> bool {
         let (store, plan, last) = {
             let s = lock(&self.0);
             if s.pending_plan.is_none() && s.pending_last.is_none() {
-                return;
+                return false;
             }
             (s.store.clone(), s.pending_plan, s.pending_last)
         };
         let Some(store) = store else {
-            return;
+            return false;
         };
         let db = match store.try_lock() {
             Ok(db) => db,
             Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => {
                 ctx.request_repaint_after_for(Duration::from_millis(100), egui::ViewportId::ROOT);
-                return;
+                return false;
             }
         };
         let failed = plan.is_some_and(|value| value.write(&db).is_err());
         let stamp_failed = last.is_some_and(|value| db.set_setting(LAST, &value).is_err());
-        let actual = failed.then(|| Plan::read(&db));
         drop(db);
         let mut s = lock(&self.0);
+        let was_failed = s.save_failed;
         if s.pending_plan == plan {
             s.pending_plan = None;
-            if let Some(actual) = actual {
-                s.plan = actual;
+            if plan.is_some() {
+                s.save_failed = failed;
+            }
+            if failed {
+                // A failed opt-out must not restore a previously enabled auto-install.
+                s.plan.enabled = false;
                 s.start_download = false;
-                s.next = actual
-                    .delay(crate::clock::now_ms(), s.last)
-                    .map(|d| Instant::now() + d.max(Duration::from_secs(15)));
+                s.next = None;
             }
         }
         if s.pending_last == last {
             s.pending_last = None;
         }
-        if failed || stamp_failed {
+        if stamp_failed {
             s.problem = Some(Problem::Disk);
         }
+        // Settings often lives in a separate window. Wake it on failure and on recovery.
+        failed || stamp_failed || was_failed != s.save_failed
     }
     #[cfg(test)]
     pub(crate) fn simulate_check(&self, run: fn() -> Result<Option<Release>, Problem>) {
@@ -249,6 +283,7 @@ impl Desktop {
             enabled: true,
             frequent: true,
             download: false,
+            install_on_exit: false,
         };
     }
     /// Drive the real byte counter and completion channel without fetching an installer.
@@ -273,14 +308,13 @@ impl Desktop {
         s.dismissed = s.release.as_ref().map(|release| release.version.clone());
     }
     pub fn tick(&self, ctx: &egui::Context) {
-        self.save_preferences(ctx);
+        let mut repaint = self.save_preferences(ctx);
         let mut s = lock(&self.0);
         // A confirmed restart is tied to exactly the version the user chose.
         // If the quit is cancelled we can resume polling the outstanding work.
         if s.armed {
             return;
         }
-        let mut repaint = false;
         if let Some(outcome) = s
             .check
             .as_mut()
@@ -300,7 +334,7 @@ impl Desktop {
                             s.download_problem = None;
                         }
                         s.release = release;
-                        s.start_download = s.plan.download && s.ready.is_none();
+                        s.start_download = s.plan.downloads() && s.ready.is_none();
                     }
                 }
                 Err(problem) => {
@@ -343,6 +377,7 @@ impl Desktop {
                 }
                 FileResult::Invalid => Task::Invalid,
                 FileResult::Staged => Task::Staged,
+                FileResult::UndoFailed => Task::UndoFailed,
                 FileResult::Cancel | FileResult::Undone => Task::Idle,
                 FileResult::Failed => Task::Failed,
             };
@@ -351,8 +386,7 @@ impl Desktop {
         if s.pending_plan.is_none() && s.check.is_none() && s.download.is_none() {
             if std::mem::take(&mut s.start_download)
                 && s.ready.is_none()
-                && s.plan.enabled
-                && s.plan.download
+                && s.plan.downloads()
                 && s.release.as_ref().is_some_and(|release| {
                     s.attempted.as_ref() != Some(&release.version)
                         && s.dismissed.as_ref() != Some(&release.version)
@@ -453,36 +487,20 @@ impl Desktop {
     pub fn disarm(&self) {
         lock(&self.0).armed = false;
     }
-    #[cfg(test)]
-    pub fn launch(&self) -> Result<(), String> {
-        let installer = {
-            let mut s = lock(&self.0);
-            if !std::mem::take(&mut s.armed) {
-                return Ok(());
-            }
-            s.ready.take()
-        };
-        if let Some(target) = installer {
-            target
-                .launch()
-                .map_err(|_| tr!("Could not start the installer.").to_owned())?;
+    /// Consume the chosen installer once, only after the app is certain to close.
+    fn take_installer_on_exit(&self) -> Option<(Installer, bool)> {
+        let mut s = lock(&self.0);
+        let restart = std::mem::take(&mut s.armed);
+        if s.file.is_some() || s.review.is_some() {
+            return None;
         }
-        Ok(())
+        if !restart && (s.pending_plan.is_some() || !s.plan.installs_on_exit()) {
+            return None;
+        }
+        s.ready.take().map(|target| (target, restart))
     }
-    /// Runs on normal app exit: relaunches only when Restart to update was chosen;
-    /// otherwise silently installs a verified background update without reopening.
     pub fn launch_on_exit(&self) -> Result<(), String> {
-        let plan = {
-            let mut s = lock(&self.0);
-            let armed = std::mem::take(&mut s.armed);
-            if armed {
-                s.ready.take().map(|target| (target, true))
-            } else if s.plan.enabled && s.plan.download && s.file.is_none() && s.review.is_none() {
-                s.ready.take().map(|target| (target, false))
-            } else {
-                None
-            }
-        };
+        let plan = self.take_installer_on_exit();
         if let Some((target, restart)) = plan {
             let result = if restart {
                 target.launch()
@@ -497,7 +515,8 @@ impl Desktop {
         let viewer = ctx.viewport_id();
         let mut s = lock(&self.0);
         let Some(store) = s.store.clone() else { return };
-        if matches!(s.status, Task::Busy | Task::Staged | Task::Confirm(_)) || s.armed {
+        if s.status.pending_import() || matches!(s.status, Task::Busy | Task::Confirm(_)) || s.armed
+        {
             return;
         }
         s.viewer = Some(viewer);
@@ -550,19 +569,22 @@ impl Desktop {
             s.status = Task::Idle;
             return;
         }
-        if apply != value.is_some() || s.file.is_some() || (!apply && s.status != Task::Staged) {
+        if apply != value.is_some() || s.file.is_some() || (!apply && !s.status.pending_import()) {
             return;
         }
         s.status = Task::Busy;
         s.file = Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
             if let Some(backup) = value {
-                if backup.stage(&lock(&store)).is_ok() {
-                    return FileResult::Staged;
+                match backup.stage(&lock(&store)) {
+                    Ok(()) => FileResult::Staged,
+                    Err(_) => FileResult::Failed,
                 }
-            } else if preferences::cancel(&lock(&store)).is_ok() {
-                return FileResult::Undone;
+            } else {
+                match preferences::cancel(&lock(&store)) {
+                    Ok(()) => FileResult::Undone,
+                    Err(_) => FileResult::UndoFailed,
+                }
             }
-            FileResult::Failed
         }));
     }
 }
@@ -618,10 +640,10 @@ mod tests {
         let ctx = egui::Context::default();
         host.tick(&ctx);
         let plan = host.view().plan;
-        assert!(plan.enabled && plan.frequent && plan.download);
+        assert!(plan.frequent && plan.installs_on_exit());
         assert!(lock(&host.0).next.is_some());
         assert!(!host.arm());
-        assert!(host.launch().is_ok());
+        assert!(host.take_installer_on_exit().is_none());
         host.configure(Plan::default(), &ctx);
         host.tick(&ctx);
         assert_eq!(lock(&db).setting::<bool>(AUTO), Some(false));
@@ -640,6 +662,14 @@ mod tests {
         host.connect(&db);
         let daily = host.view().plan;
         assert!(daily.enabled && !daily.frequent && !daily.download);
+        assert!(!daily.installs_on_exit());
+        assert!(
+            lock(&host.0)
+                .next
+                .unwrap()
+                .saturating_duration_since(Instant::now())
+                > Duration::from_secs(86_000)
+        );
         assert_eq!(
             daily.delay(now, now - 60_000),
             Some(Duration::from_secs(86_340))
@@ -648,6 +678,7 @@ mod tests {
             enabled: true,
             frequent: true,
             download: true,
+            install_on_exit: false,
         };
         host.configure(plan, &ctx);
         host.tick(&ctx);
@@ -685,6 +716,7 @@ mod tests {
                 enabled: true,
                 frequent: true,
                 download: false,
+                install_on_exit: false,
             },
             &ctx,
         );
@@ -708,6 +740,7 @@ mod tests {
                 enabled: true,
                 frequent: true,
                 download: true,
+                install_on_exit: false,
             },
             &ctx,
         );
@@ -718,7 +751,7 @@ mod tests {
         assert!(host.notice().is_none());
         host.disarm();
         assert!(host.notice().unwrap().ready);
-        assert!(host.launch().is_ok());
+        assert!(host.take_installer_on_exit().is_none());
 
         // Deferring one restart must not leave a long-running app stuck on
         // an old build. A changed listing requires a fresh verification.
@@ -763,6 +796,7 @@ mod tests {
                 enabled: true,
                 frequent: true,
                 download: true,
+                install_on_exit: false,
             },
             &ctx,
         );
@@ -782,6 +816,37 @@ mod tests {
     }
 
     #[test]
+    fn a_rolled_back_import_can_be_cancelled_even_after_a_failed_undo() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        {
+            let store = lock(&db);
+            store.set_setting(AUTO, &false).unwrap();
+            Backup::capture(&store).unwrap().stage(&store).unwrap();
+            store
+                .raw_connection()
+                .execute_batch("PRAGMA query_only = ON")
+                .unwrap();
+            assert!(preferences::apply_pending(&store, |_| true).is_err());
+        }
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        assert!(host.view().status == Task::ImportFailed);
+        host.confirm(&ctx, false);
+        until(&host, &ctx, |s| s.status != Task::Busy);
+        assert!(host.view().status == Task::UndoFailed);
+        assert!(preferences::pending(&lock(&db)));
+        lock(&db)
+            .raw_connection()
+            .execute_batch("PRAGMA query_only = OFF")
+            .unwrap();
+        host.confirm(&ctx, false);
+        until(&host, &ctx, |s| s.status != Task::Busy);
+        assert!(host.view().status == Task::Idle);
+        assert!(!preferences::pending(&lock(&db)));
+    }
+
+    #[test]
     fn confirm_records_the_settings_viewport_for_async_repaint() {
         let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
         let ctx = egui::Context::default();
@@ -798,23 +863,92 @@ mod tests {
     }
 
     #[test]
-    fn launch_on_exit_consumes_ready_only_when_auto_download_or_armed() {
+    fn only_an_explicit_restart_or_a_saved_exit_choice_consumes_a_ready_update() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        lock(&db)
+            .set_setting(LAST, &crate::clock::now_ms())
+            .unwrap();
         let host = Desktop::default();
-        {
-            let mut s = lock(&host.0);
-            s.ready = Some(update::sample_installer("1.5.0"));
-            s.plan = Plan {
-                enabled: true,
-                frequent: true,
-                download: false,
-            };
-        }
-        assert!(host.launch_on_exit().is_ok());
-        assert!(lock(&host.0).ready.is_some());
+        host.simulate_check(|| Ok(None));
+        host.connect(&db);
+        lock(&host.0).ready = Some(update::sample_installer("1.5.0"));
+        let mut plan = host.view().plan;
+        plan.install_on_exit = false;
+        host.configure(plan, &ctx);
+        assert!(host.take_installer_on_exit().is_none());
+        host.tick(&ctx);
+        assert!(host.take_installer_on_exit().is_none());
+        plan.enabled = false;
+        host.configure(plan, &ctx);
+        host.tick(&ctx);
+        let resumed = Desktop::default();
+        resumed.simulate_check(|| Ok(None));
+        resumed.connect(&db);
+        assert_eq!(resumed.view().plan, plan);
+        plan.enabled = true;
+        resumed.configure(plan, &ctx);
+        resumed.tick(&ctx);
+        assert!(resumed.view().plan.downloads());
+        assert!(!resumed.view().plan.installs_on_exit());
 
-        lock(&host.0).plan.download = true;
-        // Sample installer has an empty path so verification fails after consuming `ready`.
-        assert!(host.launch_on_exit().is_err());
-        assert!(lock(&host.0).ready.is_none());
+        assert!(host.arm());
+        host.disarm();
+        assert!(host.take_installer_on_exit().is_none());
+        assert!(host.arm());
+        assert!(matches!(host.take_installer_on_exit(), Some((_, true))));
+        assert!(host.take_installer_on_exit().is_none());
+
+        lock(&resumed.0).ready = Some(update::sample_installer("1.5.0"));
+        plan.install_on_exit = true;
+        resumed.configure(plan, &ctx);
+        assert!(resumed.take_installer_on_exit().is_none());
+        resumed.tick(&ctx);
+        assert!(matches!(resumed.take_installer_on_exit(), Some((_, false))));
+        assert!(resumed.take_installer_on_exit().is_none());
+    }
+
+    #[test]
+    fn failed_update_preference_writes_pause_automatic_actions() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        lock(&db)
+            .set_setting(LAST, &crate::clock::now_ms())
+            .unwrap();
+        let host = Desktop::default();
+        host.simulate_check(|| Ok(None));
+        host.connect(&db);
+        let ctx = egui::Context::default();
+        lock(&host.0).ready = Some(update::sample_installer("1.5.0"));
+        let mut plan = host.view().plan;
+        plan.install_on_exit = false;
+        lock(&db)
+            .raw_connection()
+            .execute_batch("PRAGMA query_only = ON")
+            .unwrap();
+        host.configure(plan, &ctx);
+        let viewer = egui::ViewportId::from_hash_of("detached settings");
+        lock(&host.0).viewer = Some(viewer);
+        let (sent, received) = std::sync::mpsc::channel();
+        ctx.set_request_repaint_callback(move |request| {
+            if request.viewport_id == viewer {
+                let _ = sent.send(());
+            }
+        });
+        host.tick(&ctx);
+        assert!(received.try_recv().is_ok(), "warn Settings immediately");
+        assert!(host.view().save_failed);
+        assert!(!host.view().plan.enabled);
+        assert!(host.take_installer_on_exit().is_none());
+        lock(&db)
+            .raw_connection()
+            .execute_batch("PRAGMA query_only = OFF")
+            .unwrap();
+        host.configure(plan, &ctx);
+        host.tick(&ctx);
+        assert!(!host.view().save_failed);
+        assert_eq!(Plan::read(&lock(&db)), plan);
+
+        lock(&db).set_setting(AUTO, &"unreadable").unwrap();
+        assert!(!Plan::read(&lock(&db)).enabled);
     }
 }

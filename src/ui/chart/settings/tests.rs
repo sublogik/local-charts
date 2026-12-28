@@ -808,7 +808,6 @@ fn the_nested_status_line_switch_answers_only_while_titles_are_on() {
         })
         .collect();
     switches.dedup();
-    assert_eq!(switches.len(), 5);
     let mut click = |card: &mut ChartCard, pos| {
         let button = |pressed| egui::Event::PointerButton {
             pos,
@@ -821,7 +820,12 @@ fn the_nested_status_line_switch_answers_only_while_titles_are_on() {
         frame(card, vec![button(false)]);
     };
     let shows = |card: &ChartCard, item| card.appearance().canvas.shows(item);
-    let (titles, inputs) = (switches[2], switches[3]);
+    let (session, titles, inputs) = (switches[2], switches[3], switches[4]);
+    assert!(shows(&card, StatusItem::MarketSession));
+    click(&mut card, session);
+    assert!(!shows(&card, StatusItem::MarketSession));
+    click(&mut card, session);
+    assert!(shows(&card, StatusItem::MarketSession));
 
     click(&mut card, inputs);
     assert!(!shows(&card, StatusItem::Inputs));

@@ -219,6 +219,7 @@ mod tests {
     fn market(source: DataSource, symbol: &str, price: f64) -> SearchResult {
         SearchResult {
             etf: false,
+            future: None,
             price: Some(price),
             ..SearchResult::new(source, symbol, symbol)
         }

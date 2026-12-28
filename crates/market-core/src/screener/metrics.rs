@@ -190,6 +190,9 @@ fn aggregate(rows: &[Kline], interval: Interval) -> Vec<Kline> {
     out
 }
 impl Metrics {
+    /// Shared boundary between the initial broker sample and the deferred daily studies.
+    pub const SHORT_DAILY_BARS: usize = 286;
+
     /// Regular-session daily candles in ascending trading-date order, with the latest
     /// partial day included when available. A short series cannot pass a long-horizon rule.
     pub fn calculate(rows: &[Kline], months: i64) -> Option<Self> {
@@ -203,12 +206,12 @@ impl Metrics {
         }
         let period = |id| filters.period(preset, id);
         let mut data = Self::configured(rows, preset.months(), preset.months(), period)?;
-        data.studies(rows, preset, filters, Interval::Day);
+        data.studies(rows, preset, filters, Interval::Day, false);
         data.longer_studies(rows, preset, filters);
         Some(data)
     }
 
-    /// Merge older bars without re-seeding the daily EMA, RSI or ATR. The last
+    /// Merge older bars without re-seeding already qualified daily studies. The last
     /// daily close and date must be identical to the first pass.
     pub fn extend_history(
         &mut self,
@@ -229,6 +232,7 @@ impl Metrics {
         }
         self.averages = super::MovingAverages::from_daily(rows)?;
         self.performance.merge(Performance::from_daily(rows));
+        self.studies(rows, preset, filters, Interval::Day, true);
         self.longer_studies(rows, preset, filters);
         Some(())
     }
@@ -265,12 +269,19 @@ impl Metrics {
                 .active(preset)
                 .any(|(id, r)| !id.months() && r.interval == interval)
             {
-                self.studies(&aggregate(rows, interval), preset, filters, interval);
+                self.studies(&aggregate(rows, interval), preset, filters, interval, false);
             }
         }
     }
 
-    fn studies(&mut self, rows: &[Kline], preset: Preset, filters: &Filters, interval: Interval) {
+    fn studies(
+        &mut self,
+        rows: &[Kline],
+        preset: Preset,
+        filters: &Filters,
+        interval: Interval,
+        deferred_only: bool,
+    ) {
         use Metric::*;
         let Some((last, prior)) = rows.split_last() else {
             return;
@@ -281,7 +292,14 @@ impl Metrics {
             let main = filters
                 .rule(preset, id)
                 .is_some_and(|base| base.field(id) == rule.field(id));
-            if main && !id.extra() && interval == Interval::Day {
+            // The short pass already computed ordinary daily base metrics in
+            // configured(). Deferred studies need the full sample for both the
+            // primary rule and any additional lengths of the same metric.
+            if deferred_only {
+                if id.required_bars(rule.period) <= Self::SHORT_DAILY_BARS {
+                    continue;
+                }
+            } else if main && !id.extra() && interval == Interval::Day {
                 continue;
             }
             let n = usize::from(rule.period);

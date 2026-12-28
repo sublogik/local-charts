@@ -5,6 +5,7 @@ use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::quotes::QuoteRequest;
 use local_charts_market_core::calendar::days_from_civil;
 use local_charts_market_core::exchange::Market;
+use local_charts_market_core::market::quote::VolumeKind;
 use local_charts_market_core::market::session::{self, SessionMode};
 use local_charts_market_core::{Timeframe, VenueSymbol};
 use serde_json::json;
@@ -507,16 +508,108 @@ fn massive_error_statuses_in_quote_envelope_are_not_malformed() {
 }
 
 #[test]
+fn mixed_massive_batches_keep_successes_and_stop_on_account_failures() {
+    for (status, kind, stop) in [
+        (403, ErrorKind::NotInPlan, false),
+        (429, ErrorKind::RateLimited, true),
+        (401, ErrorKind::Unauthorized, true),
+    ] {
+        let (rig, _, massive, open) = feeds();
+        rig.credentials
+            .save_equity_token(DataSource::Massive, "test-massive");
+        rig.http.on("tickers=AAPL", &json!({
+            "status": "DELAYED", "tickers": [
+                {"ticker": "AAPL", "lastTrade": {"p": 123.0, "t": open * 1_000_000}, "day": {"v": 0}},
+                {"ticker": "C:EURUSD", "lastTrade": {"p": 100.0}}
+            ]
+        }).to_string());
+        rig.http.fail("tickers=C:EURUSD", Error::Status(status));
+        if !stop {
+            rig.http.on(
+                "ticker.any_of=I:SPX",
+                &json!({
+                    "status": "OK", "results": [{"ticker": "I:SPX", "timeframe": "DELAYED",
+                        "session": {"close": 6210.0}, "last_updated": open * 1_000_000}]
+                })
+                .to_string(),
+            );
+        }
+        let outcome = massive
+            .fetch_quotes(
+                Market::Spot,
+                &["AAPL", "C:EURUSD", "I:SPX"].map(|s| QuoteRequest::plain(DataSource::Massive, s)),
+            )
+            .unwrap()
+            .outcome;
+        let stock = &outcome.quotes["AAPL"];
+        assert!(stock.delayed);
+        assert_eq!(stock.timestamp_ms, Some(open));
+        assert_eq!(stock.volume_24h, Some(0.0));
+        assert_eq!(stock.volume_kind, Some(VolumeKind::Shares));
+        assert!(!outcome.quotes.contains_key("C:EURUSD"));
+        assert_eq!(outcome.failed.len(), 1);
+        assert_eq!(outcome.failed[0].1.kind, kind);
+        if stop {
+            assert_eq!(rig.http.sent().len(), 2);
+            assert_eq!(outcome.failed[0].0, ["C:EURUSD", "I:SPX"]);
+        } else {
+            assert_eq!(rig.http.sent().len(), 3);
+            assert_eq!(outcome.failed[0].0, ["C:EURUSD"]);
+            let index = &outcome.quotes["I:SPX"];
+            assert!(index.delayed && index.trade_time_unknown);
+            assert_eq!(index.timestamp_ms, None);
+            assert_eq!(index.price, 6210.0);
+        }
+    }
+}
+
+#[test]
+fn a_quote_update_cannot_timestamp_a_different_price() {
+    let (_, _, _, open) = feeds();
+    for (massive, row) in [
+        (
+            true,
+            json!({"day":{"c":42.0},"lastQuote":{"t":open * 1_000_000}}),
+        ),
+        (
+            true,
+            json!({"lastTrade":{"p":42.0},"lastQuote":{"t":open * 1_000_000}}),
+        ),
+        (
+            true,
+            json!({"day":{"c":42.0},"lastTrade":{"t":open * 1_000_000}}),
+        ),
+        (
+            false,
+            json!({"regular":{"regularMarketLastPrice":42.0},"quote":{"tradeTime":open}}),
+        ),
+        (false, json!({"quote":{"mark":42.0,"quoteTime":open}})),
+        (
+            false,
+            json!({"quote":{"bidPrice":41.0,"askPrice":43.0,"quoteTime":open}}),
+        ),
+    ] {
+        let quote = quotes::snapshot(&row, massive, open).unwrap();
+        assert_eq!(quote.price, 42.0);
+        assert!(quote.trade_time_unknown);
+        assert_eq!(quote.timestamp_ms, None);
+        assert_eq!((quote.volume_24h, quote.volume_kind), (None, None));
+    }
+}
+
+#[test]
 fn schwab_regular_fallback_preserves_trade_time() {
     let (_, _, _, open) = feeds();
     let row = json!({
         "regular": {"regularMarketLastPrice": 41.25, "regularMarketTradeTime": open},
-        "quote": {"closePrice": 40.5}
+        "quote": {"closePrice": 40.5, "tradeTime": open + MINUTE},
+        "realtime": false
     });
     let quote = quotes::snapshot(&row, false, open).unwrap();
     assert_eq!(quote.price, 41.25);
     assert_eq!(quote.timestamp_ms, Some(open));
     assert!(!quote.trade_time_unknown);
+    assert!(quote.delayed);
 }
 
 #[test]
@@ -668,8 +761,8 @@ fn schwab_and_massive_support_futures_indices_forex_and_crypto() {
     rig.http.on(
         "quotes?symbols=%2FMES,EUR%2FUSD",
         &json!({
-            "/MES": {"quote": {"lastPrice": 6052.5, "closePrice": 6040.0, "tradeTime": open}},
-            "EUR/USD": {"quote": {"bidPrice": 1.0848, "askPrice": 1.0852, "closePrice": 1.0830, "quoteTime": open}}
+            "/MES": {"quote": {"lastPrice": 6052.5, "closePrice": 6040.0, "tradeTime": open, "totalVolume": 0}},
+            "EUR/USD": {"quote": {"bidPrice": 1.0848, "askPrice": 1.0852, "closePrice": 1.0830, "quoteTime": open, "totalVolume": 100}}
         })
         .to_string(),
     );
@@ -682,6 +775,10 @@ fn schwab_and_massive_support_futures_indices_forex_and_crypto() {
         .outcome
         .quotes;
     assert_eq!(sq["/MES"].price, 6052.5);
+    assert_eq!(sq["/MES"].volume_24h, Some(0.0));
+    assert_eq!(sq["/MES"].volume_kind, Some(VolumeKind::Contracts));
+    assert!(sq["EUR/USD"].trade_time_unknown);
+    assert_eq!(sq["EUR/USD"].volume_kind, None);
     assert!((sq["EUR/USD"].price - 1.0850).abs() < 1e-6);
 
     // Massive index bars omit volume (`None` -> `NaN`) and quotes route per asset class.
@@ -702,11 +799,11 @@ fn schwab_and_massive_support_futures_indices_forex_and_crypto() {
 
     rig.http.on(
         "markets/forex/tickers?tickers=C:EURUSD",
-        &json!({"tickers": [{"ticker": "C:EURUSD", "lastQuote": {"b": 1.0848, "a": 1.0852, "t": open * 1_000_000}, "prevDay": {"c": 1.0830}}]}).to_string(),
+        &json!({"tickers": [{"ticker": "C:EURUSD", "lastQuote": {"b": 1.0848, "a": 1.0852, "t": open * 1_000_000}, "day": {"c": 1.0841, "v": 12}, "prevDay": {"c": 1.0830}}]}).to_string(),
     );
     rig.http.on(
         "markets/crypto/tickers?tickers=X:BTCUSD",
-        &json!({"tickers": [{"ticker": "X:BTCUSD", "lastTrade": {"p": 95000.0, "t": open * 1_000_000}, "prevDay": {"c": 94000.0}}]}).to_string(),
+        &json!({"tickers": [{"ticker": "X:BTCUSD", "lastTrade": {"p": 95000.0, "t": open * 1_000_000}, "day": {"v": 3.5}, "prevDay": {"c": 94000.0}}]}).to_string(),
     );
     rig.http.on(
         "/v3/snapshot/indices?ticker.any_of=I:SPX",
@@ -721,6 +818,10 @@ fn schwab_and_massive_support_futures_indices_forex_and_crypto() {
         .outcome
         .quotes;
     assert!((mq["C:EURUSD"].price - 1.0850).abs() < 1e-6);
+    assert!(mq["C:EURUSD"].trade_time_unknown);
+    assert_eq!(mq["C:EURUSD"].volume_kind, None);
     assert_eq!(mq["X:BTCUSD"].price, 95000.0);
+    assert_eq!(mq["X:BTCUSD"].volume_kind, Some(VolumeKind::Base));
+    assert_eq!(mq["X:BTCUSD"].volume_24h, Some(3.5));
     assert_eq!(mq["I:SPX"].price, 6012.5);
 }

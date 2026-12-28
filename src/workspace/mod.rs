@@ -327,6 +327,8 @@ pub struct ChartWorkspace {
     calendar: Option<CalendarHost>,
     /// The economic calendar panel, while it is open.
     calendar_panel: Option<crate::ui::calendar::panel::PanelState>,
+    calendar_reminders:
+        crate::store::frame_cache::ChangeCached<crate::ui::calendar::panel::Reminders>,
     /// The order sheet and the orders panel, and the venue they trade on.
     trade: TradeSide,
     /// The chart menu's state: the open menu, its messages, and the panels it toggles.
@@ -480,6 +482,7 @@ impl ChartWorkspace {
             fundamentals: None,
             calendar: None,
             calendar_panel: None,
+            calendar_reminders: Default::default(),
             trade: TradeSide::default(),
             context: ContextState::default(),
             snapshot: SnapshotState::default(),
@@ -736,8 +739,6 @@ impl ChartWorkspace {
         self.handle_keyboard(ui);
         self.handle_clipboard(ui);
         self.tick_content(&ctx);
-        self.tick_calendar_reminders();
-        self.tick_ma_alerts();
         self.tick_replay();
 
         let repaint_ms = if self.replay.status() == crate::model::ReplayStatus::Playing {

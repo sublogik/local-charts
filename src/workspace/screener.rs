@@ -2,18 +2,20 @@
 //! worker so results for another period or another account can never land in the table.
 use super::{ChartWorkspace, WorkspaceAction};
 use crate::i18n::{tr, tr_n};
-use crate::model::screener::{Preferences, Problem, SOURCES, Screen as SavedScreen};
-use crate::model::watchlist::WatchlistInstrument;
+use crate::model::screener::{
+    Preferences, Problem, SOURCES, Screen as SavedScreen, WatchlistPreview,
+};
+use crate::model::watchlist::{Watchlist, WatchlistInstrument};
 use crate::service::provider_message;
 use crate::service::screener::local;
 use crate::service::screener::{Cache, Failure, Job, LIMIT, Progress, Screen, Universe};
 use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
-use crate::ui::workspace::screener::{Action, Input, ScanDiff, View, screens};
+use crate::ui::workspace::screener::{Action, Input, ScanDiff, ScanMembership, View, screens};
 use eframe::egui;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::{DataSource, InstrumentId};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub(super) const KEY: &str = "equity_screener.v1";
@@ -39,17 +41,17 @@ pub(super) struct Panel {
     file_job: Option<local::Job>,
     template_job: Option<Pending<TemplateResult>>,
     daily: Option<std::path::PathBuf>,
-    previous_scans: HashMap<u64, (u64, BTreeSet<String>)>,
+    previous_scans: HashMap<u64, (u64, ScanMembership)>,
     scan_clock: u64,
     active_scan_key: Option<u64>,
     last_diff: Option<ScanDiff>,
+    watchlist: Option<WatchlistPreview>,
     view: View,
 }
 
 fn scan_key(prefs: &Preferences) -> u64 {
-    let list = prefs
-        .using_list()
-        .then(|| prefs.lists.get(&prefs.source).cloned());
+    let list =
+        (prefs.using_list() && prefs.watchlist.is_none()).then(|| prefs.lists.get(&prefs.source));
     let mut hasher = DefaultHasher::new();
     serde_json::to_string(&(
         prefs.source,
@@ -57,6 +59,8 @@ fn scan_key(prefs: &Preferences) -> u64 {
         prefs.extended,
         prefs.preset,
         prefs.filters(),
+        prefs.watchlist,
+        prefs.watchlist_page,
         list,
     ))
     .unwrap_or_default()
@@ -86,11 +90,13 @@ impl Panel {
             self.open_file(ctx, true, true);
             return;
         }
-        let universe = match self.prefs.candidates(LIMIT) {
+        let universe = match self.prefs.candidates(LIMIT, self.watchlist.as_ref()) {
             Ok(None) => Universe::UsStocks,
             Ok(Some(list)) => Universe::Symbols(self.prefs.source, list),
             Err(problem) => {
                 self.error = Some(match problem {
+                    Problem::Watchlist => tr!("No eligible US stocks on this feed.").to_owned(),
+                    Problem::WatchlistCap => tr!("Watchlists have no market caps. Remove the market cap filter to continue.").to_owned(),
                     Problem::Hours=>tr!("Enable extended hours or remove the extended-hours filters.").to_owned(),
                     Problem::CapFloor=>tr!("IBKR reports a market cap minimum only. Use ≥ or remove this filter.").to_owned(),
                     Problem::Filters=>tr!("Check the filter values or reset the preset.").to_owned(),
@@ -134,11 +140,38 @@ impl Panel {
             ctx.into(),
         ));
     }
+    fn sync_watchlist(&mut self, lists: &[Watchlist]) {
+        if self.daily.is_some() || self.file_job.is_some() {
+            return;
+        }
+        let selected = self
+            .prefs
+            .watchlist
+            .and_then(|id| lists.iter().find(|list| list.id == id));
+        match (selected, &self.watchlist) {
+            (Some(list), Some(current)) if current.current(list, self.prefs.source) => return,
+            (None, None) => return,
+            _ => {}
+        }
+        let preview = selected.map(|list| WatchlistPreview::new(list, self.prefs.source));
+        if let Some(old) = &self.watchlist
+            && preview.as_ref().is_none_or(|new| {
+                new.id != old.id || new.source != old.source || new.eligible != old.eligible
+            })
+        {
+            self.reset();
+        }
+        self.watchlist = preview;
+    }
+
     fn frame(
         &mut self,
         ctx: &egui::Context,
         flags: &crate::model::watchlist::layout::Flags,
+        lists: &[Watchlist],
+        preferred_watchlist: Option<crate::model::watchlist::EntryId>,
     ) -> Option<Action> {
+        self.sync_watchlist(lists);
         if let Some(result) = self.file_job.as_mut().and_then(local::Job::poll) {
             self.file_job = None;
             // Retain the local source even if a required column is missing.
@@ -177,14 +210,17 @@ impl Panel {
         {
             self.job = None;
             if let Some(key) = self.active_scan_key.take()
-                && self.progress.error.is_none()
+                && self.progress.completed
             {
-                let current: BTreeSet<String> = self
-                    .progress
-                    .rows
-                    .iter()
-                    .map(|row| row.stock.ticker.clone())
-                    .collect();
+                let current = ScanMembership {
+                    matched: self
+                        .progress
+                        .rows
+                        .iter()
+                        .map(|row| row.stock.ticker.clone())
+                        .collect(),
+                    rejected: std::mem::take(&mut self.progress.rejected),
+                };
                 self.last_diff = self
                     .previous_scans
                     .get(&key)
@@ -224,12 +260,16 @@ impl Panel {
             &mut self.prefs,
             Input {
                 flags: Some(flags),
+                watchlists: lists,
+                preferred_watchlist,
+                watchlist: self.watchlist.as_ref(),
                 daily: self.daily.is_some(),
                 busy: self.job.is_some() || self.file_job.is_some(),
                 rows: &p.rows,
                 checked: p.checked,
                 total: p.total,
                 unavailable: p.unavailable,
+                unresolved: &p.unresolved,
                 missing_extended: p.missing_extended,
                 pending_averages: p.pending_averages,
                 stamp: p.stamp,
@@ -319,6 +359,73 @@ impl ChartWorkspace {
         self.screener.open = true;
     }
 
+    fn import_screens(&mut self, imported: Vec<(String, SavedScreen)>) {
+        let count = imported.len() as u64;
+        let mut single = None;
+        // Merge with the current library, including edits made while the file
+        // chooser was open. Release the guard before saving the active screen.
+        let result = {
+            let store = lock(&self.store);
+            store.stock_screens().and_then(|before| {
+                let mut next = before.clone();
+                let map = std::sync::Arc::make_mut(&mut next);
+                for (name, screen) in imported {
+                    let mut candidate = name.clone();
+                    let mut n = 2;
+                    while map.get(&candidate).is_some_and(|saved| saved != &screen) {
+                        let suffix = format!(" ({n})");
+                        let prefix = name.chars().take(64 - suffix.len()).collect::<String>();
+                        candidate = format!("{}{suffix}", prefix.trim_end());
+                        n += 1;
+                    }
+                    if count == 1 {
+                        single = Some((candidate.clone(), screen.clone()));
+                    }
+                    map.insert(candidate, screen);
+                }
+                store.edit_stock_screens(&before, &next)
+            })
+        };
+        self.screener.notice = None;
+        match result {
+            Ok((latest, true)) => {
+                self.screener.prefs.saved = latest;
+                self.screener.error = None;
+                if let Some((name, screen)) = single {
+                    self.screener.reset();
+                    self.screener.view.open_imported_screen(
+                        &mut self.screener.prefs,
+                        &name,
+                        &screen,
+                    );
+                    let prefs = &self.screener.prefs;
+                    self.watchlist_pane
+                        .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
+                    if let Err(error) = lock(&self.store).set_setting(KEY, prefs) {
+                        self.screener.error =
+                            Some(tr!("Could not save it: {error}", error = error));
+                        return;
+                    }
+                }
+                self.screener.notice = Some(tr_n!(
+                    count,
+                    "Imported {count} screen.",
+                    "Imported {count} screens."
+                ));
+            }
+            Ok((latest, false)) => {
+                self.screener.prefs.saved = latest;
+                self.screener.error = Some(
+                    tr!("Another window changed this screen. Save your edits under a new name.")
+                        .to_owned(),
+                );
+            }
+            Err(error) => {
+                self.screener.error = Some(tr!("Could not save it: {error}", error = error))
+            }
+        }
+    }
+
     pub(super) fn show_screener(&mut self, ctx: &egui::Context) {
         if !self.screener.open {
             return;
@@ -345,62 +452,20 @@ impl ChartWorkspace {
                     self.screener.error =
                         Some(tr!("Could not read or write the template file.").to_owned());
                 }
-                TemplateResult::Imported(imported) => {
-                    let count = imported.len() as u64;
-                    let before = self.screener.prefs.saved.clone();
-                    let mut next = before.clone();
-                    let map = std::sync::Arc::make_mut(&mut next);
-                    for (name, screen) in &imported {
-                        map.insert(name.clone(), screen.clone());
-                    }
-                    match lock(&self.store).edit_stock_screens(&before, &next) {
-                        Ok((latest, ok)) => {
-                            self.screener.prefs.saved = latest;
-                            if ok {
-                                self.screener.error = None;
-                                if imported.len() == 1 {
-                                    imported[0].1.apply(&mut self.screener.prefs);
-                                    self.screener.job = None;
-                                    self.screener.file_job = None;
-                                    self.screener.progress = Progress::default();
-                                    self.screener.active_scan_key = None;
-                                    self.screener.last_diff = None;
-                                    self.screener.view.clear_filter();
-                                    self.watchlist_pane.sync_ma_selection(
-                                        self.screener.prefs.selected_mas,
-                                        self.screener.prefs.ma_dollars,
-                                    );
-                                    if let Err(err) =
-                                        lock(&self.store).set_setting(KEY, &self.screener.prefs)
-                                    {
-                                        self.screener.error = Some(err.to_string());
-                                    }
-                                }
-                                self.screener.notice = Some(tr_n!(
-                                    count,
-                                    "Imported {count} screen.",
-                                    "Imported {count} screens."
-                                ));
-                            } else {
-                                self.screener.notice = None;
-                                self.screener.error = Some(
-                                    tr!("Another window changed this screen. Save your edits under a new name.")
-                                        .to_owned(),
-                                );
-                            }
-                        }
-                        Err(e) => {
-                            self.screener.notice = None;
-                            self.screener.error =
-                                Some(tr!("Could not save it: {error}", error = e));
-                        }
-                    }
-                }
+                TemplateResult::Imported(imported) => self.import_screens(imported),
             }
         }
         let before_prefs = self.screener.prefs.clone();
         let before = before_prefs.saved.clone();
-        let action = self.screener.frame(ctx, lock(&self.watchlist).flags());
+        let action = {
+            let store = lock(&self.watchlist);
+            self.screener.frame(
+                ctx,
+                store.flags(),
+                store.lists(),
+                self.watchlist_pane.selected_list_id(),
+            )
+        };
         let Some(action) = action else {
             if self.screener.prefs != before_prefs {
                 let prefs = &self.screener.prefs;
@@ -677,20 +742,90 @@ mod tests {
     }
 
     #[test]
+    fn watchlist_page_and_feed_have_independent_results_and_stale_rows_clear_on_edit() {
+        use crate::model::watchlist::Watchlist;
+        let mut list = Watchlist::new("Stocks");
+        list.push_unchecked(WatchlistInstrument::from_market(
+            DataSource::Ibkr,
+            "AAPL",
+            "AAPL",
+        ));
+        let mut panel = Panel::default();
+        panel.prefs.watchlist = Some(list.id);
+        panel.sync_watchlist(std::slice::from_ref(&list));
+        let key = scan_key(&panel.prefs);
+        panel.prefs.watchlist_page = 1;
+        assert_ne!(scan_key(&panel.prefs), key);
+        panel.prefs.watchlist_page = 0;
+        panel.prefs.source = DataSource::Schwab;
+        assert_ne!(scan_key(&panel.prefs), key);
+        panel.prefs.source = DataSource::Ibkr;
+        panel.progress.checked = 1;
+        list.push_unchecked(WatchlistInstrument::from_market(
+            DataSource::Ibkr,
+            "MSFT",
+            "MSFT",
+        ));
+        panel.sync_watchlist(std::slice::from_ref(&list));
+        assert_eq!(panel.progress.checked, 0);
+        assert_eq!(panel.watchlist.as_ref().unwrap().eligible, ["AAPL", "MSFT"]);
+        assert!(panel.job.is_none());
+        panel.sync_watchlist(&[]);
+        assert!(panel.watchlist.is_none());
+        assert_eq!(
+            panel.prefs.candidates(LIMIT, None).unwrap_err(),
+            Problem::Watchlist
+        );
+    }
+
+    #[test]
     fn scan_diff_tracks_entered_and_exited_tickers_per_screen() {
-        let first: BTreeSet<String> = ["AAPL", "MSFT", "NVDA"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        let second: BTreeSet<String> = ["MSFT", "AMD", "AVGO"]
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
+        let membership = |matched: &[&str], rejected: &[&str]| ScanMembership {
+            matched: matched.iter().map(|v| (*v).to_owned()).collect(),
+            rejected: rejected.iter().map(|v| (*v).to_owned()).collect(),
+        };
+        let first = membership(&["AAPL", "MSFT", "NVDA"], &["AMD"]);
+        // AAPL was rechecked and failed. NVDA lacked one required input or
+        // left the shortlist. AVGO was never evaluated in the previous pass.
+        let second = membership(&["MSFT", "AMD", "AVGO"], &["AAPL"]);
         let diff = ScanDiff::compute(&first, &second);
-        assert_eq!(diff.entered, vec!["AMD", "AVGO"]);
-        assert_eq!(diff.exited, vec!["AAPL", "NVDA"]);
-        let same = ScanDiff::compute(&second, &second);
-        assert!(same.entered.is_empty() && same.exited.is_empty());
+        assert_eq!(diff.entered, vec!["AMD"]);
+        assert_eq!(diff.exited, vec!["AAPL"]);
+        assert_eq!(diff.no_current, vec!["NVDA"]);
+        assert_eq!(diff.no_previous, vec!["AVGO"]);
+        assert_eq!(ScanDiff::compute(&second, &second), ScanDiff::default());
+    }
+
+    #[test]
+    fn importing_a_single_export_preserves_existing_names_and_restores_the_view() {
+        use crate::model::screener::{Column, Section};
+        let mut tab = empty_workspace(1);
+        let original = SavedScreen::capture(&tab.screener.prefs, Section::Overview);
+        let name = "A".repeat(64);
+        tab.import_screens(vec![(name.clone(), original.clone())]);
+        tab.screener.prefs.source = DataSource::Schwab;
+        let mut incoming = original.clone();
+        incoming.section = Section::Averages;
+        incoming.sort_column = Some(Column::Dollars);
+        incoming.sort_ascending = Some(true);
+        incoming.ma_dollars = true;
+        let json = screens::export_json(&name, &incoming).unwrap();
+        for _ in 0..2 {
+            tab.import_screens(screens::parse_import_json(&json).unwrap());
+            assert!(tab.screener.error.is_none());
+            assert_eq!(tab.screener.view.current_section(), Section::Averages);
+            let active = tab.screener.view.current_screen_name().unwrap();
+            assert_eq!(active, format!("{} (2)", "A".repeat(60)));
+            let store = lock(&tab.store);
+            let library = store.stock_screens().unwrap();
+            assert_eq!(library.len(), 2);
+            assert_eq!(library[&name], original);
+            assert_eq!(library[active], incoming);
+            let saved = store.setting::<Preferences>(KEY).unwrap();
+            assert_eq!(saved.source, DataSource::Schwab);
+            assert_eq!(saved.sort_column, incoming.sort_column);
+            assert!(saved.ma_dollars);
+        }
     }
 
     #[test]

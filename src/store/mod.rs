@@ -55,32 +55,52 @@ pub type SharedStore = Arc<Mutex<Store>>;
 pub const DB_FILE: &str = "local-charts.sqlite";
 const LEGACY_DB_FILE: &str = "degenview.sqlite";
 
-/// Returns the database path in `dir`, migrating `degenview.sqlite` (plus WAL/SHM sidecars) to
-/// `local-charts.sqlite` on first run. If renaming fails, falls back to the legacy file so user
-/// data is never lost or masked by an empty database.
-pub fn resolve_db_path(dir: &std::path::Path) -> std::path::PathBuf {
+/// Rename only a self-contained database. SQLite can have committed changes exclusively in
+/// the WAL, or a hot rollback journal after a crash. Open it under its original name so SQLite
+/// recovers it in place and defer the rename until the first clean shutdown.
+fn resolve_db_path(dir: &Path) -> std::io::Result<std::path::PathBuf> {
     let current = dir.join(DB_FILE);
     let legacy = dir.join(LEGACY_DB_FILE);
-    if !current.exists() && legacy.exists() {
-        if std::fs::rename(&legacy, &current).is_ok() {
-            for suffix in ["-wal", "-shm"] {
-                let old_sidecar = dir.join(format!("{LEGACY_DB_FILE}{suffix}"));
-                if old_sidecar.exists() {
-                    let _ = std::fs::rename(&old_sidecar, dir.join(format!("{DB_FILE}{suffix}")));
+    let has_current = current.try_exists()?;
+    let has_legacy = legacy.try_exists()?;
+
+    // Older builds moved the main file first. Do not create an empty store or guess which
+    // database a stranded journal belongs to. Leave both names untouched for recovery.
+    for (name, exists) in [(DB_FILE, has_current), (LEGACY_DB_FILE, has_legacy)] {
+        if !exists {
+            for suffix in ["-wal", "-journal"] {
+                let journal = dir.join(format!("{name}{suffix}"));
+                if journal.try_exists()? && journal.metadata()?.len() > 0 {
+                    return Err(std::io::Error::other(crate::i18n::tr!(
+                        "A workspace recovery file has no matching database. Back up the profile folder before restoring the database and its recovery files together."
+                    )));
                 }
             }
-            return current;
         }
-        return legacy;
     }
-    current
+    if has_current || !has_legacy {
+        return Ok(current);
+    }
+    for name in [LEGACY_DB_FILE, DB_FILE] {
+        for suffix in ["-wal", "-shm", "-journal"] {
+            if dir.join(format!("{name}{suffix}")).try_exists()? {
+                return Ok(legacy);
+            }
+        }
+    }
+    match std::fs::rename(&legacy, &current) {
+        Ok(()) => Ok(current),
+        Err(_) if current.try_exists()? => Ok(current), // Another process migrated first.
+        Err(_) if legacy.try_exists()? => Ok(legacy),   // In use or not renameable.
+        Err(error) => Err(error),
+    }
 }
 
 /// Opens the app's on-disk store. A storage failure must be visible to the caller.
 pub fn open_default() -> Result<SharedStore, Box<dyn std::error::Error>> {
     let dir = crate::paths::data_dir().ok_or("cannot locate the application data directory")?;
     std::fs::create_dir_all(&dir)?;
-    Ok(Arc::new(Mutex::new(Store::open(&resolve_db_path(&dir))?)))
+    Ok(Arc::new(Mutex::new(Store::open(&resolve_db_path(&dir)?)?)))
 }
 
 /// A row in a document table: a stable id plus an ordered JSON payload.
@@ -859,23 +879,27 @@ mod tests {
         );
     }
 
+    fn migration_dir(case: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "local-charts-db-{case}-{}-{}",
+            std::process::id(),
+            crate::clock::now_ms()
+        ));
+        std::fs::create_dir(&dir).expect("new temporary profile");
+        dir
+    }
+
     #[test]
     fn resolve_db_path_migrates_legacy_file_without_losing_data() {
-        let dir =
-            std::env::temp_dir().join(format!("local-charts-db-migrate-{}", std::process::id()));
-        std::fs::remove_dir_all(&dir).ok();
-        std::fs::create_dir_all(&dir).expect("dir");
+        let dir = migration_dir("clean");
+        assert_eq!(resolve_db_path(&dir).unwrap(), dir.join(DB_FILE));
 
-        // Fresh directory uses local-charts.sqlite directly.
-        assert_eq!(resolve_db_path(&dir), dir.join(DB_FILE));
-
-        // Legacy DB with saved data migrates seamlessly.
         let legacy = dir.join(LEGACY_DB_FILE);
         {
             let store = Store::open(&legacy).expect("open legacy");
             store.set_setting("migrated.check", &"ok").expect("write");
         }
-        let resolved = resolve_db_path(&dir);
+        let resolved = resolve_db_path(&dir).unwrap();
         assert_eq!(resolved, dir.join(DB_FILE));
         assert!(resolved.exists());
         assert!(!legacy.exists());
@@ -884,7 +908,57 @@ mod tests {
             reopened.setting::<String>("migrated.check").as_deref(),
             Some("ok")
         );
+        drop(reopened);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
-        std::fs::remove_dir_all(&dir).ok();
+    #[test]
+    fn resolve_db_path_recovers_a_committed_wal_before_renaming() {
+        let dir = migration_dir("wal");
+        let legacy = dir.join(LEGACY_DB_FILE);
+        let wal = dir.join(format!("{LEGACY_DB_FILE}-wal"));
+        // Take a crash image while the sole writer is idle, before its final checkpoint.
+        let writer = Store::open(&dir.join("writer.sqlite")).unwrap();
+        writer.set_setting("revision", &1).unwrap();
+        writer
+            .raw_connection()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+            .unwrap();
+        writer.set_setting("revision", &2).unwrap();
+        std::fs::copy(dir.join("writer.sqlite"), &legacy).unwrap();
+        assert!(std::fs::copy(dir.join("writer.sqlite-wal"), &wal).unwrap() > 32);
+        drop(writer);
+
+        let resolved = resolve_db_path(&dir).unwrap();
+        assert_eq!(resolved, legacy);
+        let recovered = Store::open(&resolved).unwrap();
+        assert_eq!(recovered.setting::<i64>("revision"), Some(2));
+        assert_eq!(resolve_db_path(&dir).unwrap(), legacy);
+        drop(recovered);
+
+        let migrated = resolve_db_path(&dir).unwrap();
+        assert_eq!(migrated, dir.join(DB_FILE));
+        assert_eq!(
+            Store::open(&migrated).unwrap().setting::<i64>("revision"),
+            Some(2)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn resolve_db_path_leaves_an_interrupted_migration_untouched() {
+        let dir = migration_dir("interrupted");
+        let current = dir.join(DB_FILE);
+        let legacy = dir.join(LEGACY_DB_FILE);
+        let wal = dir.join(format!("{LEGACY_DB_FILE}-wal"));
+        std::fs::write(&wal, b"stranded").unwrap();
+        assert!(resolve_db_path(&dir).is_err());
+        assert!(!current.exists());
+        std::fs::write(&current, b"previous").unwrap();
+        assert!(resolve_db_path(&dir).is_err());
+        assert_eq!(std::fs::read(&current).unwrap(), b"previous");
+        assert_eq!(std::fs::read(&wal).unwrap(), b"stranded");
+        assert!(!legacy.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

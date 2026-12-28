@@ -16,7 +16,9 @@ From PowerShell at the root of a source checkout, run `.\Measure-LocalCharts.ps1
 
 Weekly and monthly stock charts can display the newest candles after a single daily history page while older candles load. The built-in daily, weekly and monthly SMA studies warm up from daily prices, including on the weekly chart where one week may cross two months. The chart and studies share matching regular-session pages. The overnight and extended intraday feeds keep their own session boundaries.
 
-The app retains up to 40 recent page entries in memory under normal load. It can reuse a current page for eight seconds and an older one for three minutes. Changing the Gateway connection clears these entries. A single historical request has a 15-second reply timeout. A larger chart can take longer while waiting for several pages, local pacing or the provider. A short or unavailable history can leave a longer average blank.
+Studies that use the chart's candles have two workers of their own. Up to four jobs that need more history can run at the same time. Matching data requests share a response before each chart applies its own time bounds. This lets a local EMA appear while a longer moving average waits for prices, and keeps future bars out of replay.
+
+Up to 128 recent history pages are retained under normal load. Each page can hold up to 8,192 bars. The app can reuse a current page for 30 seconds and an older one for three minutes. Changing the Gateway connection clears these entries. A single historical request has a 15-second reply timeout. A larger chart can take longer while waiting for several pages, local pacing or the provider. A short or unavailable history can leave a longer average blank.
 
 ## Read Gateway activity
 

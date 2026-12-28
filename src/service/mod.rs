@@ -41,6 +41,9 @@ pub mod webhook;
 pub(in crate::service) mod wiring;
 pub mod work_queue;
 
+#[cfg(test)]
+pub(crate) use wiring::gateway::chart_fixture;
+
 use local_charts_market::candles::normalize;
 use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::ports::credentials::AlpacaAuth;
@@ -184,9 +187,10 @@ pub fn cmc_fear_greed(with_history: bool) -> Result<LatestReading, ProviderError
 
 /// The names the venues that publish them call the assets they list, from their day-long market
 /// lists. Blocks.
-pub fn listed_asset_names() -> std::sync::Arc<discovery::names::Listed> {
+pub fn listed_asset_names(sources: &[DataSource]) -> std::sync::Arc<discovery::names::Listed> {
     discovery::names::listed(
         venues()
+            .filter(|venue| sources.contains(&venue.info().id))
             .filter_map(Venue::asset_names)
             .flat_map(|names| names.fetch_asset_names()),
     )
@@ -194,9 +198,12 @@ pub fn listed_asset_names() -> std::sync::Arc<discovery::names::Listed> {
 
 /// The perpetuals each exchange lists as something other than a coin, from its day-long list of
 /// perpetuals; an exchange whose list cannot be had is left out. Blocks.
-pub fn traditional_perpetuals() -> std::sync::Arc<discovery::names::Traditional> {
+pub fn traditional_perpetuals(
+    sources: &[DataSource],
+) -> std::sync::Arc<discovery::names::Traditional> {
     std::sync::Arc::new(
         venues()
+            .filter(|venue| sources.contains(&venue.info().id))
             .filter_map(|venue| {
                 let listed = venue.traditional()?.traditional_listings().ok()?;
                 Some((venue.info().id, listed))
@@ -220,6 +227,10 @@ pub fn month_trends() -> &'static discovery::trend::TrendLoader {
 /// cannot reach it, never a nearby one. A source whose API takes no time range
 /// (`Candles::Newest`) answers `ErrorKind::NoTimeRange` to any span but the newest.
 pub fn fetch_candles(request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
+    #[cfg(test)]
+    if let Some(result) = chart_fixture::intercept(request) {
+        return result;
+    }
     let source = request.symbol.source();
     let venue = for_source(source);
     // The user's own series are built whole from checked values, and may reach back before 1970,

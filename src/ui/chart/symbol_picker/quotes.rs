@@ -48,6 +48,17 @@ impl SymbolPicker {
             return None;
         }
         let highlighted = self.highlighted();
+        if highlighted
+            .as_ref()
+            .is_some_and(|market| market.source.is_continuous_future(&market.symbol))
+        {
+            quotes.coordinator.release(owner);
+            return Some(WatchlistQuote {
+                freshness: Freshness::Unsupported,
+                note: Some(tr!("Historical data only").to_owned()),
+                ..WatchlistQuote::default()
+            });
+        }
         let glanced = highlighted
             .as_ref()
             .is_none_or(|market| service::glances_quote(market.source, &market.symbol));

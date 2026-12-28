@@ -120,7 +120,7 @@ impl Grid {
 
     /// How long after the 17:00 rollover a session of the forex trading day opens. Its intraday
     /// buckets count from there.
-    pub(super) fn session_open_ms(self) -> i64 {
+    pub(crate) fn session_open_ms(self) -> i64 {
         match self {
             Self::Globex => HOUR_MS,
             Self::Grains => 3 * HOUR_MS,
@@ -129,7 +129,7 @@ impl Grid {
     }
 
     /// When a session of the forex trading day trades, from its open.
-    pub(super) fn session_windows(self) -> &'static [(i64, i64)] {
+    pub(crate) fn session_windows(self) -> &'static [(i64, i64)] {
         match self {
             Self::Globex => GLOBEX_WINDOWS,
             Self::Grains => GRAINS_WINDOWS,
@@ -183,6 +183,27 @@ impl Grid {
                 .session_windows()
                 .iter()
                 .any(|(from, to)| (*from..*to).contains(&(t_ms - open)))
+    }
+
+    /// The last trade boundary in a forex-day bar, including a gap before
+    /// its next bucket. Contract metadata is optional for broker symbols.
+    pub(crate) fn trading_day_end_ms(self, opened_ms: i64, next_ms: i64) -> i64 {
+        // A market that trades up to the bucket's end, whatever it did before, has a bar to it.
+        if self.trades_at(next_ms - 1) {
+            return next_ms;
+        }
+        // The latest close is within the last week of the bar: every market rests at the weekend.
+        let last_day = forex::trading_day(next_ms);
+        let first_day = forex::trading_day(opened_ms).max(last_day - 8) - 1;
+        (first_day..=last_day)
+            .rev()
+            .flat_map(|day| self.session_stops_ms(day).rev())
+            .find(|stop| {
+                (opened_ms < *stop && *stop <= next_ms)
+                    && self.trades_at(stop - 1)
+                    && !self.trades_at(*stop)
+            })
+            .unwrap_or(next_ms)
     }
 
     /// Where the sessions of the trading day `day` stop trading, earliest first.
@@ -272,7 +293,7 @@ impl Grid {
     pub fn is_market_open(self, t_ms: i64) -> bool {
         if self.is_forex_day() {
             self.trades_at(t_ms)
-        } else if self == Self::Utc {
+        } else if matches!(self, Self::Utc | Self::Zoned(_)) {
             true
         } else if self == Self::WeekdayUtc {
             session::is_weekday(t_ms.div_euclid(DAY_MS))

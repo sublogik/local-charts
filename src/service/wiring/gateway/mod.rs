@@ -12,12 +12,15 @@
 
 mod activity;
 mod bars;
+#[cfg(test)]
+pub(crate) mod chart_fixture;
 mod config;
 mod daily;
 #[cfg(test)]
 mod fake_tests;
 #[cfg(test)]
 mod fake_tws;
+mod futures;
 #[cfg(test)]
 mod live_tests;
 mod lookup;

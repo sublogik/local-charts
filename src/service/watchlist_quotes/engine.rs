@@ -23,6 +23,7 @@ use local_charts_market::venue::streams::StreamTick;
 use local_charts_market_core::exchange::Market;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::quote::SourceQuote;
+use local_charts_market_core::market::session;
 use local_charts_market_core::{DataSource, InstrumentId, Listing, VenueSymbol};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
@@ -72,8 +73,14 @@ impl Default for Config {
     }
 }
 
-/// Maximum time a dispatched quote batch stays marked in-flight before retrying.
+/// Expire a lost or queued job. Once it starts, the provider's own request timeout
+/// governs the call: another polling round must never duplicate running broker work.
 const POLL_CLAIM_MS: i64 = 60_000;
+
+struct PollClaim {
+    issued_ms: i64,
+    running: bool,
+}
 
 /// How long a look-up of a market's previous close may run before it is asked for again.
 const REFERENCE_CLAIM_MS: i64 = 120_000;
@@ -87,6 +94,7 @@ const FORMULA_CLAIM_MS: i64 = 600_000;
 struct FormulaTurn {
     /// When the request now out was handed out.
     asked_ms: Option<i64>,
+    running: bool,
     next_ms: i64,
     backoff_secs: f64,
 }
@@ -145,6 +153,8 @@ impl Default for SourceState {
 #[derive(Clone, Debug)]
 pub struct Planned {
     pub listing: Listing,
+    /// The issue time is the same token the engine retained under this listing or formula.
+    claimed_ms: i64,
     /// `(instrument key, request)`.
     pub requests: Vec<(String, QuoteRequest)>,
 }
@@ -160,6 +170,7 @@ pub struct Engine {
     sources: HashMap<Listing, SourceState>,
     rejected: HashMap<String, i64>,
     chains: HashMap<String, String>,
+    chain_pending: HashMap<String, i64>,
     unresolved_chains: HashSet<String>,
     /// Per streamed source: the markets its shared socket carries, each with the instrument key
     /// whose price it is.
@@ -198,7 +209,7 @@ pub struct Engine {
     /// whose day has turned are shown again without waiting for a new price.
     day_seen: HashMap<DataSource, i64>,
     /// Listings with an async quote poll currently running on their worker lane.
-    in_flight: HashMap<Listing, i64>,
+    in_flight: HashMap<Listing, PollClaim>,
 }
 
 impl Engine {
@@ -212,6 +223,7 @@ impl Engine {
             sources: HashMap::new(),
             rejected: HashMap::new(),
             chains: HashMap::new(),
+            chain_pending: HashMap::new(),
             unresolved_chains: HashSet::new(),
             stream_products: HashMap::new(),
             stream_subscribed_at: HashMap::new(),
@@ -242,6 +254,16 @@ impl Engine {
 
     fn supply(&self, listing: Listing) -> Supply {
         self.supplies[&listing]
+    }
+
+    /// Eligibility belongs to the contract, not only its venue. IBKR's continuous
+    /// history cannot provide any live watchlist price, including a fallback poll.
+    fn supply_for(&self, instrument: &InstrumentId) -> Supply {
+        if instrument.source.is_continuous_future(&instrument.symbol) {
+            Supply::None
+        } else {
+            self.supply(instrument.listing())
+        }
     }
 
     /// Reads the provider's supplies and socket shapes again, for a key saved or removed since the
@@ -355,10 +377,6 @@ impl Engine {
     /// Silences leased consumers that stopped asking; true when any did. They keep their
     /// place and wake on their next `update_leased`.
     pub fn expire_leases(&mut self, now: i64) -> bool {
-        // The loop calls this every tick, even with nothing subscribed: the moment to
-        // forget markets that nobody has asked for in a while.
-        let wanted = self.wanted();
-        self.prune(&wanted, now);
         let mut expired = false;
         for consumer in self.consumers.values_mut() {
             if consumer.leased && consumer.active && now - consumer.seen_ms > SIDEBAR_LEASE_MS {
@@ -368,6 +386,10 @@ impl Engine {
         }
         if expired {
             self.reconcile(now);
+        } else if now - self.last_prune_ms >= PRUNE_EVERY_MS {
+            // The focused loop runs up to 20 times a second. Build the demand
+            // map only when cleanup actually needs it.
+            self.prune(&self.wanted(), now);
         }
         expired
     }
@@ -396,6 +418,12 @@ impl Engine {
             }
         }
         wanted
+    }
+
+    fn is_wanted(&self, key: &str) -> bool {
+        self.consumers
+            .values()
+            .any(|consumer| consumer.active && consumer.instruments.contains_key(key))
     }
 
     #[cfg(test)]
@@ -460,18 +488,17 @@ impl Engine {
             return;
         }
         for (key, instrument) in &wanted {
-            if self.supply(instrument.listing()) == Supply::None && !self.known.contains_key(key) {
-                self.publish(
-                    key,
-                    WatchlistQuote::unsupported(Some(
-                        if instrument.symbol.starts_with("portfolio:") {
-                            tr!("Portfolio cards have no market quote")
-                        } else {
-                            tr!("Index charts have no market quote")
-                        }
-                        .to_owned(),
-                    )),
-                );
+            if self.supply_for(instrument) == Supply::None && !self.known.contains_key(key) {
+                let reason = if instrument.source.is_continuous_future(&instrument.symbol) {
+                    tr!(
+                        "IBKR continuous futures have historical data only. Choose a dated contract for live quotes."
+                    )
+                } else if instrument.symbol.starts_with("portfolio:") {
+                    tr!("Portfolio cards have no market quote")
+                } else {
+                    tr!("Index charts have no market quote")
+                };
+                self.publish(key, WatchlistQuote::unsupported(Some(reason.to_owned())));
             }
         }
         // Prices that aged while nothing was polling must not read as live on return.
@@ -489,7 +516,9 @@ impl Engine {
             return;
         }
         self.last_prune_ms = now;
-        let remembered: Vec<String> = self
+        // A canceled job can leave a reservation or lookup answer even when no
+        // price has ever arrived. Include those markets and avoid copying active keys.
+        let remembered = self
             .known
             .keys()
             .chain(self.received.keys())
@@ -498,15 +527,17 @@ impl Engine {
             .chain(self.stream_references.keys())
             .chain(self.polled_states.keys())
             .chain(self.polls.keys())
+            .chain(self.chains.keys())
+            .chain(self.chain_pending.keys())
             .chain(self.unresolved_chains.iter())
             .chain(self.day_references.keys())
-            .cloned()
-            .collect();
-        for key in &remembered {
+            .chain(self.reference_pending.keys())
+            .chain(self.formulas.keys());
+        for key in remembered {
             if wanted.contains_key(key) {
                 self.idle_since.remove(key);
-            } else {
-                self.idle_since.entry(key.clone()).or_insert(now);
+            } else if !self.idle_since.contains_key(key) {
+                self.idle_since.insert(key.clone(), now);
             }
         }
         let expired: Vec<String> = self
@@ -527,8 +558,11 @@ impl Engine {
             self.stream_references.remove(key);
             self.polled_states.remove(key);
             self.polls.remove(key);
+            self.chains.remove(key);
+            self.chain_pending.remove(key);
             self.unresolved_chains.remove(key);
             self.day_references.remove(key);
+            self.reference_pending.remove(key);
             self.formulas.remove(key);
         }
         self.book.remove(&expired);
@@ -543,8 +577,12 @@ impl Engine {
             + self.stream_references.len()
             + self.polled_states.len()
             + self.polls.len()
+            + self.chains.len()
+            + self.chain_pending.len()
             + self.unresolved_chains.len()
             + self.day_references.len()
+            + self.reference_pending.len()
+            + self.formulas.len()
             + self.idle_since.len()
     }
 
@@ -552,14 +590,17 @@ impl Engine {
         let focused = self.focus_keys();
         let mut streams: HashMap<DataSource, HashMap<VenueSymbol, String>> = HashMap::new();
         for (key, instrument) in wanted {
-            if self.supply(instrument.listing()) != Supply::Streamed {
+            if self.supply_for(instrument) != Supply::Streamed {
                 continue;
             }
             // The fallback poll starts from when the market was first asked for, whether or not
             // the socket carries it this moment.
             self.stream_subscribed_at.entry(key.clone()).or_insert(now);
-            // Option contracts are another stream, which no watchlist quote socket carries.
-            if instrument.source.option(&instrument.symbol).is_some() {
+            // A watchlist socket cannot price an option or an open-interest series.
+            // Their poll fallback still starts at the time recorded above.
+            if instrument.source.option(&instrument.symbol).is_some()
+                || !instrument.source.streams_symbol(&instrument.symbol)
+            {
                 continue;
             }
             let named_only = self
@@ -585,7 +626,8 @@ impl Engine {
         self.wanted()
             .into_iter()
             .filter(|(key, instrument)| {
-                self.supply(instrument.listing()) == Supply::Pools
+                self.supply_for(instrument) == Supply::Pools
+                    && !self.chain_pending.contains_key(key)
                     && !self.chains.contains_key(key)
                     && !self.unresolved_chains.contains(key)
             })
@@ -594,8 +636,22 @@ impl Engine {
             .collect()
     }
 
-    pub fn set_chain(&mut self, instrument: &InstrumentId, chain: Option<String>) {
+    pub fn claim_chains(&mut self, now: i64) -> Vec<InstrumentId> {
+        self.chain_pending
+            .retain(|_, since| now - *since < REFERENCE_CLAIM_MS);
+        let due = self.missing_chains();
+        for instrument in &due {
+            self.chain_pending.insert(instrument.key(), now);
+        }
+        due
+    }
+
+    pub fn set_chain(&mut self, instrument: &InstrumentId, chain: Option<String>, asked_at: i64) {
         let key = instrument.key();
+        if self.chain_pending.get(&key) != Some(&asked_at) {
+            return;
+        }
+        self.chain_pending.remove(&key);
         match chain {
             Some(chain) => {
                 self.chains.insert(key, chain);
@@ -677,6 +733,9 @@ impl Engine {
             return;
         };
         let key = instrument.key();
+        if self.reference_pending.get(&key) != Some(&now) {
+            return;
+        }
         self.reference_pending.remove(&key);
         self.day_references.insert(
             key.clone(),
@@ -760,7 +819,7 @@ impl Engine {
         if self.rejected.get(key).is_some_and(|until| *until > now) {
             return false;
         }
-        match self.supply(instrument.listing()) {
+        match self.supply_for(instrument) {
             Supply::None => false,
             // Ticks don't stand in for these sources' quotes
             // ([`DataSource::polls_beside_its_stream`]).
@@ -809,7 +868,7 @@ impl Engine {
                 continue;
             }
             let turn = self.formulas.entry(key.clone()).or_default();
-            let out = turn.asked_ms.is_some_and(|at| now - at < FORMULA_CLAIM_MS);
+            let out = turn.running || turn.asked_ms.is_some_and(|at| now - at < FORMULA_CLAIM_MS);
             if out || now < turn.next_ms {
                 continue;
             }
@@ -824,6 +883,7 @@ impl Engine {
                 .entry(paced)
                 .or_insert_with(|| Planned {
                     listing: instrument.listing(),
+                    claimed_ms: now,
                     requests: Vec::new(),
                 })
                 .requests
@@ -852,6 +912,7 @@ impl Engine {
                 .entry(listing_order(listing))
                 .or_insert_with(|| Planned {
                     listing,
+                    claimed_ms: now,
                     requests: Vec::new(),
                 })
                 .requests
@@ -860,11 +921,9 @@ impl Engine {
         let mut plan = Vec::new();
         let focused = self.focus_keys();
         for mut planned in by_listing.into_values() {
-            if self
-                .in_flight
-                .get(&planned.listing)
-                .is_some_and(|&claimed| now - claimed < POLL_CLAIM_MS)
-            {
+            if self.in_flight.get(&planned.listing).is_some_and(|claim| {
+                claim.running || (0..POLL_CLAIM_MS).contains(&now.saturating_sub(claim.issued_ms))
+            }) {
                 continue;
             }
             // Prioritize focused/active chart symbols ahead of sidebar-only watchlist rows so
@@ -895,10 +954,77 @@ impl Engine {
         plan
     }
 
-    /// Marks `listing` as having an async quote batch running on its worker lane until `apply`
-    /// clears it or `POLL_CLAIM_MS` expires.
-    pub fn claim_in_flight(&mut self, listing: Listing, now: i64) {
-        self.in_flight.insert(listing, now);
+    /// Plan and reserve in one lock. A queued job may wake after its reservation has
+    /// already expired and been replaced by a more recent one.
+    pub fn claim_quotes(&mut self, now: i64) -> Vec<Planned> {
+        let due = self.plan(now);
+        for batch in &due {
+            self.in_flight.insert(
+                batch.listing,
+                PollClaim {
+                    issued_ms: batch.claimed_ms,
+                    running: false,
+                },
+            );
+        }
+        due
+    }
+
+    fn still_claimed(&self, batch: &mut Planned) -> bool {
+        if batch.listing.source == DataSource::Formula {
+            batch.requests.retain(|(key, _)| {
+                self.formulas.get(key).and_then(|turn| turn.asked_ms) == Some(batch.claimed_ms)
+            });
+            !batch.requests.is_empty()
+        } else {
+            self.in_flight
+                .get(&batch.listing)
+                .is_some_and(|claim| claim.issued_ms == batch.claimed_ms)
+        }
+    }
+
+    /// Recheck demand after waiting for a worker slot. A chart switch or a sidebar
+    /// closing can leave a queued batch with fewer symbols, or none at all.
+    fn begin_claimed(&mut self, batch: &mut Planned) -> bool {
+        if !self.still_claimed(batch) {
+            return false;
+        }
+        if let Some(claim) = self.in_flight.get_mut(&batch.listing) {
+            if claim.running {
+                return false;
+            }
+            claim.running = true;
+        }
+        batch.requests.retain(|(key, _)| {
+            let wanted = self.is_wanted(key);
+            if batch.listing.source == DataSource::Formula
+                && let Some(turn) = self.formulas.get_mut(key)
+            {
+                if turn.running {
+                    return false;
+                }
+                if wanted {
+                    turn.running = true;
+                } else {
+                    turn.asked_ms = None;
+                    turn.next_ms = 0;
+                }
+            }
+            wanted
+        });
+        if batch.requests.is_empty() {
+            self.in_flight.remove(&batch.listing);
+            return false;
+        }
+        true
+    }
+
+    fn apply_claimed(&mut self, mut batch: Planned, outcome: &Outcome, now: i64) {
+        if !self.still_claimed(&mut batch) {
+            return;
+        }
+        self.in_flight.remove(&batch.listing);
+        self.apply(&batch, outcome, now);
     }
 
     // MARK: Applying results
@@ -915,6 +1041,7 @@ impl Engine {
                 continue;
             };
             turn.asked_ms = None;
+            turn.running = false;
             let Some(failure) = failed.get(request.symbol.as_str()) else {
                 turn.backoff_secs = 0.0;
                 continue;
@@ -934,8 +1061,7 @@ impl Engine {
         }
     }
 
-    pub fn apply(&mut self, planned: &Planned, outcome: &Outcome, now: i64) {
-        self.in_flight.remove(&planned.listing);
+    fn apply(&mut self, planned: &Planned, outcome: &Outcome, now: i64) {
         let source = planned.listing.source;
         if let Some(failure) = outcome.worst_failure() {
             crate::service::diagnostics::record_provider(
@@ -1007,10 +1133,36 @@ impl Engine {
             // A tick may only take the state this round answers.
             self.polled_states.remove(key);
             if let Some(quote) = outcome.quotes.get(request.symbol.as_str()) {
-                let quote = self.with_stream_reference(planned.listing, key, quote.clone(), now);
+                let mut quote =
+                    self.with_stream_reference(planned.listing, key, quote.clone(), now);
+                // Alpaca's snapshot and socket are concurrent. A snapshot sent
+                // before the latest tick can still fill in today's volume and
+                // reference, but its older trade must not move the price back.
+                if source == DataSource::Alpaca
+                    && !quote.trade_time_unknown
+                    && !quote.previous_close_only
+                    && !quote.delayed
+                    && !quote.market_closed
+                    && quote.extended.is_none()
+                    && let Some(polled) = quote.timestamp_ms
+                    && let Some(shown) = self.known.get(key)
+                    && let Some((traded, price)) = newer_alpaca_trade(shown, polled, now)
+                {
+                    if session::local_day(polled) != session::local_day(traded) {
+                        continue;
+                    }
+                    quote.price = price;
+                    quote.timestamp_ms = Some(traded);
+                }
                 let mut row =
                     WatchlistQuote::from_source((request.symbol.as_str(), source), &quote, now);
-                if quote.trade_time_unknown && !quote.previous_close_only && !quote.delayed {
+                // Only these ticker endpoints timestamp the answer and have a
+                // corresponding trade stream. An untimed stock snapshot must stay untimed.
+                if matches!(source, DataSource::Bitstamp | DataSource::KuCoin)
+                    && quote.trade_time_unknown
+                    && !quote.previous_close_only
+                    && !quote.delayed
+                {
                     row.timestamp_ms = self.traded_by(key, &quote);
                 }
                 updates.insert(key.clone(), row);
@@ -1196,6 +1348,13 @@ impl Engine {
             let Some(mut quote) = self.since_poll(tick.source, key, tick.quote, now) else {
                 continue;
             };
+            if tick.source == DataSource::Alpaca
+                && let Some(at) = quote.timestamp_ms
+                && let Some(shown) = latest.get(key).or_else(|| self.known.get(key))
+                && newer_alpaca_trade(shown, at, now).is_some()
+            {
+                continue;
+            }
             if tick.source.ticks_lack_market_state() {
                 // Until a recent poll says how the market stands, a tick is not shown: a price
                 // taken for an open market's may fill a paper order.
@@ -1237,6 +1396,14 @@ impl Engine {
         }
         self.book.apply(self.measured(latest, now));
     }
+}
+
+/// Compare actual trade times, never the time a snapshot was received. A
+/// missing trade clock or stale feed cannot supply a replacement price.
+fn newer_alpaca_trade(shown: &WatchlistQuote, at: i64, now: i64) -> Option<(i64, f64)> {
+    let traded = shown.timestamp_ms?;
+    (traded > at && shown.extended.is_none() && shown.verified_live(DataSource::Alpaca, now))
+        .then_some((traded, shown.last?))
 }
 
 /// A stable order for listings: by source, a spot market before its perpetuals.
@@ -1366,31 +1533,43 @@ fn bisect(
     }
 }
 
-/// Asks a batch [`Engine::claim_formulas`] handed out and takes in the answer. The engine lock
+/// Skip a superseded batch both before a queued job runs and when its reply arrives. The engine lock
 /// is not held across the requests.
 pub fn fetch_claimed(
     engine: &Mutex<Engine>,
     provider: &dyn QuoteProvider,
-    planned: &Planned,
+    mut planned: Planned,
     now: &dyn Fn() -> i64,
 ) {
+    if !lock(engine).begin_claimed(&mut planned) {
+        return;
+    }
     let requests: Vec<QuoteRequest> = planned
         .requests
         .iter()
         .map(|(_, request)| request.clone())
         .collect();
-    let outcome = fetch(provider, planned.listing, &requests);
-    lock(engine).apply(planned, &outcome, now());
+    // Preserve the worker lane and release the claim even when an adapter is interrupted.
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        fetch(provider, planned.listing, &requests)
+    }))
+    .unwrap_or_else(|_| {
+        Outcome::failing(
+            symbols(&requests),
+            ProviderError::interrupted(planned.listing),
+        )
+    });
+    lock(engine).apply_claimed(planned, &outcome, now());
 }
 
 /// One full round against a shared engine: look up missing DEX networks, plan, fetch every
 /// due source in parallel, apply. The engine lock is never held across network calls.
 #[cfg(test)]
 pub fn poll(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn() -> i64) {
-    let missing = lock(engine).missing_chains();
+    let asked_at = now();
+    let missing = lock(engine).claim_chains(asked_at);
     for instrument in missing {
-        let chain = provider.resolve_chain(instrument.source, &instrument.symbol);
-        lock(engine).set_chain(&instrument, chain);
+        look_up_chain(engine, provider, &instrument, asked_at);
     }
 
     fetch_round(engine, provider, now);
@@ -1399,7 +1578,7 @@ pub fn poll(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn()
 /// The prices of every source that is due, fetched in parallel and applied.
 #[cfg(test)]
 fn fetch_round(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn Fn() -> i64) {
-    let plan = lock(engine).plan(now());
+    let plan = lock(engine).claim_quotes(now());
     if plan.is_empty() {
         return;
     }
@@ -1435,9 +1614,32 @@ fn fetch_round(engine: &Mutex<Engine>, provider: &dyn QuoteProvider, now: &dyn F
 
     let received_at = now();
     let mut guard = lock(engine);
-    for (planned, outcome) in plan.iter().zip(&outcomes) {
-        guard.apply(planned, outcome, received_at);
+    for (planned, outcome) in plan.into_iter().zip(&outcomes) {
+        guard.apply_claimed(planned, outcome, received_at);
     }
+}
+
+/// The pair's network may still be queued after the user has hidden the row.
+/// Like a quote poll, recheck demand and the reservation before doing any I/O.
+pub fn look_up_chain(
+    engine: &Mutex<Engine>,
+    provider: &dyn QuoteProvider,
+    instrument: &InstrumentId,
+    asked_at: i64,
+) {
+    {
+        let key = instrument.key();
+        let mut guard = lock(engine);
+        if guard.chain_pending.get(&key) != Some(&asked_at) {
+            return;
+        }
+        if !guard.is_wanted(&key) {
+            guard.chain_pending.remove(&key);
+            return;
+        }
+    }
+    let chain = provider.resolve_chain(instrument.source, &instrument.symbol);
+    lock(engine).set_chain(instrument, chain, asked_at);
 }
 
 /// One look-up of a market's previous daily close, as the coordinator runs it on the source's own
@@ -1449,6 +1651,17 @@ pub fn look_up_reference(
     instrument: &InstrumentId,
     asked_at: i64,
 ) {
+    {
+        let key = instrument.key();
+        let mut guard = lock(engine);
+        if guard.reference_pending.get(&key) != Some(&asked_at) {
+            return;
+        }
+        if guard.daily_change != DailyChange::PreviousClose || !guard.is_wanted(&key) {
+            guard.reference_pending.remove(&key);
+            return;
+        }
+    }
     let price = provider.day_reference(instrument, asked_at).ok().flatten();
     lock(engine).set_reference(instrument, price, asked_at);
 }
@@ -1737,7 +1950,7 @@ mod tests {
         let batches = lock(&engine).claim_formulas(T0);
         assert_eq!(batches.len(), 2, "the paced one apart: {batches:?}");
         assert!(lock(&engine).claim_formulas(T0).is_empty(), "already out");
-        for planned in &batches {
+        for planned in batches {
             fetch_claimed(&engine, provider.as_ref(), planned, &|| T0);
         }
         assert_eq!(last(&book, &fine), Some(0.5));
@@ -1756,7 +1969,7 @@ mod tests {
                         .iter()
                         .map(|(_, r)| r.symbol.as_str().to_owned()),
                 );
-                fetch_claimed(&engine, provider.as_ref(), &planned, &|| now);
+                fetch_claimed(&engine, provider.as_ref(), planned, &|| now);
             }
         }
         let times = |symbol: &str| asked.iter().filter(|asked| *asked == symbol).count();
@@ -2172,7 +2385,47 @@ mod tests {
             pool.clone(),
         ];
         lock(&engine).update(1, pairs.to_vec(), true, T0);
-        assert_eq!(lock(&engine).missing_chains(), [pool]);
+        assert_eq!(lock(&engine).claim_chains(T0), [pool.clone()]);
+        assert!(lock(&engine).claim_chains(T0 + 1_000).is_empty());
+        let retried = T0 + REFERENCE_CLAIM_MS;
+        assert_eq!(lock(&engine).claim_chains(retried), [pool.clone()]);
+        lock(&engine).set_chain(&pool, None, T0);
+        assert!(!lock(&engine).unresolved_chains.contains(&pool.key()));
+        lock(&engine).set_chain(&pool, Some("ethereum".into()), retried);
+        assert_eq!(lock(&engine).chains[&pool.key()], "ethereum");
+        // Even an answer without a quote must expire with the hidden row.
+        let hidden = retried + 10_000;
+        lock(&engine).release(1, hidden);
+        lock(&engine).expire_leases(hidden + Config::default().idle_grace_ms + 1);
+        assert_eq!(lock(&engine).remembered_markets(), 0);
+    }
+
+    #[test]
+    fn queued_lookups_and_formulas_recheck_demand_and_expire_without_a_price() {
+        let (engine, book, provider) = previous_close();
+        let pair = id(DataSource::DexScreener, "0xabc");
+        let btc = id(DataSource::Binance, "BTCUSDT");
+        let formula = id(DataSource::Formula, "BINANCE:ETHUSDT/BINANCE:BTCUSDT");
+        let pending = {
+            let mut guard = lock(&engine);
+            guard.update(1, vec![pair.clone(), btc.clone(), formula], true, T0);
+            assert_eq!(guard.claim_chains(T0), [pair.clone()]);
+            assert!(guard.claim_references(T0).contains(&btc));
+            let pending = guard.claim_formulas(T0).remove(0);
+            guard.release(1, T0 + 10_000);
+            pending
+        };
+        look_up_chain(&engine, provider.as_ref(), &pair, T0);
+        look_up_reference(&engine, provider.as_ref(), &btc, T0);
+        fetch_claimed(&engine, provider.as_ref(), pending, &|| T0 + 11_000);
+        assert!(book.get(&pair).is_none());
+        assert!(provider.reference_calls.lock().unwrap().is_empty());
+        assert!(provider.calls().is_empty());
+        let mut guard = lock(&engine);
+        assert!(guard.chain_pending.is_empty());
+        assert!(!guard.reference_pending.contains_key(&btc.key()));
+        guard.expire_leases(T0 + 10_000 + Config::default().idle_grace_ms + 1);
+        assert_eq!(guard.remembered_markets(), 0);
     }
 
     #[test]
@@ -2851,6 +3104,34 @@ mod tests {
     }
 
     #[test]
+    fn a_stock_snapshot_without_a_trade_time_never_inherits_the_previous_tick() {
+        let open = parse_iso8601("2026-11-30T15:00:00Z").unwrap();
+        for source in [DataSource::Alpaca, DataSource::Yahoo] {
+            let (engine, book, _provider) = keyed_setup();
+            let aapl = id(source, "AAPL");
+            lock(&engine).update(1, vec![aapl.clone()], true, open);
+            let apply = |at: i64, trade: Option<i64>| {
+                let planned = lock(&engine).plan(at).remove(0);
+                let quote = SourceQuote {
+                    price: 200.0,
+                    timestamp_ms: trade,
+                    trade_time_unknown: trade.is_none(),
+                    ..SourceQuote::default()
+                };
+                let outcome = Outcome::from_quotes([("AAPL".to_owned(), quote)].into());
+                lock(&engine).apply(&planned, &outcome, at);
+                book.get(&aapl).expect("row")
+            };
+            assert!(apply(open, Some(open)).verified_live(source, open));
+            let later = open + 15_000;
+            let untimed = apply(later, None);
+            assert_eq!(untimed.last, Some(200.0));
+            assert_eq!(untimed.timestamp_ms, None, "{source:?}");
+            assert!(!untimed.verified_live(source, later));
+        }
+    }
+
+    #[test]
     fn close_only_and_delayed_untimed_ibkr_quotes_never_inherit_a_fabricated_timestamp() {
         let (engine, book, _provider) = setup();
         let aapl = id(DataSource::Ibkr, "AAPL");
@@ -2864,12 +3145,19 @@ mod tests {
             book.get(&aapl).expect("row")
         };
 
+        let delivery = |received_at_ms| {
+            Some(local_charts_market_core::market::quote::QuoteDelivery {
+                kind: local_charts_market_core::market::quote::MarketDataKind::Realtime,
+                received_at_ms,
+            })
+        };
         // Start with a genuine timed real-time trade at 200.0.
         let first = apply(
             SourceQuote {
                 price: 200.0,
                 previous_day_price: Some(198.0),
                 timestamp_ms: Some(open),
+                delivery: delivery(open),
                 ..SourceQuote::default()
             },
             open,
@@ -2897,10 +3185,22 @@ mod tests {
                 price: 200.0,
                 previous_day_price: Some(198.0),
                 timestamp_ms: Some(open + 30_000),
+                delivery: delivery(open + 30_000),
                 ..SourceQuote::default()
             },
             open + 30_000,
         );
+        let untimed = apply(
+            SourceQuote {
+                price: 200.0,
+                delivery: delivery(open + 45_000),
+                trade_time_unknown: true,
+                ..SourceQuote::default()
+            },
+            open + 45_000,
+        );
+        assert_eq!(untimed.freshness, Freshness::Unverified);
+        assert_eq!(untimed.timestamp_ms, None);
         let delayed_untimed = apply(
             SourceQuote {
                 price: 200.0,
@@ -2910,10 +3210,51 @@ mod tests {
                 delayed: true,
                 ..SourceQuote::default()
             },
-            open + 45_000,
+            open + 60_000,
         );
         assert_eq!(delayed_untimed.freshness, Freshness::Delayed);
         assert_eq!(delayed_untimed.timestamp_ms, None);
+    }
+
+    #[test]
+    fn a_slow_alpaca_snapshot_supplies_the_days_figures_without_rolling_back_a_newer_trade() {
+        let (engine, book, _provider) = keyed_setup();
+        let aapl = id(DataSource::Alpaca, "AAPL");
+        let open = parse_iso8601("2026-11-30T15:00:00Z").unwrap();
+        let mut engine = lock(&engine);
+        engine.update(1, vec![aapl.clone()], true, open);
+        engine.set_focus(1, Some(aapl.clone()), open);
+        let mut batch = engine.claim_quotes(open).remove(0);
+        assert!(engine.begin_claimed(&mut batch));
+        let trade = |price, at| {
+            let mut trade = tick("AAPL", price, None);
+            trade.source = DataSource::Alpaca;
+            trade.quote.timestamp_ms = Some(at);
+            trade
+        };
+        engine.receive_ticks(
+            vec![trade(203.0, open + 2_000), trade(202.0, open + 1_000)],
+            open + 2_100,
+        );
+        assert_eq!(last(&book, &aapl), Some(203.0));
+        let delayed = SourceQuote {
+            price: 201.0,
+            previous_day_price: Some(200.0),
+            volume_24h: Some(152.0),
+            timestamp_ms: Some(open),
+            ..Default::default()
+        };
+        let outcome = Outcome::from_quotes([("AAPL".to_owned(), delayed)].into());
+        engine.apply_claimed(batch, &outcome, open + 3_000);
+        let row = book.get(&aapl).unwrap();
+        assert_eq!(row.timestamp_ms, Some(open + 2_000));
+        assert_eq!(
+            (row.last, row.volume, row.change),
+            (Some(203.0), Some(152.0), Some(3.0))
+        );
+        engine.receive_ticks(vec![trade(204.0, open + 4_000)], open + 4_100);
+        let row = book.get(&aapl).unwrap();
+        assert_eq!((row.last, row.change), (Some(204.0), Some(4.0)));
     }
 
     #[test]
@@ -3047,7 +3388,8 @@ mod tests {
     fn a_look_up_in_flight_is_not_handed_out_twice_and_a_lost_one_is_asked_again() {
         let (engine, _book, provider) = previous_close();
         many_binance(&engine, &provider, 2);
-        assert_eq!(lock(&engine).claim_references(T0).len(), 2);
+        let requests = lock(&engine).claim_references(T0);
+        assert_eq!(requests.len(), 2);
         assert!(lock(&engine).claim_references(T0 + 1_000).is_empty());
         // Neither came back: after the claim has run out they are asked for again.
         assert_eq!(
@@ -3055,6 +3397,14 @@ mod tests {
                 .claim_references(T0 + REFERENCE_CLAIM_MS)
                 .len(),
             2
+        );
+        let instrument = &requests[0];
+        let retry = T0 + REFERENCE_CLAIM_MS;
+        lock(&engine).set_reference(instrument, Some(100.0), retry);
+        lock(&engine).set_reference(instrument, None, T0);
+        assert_eq!(
+            lock(&engine).day_references[&instrument.key()].price,
+            Some(100.0)
         );
     }
 
@@ -3544,6 +3894,109 @@ mod tests {
     }
 
     #[test]
+    fn running_broker_work_is_never_reissued_and_queued_work_rechecks_demand() {
+        let (engine, _, provider) = setup();
+        let stock = id(DataSource::Ibkr, "NVDA");
+        let removed = id(DataSource::Ibkr, "MSFT");
+        let mut active = {
+            let mut engine = lock(&engine);
+            engine.update(1, vec![stock.clone(), removed], true, T0);
+            engine.claim_quotes(T0).remove(0)
+        };
+        let mut guard = lock(&engine);
+        guard.update(1, vec![stock.clone()], true, T0 + 1_000);
+        assert!(guard.begin_claimed(&mut active));
+        assert_eq!(active.requests.len(), 1);
+        assert_eq!(active.requests[0].0, stock.key());
+        assert!(!guard.begin_claimed(&mut active.clone()));
+        let later = T0 + POLL_CLAIM_MS * 2;
+        assert!(guard.claim_quotes(later).is_empty());
+        guard.apply_claimed(active, &Outcome::from_quotes(HashMap::new()), later);
+        let waiting = guard.claim_quotes(later + POLL_CLAIM_MS).remove(0);
+        guard.release(1, later + POLL_CLAIM_MS + 1);
+        drop(guard);
+        fetch_claimed(&engine, provider.as_ref(), waiting, &|| {
+            later + POLL_CLAIM_MS + 2
+        });
+        assert!(provider.calls().is_empty());
+        assert!(lock(&engine).in_flight.is_empty());
+    }
+
+    #[test]
+    fn an_expired_poll_cannot_overwrite_the_retry_or_issue_a_queued_request() {
+        let (engine, book, provider) = setup();
+        let stock = id(DataSource::Yahoo, "SPY");
+        lock(&engine).update(1, vec![stock.clone()], true, T0);
+        let old = lock(&engine).claim_quotes(T0).remove(0);
+        let retry = T0 + POLL_CLAIM_MS;
+        let active = lock(&engine).claim_quotes(retry).remove(0);
+        // A job that was only queued when its claim expired never asks the provider.
+        fetch_claimed(&engine, provider.as_ref(), old.clone(), &|| retry);
+        assert!(provider.calls().is_empty());
+        let outcome = |price| {
+            Outcome::from_quotes(HashMap::from([(
+                "SPY".to_owned(),
+                SourceQuote {
+                    price,
+                    ..Default::default()
+                },
+            )]))
+        };
+        lock(&engine).apply_claimed(active, &outcome(105.0), retry + 1);
+        lock(&engine).apply_claimed(old, &outcome(101.0), retry + 2);
+        assert_eq!(last(&book, &stock), Some(105.0));
+    }
+
+    #[test]
+    fn an_expired_formula_cannot_release_the_replacement_claim() {
+        let (engine, book, provider) = setup();
+        let formula = id(DataSource::Formula, "BINANCE:ETHUSDT/BINANCE:BTCUSDT");
+        provider.price(&formula.symbol, 0.4);
+        lock(&engine).update(1, vec![formula.clone()], true, T0);
+        let old = lock(&engine).claim_formulas(T0).remove(0);
+        let retry = T0 + FORMULA_CLAIM_MS;
+        let active = lock(&engine).claim_formulas(retry).remove(0);
+        fetch_claimed(&engine, provider.as_ref(), old, &|| retry);
+        assert!(provider.calls().is_empty());
+        fetch_claimed(&engine, provider.as_ref(), active, &|| retry + 1);
+        assert_eq!(last(&book, &formula), Some(0.4));
+    }
+
+    #[test]
+    fn ibkr_continuous_futures_neither_poll_nor_stream_but_a_dated_future_can() {
+        let (engine, book, _) = setup();
+        let history = id(DataSource::Ibkr, "ES@CME.USD.CONTFUT.12345");
+        let dated = id(DataSource::Ibkr, "ES@CME.USD.FUT.12346");
+        assert!(history.source.is_continuous_future(&history.symbol));
+        let mut engine = lock(&engine);
+        engine.update(1, vec![history.clone(), dated.clone()], true, T0);
+        engine.set_focus(1, Some(history.clone()), T0);
+        let row = book.get(&history).expect("reason in the watchlist");
+        assert_eq!(row.freshness, Freshness::Unsupported);
+        assert!(row.note.is_some() && row.last.is_none());
+        let planned = engine.plan(T0);
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].requests.len(), 1);
+        assert_eq!(planned[0].requests[0].0, dated.key());
+        // Exercise a socket supply as well as IBKR's normal polling path.
+        engine.supplies.insert(history.listing(), Supply::Streamed);
+        engine.named_only.insert(DataSource::Ibkr, false);
+        engine.reconcile(T0 + 1_000);
+        assert_eq!(
+            engine.stream_products(DataSource::Ibkr),
+            [dated.venue_symbol()]
+        );
+        assert!(!engine.stream_subscribed_at.contains_key(&history.key()));
+        assert!(
+            engine
+                .plan(T0 + 120_000)
+                .iter()
+                .flat_map(|b| &b.requests)
+                .all(|(key, _)| *key != history.key())
+        );
+    }
+
+    #[test]
     fn in_flight_prevents_duplicate_dispatch_and_ibkr_orders_focused_chart_first() {
         let (engine, _book, provider) = setup();
         let a = id(DataSource::Ibkr, "AAA");
@@ -3557,15 +4010,14 @@ mod tests {
             e.update(1, vec![a, b, focus.clone()], true, T0);
             e.set_focus(1, Some(focus.clone()), T0);
         }
-        let first = lock(&engine).plan(T0);
+        let first = lock(&engine).claim_quotes(T0);
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].listing.source, DataSource::Ibkr);
         assert_eq!(first[0].requests[0].0, focus.key());
-        lock(&engine).claim_in_flight(first[0].listing, T0);
         // Duplicate plan while still in flight returns nothing.
         assert!(lock(&engine).plan(T0 + 1_000).is_empty());
         // Once the claim window expires, it can be dispatched again.
-        let retried = lock(&engine).plan(T0 + POLL_CLAIM_MS);
+        let retried = lock(&engine).claim_quotes(T0 + POLL_CLAIM_MS);
         assert_eq!(retried.len(), 1);
         // Completing the batch clears in_flight immediately.
         let outcome = Outcome {
@@ -3574,7 +4026,14 @@ mod tests {
             rejected: HashSet::new(),
             complete: true,
         };
-        lock(&engine).apply(&retried[0], &outcome, T0 + POLL_CLAIM_MS);
+        // The old worker finishing after its timeout must leave the new worker in charge.
+        lock(&engine).apply_claimed(first[0].clone(), &outcome, T0 + POLL_CLAIM_MS);
+        assert!(
+            lock(&engine)
+                .claim_quotes(T0 + POLL_CLAIM_MS + 5_000)
+                .is_empty()
+        );
+        lock(&engine).apply_claimed(retried[0].clone(), &outcome, T0 + POLL_CLAIM_MS);
         assert!(!lock(&engine).in_flight.contains_key(&retried[0].listing));
     }
 }

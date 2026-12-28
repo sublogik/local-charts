@@ -8,6 +8,7 @@ struct Item {
     rule: Rule,
     label: String,
     amount: String,
+    unit: ProximityUnit,
     name_width: f32,
     amount_width: f32,
 }
@@ -42,22 +43,21 @@ impl Desk {
             .into_iter()
             .map(|(id, r)| {
                 let mut label = title(id, r);
-                let mut amount = limits(id, r);
-                if id == MaDistance {
-                    let mode = filters.ma_proximity(r.period);
-                    match mode.side {
-                        ProximitySide::Any => {}
-                        ProximitySide::Above => {
-                            label.push_str(" ↑");
-                        }
-                        ProximitySide::Below => {
-                            label.push_str(" ↓");
-                        }
+                let mode = match id {
+                    MaDistance => filters.ma_proximity(r.period),
+                    MaSelected => {
+                        let group = filters.ma_selection().unwrap_or_default();
+                        label = format!("SMA · ≥{}/{}", group.required(), group.mask.count_ones());
+                        group.proximity
                     }
-                    if mode.unit == ProximityUnit::Dollars {
-                        amount = format!("${}", amount.replace('%', ""));
-                    }
+                    _ => MaProximity::default(),
+                };
+                match mode.side {
+                    ProximitySide::Any => {}
+                    ProximitySide::Above => label.push_str(" ↑"),
+                    ProximitySide::Below => label.push_str(" ↓"),
                 }
+                let amount = limits(id, r, mode.unit);
                 let name_width = size(ui, &label, 12.5, kit::REGULAR)
                     + size(ui, operator(r.comparison), 12.5, kit::MEDIUM)
                     + 15.;
@@ -71,6 +71,7 @@ impl Desk {
                     rule: r,
                     label,
                     amount,
+                    unit: mode.unit,
                     name_width,
                     amount_width,
                 }
@@ -197,6 +198,18 @@ impl Desk {
         let fg = theme::text_primary();
         let by_name = hit(ui, name_rect, ("active", key), &item.label);
         hover(ui, &by_name);
+        if id == MaSelected
+            && by_name.hovered()
+            && let Some(group) = prefs.filters().ma_selection()
+        {
+            let names = (0..12)
+                .filter(|i| group.mask & (1 << i) != 0)
+                .map(ma::name)
+                .collect::<Vec<_>>();
+            by_name
+                .clone()
+                .on_hover_text(format!("{}\n{}", name(id), names.join(" · ")));
+        }
         if by_name.clicked() {
             *hidden = false;
             self.open_rule(prefs, id, Some(r));
@@ -243,6 +256,7 @@ impl Desk {
                     self.quick = Some(Quick {
                         id,
                         key,
+                        unit: item.unit,
                         value: item.amount.clone(),
                         focus: true,
                     });

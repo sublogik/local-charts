@@ -194,6 +194,11 @@ fn key(stamp: Stamp) -> i64 {
 
 pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
     let size = bar_size(request.length)?;
+    let reserve = || {
+        gateway.meter.check(Kind::History)?;
+        gateway.wait_for_history_turn();
+        Ok(())
+    };
     let mut contract = contract(request.ticker);
     if request.feed == BarFeed::Overnight
         && local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_none()
@@ -207,24 +212,37 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
         }
         .into();
     }
+    if contract.security_type == Some(SecurityType::ContinuousFuture) {
+        // TWS only permits historical requests for a continuous root, and
+        // endDateTime has to be blank. Share an on-demand snapshot. Never
+        // keep a quote line or a keepUpToDate subscription on the root.
+        gateway.connected_client()?;
+        let now = (gateway.patience.now_ms)();
+        return continuous_history(gateway, request, size, &contract, now, reserve);
+    }
     match request.before_ms {
         None => newest(gateway, request, size, &contract),
         Some(before_ms)
-            if request.length == Timeframe::DAY_1
-                && request.feed == BarFeed::Regular
-                && option::parse(request.ticker).is_none() =>
+            if request.length == Timeframe::DAY_1 && option::parse(request.ticker).is_none() =>
         {
             // Validate the active endpoint even on a cache hit. Reconnecting clears old slots.
             gateway.connected_client()?;
-            gateway.daily.read(
-                request.ticker,
-                before_ms,
-                request.count,
-                (gateway.patience.now_ms)(),
-                || older(gateway, request, size, &contract, before_ms),
-            )
+            gateway
+                .daily
+                .load(request, (gateway.patience.now_ms)(), reserve, |count| {
+                    older(
+                        gateway,
+                        &BarsRequest { count, ..*request },
+                        size,
+                        &contract,
+                        before_ms,
+                    )
+                })
         }
-        Some(before_ms) => older(gateway, request, size, &contract, before_ms),
+        Some(before_ms) => {
+            reserve()?;
+            older(gateway, request, size, &contract, before_ms)
+        }
     }
 }
 
@@ -241,6 +259,15 @@ pub(super) fn contract(ticker: &str) -> Contract {
                 symbol: listing.ticker.replace('.', " ").into(),
                 exchange: "SMART".into(),
                 primary_exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            // The continuous instrument follows the root through rolls. Pinning
+            // the conId returned for its current front month would freeze it.
+            Kind::ContinuousFuture => Contract {
+                security_type: Some(SecurityType::ContinuousFuture),
+                symbol: listing.ticker.into(),
+                exchange: listing.exchange.into(),
                 currency: listing.currency.into(),
                 ..Contract::default()
             },
@@ -384,7 +411,7 @@ fn duration_for(
     {
         use local_charts_market_core::market::ibkr_listing::Kind;
         let session = match listing.kind {
-            Kind::Future | Kind::Commodity => Some(23 * 3600),
+            Kind::Future | Kind::ContinuousFuture | Kind::Commodity => Some(23 * 3600),
             Kind::Forex | Kind::Crypto => Some(24 * 3600),
             _ => None,
         };
@@ -661,6 +688,87 @@ fn keep(
         .map_err(|_| Error::TimedOut)
 }
 
+// A continuous request has no end timestamp on the wire. Use the actual
+// close of the period, including a Friday before a weekend, to cut replay.
+fn visible_in_history(
+    stamp: Stamp,
+    grid: local_charts_market_core::market::bucket::Grid,
+    length: Timeframe,
+    end: i64,
+    current: bool,
+) -> bool {
+    stamp
+        .open_ms(grid)
+        .is_some_and(|open| open < end && (current || grid.session_end_ms(length, open) <= end))
+}
+
+fn continuous_history(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    size: BarSize,
+    contract: &Contract,
+    now: i64,
+    reserve: impl FnOnce() -> Result<(), Error>,
+) -> Result<Vec<Bar>, Error> {
+    let end = request.before_ms.unwrap_or_else(|| now.saturating_add(1));
+    let interval = request.length.nominal_ms();
+    let lag = now.saturating_sub(end).max(0) as u64;
+    // A past page must include the intervening bars, then trim them locally.
+    // No explicit end, synthetic roll or silent fallback to an outright.
+    let skipped = if lag == 0 {
+        0
+    } else {
+        // Include the bar straddling the requested end, even when the
+        // newest tick just crossed an interval or the DST boundary.
+        lag.div_ceil(interval as u64).saturating_add(1)
+    };
+    if skipped >= 50_000 {
+        return Ok(Vec::new());
+    }
+    // Every continuous query on this interval has the same wire end.
+    // Cache that untrimmed answer once, then cut each reader's own range.
+    // A past reader can never put a shortened page into the current slot.
+    let window = BarsRequest {
+        count: request
+            .count
+            .max(1)
+            .saturating_add(skipped as usize)
+            .min(50_000),
+        before_ms: None,
+        ..*request
+    };
+    let grid = local_charts_market_core::DataSource::Ibkr.market_grid(request.ticker);
+    let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
+    let mut bars = gateway.daily.load_covering(
+        &window,
+        now,
+        reserve,
+        |rows| rows.partition_point(visible) >= request.count,
+        |count| {
+            let (data, _guard) = gateway.dispatch(Kind::History, |client| {
+                client
+                    .historical_data(contract, size)
+                    .duration(duration_for(
+                        request.ticker,
+                        request.length,
+                        count,
+                        request.feed,
+                    ))
+                    .what_to_show(what_to_show(request.ticker))
+                    .trading_hours(TradingHours::Extended)
+                    .fetch()
+            })?;
+            Ok(data.bars.iter().filter_map(bar).collect())
+        },
+    )?;
+    // Rows are ordered by the port. Remove only the right edge that has
+    // not closed at the replay date, avoiding a calendar pass over history.
+    let len = bars.partition_point(visible);
+    bars.truncate(len);
+    bars.drain(..bars.len().saturating_sub(request.count));
+    Ok(bars)
+}
+
 fn older(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
@@ -670,8 +778,6 @@ fn older(
 ) -> Result<Vec<Bar>, Error> {
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
-    gateway.meter.check(Kind::History)?;
-    gateway.wait_for_history_turn();
     let (data, _count) = gateway.dispatch(Kind::History, |client| {
         client
             .historical_data(contract, size)
@@ -710,6 +816,26 @@ fn bar(bar: &ibapi::market_data::historical::Bar) -> Option<Bar> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn continuous_replay_includes_a_completed_week_immediately_after_friday_close() {
+        use local_charts_market_core::calendar::days_from_civil;
+        use local_charts_market_core::market::{bucket::Grid, session::forex};
+        let monday = days_from_civil(2026, 12, 14);
+        let friday_close = forex::day_open_ms(monday + 5);
+        let visible = |end, current| {
+            visible_in_history(
+                Stamp::Day(monday),
+                Grid::Globex,
+                Timeframe::WEEK_1,
+                end,
+                current,
+            )
+        };
+        assert!(!visible(friday_close - 1, false));
+        assert!(visible(friday_close, false));
+        assert!(visible(friday_close - 1, true));
+    }
 
     #[test]
     fn minute_bars_are_never_asked_more_than_a_year_of_days() {

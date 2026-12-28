@@ -5,7 +5,10 @@ use super::scripts::shows_values;
 use super::*;
 use crate::model::BuiltIn;
 use crate::model::chart::canvas::StatusItem;
-use crate::model::chart::legend::{Mark, Row, built_in_row, inputs_text, script_values};
+use crate::model::chart::ib_desk::history_study;
+use crate::model::chart::legend::{
+    Mark, Row, built_in_row, history_mark, inputs_text, script_values,
+};
 use crate::model::chart::value_format::ValueFormat;
 use crate::ui::chart::indicator_action::Action;
 use crate::ui::chart::legend::{Look, Outcome, Plan, Stack};
@@ -174,23 +177,47 @@ impl ChartCard {
             }
             _ => Vec::new(),
         };
-        // A mark reports the live run, which a picture does not show.
-        let mark = if data.scripts.is_some() {
+        let inputs = instance.input_values();
+        // A mark describes a live calculation. A pending preview may contain
+        // only the completed tail, so never infer insufficient history from it.
+        let mark = if data.scripts.is_some() || !instance.visible {
             None
-        } else if self
-            .pine_status(instance.id)
-            .is_some_and(|status| status.error.is_some())
-        {
-            Some(Mark::Warning)
         } else {
-            self.pine_busy(instance.id, Instant::now())
-                .then_some(Mark::Busy)
+            let study = history_study(&instance.source);
+            let busy = self.pine_busy(instance.id, Instant::now());
+            if study.is_some() && self.pine.pending(instance.id) {
+                Some(Mark::LoadingHistory { show_spinner: busy })
+            } else if self
+                .pine_status(instance.id)
+                .is_some_and(|status| status.error.is_some())
+            {
+                Some(if study.is_some() {
+                    Mark::HistoryUnavailable
+                } else {
+                    Mark::Warning
+                })
+            } else if busy {
+                Some(Mark::Busy)
+            } else if let (Some(study), Some(output), Some(index)) = (study, output, index)
+                && self.appearance.canvas.writes(StatusItem::Values)
+            {
+                history_mark(
+                    study,
+                    &declared.schema,
+                    &inputs,
+                    output,
+                    data.bars.len(),
+                    index,
+                )
+            } else {
+                None
+            }
         };
         Row {
             key: IndicatorKey::Script(instance.id),
             title,
             full_title,
-            inputs: inputs_text(&declared.schema, &instance.input_values()),
+            inputs: inputs_text(&declared.schema, &inputs),
             values,
             visible: instance.visible,
             pending: false,

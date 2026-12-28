@@ -31,19 +31,24 @@ impl Names {
     }
 
     /// Starts the loads on the first call and takes in what has answered.
-    pub fn poll(&mut self, ctx: &egui::Context, backend: Backend) {
+    pub fn poll(&mut self, ctx: &egui::Context, backend: Backend, visible: &Arc<[DataSource]>) {
         if !self.asked {
             self.asked = true;
-            let coins = backend.coin_names;
-            self.coins = Some(work_queue::start_for(
-                DataSource::CoinGecko,
-                Some(ctx.into()),
-                coins,
-            ));
-            let listed = backend.listed_names;
-            self.listed = Some(work_queue::start(Some(ctx.into()), listed));
-            let traditional = backend.traditional;
-            self.traditional = Some(work_queue::start(Some(ctx.into()), traditional));
+            if visible.contains(&DataSource::CoinGecko) {
+                self.coins = Some(work_queue::start_for(
+                    DataSource::CoinGecko,
+                    Some(ctx.into()),
+                    backend.coin_names,
+                ));
+            }
+            let sources = visible.clone();
+            self.listed = Some(work_queue::start(Some(ctx.into()), move || {
+                (backend.listed_names)(&sources)
+            }));
+            let sources = visible.clone();
+            self.traditional = Some(work_queue::start(Some(ctx.into()), move || {
+                (backend.traditional)(&sources)
+            }));
         }
         if let Some(coins) = self.coins.as_mut().and_then(Pending::poll)
             && !coins.is_empty()

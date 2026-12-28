@@ -404,7 +404,7 @@ fn status(freshness: Freshness) -> &'static str {
         Freshness::Live => "live",
         Freshness::Delayed => "delayed",
         Freshness::PreviousClose => "previous_close",
-        Freshness::Stale => "stale",
+        Freshness::Stale | Freshness::Frozen | Freshness::Unverified => "stale",
         Freshness::MarketClosed => "market_closed",
         Freshness::Unavailable => "unavailable",
         Freshness::Unsupported => "unsupported",
@@ -668,6 +668,7 @@ mod tests {
     fn hit(source: DataSource, display: &str, full: &str) -> SearchResult {
         SearchResult {
             etf: false,
+            future: None,
             symbol: display.into(),
             full_symbol: full.into(),
             source,

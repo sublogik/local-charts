@@ -13104,10 +13104,6 @@ msgstr "Polilínea"
 msgid "Popular"
 msgstr "Populares"
 
-#: src/ui/portfolio/asset_picker.rs
-msgid "Popular US stocks and ETFs · free IEX feed"
-msgstr "Acciones y ETF populares de EE. UU. · feed IEX gratuito"
-
 #: src/ui/chart/symbol_picker/mod.rs src/ui/portfolio/asset_picker.rs
 msgid "Popular topics"
 msgstr "Temas populares"
@@ -29251,3 +29247,329 @@ msgstr "Alerta de MA añadida."
 #: src/workspace/watchlist.rs
 msgid "MA alert removed."
 msgstr "Alerta de MA eliminada."
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "1 pt = {value}"
+msgstr "1 pto. = {value}"
+
+#: src/store/mod.rs
+msgid ""
+"A workspace recovery file has no matching database. Back up the profile folder"
+" before restoring the database and its recovery files together."
+msgstr "Falta la base de datos de un archivo de recuperación del espacio de trabajo. Haz una copia de la carpeta del perfil antes de restaurar la base de datos junto con sus archivos de recuperación."
+
+#: src/ui/settings/about.rs
+msgid "Based on DegenView"
+msgstr "Basado en DegenView"
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Choose a dated contract to see quotes."
+msgstr "Elige un contrato con vencimiento para ver las cotizaciones."
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Choose which feeds to search. Type a prefix like IBKR:NVDA to use a hidden "
+"feed once. Your charts and watchlists stay unchanged."
+msgstr "Elige las fuentes de búsqueda. Usa un prefijo como IBKR:NVDA para consultar una fuente oculta una vez. Tus gráficos y listas de seguimiento no cambiarán."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Click the calendar bell to choose a reminder 5, 15 or 30 minutes before a "
+"release. Clear High impact only to include other impact levels. Reminders "
+"follow your saved filters while Local Charts is running, even when the panel "
+"is closed."
+msgstr "Haz clic en la campana del calendario para recibir un recordatorio 5, 15 o 30 minutos antes de la publicación. Desmarca Solo alto impacto para incluir otros niveles. Mientras Local Charts esté en ejecución, los recordatorios respetarán los filtros guardados aunque cierres el panel."
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Click to remove. Right-click to change the alert."
+msgstr "Haz clic para quitar la alerta. Haz clic con el botón derecho para cambiarla."
+
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Continuous"
+msgstr "Continuo"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Could not access saved feed preferences. Try again."
+msgstr "No se pudo acceder a las preferencias de fuentes guardadas. Inténtalo de nuevo."
+
+#: src/ui/chart/legend/mod.rs
+msgid "Could not calculate this indicator."
+msgstr "No se ha podido calcular este indicador."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Could not save update settings. Automatic updates are paused for this session."
+msgstr "No se han podido guardar los ajustes de actualización. Las actualizaciones automáticas están en pausa durante esta sesión."
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Crossing only"
+msgstr "Solo cruces"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Daily bars needed"
+msgstr "Velas diarias necesarias"
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Dated contracts"
+msgstr "Con vencimiento"
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Expiry unavailable"
+msgstr "Vencimiento no disponible"
+
+#: src/ui/chart/symbol_picker/mod.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "Feeds · {count}"
+msgstr "Fuentes · {count}"
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Hide contracts"
+msgstr "Ocultar contratos"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Hide this notice. Ready updates still install on exit."
+msgstr "Ocultar este aviso. Las actualizaciones listas se instalarán al salir."
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Historical data only"
+msgstr "Solo datos históricos"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session beside a symbol for the schedule and the next change. "
+"The badge follows the market clock even when quotes are delayed. Hide it in "
+"Chart Settings → Status line."
+msgstr "Pasa el cursor sobre la sesión junto al símbolo para ver el horario y el próximo cambio. El indicador sigue la hora del mercado incluso si las cotizaciones van con retraso. Puedes ocultarlo en Configuración del gráfico → Línea de estado."
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous futures have historical data only. Choose a dated contract for"
+" live quotes."
+msgstr "Los futuros continuos de IBKR solo ofrecen datos históricos. Elige un contrato con vencimiento para ver cotizaciones en tiempo real."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In symbol search, open Feeds to hide providers. Your choices are saved on this"
+" device. Use Show all or Restore defaults to change them back."
+msgstr "En la búsqueda de símbolos, abre Fuentes para ocultar proveedores. Tus preferencias se guardan en este dispositivo. Para cambiarlas, elige Mostrar todo o Restaurar valores predeterminados."
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In the sidebar, open Details → MA distance. Click an average to turn a 0.25%"
+" alert on or off. Right-click to change the distance or choose Crossing only. "
+"Alerts use today’s averages and existing live quotes from the regular "
+"session."
+msgstr "En la barra lateral, abre Detalles → Distancia a la media. Haz clic en una media para activar o desactivar una alerta al 0,25 %. Haz clic derecho para cambiar la distancia o elegir Solo cruces. Las alertas usan las medias de hoy y las cotizaciones en tiempo real que ya recibes durante la sesión regular."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Install updates when I exit"
+msgstr "Instalar actualizaciones al salir"
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Looking up IBKR futures…"
+msgstr "Buscando futuros de IBKR…"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "MA alerts wait for a live regular-session quote and today’s averages."
+msgstr "Las alertas de MA esperan una cotización en tiempo real de la sesión regular y las medias de hoy."
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+#: src/ui/workspace/help/topics.rs
+msgid "Market session"
+msgstr "Sesión de mercado"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Match"
+msgstr "Coincidencias"
+
+#: src/ui/workspace/screener/table.rs
+msgid "Matching MAs"
+msgstr "Medias que cumplen"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Missing at this bar"
+msgstr "Faltan valores en esta vela"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Monthly bars needed"
+msgstr "Velas mensuales necesarias"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Moving averages"
+msgstr "Medias móviles"
+
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Near selected MAs"
+msgstr "Cerca de las medias elegidas"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No current result"
+msgstr "Sin resultado actual"
+
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid "No eligible US stocks on this feed."
+msgstr "No hay acciones de EE. UU. aptas en esta fuente."
+
+#: src/ui/chart/symbol_picker/results.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "No feeds selected for this tab"
+msgstr "No hay fuentes seleccionadas para esta pestaña"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No previous result"
+msgstr "Sin resultado anterior"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid ""
+"Only averages with enough history can match. Closest MA keeps its own "
+"selection."
+msgstr "Solo cuentan las medias con suficiente historial. «Media más cercana» conserva su propia selección."
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Open Feeds to choose where to search, or type a prefix like IBKR:NVDA."
+msgstr "Abre Fuentes para elegir dónde buscar o escribe un prefijo como IBKR:NVDA."
+
+#: src/ui/portfolio/asset_picker.rs
+msgid "Open Feeds to choose which providers to search."
+msgstr "Abre Fuentes para elegir los proveedores en los que buscar."
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Remove market cap filter"
+msgstr "Quitar filtro de capitalización"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Right-click to choose a distance or crossing only."
+msgstr "Haz clic con el botón derecho para elegir una distancia o solo cruces."
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Scheduled hours. Holidays and your feed can affect availability."
+msgstr "Horario previsto. La disponibilidad puede variar según los festivos y la fuente de datos."
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Search feeds"
+msgstr "Fuentes de búsqueda"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for continuous history. Expand the contract "
+"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
+"dated contract for live quotes."
+msgstr "Busca MES y pulsa Intro para ver el historial continuo. Despliega el número de contratos para elegir un vencimiento o escribe un contrato como MESH7. IBKR requiere un contrato con vencimiento para las cotizaciones en directo."
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Select at least one moving average."
+msgstr "Selecciona al menos una media móvil."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Settings import failed. Your previous settings are intact. Choose Undo to "
+"cancel the next attempt."
+msgstr "No se han podido importar los ajustes. Se conservan los ajustes anteriores. Elige Deshacer para cancelar el siguiente intento."
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Show contracts"
+msgstr "Mostrar contratos"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show the current session beside the symbol. Hover for trading hours and the "
+"next change."
+msgstr "Muestra la sesión actual junto al símbolo. Pasa el cursor para ver el horario y el próximo cambio."
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"The timer limits the event log. Reports also include provider setup, "
+"connection attempts since launch or reset, and Local Charts’ Gateway "
+"activity since launch."
+msgstr "El temporizador limita el registro de eventos. Los informes también incluyen el estado de configuración de los proveedores, los intentos de conexión desde el inicio o el último restablecimiento y la actividad de Local Charts en Gateway desde el inicio."
+
+#: src/model/paper/mod.rs
+msgid ""
+"This paper future still uses the original contract size. Close the position "
+"and cancel any working orders before opening a new one."
+msgstr "Este futuro simulado conserva el tamaño de contrato original. Cierra la posición y cancela las órdenes activas antes de abrir otra."
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Trades around the clock. Feed availability may vary."
+msgstr "Operaciones las 24 horas. La disponibilidad de datos puede variar."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Update verified. Exit to install without reopening, or restart now."
+msgstr "Actualización verificada. Sal para instalarla sin volver a abrir la aplicación o reinicia ahora."
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid ""
+"Uses live regular-session quotes and today’s averages while Local Charts is "
+"open. No extra data requests."
+msgstr "Mientras Local Charts esté abierto, se usan cotizaciones en tiempo real de la sesión regular y las medias de hoy. Sin solicitudes de datos adicionales."
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from IB Gateway or TWS."
+msgstr "Esperando la lista de contratos de IB Gateway o TWS."
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Watchlists have no market caps."
+msgstr "Las listas de seguimiento no incluyen la capitalización bursátil."
+
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid ""
+"Watchlists have no market caps. Remove the market cap filter to continue."
+msgstr "Las listas de seguimiento no incluyen la capitalización bursátil. Quita el filtro de capitalización para continuar."
+
+#: src/ui/chart/legend/mod.rs
+msgid "Weekly bars needed"
+msgstr "Velas semanales necesarias"
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Within"
+msgstr "Distancia máxima"
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Within {gap}%"
+msgstr "A un máximo del {gap} %"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "{eligible} eligible · {skipped} skipped"
+msgstr "{eligible} aptas · {skipped} omitidas"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "{phase} in {duration}"
+msgstr "{phase} en {duration}"
+
+#: src/app/alert/local.rs
+msgid "{symbol} crossed the {ma} SMA"
+msgstr "{symbol} ha cruzado la SMA de {ma}"
+
+#: src/app/alert/local.rs
+msgid "{symbol} near the {ma} SMA"
+msgstr "{symbol} cerca de la SMA de {ma}"
+
+#: src/ui/chart/card/market_hours.rs
+msgctxt "market session"
+msgid "Open"
+msgstr "Abierto"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Frozen"
+msgstr "Congelada"
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Unverified"
+msgstr "Sin verificar"

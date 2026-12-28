@@ -77,6 +77,34 @@ fn a_strategy_does_not_run_on_a_series_that_is_no_price() {
 }
 
 #[test]
+fn a_broker_future_needs_verified_terms_to_size_an_order() {
+    use local_charts_market_core::{DataSource, market::session::SessionMode};
+    let market = |symbol| SymbolInfo::of_market(DataSource::Ibkr, symbol, SessionMode::Regular);
+    let point = "//@version=6\nindicator(\"I\")\nplot(syminfo.pointvalue)\n";
+    assert_eq!(
+        plotted(point, market("MESH7@CME.USD.FUT.123"))[0],
+        Some(5.0)
+    );
+    let unknown = market("DAX@EUREX.EUR.FUT.234");
+    assert_eq!(plotted(point, unknown.clone())[0], None);
+    let script = "//@version=6\nstrategy(\"S\")\nstrategy.entry(\"L\", strategy.long)\n";
+    let Err(RunError::Script(why)) = session(script, unknown).load_history(&hours(), None, None)
+    else {
+        panic!("a future with unknown contract size ran a strategy");
+    };
+    assert_eq!(why.code, "PINE4045");
+    assert!(why.message.contains("contract size"));
+    let continuous = market("MES@CME.USD.CONTFUT.123");
+    assert_eq!(plotted(point, continuous.clone())[0], Some(5.0));
+    let Err(RunError::Script(why)) = session(script, continuous).load_history(&hours(), None, None)
+    else {
+        panic!("a history-only continuous future ran a strategy");
+    };
+    assert_eq!(why.code, "PINE4045");
+    assert!(why.message.contains("dated futures contract"));
+}
+
+#[test]
 fn the_smallest_step_a_series_declares_is_the_one_scripts_read() {
     let script = "//@version=6\nindicator(\"I\")\nplot(syminfo.mintick)\n";
     let symbol = SymbolInfo {

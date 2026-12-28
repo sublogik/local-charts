@@ -99,8 +99,8 @@ impl Alpaca {
             )
         };
         let iex = snapshots("iex")?;
-        let mut quotes = parse(&iex, requests)?;
         let now = self.clock.now_ms();
+        let mut quotes = parse(&iex, requests, now)?;
         if !session::is_trading(now) {
             // IEX's own latest trade, where it was made outside the session, stands in while the
             // tape names none (the quarter of an hour after the close, or a tape that cannot be
@@ -307,6 +307,7 @@ fn extended_quote(
 fn parse<R: Borrow<QuoteRequest>>(
     body: &str,
     requests: &[R],
+    now_ms: i64,
 ) -> Result<HashMap<String, SourceQuote>, ProviderError> {
     let value = json(DataSource::Alpaca, body)?;
     let snapshots = value.as_object().ok_or_else(|| {
@@ -318,17 +319,17 @@ fn parse<R: Borrow<QuoteRequest>>(
         let Some(snapshot) = snapshots.get(request.symbol.as_str()) else {
             continue;
         };
-        let trade_ms = time(snapshot.pointer("/latestTrade"));
-        let Some((price, priced_ms)) = number(snapshot.pointer("/latestTrade/p"))
-            .map(|price| (price, trade_ms))
-            .or_else(|| {
-                let bar = snapshot.pointer("/dailyBar");
-                number(snapshot.pointer("/dailyBar/c")).map(|price| (price, time(bar)))
-            })
-            .filter(|(price, _)| *price > 0.0)
-        else {
+        // The price and its clock must come from the same object. In particular a
+        // missing or non-positive trade cannot lend its timestamp to a daily close.
+        let valid = |field| number(snapshot.pointer(field)).filter(|price| *price > 0.0);
+        let (price, priced_ms, daily) = if let Some(trade) = valid("/latestTrade/p") {
+            (trade, time(snapshot.pointer("/latestTrade")), false)
+        } else if let Some(close) = valid("/dailyBar/c") {
+            (close, time(snapshot.pointer("/dailyBar")), true)
+        } else {
             continue;
         };
+        let timestamp_ms = if daily { None } else { priced_ms };
         let volume = number(snapshot.pointer("/dailyBar/v"));
         quotes.insert(
             request.symbol.as_str().to_owned(),
@@ -337,7 +338,11 @@ fn parse<R: Borrow<QuoteRequest>>(
                 previous_day_price: priced_ms.and_then(|ms| close_before(snapshot, ms)),
                 volume_24h: volume,
                 volume_kind: volume.map(|_| VolumeKind::Shares),
-                timestamp_ms: trade_ms,
+                timestamp_ms,
+                trade_time_unknown: timestamp_ms.is_none(),
+                previous_close_only: daily
+                    && priced_ms
+                        .is_some_and(|at| session::local_day(at) < session::local_day(now_ms)),
                 ..SourceQuote::default()
             },
         );
@@ -385,6 +390,7 @@ mod tests {
                 QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "ZERO"),
                 QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "MISSING"),
             ],
+            1_705_417_200_000,
         )
         .unwrap();
         assert_eq!(quotes.len(), 2);
@@ -394,6 +400,38 @@ mod tests {
         assert_eq!(aapl.timestamp_ms, Some(1_705_417_200_000));
         assert_eq!(quotes["TSLA"].price, 200.0);
         assert_eq!(quotes["TSLA"].previous_day_price, None);
+        assert!(!aapl.trade_time_unknown && !aapl.previous_close_only);
+        assert!(quotes["TSLA"].trade_time_unknown);
+        assert!(!quotes["TSLA"].previous_close_only, "the bar has no date");
+    }
+
+    #[test]
+    fn an_untimed_trade_or_a_daily_close_cannot_become_a_live_trade() {
+        let at = parse_iso8601("2026-11-30T15:00:00Z").unwrap();
+        let body = r#"{
+            "AAPL":{"latestTrade":{"p":101.5},"dailyBar":{"c":99.0}},
+            "MSFT":{"latestTrade":{"p":0.0,"t":"2026-11-30T15:00:00Z"},"dailyBar":{"c":88.0,"t":"2026-11-27T05:00:00Z"}},
+            "NVDA":{"dailyBar":{"c":132.0,"t":"2026-11-30T05:00:00Z"}}
+        }"#;
+        let names = ["AAPL", "MSFT", "NVDA"];
+        let quotes = parse(
+            body,
+            &names.map(|symbol| QuoteRequest::plain(DataSource::Alpaca, symbol)),
+            at,
+        )
+        .unwrap();
+        for symbol in names {
+            assert!(quotes[symbol].trade_time_unknown);
+            assert_eq!(quotes[symbol].timestamp_ms, None);
+        }
+        assert_eq!(quotes["AAPL"].price, 101.5);
+        assert!(!quotes["AAPL"].previous_close_only);
+        assert_eq!(quotes["MSFT"].price, 88.0);
+        assert!(quotes["MSFT"].previous_close_only);
+        assert!(
+            !quotes["NVDA"].previous_close_only,
+            "a forming daily bar is not yesterday’s close"
+        );
     }
 
     /// The daily bars of Friday 27 and Wednesday 25 November 2026 (Thursday is a holiday), as
@@ -409,7 +447,7 @@ mod tests {
                 "prevDailyBar":{{"c":355.58,"t":"{previous}"}}}}}}"#
         );
         let request = QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "AAPL");
-        parse(&body, &[request]).unwrap()["AAPL"].previous_day_price
+        parse(&body, &[request], parse_iso8601(at).unwrap()).unwrap()["AAPL"].previous_day_price
     }
 
     #[test]
@@ -443,10 +481,16 @@ mod tests {
         let body = r#"{"AAPL":{"dailyBar":{"c":358.68,"t":"2026-11-27T05:00:00Z"},
             "prevDailyBar":{"c":355.58,"t":"2026-11-25T05:00:00Z"}}}"#;
         let request = QuoteRequest::plain(local_charts_market_core::DataSource::Alpaca, "AAPL");
-        let quotes = parse(body, &[request]).unwrap();
+        let quotes = parse(
+            body,
+            &[request],
+            parse_iso8601("2026-11-30T15:00:00Z").unwrap(),
+        )
+        .unwrap();
         assert_eq!(quotes["AAPL"].price, 358.68);
         assert_eq!(quotes["AAPL"].previous_day_price, Some(355.58));
         assert_eq!(quotes["AAPL"].timestamp_ms, None);
+        assert!(quotes["AAPL"].trade_time_unknown && quotes["AAPL"].previous_close_only);
     }
 
     const SNAPSHOTS: &str = r#"{"AAPL":{"latestTrade":{"p":190.5,"t":"2024-01-15T15:00:00Z"},"dailyBar":{"c":190,"v":1000},"prevDailyBar":{"c":188}}}"#;

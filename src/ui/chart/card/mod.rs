@@ -47,7 +47,7 @@ use eframe::egui::{
 use local_charts_market::error::ProviderError;
 use local_charts_market::venue::search::StockListing;
 use local_charts_market_core::market::bucket::Grid;
-use local_charts_market_core::market::quote::{ExtendedQuote, ExtendedSession};
+use local_charts_market_core::market::quote::ExtendedQuote;
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, PmSeries, Timeframe};
 use local_charts_pine::compiler::program::ChartTheme;
@@ -1278,6 +1278,7 @@ mod indicator_hit;
 mod legend;
 mod legend_change;
 mod live_overlays;
+mod market_hours;
 mod navigation;
 pub use navigation::KeyNavigation;
 mod overlay_card;

@@ -8,6 +8,7 @@ use crate::model::chart::events::new_york;
 use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
 use crate::model::watchlist::text::ImportReport;
 use crate::model::watchlist::{EntryId, WatchlistError, WatchlistInstrument, WatchlistNotice};
+use crate::service::ma_alerts::{self, MaAlertRule};
 use crate::service::screener::levels;
 use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
@@ -88,7 +89,22 @@ struct StockLevels {
     since: Option<Instant>,
     base: Option<levels::Snapshot>,
     pending: Option<Pending<Result<levels::Snapshot, String>>>,
-    alerts_mask: u16,
+    alerts: crate::store::frame_cache::ChangeCached<ma_alerts::Thresholds>,
+}
+
+/// Read and edit under one store lock so two tabs cannot overwrite one another. A rule set
+/// from a newer build that this version cannot decode must survive an attempted edit intact.
+fn save_ma_alert(
+    store: &crate::store::Store,
+    id: &InstrumentId,
+    edit: ma_alerts::Edit,
+) -> rusqlite::Result<bool> {
+    let mut rules: Vec<MaAlertRule> = store
+        .setting_strict(ma_alerts::SETTING_KEY)?
+        .unwrap_or_default();
+    ma_alerts::apply(&mut rules, id, edit);
+    store.set_setting(ma_alerts::SETTING_KEY, &rules)?;
+    Ok(edit.within_pct.is_some())
 }
 
 /// Reprices same-day regular-session moving averages using a fresher same-source regular mark.
@@ -104,14 +120,20 @@ fn reprice_regular_session(
     {
         return None;
     }
-    let mark = quote.shown().last?;
+    let mark = quote.shown().last.filter(|p| p.is_finite() && *p > 0.0)?;
     let priced_ms = quote.extended.map_or(quote.timestamp_ms, |extended| {
         Some(extended.regular_close_ms)
     })?;
     if priced_ms < base.fetched_ms {
         return None;
     }
-    if session::local_day(priced_ms) != base.levels.day {
+    // A provider can publish the last extended trade without a separate
+    // extended-hours block. "Market closed" alone does not make it the close.
+    let day = session::local_day(priced_ms);
+    if day != base.levels.day
+        || !session::is_trading_day(day)
+        || !(session::open_ms(day)..=session::close_ms(day)).contains(&priced_ms)
+    {
         return None;
     }
     let levels = base.levels.marked(base.levels.day, mark)?;
@@ -119,6 +141,39 @@ fn reprice_regular_session(
         fetched_ms: priced_ms,
         levels,
     })
+}
+
+/// Reuse a same-day snapshot beyond its normal lifetime only when a newer
+/// regular quote can bring it up to date. Always retain the original base so
+/// another tick is measured against the same history, without compounding.
+fn warm_sidebar_levels(
+    base: levels::Snapshot,
+    quote: Option<&WatchlistQuote>,
+    now_ms: i64,
+) -> Option<levels::Snapshot> {
+    if levels::day_rolled(base, now_ms) {
+        return None;
+    }
+    quote
+        .and_then(|q| reprice_regular_session(base, q))
+        .or_else(|| levels::is_fresh(base, now_ms).then_some(base))
+}
+
+/// Worker only. The first lookup can read disk. A warm mark on cached history
+/// saves a provider request even when that history is over a minute old.
+fn initial_sidebar_levels(
+    stock: &InstrumentId,
+    quote: Option<&WatchlistQuote>,
+    now_ms: i64,
+) -> Result<levels::Snapshot, String> {
+    if quote.is_some()
+        && let Some(base) = levels::cached(stock.source, &stock.symbol)
+        && warm_sidebar_levels(base, quote, now_ms).is_some()
+    {
+        return Ok(base);
+    }
+    levels::fetch(stock.source, &stock.symbol, now_ms)
+        .map_err(|e| crate::service::provider_message::message(&e))
 }
 
 impl WatchlistPane {
@@ -138,10 +193,10 @@ impl WatchlistPane {
                 since: Some(Instant::now()),
                 base: None,
                 pending: None,
-                alerts_mask: 0,
+                alerts: Default::default(),
             };
             card.data = None;
-            card.active_ma_alerts = 0;
+            card.alerts = Default::default();
         }
         let Some(id) = &job.key else { return };
         if card.retry {
@@ -179,7 +234,7 @@ impl WatchlistPane {
             return;
         }
         if let Some(mut base) = job.base {
-            if let Some(cached) = levels::cached(id.source, &id.symbol)
+            if let Some(cached) = levels::in_memory(id.source, &id.symbol)
                 && cached.fetched_ms > base.fetched_ms
             {
                 base = cached;
@@ -206,17 +261,10 @@ impl WatchlistPane {
         if card.data.is_some() {
             return;
         }
-        if let Some(held) = levels::cached(id.source, &id.symbol)
-            && !levels::day_rolled(held, now_ms)
-            && (levels::is_fresh(held, now_ms)
-                || quote
-                    .and_then(|q| reprice_regular_session(held, q))
-                    .is_some())
+        if let Some(held) = levels::in_memory(id.source, &id.symbol)
+            && let Some(shown) = warm_sidebar_levels(held, quote, now_ms)
         {
             job.base = Some(held);
-            let shown = quote
-                .and_then(|q| reprice_regular_session(held, q))
-                .unwrap_or(held);
             card.data = Some(Ok(shown));
             ctx.request_repaint();
             return;
@@ -228,13 +276,11 @@ impl WatchlistPane {
             return;
         }
         let stock = id.clone();
+        let quote = quote.cloned();
         job.pending = Some(work_queue::start_for(
             stock.source,
             Some(ctx.into()),
-            move || {
-                levels::fetch(stock.source, &stock.symbol, crate::clock::now_ms())
-                    .map_err(|e| crate::service::provider_message::message(&e))
-            },
+            move || initial_sidebar_levels(&stock, quote.as_ref(), crate::clock::now_ms()),
         ));
     }
     pub(super) fn is_visible(&self) -> bool {
@@ -470,51 +516,40 @@ impl ChartWorkspace {
             .and_then(|id| self.quote_book.get_at_chart(id, now_ms));
         self.watchlist_pane
             .sync_levels(ctx, level_quote.as_ref(), now_ms);
-        if let Some(id) = self.watchlist_pane.sidebar.stock.request.clone() {
-            if let Some(ma_index) = self.watchlist_pane.sidebar.stock.toggle_ma_alert.take() {
-                let mut rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
-                    .setting(crate::service::ma_alerts::SETTING_KEY)
-                    .unwrap_or_default();
-                let added = crate::service::ma_alerts::toggle_rule(
-                    &mut rules, id.source, &id.symbol, ma_index, 0.25,
-                );
-                let result =
-                    lock(&self.store).set_setting(crate::service::ma_alerts::SETTING_KEY, &rules);
-                match result {
-                    Ok(()) => {
-                        let mask =
-                            crate::service::ma_alerts::active_mask(&rules, id.source, &id.symbol);
-                        self.watchlist_pane.levels.alerts_mask = mask;
-                        self.watchlist_pane.sidebar.stock.active_ma_alerts = mask;
-                        let msg = if added {
-                            tr!("MA alert added.")
-                        } else {
-                            tr!("MA alert removed.")
-                        };
-                        self.announce(msg.to_owned(), false);
-                    }
-                    Err(error) => {
-                        self.announce(
-                            crate::i18n::tr!("Could not save that choice: {error}", error = error),
-                            true,
-                        );
-                    }
-                }
-            } else if self.watchlist_pane.levels.alerts_mask
-                != self.watchlist_pane.sidebar.stock.active_ma_alerts
-                || (self.watchlist_pane.levels.alerts_mask == 0
-                    && self
+        if let Some(id) = self.watchlist_pane.sidebar.stock.request.as_ref() {
+            let alerts = &mut self.watchlist_pane.sidebar.stock.alerts;
+            let change = alerts.edit.take();
+            let saved = {
+                let store = lock(&self.store);
+                let saved = change.map(|edit| save_ma_alert(&store, id, edit));
+                alerts.active =
+                    *self
                         .watchlist_pane
                         .levels
-                        .since
-                        .is_some_and(|t| t.elapsed() < Duration::from_millis(50)))
-            {
-                let rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
-                    .setting(crate::service::ma_alerts::SETTING_KEY)
-                    .unwrap_or_default();
-                let mask = crate::service::ma_alerts::active_mask(&rules, id.source, &id.symbol);
-                self.watchlist_pane.levels.alerts_mask = mask;
-                self.watchlist_pane.sidebar.stock.active_ma_alerts = mask;
+                        .alerts
+                        .get(store.change_stamp(), || {
+                            let rules: Vec<MaAlertRule> =
+                                store.setting(ma_alerts::SETTING_KEY).unwrap_or_default();
+                            ma_alerts::thresholds(&rules, id)
+                        });
+                saved
+            };
+            // The chart can show an estimated last price. Only a real quote can arm the monitor.
+            alerts.has_regular_trade = alerts.active.iter().any(Option::is_some)
+                && self
+                    .quote_book
+                    .get(id)
+                    .is_some_and(|q| ma_alerts::regular_trade(id.source, &q, now_ms).is_some());
+            if let Some(result) = saved {
+                match result {
+                    Ok(true) => self.announce(tr!("MA alert added.").to_owned(), false),
+                    Ok(false) => self.announce(tr!("MA alert removed.").to_owned(), false),
+                    Err(error) => self.announce(
+                        tr!("Could not save that choice: {error}", error = error),
+                        true,
+                    ),
+                }
+                ctx.request_repaint();
             }
         }
         // Only the rows on screen ask for prices, not every list in the library.
@@ -543,42 +578,6 @@ impl ChartWorkspace {
         self.quote_coordinator
             .set_sidebar_demand(self.id, Vec::new(), false);
         self.quote_coordinator.set_sidebar_focus(self.id, None);
-    }
-
-    pub(super) fn tick_ma_alerts(&mut self) {
-        use std::sync::Mutex;
-        use std::sync::atomic::{AtomicI64, Ordering};
-        static LAST_MA_CHECK_MS: AtomicI64 = AtomicI64::new(0);
-        static MA_EVALUATOR: std::sync::LazyLock<Mutex<crate::service::ma_alerts::Evaluator>> =
-            std::sync::LazyLock::new(Mutex::default);
-        const CHECK_EVERY_MS: i64 = 5_000;
-
-        let now = crate::clock::now_ms();
-        let last = LAST_MA_CHECK_MS.load(Ordering::Relaxed);
-        if now - last < CHECK_EVERY_MS {
-            return;
-        }
-        LAST_MA_CHECK_MS.store(now, Ordering::Relaxed);
-        let rules: Vec<crate::service::ma_alerts::MaAlertRule> = lock(&self.store)
-            .setting(crate::service::ma_alerts::SETTING_KEY)
-            .unwrap_or_default();
-        if rules.is_empty() {
-            return;
-        }
-        let fired = lock(&MA_EVALUATOR).evaluate(&rules, |id| self.quote_book.get(id));
-        for hit in fired {
-            let ma_name = crate::ui::workspace::screener::ma::name(usize::from(hit.ma_index));
-            let body = format!(
-                "${:.2} (MA ${:.2}, {:+.2}%)",
-                hit.price, hit.ma_level, hit.distance_pct
-            );
-            crate::service::alert::macos_notifications::send_desktop_toast(
-                format!("ma-alert:{}:{ma_name}", hit.symbol),
-                format!("Local Charts — {} {ma_name}", hit.symbol),
-                body.clone(),
-            );
-            self.announce(format!("{} {ma_name} · {body}", hit.symbol), false);
-        }
     }
 
     fn apply_watchlist_actions(&mut self, actions: Vec<WatchlistAction>, ctx: &egui::Context) {
@@ -840,6 +839,41 @@ mod tests {
     use local_charts_market_core::{DataSource, InstrumentId};
     use std::sync::{Arc, Mutex};
 
+    #[test]
+    fn ma_alert_changes_preserve_other_tabs_and_refuse_unreadable_rules() {
+        use crate::service::ma_alerts::{self, Edit, MaAlertRule};
+        let store = Store::open_in_memory().unwrap();
+        let apple = InstrumentId::new(DataSource::Yahoo, "AAPL");
+        let other = InstrumentId::new(DataSource::Ibkr, "AAPL");
+        let edit = Edit {
+            ma_index: 5,
+            within_pct: Some(0.25),
+        };
+        super::save_ma_alert(&store, &apple, edit).unwrap();
+        super::save_ma_alert(&store, &other, edit).unwrap();
+        super::save_ma_alert(
+            &store,
+            &apple,
+            Edit {
+                within_pct: Some(0.0),
+                ..edit
+            },
+        )
+        .unwrap();
+        let rules: Vec<MaAlertRule> = store.setting(ma_alerts::SETTING_KEY).unwrap();
+        assert_eq!(rules.len(), 2);
+        assert_eq!(ma_alerts::thresholds(&rules, &apple)[5], Some(0.0));
+        assert_eq!(ma_alerts::thresholds(&rules, &other)[5], Some(0.25));
+        store
+            .set_setting(ma_alerts::SETTING_KEY, &"future rules")
+            .unwrap();
+        assert!(super::save_ma_alert(&store, &other, edit).is_err());
+        assert_eq!(
+            store.setting::<String>(ma_alerts::SETTING_KEY).unwrap(),
+            "future rules"
+        );
+    }
+
     fn frame(
         ctx: &egui::Context,
         workspace: &mut ChartWorkspace,
@@ -938,7 +972,7 @@ mod tests {
 
     #[test]
     fn regular_session_repricing_updates_same_day_levels_and_excludes_extended_hours() {
-        use super::reprice_regular_session;
+        use super::{reprice_regular_session, warm_sidebar_levels};
         use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
         use crate::service::screener::levels::Snapshot;
         use local_charts_market_core::calendar::days_from_civil;
@@ -969,6 +1003,22 @@ mod tests {
         assert_eq!(repriced.levels.close, 120.0);
         assert_eq!(repriced.levels.levels[0], Some(91.0));
 
+        // Both the frame-safe in-memory probe and the deferred disk probe
+        // can reuse a warm same-session base without asking for more history.
+        let warm = Snapshot {
+            fetched_ms: fetched_ms - 300_000,
+            ..base
+        };
+        let now = fetched_ms + 30_000;
+        assert_eq!(warm_sidebar_levels(base, None, now), Some(base));
+        assert_eq!(warm_sidebar_levels(warm, None, now), None);
+        assert_eq!(warm_sidebar_levels(warm, Some(&live), now), Some(repriced));
+        assert_eq!(warm.levels.close, 100.0);
+        assert_eq!(
+            warm_sidebar_levels(warm, Some(&live), session::open_ms(day + 1)),
+            None
+        );
+
         // Extended-hours quote uses regular_close and regular_close_ms, NEVER ext.price.
         let close_ms = session::close_ms(day);
         let post_market = WatchlistQuote {
@@ -988,6 +1038,11 @@ mod tests {
         let regular_close = reprice_regular_session(base, &post_market).unwrap();
         assert_eq!(regular_close.fetched_ms, close_ms);
         assert_eq!(regular_close.levels.close, 105.0);
+        let after_hours_only = WatchlistQuote {
+            extended: None,
+            ..post_market
+        };
+        assert_eq!(reprice_regular_session(base, &after_hours_only), None);
 
         // Stale, delayed, close-only, and next-day quotes never reprice the snapshot.
         let stale = WatchlistQuote {

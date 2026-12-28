@@ -68,7 +68,7 @@ fn collect(s: &Snapshot, p: Preset, filter: &Filters, m: &mut Metrics) {
     }
 }
 impl Run {
-    pub(super) fn financial_match(&self, ticker: &str, m: &mut Metrics) -> bool {
+    pub(super) fn financial_match(&self, ticker: &str, m: &mut Metrics) -> Option<bool> {
         let p = self.screen.preset;
         let f = &self.screen.filters;
         let service = crate::service::fundamentals::for_screen();
@@ -99,16 +99,7 @@ impl Run {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
-        if f.active(p).any(|(id, r)| {
-            id.financial()
-                && id
-                    .reading(m, local_charts_market_core::screener::Cap::Unknown, r)
-                    .is_none()
-        }) {
-            lock(&self.updates).missing_financials += 1;
-            return false;
-        }
-        f.matches_financials(p, m)
+        f.financial_verdict(p, m)
     }
 }
 #[cfg(test)]

@@ -13,6 +13,10 @@ fn all_five_sources_have_guides_and_aliases_find_the_intended_instructions() {
     }
     for (query, topic) in [
         ("ibkr", Topic::Ibkr),
+        ("MES futures", Topic::Ibkr),
+        ("MESH7", Topic::Ibkr),
+        ("market session", Topic::Sessions),
+        ("hide feeds", Topic::Feeds),
         ("schwabs", Topic::Schwab),
         ("CALLBACK", Topic::Schwab),
         ("Polygon.io", Topic::Massive),
@@ -34,6 +38,8 @@ fn all_five_sources_have_guides_and_aliases_find_the_intended_instructions() {
         ("copy window", Topic::Capture),
         ("KRX", Topic::Feeds),
         ("numpad", Topic::Feeds),
+        ("MA alerts", Topic::Studies),
+        ("calendar reminders", Topic::Calendar),
         ("CPI", Topic::Calendar),
         ("NFP", Topic::Calendar),
         ("jobless claims", Topic::Calendar),

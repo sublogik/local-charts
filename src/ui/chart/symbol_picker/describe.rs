@@ -83,6 +83,9 @@ pub fn pair_line(result: &SearchResult) -> String {
 /// The line under the preview's ticker: `Bitcoin / Tether`, or the company or coin alone; the
 /// pair while no name is known.
 pub fn headline(result: &SearchResult, names: &AssetNames) -> String {
+    if result.future.is_some() {
+        return column(result, names);
+    }
     let named = match result.source {
         DataSource::Polymarket | DataSource::Kalshi => String::new(),
         _ => both(names),

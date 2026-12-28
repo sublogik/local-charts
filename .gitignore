@@ -18,5 +18,6 @@
 /packaging/flatpak/cargo-sources.json
 /.DS_Store
 *.profraw
+/.codex-attachments/
 /.pine-corpus
 /.idea

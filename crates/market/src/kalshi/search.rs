@@ -205,6 +205,7 @@ impl SymbolSearch for Kalshi {
                     let price = ask.or_else(|| probability(&market["last_price_dollars"]));
                     results.push(SearchResult {
                         etf: false,
+                        future: None,
                         symbol: label.to_owned(),
                         full_symbol: format!("{series_ticker}/{market_ticker}"),
                         source: local_charts_market_core::DataSource::Kalshi,

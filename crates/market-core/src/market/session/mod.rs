@@ -10,6 +10,7 @@
 //!
 //! The forex trading day, which rolls over at 17:00 New York on the same clock, is [`forex`].
 
+pub mod clock;
 pub mod forex;
 mod toronto;
 

@@ -331,7 +331,13 @@ impl TicketDraft {
     }
 
     pub fn notional(&self) -> Option<f64> {
-        Some(self.quantity()? * self.valuation_price()? * self.instrument.contract_multiplier)
+        Some(self.quantity()? * self.valuation_price()? * self.multiplier()?)
+    }
+
+    /// No notionals, margins, or cash sizing for an unverified future.
+    fn multiplier(&self) -> Option<f64> {
+        let multiplier = self.instrument.contract_multiplier;
+        (multiplier.is_finite() && multiplier > 0.0).then_some(multiplier)
     }
 
     /// The part of this order that closes the opposite open position.
@@ -346,7 +352,7 @@ impl TicketDraft {
         let quantity = self.quantity()?;
         let price = self.valuation_price()?;
         let exposure = (quantity - self.reducible_quantity()).max(0.0);
-        Some(exposure * price * self.instrument.contract_multiplier / self.leverage.max(1.0))
+        Some(exposure * price * self.multiplier()? / self.leverage.max(1.0))
     }
 
     pub fn estimated_fee(&self) -> Option<f64> {
@@ -356,7 +362,7 @@ impl TicketDraft {
             PaperCommissionConfiguration::None => None,
             PaperCommissionConfiguration::FixedPerOrder { value } => Some(value),
             PaperCommissionConfiguration::Percentage { value } => {
-                Some(quantity * price * self.instrument.contract_multiplier * value / 100.0)
+                Some(quantity * price * self.multiplier()? * value / 100.0)
             }
             PaperCommissionConfiguration::PerContract { value } => Some(quantity * value),
         }
@@ -440,10 +446,18 @@ impl TicketDraft {
         if price <= 0.0 {
             return None;
         }
-        let raw = funds * fraction.min(1.0) * self.leverage.max(1.0)
-            / (price * self.instrument.contract_multiplier);
+        if self.instrument.is_legacy_future() {
+            let quantity = rounded_down(
+                self.reducible_quantity() * fraction.min(1.0),
+                self.instrument.quantity_increment,
+            );
+            return (quantity > 0.0).then_some(quantity);
+        }
+        let raw =
+            funds * fraction.min(1.0) * self.leverage.max(1.0) / (price * self.multiplier()?);
         let rounded = rounded_down(raw, self.instrument.quantity_increment);
-        (rounded >= self.instrument.minimum_quantity && rounded > 0.0).then_some(rounded)
+        (rounded.is_finite() && rounded >= self.instrument.minimum_quantity && rounded > 0.0)
+            .then_some(rounded)
     }
 
     pub fn request(&self, account_id: u64) -> Option<PaperOrderRequest> {
@@ -532,6 +546,16 @@ mod tests {
         draft.last = Some(100.0);
         draft.available_funds = Some(10_000.0);
         draft
+    }
+
+    #[test]
+    fn unverified_contract_has_no_ticket_estimates_or_cash_size() {
+        let mut ticket = draft();
+        ticket.instrument = PaperInstrument::chart("/UNKNOWN", "/UNKNOWN", DataSource::Schwab);
+        ticket.quantity_text = "1".to_owned();
+        assert_eq!(ticket.quantity_for_funds_fraction(1.0), None);
+        assert_eq!(ticket.notional(), None);
+        assert_eq!(ticket.required_margin(), None);
     }
 
     #[test]

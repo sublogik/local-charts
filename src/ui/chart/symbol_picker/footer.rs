@@ -23,6 +23,8 @@ pub(super) struct Footer<'a> {
     pub added: Option<&'a str>,
     /// Escape leads back instead of closing.
     pub goes_back: bool,
+    /// A continuous series opens on Return and discloses contracts with the arrow keys.
+    pub family_open: Option<bool>,
 }
 
 /// The keys that work here, and the button for ticked choices, whose press is returned. A narrow
@@ -33,6 +35,13 @@ pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
         Hint::new(&["↑", "↓"], tr!("Navigate")),
         Hint::new(&["↵"], footer.return_hint),
     ];
+    if let Some(open) = footer.family_open {
+        hints.push(if open {
+            Hint::new(&["←"], tr!("Hide contracts"))
+        } else {
+            Hint::new(&["→"], tr!("Show contracts"))
+        });
+    }
     hints.extend(footer.offer.others().map(|kind| {
         if kind == PickKind::Overlay {
             Hint::new(&["⌥", "↵"], tr!("Compare"))
@@ -108,6 +117,8 @@ pub(super) fn show(ui: &mut Ui, area: Rect, footer: Footer) -> bool {
             tr!("Add to this tab"),
             tr!("Switch tab"),
             tr!("Navigate"),
+            tr!("Show contracts"),
+            tr!("Hide contracts"),
         ],
     );
     pressed
@@ -121,6 +132,11 @@ pub(super) fn return_hint(
     replacing: Option<&str>,
     list: &str,
 ) -> String {
+    if let Some(Item::Family(family)) = item
+        && family.market().is_none()
+    {
+        return family.action().to_owned();
+    }
     match offer.primary {
         Primary::Fold { open: true } => tr!("Hide choices").to_owned(),
         Primary::Fold { open: false } => tr!("Show choices").to_owned(),

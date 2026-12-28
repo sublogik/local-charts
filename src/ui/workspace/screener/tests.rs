@@ -12,6 +12,7 @@ struct Rig {
     size: egui::Vec2,
     words: Vec<(String, Pos2)>,
     copied: Vec<String>,
+    watchlists: Vec<crate::model::watchlist::Watchlist>,
 }
 
 impl Rig {
@@ -48,6 +49,7 @@ impl Rig {
             size: vec2(w, h),
             words: Vec::new(),
             copied: Vec::new(),
+            watchlists: Vec::new(),
         }
     }
     fn frame(&mut self, events: Vec<Event>) -> Option<Action> {
@@ -60,6 +62,11 @@ impl Rig {
             time: Some(self.now),
             ..Default::default()
         };
+        let preview = self
+            .watchlists
+            .iter()
+            .find(|list| Some(list.id) == self.prefs.watchlist)
+            .map(|list| crate::model::screener::WatchlistPreview::new(list, self.prefs.source));
         let mut output = ctx.run_ui(raw, |ui| {
             action = self
                 .view
@@ -68,6 +75,8 @@ impl Rig {
                     &mut self.prefs,
                     Input {
                         rows: &self.rows,
+                        watchlists: &self.watchlists,
+                        watchlist: preview.as_ref(),
                         checked: 50,
                         total: 50,
                         stamp: 1_797_987_600_000,
@@ -752,7 +761,9 @@ fn screener_shortcut_gallery() {
                     &mut rig.prefs,
                     Input {
                         rows: &rig.rows,
-                        stamp: 1234,
+                        checked: rig.rows.len(),
+                        total: rig.rows.len(),
+                        stamp: 1_797_987_600_000,
                         ..Default::default()
                     },
                 );
@@ -762,6 +773,102 @@ fn screener_shortcut_gallery() {
             }
         }
     }
+}
+
+#[test]
+fn screener_watchlist_gallery() {
+    use crate::model::screener::WatchlistPreview;
+    use crate::model::watchlist::{Watchlist, WatchlistInstrument};
+    use crate::ui::render_tests::{Clicker, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut rig = Rig::new(1320., 760.);
+    let mut list = Watchlist::new("Momentum");
+    for (source, ticker) in [
+        (DataSource::Ibkr, "ALDR"),
+        (DataSource::Ibkr, "KMET"),
+        (DataSource::Ibkr, "BRCH"),
+        (DataSource::Ibkr, "ORBN"),
+        (DataSource::Schwab, "ELDR"),
+        (DataSource::Binance, "BTCUSDT"),
+    ] {
+        list.push_unchecked(WatchlistInstrument::from_market(source, ticker, ticker));
+    }
+    let preview = WatchlistPreview::new(&list, DataSource::Ibkr);
+    let lists = [list, Watchlist::new("Earnings")];
+    let mut clicker = Clicker::new(rig.size);
+    clicker.context().set_pixels_per_point(1.);
+    egui_extras::install_image_loaders(&clicker.context());
+    let mut render = |ui: &mut egui::Ui| {
+        let _ = rig.view.show(
+            ui.ctx(),
+            &mut rig.prefs,
+            Input {
+                watchlists: &lists,
+                watchlist: Some(&preview),
+                ..Default::default()
+            },
+        );
+    };
+    for pass in 0..5 {
+        if pass == 1 {
+            clicker.context().set_pixels_per_point(1.);
+        }
+        clicker.frame(vec![], &mut render);
+    }
+    clicker.click_text(tr!("US stocks"), &mut render);
+    clicker.save("screener-watchlist-scope", &mut render);
+    clicker.click_text(tr!("Watchlist"), &mut render);
+    clicker.save("screener-watchlist-preview", &mut render);
+    clicker.click_text("Momentum", &mut render);
+    clicker.save("screener-watchlist-lists", &mut render);
+}
+
+#[test]
+fn selecting_watchlist_previews_same_feed_stocks_and_requires_explicit_cap_removal() {
+    use crate::model::watchlist::{Watchlist, WatchlistInstrument};
+    use local_charts_market_core::screener::Metric;
+    let mut rig = Rig::new(1500., 880.);
+    let mut list = Watchlist::new("Focus");
+    list.push_unchecked(WatchlistInstrument::from_market(
+        DataSource::Ibkr,
+        "AMD",
+        "AMD",
+    ));
+    list.push_unchecked(WatchlistInstrument::from_market(
+        DataSource::Schwab,
+        "NVDA",
+        "NVDA",
+    ));
+    let id = list.id;
+    rig.watchlists.push(list);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("US stocks")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Watchlist")), None);
+    rig.settle();
+    assert_eq!(rig.prefs.watchlist, Some(id));
+    assert!(rig.words.iter().any(|(line, _)| line.contains("1 eligible")
+        && line.contains("AMD")
+        && !line.contains("NVDA")));
+    assert!(
+        rig.prefs
+            .filters()
+            .rule(rig.prefs.preset, Metric::MarketCap)
+            .is_some()
+    );
+    assert_eq!(rig.click(rig.word("Refresh")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Remove market cap filter")), None);
+    rig.settle();
+    assert!(
+        rig.prefs
+            .filters()
+            .rule(rig.prefs.preset, Metric::MarketCap)
+            .is_none()
+    );
+    assert_eq!(rig.click(rig.word("Refresh")), Some(Action::Run));
 }
 
 #[test]
@@ -934,4 +1041,147 @@ fn missing_sec_contact_shows_a_clickable_setup_button() {
     )
     .or(action);
     assert_eq!(action, Some(Action::SecSettings));
+}
+
+#[test]
+fn selected_mas_editor_stages_choices_and_keeps_ranking_independent() {
+    use local_charts_market_core::screener::{MaRequirement, Metric, ProximityUnit};
+    let mut rig = Rig::new(1560., 870.);
+    rig.prefs.selected_mas = 1 << 3;
+    rig.prefs.ma_dollars = true;
+    rig.settle();
+    let original = rig.prefs.clone();
+    assert_eq!(rig.click(rig.word("Add filter")), None);
+    rig.settle();
+    rig.frame(vec![Event::Text("moving averages".into())]);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Near selected MAs")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("1W")), None);
+    assert_eq!(rig.prefs.filters(), original.filters());
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Apply")), None);
+    rig.settle();
+    let saved = rig.prefs.filters().ma_selection().unwrap();
+    assert_eq!(saved.mask, (1 << 3) | (15 << 4));
+    assert_eq!(saved.requirement, MaRequirement::Any);
+    assert_eq!(saved.proximity.unit, ProximityUnit::Dollars);
+    assert_eq!(rig.prefs.selected_mas, original.selected_mas);
+    assert_eq!(rig.click(rig.word("$0.25")), None);
+    rig.settle();
+    rig.frame(vec![Event::Text("$0.05".into())]);
+    rig.frame(hotkey(egui::Key::Enter, egui::Modifiers::NONE));
+    rig.settle();
+    let filters = rig.prefs.filters();
+    assert_eq!(filters.ma_selection(), Some(saved));
+    assert_eq!(
+        filters
+            .rule(rig.prefs.preset, Metric::MaSelected)
+            .unwrap()
+            .value,
+        0.05
+    );
+    rig.view.desk.open(&rig.prefs, Metric::MaSelected);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("1M")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Cancel")), None);
+    assert_eq!(rig.prefs.filters(), filters);
+    for (from, to, requirement) in [
+        ("Any", "At least", MaRequirement::AtLeast(2)),
+        ("At least", "All", MaRequirement::All),
+    ] {
+        rig.view.desk.open(&rig.prefs, Metric::MaSelected);
+        rig.settle();
+        assert_eq!(rig.click(rig.word(from)), None);
+        rig.settle();
+        assert_eq!(rig.click(rig.word(to)), None);
+        rig.settle();
+        assert_eq!(rig.click(rig.word("Apply")), None);
+        rig.settle();
+        assert_eq!(
+            rig.prefs.filters().ma_selection().unwrap().requirement,
+            requirement
+        );
+    }
+    rig.view.desk.open(&rig.prefs, Metric::MaSelected);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Remove")), None);
+    assert_eq!(rig.prefs.filters(), original.filters());
+}
+
+#[test]
+fn selected_mas_saved_screen_gallery() {
+    use crate::model::screener::Screen as Saved;
+    use crate::ui::render_tests::{Clicker, gallery_dir};
+    use local_charts_market_core::screener::{MaRequirement, MaSelection, Metric};
+    let mut rig = Rig::new(1400., 780.);
+    let p = rig.prefs.preset;
+    let mut filters = rig.prefs.filters();
+    let id = Metric::MaSelected;
+    let group = MaSelection {
+        mask: (1 << 0) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 9),
+        requirement: MaRequirement::AtLeast(2),
+        ..Default::default()
+    };
+    assert!(filters.set(p, id, Some(id.suggested(p))));
+    assert!(filters.set_ma_selection(group));
+    rig.prefs.set_filters(filters.clone());
+    rig.prefs.sort_column = Some(table::Column::MatchingMas);
+    rig.prefs.sort_ascending = Some(true);
+    let captured = Saved::capture(&rig.prefs, table::Section::Averages);
+    let raw = screens::export_json("At least two MAs", &captured).unwrap();
+    rig.prefs.clear_rules();
+    assert_eq!(rig.prefs.sort_column, None);
+    assert_eq!(rig.prefs.sort_ascending, None);
+    let (_, restored) = screens::parse_import_json(&raw).unwrap().pop().unwrap();
+    assert_eq!(restored, captured);
+    restored.apply(&mut rig.prefs);
+    assert_eq!(rig.prefs.filters(), filters);
+    assert_eq!(rig.prefs.sort_column, Some(table::Column::MatchingMas));
+    assert_eq!(rig.prefs.sort_ascending, Some(true));
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut screen = Clicker::new(rig.size);
+    screen.context().set_pixels_per_point(1.);
+    egui_extras::install_image_loaders(&screen.context());
+    rig.view.section = restored.section;
+    rig.view.desk.browse = true;
+    rig.view.desk.search = "moving averages".to_owned();
+    rig.view.desk.open(&rig.prefs, id);
+    for (i, row) in rig.rows.iter_mut().enumerate() {
+        row.data.averages.levels[0] = Some(32.04);
+        row.data.averages.levels[2] = Some(32.12);
+        row.data.averages.levels[3] = Some(31.94);
+        row.data.averages.levels[6] = Some(31.99 + i as f64 * 0.25);
+    }
+    let frame = |ui: &mut Ui, rig: &mut Rig| {
+        rig.view.show(
+            ui.ctx(),
+            &mut rig.prefs,
+            Input {
+                rows: &rig.rows,
+                checked: rig.rows.len(),
+                total: rig.rows.len(),
+                stamp: 1_765_393_200_000,
+                ..Default::default()
+            },
+        );
+    };
+    let mut draw = |ui: &mut Ui| frame(ui, &mut rig);
+    for _ in 0..6 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("screen-ma-selection", &mut draw);
+    screen.click_text("At least", &mut draw);
+    screen.save("screen-ma-menu", &mut draw);
+    screen.click_text("Any", &mut draw);
+    screen.click_text("Cancel", &mut draw);
+    rig.view.desk.browse = false;
+    let mut draw = |ui: &mut Ui| frame(ui, &mut rig);
+    for _ in 0..4 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("screen-ma-matches", &mut draw);
 }

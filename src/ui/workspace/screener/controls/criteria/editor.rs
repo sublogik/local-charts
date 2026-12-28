@@ -88,14 +88,8 @@ fn choose(ui: &mut Ui, key: &str, label: &str, items: &[&str], which: usize) -> 
         text,
         theme::text_primary(),
     );
-    let width = kit::menu_width_for(ui, items, 156.).min(312.);
-    let popup = egui::Popup::menu(&response)
-        .align(egui::RectAlign::BOTTOM_END)
-        .frame(kit::menu_frame())
-        .width(width);
     let mut choice = None;
-    kit::show_popup(&response, popup, |ui| {
-        ui.set_min_width(width - kit::MENU_FRAME_MARGIN);
+    kit::fitted_menu(ui, &response, egui::RectAlign::BOTTOM_END, items, |ui| {
         egui::ScrollArea::vertical()
             .max_height(kit::MENU_MAX_HEIGHT)
             .show(ui, |ui| {
@@ -217,6 +211,61 @@ fn help(ui: &mut Ui, text: &str) {
     ui.add(egui::Label::new(kit::text(text, 12.5, kit::REGULAR, theme::text_secondary())).wrap());
 }
 
+fn selection_controls(ui: &mut Ui, d: &mut Draft) {
+    let group = &mut d.selection;
+    let clear = group.mask == ALL_MAS;
+    let toggle = if clear {
+        tr!("Clear")
+    } else {
+        tr!("Select all")
+    };
+    let row = strip(ui, 31.);
+    let start = row.right() - (size(ui, toggle, 12., kit::MEDIUM) + 10.).min(row.width() * 0.48);
+    let control = hit(ui, row.with_min_x(start), "all-levels", toggle);
+    hover(ui, &control);
+    if control.clicked() {
+        group.mask = if clear { 0 } else { ALL_MAS };
+    }
+    ma::label(
+        ui,
+        row.with_max_x(start - 5.),
+        tr!("Moving averages"),
+        false,
+        theme::text_secondary(),
+        12.,
+        kit::MEDIUM,
+    );
+    ma::label(
+        ui,
+        control.rect,
+        toggle,
+        true,
+        theme::text_primary(),
+        12.,
+        kit::MEDIUM,
+    );
+    average_grid(ui, &mut group.mask);
+    line(ui, ui.min_rect());
+    let current = match group.requirement {
+        MaRequirement::Any => 0,
+        MaRequirement::AtLeast(_) => 1,
+        MaRequirement::All => 2,
+    };
+    let labels = [tr!("Any"), tr!("At least"), tr!("All")];
+    if let Some(i) = choose(ui, "match-levels", tr!("Match"), &labels, current) {
+        group.requirement = match i {
+            1 => MaRequirement::AtLeast(1),
+            2 => MaRequirement::All,
+            _ => MaRequirement::Any,
+        };
+    }
+    if let MaRequirement::AtLeast(n) = &mut group.requirement {
+        let max = group.mask.count_ones().max(1) as u16;
+        stepper(ui, tr!("Minimum"), &mut d.period, max);
+        *n = d.period.trim().parse().unwrap_or(0);
+    }
+}
+
 fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
     let id = d.id;
     if id.statement() {
@@ -321,15 +370,26 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
         ) {
             d.rule.period = i as u16;
         }
-        let unit_idx = usize::from(d.proximity.unit == ProximityUnit::Dollars);
+    } else if id == MaSelected {
+        selection_controls(ui, d);
+    }
+    if matches!(id, MaDistance | MaSelected) {
+        let mode = &mut d.selection.proximity;
+        let unit_idx = usize::from(mode.unit == ProximityUnit::Dollars);
         if let Some(i) = choose(ui, "proximity-unit", tr!("Unit"), &["%", "$"], unit_idx) {
-            d.proximity.unit = if i == 0 {
+            let next_unit = if i == 0 {
                 ProximityUnit::Percent
             } else {
                 ProximityUnit::Dollars
             };
+            for text in [&mut d.value, &mut d.upper] {
+                if let Some(n) = amount::parse(amount_metric(id, mode.unit), text) {
+                    *text = caption(amount_metric(id, next_unit), n);
+                }
+            }
+            mode.unit = next_unit;
         }
-        let side_idx = match d.proximity.side {
+        let side_idx = match mode.side {
             ProximitySide::Any => 0,
             ProximitySide::Above => 1,
             ProximitySide::Below => 2,
@@ -341,7 +401,7 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
             &[tr!("Either side"), tr!("Above"), tr!("Below")],
             side_idx,
         ) {
-            d.proximity.side = match i {
+            mode.side = match i {
                 1 => ProximitySide::Above,
                 2 => ProximitySide::Below,
                 _ => ProximitySide::Any,
@@ -360,6 +420,8 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
         ) {
             d.rule.period = i as u16;
         }
+    } else if id == MaSelected {
+        amount_field(ui, "value", tr!("Within"), &mut d.value);
     } else if cross {
         let names = [tr!("Crossing up"), tr!("Crossing down")];
         if let Some(i) = choose(
@@ -410,10 +472,16 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
     if id.days() || id.months() {
         r.period = d.period.trim().parse().unwrap_or(0);
     }
-    let next = normalized(id, r, &d.value, &d.upper).filter(|r| !floor || r.value > 0.);
+    let selection_ok = id != MaSelected || d.selection.valid();
+    let next = normalized(id, r, d.selection.proximity.unit, &d.value, &d.upper)
+        .filter(|r| selection_ok && (!floor || r.value > 0.));
     if next.is_none() {
         ui.add_space(16.);
-        let error = if id.days() && !(1..=250).contains(&r.period) {
+        let error = if !selection_ok && d.selection.mask == 0 {
+            tr!("Select at least one moving average.").to_owned()
+        } else if !selection_ok {
+            format!("{}   1 – {}", tr!("Minimum"), d.selection.mask.count_ones())
+        } else if id.days() && !(1..=250).contains(&r.period) {
             format!("{}   1 – 250", tr!("Length"))
         } else if id.months()
             && (r.period == 0
@@ -438,6 +506,10 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
         Adr => help(
             ui,
             tr!("Average high-to-low range as a percentage of each day’s low."),
+        ),
+        MaSelected => help(
+            ui,
+            tr!("Only averages with enough history can match. Closest MA keeps its own selection."),
         ),
         MaDistance => help(
             ui,
@@ -629,7 +701,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
             id,
             d.original,
             Some(r),
-            (id == MaDistance).then_some(d.proximity),
+            matches!(id, MaDistance | MaSelected).then_some(d.selection),
         );
         return true;
     }

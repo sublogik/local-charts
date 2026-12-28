@@ -309,6 +309,7 @@ mod tests {
     fn choice(event: &str, label: &str, chance: f64) -> SearchResult {
         SearchResult {
             etf: false,
+            future: None,
             price: Some(chance),
             event: Some(local_charts_market::venue::search::EventInfo {
                 title: event.into(),

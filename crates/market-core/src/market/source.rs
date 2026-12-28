@@ -422,6 +422,9 @@ impl DataSource {
         if let Some(contract) = self.contract(symbol) {
             return Some(contract.decimals);
         }
+        if let Some(terms) = contract::broker_terms(self, symbol) {
+            return Some(terms.decimals);
+        }
         if self.option(symbol).is_some() {
             return Some(option::DECIMALS);
         }
@@ -476,6 +479,40 @@ impl DataSource {
     /// Vietcap's `VN30F1M`.
     pub fn contract(self, symbol: &str) -> Option<&'static Contract> {
         contract::find(self, symbol)
+    }
+
+    /// Contract type without implying that the broker uses a catalog feed's
+    /// contract id, market hours, or publication delay.
+    pub fn contract_kind(self, symbol: &str) -> Option<ContractKind> {
+        match self {
+            Self::Ibkr => match ibkr_listing::parse(symbol)?.kind {
+                IbkrKind::Future | IbkrKind::ContinuousFuture => Some(ContractKind::Future),
+                IbkrKind::Forex => Some(ContractKind::Currency),
+                _ => None,
+            },
+            Self::Schwab => match broker_asset::schwab_asset(symbol) {
+                BrokerAsset::Future => Some(ContractKind::Future),
+                BrokerAsset::Forex => Some(ContractKind::Currency),
+                _ => None,
+            },
+            Self::Massive if broker_asset::massive_asset(symbol) == BrokerAsset::Forex => {
+                Some(ContractKind::Currency)
+            }
+            _ => self.contract(symbol).map(|c| c.kind),
+        }
+    }
+
+    fn broker_future(self, symbol: &str) -> bool {
+        matches!(self, Self::Ibkr | Self::Schwab)
+            && self.contract_kind(symbol) == Some(ContractKind::Future)
+    }
+
+    /// IBKR continuous futures are historical data only. They cannot carry
+    /// executable quotes or stand in for an orderable dated contract.
+    pub fn is_continuous_future(self, symbol: &str) -> bool {
+        self == Self::Ibkr
+            && ibkr_listing::parse(symbol)
+                .is_some_and(|listing| listing.kind == IbkrKind::ContinuousFuture)
     }
 
     /// [`Self::contract`] where the market's day is the forex trading day, whose hours the
@@ -633,7 +670,7 @@ impl DataSource {
     /// Whether `symbol` has a forming candle or a price a socket can carry. Open interest is
     /// polled: the sockets carry the perpetual's price under its name.
     pub fn streams_symbol(self, symbol: &str) -> bool {
-        self.open_interest_of(symbol).is_none()
+        self.open_interest_of(symbol).is_none() && !self.is_continuous_future(symbol)
     }
 
     /// Whether the volume bars have anything to draw for `symbol` at `timeframe`: its source
@@ -782,6 +819,11 @@ impl DataSource {
     /// Whether an order for `symbol` is of whole units: the markets of a stock source, and the
     /// shares biquote lists among its other markets.
     pub fn trades_whole_units(self, symbol: &str) -> bool {
+        if matches!(self, Self::Ibkr | Self::Schwab | Self::Massive)
+            && matches!(self.syminfo_kind(symbol), "crypto" | "forex")
+        {
+            return false;
+        }
         self.market_class(symbol)
             .map_or(self.lists_stocks(), |class| class == biquote::Class::Stock)
     }
@@ -799,7 +841,7 @@ impl DataSource {
         {
             return match listing.kind {
                 IbkrKind::Stock => "stock",
-                IbkrKind::Future => "futures",
+                IbkrKind::Future | IbkrKind::ContinuousFuture => "futures",
                 IbkrKind::Index => "index",
                 IbkrKind::Forex => "forex",
                 IbkrKind::Commodity => "commodity",
@@ -862,6 +904,8 @@ impl DataSource {
     /// price (a sentiment score, a funding rate) can be read by a script and never traded on.
     pub fn simulates_orders(self, symbol: &str) -> bool {
         self.open_interest_of(symbol).is_none()
+            && !self.is_continuous_future(symbol)
+            && (!self.broker_future(symbol) || contract::broker_terms(self, symbol).is_some())
             && self
                 .own_series(symbol)
                 .iter()
@@ -881,6 +925,9 @@ impl DataSource {
     /// the bars.
     pub fn min_tick(self, symbol: &str) -> Option<f64> {
         match self {
+            Self::Ibkr | Self::Schwab => {
+                contract::broker_terms(self, symbol).map(|terms| terms.tick)
+            }
             Self::Custom => custom::find(symbol).and_then(|market| market.min_tick),
             Self::MetaTrader => metatrader::find(symbol).and_then(|market| market.tick_size),
             _ => self.contract(symbol).map(|contract| contract.tick),
@@ -898,7 +945,7 @@ impl DataSource {
             })
             .or_else(|| {
                 let share = if price < 1.0 { 0.0001 } else { 0.01 };
-                self.trades_whole_units(symbol).then_some(share)
+                (self.trades_whole_units(symbol) && !self.broker_future(symbol)).then_some(share)
             })
     }
 
@@ -960,7 +1007,9 @@ impl DataSource {
     /// [`Self::has_tradable_price`] for one market: an open interest series is a count of
     /// contracts, not a price.
     pub fn has_tradable_price_of(self, symbol: &str) -> bool {
-        self.has_tradable_price() && self.open_interest_of(symbol).is_none()
+        self.has_tradable_price()
+            && self.open_interest_of(symbol).is_none()
+            && !self.is_continuous_future(symbol)
     }
 
     /// The market's name as its exchange writes it: `BTCUSDT` on Binance, `BTC-USD` on Coinbase,
@@ -1082,8 +1131,12 @@ impl DataSource {
 
     /// What one point of the price is worth on one unit of `symbol`, in
     /// [`Self::price_currency`], as TradingView's `syminfo.pointvalue`: an option's hundred
-    /// shares, a future's contract size, else one.
+    /// shares, a future's contract size, else one. Zero means an unverified
+    /// broker future. No sizing or order simulation is possible for it.
     pub fn point_value(self, symbol: &str) -> f64 {
+        if self.broker_future(symbol) {
+            return contract::broker_terms(self, symbol).map_or(0.0, |terms| terms.point_value);
+        }
         if self.option(symbol).is_some() {
             return option::MULTIPLIER;
         }
@@ -1100,8 +1153,11 @@ impl DataSource {
         if !self.has_tradable_price() {
             return None;
         }
-        if self.option(symbol).is_some() || self.contract(symbol).is_some() {
+        if self.option(symbol).is_some() || self.contract_kind(symbol).is_some() {
             return Some(WHOLE);
+        }
+        if matches!(self, Self::Ibkr | Self::Massive) && self.syminfo_kind(symbol) == "crypto" {
+            return None;
         }
         let currency_pair = || {
             CURRENCIES.contains(&self.base_asset(symbol).as_str())
@@ -1630,6 +1686,44 @@ mod tests {
         ] {
             assert_eq!(source.min_contract(symbol), step, "{symbol}");
         }
+    }
+
+    #[test]
+    fn broker_futures_reuse_contract_math_without_renaming_or_delaying_the_feed() {
+        use DataSource::{Ibkr, Schwab};
+        for (source, symbol, tick, point) in [
+            (Schwab, "/ES", 0.25, 50.0),
+            (Schwab, "/MNQH27", 0.25, 2.0),
+            (Schwab, "/ZC", 0.25, 50.0),
+            (Ibkr, "MESH7@CME.USD.FUT.123", 0.25, 5.0),
+            (Ibkr, "ESH7@CME.USD.FUT.987", 0.25, 50.0),
+            (Ibkr, "GCZ26@COMEX.USD.FUT.456", 0.1, 100.0),
+            (Ibkr, "ZNM7@CBOT.USD.FUT.876", 1.0 / 64.0, 1_000.0),
+        ] {
+            assert_eq!(source.syminfo_kind(symbol), "futures");
+            assert_eq!(source.min_tick(symbol), Some(tick));
+            assert_eq!(source.point_value(symbol), point);
+            assert_eq!(source.money_point_value(symbol), point);
+            assert_eq!(source.min_contract(symbol), Some(1.0));
+            assert!(source.simulates_orders(symbol));
+            assert!(source.contract(symbol).is_none());
+            assert_eq!(source.data_delay(symbol), None);
+        }
+        for (source, symbol) in [
+            (Schwab, "/ESXYZ"),
+            (Schwab, "/GOLD"),
+            (Ibkr, "ESZ7@EUREX.EUR.FUT.123"),
+            (Ibkr, "ESZ7@CME.CAD.FUT.123"),
+            (Ibkr, "DAX@EUREX.EUR.FUT.456"),
+        ] {
+            assert_eq!(source.min_tick(symbol), None);
+            assert_eq!(source.price_step(symbol, 100.0), None);
+            assert_eq!(source.money_point_value(symbol), 0.0);
+            assert!(!source.simulates_orders(symbol));
+        }
+        assert_eq!(Ibkr.point_value("ES"), 1.0);
+        assert_eq!(Ibkr.point_value("ES@CME.USD.123"), 1.0);
+        assert_eq!(Schwab.point_value("MES"), 1.0);
     }
 
     #[test]

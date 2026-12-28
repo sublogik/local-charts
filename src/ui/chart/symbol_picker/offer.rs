@@ -54,6 +54,11 @@ impl Offer {
             add: false,
             overlay: Overlay::Unavailable,
         };
+        if let Some(Item::Family(family)) = item
+            && family.market().is_none()
+        {
+            return plain(Primary::Fold { open: family.open });
+        }
         if let Some(Item::Event(head)) = item
             && mode != PickMode::Script
         {

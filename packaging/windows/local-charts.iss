@@ -111,14 +111,14 @@ Filename: "{app}\Local Charts.exe"; Description: "{cm:LaunchProgram,Local Charts
 Filename: "{app}\Local Charts.exe"; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: RestartLocalCharts
 
 [CustomMessages]
-en.RemoveProfile=Also permanently delete your Local Charts settings, workspaces, watchlists, drawings, cached data and saved Alpaca, Massive and Schwab credentials on this computer?%n%nChoose No to keep them for a future installation.
-de.RemoveProfile=Auch Einstellungen, Arbeitsbereiche, Watchlists, Zeichnungen, Cache und gespeicherte Zugangsdaten für Alpaca, Massive und Schwab auf diesem Computer dauerhaft löschen?%n%nMit Nein bleiben sie für eine spätere Installation erhalten.
-es.RemoveProfile=¿Eliminar también los ajustes, espacios de trabajo, listas, dibujos, caché y credenciales de Alpaca, Massive y Schwab guardados en este equipo?%n%nElige No para conservarlos para una futura instalación.
-zh.RemoveProfile=是否同时永久删除此计算机上的 Local Charts 设置、工作区、自选列表、绘图、缓存以及已保存的 Alpaca、Massive 和 Schwab 凭据？%n%n选择“否”以保留这些数据供以后安装时使用。
-zh_Hant.RemoveProfile=是否一併永久刪除此電腦上的 Local Charts 設定、工作區、自選清單、繪圖、快取及已儲存的 Alpaca、Massive 和 Schwab 憑證？%n%n選擇「否」可保留資料供日後安裝使用。
-ru.RemoveProfile=Навсегда удалить также настройки Local Charts, рабочие области, списки, рисунки, кэш и сохранённые на компьютере учётные данные Alpaca, Massive и Schwab?%n%nВыберите «Нет», чтобы сохранить их для повторной установки.
-hi.RemoveProfile=क्या इस कंप्यूटर से Local Charts की सेटिंग्स, कार्यक्षेत्र, वॉचलिस्ट, ड्रॉइंग, कैश और Alpaca, Massive और Schwab के सहेजे गए क्रेडेंशियल भी हमेशा के लिए हटाएँ?%n%nअगली बार इंस्टॉल करने के लिए इन्हें रखने हेतु नहीं चुनें।
-pl.RemoveProfile=Czy trwale usunąć także ustawienia Local Charts, obszary robocze, listy, rysunki, pamięć podręczną i zapisane na tym komputerze dane logowania do Alpaca, Massive i Schwab?%n%nWybierz Nie, aby zachować dane do ponownej instalacji.
+en.RemoveProfile=Also permanently delete your Local Charts settings, workspaces, watchlists, drawings, cached data and saved sign-ins for supported data providers on this computer?%n%nChoose No to keep them for a future installation.
+de.RemoveProfile=Auch Einstellungen, Arbeitsbereiche, Watchlists, Zeichnungen, Cache und gespeicherte Zugangsdaten für unterstützte Datenanbieter auf diesem Computer dauerhaft löschen?%n%nMit Nein bleiben sie für eine spätere Installation erhalten.
+es.RemoveProfile=¿Eliminar también los ajustes, espacios de trabajo, listas, dibujos, caché y credenciales de los proveedores de datos compatibles guardados en este equipo?%n%nElige No para conservarlos para una futura instalación.
+zh.RemoveProfile=是否同时永久删除此计算机上的 Local Charts 设置、工作区、自选列表、绘图、缓存以及已保存的受支持数据提供商登录凭据？%n%n选择“否”以保留这些数据供以后安装时使用。
+zh_Hant.RemoveProfile=是否一併永久刪除此電腦上的 Local Charts 設定、工作區、自選清單、繪圖、快取及已儲存的支援資料提供者登入資訊？%n%n選擇「否」可保留資料供日後安裝使用。
+ru.RemoveProfile=Навсегда удалить также настройки Local Charts, рабочие области, списки, рисунки, кэш и сохранённые на компьютере учётные данные поддерживаемых поставщиков данных?%n%nВыберите «Нет», чтобы сохранить их для повторной установки.
+hi.RemoveProfile=क्या इस कंप्यूटर से Local Charts की सेटिंग्स, कार्यक्षेत्र, वॉचलिस्ट, ड्रॉइंग, कैश और समर्थित डेटा प्रदाताओं के सहेजे गए लॉगिन विवरण भी हमेशा के लिए हटाएँ?%n%nअगली बार इंस्टॉल करने के लिए इन्हें रखने हेतु नहीं चुनें।
+pl.RemoveProfile=Czy trwale usunąć także ustawienia Local Charts, obszary robocze, listy, rysunki, pamięć podręczną i zapisane na tym komputerze dane logowania do obsługiwanych dostawców danych?%n%nWybierz Nie, aby zachować dane do ponownej instalacji.
 en.ProfileKept=Some local data could not be removed. Close Local Charts and check the profile folder and Windows Credential Manager.
 de.ProfileKept=Einige lokale Daten konnten nicht entfernt werden. Schließen Sie Local Charts und prüfen Sie den Profilordner und die Windows-Anmeldeinformationsverwaltung.
 es.ProfileKept=No se pudieron borrar algunos datos locales. Cierra Local Charts y revisa la carpeta del perfil y el Administrador de credenciales de Windows.

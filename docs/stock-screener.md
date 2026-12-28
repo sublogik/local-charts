@@ -6,9 +6,22 @@ Click a column heading to sort. Enter a company name or symbol in the search fie
 
 ## Keep several screens
 
-In Local Charts 1.1, press **Ctrl+S** in the screener and name your screen. **Replace** updates an existing name. Press **.** to reopen one or **Shift+N** to start a new one. Each screen stores filters, columns and moving-average choices on this computer. Your source and ticker list stay separate. Run the scan again to get current values.
+Press **Ctrl+S** in the screener and name your screen. **Replace** updates an existing name. Press **.** to reopen one or **Shift+N** to start a new one. Each screen stores filters, columns and moving-average choices on this computer. Your source and ticker list stay separate. Run the scan again to get current values.
 
 Use **Shift+C** to add a column and **Shift+M** to switch between the normal and maximized views. **Ctrl+Z** and **Ctrl+Y** step through editing changes. To flag several rows, select them with **Ctrl+click** or **Shift+↑ / ↓**, then press **Alt+Enter**. See [Windows list shortcuts](windows-shortcuts.md#lists-screens-and-alerts).
+
+Use **Export screen** and **Import screens** in the saved screens menu to share a JSON template. A single imported screen opens in its saved section with its columns, sort and moving averages. If a different screen already has the same name, the import gets a numbered name. Reimporting the same template reuses its entry. The chosen feed, watchlist, ticker lists and credentials stay on this computer. Importing a template makes no requests.
+
+## Scan a watchlist
+
+1. Choose the data provider. In the menu beside it, choose **Watchlist**. The sidebar’s selected list is offered first. Pick any other local list by name.
+2. Check the eligible and skipped counts. Only US stocks and funds saved on the selected feed with a supported ticker are eligible. Duplicates, derivatives, other markets, other providers and portfolio cards are skipped. Hover over the preview to see the exact symbols.
+3. A watchlist does not supply market caps. **Run** stays disabled while a market cap filter is active or no eligible stocks are available. Choose **Remove market cap filter** when appropriate, or use **Custom** with explicit values to retain a cap requirement.
+4. For lists with over 50 eligible stocks, choose a range such as **1–50**. Press **Run** for each range you want to check. No other range starts automatically. Opening the menu and reviewing a list use no broker requests.
+
+## Compare scans
+
+After two completed manual scans of the same feed, filters and universe, hover over the **+ / −** counts beside the screen name. **Entered** means a previously failing stock passed. **Exited** means a previously passing stock definitively failed. The **?** count shows matches without a reliable result on the other pass, including changes to the broker’s shortlist and missing required history, extended-hours data or filing values. Hover over **Unavailable** at the bottom to see affected tickers. Stopped scans and provider refusals do not replace the last completed comparison. Comparisons stay in memory for the 32 most recently used scan configurations and cover provider scans only.
 
 ## Edit a filter
 
@@ -19,6 +32,7 @@ Applied filters stay above the results even when the sidebar is closed. Click a 
 - **ADR** counts trading days. For RSI, ATR, moving averages and other compatible studies, **Interval** selects daily, weekly or monthly candles. **Length** counts candles. The latest incomplete candle is included. The calculation uses calendar weeks and months, including holiday-shortened weeks.
 - **Amounts** accept K, M, B and T in either case, including fractional values. In the native market-cap and price-times-volume fields a bare number means millions of USD. In a CSV, unsuffixed values are in the original column units.
 - **MA distance** shows all 12 levels with gaps. The SMA menu chooses which levels can win the Closest MA column. Sort by Δ % or Δ USD for absolute proximity. Red and green indicate the side of the level. A dash means missing history.
+- **Near selected MAs** starts with the levels checked in the SMA menu. Pick daily, weekly or monthly averages, set a percent or dollar distance, and choose either side, above or below. Choose **Any**, **All** or **At least** with a minimum count. Only levels with enough history count. If daily levels already satisfy **Any** or the requested count, missing monthly history leaves gaps in the table and the match stays visible. Separate **MA distance** rules still have to pass individually. **Matching MAs** shows the count, nearest qualifying level and signed gaps. Sort it by proximity or hover to see every match. The **Closest MA** ranking stays independent after you apply the filter. Saving or exporting the screen preserves the selected levels, match rule and **Matching MAs** sort.
 - **Fundamentals** use an optional SEC contact configured in Market Data. Some valuations also depend on corporate actions. Missing statements, growth baselines and estimates are never assumed to be zero. An active condition excludes a row without a usable value.
 
 ## Compare periods
@@ -40,7 +54,7 @@ Symbol,Sector,Market cap,Next results,Rating
 EXM,Technology,1.5B,2027-02-03,Hold
 ```
 
-Open **CSV → Daily history** to calculate native studies on up to 50,000 symbols with up to 25,000 daily bars each. Group by ticker, with one row per date in ascending order. Use consistent USD prices and supply market cap in dollars on the latest row when filtering on it. Remove the cap filter when that column is absent. Use enough history for the selected lookbacks. Intraday and SEC filters require other data. **Run** rereads the file until you close it. The file path stays in memory only.
+Open **CSV → Daily history** to calculate native studies on up to 50,000 symbols with up to 25,000 daily bars each. Group by ticker, with one row per date in ascending order. Use consistent USD prices and supply market cap in dollars when filtering on it. The last populated value for that ticker is used even if the final row is blank. Remove the cap filter when that column is absent. Use enough history for the selected lookbacks. Intraday and SEC filters require other data. **Run** rereads the file until you close it. The file path stays in memory only.
 
 ```csv
 symbol,date,open,high,low,close,volume,market_cap

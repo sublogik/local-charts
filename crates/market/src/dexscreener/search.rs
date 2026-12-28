@@ -61,6 +61,7 @@ fn parse_search(body: &str, query: &str) -> Result<Found, ProviderError> {
             .and_then(|text| text.parse::<f64>().ok());
         let result = SearchResult {
             etf: false,
+            future: None,
             symbol: key.clone(),
             full_symbol: pair
                 .get("pairAddress")

@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::model::chart::ib_desk::HistoryStudy;
 use crate::model::chart::value_format::ValueFormat;
 use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey, IndicatorSeries, PriceFormat};
 use local_charts_market_core::Kline;
@@ -39,6 +40,48 @@ pub enum Mark {
     Warning,
     /// A slow run is in progress.
     Busy,
+    /// A fixed-period study is still calculating, possibly over a prior preview.
+    /// The tooltip is immediate but quick runs should never flash a spinner.
+    LoadingHistory { show_spinner: bool },
+    /// An error, distinct from a successful run with an empty plot.
+    HistoryUnavailable,
+    /// Only the visible plots that lack a value at the displayed bar.
+    HistoryNeeded(HistoryStudy, [usize; 4]),
+}
+
+/// These exact built-ins declare one length input per plot, in plot order.
+/// Keep the unfiltered position when Style hides a plot. The requested series
+/// can have a very different length from the chart, so never estimate its size
+/// from the number of chart bars or assume a listing date.
+pub fn history_mark(
+    study: HistoryStudy,
+    schema: &InputSchema,
+    inputs: &HashMap<String, InputValue>,
+    output: &VisualOutput,
+    bars: usize,
+    index: usize,
+) -> Option<Mark> {
+    let mut needed = [0; 4];
+    for ((plot, input), slot) in output.plots.iter().zip(&schema.inputs).zip(&mut needed) {
+        if plot.display & DISPLAY_STATUS_LINE == 0 {
+            continue;
+        }
+        let Some(at) = series_index(plot.values.len(), bars, index) else {
+            continue;
+        };
+        if !plot.draws(at) || plot.drawn_value(at).is_some_and(f64::is_finite) {
+            continue;
+        }
+        if let Some(InputValue::Int(length)) = schema.held(&input.id, inputs)
+            && let Ok(length) = usize::try_from(length)
+        {
+            *slot = length;
+        }
+    }
+    needed
+        .iter()
+        .any(|&period| period > 0)
+        .then_some(Mark::HistoryNeeded(study, needed))
 }
 
 #[derive(Clone, Debug, PartialEq)]

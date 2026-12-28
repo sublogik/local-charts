@@ -13,7 +13,9 @@ pub mod columns;
 pub mod dashboards;
 mod describe;
 mod detail;
+pub(in crate::ui) mod feeds;
 mod footer;
+mod futures;
 mod list;
 mod lookup;
 mod names;
@@ -139,6 +141,13 @@ pub enum PickMode {
     Watchlist,
 }
 
+impl PickMode {
+    /// A watchlist needs a priced instrument. IBKR continuous symbols only serve history.
+    fn accepts(self, hit: &SearchResult) -> bool {
+        self != Self::Watchlist || !hit.source.is_continuous_future(&hit.full_symbol)
+    }
+}
+
 /// What a pick does with the market.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickKind {
@@ -170,6 +179,8 @@ impl Pick {
 enum Item {
     /// A market, a lone prediction choice or a CoinMarketCap index.
     Market(SearchResult),
+    /// A futures root. Only a provider-supplied continuous series can be picked here.
+    Family(Box<futures::Family>),
     /// A prediction event with several choices, folded or open.
     Event(EventHead),
     /// One choice of an open prediction event.
@@ -189,6 +200,7 @@ impl Item {
             Self::Market(result) | Self::Choice(result) | Self::Underlying(result) => Some(result),
             Self::Strike(strike) => strike.active().map(|contract| &contract.result),
             Self::Event(head) => Some(&head.lead),
+            Self::Family(family) => family.market(),
             Self::Tile(tile) => match &tile.pick {
                 TilePick::Gauge(result) => Some(result),
                 TilePick::Card(_) => None,
@@ -243,6 +255,9 @@ pub struct SymbolPicker {
     /// The portfolio the Dashboards tab's cards cover; `None` covers them all.
     card_scope: Option<u64>,
     search: SymbolSearch,
+    feeds: feeds::Feeds,
+    expanded_futures: std::collections::HashSet<futures::Key>,
+    pending_future: Option<Keys>,
     caches: Caches,
     /// The prediction events listed, and which show their choices.
     events: predictions::Events,
@@ -333,6 +348,9 @@ impl SymbolPicker {
             venue: None,
             card_scope: None,
             search: SymbolSearch::new(backend),
+            feeds: feeds::Feeds::default(),
+            expanded_futures: Default::default(),
+            pending_future: None,
             caches,
             events: predictions::Events::default(),
             ticked: None,
@@ -407,17 +425,22 @@ impl SymbolPicker {
     fn open_for(&mut self, current: &str, current_source: Option<DataSource>, mode: PickMode) {
         *self = Self::fresh(self.store.clone(), self.backend, self.caches.reopened());
         if let Ok(store) = self.store.lock() {
+            self.feeds = feeds::Feeds::load(&store, current_source);
             self.recents = recents::load_recents(&store);
             self.offer_dismissed = notice::offer_dismissed(&store);
         }
+        self.search.set_visible(self.feeds.visible.clone());
         // A chart of an option opens its chain, at its own strike.
-        let opened = current_source.is_some_and(|source| self.options.open_at(source, current));
+        let opened = current_source.is_some_and(|source| {
+            self.feeds.contains(source) && self.options.open_at(source, current)
+        });
         if opened {
             self.scope = Scope::Options;
         } else {
             self.query = current.to_owned();
             if crate::paths::PERSONAL
                 && let Some(source) = current_source
+                && self.feeds.contains(source)
                 && crate::model::screener::SOURCES.contains(&source)
                 && source.is_us_stock(current)
             {
@@ -510,11 +533,25 @@ impl SymbolPicker {
             return None;
         }
         let search_id = Id::unique("symbol_picker_search");
-        self.caches.names.poll(ctx, self.backend);
-        let keys = Keys::read(ctx, self.chain_keys());
-
-        let listing = self.listing(ctx);
-        let rows = self.rows(&listing);
+        if self.feeds.changed_elsewhere(&self.store) {
+            self.feeds_changed();
+        }
+        let managing = self.feeds.editing;
+        // Editing visibility never starts fresh searches or forwards Enter to a hidden result.
+        let (mut keys, listing, rows) = if managing {
+            if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+                self.feeds.editing = false;
+            }
+            (Keys::default(), Listing::default(), Rows::default())
+        } else {
+            self.caches
+                .names
+                .poll(ctx, self.backend, &self.feeds.visible);
+            let keys = Keys::read(ctx, self.chain_keys());
+            let listing = self.listing(ctx);
+            let rows = self.rows(&listing);
+            (keys, listing, rows)
+        };
         self.aim(&rows);
         let mut output = None;
         if keys.scope {
@@ -525,6 +562,9 @@ impl SymbolPicker {
         }
         self.highlight = self.highlight.min(rows.items.len().saturating_sub(1));
         self.highlighted = rows.items.get(self.highlight).cloned();
+        if !managing {
+            self.future_keys(ctx, &rows, &mut keys);
+        }
         if keys.pick
             && let Some(item) = self.highlighted.clone()
         {
@@ -563,6 +603,12 @@ impl SymbolPicker {
                 ui.set_width(size.x);
                 ui.set_height(size.y);
                 let full = Rect::from_min_size(ui.min_rect().min, size);
+                if managing {
+                    if self.feeds.page(ui, full, &self.store) {
+                        self.feeds_changed();
+                    }
+                    return;
+                }
                 picked = self.layout(
                     ui,
                     full,
@@ -583,7 +629,15 @@ impl SymbolPicker {
         let clicked_outside = modal.backdrop_response.clicked();
 
         if let Some((pick, kind)) = picked {
+            self.pending_future = None;
             output = output.or_else(|| self.commit(pick, kind, env));
+        } else if !clicked_outside
+            && !managing
+            && output.is_none()
+            && let Some((item, waiting)) = self.take_future_selection()
+        {
+            output = self.use_item(&item, &waiting, env);
+            ctx.request_repaint();
         }
         if let Some(page) = std::mem::take(&mut self.settings_request) {
             output = Some(match page {
@@ -601,7 +655,14 @@ impl SymbolPicker {
         if let Some(right) = keys.side {
             self.set_right(right);
         }
-        if keys.close || clicked_outside {
+        if managing && clicked_outside {
+            self.feeds.editing = false;
+        }
+        if managing && !self.feeds.editing {
+            self.focus_frames = FOCUS_FRAMES;
+            ctx.request_repaint();
+        }
+        if keys.close || (clicked_outside && !managing) {
             self.close();
         }
         let stays_open = match output {
@@ -637,7 +698,8 @@ impl SymbolPicker {
         };
         if self.scope == Scope::Predictions && lookup.is_empty() {
             // Only a provider that can rank its markets by activity has a trending list.
-            let trending = lookup.venue.is_none_or(service::supports_trending);
+            let trending = lookup.allows(predictions::TRENDING_PROVIDER)
+                && lookup.venue.is_none_or(service::supports_trending);
             if trending {
                 self.trending.refresh(ctx);
             }
@@ -657,7 +719,10 @@ impl SymbolPicker {
         if !self.scope.searches() {
             return nothing(false);
         }
-        let listing = self.search.listing(ctx, &lookup, self.scope);
+        let mut listing = self.search.listing(ctx, &lookup, self.scope);
+        if self.mode == PickMode::Watchlist {
+            listing.results.retain(|result| self.mode.accepts(result));
+        }
         if self.scope == Scope::Predictions {
             self.events.set(listing.results.iter());
             self.keep_ticks_listed();
@@ -667,7 +732,9 @@ impl SymbolPicker {
 
     /// What the box asks for: its text, or a `VENUE:SYMBOL` read as a venue and a symbol.
     fn lookup(&self) -> Lookup {
-        Lookup::of(&self.query, self.scope, self.venue)
+        let mut lookup = Lookup::of(&self.query, self.scope, self.venue);
+        lookup.visible = Some(self.feeds.visible.clone());
+        lookup
     }
 
     /// Drops ticks whose event is no longer listed: they would chart something not on screen.
@@ -688,7 +755,7 @@ impl SymbolPicker {
     fn rows(&self, listing: &Listing) -> Rows {
         let lookup = self.lookup();
         let in_scope = |result: &SearchResult| {
-            self.scope.shows(result) && lookup.venue.is_none_or(|venue| venue == result.source)
+            self.scope.shows(result) && lookup.allows(result.source) && self.mode.accepts(result)
         };
         match self.scope {
             Scope::Watchlists => {
@@ -753,6 +820,19 @@ impl SymbolPicker {
                     prefix = prefix
                 )
             });
+            if self.search.waiting_for_future(&lookup, self.scope) {
+                return Rows::default();
+            }
+            if matches!(self.scope, Scope::All | Scope::Futures)
+                && let Some(items) = futures::group(
+                    &listing.results,
+                    &lookup.query,
+                    &self.expanded_futures,
+                    self.mode,
+                )
+            {
+                return Rows::of_items(items, head.as_deref());
+            }
             return Rows::of(listing.results.clone(), head.as_deref());
         }
         // Narrowed to the user's own series, all of them are listed: they are known here.
@@ -813,7 +893,10 @@ impl SymbolPicker {
             )
         } else if recent.is_empty() {
             Rows::of(
-                search::popular().into_iter().filter(in_scope).collect(),
+                search::popular_for(&lookup)
+                    .into_iter()
+                    .filter(in_scope)
+                    .collect(),
                 Some(tr!("Popular")),
             )
         } else {
@@ -839,21 +922,25 @@ impl SymbolPicker {
             .recents
             .iter()
             .map(RecentMarket::result)
-            .filter(|result| result.source.option(&result.full_symbol).is_some())
+            .filter(|result| {
+                lookup.allows(result.source) && result.source.option(&result.full_symbol).is_some()
+            })
             .map(Item::Market)
             .collect();
         if !recent.is_empty() {
             rows.heads.push((0, tr!("Recent").to_owned()));
             rows.items = recent;
         }
-        rows.heads
-            .push((rows.items.len(), tr!("Popular").to_owned()));
-        let source = lookup
-            .venue
-            .filter(|venue| venue.lists_options())
-            .unwrap_or(options::DEFAULT_SOURCE);
-        let popular = options::popular_underlyings(source).into_iter();
-        rows.items.extend(popular.map(Item::Underlying));
+        let source = std::iter::once(options::DEFAULT_SOURCE)
+            .chain(self.feeds.visible.iter().copied())
+            .chain(lookup.venue)
+            .find(|source| source.lists_options() && lookup.allows(*source));
+        if let Some(source) = source {
+            rows.heads
+                .push((rows.items.len(), tr!("Popular").to_owned()));
+            let popular = options::popular_underlyings(source).into_iter();
+            rows.items.extend(popular.map(Item::Underlying));
+        }
         rows
     }
 
@@ -964,6 +1051,7 @@ impl SymbolPicker {
             self.query.clear();
         }
         self.scope = scope;
+        self.pending_future = None;
         // A venue of another scope no longer applies, nor do ticks made in another list.
         if self.venue.is_some_and(|venue| !scope.includes(venue)) {
             self.venue = None;
@@ -976,6 +1064,7 @@ impl SymbolPicker {
     fn set_venue(&mut self, venue: Option<DataSource>) {
         if self.venue != venue {
             self.venue = venue;
+            self.pending_future = None;
             self.highlight = 0;
             self.search.ask_now();
         }
@@ -1051,6 +1140,12 @@ impl SymbolPicker {
     /// ask here. False for a row that is a pick.
     fn open_row(&mut self, item: &Item) -> bool {
         match item {
+            Item::Family(family) => {
+                if family.market().is_some() {
+                    return false;
+                }
+                self.fold_family(family);
+            }
             Item::Event(head) => {
                 self.events.fold(&head.title);
             }
@@ -1067,6 +1162,7 @@ impl SymbolPicker {
     fn pick_of(&self, item: &Item) -> Option<Pick> {
         match item {
             Item::Event(_) | Item::Underlying(_) => None,
+            Item::Family(family) => family.market().cloned().map(Pick::Market),
             Item::Market(result) | Item::Choice(result) => {
                 Some(Pick::Market(self.selection(result)))
             }
@@ -1110,7 +1206,11 @@ impl SymbolPicker {
                 .events
                 .group(&head.title)
                 .and_then(|group| predictions::toggle_group(ticked, group)),
-            Item::Market(_) | Item::Tile(_) | Item::Underlying(_) | Item::Strike(_) => return,
+            Item::Family(_)
+            | Item::Market(_)
+            | Item::Tile(_)
+            | Item::Underlying(_)
+            | Item::Strike(_) => return,
         };
     }
 
@@ -1136,6 +1236,9 @@ impl SymbolPicker {
                 }
             }
             Pick::Market(result) => {
+                if !self.mode.accepts(&result) {
+                    return None;
+                }
                 if let Some(page) = SettingsPage::for_source(result.source)
                     && !page.has_credentials()
                 {
@@ -1204,6 +1307,22 @@ impl SymbolPicker {
             kit::switch_row(&mut side, label, &mut self.caches.preview);
             search_area.max.x = at.x - 16.;
         }
+        let label = tr!("Feeds · {count}", count = self.feeds.visible.len());
+        let width = kit::neutral_button_width(ui, &label, 0.);
+        let slot = Rect::from_min_size(
+            pos2(search_area.right() - width, search_area.center().y - 16.),
+            vec2(width, 32.),
+        );
+        let mut side = ui.new_child(egui::UiBuilder::new().max_rect(slot));
+        if kit::neutral_button(&mut side, &label, false, true, false, 0.).clicked() {
+            self.feeds.editing = true;
+            self.pending_future = None;
+            self.highlighted = None;
+            ui.memory_mut(|memory| memory.surrender_focus(search_id));
+            ui.ctx().request_repaint();
+            return None;
+        }
+        search_area.max.x = slot.left() - 12.;
         let mut field = ui.new_child(egui::UiBuilder::new().max_rect(search_area));
         // egui takes the keyboard from the box on any click outside it. The box is the picker's only
         // field, so it takes it back, but not from under an open menu.
@@ -1243,6 +1362,8 @@ impl SymbolPicker {
             if self.in_chain() && self.query.chars().any(char::is_alphabetic) {
                 self.options.close();
             }
+            self.pending_future = None;
+            self.expanded_futures.clear();
             self.search.edited();
             self.highlight = 0;
             self.pick_needs_credentials = None;
@@ -1349,6 +1470,12 @@ impl SymbolPicker {
                 &self.list_name,
             ),
             ticked: (count >= 1).then(|| self.ticked_label(count)),
+            family_open: match self.highlighted.as_ref() {
+                Some(Item::Family(family)) if family.count > 0 && family.market().is_some() => {
+                    Some(family.open)
+                }
+                _ => None,
+            },
             goes_back: self.in_chain(),
             added: self.added.as_deref(),
         }
@@ -1419,8 +1546,10 @@ impl SymbolPicker {
             // A venue typed as a prefix wins over the pull-down, so the pull-down says what is
             // searched.
             let mut venues = self.scope.venues();
+            let requested = self.lookup().venue;
+            venues.retain(|source| self.feeds.contains(*source) || Some(*source) == requested);
             venues.extend(self.offers_own_series().then_some(DataSource::Custom));
-            FilterMenu::venues(&venues, self.lookup().venue)
+            FilterMenu::venues(&venues, requested)
         }
     }
 }

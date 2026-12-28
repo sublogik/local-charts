@@ -249,6 +249,10 @@ mod tests {
         assert!(found.hits[0].etf);
         assert_eq!(found.hits[0].source, DataSource::Massive);
         assert_eq!(found.hits[0].full_symbol, "SPY");
+        assert!(found.hits.iter().any(|hit| hit.full_symbol == "I:SPX"));
+        let schwab = feeds.schwab.search_tickers("s&p 500").unwrap();
+        assert_eq!(schwab.hits[0].full_symbol, "SPY");
+        assert!(schwab.hits.iter().any(|hit| hit.full_symbol == "/MES"));
         let found = feeds.schwab.search_tickers("SPY").unwrap();
         assert_eq!(found.hits.len(), 1);
         assert_eq!(found.hits[0].source, DataSource::Schwab);

@@ -343,15 +343,19 @@ impl History {
         let data =
             Metrics::for_screen(&self.bars, self.preset, &self.filters).ok_or(Problem::Daily)?;
         self.results.checked += 1;
-        if stock.cap == Cap::Unknown && self.filters.rule(self.preset, Metric::MarketCap).is_some()
-        {
-            self.results.unavailable += 1;
-        } else if self.filters.matches(self.preset, &data, stock.cap) {
-            self.results.rows.push(Row {
+        let daily = self
+            .filters
+            .price_verdict(self.preset, &data, stock.cap, false);
+        let averages = self.filters.average_verdict(self.preset, &data);
+        match (daily, averages) {
+            (Some(false), _) | (_, Some(false)) => {}
+            (Some(true), Some(true)) => self.results.rows.push(Row {
                 stock,
                 data,
                 extended: Extended::default(),
-            });
+            }),
+            // A count is enough for files. Do not retain up to 50,000 excluded symbols.
+            _ => self.results.unavailable += 1,
         }
         self.bars.clear();
         Ok(())
@@ -421,6 +425,28 @@ mod tests {
                 .all(|r| r.data.price == 30. && r.stock.cap == Cap::Millions(3000.))
         );
     }
+    #[test]
+    fn missing_history_counts_as_unavailable_only_when_it_could_change_the_result() {
+        let preset = Preset::Liquid;
+        let mut filters = preset.defaults();
+        let rule = Metric::MaDistance.suggested(preset);
+        assert!(filters.set(preset, Metric::MaDistance, Some(rule)));
+        let mut history = History::new(preset, filters).unwrap();
+        for row in [
+            "symbol,date,open,high,low,close,volume,market_cap",
+            "SHORT,2026-06-10,30,31,29,30,20M,3B",
+            "CHEAP,2026-06-10,1,1,1,1,20M,3B",
+        ] {
+            history
+                .push(row.split(',').map(String::from).collect())
+                .unwrap();
+        }
+        let progress = history.finish().unwrap();
+        assert_eq!(progress.checked, 2);
+        assert_eq!(progress.unavailable, 1);
+        assert!(progress.rows.is_empty());
+    }
+
     #[test]
     fn trailing_blank_market_cap_rows_preserve_resolved_cap() {
         let mut filters = Preset::Liquid.defaults();

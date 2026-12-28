@@ -59,9 +59,8 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
   several markets can be added in a row, ⇧Return still adds a chart and closes, and the check mark means
   "already on the chart or compared" (`Env::overlaid`); picking one of those does nothing. The footer reads
   "Compare with ETHUSDT". A chart that takes no overlay (`Env::can_overlay` false) is never offered it.
-  Only crypto and stock markets can be drawn over a chart: Compare offers only the All, Stocks, ETFs, Crypto
-  and Watchlists tabs (`Scope::tabs`), and ⌥Return on a prediction market or an index adds it as in
-  Chart mode.
+  Compare offers chartable markets, including futures contracts and continuous history when
+  supplied. Predictions and Dashboards stay outside Compare (`Scope::tabs`).
 - **Watchlist mode** (`open_for_watchlist(name)`): a pick follows the market in that list
   (`Output::Watchlist`, `WatchlistCard`) and the picker **stays open** so several can be added in a
   row; the footer says what was added. It records no recents, offers no Replace or Compare, has no
@@ -81,12 +80,11 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
   Dashboards the portfolio ("All Portfolios"), or in an option chain the expiry date. With venues of several categories the venue list is headed
   "Crypto exchanges", "DEX & aggregators", "Stocks & forex" and "Synthetic indices" (Deriv alone, on All and Indices; `search::venue_group`). All is every
   spot and index market together; prediction markets and CoinMarketCap's gauges never appear in All
-  or Watchlists. The few futures of Yahoo and Vietcap have their own tab, and Yahoo's currency pairs are under Forex.
-  - **ETFs** lists the funds of Alpaca, Yahoo and Interactive Brokers (`SearchResult::etf`; [Market data](agent-guides/market-data.md)
-    says where the flag comes from) and Stocks the rest: `Scope::shows` splits them, All keeps
-    both (Options lists only US listings, `is_us_stock`), the venue pull-down offers Alpaca, Yahoo and Interactive Brokers (biquote has no ETFs), and the Venue column says
-    "ETF". With the box empty the tab lists the recent funds, else the well-known ones
-    (`well_known::STOCKS` marked `etf` and `ETFS`).
+  or Watchlists. Only providers selected in [Search feeds](#search-feeds) are asked unless the
+  search names a provider explicitly.
+  - **ETFs** lists exchange-traded funds from the selected providers. The `SearchResult::etf`
+    flag separates them from shares in `Scope::shows`. A blank search offers recent or well-known
+    funds from selected providers.
   - **Indices** lists stock market indices (`DataSource::is_index`): Yahoo's (`^GSPC`, found as
     `SPX` too; see [Market data](agent-guides/market-data.md)) and Oanda's and Tiingo's CFDs on
     them. They say "Index" and are in All too; Yahoo's are not under Stocks, and the CFDs stay
@@ -120,17 +118,13 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
     them in their tier. A DEX pool is no exchange's spot pair of
     a coin (`coin_has_a_pair`), so it cannot put a coin's ticker before an index's or a share's.
     `Scope::includes` says which venues a tab asks, `Scope::shows` which of their hits it lists.
-  - **Forex** lists Oanda's and Tiingo's currency pairs, metals and index CFDs and Yahoo's own list of
-    currency pairs (`EURUSD=X`), from `market::contract` (found by `EURUSD` too). Yahoo's rows say
-    "Forex". With the box empty, and nothing recent, the tab lists Yahoo's pairs
-    (`search::contracts`).
-  - **Futures** lists the futures of the fixed list, `market::contract`. Yahoo's (metals and energy such as `GC=F` gold and `CL=F` WTI,
-    the equity indices `ES=F`, `NQ=F`, `YM=F`, `RTY=F`, and the grains `ZC=F` corn, `ZW=F`, `KE=F`,
-    `ZS=F`, `ZM=F`, `ZL=F`; found by `GOLD`, `BRENT`, `CORN` too), then Vietcap's index futures
-    (`VN30F1M`, `F2M`, `F1Q`, `F2Q` and the VN100's four), and nothing else: the venue pull-down
-    offers only Yahoo and Vietcap, and Oanda's and Tiingo's metal and oil CFDs stay under Forex.
-    Rows say "Futures". With the box empty, and nothing recent, all of them are listed. No row of
-    either tab is under Stocks.
+  - **Forex** includes currency pairs from Interactive Brokers, Schwab, Massive, Oanda,
+    Tiingo, Yahoo and other selected providers. Oanda and Tiingo also list metals and index
+    CFDs here. Yahoo's fixed list supplies suggestions when there are no recent picks.
+  - **Futures** searches selected providers including Interactive Brokers, Schwab, Yahoo,
+    Vietcap and enabled terminals. The fixed list (`market::contract`) supplies Yahoo and
+    Vietcap suggestions when there are no recent picks. For continuous and dated contracts
+    see [IBKR futures](#ibkr-futures).
   - **Watchlists** lists the markets of the user's watchlists, one captioned group per list in the
     list's own order (`watchlists.rs`); nothing is searched, the box filters by ticker, asset or
     company, and the venue filter applies. Lists holding only prediction markets, indices or portfolio
@@ -208,9 +202,9 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
   then shows that venue). `BINANCE:` alone lists the venue's recent or popular markets. The Watchlists
   and Predictions tabs read only a prefix they know (a prediction title can hold a colon), Dashboards
   none. A prefix the open tab has no markets of (`BINANCE:` on Stocks) says so.
-  - **Never silent.** A prefix no provider serves (`POLONIEX:BTCUSDT`, BITFINEX, HKEX, SSE, futures venues,
+  - **Never silent.** A prefix no provider serves (`POLONIEX:BTCUSDT`, BITFINEX, unsupported futures venues,
     CoinMarketCap's `CMC`) is a word of 2-12 letters or digits followed by a colon and a symbol: the
-    symbol is searched on every venue of the tab (a venue picked in the pull-down does not narrow it,
+    symbol is searched on every selected venue of the tab (a venue picked in the pull-down does not narrow it,
     as the prefix overrides it) and listed under "POLONIEX isn't supported · matches from
     other venues", and with no match the card reads "POLONIEX isn't supported. Searched: Binance,
     Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, BingX, Gate.io, MEXC, Bitvavo, Bitstamp, Bitpanda, Robinhood, Hyperliquid, CRYPTOCAP, DEXScreener, CoinGecko, Alpaca, Yahoo Finance, Interactive Brokers, Vietcap, Moscow Exchange, Tiingo, Oanda, Twelve Data, biquote, and Deriv." A plain miss reads
@@ -236,8 +230,8 @@ menu offers them: not for a market already on the chart, nor for an add that Ret
 - **Detail panel** (300 to 344 pt, hidden when the sheet is narrower than 760 pt) contains artwork,
   ticker and what it trades, price and change from the quote feed (the percent at two decimals, with
   the amount beside it, trimmed of trailing zeros, only while both fit), one line with the exchange
-  and, to its right, "Open 24/7" for crypto or the stock's market state (a long exchange name is cut
-  before that is), the **last day's chart** (below), "Also trades as" (the other dollar markets of
+  and, to its right, the session or quote status. IBKR, Schwab and Massive use the chart's
+  exchange clock for scheduled hours and retain quote warnings. The panel also shows the **last day's chart** (below), "Also trades as" (the other dollar markets of
   the asset on Binance, Coinbase, OKX, Kraken, Bybit, Bitget, KuCoin, BingX, Gate.io, MEXC, Bitvavo, Bitstamp, Bitpanda, Robinhood and Hyperliquid,
   `SymbolSearch::related`; clicking one uses it. Of Hyperliquid only the main dex's perpetuals are
   listed: anyone may list a spot pair or a builder dex there under any ticker, so those markets
@@ -332,9 +326,42 @@ keeps its first 20 (`catalog::search::HITS`; `WIDE_HITS`, 30, for Alpaca and Tii
 `WIDE_HITS` and one for each of its `QUOTED_MARKETS`; Binance 20 of each of its two markets) after
 ranking, so the dollar markets are never cut off by the odd quotes.
 
+## IBKR futures
+
+An exact broker root such as `MES`, `/MES` or `MES1!` groups IBKR contracts by root,
+exchange and currency in **All** and **Futures**. The header opens the provider’s continuous
+historical series only when IBKR returns one. Its **+N** control or Right Arrow opens the dated
+contracts. Use Up or Down to choose, Enter to open and Left Arrow to collapse. A watchlist
+requires a dated contract because continuous series have no live quote. When only dated contracts
+exist, Enter expands the family. Typing `MESH7` or `MESH2027` goes directly to that delivery month.
+
+Search keeps the broker’s qualified IDs and dates, including contracts where the delivery month
+differs from the expiry. It shows a month when the exact day is unknown. An Enter pressed during
+a lookup waits for the requested contract. Changing the search cancels the pending selection.
+Use the ignored `gallery_of_futures_families` test for fixture-based pictures.
+
+## Search feeds
+
+The **Feeds** button beside the search field sets local discovery preferences, shared across
+tabs and windows and with portfolio asset searches. **Show all**, **Hide all** and **Restore defaults**
+act on search only. When first opened, Yahoo, Binance, Coinbase and the two prediction providers
+are shown together with active, configured providers. Disabled terminals are never enabled here.
+Individual choices take precedence over automatic discovery. Type a provider prefix such as
+`IBKR:NVDA` to query a hidden provider for that search. A portfolio search still accepts only
+providers supported for that asset type.
+
+`symbolPicker.feeds` stores the group selection and overrides keyed by stable venue names.
+It contains no connection settings. A change refreshes already open pickers, including the
+recent, popular, options and watchlist results and the related markets preview. It leaves existing
+charts, saved markets, credentials and feeds intact. Direct feed requests from Help remain available.
+The picker checks visibility before queuing searches, fetching names and finding related markets.
+Work that was already in flight can finish, but hidden results are not shown. Local series and
+typed formulas remain available. Run the ignored `gallery_of_search_feeds` test to see the two
+layouts.
+
 ## Search
 
-`SymbolSearch` asks each provider of the scope after a 220 ms pause through
+`SymbolSearch` asks each selected provider of the scope after a 220 ms pause through
 `work_queue::start_search`: CoinGecko and GeckoTerminal searches take their provider's lane and wait
 for its rate-limit slot instead of running beside its candle requests; the rest run on search workers
 of their own, so a busy chart never delays the list. It keeps every
@@ -352,10 +379,9 @@ On a broad search, where stocks still come from Yahoo Finance, the card only adv
 a close button: the choice is kept (`symbolPicker.alpacaOfferDismissed`, this machine only). The
 card still shows, without the close button, where Alpaca is what was asked for, since it explains the
 empty list, and after a pick was refused for want of a key.
-Forex has two venues, Tiingo and Oanda: a venue's key card shows where it is the venue chosen, or
-where every venue of the tab failed for a missing key, naming the first (Tiingo's, whose free plan
-serves every country; `notice::nothing_searched`). While one of them answers, the other's missing
-key is no card.
+A missing key card for Oanda or Tiingo appears on an explicit venue lookup or when every
+selected provider for that search lacks a key (`notice::nothing_searched`). An exact IBKR
+futures lookup keeps broker errors visible even if another venue lists a matching ticker.
 The key is checked only when a stock is picked, never per frame. `Backend` lets tests replace the
 providers.
 

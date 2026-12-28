@@ -288,6 +288,83 @@ fn stored_at_one_a_point() -> (PaperTradingSnapshot, u64) {
 }
 
 #[test]
+fn reloading_old_broker_futures_keeps_their_terms_until_flat() {
+    for symbol in ["/MES", "/UNKNOWN"] {
+        let current = instrument(DataSource::Schwab, symbol);
+        let mut legacy = current.clone();
+        legacy.asset_class = PaperAssetClass::Stock;
+        legacy.tick_size = 0.000_000_01;
+        legacy.contract_multiplier = 1.0;
+        legacy.point_value = 1.0;
+        let (mut snapshot, id) = stored_at_one_a_point();
+        for row in &mut snapshot.positions {
+            if row.instrument.symbol == "GC=F" {
+                row.instrument = legacy.clone();
+            }
+        }
+        for order in &mut snapshot.orders {
+            if order.instrument.symbol == "GC=F" {
+                order.instrument = legacy.clone();
+            }
+        }
+        let saved = serde_json::to_vec(&snapshot).unwrap();
+        let mut reloaded = PaperTradingEngine::new(serde_json::from_slice(&saved).unwrap());
+        assert!(!reloaded.has_unbookable(id));
+        reloaded.retire_unbookable(id);
+        assert_eq!(reloaded.snapshot().positions, snapshot.positions);
+        assert_eq!(reloaded.snapshot().orders, snapshot.orders);
+        assert_eq!(
+            reloaded.snapshot().legacy_future(id, &current),
+            Some(&legacy)
+        );
+        assert!(
+            reloaded
+                .snapshot()
+                .legacy_future(id + 1, &current)
+                .is_none()
+        );
+        reloaded.process(quote(&current, 2_010.0)).unwrap();
+        let entry = buy(id, current.clone(), PaperOrderType::Market);
+        assert!(matches!(
+            reloaded.submit(entry.clone()),
+            Err(PaperTradingError::InvalidQuantity(_))
+        ));
+        let mut exit = entry.clone();
+        exit.side = PaperOrderSide::Sell;
+        reloaded.submit(exit).unwrap();
+        let closed = reloaded.snapshot().closed_trades.last().unwrap();
+        assert_eq!(closed.gross_pnl, 10.0);
+        assert_eq!(closed.instrument.point_value, 1.0);
+        // A working old entry prevents mixing the new sizing even while flat.
+        assert!(matches!(
+            reloaded.submit(entry.clone()),
+            Err(PaperTradingError::InvalidQuantity(_))
+        ));
+        let working: Vec<_> = reloaded
+            .snapshot()
+            .orders
+            .iter()
+            .filter(|o| o.status.is_working())
+            .map(|o| o.id)
+            .collect();
+        for order in working {
+            reloaded.cancel(order).unwrap();
+        }
+        assert!(reloaded.snapshot().legacy_future(id, &current).is_none());
+        if symbol == "/MES" {
+            reloaded.submit(entry).unwrap();
+            let position = reloaded.snapshot().positions.last().unwrap();
+            assert_eq!(position.instrument.point_value, 5.0);
+        } else {
+            assert_eq!(
+                reloaded.submit(entry),
+                Err(PaperTradingError::UnsupportedSymbol)
+            );
+        }
+    }
+}
+
+#[test]
 fn stored_rows_at_one_a_point_are_retired_without_profit_or_loss() {
     let (snapshot, id) = stored_at_one_a_point();
     let cash = snapshot.accounts[0].cash_balance;

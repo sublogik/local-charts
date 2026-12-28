@@ -358,22 +358,67 @@ impl Help {
             Diagnostics => [Ibkr, Missing],
             Feeds | Privacy => return,
         };
+        let names = links.map(|next| {
+            if next == Diagnostics && self.chosen == Ibkr {
+                tr!("Gateway activity")
+            } else {
+                next.name()
+            }
+        });
+        // Keep the shortcuts, including Gateway activity, within reach below
+        // the setup steps. On narrow windows use full-width navigation rows.
+        let heading = tr!("Related topics");
+        let width = |s: &str| {
+            kit::galley(
+                ui,
+                s,
+                13.0,
+                kit::MEDIUM,
+                theme::text_secondary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x
+        };
+        if width(heading) + width(names[0]) + width(names[1]) + 48.0 < ui.available_width() {
+            ui.add_space(16.);
+            rule(ui);
+            ui.add_space(10.);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 18.;
+                ui.label(kit::text(
+                    heading,
+                    12.,
+                    kit::SEMIBOLD,
+                    theme::text_secondary(),
+                ));
+                for (next, name) in links.into_iter().zip(names) {
+                    let label = Label::new(
+                        kit::text(name, 13., kit::MEDIUM, theme::text_secondary()).underline(),
+                    )
+                    .sense(Sense::click());
+                    if ui
+                        .add(label)
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        self.visit(next);
+                    }
+                }
+            });
+            return;
+        }
         ui.add_space(24.0);
         rule(ui);
         ui.add_space(12.0);
         ui.label(kit::text(
-            tr!("Related topics"),
+            heading,
             12.0,
             kit::SEMIBOLD,
             theme::text_secondary(),
         ));
         ui.add_space(4.0);
-        for next in links {
-            let label = if next == Diagnostics && self.chosen == Ibkr {
-                tr!("Gateway activity")
-            } else {
-                next.name()
-            };
+        for (next, label) in links.into_iter().zip(names) {
             let (r, response) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
             let response = crate::ui::accessibility::label(response, label)

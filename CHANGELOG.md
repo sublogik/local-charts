@@ -4,6 +4,35 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.6.0 (2026-12-27)
+
+### New
+
+- Search for an IBKR futures root such as MES. Press Enter to open the continuous history when available, or expand the list to choose a dated contract.
+- See the current session beside each chart symbol. Hover for the local trading schedule and next change, or hide it in Status line settings.
+- The stock screener can now find stocks near any, all or a minimum number of selected moving averages. Sort by the nearest match and hover to see every qualifying level.
+- Screen a watchlist on the selected feed. Preview eligible US stocks and run up to 50 at a time.
+- Choose which feeds appear in symbol search. Your choices are saved locally, and you can restore the defaults or search a hidden feed by prefix.
+- In Settings → About, you can keep automatic downloads on and choose whether to install updates when you exit.
+- Hover over the information icon on an SMA or ADR row to see which daily, weekly or monthly lookbacks are missing at that bar.
+- Right-click a moving average in stock details to choose a distance for the alert or get alerted only on crossings.
+
+### Fixed
+
+- Upgrading an older workspace after a crash now recovers recent changes before renaming its database.
+- Frozen IBKR prices and unverified quotes are identified in watchlists and no longer trigger live price alerts.
+- Schwab and Massive watchlists distinguish delayed quotes and keep prices without a trade time out of alerts. A missing Massive subscription for one market no longer hides quotes from other markets.
+- Supported IBKR and Schwab futures now use the contract’s tick size and point value. Existing paper positions and orders retain their original terms. Close those positions and cancel working orders before opening a new trade in the same contract.
+- Calendar reminders follow your saved filters even with the panel closed. Releases for the same country and time share one reminder while Local Charts is open.
+- Moving average alerts now use fresh regular-session trades and today’s averages. Monitoring resumes without reporting a false crossing after a data gap.
+- Volume, EMA and session VWAP can now appear while other indicators wait for historical data. Live price changes no longer hide completed bars of the first SMA or ADR calculation.
+- Importing a screen opens its saved view without freezing or replacing a different screen with the same name.
+- Watchlists skip duplicate quote requests and ignore late replies from an older refresh. Queued requests drop symbols you no longer need.
+- Long daily studies use the full history. Moving-average distances use the same trading day and price as the result row.
+- If a settings import fails, About now explains that your settings are unchanged and lets you cancel the retry.
+- Scan changes distinguish confirmed entries and exits from missing data or a change in broker coverage.
+- Daily update checks now remember the last check when you restart the app.
+
 ## 1.5.0 (2026-12-27)
 
 ### New

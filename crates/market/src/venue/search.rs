@@ -31,6 +31,8 @@ pub struct SearchResult {
     /// (Alpaca's list has no such field, so its hits are matched against the US listing
     /// directories). Every other market is not one.
     pub etf: bool,
+    /// Dated or continuous future, when the broker returned contract details.
+    pub future: Option<Box<local_charts_market_core::market::ibkr_listing::FutureExpiry>>,
 }
 
 /// Which perpetuals an exchange lists are not coins (`DataSource::may_be_traditional`).
@@ -73,6 +75,7 @@ impl SearchResult {
             quote: None,
             names: Box::default(),
             etf: false,
+            future: None,
         }
     }
 

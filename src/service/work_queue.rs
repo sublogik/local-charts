@@ -334,9 +334,12 @@ pub static SIGN_IN: WorkQueue = WorkQueue::new(1);
 /// borrow a general worker.
 pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 
-/// Pine scripts run on workers of their own: a run over a long history may take as long as its
-/// deadline allows, and must not hold up the candles of other charts.
-pub static SCRIPTS: WorkQueue = WorkQueue::new(4);
+/// Chart-local studies and interactive Pine work can still start while every history
+/// worker is waiting for a provider. These pools are lazy and share no provider workers.
+pub static SCRIPTS: WorkQueue = WorkQueue::new(2);
+/// A chart script can wait synchronously for request.* candles. Keep at most four such
+/// chart runs in flight, the same bound as before the interactive pool was split out.
+pub static SCRIPT_HISTORY: WorkQueue = WorkQueue::new(4);
 
 /// The workers that requests to market providers run on, and everything else without a pool of its
 /// own. The app has one set, [`LANES`]; a test that has to hold workers busy builds its own, so it

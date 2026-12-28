@@ -63,6 +63,7 @@ impl ListedPair {
             // A perpetual names no quote; its asset is its name without the dex.
             None => SearchResult {
                 etf: false,
+                future: None,
                 base: Some(DataSource::Hyperliquid.base_asset(&self.id)),
                 ..hit
             },

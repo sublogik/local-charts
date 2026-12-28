@@ -78,10 +78,20 @@ impl ChartCard {
         let ink = theme::text_on(CanvasStyle::resolve(&self.appearance.canvas).fill.head());
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
-        let session_badge = self
-            .shown_extended_quote()
-            .map(|extended| extended.session)
-            .filter(|_| header_width >= 360.0);
+        let historical = source.is_continuous_future(symbol);
+        let session_badge =
+            if !replaying && !self.preview && self.appearance.canvas.status_line.market_session {
+                market_hours::Badge::new(
+                    ui,
+                    source,
+                    symbol,
+                    current_time_ms(),
+                    ink,
+                    title_content_width - if historical { 172.0 } else { 130.0 },
+                )
+            } else {
+                None
+            };
         // The bar's change, longest first: price and percent where a price difference means
         // something, and the percent alone where it does not or the room is too tight.
         let change = self
@@ -143,7 +153,9 @@ impl ChartCard {
                             - 26.0
                             - star_width
                             - if show_replay_badge { 72.0 } else { 0.0 }
-                            - if session_badge.is_some() { 104.0 } else { 0.0 })
+                            - session_badge
+                                .as_ref()
+                                .map_or(0.0, |badge| badge.width() + ui.spacing().item_spacing.x))
                         .max(20.0);
                         // What follows the name is dropped step by step (exchange, then
                         // timeframe) before the name itself is cut short to make room.
@@ -171,10 +183,17 @@ impl ChartCard {
                         // A late price, or one of the user's series gone quiet, which has no
                         // letter of its own and is always said in words.
                         let delayed = self.shown_delay(symbol, source);
-                        let late = delayed.is_some() || self.shown_stale();
+                        let late = historical || delayed.is_some() || self.shown_stale();
                         let delay = late.then(|| {
                             let words = delayed.map_or_else(
-                                || tr!("Stale").to_owned(),
+                                || {
+                                    if historical {
+                                        tr!("Historical data only")
+                                    } else {
+                                        tr!("Stale")
+                                    }
+                                    .to_owned()
+                                },
                                 crate::model::labels::data_delay,
                             );
                             let word_width = gap + measure(ui, &words, 12.0);
@@ -267,6 +286,9 @@ impl ChartCard {
                                 )
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
+                                    None if historical => {
+                                        tr!("Choose a dated contract to see quotes.")
+                                    }
                                     None => tr!("No new data for longer than expected"),
                                 });
                             }
@@ -308,7 +330,7 @@ impl ChartCard {
                             response.on_hover_text(tr!("Historical replay"));
                         }
                         if let Some(session) = session_badge {
-                            session_pill(ui, session);
+                            controls.push(session.paint(ui));
                         }
                         if let Some((text, color)) = &inline_change {
                             ui.label(egui::RichText::new(text).size(12.0).color(*color));
@@ -536,41 +558,6 @@ pub(super) fn fit_title(room: f32, contexts: &[f32], delay: Option<DelayWidths>)
             .map(|_| contexts.len() - 1),
         delay: Some(DelayMark::Badge),
     }
-}
-
-/// "Pre-market", "Post-market" or "Overnight" beside a stock's name while its session is shut, with the icon in
-/// the session's colour; the size and fill of the replay badge.
-fn session_pill(ui: &mut egui::Ui, session: ExtendedSession) {
-    let words = crate::model::labels::extended_session(session);
-    let icon = crate::ui::icons::Icon::of_session(session);
-    let label = crate::ui::kit::galley(
-        ui,
-        words,
-        10.0,
-        crate::ui::kit::MEDIUM,
-        crate::ui::kit::primary(0.7),
-        f32::INFINITY,
-    );
-    let (rect, _) = ui.allocate_exact_size(
-        Vec2::new(8.0 + 9.0 + 4.0 + label.size().x + 8.0, 20.0),
-        Sense::hover(),
-    );
-    ui.painter()
-        .rect_filled(rect, 10.0, crate::ui::kit::primary(0.06));
-    crate::ui::icons::paint(
-        ui.painter(),
-        Rect::from_center_size(
-            Pos2::new(rect.left() + 8.0 + 4.5, rect.center().y),
-            Vec2::splat(9.0),
-        ),
-        icon,
-        theme::extended_session(session),
-    );
-    ui.painter().galley(
-        Pos2::new(rect.left() + 21.0, rect.center().y - label.size().y / 2.0),
-        label,
-        crate::ui::kit::primary(0.7),
-    );
 }
 
 /// The hover hint of the market's icon and name: "Chart settings", or the preview's market search, except where a chart has no settings to open.

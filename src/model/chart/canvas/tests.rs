@@ -788,9 +788,13 @@ fn status_line_switches_are_written_only_when_changed() {
     let mut canvas = ChartCanvas::default();
     let plain = serde_json::to_value(canvas).expect("serializes");
     assert!(plain.get("status_line").is_none());
+    let legacy: StatusLine = serde_json::from_str(r#"{"bar_change":false}"#).unwrap();
+    assert!(legacy.market_session);
+    assert!(!legacy.bar_change);
     for item in [
         StatusItem::ChartValues,
         StatusItem::BarChange,
+        StatusItem::MarketSession,
         StatusItem::Titles,
         StatusItem::Inputs,
         StatusItem::Values,

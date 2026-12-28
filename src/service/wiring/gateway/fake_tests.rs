@@ -120,9 +120,33 @@ fn a_search_keeps_multiple_venues_with_their_names_and_kinds() {
     let asked = fake.requests_of("contract").len();
     gateway.search("SPY").expect("search");
     assert_eq!(fake.requests_of("contract").len(), asked);
+    // A stock ticker can resemble a dated future. Preserve the confirmed
+    // stock without asking for speculative derivative details.
+    let before = fake.requests_of("contract").len();
+    let stock = gateway.search("ZQXH7").expect("alphanumeric stock");
+    assert_eq!(stock.len(), 1);
+    assert_eq!(stock[0].con_id, 986_456);
+    assert_eq!(fake.requests_of("contract").len(), before + 1);
+    assert!(gateway.search("ZZZUNKNOWN").unwrap().is_empty());
     // The share class comes back as the program writes it.
     let found = gateway.search("BRK").expect("search");
     assert_eq!(found[0].ticker, "BRK B");
+}
+
+#[test]
+fn broker_can_qualify_a_future_outside_both_the_shortcuts_and_the_stock_index() {
+    use local_charts_market_core::market::ibkr_listing::Kind;
+    let (fake, gateway) = rig();
+    let first = gateway.search("QQS").expect("unknown but qualified");
+    assert_eq!(first.len(), 2);
+    assert_eq!(first[0].kind, Kind::ContinuousFuture);
+    assert_eq!(first[1].kind, Kind::Future);
+    assert_eq!((&*first[1].exchange, &*first[1].currency), ("EUREX", "EUR"));
+    assert_eq!(gateway.search("/QQS").unwrap(), first);
+    assert_eq!(gateway.search("QQSH7").unwrap(), [first[1].clone()]);
+    assert_eq!(fake.requests_of("search").len(), 1);
+    assert_eq!(fake.requests_of("contract").len(), 2);
+    assert_eq!(gateway.activity().quotes, 0);
 }
 
 #[test]
@@ -130,12 +154,21 @@ fn multi_asset_search_bars_and_quotes_work_across_futures_indices_forex_and_cryp
     use local_charts_market_core::market::ibkr_listing::{Kind as AssetKind, Listing};
     let (fake, gateway) = rig();
 
-    // Search with leading `/` or bare root resolves the active front-month future.
+    // One FUT and one CONTFUT request. A dated search reuses the same list
+    // without subscribing to either product or silently picking a different date.
     let found = gateway.search("/MES").expect("search /MES");
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].kind, AssetKind::ContinuousFuture);
+    assert_eq!(found[0].ticker, "MES");
     let mes = found
         .iter()
         .find(|s| s.kind == AssetKind::Future && s.ticker == "MESM6")
-        .expect("front month MES future");
+        .expect("dated MES future");
+    assert_eq!(mes.con_id, found[0].con_id);
+    assert_eq!(gateway.search("/MESM6").unwrap(), [mes.clone()]);
+    assert!(gateway.search("MESH7").unwrap().is_empty());
+    assert_eq!(gateway.activity().searches, 2);
+    assert_eq!(gateway.activity().quotes, 0);
     assert_eq!(mes.exchange, "CME");
     assert_eq!(mes.currency, "USD");
     let mes_id = Listing::id_for(
@@ -241,6 +274,103 @@ fn multi_asset_search_bars_and_quotes_work_across_futures_indices_forex_and_cryp
     let eur_quote = quotes.iter().find(|p| p.ticker == eur_id).unwrap();
     assert_eq!(eur_quote.basis, PriceBasis::Trade);
     assert!(eur_quote.last > 0.5 && eur_quote.last < 2.0);
+}
+
+#[test]
+fn continuous_roots_share_blank_ended_history_and_never_open_live_lines() {
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1000;
+    let root = "MES@CME.USD.CONTFUT.711280073";
+    let request = BarsRequest {
+        feed: BarFeed::Extended,
+        ..newest(root, Timeframe::MINUTE_5, 40)
+    };
+    let contract = super::bars::contract(root);
+    assert_eq!(
+        contract.security_type,
+        Some(ibapi::contracts::SecurityType::ContinuousFuture)
+    );
+    assert_eq!(contract.contract_id, 0);
+    let bars = gateway.bars(&request).unwrap();
+    assert_eq!(bars.len(), 40);
+    assert_eq!(gateway.bars(&request).unwrap(), bars);
+    let first = fake.requests_of("historical");
+    assert_eq!(first.len(), 1);
+    assert!(
+        first[0]
+            .detail
+            .contains("end=\"\" keep=false what=TRADES via=CME rth=false"),
+        "{}",
+        first[0].detail
+    );
+    assert!(gateway.prices(&[root]).unwrap().is_empty());
+    assert_eq!(gateway.activity().active_live, 0);
+    assert_eq!(gateway.activity().quotes, 0);
+    let end = start_ms(&bars[15]) + 90_000;
+    let older = gateway
+        .bars(&BarsRequest {
+            before_ms: Some(end),
+            count: 8,
+            ..request
+        })
+        .unwrap();
+    assert_eq!(older.len(), 8);
+    assert_eq!(
+        older.last(),
+        Some(&bars[14]),
+        "cannot read the rest of a replay candle"
+    );
+    let daily = BarsRequest {
+        length: Timeframe::DAY_1,
+        ..request
+    };
+    let days = gateway.bars(&daily).unwrap();
+    assert_eq!(days.len(), 40);
+    // Even a boundary just before now cannot show the close of a forming candle.
+    let earlier = gateway
+        .bars(&BarsRequest {
+            before_ms: Some(MIDSESSION * 1000 - 1),
+            count: 2,
+            ..request
+        })
+        .unwrap();
+    assert_eq!(earlier.last(), Some(&bars[38]));
+    assert_eq!(gateway.bars(&request).unwrap(), bars);
+    let history = fake.requests_of("historical");
+    assert_eq!(history.len(), 2, "one shared snapshot per interval");
+    assert!(
+        history
+            .iter()
+            .all(|r| r.detail.contains("end=\"\" keep=false"))
+    );
+}
+
+#[test]
+fn dated_futures_share_one_daily_page_across_the_three_desk_timeframes() {
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1000;
+    let request = BarsRequest {
+        before_ms: Some(MIDSESSION * 1000 + 1),
+        feed: BarFeed::Extended,
+        ..newest("MESM6@CME.USD.FUT.711280073", Timeframe::DAY_1, 2000)
+    };
+    let first = gateway.bars(&request).expect("initial daily coverage");
+    assert!(!first.is_empty());
+    std::thread::scope(|s| {
+        for count in [2000, 1200, 250, 20, 800, 2000, 200, 2000] {
+            let g = &gateway;
+            s.spawn(move || {
+                let data = g.bars(&BarsRequest { count, ..request }).unwrap();
+                assert!(!data.is_empty() && data.len() <= count);
+            });
+        }
+    });
+    let sent = fake.requests_of("historical");
+    assert_eq!(sent.len(), 1, "all subscribers reuse the one daily page");
+    assert!(sent.iter().all(|r| {
+        r.detail
+            .contains("keep=false what=TRADES via=CME rth=false")
+    }));
 }
 
 #[test]

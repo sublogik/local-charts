@@ -71,6 +71,7 @@ impl MovingAverages {
             levels: [None; 12],
         };
         let mut sums = [0.0; 3];
+        let mut corrections = [0.0; 3];
         let mut counts = [0; 3];
         let mut previous = [i64::MAX; 3];
         for bar in bars.iter().rev() {
@@ -91,7 +92,12 @@ impl MovingAverages {
                     continue;
                 }
                 counts[scale] += 1;
-                sums[scale] += bar.close;
+                // Carry the rounding error forward. A straight 200-bar sum can
+                // otherwise move a true one-cent touch past the filter limit.
+                let term = bar.close - corrections[scale];
+                let total = sums[scale] + term;
+                corrections[scale] = (total - sums[scale]) - term;
+                sums[scale] = total;
                 if let Some(slot) = PERIODS.iter().position(|&n| n == counts[scale]) {
                     let mean = sums[scale] / counts[scale] as f64;
                     out.levels[4 * scale + slot] = mean.is_finite().then_some(mean);
@@ -146,12 +152,37 @@ impl MovingAverages {
         }
     }
 
+    /// A cent subtracted from a quoted price can be slightly more than a cent
+    /// in binary floating point. Resolve ties at a filter boundary with the
+    /// precision of the source prices. Ranking still uses the unrounded gap.
+    pub(super) fn proximity_at(
+        &self,
+        index: usize,
+        mode: MaProximity,
+        boundaries: &[f64],
+    ) -> Option<f64> {
+        let gap = self.proximity(index, mode)?;
+        let level = self.levels[index]?;
+        let noise = self.close.abs().max(level) * f64::EPSILON;
+        let tolerance = match mode.unit {
+            ProximityUnit::Dollars => noise,
+            ProximityUnit::Percent => noise / level * 100.0,
+        };
+        Some(
+            boundaries
+                .iter()
+                .copied()
+                .find(|&limit| limit > tolerance && (gap - limit).abs() <= tolerance)
+                .unwrap_or(gap),
+        )
+    }
+
     /// Whether the close is within `limit` (inclusive) of the MA at `index` under `mode`.
     pub fn within(&self, index: usize, limit: f64, mode: MaProximity) -> bool {
         limit.is_finite()
             && limit >= 0.0
             && self
-                .proximity(index, mode)
+                .proximity_at(index, mode, &[limit])
                 .is_some_and(|dist| dist <= limit)
     }
 

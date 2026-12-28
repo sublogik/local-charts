@@ -271,9 +271,8 @@ impl PaperInstrument {
         source: DataSource,
     ) -> Self {
         let symbol = symbol.into();
-        let contract = source.contract(&symbol);
         // Shares and contracts are whole; a currency pair is traded in any amount.
-        let kind = contract.map(|contract| contract.kind);
+        let kind = source.contract_kind(&symbol);
         let whole_units = kind.map_or(source.trades_whole_units(&symbol), |kind| {
             kind == ContractKind::Future
         });
@@ -294,9 +293,8 @@ impl PaperInstrument {
         let tick_size = match source {
             DataSource::Polymarket => 0.001,
             DataSource::Kalshi => 0.01,
-            _ => source
-                .contract(&symbol)
-                .map(|contract| contract.tick)
+            _ => kind
+                .and_then(|_| source.min_tick(&symbol))
                 .or_else(|| {
                     source
                         .quoted_decimals(&symbol)
@@ -328,7 +326,29 @@ impl PaperInstrument {
     /// future at one.
     pub fn point_value_is_current(&self) -> bool {
         let value = self.source.money_point_value(&self.symbol);
-        self.contract_multiplier == value && self.point_value == value
+        value > 0.0 && self.contract_multiplier == value && self.point_value == value
+    }
+
+    pub(crate) fn is_broker_future(&self) -> bool {
+        matches!(self.source, DataSource::Ibkr | DataSource::Schwab)
+            && self.source.contract_kind(&self.symbol) == Some(ContractKind::Future)
+    }
+
+    /// 1.5.0 stored broker futures as whole shares at one per point. Keep an
+    /// already open trade on its original size and leverage until it is flat.
+    pub(crate) fn is_legacy_future(&self) -> bool {
+        self.asset_class == PaperAssetClass::Stock
+            && self.contract_multiplier == 1.0
+            && self.point_value == 1.0
+            && self.minimum_quantity == 1.0
+            && self.quantity_increment == 1.0
+            && self.is_broker_future()
+    }
+
+    pub(crate) fn legacy_future_notice() -> &'static str {
+        tr!(
+            "This paper future still uses the original contract size. Close the position and cancel any working orders before opening a new one."
+        )
     }
 
     /// The market's name as it is shown: `EURUSD` for the `eurusd` Tiingo files it under. The
@@ -723,6 +743,31 @@ pub struct PaperTradingSnapshot {
     pub quotes: HashMap<String, PaperQuote>,
 }
 
+impl PaperTradingSnapshot {
+    /// A settled order or history entry must never put a new trade back on
+    /// the old terms. Other accounts and other dated contracts are independent.
+    pub(crate) fn legacy_future(
+        &self,
+        account_id: u64,
+        instrument: &PaperInstrument,
+    ) -> Option<&PaperInstrument> {
+        if !instrument.is_broker_future() {
+            return None;
+        }
+        self.positions
+            .iter()
+            .filter(|p| p.account_id == account_id)
+            .map(|p| &p.instrument)
+            .chain(
+                self.orders
+                    .iter()
+                    .filter(|o| o.account_id == account_id && o.status.is_working())
+                    .map(|o| &o.instrument),
+            )
+            .find(|old| old.key == instrument.key && old.is_legacy_future())
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(tag = "error", content = "detail", rename_all = "snake_case")]
 pub enum PaperTradingError {
@@ -854,6 +899,23 @@ mod tests {
             (0.000_01, 0.000_000_01)
         );
         assert_eq!(chart("AAPL").asset_class, PaperAssetClass::Stock);
+    }
+
+    #[test]
+    fn broker_instruments_are_sized_by_asset_and_contract() {
+        let mes = PaperInstrument::chart("MESH7@CME.USD.FUT.123", "MESH7", DataSource::Ibkr);
+        assert_eq!(mes.asset_class, PaperAssetClass::Futures);
+        assert_eq!(
+            (mes.point_value, mes.tick_size, mes.minimum_quantity),
+            (5.0, 0.25, 1.0)
+        );
+        let es = PaperInstrument::chart("/ES", "/ES", DataSource::Schwab);
+        assert_eq!((es.point_value, es.tick_size), (50.0, 0.25));
+        let fx = PaperInstrument::chart("EUR/USD", "EUR/USD", DataSource::Schwab);
+        assert_eq!(fx.asset_class, PaperAssetClass::Forex);
+        let coin = PaperInstrument::chart("X:BTCUSD", "BTCUSD", DataSource::Massive);
+        assert_eq!(coin.asset_class, PaperAssetClass::Crypto);
+        assert!(coin.minimum_quantity < 1.0);
     }
 
     #[test]

@@ -922,19 +922,31 @@ fn flat_bars_still_match_inside_bar_gap_up_and_gap_down() {
 fn short_history_skips_long_period_daily_studies_until_phase_two() {
     let preset = Preset::Liquid;
     let mut filters = preset.defaults();
-    let tema_100 = Rule {
-        period: 100,
-        comparison: Comparison::AtLeast,
-        value: 500.0,
-        ..Metric::Tema.suggested(preset)
-    };
-    assert!(Metric::Tema.required_bars(100) > 286);
-    assert!(filters.set(preset, Metric::Tema, Some(tema_100)));
-    let short = Metrics::for_screen(&history(), preset, &filters).unwrap();
-    // Phase 1 must not disqualify a candidate on a long-period daily study not yet loaded.
-    assert!(filters.matches_short_history(preset, &short, Cap::AtLeast(1_000.0)));
-    // Once evaluated in matches_daily without extended history, the missing study fails cleanly.
-    assert!(!filters.matches_daily(preset, &short, Cap::AtLeast(1_000.0)));
+    let cap = Cap::AtLeast(1_000.0);
+    for period in [100, 120] {
+        let rule = Rule {
+            period,
+            comparison: Comparison::AtLeast,
+            value: 90.0,
+            ..Metric::Tema.suggested(preset)
+        };
+        assert!(Metric::Tema.required_bars(period) > Metrics::SHORT_DAILY_BARS);
+        assert!(filters.edit(preset, Metric::Tema, None, Some(rule)));
+    }
+    let rows = trading_days_ending(days_from_civil(2026, 6, 17), 800)
+        .into_iter()
+        .map(|day| bar(day * DAY, DAY, 100.0, 1_000_000.0))
+        .collect::<Vec<_>>();
+    let recent = &rows[rows.len() - Metrics::SHORT_DAILY_BARS..];
+    let mut short = Metrics::for_screen(recent, preset, &filters).unwrap();
+    assert!(filters.matches_short_history(preset, &short, cap));
+    assert!(!filters.matches_daily(preset, &short, cap));
+    short.extend_history(&rows, preset, &filters).unwrap();
+    let full = Metrics::for_screen(&rows, preset, &filters).unwrap();
+    assert!(filters.matches_daily(preset, &short, cap));
+    for (id, rule) in filters.active(preset).filter(|(id, _)| *id == Metric::Tema) {
+        assert_eq!(id.reading(&short, cap, rule), id.reading(&full, cap, rule));
+    }
 }
 
 #[test]
@@ -990,4 +1002,257 @@ fn ma_proximity_filters_unit_side_and_serde_roundtrip() {
     assert_eq!(roundtrip.ma_proximity(3), mode);
     assert!(filters.set(preset, Metric::MaDistance, None));
     assert_eq!(filters.ma_proximity(3), MaProximity::default());
+}
+
+#[test]
+fn selected_mas_any_all_and_minimum_distinguish_missing_history_from_misses() {
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let mut m = Metrics::calculate(&history(), 6).unwrap();
+    let cap = Cap::Millions(800.);
+    let mut levels = [None; 12];
+    levels[3] = Some(112.10);
+    levels[4] = Some(108.);
+    levels[0] = Some(112.); // Exact but unchecked.
+    m.averages = MovingAverages {
+        day: m.day,
+        close: 112.,
+        levels,
+    };
+    assert!(!f.has_average_filter(p));
+    let id = Metric::MaSelected;
+    let mut group = MaSelection {
+        mask: (1 << 3) | (1 << 4) | (1 << 11),
+        ..Default::default()
+    };
+    assert!(f.set(p, id, Some(id.suggested(p))));
+    assert!(f.set_ma_selection(group));
+    assert!(f.has_average_filter(p) && f.needs_long_averages(p));
+    assert!(f.matches_short_history(p, &m, cap) && f.matches_daily(p, &m, cap));
+    assert_eq!(group.hits(&m.averages, 0.25), 1 << 3);
+    assert!(f.matches(p, &m, cap));
+    assert_eq!(f.average_verdict(p, &m), Some(true));
+    group.requirement = MaRequirement::All;
+    assert!(f.set_ma_selection(group));
+    assert!(!f.matches_average(p, &m));
+    assert_eq!(f.average_verdict(p, &m), Some(false)); // The weekly miss is decisive.
+    group.requirement = MaRequirement::AtLeast(2);
+    assert!(f.set_ma_selection(group));
+    assert!(!f.matches_average(p, &m));
+    assert_eq!(f.average_verdict(p, &m), None);
+    m.averages.levels[11] = Some(111.75);
+    assert!(f.matches_average(p, &m));
+    group.proximity.unit = ProximityUnit::Dollars;
+    group.proximity.side = ProximitySide::Above;
+    assert!(f.set_ma_selection(group));
+    assert_eq!(group.hits(&m.averages, 0.25), 1 << 11);
+    assert!(!f.matches_average(p, &m));
+    assert_eq!(f.average_verdict(p, &m), Some(false));
+    group.proximity.side = ProximitySide::Below;
+    assert_eq!(group.hits(&m.averages, 0.25), 1 << 3);
+    group.mask = 1 << 3;
+    group.requirement = MaRequirement::All;
+    assert!(f.set_ma_selection(group));
+    assert!(f.matches_average(p, &m) && !f.needs_long_averages(p));
+
+    // Independent rules still combine with AND even if the group matches.
+    let single = Metric::MaDistance;
+    let r = single.suggested(p);
+    assert!(f.edit(p, single, None, Some(r)));
+    assert!(f.edit(p, single, None, Some(Rule { period: 4, ..r })));
+    assert!(!f.matches_average(p, &m) && f.needs_long_averages(p));
+    assert!(f.set_ma_proximity(4, group.proximity));
+    assert!(f.edit(
+        p,
+        single,
+        Some(Rule { period: 4, ..r }.field(single)),
+        Some(Rule { period: 0, ..r })
+    ));
+    assert_eq!(f.ma_proximity(4), MaProximity::default());
+    assert!(f.matches_average(p, &m) && !f.needs_long_averages(p));
+}
+
+#[test]
+fn selected_mas_roundtrip_does_not_change_legacy_filters_and_invalid_groups_are_rejected() {
+    let p = Preset::Liquid;
+    let id = Metric::MaSelected;
+    let mut f = p.defaults();
+    let before = serde_json::to_string(&f).unwrap();
+    assert!(!before.contains("ma_selection"));
+    let rule = id.suggested(p);
+    assert!(!f.set(
+        p,
+        id,
+        Some(Rule {
+            comparison: Comparison::Above,
+            ..rule
+        })
+    ));
+    assert!(f.edit(p, id, None, Some(rule)));
+    let group = MaSelection {
+        mask: (1 << 2) | (1 << 9),
+        requirement: MaRequirement::AtLeast(2),
+        proximity: MaProximity {
+            unit: ProximityUnit::Dollars,
+            side: ProximitySide::Below,
+        },
+    };
+    assert!(f.set_ma_selection(group));
+    assert!(f.valid(p));
+    assert!(!f.edit(p, id, None, Some(rule)));
+    for invalid in [
+        MaSelection { mask: 0, ..group },
+        MaSelection {
+            mask: 0xffff,
+            ..group
+        },
+        MaSelection {
+            requirement: MaRequirement::AtLeast(0),
+            ..group
+        },
+        MaSelection {
+            requirement: MaRequirement::AtLeast(3),
+            ..group
+        },
+    ] {
+        assert!(!f.set_ma_selection(invalid));
+        let mut imported = f.clone();
+        imported.ma_selection = Some(invalid);
+        assert!(!imported.valid(p));
+    }
+    let raw = serde_json::to_string(&f).unwrap();
+    let mut restored: Filters = serde_json::from_str(&raw).unwrap();
+    assert_eq!(restored, f);
+    assert_eq!(restored.ma_selection(), Some(group));
+    let key = rule.field(id);
+    assert!(restored.edit(p, id, Some(key), Some(Rule { value: 1., ..rule })));
+    assert_eq!(restored.ma_selection(), Some(group));
+    assert!(restored.edit(p, id, Some(key), None));
+    assert_eq!(serde_json::to_string(&restored).unwrap(), before);
+}
+
+#[test]
+fn scan_verdict_separates_missing_data_from_failed_conditions_in_any_order() {
+    let p = Preset::Liquid;
+    let mut f = p.defaults();
+    let mut m = Metrics::calculate(&history(), 6).unwrap();
+    assert_eq!(f.price_verdict(p, &m, Cap::Unknown, true), None);
+    m.price = 0.1;
+    assert_eq!(f.price_verdict(p, &m, Cap::Unknown, true), Some(false));
+    let pullback = Preset::Pullback;
+    m.price = 100.;
+    m.ma20 = Some(90.);
+    m.ma20_past = Some(95.);
+    m.ma50 = Some(91.);
+    assert_eq!(
+        pullback
+            .defaults()
+            .price_verdict(pullback, &m, Cap::Millions(800.), false),
+        Some(false)
+    );
+    m.ma50 = None;
+    assert_eq!(
+        pullback
+            .defaults()
+            .price_verdict(pullback, &m, Cap::Millions(800.), false),
+        None
+    );
+    for id in [Metric::PreVolume, Metric::PostVolume] {
+        assert!(f.set(p, id, Some(id.suggested(p))));
+    }
+    let mut e = Extended::default();
+    assert_eq!(f.extended_verdict(p, &e), None);
+    e.pre_volume = Some(0.);
+    assert_eq!(f.extended_verdict(p, &e), Some(false));
+    e.pre_volume = Some(10_000_000.);
+    assert_eq!(f.extended_verdict(p, &e), None);
+    e.post_volume = Some(10_000_000.);
+    assert_eq!(f.extended_verdict(p, &e), Some(true));
+
+    let report = Metric::Report(0);
+    let first = Rule {
+        value: 1_000.,
+        period: 1,
+        ..report.suggested(p)
+    };
+    let second = Rule { period: 2, ..first };
+    assert!(f.set(p, report, Some(first)));
+    assert!(f.edit(p, report, None, Some(second)));
+    m.instances.insert(second.field(report), None);
+    m.additional.insert(report, 950.);
+    assert_eq!(f.financial_verdict(p, &m), Some(false));
+    m.additional.insert(report, 1_500.);
+    assert_eq!(f.financial_verdict(p, &m), None);
+    assert!(!f.matches_financials(p, &m));
+    m.instances.insert(second.field(report), Some(1_250.));
+    assert_eq!(f.financial_verdict(p, &m), Some(true));
+    assert!(f.matches_financials(p, &m));
+}
+
+#[test]
+fn selected_mas_exact_cent_limits_match_without_rounding_nearby_prices() {
+    let p = Preset::Liquid;
+    let mut m = Metrics::calculate(&history(), 6).unwrap();
+    m.averages.levels[3] = Some(100.);
+    let mut f = p.defaults();
+    let id = Metric::MaDistance;
+    let mut rule = Rule {
+        value: 0.01,
+        ..id.suggested(p)
+    };
+    for unit in [ProximityUnit::Dollars, ProximityUnit::Percent] {
+        let mode = MaProximity {
+            unit,
+            side: ProximitySide::Any,
+        };
+        let group = MaSelection {
+            mask: 1 << 3,
+            proximity: mode,
+            ..Default::default()
+        };
+        assert!(f.set_ma_proximity(3, mode));
+        for close in [100.01, 99.99] {
+            m.averages.close = close;
+            assert_eq!(group.hits(&m.averages, 0.01), 1 << 3);
+            for (comparison, expected) in [
+                (Comparison::AtMost, true),
+                (Comparison::AtLeast, true),
+                (Comparison::Below, false),
+                (Comparison::Above, false),
+                (Comparison::Between, true),
+            ] {
+                rule.comparison = comparison;
+                rule.upper = 0.01;
+                assert!(f.set(p, id, Some(rule)));
+                assert_eq!(f.matches_average(p, &m), expected);
+            }
+        }
+        m.averages.close = 100.0100001;
+        assert_eq!(group.hits(&m.averages, 0.01), 0);
+        assert!(!f.matches_average(p, &m));
+        m.averages.close = 100.0_f64.next_up();
+        assert_eq!(group.hits(&m.averages, 0.), 0);
+    }
+
+    // A whole price series can also accumulate rounding errors before filtering.
+    let mut bars = history();
+    for (i, b) in bars.iter_mut().rev().enumerate() {
+        let price = match i {
+            0 => 100.02,
+            1 => 100.00,
+            _ => 100.01,
+        };
+        *b = bar(b.open_time, DAY, price, b.volume);
+    }
+    let averages = MovingAverages::from_daily(&bars).unwrap();
+    let group = MaSelection {
+        mask: 0b1111,
+        requirement: MaRequirement::All,
+        proximity: MaProximity {
+            side: ProximitySide::Above,
+            unit: ProximityUnit::Dollars,
+        },
+    };
+    assert_eq!(group.hits(&averages, 0.01), group.mask);
+    assert_eq!(group.hits(&averages, 0.009999), 0);
 }

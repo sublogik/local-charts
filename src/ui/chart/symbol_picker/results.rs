@@ -54,7 +54,9 @@ impl SymbolPicker {
             .new_child(egui::UiBuilder::new().max_rect(content.shrink2(vec2(PADDING - 6.0, 6.0))));
         body.set_clip_rect(content);
         let empty_query = lookup.is_empty();
-        let topics = self.scope == Scope::Predictions && empty_query;
+        let topics = self.scope == Scope::Predictions
+            && empty_query
+            && !lookup.searched(self.scope).is_empty();
         // The bar that leads back stays whatever the chain turns out to hold.
         if self.in_chain() {
             self.chain_bar(&mut body);
@@ -76,7 +78,10 @@ impl SymbolPicker {
         let strikes = Geometry::new(width);
         if self.in_chain() {
             options::rows::header(&mut body, &strikes);
-        } else if self.shows_header() && !rows.items.is_empty() {
+        } else if self.shows_header()
+            && !rows.items.is_empty()
+            && !matches!(rows.items.first(), Some(Item::Family(_)))
+        {
             column_header(&mut body, &columns, width);
         }
         let center = std::mem::take(&mut self.center);
@@ -88,13 +93,34 @@ impl SymbolPicker {
                 if topics {
                     self.topics(ui, rows);
                 }
+                let mut contracts_end = None;
                 for (index, item) in rows.items.iter().enumerate() {
+                    if let Item::Family(family) = item {
+                        contracts_end =
+                            (family.open && family.count > 0).then_some(index + family.count);
+                    }
+                    let grouped = contracts_end.is_some_and(|last| index <= last);
+                    if grouped
+                        && matches!(item, Item::Market(_))
+                        && matches!(
+                            rows.items.get(index.saturating_sub(1)),
+                            Some(Item::Family(_))
+                        )
+                    {
+                        super::futures::contract_heading(ui);
+                    }
                     if let Some(head) = rows.head_before(index) {
                         section_heading(ui, head);
                     }
                     let state = self.row_state(index, item, env);
                     let mut side = None;
                     let (response, out) = match item {
+                        Item::Family(family) => super::futures::row(ui, family, state, replacing),
+                        Item::Market(result) if super::futures::is_dated(result) => {
+                            super::futures::contract(
+                                ui, result, state, replacing, &columns, grouped,
+                            )
+                        }
                         Item::Market(result) => {
                             let names = self.caches.names.of(result);
                             list::row(ui, result, &names, state, replacing, &columns)
@@ -126,6 +152,7 @@ impl SymbolPicker {
                     // caption.
                     let next = index + 1;
                     if next < rows.items.len()
+                        && !contracts_end.is_some_and(|last| next <= last)
                         && !state.highlighted
                         && next != self.highlight
                         && rows.head_before(next).is_none()
@@ -137,7 +164,7 @@ impl SymbolPicker {
                     } else if reveal && state.highlighted {
                         response.scroll_to_me(None);
                     }
-                    if (out.hovered && pointer_moved) || out.opened_menu || out.pick {
+                    if (out.hovered && pointer_moved) || out.opened_menu || out.pick || out.fold {
                         self.highlight = index;
                         // The cursor goes to the half of the strike the pointer is on.
                         if let Some(side) = side {
@@ -146,6 +173,11 @@ impl SymbolPicker {
                     }
                     if out.tick {
                         self.tick(item);
+                    }
+                    if out.fold
+                        && let Item::Family(family) = item
+                    {
+                        self.fold_family(family);
                     }
                     if out.fold
                         && let Item::Event(head) = item
@@ -175,6 +207,10 @@ impl SymbolPicker {
                             Item::Market(result) | Item::Choice(result) => {
                                 Some((Pick::Market(result.clone()), kind))
                             }
+                            Item::Family(family) => family
+                                .market()
+                                .cloned()
+                                .map(|market| (Pick::Market(market), kind)),
                             Item::Tile(tile) => Some((Self::tile_pick(tile), kind)),
                             Item::Strike(strike) => side
                                 .and_then(|side| strike.contract(side))
@@ -329,13 +365,15 @@ impl SymbolPicker {
         });
         ui.add_space(8.0);
         if rows.items.is_empty() {
-            if self.trending.is_loading() {
+            if self.lookup().allows(predictions::TRENDING_PROVIDER) && self.trending.is_loading() {
                 let (area, _) = ui.allocate_exact_size(vec2(width, 100.0), Sense::hover());
                 ui.put(
                     Rect::from_center_size(area.center(), Vec2::splat(32.0)),
                     LoadingIndicator::new().size(32.0),
                 );
-            } else if self.lookup().venue == Some(DataSource::Kalshi) {
+            } else if !self.lookup().allows(predictions::TRENDING_PROVIDER)
+                && self.lookup().allows(DataSource::Kalshi)
+            {
                 note_line(
                     ui,
                     tr!("Kalshi cannot list its busiest markets. Search for one, or pick a topic."),
@@ -409,6 +447,15 @@ impl SymbolPicker {
                 tr!("No data series yet"),
                 tr!("Your own data appears here as CUSTOM:NAME once you add a data source."),
             );
+        } else if lookup.venue.is_none()
+            && lookup.searched(self.scope).is_empty()
+            && !self.offers_own_series()
+        {
+            widgets::no_results(
+                ui,
+                tr!("No feeds selected for this tab"),
+                tr!("Open Feeds to choose where to search, or type a prefix like IBKR:NVDA."),
+            );
         } else if empty_query && self.scope == Scope::Indices {
             // Reached with a venue that has no list of its own to show before it is asked.
             widgets::no_results(
@@ -422,13 +469,21 @@ impl SymbolPicker {
                 tr!("Search stocks and crypto"),
                 tr!("Type a ticker, a company or a pair: BTC, AAPL, ETHUSDT."),
             );
+        } else if self.search.waiting_for_future(lookup, self.scope) {
+            widgets::no_results(
+                ui,
+                tr!("Looking up IBKR futures…"),
+                tr!("Waiting for the contract list from IB Gateway or TWS."),
+            );
         } else if listing.searching {
             let rect = ui.available_rect_before_wrap();
             ui.put(
                 Rect::from_center_size(rect.center(), Vec2::splat(40.0)),
                 LoadingIndicator::new().size(40.0),
             );
-        } else if let Some((source, error)) = notice::empty_list_failure(listing, lookup) {
+        } else if let Some((source, error)) =
+            notice::empty_list_failure(listing, lookup, self.scope)
+        {
             widgets::no_results(
                 ui,
                 &tr!(

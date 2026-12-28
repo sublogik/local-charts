@@ -7,26 +7,13 @@ use local_charts_market::error::ErrorKind;
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::market::session;
 use std::collections::HashMap;
-use std::sync::LazyLock;
 const DAY: i64 = 86_400_000;
 
 pub(super) fn lookback(source: &str, inputs: &HashMap<String, InputValue>) -> Option<usize> {
-    const TEMPLATE: &str = include_str!("../../model/chart/ib_desk/averages.pine");
-    const ADR: &str = include_str!("../../model/chart/ib_desk/adr.pine");
-    static AVERAGES: LazyLock<[String; 3]> =
-        LazyLock::new(|| ["D", "W", "M"].map(|interval| TEMPLATE.replace("PERIOD", interval)));
-    let canonical = |s: &str| s.trim().replace("\r\n", "\n");
-    let matches = |text: &str| {
-        source.trim() == text.trim()
-            || (source.contains('\r') != text.contains('\r')
-                && canonical(source) == canonical(text))
-    };
-    let initial = if matches(ADR) {
-        20
-    } else if AVERAGES.iter().any(|text| matches(text)) {
-        200
-    } else {
-        return None;
+    use crate::model::chart::ib_desk::{HistoryStudy, history_study};
+    let initial = match history_study(source)? {
+        HistoryStudy::Adr => 20,
+        HistoryStudy::Daily | HistoryStudy::Weekly | HistoryStudy::Monthly => 200,
     };
     Some(
         inputs
@@ -40,6 +27,13 @@ pub(super) fn lookback(source: &str, inputs: &HashMap<String, InputValue>) -> Op
             .max(initial)
             .min(50_000),
     )
+}
+
+pub(super) fn is_future(market: &VenueSymbol) -> bool {
+    use local_charts_market_core::market::ibkr_listing::{self, Kind};
+    market.source() == local_charts_market_core::DataSource::Ibkr
+        && ibkr_listing::parse(market.as_str())
+            .is_some_and(|l| matches!(l.kind, Kind::Future | Kind::ContinuousFuture))
 }
 
 fn window(start: i64, end: i64, tf: Timeframe, period: usize) -> (i64, usize) {
@@ -113,7 +107,11 @@ pub(super) fn read(
         market,
         Timeframe::DAY_1,
         0,
-        history_end(end, now),
+        if is_future(market) {
+            end
+        } else {
+            history_end(end, now)
+        },
         count,
     ))?;
     bars.retain(|bar| bar.open_time >= start && bar.open_time < end);

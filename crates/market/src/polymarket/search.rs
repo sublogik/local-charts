@@ -107,6 +107,7 @@ fn event_results(event: &Value) -> Vec<SearchResult> {
         });
         results.push(SearchResult {
             etf: false,
+            future: None,
             symbol: label.to_owned(),
             full_symbol: token_id,
             source: local_charts_market_core::DataSource::Polymarket,

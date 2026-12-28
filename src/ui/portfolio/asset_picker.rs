@@ -10,6 +10,7 @@ use crate::store::SharedStore;
 use crate::ui::chart::picker_kit::recents::{self, RecentMarket};
 use crate::ui::chart::picker_kit::suggestions::{self, Chip, prediction_topics};
 use crate::ui::chart::picker_kit::{self, art, results, widgets};
+use crate::ui::chart::symbol_picker::feeds::Feeds;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::theme;
@@ -125,7 +126,7 @@ pub struct AssetPickerState {
     focus: bool,
     /// The markets picked before (the symbol picker's list); loaded when the sheet first draws.
     recents: Vec<RecentMarket>,
-    recents_loaded: bool,
+    feeds: Option<Feeds>,
     /// The list changed in the sheet and still has to be saved.
     recents_dirty: bool,
     /// Which markets the caller can take.
@@ -166,7 +167,7 @@ impl AssetPickerState {
             search,
             focus: true,
             recents: Vec::new(),
-            recents_loaded: false,
+            feeds: None,
             recents_dirty: false,
             offers: |_| true,
         }
@@ -191,13 +192,54 @@ impl AssetPickerState {
         self
     }
 
-    /// The providers the current section asks.
+    /// The portfolio can search only its supported venues. A typed prefix overrides a hidden
+    /// feed for this query without changing the saved preferences shared with chart search.
+    fn explicit_source(&self) -> Option<(DataSource, String)> {
+        let parsed = local_charts_market_core::market::venue::parse(
+            &self.query,
+            crate::service::keychain::api_keys::stock_source(),
+        )?;
+        let source = parsed.source?;
+        let matches = PickerTab::searching(source) == Some(self.tab)
+            || self.tab == PickerTab::Predictions
+                && widgets::PREDICTION_PROVIDERS.contains(&source);
+        matches.then_some((source, parsed.symbol))
+    }
+
+    fn shown(&self, source: DataSource) -> bool {
+        self.feeds
+            .as_ref()
+            .is_none_or(|feeds| feeds.contains(source))
+    }
+
     pub fn sources(&self) -> Vec<DataSource> {
-        match self.tab {
+        if let Some((source, _)) = self.explicit_source() {
+            return vec![source];
+        }
+        let mut sources = match self.tab {
             PickerTab::Crypto => CRYPTO_SOURCES.to_vec(),
             PickerTab::Stocks => STOCK_SOURCES.to_vec(),
             PickerTab::Predictions => vec![self.provider],
+        };
+        sources.retain(|&source| self.shown(source));
+        sources
+    }
+
+    fn match_provider(&mut self) {
+        if !self.shown(self.provider)
+            && let Some(other) = widgets::PREDICTION_PROVIDERS
+                .into_iter()
+                .find(|&source| self.shown(source))
+        {
+            self.provider = other;
         }
+    }
+
+    fn feeds_changed(&mut self) {
+        self.match_provider();
+        self.inbox = None;
+        self.searched_tab = None;
+        self.touch();
     }
 
     /// Switches the prediction-market provider and searches it again.
@@ -278,7 +320,14 @@ impl AssetPickerState {
             self.results.clear();
             return;
         }
-        let searches = self.sources().into_iter().map(|source| {
+        let sources = self.sources();
+        let query = self.explicit_source().map_or(query, |(_, symbol)| symbol);
+        if sources.is_empty() || query.is_empty() {
+            self.inbox = None;
+            self.results.clear();
+            return;
+        }
+        let searches = sources.into_iter().map(|source| {
             let search = Arc::clone(&self.search);
             let query = query.clone();
             work_queue::start_search(source, Some(ctx.into()), move || {
@@ -307,7 +356,9 @@ impl AssetPickerState {
                 .unwrap_or(usize::MAX)
         };
         batch.sort_by_key(|(source, _)| order(*source));
-        let query = self.searched_query.clone();
+        let query = self
+            .explicit_source()
+            .map_or_else(|| self.searched_query.clone(), |(_, symbol)| symbol);
         let offers = self.offers;
         self.results = batch
             .into_iter()
@@ -341,16 +392,18 @@ pub fn show(
     state: &mut AssetPickerState,
     store: &SharedStore,
 ) -> Option<AssetPickerOutcome> {
-    if !state.recents_loaded {
-        state.recents_loaded = true;
-        state.recents = store
-            .lock()
-            .ok()
-            .map(|store| recents::load_recents(&store))
-            .unwrap_or_default();
+    if let Some(feeds) = &mut state.feeds {
+        if feeds.changed_elsewhere(store) {
+            state.feeds_changed();
+        }
+    } else if let Ok(inner) = store.lock() {
+        state.recents = recents::load_recents(&inner);
+        state.feeds = Some(Feeds::load(&inner, None));
+        state.match_provider();
     }
+    let managing = state.feeds.as_ref().is_some_and(|feeds| feeds.editing);
     state.receive();
-    if state.is_due(Instant::now()) {
+    if !managing && state.feeds.is_some() && state.is_due(Instant::now()) {
         state.start(ctx);
     }
     if state.debounce.is_some() || state.is_loading() {
@@ -384,6 +437,13 @@ pub fn show(
             ui.set_width(size.x);
             ui.set_height(size.y);
             ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+            if managing && let Some(feeds) = &mut state.feeds {
+                let area = Rect::from_min_size(ui.min_rect().min, size);
+                if feeds.page(ui, area, store) {
+                    state.feeds_changed();
+                }
+                return;
+            }
             let padding = picker_kit::PADDING;
             let body = Rect::from_min_size(ui.min_rect().min, vec2(size.x, size.y - FOOTER_HEIGHT))
                 .shrink(padding);
@@ -409,6 +469,16 @@ pub fn show(
             show_footer(&mut footer_ui, state, &mut outcome);
         });
 
+    if managing && let Some(feeds) = &mut state.feeds {
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            feeds.editing = false;
+        }
+        if !feeds.editing {
+            state.focus = true;
+            ctx.request_repaint();
+        }
+        return None;
+    }
     if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
         outcome = Some(AssetPickerOutcome::Cancel);
     } else if outcome.is_none()
@@ -460,10 +530,27 @@ fn show_body(
     let focus = std::mem::take(&mut state.focus);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        if state.tab == PickerTab::Predictions
-            && let Some(provider) = widgets::provider_menu(ui, state.provider)
-        {
-            state.select_provider(provider);
+        if let Some(feeds) = &mut state.feeds {
+            let label = tr!("Feeds · {count}", count = feeds.visible.len());
+            if kit::neutral_button(ui, &label, false, true, false, 0.).clicked() {
+                feeds.editing = true;
+                ui.memory_mut(|memory| memory.surrender_focus(search_id));
+                ui.ctx().request_repaint();
+            }
+        }
+        if state.tab == PickerTab::Predictions {
+            if let Some((source, _)) = state.explicit_source() {
+                ui.label(source.display_name());
+            } else if widgets::PREDICTION_PROVIDERS
+                .iter()
+                .all(|&source| state.shown(source))
+            {
+                if let Some(provider) = widgets::provider_menu(ui, state.provider) {
+                    state.select_provider(provider);
+                }
+            } else if state.shown(state.provider) {
+                ui.label(state.provider.display_name());
+            }
         }
         let searching = state.is_loading() || state.debounce.is_some();
         let event = kit::search_box::search_box(
@@ -499,6 +586,14 @@ fn show_body(
     });
     ui.add_space(16.0);
 
+    if state.sources().is_empty() {
+        widgets::no_results(
+            ui,
+            tr!("No feeds selected for this tab"),
+            tr!("Open Feeds to choose which providers to search."),
+        );
+        return;
+    }
     if state.query.trim().is_empty() {
         idle(ui, state, outcome);
         return;
@@ -530,10 +625,12 @@ fn idle(ui: &mut Ui, state: &mut AssetPickerState, outcome: &mut Option<AssetPic
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            let Some(&source) = state.sources().first() else {
+                return;
+            };
             match state.tab {
                 PickerTab::Crypto => {
-                    let items =
-                        well_known::COINS.map(|coin| Chip::Logo(coin.ticker, DataSource::Binance));
+                    let items = well_known::COINS.map(|coin| Chip::Logo(coin.ticker, source));
                     if let Some(index) =
                         suggestions::suggestion_grid(ui, tr!("Suggestions"), &items)
                     {
@@ -541,13 +638,10 @@ fn idle(ui: &mut Ui, state: &mut AssetPickerState, outcome: &mut Option<AssetPic
                     }
                 }
                 PickerTab::Stocks => {
-                    let items = well_known::STOCKS
-                        .map(|stock| Chip::Logo(stock.ticker, DataSource::Alpaca));
-                    if let Some(index) = suggestions::suggestion_grid(
-                        ui,
-                        tr!("Popular US stocks and ETFs · free IEX feed"),
-                        &items,
-                    ) {
+                    let items = well_known::STOCKS.map(|stock| Chip::Logo(stock.ticker, source));
+                    if let Some(index) =
+                        suggestions::suggestion_grid(ui, tr!("Suggestions"), &items)
+                    {
                         search = Some(well_known::STOCKS[index].ticker);
                     }
                 }
@@ -561,7 +655,13 @@ fn idle(ui: &mut Ui, state: &mut AssetPickerState, outcome: &mut Option<AssetPic
                     }
                 }
             }
-            let offers = state.offers;
+            let offers = |result: &SearchResult| {
+                (state.offers)(result)
+                    && state
+                        .feeds
+                        .as_ref()
+                        .is_none_or(|feeds| feeds.contains(result.source))
+            };
             let has_recent = state.recents.iter().any(|recent| offers(&recent.result()));
             if state.tab != PickerTab::Predictions && has_recent {
                 ui.add_space(16.0);
@@ -652,6 +752,7 @@ mod tests {
     fn hit(source: DataSource, symbol: &str, full: &str) -> SearchResult {
         SearchResult {
             etf: false,
+            future: None,
             symbol: symbol.into(),
             full_symbol: full.into(),
             source,
@@ -711,6 +812,22 @@ mod tests {
         assert!(picker.is_due(Instant::now() + DEBOUNCE));
         let empty = AssetPickerState::new("Match", "", "Use");
         assert!(!empty.is_due(Instant::now() + DEBOUNCE));
+    }
+
+    #[test]
+    fn portfolio_search_follows_chart_feed_choices_and_direct_prefixes() {
+        let store = memory_store();
+        let (search, calls) = fake();
+        let mut state = AssetPickerState::with_search("Add", "Pick", "Use Asset", search);
+        draw_with(&mut state, &store);
+        assert_eq!(state.sources(), [DataSource::Binance, DataSource::Coinbase]);
+        state.query = "KRAKEN:BTCUSD".into();
+        state.start(&egui::Context::default());
+        wait(&mut state);
+        assert_eq!(calls.lock().unwrap().len(), 1);
+        assert_eq!(calls.lock().unwrap()[0].0, DataSource::Kraken);
+        state.query = "BTC".into();
+        assert!(!state.sources().contains(&DataSource::Kraken));
     }
 
     #[test]

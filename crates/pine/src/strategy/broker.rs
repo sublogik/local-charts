@@ -1477,6 +1477,11 @@ impl Broker {
     /// whole steps. A share of equity leaves room for the entry's commission; a sum of cash
     /// does not.
     fn sizing(&self, price: f64, mark: f64) -> f64 {
+        // A future without verified terms is chart-only. Never divide cash by
+        // the unavailable point value, even for a standalone quantity query.
+        if self.point_value <= 0.0 || !self.point_value.is_finite() {
+            return 0.0;
+        }
         let settings = &self.settings;
         match settings.quantity_type {
             // A number of contracts needs no price: a spread at or below zero still fills.

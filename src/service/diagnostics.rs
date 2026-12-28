@@ -366,9 +366,10 @@ fn find_user_path_range(text: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// Builds a secret-free Markdown diagnostic report ready to paste into a GitHub issue.
+/// English field names for the portable Markdown support export. Provider setup is a
+/// snapshot, not a connection test. Only the event log covers the selected interval.
 pub fn format_markdown_report(
-    configured: &[(&str, bool)],
+    configured: &[(&str, Option<bool>)],
     gateway: crate::service::ibkr::Activity,
 ) -> String {
     let mut state = lock(&STATE);
@@ -391,19 +392,30 @@ pub fn format_markdown_report(
     if !configured.is_empty() {
         let list: Vec<String> = configured
             .iter()
-            .map(|(name, ok)| format!("{name}: {}", if *ok { "configured" } else { "not set" }))
+            .map(|(name, ok)| {
+                let state = match ok {
+                    Some(true) => "configured",
+                    Some(false) => "not set",
+                    None => "unknown",
+                };
+                format!("{name}: {state}")
+            })
             .collect();
-        let _ = writeln!(out, "- **Providers:** {}", list.join(" · "));
+        let _ = writeln!(out, "- **Provider setup at export:** {}", list.join(" · "));
     }
     let hosts: Vec<&str> = crate::service::net::stock_activity::read()
         .hosts()
         .collect();
     if !hosts.is_empty() {
-        let _ = writeln!(out, "- **Hosts attempted:** {}", hosts.join(", "));
+        let _ = writeln!(
+            out,
+            "- **Hosts attempted since launch or reset:** {}",
+            hosts.join(", ")
+        );
     }
     let _ = writeln!(
         out,
-        "- **IBKR Gateway:** connections={} live={} active_live={} reused={} pages={} quotes={} active_quotes={} peak_quotes={} scans={} searches={} refused={} last_code={} backed_off={}",
+        "- **IBKR Gateway, Local Charts only since launch:** connections={} live={} active_live={} reused={} pages={} quotes={} active_quotes={} peak_quotes={} scans={} searches={} refused={} last_code={} backed_off={}",
         gateway.connections,
         gateway.live,
         gateway.active_live,
@@ -517,11 +529,18 @@ mod tests {
         assert!(!RECORDING.load(Ordering::Relaxed));
 
         let md = format_markdown_report(
-            &[("Schwab", true), ("Massive", false)],
+            &[
+                ("Schwab", Some(true)),
+                ("Massive", Some(false)),
+                ("Alpaca", None),
+            ],
             crate::service::ibkr::Activity::default(),
         );
         assert!(md.contains("Local Charts Provider Diagnostic Report"));
         assert!(md.contains("Schwab: configured"));
+        assert!(md.contains("Massive: not set"));
+        assert!(md.contains("Alpaca: unknown"));
+        assert!(md.contains("Local Charts only since launch"));
         assert!(md.contains("api.schwabapi.com/marketdata/v1/quotes"));
         clear();
     }

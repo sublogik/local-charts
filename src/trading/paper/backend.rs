@@ -15,7 +15,7 @@ use crate::model::broker::venue::TradingVenue;
 use crate::model::paper::ticket::{TicketDraft as PaperTicket, TicketField};
 use crate::model::paper::{
     PaperCurrency, PaperInstrument, PaperOrder, PaperOrderRole, PaperOrderSide, PaperOrderStatus,
-    PaperOrderType, PaperTimeInForce,
+    PaperOrderType, PaperTimeInForce, PaperTradingError, PaperTradingSnapshot,
 };
 use crate::trading::backend::TradingBackend;
 use crate::trading::draft::{
@@ -158,7 +158,10 @@ fn instrument(market: &MarketRef) -> Result<PaperInstrument, Unavailable> {
             DataSource::Formula => {
                 tr!("Formulas have no tradable price, so paper trading skips them.")
             }
-            _ => tr!("CoinMarketCap charts have no tradable price, so paper trading skips them."),
+            DataSource::CoinMarketCap => {
+                tr!("CoinMarketCap charts have no tradable price, so paper trading skips them.")
+            }
+            _ => tr!("This symbol is not supported by Paper Trading."),
         }));
     }
     Ok(PaperInstrument::chart(
@@ -166,6 +169,21 @@ fn instrument(market: &MarketRef) -> Result<PaperInstrument, Unavailable> {
         market.symbol.clone(),
         source,
     ))
+}
+
+/// Match the size and leverage the engine will actually use on this account.
+fn account_instrument(
+    snapshot: &PaperTradingSnapshot,
+    account_id: u64,
+    instrument: PaperInstrument,
+) -> Result<PaperInstrument, PaperTradingError> {
+    if let Some(saved) = snapshot.legacy_future(account_id, &instrument) {
+        return Ok(saved.clone());
+    }
+    if instrument.is_broker_future() && !instrument.point_value_is_current() {
+        return Err(PaperTradingError::UnsupportedSymbol);
+    }
+    Ok(instrument)
 }
 
 /// The sheet's draft as the paper ticket reads it, with the account's figures filled in: the free
@@ -181,6 +199,7 @@ fn paper_ticket(
         .selected_account_id
         .and_then(|id| snapshot.accounts.iter().find(|a| a.id == id))
         .or_else(|| snapshot.accounts.first())?;
+    let instrument = account_instrument(snapshot, account.id, instrument).ok()?;
     let quote = snapshot.quotes.get(&instrument.key);
     let existing = snapshot
         .positions
@@ -319,21 +338,32 @@ impl TradingBackend for PaperBackend {
                 text: no_account().to_owned(),
             });
         }
-        let refused = {
+        let checked = {
             let host = self.host();
             let snapshot = host.snapshot();
-            snapshot
+            let Some(account) = snapshot
                 .selected_account_id
                 .and_then(|id| snapshot.accounts.iter().find(|a| a.id == id))
                 .or_else(|| snapshot.accounts.first())
-                .and_then(|account| account.check_currency(&instrument).err())
+            else {
+                return MarketAccess::Unavailable(Unavailable {
+                    kind: UnavailableKind::Waiting,
+                    text: no_account().to_owned(),
+                });
+            };
+            account_instrument(snapshot, account.id, instrument)
+                .and_then(|instrument| account.check_currency(&instrument).map(|()| instrument))
         };
-        if let Some(error) = refused {
-            return MarketAccess::Unavailable(Unavailable {
-                kind: UnavailableKind::NotThisVenue,
-                text: error.text(),
-            });
-        }
+        let instrument = match checked {
+            Ok(instrument) => instrument,
+            Err(error) => {
+                return MarketAccess::Unavailable(Unavailable {
+                    kind: UnavailableKind::NotThisVenue,
+                    text: error.text(),
+                });
+            }
+        };
+        let legacy = instrument.is_legacy_future();
         MarketAccess::Ready(Box::new(MarketRules {
             name: instrument.display_name.clone(),
             base_asset: crate::model::paper::ticket::base_symbol(&instrument),
@@ -345,17 +375,21 @@ impl TradingBackend for PaperBackend {
             min_size: dec(instrument.minimum_quantity),
             min_notional: Decimal::ZERO,
             caps: TicketCaps {
-                order_classes: vec![
-                    OrderClass::Market,
-                    OrderClass::Limit,
-                    OrderClass::Stop,
-                    OrderClass::StopLimit,
-                ],
+                order_classes: if legacy {
+                    vec![OrderClass::Market]
+                } else {
+                    vec![
+                        OrderClass::Market,
+                        OrderClass::Limit,
+                        OrderClass::Stop,
+                        OrderClass::StopLimit,
+                    ]
+                },
                 time_in_force: vec![TimeInForce::GoodTilCancelled, TimeInForce::Day],
                 stop_limit_time_in_force: vec![TimeInForce::GoodTilCancelled, TimeInForce::Day],
                 post_only: false,
                 reduce_only: false,
-                brackets: true,
+                brackets: !legacy,
                 quote_sized_market: false,
                 shorting: true,
                 edit_in_place: true,
@@ -410,6 +444,17 @@ impl TradingBackend for PaperBackend {
             .collect();
         // The same order of fields every frame.
         issues.sort_by_key(|issue| format!("{:?}", issue.field));
+        if ticket.instrument.is_legacy_future()
+            && (ticket.reducible_quantity() == 0.0
+                || ticket
+                    .quantity()
+                    .is_some_and(|qty| qty > ticket.reducible_quantity()))
+        {
+            issues.push(DraftIssue::new(
+                DraftField::Order,
+                PaperInstrument::legacy_future_notice(),
+            ));
+        }
         if let (Some(short), true) = (ticket.shortfall(), ticket.quantity().is_some()) {
             issues.push(DraftIssue::new(
                 DraftField::Size,
@@ -486,7 +531,11 @@ impl TradingBackend for PaperBackend {
                 fee: ticket.estimated_fee().map(dec),
                 average_price: ticket.market_price().map(dec),
                 problems: Vec::new(),
-                warnings: Vec::new(),
+                warnings: if ticket.instrument.is_legacy_future() {
+                    vec![PaperInstrument::legacy_future_notice().to_owned()]
+                } else {
+                    Vec::new()
+                },
             },
             Err(error) => PreviewResult {
                 accepted: false,

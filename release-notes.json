@@ -1,6 +1,306 @@
 {
   "versions": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Upgrading an older workspace after a crash now recovers recent changes before renaming its database.",
+            "de": "Nach einem Absturz werden beim Upgrade eines älteren Arbeitsbereichs die letzten Änderungen wiederhergestellt, bevor die Datenbank umbenannt wird.",
+            "es": "Al actualizar un espacio de trabajo antiguo tras un cierre inesperado, se recuperan los últimos cambios antes de cambiar el nombre de la base de datos.",
+            "hi": "क्रैश के बाद किसी पुराने कार्यक्षेत्र को अपग्रेड करने पर अब डेटाबेस का नाम बदलने से पहले हाल के बदलाव बहाल होते हैं।",
+            "pl": "Przy aktualizacji starszego obszaru roboczego po awarii ostatnie zmiany są odzyskiwane przed zmianą nazwy bazy danych.",
+            "ru": "При обновлении старого рабочего пространства после сбоя последние изменения восстанавливаются до переименования базы данных.",
+            "zh": "崩溃后升级旧工作区时，现会先恢复最近的更改，再重命名数据库。",
+            "zh-Hant": "當機後升級舊工作區時，現在會先復原最近的變更，再重新命名資料庫。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Search for an IBKR futures root such as MES. Press Enter to open the continuous history when available, or expand the list to choose a dated contract.",
+            "de": "Suche nach einem IBKR-Futures-Kürzel wie MES. Öffne mit der Eingabetaste den fortlaufenden Kursverlauf, falls verfügbar, oder klappe die Liste auf und wähle einen Kontrakt mit Verfallsdatum.",
+            "es": "Busca la raíz de un futuro de IBKR, como MES. Pulsa Intro para abrir el historial continuo si está disponible, o despliega la lista y elige un contrato con vencimiento.",
+            "hi": "MES जैसा IBKR फ़्यूचर्स का मूल सिंबल खोजें। उपलब्ध होने पर निरंतर ऐतिहासिक डेटा खोलने के लिए Enter दबाएँ या सूची खोलकर समाप्ति तिथि वाला अनुबंध चुनें।",
+            "pl": "Wyszukaj symbol bazowy kontraktu futures w IBKR, np. MES. Naciśnij Enter, aby otworzyć dostępną historię ciągłą, albo rozwiń listę i wybierz kontrakt z datą wygaśnięcia.",
+            "ru": "Введите базовый символ фьючерса IBKR, например MES. Нажмите Enter, чтобы открыть непрерывную историю, если она доступна, или разверните список и выберите контракт с датой экспирации.",
+            "zh": "搜索 MES 等 IBKR 期货品种代码。按 Enter 打开可用的连续合约历史数据，或展开列表选择有到期日的合约。",
+            "zh-Hant": "搜尋 MES 等 IBKR 期貨商品代號。按 Enter 開啟可用的連續合約歷史資料，或展開清單選擇有到期日的合約。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "See the current session beside each chart symbol. Hover for the local trading schedule and next change, or hide it in Status line settings.",
+            "de": "Die aktuelle Sitzung steht neben dem Symbol im Chart. Zeige darauf, um die lokalen Handelszeiten und den nächsten Wechsel zu sehen. In der Statuszeile lässt sich die Anzeige ausblenden.",
+            "es": "Consulta la sesión actual junto al símbolo del gráfico. Pasa el cursor para ver el horario local y el próximo cambio, u ocúltala en los ajustes de la línea de estado.",
+            "hi": "हर चार्ट के सिंबल के पास मौजूदा सत्र देखें। स्थानीय ट्रेडिंग समय और अगला बदलाव देखने के लिए कर्सर ले जाएँ या स्थिति पंक्ति की सेटिंग में इसे छिपाएँ।",
+            "pl": "Obok symbolu na wykresie widać bieżącą sesję. Najedź kursorem, aby sprawdzić lokalne godziny handlu i następną zmianę, lub ukryj sesję w ustawieniach wiersza stanu.",
+            "ru": "Текущая сессия показана рядом с тикером на каждом графике. Наведите курсор, чтобы увидеть местные часы торгов и время смены сессии. Метку можно скрыть в настройках строки состояния.",
+            "zh": "图表代码旁会显示当前交易时段。悬停可查看当地交易时间和下次切换时间，也可以在状态行设置中隐藏。",
+            "zh-Hant": "圖表代號旁會顯示目前交易時段。將游標移到上方可查看當地交易時間及下次切換時間，也可以在狀態列設定中隱藏。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Frozen IBKR prices and unverified quotes are identified in watchlists and no longer trigger live price alerts.",
+            "de": "Beobachtungslisten kennzeichnen eingefrorene IBKR-Kurse und unbestätigte Kursdaten. Diese lösen keine Live-Kursalarme mehr aus.",
+            "es": "Las listas de seguimiento identifican los precios congelados de IBKR y las cotizaciones sin verificar, que ya no activan alertas de precios en directo.",
+            "hi": "वॉचलिस्ट में स्थिर IBKR भावों और अपुष्ट कोट को चिह्नित किया जाता है। अब इनसे लाइव मूल्य अलर्ट नहीं आते।",
+            "pl": "Listy obserwowanych oznaczają zamrożone ceny IBKR i niepotwierdzone notowania. Nie wywołują one już alertów cenowych na żywo.",
+            "ru": "Замороженные цены IBKR и неподтверждённые котировки помечаются в списках наблюдения и больше не вызывают оповещений о ценах в реальном времени.",
+            "zh": "自选列表会标明冻结的 IBKR 价格和未核实的报价，这些价格不会再触发实时价格提醒。",
+            "zh-Hant": "自選清單會標示凍結的 IBKR 價格和未驗證的報價，這些價格不再觸發即時價格提醒。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Schwab and Massive watchlists distinguish delayed quotes and keep prices without a trade time out of alerts. A missing Massive subscription for one market no longer hides quotes from other markets.",
+            "de": "Watchlists von Schwab und Massive kennzeichnen verzögerte Kurse. Kurse ohne Handelszeit lösen keine Alarme aus. Fehlt ein Massive-Abo für einen Markt, bleiben die Kurse anderer Märkte sichtbar.",
+            "es": "Las listas de seguimiento de Schwab y Massive indican las cotizaciones con retraso. Los precios sin hora de negociación no activan alertas. Si falta la suscripción de Massive para un mercado, siguen visibles las cotizaciones de los demás.",
+            "hi": "Schwab और Massive की वॉचलिस्ट में देरी से मिले भाव पहचाने जा सकते हैं। ट्रेड का समय न मिलने पर भाव से अलर्ट नहीं बनता। Massive में किसी एक बाज़ार की सदस्यता न होने पर भी दूसरे बाज़ारों के भाव दिखते हैं।",
+            "pl": "Listy obserwowanych Schwab i Massive oznaczają opóźnione notowania. Ceny bez czasu transakcji nie wywołują alertów. Brak subskrypcji Massive dla jednego rynku nie ukrywa już notowań z innych rynków.",
+            "ru": "В списках наблюдения Schwab и Massive отмечены задержанные котировки. Цены без времени сделки не вызывают оповещений. Если в Massive нет подписки на один рынок, котировки других рынков остаются видны.",
+            "zh": "Schwab 和 Massive 的自选列表会标记延时行情。缺少成交时间的价格不会触发提醒。即使未订阅 Massive 的某个市场，其他市场的行情也会正常显示。",
+            "zh-Hant": "Schwab 和 Massive 的自選清單會標示延遲報價。缺少成交時間的價格不會觸發快訊。即使未訂閱 Massive 的某個市場，其他市場的報價也會正常顯示。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Supported IBKR and Schwab futures now use the contract’s tick size and point value. Existing paper positions and orders retain their original terms. Close those positions and cancel working orders before opening a new trade in the same contract.",
+            "de": "Unterstützte Futures bei IBKR und Schwab verwenden jetzt die Tickgröße und den Punktwert des Kontrakts. Bestehende Positionen und Aufträge im Paper Trading behalten ihre ursprünglichen Konditionen. Schließe diese Positionen und storniere offene Aufträge, bevor du denselben Kontrakt erneut handelst.",
+            "es": "Los futuros compatibles de IBKR y Schwab ya usan el tamaño de tick y el valor por punto del contrato. Las posiciones y órdenes de simulación conservan sus condiciones originales. Cierra esas posiciones y cancela las órdenes pendientes antes de abrir otra operación con el mismo contrato.",
+            "hi": "IBKR और Schwab के समर्थित फ़्यूचर्स में अब अनुबंध का टिक साइज़ और प्रति अंक मूल्य इस्तेमाल होता है। पेपर ट्रेडिंग की मौजूदा पोज़िशन और ऑर्डर की शर्तें पहले जैसी रहेंगी। उसी अनुबंध में नया ट्रेड खोलने से पहले वे पोज़िशन बंद करें और लंबित ऑर्डर रद्द करें।",
+            "pl": "Obsługiwane kontrakty futures w IBKR i Schwab używają teraz właściwego kroku notowań i wartości punktu. Dotychczasowe pozycje i zlecenia symulowane zachowują pierwotne warunki. Przed otwarciem nowej pozycji na tym samym kontrakcie zamknij te pozycje i anuluj aktywne zlecenia.",
+            "ru": "Для поддерживаемых фьючерсов IBKR и Schwab теперь учитываются шаг цены и стоимость пункта контракта. Открытые учебные позиции и заявки сохраняют прежние условия. Закройте эти позиции и отмените активные заявки, прежде чем открывать новую сделку по тому же контракту.",
+            "zh": "支持的 IBKR 和 Schwab 期货现使用合约的最小价格变动单位和每点价值。已有的模拟持仓和订单保留原始条件。在同一合约上开新仓前，请先平掉旧仓并撤销挂单。",
+            "zh-Hant": "支援的 IBKR 和 Schwab 期貨現已使用合約的最小價格變動單位和每點價值。既有的模擬部位和訂單保留原始條件。在同一合約上新建部位前，請先平倉並取消掛單。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Calendar reminders follow your saved filters even with the panel closed. Releases for the same country and time share one reminder while Local Charts is open.",
+            "de": "Kalendererinnerungen beachten die gespeicherten Filter auch bei geschlossenem Panel. Solange Local Charts geöffnet ist, werden zeitgleiche Veröffentlichungen desselben Landes in einer Erinnerung zusammengefasst.",
+            "es": "Los recordatorios del calendario respetan tus filtros guardados aunque cierres el panel. Mientras Local Charts esté abierto, los datos del mismo país publicados a la misma hora comparten un único aviso.",
+            "hi": "कैलेंडर पैनल बंद होने पर भी रिमाइंडर आपके सहेजे गए फ़िल्टर का पालन करते हैं। Local Charts खुले रहने पर एक ही देश की एक ही समय की घोषणाओं के लिए एक रिमाइंडर मिलता है।",
+            "pl": "Przypomnienia kalendarza uwzględniają zapisane filtry nawet po zamknięciu panelu. Gdy aplikacja Local Charts jest otwarta, publikacje z tego samego kraju zaplanowane na tę samą godzinę mają jedno wspólne przypomnienie.",
+            "ru": "Напоминания календаря учитывают сохранённые фильтры даже при закрытой панели. Пока Local Charts открыт, для одновременных публикаций одной страны приходит одно напоминание.",
+            "zh": "即使关闭日历面板，提醒也会遵循已保存的筛选条件。Local Charts 运行时，同一国家同一时间发布的数据只提醒一次。",
+            "zh-Hant": "即使關閉行事曆面板，提醒也會依照已儲存的篩選條件運作。Local Charts 開啟時，同一國家同一時間公布的資料只會提醒一次。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Moving average alerts now use fresh regular-session trades and today’s averages. Monitoring resumes without reporting a false crossing after a data gap.",
+            "de": "Alarme für gleitende Durchschnitte verwenden aktuelle Abschlüsse aus dem regulären Handel und die heutigen Durchschnitte. Nach einer Datenlücke wird die Überwachung ohne fälschliche Kreuzungsmeldung fortgesetzt.",
+            "es": "Las alertas de medias móviles usan operaciones recientes de la sesión regular y las medias de hoy. Al volver los datos tras una interrupción, la supervisión se reanuda sin avisar de cruces falsos.",
+            "hi": "मूविंग एवरेज अलर्ट अब नियमित सत्र के हाल के सौदों और आज के औसत का उपयोग करते हैं। डेटा दोबारा मिलने पर गलत क्रॉसिंग बताए बिना निगरानी फिर शुरू हो जाती है।",
+            "pl": "Alerty średnich kroczących korzystają z bieżących transakcji z sesji regularnej i dzisiejszych średnich. Po przerwie w dostępie do danych monitorowanie wznawia się bez fałszywego powiadomienia o przecięciu.",
+            "ru": "Алерты скользящих средних используют свежие сделки основной сессии и сегодняшние средние. После перерыва в получении данных отслеживание возобновляется без ложных сигналов о пересечении.",
+            "zh": "均线提醒现在使用常规交易时段的最新成交价和当日均线。数据中断后恢复监控时，不会误报穿越。",
+            "zh-Hant": "均線提醒現在會使用一般交易時段的最新成交價和當日均線。資料中斷後恢復監控時，不會誤報穿越。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "The stock screener can now find stocks near any, all or a minimum number of selected moving averages. Sort by the nearest match and hover to see every qualifying level.",
+            "de": "Der Aktien-Screener findet Aktien in der Nähe eines, aller oder einer Mindestanzahl der gewählten gleitenden Durchschnitte. Nach dem nächsten Treffer sortieren und mit der Maus auf die Zelle zeigen, um alle Treffer zu sehen.",
+            "es": "El filtro de acciones permite buscar precios cercanos a una, a todas o a un mínimo de las medias móviles seleccionadas. Ordena por la más cercana y pasa el cursor para ver todas las que cumplen el criterio.",
+            "hi": "अब शेयर स्क्रीनर में ऐसे शेयर खोज सकते हैं जिनकी कीमत चुने हुए किसी भी एक, सभी या कम से कम तय संख्या में मूविंग एवरेज के पास हो। सबसे करीब वाले के हिसाब से क्रम तय करें और सभी मेल खाते स्तर देखने के लिए कर्सर रखें।",
+            "pl": "Skaner akcji wyszukuje akcje blisko dowolnej, wszystkich lub określonej minimalnej liczby wybranych średnich kroczących. Sortuj według najbliższego dopasowania i najedź kursorem na komórkę, aby zobaczyć wszystkie pasujące poziomy.",
+            "ru": "Теперь скринер акций находит акции, цена которых близка к любой, ко всем или как минимум к заданному числу выбранных скользящих средних. Сортируйте по ближайшему совпадению и наводите курсор на ячейку, чтобы увидеть все подходящие уровни.",
+            "zh": "股票筛选器现在可查找价格接近任一、全部或至少指定数量的所选均线的股票。按最近的匹配均线排序，将鼠标悬停在单元格上即可查看所有符合条件的价位。",
+            "zh-Hant": "股票篩選器現在可找出價格接近任一、全部或至少指定數量的所選均線的股票。依最接近的符合條件均線排序，將滑鼠移至儲存格即可查看所有符合條件的價位。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Volume, EMA and session VWAP can now appear while other indicators wait for historical data. Live price changes no longer hide completed bars of the first SMA or ADR calculation.",
+            "de": "Volumen, EMA und Sitzungs-VWAP können jetzt erscheinen, während andere Indikatoren auf historische Daten warten. Live-Kursänderungen blenden die abgeschlossenen Kerzen der ersten SMA- oder ADR-Berechnung nicht mehr aus.",
+            "es": "El volumen, la EMA y el VWAP de la sesión ya pueden aparecer mientras otros indicadores esperan datos históricos. Los cambios de precio en tiempo real ya no ocultan las velas cerradas del primer cálculo de la SMA o el ADR.",
+            "hi": "अब दूसरे इंडिकेटर के ऐतिहासिक डेटा का इंतज़ार करते समय भी वॉल्यूम, EMA और सत्र VWAP दिख सकते हैं। लाइव भाव बदलने पर पहले SMA या ADR की गणना के पूरे हो चुके बार नहीं छिपते।",
+            "pl": "Wolumen, EMA i VWAP sesji mogą się teraz wyświetlać, gdy inne wskaźniki czekają na dane historyczne. Zmiany ceny na żywo nie ukrywają już wartości pierwszego obliczenia SMA lub ADR dla zamkniętych świec.",
+            "ru": "Объём, EMA и сессионный VWAP теперь могут появляться, пока другие индикаторы ждут исторических данных. Изменения цены в реальном времени больше не скрывают результаты первого расчёта SMA или ADR на закрытых свечах.",
+            "zh": "其他指标等待历史数据时，成交量、EMA 和时段 VWAP 现在可先显示。实时价格变化也不会再隐藏首次计算出的已收盘 K 线的 SMA 或 ADR 值。",
+            "zh-Hant": "其他指標等待歷史資料時，成交量、EMA 和時段 VWAP 現可先顯示。即時價格變動也不會再隱藏首次計算出的已收盤 K 棒的 SMA 或 ADR 值。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Screen a watchlist on the selected feed. Preview eligible US stocks and run up to 50 at a time.",
+            "de": "Prüfe eine Watchlist mit dem gewählten Datenfeed. Sieh dir die passenden US-Aktien an und prüfe bis zu 50 auf einmal.",
+            "es": "Filtra una lista de seguimiento con la fuente seleccionada. Revisa las acciones de EE. UU. aptas y analiza hasta 50 a la vez.",
+            "hi": "चुनी हुई फ़ीड पर वॉचलिस्ट के योग्य अमेरिकी शेयर देखें और एक बार में 50 तक शेयरों को स्कैन करें।",
+            "pl": "Skanuj listę obserwowanych z wybranego źródła. Sprawdź dostępne akcje USA i skanuj do 50 naraz.",
+            "ru": "Проверьте список наблюдения по выбранному источнику. Просмотрите подходящие акции США и сканируйте до 50 за раз.",
+            "zh": "使用所选数据源筛选自选列表。可预览符合条件的美股，每次最多筛选 50 只。",
+            "zh-Hant": "使用所選資料來源篩選自選清單。可預覽符合條件的美股，每次最多篩選 50 檔。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Importing a screen opens its saved view without freezing or replacing a different screen with the same name.",
+            "de": "Ein importierter Filter öffnet seine gespeicherte Ansicht, ohne die App anzuhalten oder einen anderen gleichnamigen Filter zu ersetzen.",
+            "es": "Al importar un filtro se abre su vista guardada sin bloquear la aplicación ni sustituir otro filtro con el mismo nombre.",
+            "hi": "स्क्रीन आयात करने पर उसका सहेजा गया दृश्य खुलता है। ऐप रुकता नहीं है और उसी नाम की दूसरी स्क्रीन बनी रहती है।",
+            "pl": "Import skanu otwiera zapisany widok bez zawieszania aplikacji i bez nadpisywania innego skanu o tej samej nazwie.",
+            "ru": "При импорте открывается сохранённый вид скринера. Приложение не зависает и не заменяет другой скринер с таким же именем.",
+            "zh": "导入筛选方案时会打开已保存的视图，不再卡死或覆盖同名的其他方案。",
+            "zh-Hant": "匯入篩選方案時會開啟已儲存的檢視，不再當機或覆寫其他同名方案。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Choose which feeds appear in symbol search. Your choices are saved locally, and you can restore the defaults or search a hidden feed by prefix.",
+            "de": "Wähle die Quellen für die Symbolsuche. Deine Auswahl wird lokal gespeichert. Du kannst die Standardeinstellungen wiederherstellen oder mit einem Präfix in einer ausgeblendeten Quelle suchen.",
+            "es": "Elige qué fuentes aparecen en la búsqueda de símbolos. Tu selección se guarda en este dispositivo. Puedes restaurar los valores predeterminados o buscar en una fuente oculta con un prefijo.",
+            "hi": "चुनें कि सिंबल खोज में कौन सी फ़ीड दिखेंगी। आपकी पसंद इसी डिवाइस पर सहेजी जाती है। आप डिफ़ॉल्ट सेटिंग बहाल कर सकते हैं या प्रीफ़िक्स से किसी छिपी हुई फ़ीड में खोज सकते हैं।",
+            "pl": "Wybierz źródła widoczne w wyszukiwarce symboli. Wybór jest zapisywany lokalnie. Możesz przywrócić ustawienia domyślne lub przeszukać ukryte źródło za pomocą prefiksu.",
+            "ru": "Выберите источники для поиска символов. Настройки сохраняются на устройстве. Можно восстановить настройки по умолчанию или искать в скрытом источнике с помощью префикса.",
+            "zh": "选择在代码搜索中显示的数据源。选择保存在本机，你可以恢复默认设置，也可使用前缀搜索隐藏的数据源。",
+            "zh-Hant": "選擇在代號搜尋中顯示的資料來源。選擇儲存於本機，你可以還原預設設定，也能使用前綴搜尋隱藏的資料來源。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "In Settings → About, you can keep automatic downloads on and choose whether to install updates when you exit.",
+            "de": "Unter Einstellungen → Über kannst du automatische Downloads aktiviert lassen und entscheiden, ob Updates beim Beenden installiert werden.",
+            "es": "En Ajustes → Acerca de, puedes mantener las descargas automáticas y elegir si quieres instalar las actualizaciones al salir.",
+            "hi": "सेटिंग → परिचय में आप अपने आप डाउनलोड चालू रखकर चुन सकते हैं कि बाहर निकलते समय अपडेट इंस्टॉल हों या नहीं।",
+            "pl": "W sekcji Ustawienia → O programie możesz pozostawić automatyczne pobieranie i wybrać, czy instalować aktualizacje przy wyjściu.",
+            "ru": "В разделе Настройки → О программе можно оставить автоматическую загрузку и выбрать, устанавливать ли обновления при выходе.",
+            "zh": "在设置 → 关于中，可以保留自动下载功能，并选择是否在退出时安装更新。",
+            "zh-Hant": "在設定 → 關於中，可以保留自動下載功能，並選擇是否在結束時安裝更新。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Watchlists skip duplicate quote requests and ignore late replies from an older refresh. Queued requests drop symbols you no longer need.",
+            "de": "Watchlists überspringen doppelte Kursabfragen und ignorieren verspätete Antworten auf ältere Abfragen. Wartende Abfragen lassen nicht mehr benötigte Symbole aus.",
+            "es": "Las listas de seguimiento evitan solicitudes de cotizaciones duplicadas y descartan respuestas tardías de actualizaciones anteriores. Las solicitudes en cola omiten los símbolos que ya no necesitas.",
+            "hi": "वॉचलिस्ट अब भाव के लिए दोहरे अनुरोध और पिछले अपडेट के देर से आए जवाब छोड़ देती हैं। कतार में लगे अनुरोधों से गैरज़रूरी प्रतीक हटा दिए जाते हैं।",
+            "pl": "Listy obserwowanych pomijają powtórne zapytania o notowania i ignorują spóźnione odpowiedzi z wcześniejszych odświeżeń. Oczekujące zapytania pomijają niepotrzebne już symbole.",
+            "ru": "Списки наблюдения пропускают повторные запросы котировок и игнорируют запоздалые ответы на предыдущие запросы. Из очереди запросов исключаются ненужные символы.",
+            "zh": "自选列表会跳过重复的报价请求，忽略上次刷新时延迟返回的结果。排队中的请求会移除不再需要的代码。",
+            "zh-Hant": "自選清單會略過重複的報價要求，並忽略上次更新時延遲傳回的結果。排隊中的要求會移除不再需要的代號。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Long daily studies use the full history. Moving-average distances use the same trading day and price as the result row.",
+            "de": "Langfristige Tagesindikatoren nutzen den gesamten Verlauf. Abstände zu gleitenden Durchschnitten beziehen sich auf den Handelstag und Kurs der Ergebniszeile.",
+            "es": "Los indicadores diarios de largo plazo usan todo el historial. Las distancias a las medias móviles usan el día y el precio de la fila de resultados.",
+            "hi": "लंबी अवधि के दैनिक संकेतक पूरे इतिहास का उपयोग करते हैं। मूविंग एवरेज की दूरी के लिए नतीजे की पंक्ति वाला ही कारोबारी दिन और भाव लिया जाता है।",
+            "pl": "Długie wskaźniki dzienne używają pełnej historii. Odległość od średniej kroczącej wykorzystuje tę samą sesję i cenę co wiersz wyników.",
+            "ru": "Долгосрочные дневные индикаторы используют всю историю. Расстояние до скользящих средних рассчитывается по дате и цене из строки результатов.",
+            "zh": "长期日线指标使用完整历史数据。均线距离与结果行使用相同的交易日和价格。",
+            "zh-Hant": "長期日線指標使用完整歷史資料。均線距離與結果列使用相同的交易日和價格。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "If a settings import fails, About now explains that your settings are unchanged and lets you cancel the retry.",
+            "de": "Wenn der Import von Einstellungen fehlschlägt, erfährst du unter „Über“, dass deine Einstellungen unverändert sind. Dort kannst du auch den nächsten Versuch abbrechen.",
+            "es": "Si falla la importación, Acerca de indica que tus ajustes siguen intactos y te permite cancelar el siguiente intento.",
+            "hi": "सेटिंग इंपोर्ट न होने पर अब परिचय में दिखता है कि आपकी सेटिंग में कोई बदलाव नहीं हुआ है। आप वहाँ से अगली कोशिश भी रोक सकते हैं।",
+            "pl": "Gdy import się nie powiedzie, sekcja O programie informuje, że ustawienia pozostały bez zmian, i pozwala anulować kolejną próbę.",
+            "ru": "Если импорт не удался, раздел «О программе» сообщит, что настройки не изменились, и позволит отменить следующую попытку.",
+            "zh": "如果导入失败，“关于”页面会提示原有设置保持不变，并允许取消下次尝试。",
+            "zh-Hant": "如果匯入失敗，「關於」頁面會提示原有設定保持不變，並允許取消下次嘗試。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Hover over the information icon on an SMA or ADR row to see which daily, weekly or monthly lookbacks are missing at that bar.",
+            "de": "Zeige auf das Infosymbol einer SMA- oder ADR-Zeile, um zu sehen, welche Tages-, Wochen- oder Monatszeiträume für diese Kerze fehlen.",
+            "es": "Pasa el cursor sobre el icono de información de una fila de SMA o ADR para ver los periodos diarios, semanales o mensuales que faltan en esa vela.",
+            "hi": "SMA या ADR की पंक्ति में जानकारी के आइकन पर कर्सर ले जाकर देखें कि उस बार पर किन दैनिक, साप्ताहिक या मासिक अवधियों के मान उपलब्ध नहीं हैं।",
+            "pl": "Najedź na ikonę informacji w wierszu SMA lub ADR, by sprawdzić, dla których okresów dziennych, tygodniowych lub miesięcznych brakuje wartości na tej świecy.",
+            "ru": "Наведите указатель на значок информации в строке SMA или ADR, чтобы узнать, для каких дневных, недельных или месячных периодов нет значений на этом баре.",
+            "zh": "将鼠标悬停在 SMA 或 ADR 行的信息图标上，即可查看当前柱缺少哪些日线、周线或月线周期的数值。",
+            "zh-Hant": "將游標移到 SMA 或 ADR 列的資訊圖示上，即可查看此根 K 棒缺少哪些日線、週線或月線週期的數值。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Right-click a moving average in stock details to choose a distance for the alert or get alerted only on crossings.",
+            "de": "In den Aktiendetails per Rechtsklick auf einen gleitenden Durchschnitt einen Abstand für den Alarm festlegen oder nur bei Kreuzungen benachrichtigt werden.",
+            "es": "Haz clic con el botón derecho en una media móvil de los detalles de la acción para elegir la distancia de la alerta o recibir avisos solo al producirse un cruce.",
+            "hi": "शेयर के विवरण में किसी मूविंग एवरेज पर राइट-क्लिक करके अलर्ट की दूरी चुनें या केवल क्रॉसिंग पर अलर्ट पाएँ।",
+            "pl": "Kliknij prawym przyciskiem średnią kroczącą w szczegółach akcji, aby wybrać odległość dla alertu lub otrzymywać powiadomienia tylko o przecięciach.",
+            "ru": "В сведениях об акции нажмите правой кнопкой мыши на скользящую среднюю, чтобы выбрать расстояние для алерта или получать уведомления только о пересечениях.",
+            "zh": "在股票详情中右键点击均线，可选择提醒距离，或仅在价格穿越均线时收到提醒。",
+            "zh-Hant": "在股票詳細資料中以滑鼠右鍵按一下均線，即可選擇提醒距離，或只在價格穿越均線時收到提醒。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Scan changes distinguish confirmed entries and exits from missing data or a change in broker coverage.",
+            "de": "Der Vergleich von Scans unterscheidet bestätigte Zu- und Abgänge von fehlenden Daten oder Änderungen der Brokerauswahl.",
+            "es": "Los cambios del filtro distinguen las entradas y salidas confirmadas de la falta de datos o de un cambio de cobertura del bróker.",
+            "hi": "स्कैन में शामिल होने या बाहर होने की पुष्टि वाले शेयरों को अधूरे डेटा या ब्रोकर के कवरेज में बदलाव से अलग दिखाया जाता है।",
+            "pl": "Porównanie skanów odróżnia potwierdzone wejścia i wyjścia od braku danych lub zmiany zakresu wyników brokera.",
+            "ru": "При сравнении сканирований подтверждённые добавления и исключения отделены от пропусков данных и изменений охвата брокера.",
+            "zh": "比较筛选结果时，已确认的新增和移除会与数据缺失或券商覆盖范围变化分开显示。",
+            "zh-Hant": "比較篩選結果時，已確認的新增和移除會與資料缺漏或券商涵蓋範圍變化分開顯示。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Daily update checks now remember the last check when you restart the app.",
+            "de": "Bei täglichen Update-Prüfungen bleibt der Zeitpunkt der letzten Prüfung auch nach einem Neustart der App erhalten.",
+            "es": "La comprobación diaria de actualizaciones ahora recuerda la última consulta al reiniciar la aplicación.",
+            "hi": "ऐप रीस्टार्ट करने पर भी अब रोज़ाना अपडेट जाँचने का विकल्प पिछली जाँच का समय याद रखता है।",
+            "pl": "Po ponownym uruchomieniu aplikacji codzienne sprawdzanie aktualizacji uwzględnia czas ostatniej kontroli.",
+            "ru": "При ежедневном поиске обновлений время последней проверки теперь сохраняется после перезапуска приложения.",
+            "zh": "每日检查更新时，重启应用后仍会记住上次检查时间。",
+            "zh-Hant": "每日檢查更新時，重新啟動應用程式後仍會保留上次檢查時間。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.5.0",
       "date": "2026-12-27",
       "changes": [

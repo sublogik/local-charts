@@ -1,6 +1,6 @@
 //! What charts and the calendar panel read the economic calendar through: what is held is shared by
 //! every window. A chart asks each frame it marks releases and the panel each frame it is open;
-//! each is fetched when stale and nothing is scheduled, so what nobody looks at asks for nothing.
+//! enabled reminders also follow the current week. All three reuse held replies until stale.
 
 #[cfg(test)]
 mod tests;
@@ -75,12 +75,30 @@ impl CalendarHost {
 
     /// Every release of the week from `monday`, fetched and kept like [`Self::view`]'s.
     pub fn week(&self, ctx: &egui::Context, monday: i64) -> Calendar {
+        self.ask_week(ctx, monday).0
+    }
+
+    /// Follow the same all-impact week as the panel, even if no chart shows event markers.
+    /// After a sleep or a failed refresh the previous schedule may be wrong. Wait for the
+    /// pending answer before delivering a time-sensitive notification.
+    pub(crate) fn reminder_week(
+        &self,
+        ctx: &egui::Context,
+        monday: i64,
+    ) -> Option<Arc<Vec<EconomicEvent>>> {
+        let (calendar, ready) = self.ask_week(ctx, monday);
+        ready.then_some(calendar.events)
+    }
+
+    fn ask_week(&self, ctx: &egui::Context, monday: i64) -> (Calendar, bool) {
         let now = now_ms();
         let mut state = lock(&self.state);
         let week = state.weeks.entry(monday).or_default();
-        self.ask(ctx, now, week, releases_due, move || {
+        let calendar = self.ask(ctx, now, week, releases_due, move || {
             calendar::fetch_week(monday)
-        })
+        });
+        let ready = calendar.answered && calendar.error.is_none() && week.pending.is_none();
+        (calendar, ready)
     }
 
     /// The economies the calendar carries; empty until they have come.

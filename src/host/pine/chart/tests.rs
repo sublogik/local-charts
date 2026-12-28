@@ -16,7 +16,7 @@ fn candle(open: f64, close: f64) -> Kline {
     }
 }
 
-fn hourly(count: usize) -> Vec<Kline> {
+pub(super) fn hourly(count: usize) -> Vec<Kline> {
     (0..count)
         .map(|index| {
             let close = 100.0 + index as f64;
@@ -619,4 +619,68 @@ fn a_saved_library_runs_its_importers_again() {
     publish(2);
     runs.update(&egui::Context::default(), &chart, &instances);
     assert!(runs.runs[&1].epoch > epoch);
+}
+
+#[test]
+fn a_late_first_history_plot_only_previews_unchanged_closed_bars() {
+    let ctx = egui::Context::default();
+    let symbol = symbol();
+    let original = Arc::new(hourly(12));
+    let mut current = hourly(13);
+    current[11].close += 0.5;
+    let chart = frame_in(&current, &symbol, Timeframe::HOUR_1);
+    // Produce a real plot offline. No request is submitted for the bundled history script.
+    let source = PineInstance::new(1, None, "Local", PLAIN);
+    let plot = wait_for_plots(
+        &mut ChartRuns::default(),
+        &frame(&original, &symbol),
+        std::slice::from_ref(&source),
+    );
+    let sma = include_str!("../../../model/chart/ib_desk/averages.pine").replace("PERIOD", "W");
+    let mut instances = [PineInstance::new(1, None, "SMA 1W", &sma)];
+    let mut runs = ChartRuns::default();
+    runs.start(&ctx, &chart, &instances[0]);
+    let run = runs.runs.get_mut(&1).unwrap();
+    run.busy_since = Some(Instant::now());
+    run.preview_history((*plot).clone(), Arc::clone(&original), &current);
+    let shown = runs.last_outputs(&instances, &chart.series, &current);
+    assert_eq!(plotted(&shown[0].0), (0..11).collect::<Vec<_>>());
+    assert!(runs.pending(1));
+    assert!(runs.status(1).is_none() && runs.computed(1).is_none());
+    assert!(!runs.has_valid_output(1));
+
+    let mut corrected = current.clone();
+    corrected[0].volume += 1.;
+    assert!(
+        runs.last_outputs(&instances, &chart.series, &corrected)[0]
+            .0
+            .plots
+            .is_empty()
+    );
+    let mut changed = chart.series.clone();
+    changed.symbol.ticker_id = "IBKR:OTHER".into();
+    assert!(
+        runs.last_outputs(&instances, &changed, &current)[0]
+            .0
+            .plots
+            .is_empty()
+    );
+    instances[0]
+        .inputs
+        .insert("len1".into(), StoredInput::Int(25));
+    assert!(
+        runs.last_outputs(&instances, &chart.series, &current)[0]
+            .0
+            .plots
+            .is_empty()
+    );
+    runs.start(&ctx, &chart, &instances[0]);
+    assert!(runs.runs[&1].preview.is_none());
+
+    // A custom script with the same display name might use lookahead or draw in the future.
+    let edited = PineInstance::new(1, None, "SMA 1W", PLAIN);
+    runs.start(&ctx, &chart, &edited);
+    let run = runs.runs.get_mut(&1).unwrap();
+    run.preview_history((*plot).clone(), original, &current);
+    assert!(run.preview.is_none());
 }

@@ -636,12 +636,14 @@ impl eframe::App for LocalChartsApp {
         // Stops the MCP server and writes the activity log's last rows (they are otherwise
         // written about once a second, so a quit would lose the final moments).
         self.mcp.shutdown();
-        if let Err(error) = self.updates.relaunch_if_armed() {
-            eprintln!("{error}");
-        }
-        if self.reopen_on_exit
-            && let Err(error) = crate::service::update::install::relaunch_running_app()
-        {
+        // A Settings restart reopens the current executable. Installing at the same time
+        // could replace a running program or race the process reopening its workspace.
+        let result = if self.reopen_on_exit {
+            crate::service::update::install::relaunch_running_app()
+        } else {
+            self.updates.relaunch_if_armed()
+        };
+        if let Err(error) = result {
             eprintln!("{error}");
         }
     }

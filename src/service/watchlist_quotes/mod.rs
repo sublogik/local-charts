@@ -236,23 +236,21 @@ fn run(
 
         if active && now - last_round >= interval {
             last_round = now;
-            let missing = lock(engine).missing_chains();
+            let missing = lock(engine).claim_chains(now);
             for instrument in missing {
                 let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
                 crate::service::work_queue::submit_for(instrument.source, move || {
-                    let chain = provider.resolve_chain(instrument.source, &instrument.symbol);
-                    lock(&engine).set_chain(&instrument, chain);
+                    engine::look_up_chain(&engine, provider.as_ref(), &instrument, now);
                 });
             }
             // Dispatch each due listing asynchronously onto its own worker lane so a slow IBKR
             // batch never stalls WebSocket tick drains or Yahoo/Binance/Schwab quotes.
             let now = now_ms();
-            let due = lock(engine).plan(now);
+            let due = lock(engine).claim_quotes(now);
             for planned in due {
-                lock(engine).claim_in_flight(planned.listing, now);
                 let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
                 crate::service::work_queue::submit_for(planned.listing.source, move || {
-                    engine::fetch_claimed(&engine, provider.as_ref(), &planned, &now_ms);
+                    engine::fetch_claimed(&engine, provider.as_ref(), planned, &now_ms);
                 });
             }
             let formulas = lock(engine).claim_formulas(now_ms());
@@ -265,13 +263,14 @@ fn run(
                 crate::service::work_queue::submit_for_market(
                     DataSource::Formula,
                     &symbol,
-                    move || engine::fetch_claimed(&engine, provider.as_ref(), &planned, &now_ms),
+                    move || engine::fetch_claimed(&engine, provider.as_ref(), planned, &now_ms),
                 );
             }
             // The previous closes of markets that lack one are read on each source's own lane, so a
             // slow candle endpoint never holds back the prices, the ticks or the repaints.
             let asked_at = now_ms();
-            for instrument in lock(engine).claim_references(asked_at) {
+            let references = lock(engine).claim_references(asked_at);
+            for instrument in references {
                 let (engine, provider) = (Arc::clone(engine), Arc::clone(provider));
                 crate::service::work_queue::submit_for(instrument.source, move || {
                     engine::look_up_reference(&engine, provider.as_ref(), &instrument, asked_at);

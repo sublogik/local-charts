@@ -415,7 +415,11 @@ impl Session {
             "syminfo.tickerid" => Some(RuntimeValue::String(self.symbol.ticker_id.clone())),
             "syminfo.currency" => Some(RuntimeValue::String(self.symbol.currency.clone())),
             "syminfo.root" => Some(RuntimeValue::String(self.symbol.ticker.clone())),
-            "syminfo.pointvalue" => Some(RuntimeValue::Float(self.symbol.point_value)),
+            "syminfo.pointvalue" => Some(if self.symbol.point_value > 0.0 {
+                RuntimeValue::Float(self.symbol.point_value)
+            } else {
+                RuntimeValue::Na
+            }),
             "syminfo.type" => Some(RuntimeValue::String(self.symbol.kind.clone())),
             "syminfo.basecurrency" => self
                 .symbol

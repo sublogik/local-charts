@@ -81,6 +81,7 @@ impl RecentMarket {
             quote: self.quote.clone(),
             names: Box::new(self.names.clone()),
             etf: self.etf,
+            future: None,
         }
     }
 }

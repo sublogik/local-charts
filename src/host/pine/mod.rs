@@ -384,11 +384,11 @@ impl KlineSecurityDataProvider {
     }
 }
 
-/// Whether `stock_history::read` applies to `market` at `timeframe`: only US IBKR stocks on
-/// daily, weekly, or monthly bars match its NYSE session calendar assumptions.
+/// The bundled studies fold real daily data on the instrument's own session
+/// grid. Do not route foreign equity calendars or user scripts through here.
 fn uses_stock_history_fast_path(market: &VenueSymbol, timeframe: Timeframe) -> bool {
     market.source() == local_charts_market_core::DataSource::Ibkr
-        && market.source().is_us_stock(market.as_str())
+        && (market.source().is_us_stock(market.as_str()) || stock_history::is_future(market))
         && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
 }
 
@@ -806,7 +806,14 @@ mod tests {
     }
 
     #[test]
-    fn stock_history_fast_path_is_limited_to_us_ibkr_stocks() {
+    fn stock_history_fast_path_recognizes_us_stocks_and_qualified_broker_futures() {
+        for ticker in ["MESH7@CME.USD.FUT.1234", "MES@CME.USD.CONTFUT.1234"] {
+            let future = VenueSymbol::new(local_charts_market_core::DataSource::Ibkr, ticker);
+            for tf in [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1] {
+                assert!(uses_stock_history_fast_path(&future, tf));
+                assert_eq!(future.plan(tf).unwrap().base(), Timeframe::DAY_1);
+            }
+        }
         let us = VenueSymbol::new(DataSource::Ibkr, "AAPL");
         let krx = VenueSymbol::new(DataSource::Ibkr, "000660@KRX.KRW.135790");
         let toronto = VenueSymbol::new(DataSource::Ibkr, "RY@TSE.CAD.135791");

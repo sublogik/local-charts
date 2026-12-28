@@ -16,7 +16,16 @@ Install Rust and the native Windows build tools listed in [BUILDING.md](BUILDING
 
 The personal executable is `dist\Local Charts.exe`. Once built, open it directly. On a busy machine use `.\Build-LocalCharts.ps1 -Jobs 1`. For a provider-neutral build use `.\Build-LocalCharts.ps1 -Share`. See [Windows packaging](packaging/windows/local-charts.md) to reproduce the installer.
 
-Both editions use the same per-user profile in `%LOCALAPPDATA%\Local Charts`. The app reuses an earlier profile if present. Only the personal build opens the three-chart NVDA desk and selects the usual local paper Gateway port on a new profile. The shareable installer leaves the provider choice to each user. Open the installed app from **Start → Local Charts**. Saved settings and tabs take precedence after the first run. Open **Settings → About** for **Check for Updates** or enable **Check GitHub in the background**. Choose **Every 30 minutes** or **Daily**. Automatic downloads are optional. When setup is verified, **Restart to update** closes the app, runs setup and reopens it. Updates retain your profile. In version 1.0.1 choose **Download update** and then **Install and exit**.
+Both editions use the same per-user profile in `%LOCALAPPDATA%\Local Charts`. The app reuses an earlier profile if present. Only the personal build opens the three-chart NVDA desk and selects the usual local paper Gateway port on a new profile. The shareable installer leaves the provider choice to each user. Open the installed app from **Start → Local Charts**. Saved settings and tabs take precedence after the first run.
+
+## Updates
+
+Open **Settings → About** for **Check for Updates…** and automatic update controls. Local Charts keeps your saved choices and profile through upgrades.
+
+- **Check GitHub in the background** defaults to **Every 30 minutes**, with a check shortly after startup. **Daily** remembers the last check across restarts. Turn the switch off for manual checks only.
+- **Download updates automatically** is on by default. Turn it off to use **Download update** for each release.
+- **Install updates when I exit** appears when automatic downloads are on. By default, exiting installs a verified update without reopening the app. Turn it off to keep downloading updates until you choose **Restart to update**. Hiding the notice only dismisses the reminder.
+- **Restart to update** saves the session, runs setup and reopens the app. In version 1.0.1 choose **Download update** and then **Install and exit**.
 
 **Export settings** and **Import settings** on the same page handle appearance, time zones, chart and drawing preferences, favorites, keyboard shortcuts, calendar and screener filters, and templates made with built-in studies. Import asks for confirmation and takes effect at the next launch. You can undo a pending import. Template names and configured indicator inputs are in the JSON. Keep the file private. Back up your workspace separately. Uninstall keeps your settings unless you explicitly request removal.
 

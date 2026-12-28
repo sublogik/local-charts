@@ -223,6 +223,10 @@ msgstr ""
 msgid "1 of {waiting} waiting. Expires in {time}."
 msgstr ""
 
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "1 pt = {value}"
+msgstr ""
+
 #: src/pine_studio/editor/find/mod.rs
 msgid "1 to {count}"
 msgstr ""
@@ -689,7 +693,8 @@ msgid "A quarter by"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/database.rs
-msgid "A query of your own, asked again and again. Local Charts only ever reads."
+msgid ""
+"A query of your own, asked again and again. Local Charts only ever reads."
 msgstr ""
 
 #: src/service/system/entitlements.rs
@@ -751,8 +756,8 @@ msgstr ""
 
 #: src/ui/tradingview/choose/symbols.rs
 msgid ""
-"A symbol from an exchange Local Charts doesn’t have is matched to the same pair"
-" elsewhere. Change or skip any of them."
+"A symbol from an exchange Local Charts doesn’t have is matched to the same "
+"pair elsewhere. Change or skip any of them."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -815,6 +820,12 @@ msgstr ""
 msgid ""
 "A web address that answers with JSON, JSON Lines or CSV. It is asked again and"
 " again."
+msgstr ""
+
+#: src/store/mod.rs
+msgid ""
+"A workspace recovery file has no matching database. Back up the profile folder"
+" before restoring the database and its recovery files together."
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -1725,6 +1736,7 @@ msgstr ""
 #: src/ui/calendar/panel/filters.rs
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/tradingview/choose/symbols.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "All"
 msgstr ""
@@ -2232,7 +2244,8 @@ msgstr ""
 msgid ""
 "Another Local Charts has held {path} for {count} second; try again in a moment"
 msgid_plural ""
-"Another Local Charts has held {path} for {count} seconds; try again in a moment"
+"Another Local Charts has held {path} for {count} seconds; try again in a "
+"moment"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2275,6 +2288,7 @@ msgid "Answers from"
 msgstr ""
 
 #: src/ui/chart/session_stats_view/mod.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Any"
 msgstr ""
 
@@ -3128,6 +3142,10 @@ msgstr ""
 msgid "Based on"
 msgstr ""
 
+#: src/ui/settings/about.rs
+msgid "Based on DegenView"
+msgstr ""
+
 #: src/ui/settings/app_themes/editor.rs
 #: src/ui/settings/pine_studio/theme_editor/mod.rs
 msgid "Based on {theme} · no colors changed"
@@ -3491,6 +3509,10 @@ msgstr ""
 msgid "Broker clock"
 msgstr ""
 
+#: src/ui/workspace/stock_start.rs
+msgid "Broker or API key"
+msgstr ""
+
 #: src/ui/broker/panel.rs
 msgid "Broker's figure for the changed order: {total}"
 msgstr ""
@@ -3651,8 +3673,8 @@ msgstr ""
 
 #: src/ui/settings/alpaca_sign_in.rs
 msgid ""
-"By allowing Local Charts to access your Alpaca account, you are granting "
-"Local Charts access to your account information and authorization to place "
+"By allowing Local Charts to access your Alpaca account, you are granting Local"
+" Charts access to your account information and authorization to place "
 "transactions in your account at your direction. Alpaca does not warrant or "
 "guarantee that Local Charts will work as advertised or expected."
 msgstr ""
@@ -4658,6 +4680,13 @@ msgstr ""
 msgid "Choose a database file"
 msgstr ""
 
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Choose a dated contract to see quotes."
+msgstr ""
+
 #: src/ui/settings/shortcuts.rs
 msgid "Choose a different combination with Ctrl, Alt or a function key."
 msgstr ""
@@ -4746,7 +4775,8 @@ msgstr ""
 
 #: src/ui/settings/window.rs
 msgid ""
-"Choose how Local Charts delivers price alerts and check on background delivery."
+"Choose how Local Charts delivers price alerts and check on background "
+"delivery."
 msgstr ""
 
 #: src/ui/settings/app_themes/mod.rs
@@ -4819,6 +4849,12 @@ msgstr ""
 msgid "Choose where to trade"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Choose which feeds to search. Type a prefix like IBKR:NVDA to use a hidden "
+"feed once. Your charts and watchlists stay unchanged."
+msgstr ""
+
 #: src/model/drawings/style.rs
 #: src/model/drawings/tool.rs
 msgid "Circle"
@@ -4879,6 +4915,8 @@ msgstr ""
 #: src/ui/portfolio/transactions.rs
 #: src/ui/settings/brokers.rs
 #: src/ui/workspace/empty_state/tabs.rs
+#: src/ui/workspace/help/mod.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Clear"
 msgstr ""
 
@@ -5036,6 +5074,14 @@ msgstr ""
 msgid "Click the bell on a chart to alert on a price."
 msgstr ""
 
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Click the calendar bell to choose a reminder 5, 15 or 30 minutes before a "
+"release. Clear High impact only to include other impact levels. Reminders "
+"follow your saved filters while Local Charts is running, even when the panel "
+"is closed."
+msgstr ""
+
 #: src/ui/chart/card/points/pick.rs
 msgid "Click the price chart above"
 msgstr ""
@@ -5052,6 +5098,10 @@ msgid ""
 "restores each chart window, its tabs and their symbols. To remove just one "
 "tab, use its × or Ctrl+W. To remove one window, right-click a tab and choose "
 "Close This Window."
+msgstr ""
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Click to remove. Right-click to change the alert."
 msgstr ""
 
 #: src/ui/settings/mcp/credentials.rs
@@ -5225,6 +5275,7 @@ msgstr[1] ""
 msgid "Close {title}"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
 #: src/ui/paper/tables.rs
 msgid "Closed"
 msgstr ""
@@ -5281,8 +5332,8 @@ msgstr ""
 
 #: src/ui/settings/api_keys.rs
 msgid ""
-"CoinMarketCap works without an API key. Adding one gives Local Charts higher API "
-"rate limits."
+"CoinMarketCap works without an API key. Adding one gives Local Charts higher "
+"API rate limits."
 msgstr ""
 
 #: src/ui/watchlist/sidebar/menus.rs
@@ -5572,7 +5623,8 @@ msgstr ""
 #: src/ui/settings/network/tests.rs
 #: src/ui/settings/window.rs
 msgid ""
-"Configure the proxy and DNS resolver Local Charts uses for network connections."
+"Configure the proxy and DNS resolver Local Charts uses for network "
+"connections."
 msgstr ""
 
 #: src/ui/pine/setup/dialog.rs
@@ -5702,7 +5754,8 @@ msgid "Connected, but the terminal is not signed in to its broker"
 msgstr ""
 
 #: src/ui/settings/brokers.rs
-msgid "Connected. Nothing is saved: connect again after restarting Local Charts."
+msgid ""
+"Connected. Nothing is saved: connect again after restarting Local Charts."
 msgstr ""
 
 #: src/ui/settings/metatrader.rs
@@ -5803,6 +5856,12 @@ msgstr ""
 msgid "Continue to the right edge of the chart."
 msgstr ""
 
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/search.rs
+msgid "Continuous"
+msgstr ""
+
 #: src/model/mcp/mod.rs
 msgid "Control chart replay"
 msgstr ""
@@ -5876,6 +5935,10 @@ msgstr[1] ""
 
 #: src/workspace/chart/context/mod.rs
 msgid "Copied {text}"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Copied."
 msgstr ""
 
 #: src/ui/workspace/snapshot_menu.rs
@@ -6029,6 +6092,10 @@ msgstr ""
 msgid "Copy reply"
 msgstr ""
 
+#: src/ui/workspace/help/mod.rs
+msgid "Copy report"
+msgstr ""
+
 #: src/ui/shortcut/custom.rs
 #: src/ui/workspace/snapshot_menu.rs
 msgid "Copy selected chart"
@@ -6098,7 +6165,8 @@ msgid ""
 msgstr ""
 
 #: src/ui/settings/data_sources/push.rs
-msgid "Copy the token now. Local Charts does not keep it and cannot show it again."
+msgid ""
+"Copy the token now. Local Charts does not keep it and cannot show it again."
 msgstr ""
 
 #: src/ui/settings/about.rs
@@ -6145,8 +6213,16 @@ msgstr ""
 msgid "Cost of goods sold"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Could not access saved feed preferences. Try again."
+msgstr ""
+
 #: src/host/sync/mod.rs
 msgid "Could not act on that choice: {error}"
+msgstr ""
+
+#: src/ui/chart/legend/mod.rs
+msgid "Could not calculate this indicator."
 msgstr ""
 
 #: src/host/custom/mod.rs
@@ -6281,6 +6357,10 @@ msgstr ""
 msgid "Could not reach {label}. Check your connection."
 msgstr ""
 
+#: src/workspace/screener.rs
+msgid "Could not read or write the template file."
+msgstr ""
+
 #: src/ui/settings/desktop_preferences.rs
 msgid "Could not read or write these settings. Check file access and try again."
 msgstr ""
@@ -6340,7 +6420,8 @@ msgstr ""
 #: src/platform.rs
 msgid ""
 "Could not replace the key in Windows Credential Manager, so nothing was "
-"changed ({error}). Delete the “{item}” item there, then restart Local Charts."
+"changed ({error}). Delete the “{item}” item there, then restart Local "
+"Charts."
 msgstr ""
 
 #: src/platform.rs
@@ -6365,6 +6446,7 @@ msgstr ""
 
 #: src/host/sync/mod.rs
 #: src/workspace/calendar.rs
+#: src/workspace/watchlist.rs
 msgid "Could not save that choice: {error}"
 msgstr ""
 
@@ -6423,6 +6505,11 @@ msgstr ""
 
 #: src/service/keychain/secret_service.rs
 msgid "Could not save to the keyring: {reason}"
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Could not save update settings. Automatic updates are paused for this session."
 msgstr ""
 
 #: src/ui/settings/shortcuts.rs
@@ -6692,8 +6779,8 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "Create a new API key. Tick View and Trade digital assets. Do not tick Withdraw"
-" digital assets: Local Charts never moves funds, and a key that cannot withdraw "
-"cannot be used to empty the account."
+" digital assets: Local Charts never moves funds, and a key that cannot "
+"withdraw cannot be used to empty the account."
 msgstr ""
 
 #: src/pine_studio/library/picker.rs
@@ -6755,7 +6842,8 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "Create an API key. Tick Query Funds, Query open orders & trades and Query "
-"closed orders & trades: Local Charts reads balances, orders and fills with them."
+"closed orders & trades: Local Charts reads balances, orders and fills with "
+"them."
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -6881,6 +6969,10 @@ msgstr ""
 msgid "Crossing down"
 msgstr ""
 
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Crossing only"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Crossing up"
 msgstr ""
@@ -6900,6 +6992,7 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/portfolio/asset_picker.rs
+#: src/ui/workspace/stock_start.rs
 msgid "Crypto"
 msgstr ""
 
@@ -7120,6 +7213,10 @@ msgstr ""
 msgid "Daily"
 msgstr ""
 
+#: src/ui/chart/legend/mod.rs
+msgid "Daily bars needed"
+msgstr ""
+
 #: src/model/drawings/style.rs
 #: src/model/labels.rs
 msgid "Daily candles"
@@ -7235,6 +7332,10 @@ msgstr ""
 msgid "Date range"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Dated contracts"
+msgstr ""
+
 #: src/model/session_stats/mod.rs
 msgid "Day closes up"
 msgstr ""
@@ -7243,6 +7344,7 @@ msgstr ""
 msgid "Day of week on labels"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/futures.rs
 #: src/ui/kit/timeframe_picker/sidebar.rs
 msgid "Days"
 msgstr ""
@@ -7333,108 +7435,8 @@ msgstr ""
 msgid "DegenView Snapshots on GitHub"
 msgstr ""
 
-#: src/ui/settings/snapshots.rs
-msgid ""
-"Local Charts asks before the first upload to a host, and never uploads on its "
-"own."
-msgstr ""
-
-#: src/ui/settings/storage.rs
-msgid ""
-"Local Charts could not find a folder to cache in, so nothing is saved between "
-"launches."
-msgstr ""
-
-#: src/ui/settings/alpaca_sign_in.rs
-msgid "Local Charts could not start the sign-in on this computer."
-msgstr ""
-
-#: src/app/window.rs
-msgid ""
-"Local Charts couldn’t save which tabs are open, so they may not reopen after a "
-"restart. It keeps trying in the background."
-msgstr ""
-
-#: src/service/update/install/mod.rs
-msgid ""
-"Local Charts is missing from {target} and the previous version is in {old}. Move "
-"it back, then try the update again."
-msgstr ""
-
-#: src/ui/settings/sync.rs
-msgid "Local Charts is not allowed to use iCloud"
-msgstr ""
-
-#: src/service/update/install/app_bundle.rs
-msgid "Local Charts is not running from an app bundle."
-msgstr ""
-
-#: src/ui/settings/about.rs
-msgid "Local Charts is up to date"
-msgstr ""
-
-#: src/ui/snapshot_studio/window/toolbar.rs
-msgid "Local Charts mark"
-msgstr ""
-
-#: src/ui/settings/alpaca_sign_in.rs
-msgid "Local Charts never sees your Alpaca password."
-msgstr ""
-
 #: src/native_bridge/mod.rs
 msgid "DegenView on GitHub"
-msgstr ""
-
-#: src/ui/setup/words.rs
-msgid "Local Charts reads TradingView’s data only when you choose to import."
-msgstr ""
-
-#: src/ui/settings/sec_edgar.rs
-msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
-msgstr ""
-
-#: src/model/webhook/policy.rs
-msgid "Local Charts sets this header itself."
-msgstr ""
-
-#: src/ui/settings/window.rs
-msgid "Local Charts will close and reopen."
-msgstr ""
-
-#: src/ui/settings/about.rs
-msgid "Local Charts {version} is available"
-msgstr ""
-
-#: src/ui/window/update_indicator.rs
-msgid "Local Charts {version} is available."
-msgstr ""
-
-#: src/ui/window/update_indicator.rs
-msgid "Local Charts {version} is available. Click to see what changed."
-msgstr ""
-
-#: src/ui/window/update_indicator.rs
-msgid "Local Charts {version} is available. {note}"
-msgstr ""
-
-#: src/ui/settings/about.rs
-msgid "Local Charts {version} is ready"
-msgstr ""
-
-#: src/app/window.rs
-msgid "Local Charts {version} is ready. Local Charts will close and reopen."
-msgstr ""
-
-#: src/ui/window/update_indicator.rs
-msgid "Local Charts {version} is ready. Restart to finish updating."
-msgstr ""
-
-#: src/ui/settings/sync.rs
-msgid "Local Charts's data in iCloud was deleted"
-msgstr ""
-
-#: src/ui/settings/sync.rs
-msgid "Local Charts's data was deleted from iCloud"
 msgstr ""
 
 #: src/ui/settings/alpaca_sign_in.rs
@@ -7668,8 +7670,8 @@ msgstr ""
 #: src/ui/settings/mcp/server.rs
 msgid ""
 "Deleting alerts, charts, drawings or watchlists, saving over a script, and "
-"every paper order wait for your approval in Local Charts. On unless you turn it "
-"off. A credential with remote access is asked about every change, whatever "
+"every paper order wait for your approval in Local Charts. On unless you turn "
+"it off. A credential with remote access is asked about every change, whatever "
 "this says."
 msgstr ""
 
@@ -7861,21 +7863,22 @@ msgstr ""
 #: src/platform.rs
 msgid ""
 "Disconnected, but the key could NOT be removed from this Mac and will connect "
-"again when Local Charts starts. Remove it in your keychain, or try again: {error}"
-msgstr ""
-
-#: src/platform.rs
-msgid ""
-"Disconnected, but the key could NOT be removed from this computer and will "
-"connect again when Local Charts starts. Remove it in Windows Credential Manager, "
-"or try again: {error}"
-msgstr ""
-
-#: src/platform.rs
-msgid ""
-"Disconnected, but the key could NOT be removed from this computer and will "
-"connect again when Local Charts starts. Remove it in your keyring, or try again: "
+"again when Local Charts starts. Remove it in your keychain, or try again: "
 "{error}"
+msgstr ""
+
+#: src/platform.rs
+msgid ""
+"Disconnected, but the key could NOT be removed from this computer and will "
+"connect again when Local Charts starts. Remove it in Windows Credential "
+"Manager, or try again: {error}"
+msgstr ""
+
+#: src/platform.rs
+msgid ""
+"Disconnected, but the key could NOT be removed from this computer and will "
+"connect again when Local Charts starts. Remove it in your keyring, or try "
+"again: {error}"
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -7955,8 +7958,8 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Do not enable withdrawals or transfers. Local Charts never moves funds and does "
-"not need them."
+"Do not enable withdrawals or transfers. Local Charts never moves funds and "
+"does not need them."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -7968,8 +7971,8 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "Do not tick Deposit funds, Withdraw funds or Earn funds, or any permission to "
-"add or change withdrawal addresses. Local Charts never moves funds and does not "
-"need them."
+"add or change withdrawal addresses. Local Charts never moves funds and does "
+"not need them."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -7979,11 +7982,13 @@ msgid ""
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Transfer. Local Charts never moves funds and does not need it."
+msgid ""
+"Do not tick Transfer. Local Charts never moves funds and does not need it."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
-msgid "Do not tick Withdraw. Local Charts never moves funds and does not need it."
+msgid ""
+"Do not tick Withdraw. Local Charts never moves funds and does not need it."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -8067,6 +8072,7 @@ msgstr ""
 #: src/ui/calendar/panel/mod.rs
 #: src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/templates/mod.rs
+#: src/ui/chart/symbol_picker/feeds.rs
 #: src/ui/indicator_picker/footer.rs
 #: src/ui/kit/timeframe_picker/header.rs
 #: src/ui/mcp/activity.rs
@@ -8177,6 +8183,7 @@ msgid ""
 msgstr ""
 
 #: src/service/update/install/mod.rs
+#: src/ui/settings/desktop_preferences.rs
 msgid "Downloading the new version…"
 msgstr ""
 
@@ -8575,9 +8582,11 @@ msgstr ""
 msgid "Economic"
 msgstr ""
 
+#: src/app/alert/local.rs
 #: src/ui/calendar/panel/mod.rs
 #: src/ui/shortcut/custom.rs
 #: src/ui/workspace/help/topics.rs
+#: src/ui/workspace/stock_start.rs
 #: src/ui/workspace/toolbar.rs
 msgid "Economic calendar"
 msgstr ""
@@ -8739,6 +8748,10 @@ msgstr ""
 msgid "Effective date"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Either side"
+msgstr ""
+
 #: src/ui/chart/picker_kit/suggestions.rs
 msgid "Election"
 msgstr ""
@@ -8773,6 +8786,10 @@ msgstr ""
 
 #: src/ui/settings/sec_edgar.rs
 msgid "Email"
+msgstr ""
+
+#: src/ui/workspace/stock_start.rs
+msgid "Email only"
 msgstr ""
 
 #: src/ui/drawing/properties/style.rs
@@ -8914,6 +8931,10 @@ msgstr ""
 msgid "Enter a new name."
 msgstr ""
 
+#: src/ui/settings/ibkr.rs
+msgid "Enter a number between 0 and 50."
+msgstr ""
+
 #: src/model/paper/ticket.rs
 #: src/model/portfolio/editor.rs
 #: src/ui/paper/account_sheet.rs
@@ -9040,6 +9061,10 @@ msgstr ""
 msgid "Enter your server's address to start"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Entered"
+msgstr ""
+
 #: src/ui/settings/brokers.rs
 msgid "Entered ({count} character). Hidden."
 msgid_plural "Entered ({count} characters). Hidden."
@@ -9140,6 +9165,11 @@ msgstr ""
 
 #: src/ui/paper/tables.rs
 msgid "Event"
+msgstr ""
+
+#: src/ui/calendar/panel/mod.rs
+#: src/ui/workspace/help/topics.rs
+msgid "Event reminders"
 msgstr ""
 
 #: src/ui/calendar/panel/filters.rs
@@ -9320,6 +9350,10 @@ msgstr ""
 msgid "Exit without saving"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Exited"
+msgstr ""
+
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Expand Section"
 msgstr ""
@@ -9381,8 +9415,13 @@ msgstr ""
 msgid "Expires tomorrow"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/futures.rs
 #: src/ui/chart/symbol_picker/tabs.rs
 msgid "Expiry date"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Expiry unavailable"
 msgstr ""
 
 #: src/ui/doji/transcript.rs
@@ -9424,6 +9463,11 @@ msgstr ""
 
 #: src/ui/portfolio/tab/mod.rs
 msgid "Export Transactions…"
+msgstr ""
+
+#: src/ui/workspace/screener/screens.rs
+#: src/workspace/screener.rs
+msgid "Export screen"
 msgstr ""
 
 #: src/host/update/desktop.rs
@@ -9609,6 +9653,11 @@ msgstr ""
 
 #: src/ui/portfolio/cmc_import.rs
 msgid "Fee exchange rates"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/mod.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "Feeds · {count}"
 msgstr ""
 
 #: src/ui/settings/graphics.rs
@@ -10235,6 +10284,10 @@ msgstr ""
 msgid "Free demo"
 msgstr ""
 
+#: src/ui/settings/data_sources/sheet/request.rs
+msgid "Free macro presets"
+msgstr ""
+
 #: src/ui/setup/words.rs
 msgid "Free plan"
 msgstr ""
@@ -10331,6 +10384,7 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/mod.rs
 #: src/ui/chart/symbol_picker/search.rs
+#: src/ui/workspace/help/topics.rs
 msgid "Futures"
 msgstr ""
 
@@ -10491,8 +10545,8 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "Give the key read-only access to Unified account management and Unified "
-"account trade. To place orders from Local Charts, make Unified account trade read"
-" and write."
+"account trade. To place orders from Local Charts, make Unified account trade "
+"read and write."
 msgstr ""
 
 #: src/model/chart/template/mod.rs
@@ -10826,6 +10880,7 @@ msgid "Hide advanced options"
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
+#: src/ui/chart/symbol_picker/feeds.rs
 msgid "Hide all"
 msgstr ""
 
@@ -10836,6 +10891,11 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Hide choices"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Hide contracts"
 msgstr ""
 
 #: src/ui/alert/lines.rs
@@ -10890,6 +10950,10 @@ msgstr ""
 msgid "Hide the preview chart"
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid "Hide this notice. Ready updates still install on exit."
+msgstr ""
+
 #: src/ui/trade/panel_header.rs
 msgid "Hide trading on charts"
 msgstr ""
@@ -10919,6 +10983,10 @@ msgstr ""
 #: src/ui/settings/data_sources/words.rs
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "High"
+msgstr ""
+
+#: src/ui/calendar/panel/mod.rs
+msgid "High impact only"
 msgstr ""
 
 #: src/ui/calendar/mod.rs
@@ -10979,6 +11047,14 @@ msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
 msgid "Historical bar, never notifies · {frequency}"
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Historical data only"
 msgstr ""
 
 #: src/ui/portfolio/cmc_import.rs
@@ -11161,6 +11237,13 @@ msgid "Hours go from 1 to {max}"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session beside a symbol for the schedule and the next change. "
+"The badge follows the market clock even when quotes are delayed. Hide it in "
+"Chart Settings → Status line."
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
 msgid "How do I connect IB Gateway?"
 msgstr ""
 
@@ -11178,6 +11261,10 @@ msgstr ""
 
 #: src/ui/workspace/help/topics.rs
 msgid "How do I save my indicators?"
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid "How do I set up SEC EDGAR?"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -11321,6 +11408,12 @@ msgstr ""
 
 #: src/ui/fundamentals/labels.rs
 msgid "H{part} '{year}"
+msgstr ""
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous futures have historical data only. Choose a dated contract for"
+" live quotes."
 msgstr ""
 
 #: src/workspace/screener.rs
@@ -11502,6 +11595,11 @@ msgstr ""
 msgid "Import scheduled. Close and reopen Local Charts to apply it."
 msgstr ""
 
+#: src/ui/workspace/screener/screens.rs
+#: src/workspace/screener.rs
+msgid "Import screens"
+msgstr ""
+
 #: src/host/update/desktop.rs
 #: src/ui/settings/desktop_preferences.rs
 msgid "Import settings"
@@ -11516,6 +11614,12 @@ msgstr[1] ""
 #: src/ui/settings/data_sources/words.rs
 msgid "Imported"
 msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Imported {count} screen."
+msgid_plural "Imported {count} screens."
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/settings/theme_parts.rs
 msgid "Imported “{name}”."
@@ -11568,8 +11672,22 @@ msgstr ""
 msgid "In profit"
 msgstr ""
 
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In symbol search, open Feeds to hide providers. Your choices are saved on this"
+" device. Use Show all or Restore defaults to change them back."
+msgstr ""
+
 #: src/ui/settings/data_sources/push.rs
 msgid "In the bridge, set the Local Charts address to http://127.0.0.1:{port}."
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"In the sidebar, open Details → MA distance. Click an average to turn a 0.25%"
+" alert on or off. Right-click to change the distance or choose Crossing only. "
+"Alerts use today’s averages and existing live quotes from the regular "
+"session."
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
@@ -11771,6 +11889,10 @@ msgid ""
 "watchlists you want to bring over."
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid "Install updates when I exit"
+msgstr ""
+
 #: src/model/editor_theme/roles.rs
 msgid "Integer and decimal literals."
 msgstr ""
@@ -11815,6 +11937,10 @@ msgstr ""
 
 #: src/ui/webhook/settings.rs
 msgid "Invalid header"
+msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Invalid screen template file."
 msgstr ""
 
 #: src/ui/workspace/screener/controls/criteria/editor.rs
@@ -11983,6 +12109,12 @@ msgstr ""
 
 #: src/ui/broker/panel.rs
 msgid "Keep"
+msgstr ""
+
+#: src/ui/settings/ibkr.rs
+msgid ""
+"Keep 0–50 of IBKR's 100 market-data lines free for another app on the same "
+"account."
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -12431,7 +12563,8 @@ msgstr ""
 
 #: src/ui/settings/ibkr.rs
 msgid ""
-"Leave Read-Only API on: Local Charts only reads prices and never places orders."
+"Leave Read-Only API on: Local Charts only reads prices and never places "
+"orders."
 msgstr ""
 
 #: src/ui/settings/ibkr.rs
@@ -12522,14 +12655,14 @@ msgstr ""
 
 #: src/platform.rs
 msgid ""
-"Lets AI assistants and automation on this Mac inspect Local Charts, within the "
-"permissions below. Off until you turn it on."
+"Lets AI assistants and automation on this Mac inspect Local Charts, within the"
+" permissions below. Off until you turn it on."
 msgstr ""
 
 #: src/platform.rs
 msgid ""
-"Lets AI assistants and automation on this computer inspect Local Charts, within "
-"the permissions below. Off until you turn it on."
+"Lets AI assistants and automation on this computer inspect Local Charts, "
+"within the permissions below. Off until you turn it on."
 msgstr ""
 
 #: src/ui/drawing/properties/coordinates.rs
@@ -13103,6 +13236,7 @@ msgstr ""
 
 #: src/pine_studio/debug/panel/tree.rs
 #: src/ui/alert/pine_editor.rs
+#: src/ui/chart/legend/mod.rs
 #: src/ui/chart/settings/compare.rs
 #: src/ui/fundamentals/labels.rs
 #: src/ui/fundamentals/summary/mod.rs
@@ -13114,16 +13248,116 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
+#: src/ui/settings/snapshots.rs
+msgid ""
+"Local Charts asks before the first upload to a host, and never uploads on its "
+"own."
+msgstr ""
+
+#: src/ui/settings/storage.rs
+msgid ""
+"Local Charts could not find a folder to cache in, so nothing is saved between "
+"launches."
+msgstr ""
+
+#: src/ui/settings/alpaca_sign_in.rs
+msgid "Local Charts could not start the sign-in on this computer."
+msgstr ""
+
+#: src/app/window.rs
+msgid ""
+"Local Charts couldn’t save which tabs are open, so they may not reopen after"
+" a restart. It keeps trying in the background."
+msgstr ""
+
+#: src/service/update/install/mod.rs
+msgid ""
+"Local Charts is missing from {target} and the previous version is in {old}. "
+"Move it back, then try the update again."
+msgstr ""
+
+#: src/ui/settings/sync.rs
+msgid "Local Charts is not allowed to use iCloud"
+msgstr ""
+
+#: src/service/update/install/app_bundle.rs
+msgid "Local Charts is not running from an app bundle."
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Local Charts is up to date"
+msgstr ""
+
+#: src/ui/snapshot_studio/window/toolbar.rs
+msgid "Local Charts mark"
+msgstr ""
+
+#: src/ui/settings/alpaca_sign_in.rs
+msgid "Local Charts never sees your Alpaca password."
+msgstr ""
+
 #: src/ui/workspace/help/mod.rs
 msgid ""
 "Local Charts only, since launch. Other apps share Gateway. These counts do not"
 " measure your account limits or charges."
 msgstr ""
 
+#: src/ui/setup/words.rs
+msgid "Local Charts reads TradingView’s data only when you choose to import."
+msgstr ""
+
+#: src/ui/settings/sec_edgar.rs
+msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
+msgstr ""
+
 #: src/ui/settings/equity_access.rs
 msgid ""
 "Local Charts sends us no data. Keys are saved on this device and used only "
 "with your provider."
+msgstr ""
+
+#: src/model/webhook/policy.rs
+msgid "Local Charts sets this header itself."
+msgstr ""
+
+#: src/ui/settings/window.rs
+msgid "Local Charts will close and reopen."
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Local Charts {version} is available"
+msgstr ""
+
+#: src/ui/window/update_indicator.rs
+msgid "Local Charts {version} is available."
+msgstr ""
+
+#: src/ui/window/update_indicator.rs
+msgid "Local Charts {version} is available. Click to see what changed."
+msgstr ""
+
+#: src/ui/window/update_indicator.rs
+msgid "Local Charts {version} is available. {note}"
+msgstr ""
+
+#: src/ui/settings/about.rs
+msgid "Local Charts {version} is ready"
+msgstr ""
+
+#: src/app/window.rs
+msgid "Local Charts {version} is ready. Local Charts will close and reopen."
+msgstr ""
+
+#: src/ui/window/update_indicator.rs
+msgid "Local Charts {version} is ready. Restart to finish updating."
+msgstr ""
+
+#: src/ui/settings/sync.rs
+msgid "Local Charts's data in iCloud was deleted"
+msgstr ""
+
+#: src/ui/settings/sync.rs
+msgid "Local Charts's data was deleted from iCloud"
 msgstr ""
 
 #: src/ui/drawing/content/card.rs
@@ -13247,6 +13481,10 @@ msgstr ""
 msgid "Looking the order up at the broker…"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Looking up IBKR futures…"
+msgstr ""
+
 #: src/ui/tradingview/preview/mod.rs
 msgid "Looking up markets and prices…"
 msgstr ""
@@ -13308,7 +13546,20 @@ msgstr ""
 msgid "Lower the size to see the smaller ones."
 msgstr ""
 
+#: src/workspace/watchlist.rs
+msgid "MA alert added."
+msgstr ""
+
+#: src/workspace/watchlist.rs
+msgid "MA alert removed."
+msgstr ""
+
 #: src/ui/watchlist/sidebar/stock.rs
+msgid "MA alerts wait for a live regular-session quote and today’s averages."
+msgstr ""
+
+#: src/ui/watchlist/sidebar/stock.rs
+#: src/ui/workspace/help/topics.rs
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 #: src/ui/workspace/screener/screens.rs
 #: src/ui/workspace/screener/table.rs
@@ -13489,6 +13740,7 @@ msgid "Market capitalization"
 msgstr ""
 
 #: src/model/watchlist/quote.rs
+#: src/ui/chart/card/market_hours.rs
 #: src/ui/chart/symbol_picker/detail/mod.rs
 #: src/ui/fundamentals/event_popover.rs
 msgid "Market closed"
@@ -13508,6 +13760,7 @@ msgstr ""
 msgid "Market not found"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
 #: src/ui/chart/symbol_picker/detail/mod.rs
 msgid "Market open"
 msgstr ""
@@ -13523,6 +13776,12 @@ msgstr ""
 
 #: src/ui/settings/market_data.rs
 msgid "Market sentiment charts, with optional higher API rate limits."
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+#: src/ui/workspace/help/topics.rs
+msgid "Market session"
 msgstr ""
 
 #: src/model/watchlist/mod.rs
@@ -13555,6 +13814,10 @@ msgstr ""
 msgid "Marks where a Supertrend (10, 3) changes direction."
 msgstr ""
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Match"
+msgstr ""
+
 #: src/pine_studio/editor/find/mod.rs
 #: src/ui/pine/logs_view/mod.rs
 msgid "Match case"
@@ -13584,6 +13847,10 @@ msgstr ""
 
 #: src/model/editor_theme/roles.rs
 msgid "Matches of the search in the find bar."
+msgstr ""
+
+#: src/ui/workspace/screener/table.rs
+msgid "Matching MAs"
 msgstr ""
 
 #: src/model/editor_theme/roles.rs
@@ -13768,8 +14035,8 @@ msgstr ""
 
 #: src/ui/setup/words.rs
 msgid ""
-"MetaTrader 5 is running on this computer. Local Charts can chart your broker's "
-"symbols from it. It only reads: it never signs in or places orders."
+"MetaTrader 5 is running on this computer. Local Charts can chart your broker's"
+" symbols from it. It only reads: it never signs in or places orders."
 msgstr ""
 
 #: src/ui/settings/metatrader.rs
@@ -13861,6 +14128,10 @@ msgstr ""
 msgid "Missing and revised data are counted in the newest {count} observations."
 msgstr ""
 
+#: src/ui/chart/legend/mod.rs
+msgid "Missing at this bar"
+msgstr ""
+
 #: src/model/portfolio/csv.rs
 msgid "Missing columns: {columns}."
 msgstr ""
@@ -13918,6 +14189,10 @@ msgstr ""
 msgid "Monthly"
 msgstr ""
 
+#: src/ui/chart/legend/mod.rs
+msgid "Monthly bars needed"
+msgstr ""
+
 #: src/model/drawings/style.rs
 #: src/model/labels.rs
 msgid "Monthly candles"
@@ -13934,6 +14209,7 @@ msgstr ""
 
 #: src/ui/chart/legend/mod.rs
 #: src/ui/chart/settings/compare.rs
+#: src/ui/chart/symbol_picker/tabs.rs
 #: src/ui/settings/data_sources/mod.rs
 #: src/ui/trade/panel_header.rs
 msgid "More"
@@ -14005,10 +14281,6 @@ msgstr ""
 msgid "Mouse and display"
 msgstr ""
 
-#: src/service/update/install/app_bundle.rs
-msgid "Move Local Charts to the Applications folder first."
-msgstr ""
-
 #: src/ui/chart/settings/scripts/rows.rs
 msgid "Move Down"
 msgstr ""
@@ -14019,6 +14291,10 @@ msgstr ""
 
 #: src/pine_studio/menu_bar/edit.rs
 msgid "Move Line Up"
+msgstr ""
+
+#: src/service/update/install/app_bundle.rs
+msgid "Move Local Charts to the Applications folder first."
 msgstr ""
 
 #: src/native_bridge/mod.rs
@@ -14115,6 +14391,11 @@ msgstr ""
 
 #: src/model/pine/bundled/mod.rs
 msgid "Moving Average Ribbon"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Moving averages"
 msgstr ""
 
 #: src/ui/snapshot_studio/window/preview.rs
@@ -14268,6 +14549,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/fib_pages.rs
 msgid "Near"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/criteria/mod.rs
+msgid "Near selected MAs"
 msgstr ""
 
 #: src/ui/settings/ai.rs
@@ -14761,6 +15046,10 @@ msgstr ""
 msgid "No cost basis yet"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No current result"
+msgstr ""
+
 #: src/ui/webhook/editor.rs
 msgid "No custom headers yet."
 msgstr ""
@@ -14807,6 +15096,11 @@ msgstr ""
 msgid "No dividends"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid "No eligible US stocks on this feed."
+msgstr ""
+
 #: src/ui/mcp/activity.rs
 msgid "No entries match these filters."
 msgstr ""
@@ -14829,6 +15123,11 @@ msgstr ""
 
 #: src/ui/indicator_picker/sections.rs
 msgid "No favorites yet. Star an indicator to keep it here."
+msgstr ""
+
+#: src/ui/chart/symbol_picker/results.rs
+#: src/ui/portfolio/asset_picker.rs
+msgid "No feeds selected for this tab"
 msgstr ""
 
 #: src/ui/portfolio/transactions.rs
@@ -14999,6 +15298,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/content.rs
 msgid "No preview fetched. Choose Preview on the card's toolbar to ask for one."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "No previous result"
 msgstr ""
 
 #: src/ui/fundamentals/labels.rs
@@ -15720,6 +16023,7 @@ msgid "Of the newest close."
 msgstr ""
 
 #: src/ui/alert/pine_editor.rs
+#: src/ui/calendar/panel/mod.rs
 #: src/ui/chart/settings/scripts/rows.rs
 #: src/ui/replay/bar.rs
 #: src/ui/settings/data_sources/words.rs
@@ -15727,6 +16031,7 @@ msgstr ""
 #: src/ui/settings/metatrader.rs
 #: src/ui/settings/network/mod.rs
 #: src/ui/settings/sync.rs
+#: src/ui/watchlist/sidebar/stock.rs
 #: src/ui/webhook/picker.rs
 #: src/ui/webhook/settings.rs
 msgid "Off"
@@ -15935,8 +16240,8 @@ msgstr ""
 msgid ""
 "One symbol per line as SOURCE:SYMBOL, for example BINANCE:BTCUSDT or "
 "COINBASE:ETH-USD. Lines starting with ### become sections. A single "
-"comma-separated line from TradingView is read too; markets Local Charts has no "
-"provider for are skipped."
+"comma-separated line from TradingView is read too; markets Local Charts has no"
+" provider for are skipped."
 msgstr ""
 
 #: src/model/labels.rs
@@ -15957,6 +16262,12 @@ msgstr ""
 
 #: src/service/annotation/ingest.rs
 msgid "Only PNG and JPEG pictures can be added."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid ""
+"Only averages with enough history can match. Closest MA keeps its own "
+"selection."
 msgstr ""
 
 #: src/ui/settings/graphics.rs
@@ -16088,6 +16399,14 @@ msgstr ""
 
 #: src/ui/doji/ball.rs
 msgid "Open Doji"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Open Feeds to choose where to search, or type a prefix like IBKR:NVDA."
+msgstr ""
+
+#: src/ui/portfolio/asset_picker.rs
+msgid "Open Feeds to choose which providers to search."
 msgstr ""
 
 #: src/ui/watchlist/sidebar/modals.rs
@@ -16818,8 +17137,8 @@ msgstr ""
 msgid ""
 "Paste the public key, and enable the actions to read accounts, holdings, "
 "orders, products and quotes. Enable placing and cancelling orders only if you "
-"want to trade from Local Charts, and tell Local Charts below which placing action "
-"you enabled: with fee tiers or without."
+"want to trade from Local Charts, and tell Local Charts below which placing "
+"action you enabled: with fee tiers or without."
 msgstr ""
 
 #: src/workspace/chart/context/paste.rs
@@ -17353,10 +17672,6 @@ msgstr ""
 msgid "Popular"
 msgstr ""
 
-#: src/ui/portfolio/asset_picker.rs
-msgid "Popular US stocks and ETFs · free IEX feed"
-msgstr ""
-
 #: src/ui/chart/symbol_picker/results.rs
 #: src/ui/portfolio/asset_picker.rs
 msgid "Popular topics"
@@ -17546,6 +17861,7 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/portfolio/asset_picker.rs
+#: src/ui/workspace/stock_start.rs
 msgid "Predictions"
 msgstr ""
 
@@ -17627,6 +17943,7 @@ msgstr ""
 msgid "Previous chart"
 msgstr ""
 
+#: src/model/watchlist/quote.rs
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Previous close"
 msgstr ""
@@ -17781,8 +18098,8 @@ msgstr ""
 
 #: src/ui/portfolio/history_notice.rs
 msgid ""
-"Prices for {assets} could not be loaded, so this history leaves it out. "
-"Local Charts tries again later."
+"Prices for {assets} could not be loaded, so this history leaves it out. Local "
+"Charts tries again later."
 msgid_plural ""
 "Prices for {assets} could not be loaded, so this history leaves them out. "
 "Local Charts tries again later."
@@ -17943,6 +18260,10 @@ msgstr ""
 msgid "Provider"
 msgstr ""
 
+#: src/ui/workspace/help/mod.rs
+msgid "Provider diagnostics"
+msgstr ""
+
 #: src/ui/fundamentals/labels.rs
 msgid "Provision for credit losses"
 msgstr ""
@@ -18052,10 +18373,10 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "Query Funds, Query open orders & trades and Query closed orders & trades let "
-"Local Charts read balances, orders and fills. Create & modify orders and Cancel &"
-" close orders let it place, change and cancel spot orders, and WebSocket "
-"interface lets it follow them live. Deposit, Withdraw and Earn are never "
-"needed."
+"Local Charts read balances, orders and fills. Create & modify orders and "
+"Cancel & close orders let it place, change and cancel spot orders, and "
+"WebSocket interface lets it follow them live. Deposit, Withdraw and Earn are "
+"never needed."
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/request.rs
@@ -18205,15 +18526,15 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Read lets Local Charts read balances and orders. Trade lets it place, change and "
-"cancel spot orders. Withdraw is never needed."
+"Read lets Local Charts read balances and orders. Trade lets it place, change "
+"and cancel spot orders. Withdraw is never needed."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Read lets Local Charts read balances, orders and prices. Trade lets it place and "
-"cancel orders. Leave Transfer off: Local Charts never moves money. A key lasts a "
-"year at most."
+"Read lets Local Charts read balances, orders and prices. Trade lets it place "
+"and cancel orders. Leave Transfer off: Local Charts never moves money. A key "
+"lasts a year at most."
 msgstr ""
 
 #: src/pine_studio/ai/tools.rs
@@ -18320,23 +18641,23 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Read-Only lets Local Charts read balances and orders. Read-Write with Spot Trade "
-"lets it place, change and cancel spot orders. Withdrawal and transfer "
+"Read-Only lets Local Charts read balances and orders. Read-Write with Spot "
+"Trade lets it place, change and cancel spot orders. Withdrawal and transfer "
 "permissions are never needed."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Read-only lets Local Charts read balances and orders. Enabling spot trading lets "
-"it place and cancel spot orders. Withdrawal and transfer permissions are never"
-" needed."
+"Read-only lets Local Charts read balances and orders. Enabling spot trading "
+"lets it place and cancel spot orders. Withdrawal and transfer permissions are "
+"never needed."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Read-only lets Local Charts read balances and orders. Read and write trading lets"
-" it place, change and cancel spot orders. Withdrawal and transfer permissions "
-"are never needed."
+"Read-only lets Local Charts read balances and orders. Read and write trading "
+"lets it place, change and cancel spot orders. Withdrawal and transfer "
+"permissions are never needed."
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -18358,15 +18679,15 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Reading lets Local Charts read balances and orders. Placing and cancelling orders"
-" lets it trade. The Crypto Trading API cannot move money or crypto out of the "
-"account."
+"Reading lets Local Charts read balances and orders. Placing and cancelling "
+"orders lets it trade. The Crypto Trading API cannot move money or crypto out "
+"of the account."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"Reading lets Local Charts read balances and orders. Spot & Margin Trading lets it"
-" place and cancel spot orders. Withdrawals and transfers are never needed."
+"Reading lets Local Charts read balances and orders. Spot & Margin Trading lets"
+" it place and cancel spot orders. Withdrawals and transfers are never needed."
 msgstr ""
 
 #: src/pine_studio/ai/tools.rs
@@ -18508,6 +18829,17 @@ msgstr ""
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Record date"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"Record provider requests, status codes and errors for a short time to share in"
+" a GitHub issue. API keys, tokens, emails and local paths are removed "
+"automatically. Recording stops on its own when the timer ends."
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Recording"
 msgstr ""
 
 #: src/model/drawings/tool.rs
@@ -18838,6 +19170,10 @@ msgstr ""
 msgid "Remove level"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Remove market cap filter"
+msgstr ""
+
 #: src/ui/settings/network/mod.rs
 msgid "Remove password"
 msgstr ""
@@ -18922,8 +19258,8 @@ msgstr ""
 
 #: src/ui/settings/sync.rs
 msgid ""
-"Removes everything Local Charts stored in your iCloud and turns sync off. Your "
-"data on this Mac is kept."
+"Removes everything Local Charts stored in your iCloud and turns sync off. Your"
+" data on this Mac is kept."
 msgstr ""
 
 #: src/ui/settings/data_sources/mod.rs
@@ -19151,6 +19487,10 @@ msgstr ""
 msgid "Report date"
 msgstr ""
 
+#: src/ui/workspace/help/mod.rs
+msgid "Report saved."
+msgstr ""
+
 #: src/ui/fundamentals/financials/earnings.rs
 msgid "Reported"
 msgstr ""
@@ -19185,6 +19525,10 @@ msgstr ""
 
 #: src/ui/fundamentals/labels.rs
 msgid "Research & development"
+msgstr ""
+
+#: src/ui/settings/ibkr.rs
+msgid "Reserve quote lines"
 msgstr ""
 
 #: src/ui/calendar/panel/filters.rs
@@ -19405,6 +19749,7 @@ msgstr ""
 msgid "Restore default"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/feeds.rs
 #: src/ui/drawing/properties/fib_pages.rs
 #: src/ui/drawing/properties/tests.rs
 #: src/ui/settings/shortcuts.rs
@@ -19730,6 +20075,10 @@ msgstr ""
 msgid "Right-click for options"
 msgstr ""
 
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Right-click to choose a distance or crossing only."
+msgstr ""
+
 #: src/model/alert/draft/mod.rs
 msgid "Rises"
 msgstr ""
@@ -19816,14 +20165,14 @@ msgstr ""
 
 #: src/service/snapshot/providers/self_hosted.rs
 msgid ""
-"Run Local Charts Snapshots on a server you control, or any host that implements "
-"the same protocol."
+"Run Local Charts Snapshots on a server you control, or any host that "
+"implements the same protocol."
 msgstr ""
 
 #: src/service/system/sandbox.rs
 msgid ""
-"Run flatpak update if you installed from the Local Charts repository, or download"
-" the new .flatpak from the release page."
+"Run flatpak update if you installed from the Local Charts repository, or "
+"download the new .flatpak from the release page."
 msgstr ""
 
 #: src/ui/drawing/properties/forecast_pages.rs
@@ -19887,6 +20236,16 @@ msgstr ""
 
 #: src/pine_studio/editor/diff_view.rs
 msgid "SAVED"
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"SEC EDGAR is free and needs no account or API key. Open Market Data → SEC "
+"EDGAR and enter your email address. It is sent only to sec.gov with each "
+"request.\n"
+"Once saved, US stock charts show earnings dates, the Financials window loads "
+"statements and ratios, and the screener can run fundamental filters across US "
+"stock feeds."
 msgstr ""
 
 #: src/ui/broker/chart_trading.rs
@@ -20026,6 +20385,10 @@ msgstr ""
 #: src/ui/workspace/help/guide.rs
 #: src/ui/workspace/toolbar.rs
 msgid "Save layout"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "Save report…"
 msgstr ""
 
 #: src/ui/workspace/help/guide.rs
@@ -20221,6 +20584,10 @@ msgstr ""
 msgid "Scales"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
+msgid "Scheduled hours. Holidays and your feed can affect availability."
+msgstr ""
+
 #: src/model/drawings/mod.rs
 msgid "Schiff"
 msgstr ""
@@ -20235,6 +20602,10 @@ msgstr ""
 
 #: src/ui/setup/words.rs
 msgid "Screen a list of tickers with your own data"
+msgstr ""
+
+#: src/workspace/screener.rs
+msgid "Screen exported."
 msgstr ""
 
 #: src/ui/workspace/screener/screens.rs
@@ -20383,6 +20754,10 @@ msgstr ""
 msgid "Search crypto, stocks, prediction markets…"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Search feeds"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 msgid "Search filters"
@@ -20390,6 +20765,13 @@ msgstr ""
 
 #: src/ui/settings/pine_studio/font_picker/mod.rs
 msgid "Search fonts"
+msgstr ""
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for continuous history. Expand the contract "
+"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
+"dated contract for live quotes."
 msgstr ""
 
 #: src/ui/workspace/help/navigation.rs
@@ -20618,6 +21000,7 @@ msgid ""
 msgstr ""
 
 #: src/ui/tradingview/choose/cards.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select all"
 msgstr ""
 
@@ -20627,6 +21010,10 @@ msgstr ""
 
 #: src/ui/indicator_picker/detail.rs
 msgid "Select an indicator"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Select at least one moving average."
 msgstr ""
 
 #: src/pine_studio/debug/panel/bar_break.rs
@@ -20967,7 +21354,10 @@ msgstr ""
 msgid "Set up Oanda to search forex"
 msgstr ""
 
+#: src/ui/fundamentals/financials/mod.rs
 #: src/ui/fundamentals/summary/mod.rs
+#: src/ui/workspace/help/guide.rs
+#: src/ui/workspace/screener/mod.rs
 msgid "Set up SEC EDGAR"
 msgstr ""
 
@@ -21010,6 +21400,12 @@ msgstr ""
 
 #: src/ui/settings/desktop_preferences.rs
 msgid "Settings exported."
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Settings import failed. Your previous settings are intact. Choose Undo to "
+"cancel the next attempt."
 msgstr ""
 
 #: src/ui/workspace/help/mod.rs
@@ -21195,6 +21591,7 @@ msgid "Show alerts inside Local Charts while the app is open."
 msgstr ""
 
 #: src/ui/chart/settings/compare.rs
+#: src/ui/chart/symbol_picker/feeds.rs
 msgid "Show all"
 msgstr ""
 
@@ -21212,6 +21609,11 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Show choices"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/chart/symbol_picker/futures.rs
+msgid "Show contracts"
 msgstr ""
 
 #: src/ui/alert/lines.rs
@@ -21317,6 +21719,12 @@ msgstr ""
 
 #: src/ui/chart/settings/style.rs
 msgid "Show the bars' highs and lows on the bricks."
+msgstr ""
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show the current session beside the symbol. Hover for trading hours and the "
+"next change."
 msgstr ""
 
 #: src/pine_studio/debug/panel/toolbar.rs
@@ -21443,6 +21851,7 @@ msgstr ""
 #: src/ui/market_flow/mod.rs
 #: src/ui/paper/tables.rs
 #: src/ui/trade/tables.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Side"
 msgstr ""
 
@@ -22042,6 +22451,10 @@ msgstr ""
 msgid "Start profiling"
 msgstr ""
 
+#: src/ui/workspace/help/mod.rs
+msgid "Start recording"
+msgstr ""
+
 #: src/model/study_templates/presets.rs
 msgid "Start with candles. Add studies whenever you want."
 msgstr ""
@@ -22217,6 +22630,7 @@ msgstr ""
 #: src/ui/drawing/layer/forecast_shapes.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/forecast_pages.rs
+#: src/ui/workspace/help/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Stop"
 msgstr ""
@@ -22512,6 +22926,7 @@ msgstr ""
 #: src/model/chart/object_tree/mod.rs
 #: src/model/watchlist/mod.rs
 #: src/ui/chart/object_tree/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
 #: src/ui/chart/symbol_picker/results.rs
 #: src/ui/paper/tables.rs
 #: src/ui/settings/data_sources/detail.rs
@@ -23643,7 +24058,8 @@ msgid "The first page must be a whole number."
 msgstr ""
 
 #: src/ui/settings/ibkr.rs
-msgid "The first time Local Charts connects, the program may ask you to accept it."
+msgid ""
+"The first time Local Charts connects, the program may ask you to accept it."
 msgstr ""
 
 #: src/model/labels.rs
@@ -23714,8 +24130,8 @@ msgstr ""
 
 #: src/ui/settings/ai.rs
 msgid ""
-"The key could not be saved for later ({error}). It works until you quit "
-"Local Charts."
+"The key could not be saved for later ({error}). It works until you quit Local "
+"Charts."
 msgstr ""
 
 #: src/platform.rs
@@ -24015,7 +24431,8 @@ msgstr ""
 
 #: src/service/update/install/portable_binary.rs
 msgid ""
-"The previous Local Charts is still running. Close it, then open Local Charts again."
+"The previous Local Charts is still running. Close it, then open Local Charts "
+"again."
 msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
@@ -24420,6 +24837,13 @@ msgid ""
 " without clock-cut bars."
 msgstr ""
 
+#: src/ui/workspace/help/mod.rs
+msgid ""
+"The timer limits the event log. Reports also include provider setup, "
+"connection attempts since launch or reset, and Local Charts’ Gateway "
+"activity since launch."
+msgstr ""
+
 #: src/host/settings/forms.rs
 msgid "The token could not be saved: {error}"
 msgstr ""
@@ -24766,14 +25190,14 @@ msgstr ""
 
 #: src/service/system/entitlements.rs
 msgid ""
-"This copy of Local Charts is not signed for iCloud. Install a release downloaded "
-"from the Local Charts website."
+"This copy of Local Charts is not signed for iCloud. Install a release "
+"downloaded from the Local Charts website."
 msgstr ""
 
 #: src/service/update/code_signature.rs
 msgid ""
-"This copy of Local Charts is not signed with a Developer ID, so it cannot update "
-"itself."
+"This copy of Local Charts is not signed with a Developer ID, so it cannot "
+"update itself."
 msgstr ""
 
 #: src/mcp/confirm.rs
@@ -24824,8 +25248,8 @@ msgstr ""
 
 #: src/ui/settings/brokers.rs
 msgid ""
-"This key can move funds. Local Charts never moves funds and does not need that: "
-"create a key without the Transfer permission and use that instead."
+"This key can move funds. Local Charts never moves funds and does not need "
+"that: create a key without the Transfer permission and use that instead."
 msgstr ""
 
 #: src/model/broker/chart.rs
@@ -24886,6 +25310,12 @@ msgstr ""
 msgid "This order type is unavailable for this market."
 msgstr ""
 
+#: src/model/paper/mod.rs
+msgid ""
+"This paper future still uses the original contract size. Close the position "
+"and cancel any working orders before opening a new one."
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "This period is already in use. Choose a different period or interval."
 msgstr ""
@@ -24902,7 +25332,8 @@ msgstr[1] ""
 
 #: src/ui/settings/sync.rs
 msgid ""
-"This permanently removes what Local Charts synced to your private iCloud storage."
+"This permanently removes what Local Charts synced to your private iCloud "
+"storage."
 msgstr ""
 
 #: src/ui/tradingview/words.rs
@@ -25018,13 +25449,14 @@ msgstr ""
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server cannot be reached. Until it can, Local Charts cannot look up names."
+"This server cannot be reached. Until it can, Local Charts cannot look up "
+"names."
 msgstr ""
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server did not answer in time. Until it does, Local Charts cannot look up "
-"names."
+"This server did not answer in time. Until it does, Local Charts cannot look up"
+" names."
 msgstr ""
 
 #: src/pine_studio/ai/mod.rs
@@ -25033,7 +25465,8 @@ msgstr ""
 
 #: src/ui/settings/network/dns.rs
 msgid ""
-"This server needs HTTP/2, which Local Charts does not speak. Choose another one."
+"This server needs HTTP/2, which Local Charts does not speak. Choose another "
+"one."
 msgstr ""
 
 #: src/ui/settings/network/dns.rs
@@ -25065,6 +25498,7 @@ msgid "This source was removed."
 msgstr ""
 
 #: src/model/paper/mod.rs
+#: src/trading/paper/backend.rs
 msgid "This symbol is not supported by Paper Trading."
 msgstr ""
 
@@ -25117,7 +25551,8 @@ msgid ""
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
-msgid "Tick Read. Tick Trade only if you want to place orders from Local Charts."
+msgid ""
+"Tick Read. Tick Trade only if you want to place orders from Local Charts."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -25150,9 +25585,9 @@ msgstr ""
 
 #: src/ui/setup/words.rs
 msgid ""
-"Tiingo's free plan covers forex pairs, metals and index CFDs. Local Charts keeps "
-"the history it downloads on this computer, so it stays within the plan's "
-"limits."
+"Tiingo's free plan covers forex pairs, metals and index CFDs. Local Charts "
+"keeps the history it downloads on this computer, so it stays within the plan's"
+" limits."
 msgstr ""
 
 #: src/model/chart/table.rs
@@ -25293,16 +25728,16 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"To place orders from Local Charts also tick Create & modify orders and Cancel & "
-"close orders, and under WebSocket interface choose On. Without WebSocket "
-"interface Local Charts cannot follow an order live, so it does not trade with the"
-" key."
+"To place orders from Local Charts also tick Create & modify orders and Cancel "
+"& close orders, and under WebSocket interface choose On. Without WebSocket "
+"interface Local Charts cannot follow an order live, so it does not trade with "
+"the key."
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"To place orders from Local Charts, also enable spot trading for the key. Leave "
-"futures trading off: Local Charts trades spot only."
+"To place orders from Local Charts, also enable spot trading for the key. Leave"
+" futures trading off: Local Charts trades spot only."
 msgstr ""
 
 #: src/workspace/chart/snapshot/mod.rs
@@ -25311,10 +25746,11 @@ msgstr ""
 
 #: src/ui/drawing/content/sheet.rs
 msgid ""
-"To show its text and the author's picture, Local Charts sends this post's link to"
-" {host}, asks X's embed service for the author's picture and downloads it from"
-" X's image server. The few lines and the picture it gets back are kept on the "
-"card. Nothing else is sent: no account, no cookies, nothing about your charts."
+"To show its text and the author's picture, Local Charts sends this post's link"
+" to {host}, asks X's embed service for the author's picture and downloads it "
+"from X's image server. The few lines and the picture it gets back are kept on "
+"the card. Nothing else is sent: no account, no cookies, nothing about your "
+"charts."
 msgstr ""
 
 #: src/model/alert/feed.rs
@@ -25327,6 +25763,10 @@ msgstr ""
 
 #: src/pine_studio/menu_bar/edit.rs
 msgid "Toggle Comment"
+msgstr ""
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Toggle MA alert (0.25%)"
 msgstr ""
 
 #: src/ui/settings/dxfeed.rs
@@ -25510,6 +25950,10 @@ msgstr ""
 msgid "Trades ({count})"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
+msgid "Trades around the clock. Feed availability may vary."
+msgstr ""
+
 #: src/ui/settings/brokers.rs
 #: src/ui/shortcut/custom.rs
 #: src/ui/workspace/help/guide.rs
@@ -25539,6 +25983,7 @@ msgstr ""
 msgid "Trading fee ({percent}%)"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
 #: src/ui/workspace/help/topics.rs
 msgid "Trading hours"
@@ -25931,6 +26376,7 @@ msgid "US stock symbol or company name (e.g. AAPL)"
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/tests.rs
 msgid "US stocks"
 msgstr ""
 
@@ -25957,6 +26403,7 @@ msgstr ""
 
 #: src/ui/portfolio/asset_detail.rs
 #: src/ui/settings/window.rs
+#: src/ui/workspace/help/mod.rs
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
 #: src/ui/workspace/screener/controls/snapshot/grid.rs
@@ -26028,6 +26475,7 @@ msgid "Unfold nested blocks"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/mod.rs
+#: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Unit"
 msgstr ""
 
@@ -26195,6 +26643,10 @@ msgstr ""
 
 #: src/ui/window/update_sheet/mod.rs
 msgid "Update to Local Charts {version}"
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Update verified. Exit to install without reopening, or restart now."
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
@@ -26519,6 +26971,12 @@ msgstr ""
 msgid "Uses a secret kept in your Keychain"
 msgstr ""
 
+#: src/ui/watchlist/sidebar/stock.rs
+msgid ""
+"Uses live regular-session quotes and today’s averages while Local Charts is "
+"open. No extra data requests."
+msgstr ""
+
 #: src/ui/settings/network/mod.rs
 msgid "Uses the server below for prices, news, updates and live feeds."
 msgstr ""
@@ -26721,8 +27179,8 @@ msgstr ""
 #: src/ui/settings/broker_words.rs
 msgid ""
 "View and Trade digital assets are needed (Bitvavo shows orders and trades only"
-" to a key that can trade). Never tick Withdraw digital assets: Local Charts does "
-"not use it."
+" to a key that can trade). Never tick Withdraw digital assets: Local Charts "
+"does not use it."
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -26731,8 +27189,8 @@ msgstr ""
 
 #: src/ui/settings/broker_words.rs
 msgid ""
-"View lets Local Charts read balances and orders. Trade lets it place and cancel "
-"orders. Transfer is never needed."
+"View lets Local Charts read balances and orders. Trade lets it place and "
+"cancel orders. Transfer is never needed."
 msgstr ""
 
 #: src/ui/drawing/content/reader.rs
@@ -26866,6 +27324,10 @@ msgstr ""
 msgid "Waiting for the chart…"
 msgstr ""
 
+#: src/ui/chart/symbol_picker/results.rs
+msgid "Waiting for the contract list from IB Gateway or TWS."
+msgstr ""
+
 #: src/ui/settings/sync.rs
 msgid "Waiting for the network"
 msgstr ""
@@ -26949,6 +27411,8 @@ msgstr ""
 #: src/ui/shortcut/custom.rs
 #: src/ui/watchlist/sidebar/stock.rs
 #: src/ui/workspace/help/guide.rs
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/tests.rs
 #: src/workspace/watchlist.rs
 msgid "Watchlist"
 msgstr ""
@@ -26981,6 +27445,16 @@ msgstr ""
 
 #: src/ui/watchlist/sidebar/menus.rs
 msgid "Watchlists are unavailable"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Watchlists have no market caps."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/mod.rs
+#: src/workspace/screener.rs
+msgid ""
+"Watchlists have no market caps. Remove the market cap filter to continue."
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -27100,6 +27574,10 @@ msgstr ""
 msgid "Weekly"
 msgstr ""
 
+#: src/ui/chart/legend/mod.rs
+msgid "Weekly bars needed"
+msgstr ""
+
 #: src/model/drawings/style.rs
 #: src/model/labels.rs
 msgid "Weekly candles"
@@ -27144,8 +27622,8 @@ msgstr ""
 
 #: src/platform.rs
 msgid ""
-"What connected clients asked Local Charts to do, newest first. Kept on this Mac "
-"only, and holds ids and results, never what a request contained."
+"What connected clients asked Local Charts to do, newest first. Kept on this "
+"Mac only, and holds ids and results, never what a request contained."
 msgstr ""
 
 #: src/platform.rs
@@ -27156,14 +27634,14 @@ msgstr ""
 
 #: src/platform.rs
 msgid ""
-"What connected clients asked Local Charts to do. Kept on this Mac only; it holds "
-"ids and results, never what a request contained."
+"What connected clients asked Local Charts to do. Kept on this Mac only; it "
+"holds ids and results, never what a request contained."
 msgstr ""
 
 #: src/platform.rs
 msgid ""
-"What connected clients asked Local Charts to do. Kept on this computer only; it "
-"holds ids and results, never what a request contained."
+"What connected clients asked Local Charts to do. Kept on this computer only; "
+"it holds ids and results, never what a request contained."
 msgstr ""
 
 #: src/pine_studio/ai/panel.rs
@@ -27437,6 +27915,14 @@ msgstr ""
 msgid "With {placeholder} only what is new is asked for."
 msgstr ""
 
+#: src/ui/workspace/screener/controls/criteria/editor.rs
+msgid "Within"
+msgstr ""
+
+#: src/ui/watchlist/sidebar/stock.rs
+msgid "Within {gap}%"
+msgstr ""
+
 #: src/ui/tradingview/choose/symbols.rs
 msgid ""
 "Without an Alpaca key, US stocks are matched on Yahoo Finance, which needs "
@@ -27706,9 +28192,9 @@ msgstr ""
 
 #: src/ui/settings/sync.rs
 msgid ""
-"Your data is stored in your private iCloud storage for Local Charts, tied to your"
-" Apple Account. Pine scripts are synced as written, so remove any secrets you "
-"pasted into them."
+"Your data is stored in your private iCloud storage for Local Charts, tied to "
+"your Apple Account. Pine scripts are synced as written, so remove any secrets "
+"you pasted into them."
 msgstr ""
 
 #: src/app/window.rs
@@ -27761,8 +28247,8 @@ msgstr ""
 
 #: src/ui/settings/data_sources/push.rs
 msgid ""
-"Your own programs send data to Local Charts while it is open. Only programs on "
-"this computer can reach it, and only with the source's token."
+"Your own programs send data to Local Charts while it is open. Only programs on"
+" this computer can reach it, and only with the source's token."
 msgstr ""
 
 #: src/ui/portfolio/empty.rs
@@ -29556,6 +30042,10 @@ msgstr ""
 msgid "{done} of {total} bars"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "{eligible} eligible · {skipped} skipped"
+msgstr ""
+
 #: src/ui/pine/report.rs
 msgid "{entry} → {exit} · qty {quantity}"
 msgstr ""
@@ -30127,6 +30617,10 @@ msgid ""
 "side — wide when volatile, tight when calm."
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
+msgid "{phase} in {duration}"
+msgstr ""
+
 #: src/pine_studio/editor/diff_view.rs
 msgid "{position} of {total}"
 msgstr ""
@@ -30461,6 +30955,10 @@ msgstr ""
 msgid "{symbol} alert: {condition} {target}, {status}"
 msgstr ""
 
+#: src/app/alert/local.rs
+msgid "{symbol} crossed the {ma} SMA"
+msgstr ""
+
 #: src/host/mcp/confirmation.rs
 #: src/mcp/alert/mod.rs
 msgid "{symbol} crosses above {price}"
@@ -30482,6 +30980,10 @@ msgstr ""
 
 #: src/app/financials/mod.rs
 msgid "{symbol} financials"
+msgstr ""
+
+#: src/app/alert/local.rs
+msgid "{symbol} near the {ma} SMA"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/list.rs
@@ -30658,7 +31160,8 @@ msgid "{venue} could not be searched"
 msgstr ""
 
 #: src/ui/portfolio/history_notice.rs
-msgid "{venue} could not give prices for {assets}. Local Charts tries again later."
+msgid ""
+"{venue} could not give prices for {assets}. Local Charts tries again later."
 msgstr ""
 
 #: src/ui/market_flow/flow.rs
@@ -30709,8 +31212,8 @@ msgstr ""
 #: src/ui/portfolio/history_notice.rs
 msgid ""
 "{venue} refused the request for {assets}: it is not available in every "
-"country, and it refuses a client that asks too often. Local Charts tries again "
-"later."
+"country, and it refuses a client that asks too often. Local Charts tries again"
+" later."
 msgstr ""
 
 #: src/ui/chart/symbol_picker/detail/mod.rs
@@ -31456,6 +31959,11 @@ msgctxt "market kind"
 msgid "Option"
 msgstr ""
 
+#: src/ui/chart/card/market_hours.rs
+msgctxt "market session"
+msgid "Open"
+msgstr ""
+
 #: src/native_bridge/mod.rs
 #: src/pine_studio/menu_bar/mod.rs
 msgctxt "menu bar"
@@ -31751,6 +32259,7 @@ msgid "Close"
 msgstr ""
 
 #: src/ui/settings/market_data.rs
+#: src/ui/workspace/stock_start.rs
 msgctxt "price"
 msgid "Free"
 msgstr ""
@@ -32024,6 +32533,16 @@ msgctxt "watchlist status"
 msgid "Delayed"
 msgstr ""
 
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Frozen"
+msgstr ""
+
+#: src/model/watchlist/quote.rs
+msgctxt "watchlist status"
+msgid "Unverified"
+msgstr ""
+
 #: src/ui/window/tab_link_menu/mod.rs
 msgctxt "what a link syncs, in a list"
 msgid "date range"
@@ -32052,126 +32571,4 @@ msgstr ""
 #: src/ui/window/chrome.rs
 msgctxt "window button"
 msgid "Minimize"
-msgstr ""
-
-#: src/ui/workspace/stock_start.rs
-msgid "Broker or API key"
-msgstr ""
-
-#: src/ui/workspace/stock_start.rs
-msgid "Email only"
-msgstr ""
-
-#: src/ui/workspace/screener/screens.rs
-msgid "Export screen"
-msgstr ""
-
-#: src/ui/workspace/screener/screens.rs
-msgid "Import screens"
-msgstr ""
-
-#: src/ui/workspace/screener/controls/mod.rs
-msgid "Entered"
-msgstr ""
-
-#: src/ui/workspace/screener/controls/mod.rs
-msgid "Exited"
-msgstr ""
-
-#: src/workspace/screener.rs
-msgid "Could not read or write the template file."
-msgstr ""
-
-#: src/workspace/screener.rs
-msgid "Imported {count} screen."
-msgid_plural "Imported {count} screens."
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/workspace/screener.rs
-msgid "Invalid screen template file."
-msgstr ""
-
-#: src/workspace/screener.rs
-msgid "Screen exported."
-msgstr ""
-
-#: src/ui/workspace/help/topics.rs
-msgid "How do I set up SEC EDGAR?"
-msgstr ""
-
-#: src/ui/workspace/help/topics.rs
-msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
-msgstr ""
-
-#: src/ui/calendar/panel/mod.rs
-msgid "Event reminders"
-msgstr ""
-
-#: src/ui/calendar/panel/mod.rs
-msgid "High impact only"
-msgstr ""
-
-#: src/ui/settings/data_sources/sheet/request.rs
-msgid "Free macro presets"
-msgstr ""
-
-#: src/ui/settings/ibkr.rs
-msgid "Enter a number between 0 and 50."
-msgstr ""
-
-#: src/ui/settings/ibkr.rs
-msgid "Reserve quote lines"
-msgstr ""
-
-#: src/ui/settings/ibkr.rs
-msgid "Keep 0–50 of IBKR's 100 market-data lines free for another app on the same account."
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Provider diagnostics"
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Record provider requests, status codes and errors for a short time to share in a GitHub issue. API keys, tokens, emails and local paths are removed automatically. Recording stops on its own when the timer ends."
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Start recording"
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Recording"
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Copy report"
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Copied."
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Save report…"
-msgstr ""
-
-#: src/ui/workspace/help/mod.rs
-msgid "Report saved."
-msgstr ""
-
-#: src/ui/workspace/screener/controls/criteria/editor.rs
-msgid "Either side"
-msgstr ""
-
-#: src/ui/watchlist/sidebar/stock.rs
-msgid "Toggle MA alert (0.25%)"
-msgstr ""
-
-#: src/workspace/watchlist.rs
-msgid "MA alert added."
-msgstr ""
-
-#: src/workspace/watchlist.rs
-msgid "MA alert removed."
 msgstr ""

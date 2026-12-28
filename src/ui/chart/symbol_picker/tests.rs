@@ -27,6 +27,16 @@ fn pair(source: DataSource, symbol: &str, base: &str, quote: &str) -> SearchResu
 fn stub_search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, ProviderError> {
     use DataSource::{Alpaca, Binance, CoinGecko, Coinbase, DexScreener};
     match (source, query) {
+        (
+            DataSource::Ibkr,
+            "mes" | "/mes" | "mesh7" | "/mesh7" | "/mesh2027" | "mesh2027" | "mes1!",
+        ) => Ok(micro_contracts()),
+        // A root can also be an unrelated equity. It must not displace the IBKR series.
+        (DataSource::Yahoo, "mes") => Ok(vec![SearchResult::new(
+            DataSource::Yahoo,
+            "MES — Example share",
+            "MES",
+        )]),
         (DataSource::Ibkr, "000660") => Ok(vec![SearchResult::new(
             DataSource::Ibkr,
             "000660 — SK hynix · KRX · KRW",
@@ -107,6 +117,7 @@ fn stub_search(source: DataSource, query: &str) -> Result<Vec<SearchResult>, Pro
 fn chance(source: DataSource, event: &str, label: &str, chance: Option<f64>) -> SearchResult {
     SearchResult {
         etf: false,
+        future: None,
         price: chance,
         event: Some(EventInfo {
             title: event.into(),
@@ -130,6 +141,39 @@ fn chance(source: DataSource, event: &str, label: &str, chance: Option<f64>) -> 
         }),
         ..SearchResult::new(source, label, format!("{event}/{label}"))
     }
+}
+
+fn micro_contracts() -> Vec<SearchResult> {
+    use local_charts_market_core::market::ibkr_listing::FutureExpiry;
+    // Deliberately unordered, including a duplicate. These are local gallery/test fixtures.
+    [
+        ("MESZ7", Some(20271217), 4),
+        ("MESH7", Some(20270319), 1),
+        ("MES", None, 1),
+        ("MESH8", Some(20280317), 5),
+        ("MESM7", Some(20270617), 2),
+        ("MESM8", Some(20280616), 6),
+        ("MESU8", Some(20280915), 7),
+        ("MESU7", Some(20270917), 3),
+        ("MESH7", Some(20270319), 1),
+    ]
+    .into_iter()
+    .map(|(ticker, expiry, id)| {
+        let kind = if expiry.is_some() { "FUT" } else { "CONTFUT" };
+        let mut hit = SearchResult::new(
+            DataSource::Ibkr,
+            format!("{ticker} — Micro E-mini S&P 500 Stock Price Index"),
+            format!("{ticker}@CME.USD.{kind}.{id}"),
+        );
+        hit.future = Some(Box::new(FutureExpiry {
+            root: "MES".into(),
+            month: expiry.map(|day| day / 100),
+            expiry,
+            continuous: expiry.is_none(),
+        }));
+        hit
+    })
+    .collect()
 }
 
 fn stub_trending(source: DataSource, _limit: usize) -> Result<Vec<SearchResult>, ProviderError> {
@@ -162,11 +206,11 @@ fn stub_related(asset: &str) -> Vec<SearchResult> {
 const STUB: Backend = Backend {
     search: stub_search,
     known: |_, _| Vec::new(),
-    related: stub_related,
+    related: |asset, _| stub_related(asset),
     trending: stub_trending,
     coin_names: stub_coin_names,
-    listed_names: stub_listed_names,
-    traditional: Arc::default,
+    listed_names: |_| stub_listed_names(),
+    traditional: |_| Arc::default(),
     candles: stub_candles,
     chain: stub_chain,
 };
@@ -309,6 +353,9 @@ impl Rig {
         let store: SharedStore = Arc::new(Mutex::new(
             crate::store::Store::open_in_memory().expect("in-memory store"),
         ));
+        // These fixtures exercise the entire provider catalogue, including unconfigured feeds.
+        let mut feeds = feeds::Feeds::default();
+        assert!(feeds.save(&store, feeds::Change::All(true)));
         let mut picker = SymbolPicker::with_backend(store.clone(), STUB);
         picker.open(query, None);
         let screen = Screen::new(vec2(width, height));
@@ -457,6 +504,7 @@ impl Rig {
 fn item_name(item: &Item) -> String {
     match item {
         Item::Market(result) | Item::Choice(result) => result.symbol.clone(),
+        Item::Family(family) => family.key.root.clone(),
         Item::Event(head) => head.title.clone(),
         Item::Tile(tile) => tile.title.clone(),
         Item::Underlying(result) => result.full_symbol.clone(),
@@ -2844,6 +2892,431 @@ fn narrow_tabs_move_whole_overflow_categories_to_a_menu_without_clipping() {
     let (visible, hidden) = tabs::partition_tabs(&[40.0, 50.0, 60.0, 70.0], 8.0, Some(3), 130.0);
     assert_eq!(visible, [0, 3]);
     assert_eq!(hidden, [1, 2]);
+}
+
+#[test]
+fn futures_enter_uses_real_continuous_and_arrow_keys_reach_exact_dated_contracts() {
+    let mut rig = Rig::new(1100., "MES");
+    assert_eq!(
+        rig.picker.highlighted().unwrap().symbol,
+        "MES@CME.USD.CONTFUT.1"
+    );
+    assert_eq!(rig.names(), ["MES", "MES — Example share"]);
+    // Before the host can deliver any quote, the preview already knows this is history only.
+    rig.picker.caches.preview = true;
+    rig.settle();
+    rig.at_text("Historical data only");
+    rig.picker.caches.preview = false;
+    let output = rig.key(Key::Enter, Modifiers::NONE);
+    assert!(
+        matches!(output, Some(Output::Replace(hit)) if hit.full_symbol == "MES@CME.USD.CONTFUT.1")
+    );
+
+    rig.picker.open_typed("IBKR:MES");
+    rig.picker.set_scope(Scope::Futures);
+    rig.settle();
+    rig.key(Key::ArrowRight, Modifiers::NONE);
+    rig.settle();
+    assert_eq!(rig.names().len(), 8);
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(
+        rig.picker.highlighted().unwrap().symbol,
+        "MESH7@CME.USD.FUT.1"
+    );
+    rig.key(Key::ArrowLeft, Modifiers::NONE);
+    rig.settle();
+    assert_eq!(rig.names(), ["MES"]);
+    let expand = rig.at_text("+7");
+    rig.frame(vec![egui::Event::PointerMoved(expand)]);
+    assert!(rig.frame(click_at(expand)).is_none());
+    rig.settle();
+    assert_eq!(rig.names().len(), 8);
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    assert_eq!(
+        rig.picker.highlighted().unwrap().symbol,
+        "MESM7@CME.USD.FUT.2"
+    );
+    let output = rig.key(Key::Enter, Modifiers::SHIFT);
+    assert!(matches!(output, Some(Output::Add(hit)) if hit.full_symbol == "MESM7@CME.USD.FUT.2"));
+}
+
+#[test]
+fn futures_enter_before_ibkr_replies_waits_for_the_requested_contract_only() {
+    let mut rig = Rig::new(1080., "");
+    let ctx = rig.screen.ctx.clone();
+    for (query, target) in [
+        ("/MES", "MES@CME.USD.CONTFUT.1"),
+        ("IBKR:MESH7", "MESH7@CME.USD.FUT.1"),
+    ] {
+        rig.picker.open_typed(query);
+        // Latch Enter before dispatching the stub, independent of the worker's speed.
+        let mut keys = Keys {
+            pick: true,
+            ..Default::default()
+        };
+        rig.picker.future_keys(&ctx, &Rows::default(), &mut keys);
+        assert!(!keys.pick && rig.picker.pending_future.is_some());
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while rig.picker.listing(&ctx).searching {
+            assert!(Instant::now() < deadline, "broker stub did not reply");
+            std::thread::yield_now();
+        }
+        let output = rig.frame(vec![]);
+        assert!(matches!(output, Some(Output::Replace(hit)) if hit.full_symbol == target));
+    }
+    rig.picker.open_typed("MES");
+    let mut keys = Keys {
+        pick: true,
+        ..Default::default()
+    };
+    rig.picker.future_keys(&ctx, &Rows::default(), &mut keys);
+    assert!(rig.picker.pending_future.is_some());
+    rig.picker.set_scope(Scope::Stocks);
+    rig.settle();
+    assert!(rig.picker.pending_future.is_none());
+    assert!(rig.picker.is_open());
+}
+
+#[test]
+fn futures_named_expiries_are_direct_and_a_missing_continuous_is_never_guessed() {
+    for query in ["MESH7", "IBKR:MESH2027"] {
+        let mut rig = Rig::new(1080., query);
+        assert_eq!(rig.names().len(), 1);
+        let output = rig.key(Key::Enter, Modifiers::NONE);
+        assert!(
+            matches!(output, Some(Output::Replace(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1")
+        );
+    }
+    let mut hits = micro_contracts();
+    let unlisted = futures::group(&hits, "MESM2030", &Default::default(), PickMode::Chart).unwrap();
+    assert!(unlisted.is_empty());
+    let mut local = hits[1].clone();
+    local.future.as_mut().unwrap().month = None;
+    let items = futures::group(
+        std::slice::from_ref(&local),
+        "MESH7",
+        &Default::default(),
+        PickMode::Chart,
+    )
+    .unwrap();
+    assert_eq!(items, [Item::Market(local)]);
+    // Unknown shortcut but a genuine family name in the provider's metadata.
+    let generic: Vec<_> = hits
+        .iter()
+        .cloned()
+        .map(|mut hit| {
+            hit.symbol = hit.symbol.replacen("MES", "QX99", 1);
+            hit.full_symbol = hit.full_symbol.replacen("MES", "QX99", 1);
+            hit.future.as_mut().unwrap().root = "QX99".to_owned();
+            hit
+        })
+        .collect();
+    let items = futures::group(&generic, "QX99", &Default::default(), PickMode::Chart).unwrap();
+    assert!(
+        matches!(&items[..], [Item::Family(family)] if family.count == 7 && family.market().is_some())
+    );
+    let [Item::Family(first)] = &items[..] else {
+        unreachable!()
+    };
+    let mut venues = generic.clone();
+    venues.extend(generic.iter().cloned().map(|mut hit| {
+        hit.full_symbol = hit.full_symbol.replace("@CME.USD.", "@EUREX.EUR.");
+        hit
+    }));
+    let open = [first.key.clone()].into_iter().collect();
+    let split = futures::group(&venues, "QX99", &open, PickMode::Chart).unwrap();
+    assert_eq!(split.len(), 9);
+    assert!(matches!(&split[0], Item::Family(family) if family.open && family.count == 7));
+    assert!(
+        split[1..8]
+            .iter()
+            .all(|item| matches!(item, Item::Market(hit) if hit.full_symbol.contains("@CME.USD.")))
+    );
+    assert!(matches!(&split[8], Item::Family(family) if !family.open && family.count == 7));
+    let exact = futures::group(&venues, "QX99H2027", &open, PickMode::Chart).unwrap();
+    assert_eq!(exact.len(), 2);
+    assert!(
+        exact
+            .iter()
+            .all(|item| matches!(item, Item::Market(hit) if hit.ticker() == "QX99H7"))
+    );
+
+    hits.retain(|hit| !hit.source.is_continuous_future(&hit.full_symbol));
+    let items = futures::group(&hits, "MES", &Default::default(), PickMode::Chart).unwrap();
+    let [Item::Family(family)] = items.as_slice() else {
+        panic!("family expected")
+    };
+    assert_eq!(family.count, 7);
+    assert!(family.market().is_none());
+}
+
+#[test]
+fn futures_watchlist_asks_for_dated_contracts_and_retains_their_ids() {
+    let mut rig = Rig::new(1080., "MES");
+    assert!(matches!(
+        rig.key(Key::Enter, Modifiers::NONE),
+        Some(Output::Replace(_))
+    ));
+    rig.picker.open_for_watchlist("Favorites");
+    rig.settle();
+    // A chart-only continuous series from recents cannot become a watchlist quote.
+    assert!(!rig.picker.recents.is_empty());
+    assert!(
+        rig.picker
+            .highlighted
+            .as_ref()
+            .and_then(Item::market)
+            .is_none_or(|hit| !hit.source.is_continuous_future(&hit.full_symbol))
+    );
+    rig.type_text("MES");
+    assert!(rig.picker.highlighted().is_none());
+    assert!(rig.key(Key::Enter, Modifiers::NONE).is_none());
+    rig.settle();
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    let output = rig.key(Key::Enter, Modifiers::NONE);
+    assert!(
+        matches!(output, Some(Output::Watchlist(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1")
+    );
+    assert!(rig.picker.is_open());
+}
+
+#[test]
+#[ignore = "IBKR futures families and dated contracts, using fixture data only"]
+fn gallery_of_futures_families() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (name, width, height, preview) in [
+        ("desktop", 1120., 730., false),
+        ("compact", 608., 460., false),
+        ("preview", 1050., 690., true),
+    ] {
+        let mut rig = sample_contracts(width, height, preview);
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("contracts-{name}"), out);
+        rig.key(Key::ArrowRight, Modifiers::NONE);
+        rig.settle();
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("contracts-{name}-expanded"), out);
+    }
+}
+
+fn sample_contracts(width: f32, height: f32, preview: bool) -> Rig {
+    let mut rig = Rig::sized(width, height, "");
+    assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Restore));
+    assert!(
+        rig.picker
+            .feeds
+            .save(&rig.store, feeds::Change::Set(DataSource::Ibkr, true))
+    );
+    rig.picker.open_typed("MES");
+    rig.picker.set_scope(Scope::Futures);
+    rig.picker.caches.preview = preview;
+    rig.settle();
+    rig
+}
+
+impl SymbolPicker {
+    /// Settled in memory with the same sample contracts as the individual modal renders.
+    pub(crate) fn sample_expiries() -> Self {
+        let mut rig = sample_contracts(1120., 730., false);
+        rig.key(Key::ArrowRight, Modifiers::NONE);
+        rig.settle();
+        rig.picker
+    }
+}
+
+#[test]
+fn feed_choices_survive_reopening_and_hidden_prefix_is_one_search_only() {
+    use feeds::Change;
+    let mut rig = Rig::new(1080., "btc");
+    let mut other = SymbolPicker::with_backend(rig.store.clone(), STUB);
+    other.open_compare();
+    let ctx = &rig.screen.ctx;
+    assert!(other.feeds.save(&rig.store, Change::All(false)));
+    assert!(
+        other
+            .feeds
+            .save(&rig.store, Change::Set(DataSource::Coinbase, true))
+    );
+    ctx.request_repaint();
+    rig.settle();
+    assert_eq!(rig.names(), ["BTC-USD", "BTC-USDT", "BTC-EUR"]);
+    assert_eq!(
+        rig.picker.lookup().searched(Scope::All),
+        [DataSource::Coinbase]
+    );
+    rig.picker.open_for_watchlist("Favorites");
+    rig.type_text("BINANCE:BTCUSDT");
+    assert_eq!(rig.names(), ["BTCUSDT"]);
+    assert_eq!(
+        rig.picker.highlighted().unwrap().source,
+        DataSource::Binance
+    );
+    assert!(!rig.picker.feeds.contains(DataSource::Binance));
+    rig.picker.open_for_script("btc", None);
+    rig.settle();
+    assert_eq!(
+        rig.picker.highlighted().unwrap().source,
+        DataSource::Coinbase
+    );
+    assert!(rig.picker.feeds.save(&rig.store, Change::Restore));
+    other.open_add();
+    assert!(other.feeds.contains(DataSource::Yahoo));
+    assert!(other.feeds.contains(DataSource::Binance));
+    assert!(!other.feeds.contains(DataSource::Bybit));
+    // The explicit hiding of an active market survives a new picker and auto-detection.
+    assert!(
+        other
+            .feeds
+            .save(&rig.store, Change::Set(DataSource::Yahoo, false))
+    );
+    rig.picker.open("AAPL", Some(DataSource::Yahoo));
+    assert!(!rig.picker.feeds.contains(DataSource::Yahoo));
+    assert_ne!(rig.picker.venue, Some(DataSource::Yahoo));
+}
+
+#[test]
+fn feed_defaults_restore_a_saved_gateway_and_an_explicit_prefix_can_reach_it_once() {
+    use crate::service::ibkr::{CONNECTION_KEY, Connection};
+    use feeds::Change;
+    let mut rig = Rig::new(1080., "");
+    // A local settings fixture only. Never initialize or connect a real Gateway.
+    let saved = Connection {
+        reserved_lines: 12,
+        ..Default::default()
+    };
+    rig.store
+        .lock()
+        .unwrap()
+        .set_setting(CONNECTION_KEY, &saved)
+        .unwrap();
+    assert!(rig.picker.feeds.save(&rig.store, Change::Restore));
+    rig.picker.open_add();
+    for source in [
+        DataSource::Ibkr,
+        DataSource::Yahoo,
+        DataSource::Binance,
+        DataSource::Coinbase,
+        DataSource::Polymarket,
+        DataSource::Kalshi,
+    ] {
+        assert!(rig.picker.feeds.contains(source), "{source:?}");
+    }
+    assert!(
+        rig.picker
+            .feeds
+            .save(&rig.store, Change::Set(DataSource::Ibkr, false))
+    );
+    rig.picker.open_typed("MES");
+    rig.settle();
+    assert_eq!(rig.names(), ["MES — Example share"]);
+    rig.picker.open_typed("IBKR:MES");
+    rig.settle();
+    assert_eq!(rig.names(), ["MES"]);
+    assert_eq!(
+        rig.picker.highlighted().unwrap().symbol,
+        "MES@CME.USD.CONTFUT.1"
+    );
+    assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
+    rig.picker.open_typed("MES");
+    rig.settle();
+    assert_eq!(rig.names(), ["MES — Example share"]);
+    assert!(rig.picker.feeds.save(&rig.store, Change::Restore));
+    rig.picker.open_add();
+    assert!(rig.picker.feeds.contains(DataSource::Ibkr));
+    assert_eq!(
+        rig.store
+            .lock()
+            .unwrap()
+            .setting::<Connection>(CONNECTION_KEY),
+        Some(saved)
+    );
+}
+
+#[test]
+fn feed_editor_does_not_pick_a_chart_and_reset_restores_search() {
+    let mut rig = Rig::new(1080., "btc");
+    let at = rig.at_text(&format!("Feeds · {}", rig.picker.feeds.visible.len()));
+    rig.frame(vec![egui::Event::PointerMoved(at)]);
+    rig.frame(click_at(at));
+    rig.settle();
+    assert!(rig.picker.feeds.editing);
+    assert!(rig.key(Key::Enter, Modifiers::NONE).is_none());
+    let hide = rig.at_text("Hide all");
+    rig.frame(vec![egui::Event::PointerMoved(hide)]);
+    rig.frame(click_at(hide));
+    rig.settle();
+    assert!(rig.picker.feeds.visible.is_empty());
+    let source = rig.at_text("Coinbase");
+    rig.frame(vec![egui::Event::PointerMoved(source)]);
+    rig.frame(click_at(source));
+    rig.settle();
+    assert_eq!(rig.picker.feeds.visible.as_ref(), &[DataSource::Coinbase]);
+    let reset = rig.at_text("Restore defaults");
+    rig.frame(vec![egui::Event::PointerMoved(reset)]);
+    rig.frame(click_at(reset));
+    rig.key(Key::Escape, Modifiers::NONE);
+    rig.settle();
+    assert!(rig.picker.is_open() && !rig.picker.feeds.editing);
+    assert_eq!(rig.picker.query(), "btc");
+    assert!(rig.picker.feeds.contains(DataSource::Binance));
+    assert!(!rig.picker.feeds.contains(DataSource::Bybit));
+}
+
+#[test]
+fn hide_all_removes_suggestions_trending_and_related_markets() {
+    let mut rig = Rig::new(1080., "");
+    assert!(rig.picker.feeds.save(&rig.store, feeds::Change::All(false)));
+    rig.picker.open_add();
+    for scope in [
+        Scope::All,
+        Scope::Options,
+        Scope::Futures,
+        Scope::Indices,
+        Scope::Predictions,
+    ] {
+        rig.picker.set_scope(scope);
+        rig.settle();
+        assert!(rig.names().is_empty(), "{scope:?}");
+        assert!(rig.picker.filter_menu().is_none());
+        rig.at_text("No feeds selected for this tab");
+    }
+    rig.picker.open_typed("BINANCE:BTCUSDT");
+    rig.settle();
+    let hit = rig
+        .picker
+        .highlighted
+        .as_ref()
+        .unwrap()
+        .market()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        rig.picker.search.related(&rig.screen.ctx, &hit),
+        Some(Vec::new())
+    );
+}
+
+#[test]
+#[ignore = "search feed management at normal and compact window widths"]
+fn gallery_of_search_feeds() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (name, width, height) in [("desktop", 1140., 730.), ("compact", 608., 460.)] {
+        let mut rig = Rig::sized(width, height, "btc");
+        assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Restore));
+        rig.picker.open("btc", Some(DataSource::Ibkr));
+        rig.settle();
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("feeds-{name}-search"), out);
+        rig.picker.feeds.editing = true;
+        rig.settle();
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("feeds-{name}"), out);
+    }
 }
 
 #[test]

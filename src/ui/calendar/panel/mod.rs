@@ -47,6 +47,8 @@ impl PanelState {
     }
 }
 
+pub(crate) const REMINDERS_KEY: &str = "calendar.reminders.v1";
+
 /// Local notification preferences for upcoming economic releases.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -375,7 +377,7 @@ fn day_heading(ui: &mut Ui, day: i64, today: bool) -> Rect {
 }
 
 /// The clock time of a release in the chart's zone, empty where only its date is known.
-fn time_of(release: &EconomicEvent) -> String {
+pub(crate) fn time_of(release: &EconomicEvent) -> String {
     if !release.exact_time {
         return "—".to_owned();
     }

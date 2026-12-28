@@ -98,7 +98,13 @@ impl Set {
     /// The width of the name, its inputs and its mark, with the patch's padding.
     fn name_width(&self, row: &Row) -> f32 {
         let inputs = self.inputs.as_ref().map_or(0.0, |g| GAP + g.size().x);
-        let mark = row.mark.map_or(0.0, |_| GAP + MARK);
+        let mark = match row.mark {
+            None
+            | Some(Mark::LoadingHistory {
+                show_spinner: false,
+            }) => 0.0,
+            Some(_) => GAP + MARK,
+        };
         2.0 * PAD + self.title.size().x + inputs + mark
     }
 
@@ -217,21 +223,30 @@ fn paint_name(ui: Option<&Ui>, painter: &egui::Painter, row: &Row, set: &Set, pl
         write(inputs, x);
     }
     match row.mark {
-        Some(Mark::Warning) => icons::paint(
+        Some(Mark::HistoryNeeded(..)) => icons::paint(
+            painter,
+            mark_at(set, place),
+            Icon::InfoCircle,
+            theme::text_secondary(),
+        ),
+        Some(Mark::Warning | Mark::HistoryUnavailable) => icons::paint(
             painter,
             mark_at(set, place),
             Icon::TriangleFill,
             kit::ORANGE,
         ),
         // A still picture has no run to watch.
-        Some(Mark::Busy) => {
+        Some(Mark::Busy | Mark::LoadingHistory { show_spinner: true }) => {
             if let Some(ui) = ui {
                 LoadingIndicator::new()
                     .size(MARK)
                     .paint_at(ui, mark_at(set, place));
             }
         }
-        None => {}
+        None
+        | Some(Mark::LoadingHistory {
+            show_spinner: false,
+        }) => {}
     }
 }
 
@@ -523,7 +538,41 @@ fn show_row(
             outcome.status_menu = name.interact_pointer_pos();
         }
     }
-    name.on_hover_text(&row.full_title);
+    name.on_hover_ui(|ui| {
+        ui.label(&row.full_title);
+        let detail = match row.mark {
+            Some(Mark::HistoryNeeded(study, periods)) => {
+                use crate::model::chart::ib_desk::HistoryStudy;
+                ui.label(kit::text(
+                    tr!("Missing at this bar"),
+                    12.5,
+                    kit::MEDIUM,
+                    theme::text_secondary(),
+                ));
+                let label = match study {
+                    HistoryStudy::Daily | HistoryStudy::Adr => tr!("Daily bars needed"),
+                    HistoryStudy::Weekly => tr!("Weekly bars needed"),
+                    HistoryStudy::Monthly => tr!("Monthly bars needed"),
+                };
+                let lengths = periods
+                    .into_iter()
+                    .filter(|n| *n > 0)
+                    .map(|n| n.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                format!("{label}   {lengths}")
+            }
+            Some(Mark::LoadingHistory { .. }) => tr!("Loading…").to_owned(),
+            Some(Mark::HistoryUnavailable) => tr!("Could not calculate this indicator.").to_owned(),
+            _ => return,
+        };
+        ui.label(kit::text(
+            detail,
+            12.5,
+            kit::MEDIUM,
+            theme::text_secondary(),
+        ));
+    });
 
     if !open {
         paint_resting(Some(ui), painter, row, &rest, place, look);

@@ -26,6 +26,13 @@ pub fn page(ui: &mut Ui, chart: &mut ChartCard) {
             tr!("How far the bar moved, beside the chart's title."),
         ),
         (
+            StatusItem::MarketSession,
+            tr!("Market session"),
+            tr!(
+                "Show the current session beside the symbol. Hover for trading hours and the next change."
+            ),
+        ),
+        (
             StatusItem::Titles,
             tr!("Indicator titles"),
             tr!("Each indicator's name in the legend, with its inputs."),

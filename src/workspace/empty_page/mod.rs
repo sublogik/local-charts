@@ -152,6 +152,7 @@ impl ChartWorkspace {
                     self.add_from_search(
                         &SearchResult {
                             etf: false,
+                            future: None,
                             symbol: display,
                             full_symbol: symbol,
                             source,

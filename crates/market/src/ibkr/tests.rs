@@ -61,6 +61,7 @@ fn share(ticker: &str, name: &str, exchange: &str, currency: &str, fund: bool) -
         exchange: exchange.to_owned(),
         currency: currency.to_owned(),
         fund,
+        future: None,
     }
 }
 
@@ -358,6 +359,40 @@ fn what_the_program_refuses_is_told_by_kind() {
         .unwrap_err();
     assert!(error.is_transient());
     assert_eq!(error.kind.scope(), crate::error::Scope::Source);
+}
+
+#[test]
+fn a_large_broker_family_keeps_all_months_and_the_continuous_identity() {
+    use crate::venue::search::{Cut, Order};
+    use local_charts_market_core::market::ibkr_listing::{FutureExpiry, Kind};
+    let rig = Rig::new();
+    let rows: Vec<_> = (0..=200)
+        .map(|n| {
+            let mut listing = share("MES", "E-mini", "CME", "USD", false);
+            let continuous = n == 0;
+            listing.con_id = n.max(1);
+            listing.kind = if continuous {
+                Kind::ContinuousFuture
+            } else {
+                Kind::Future
+            };
+            listing.future = Some(FutureExpiry {
+                root: "MES".to_owned(),
+                month: Some(202703),
+                expiry: Some(20270319),
+                continuous,
+            });
+            listing
+        })
+        .collect();
+    rig.gateway.answer_shares(rows);
+    let found = venue(&rig).search_tickers("MES").unwrap();
+    assert_eq!(found.order, Order::Answered);
+    assert_eq!(found.cut, Cut::All);
+    assert_eq!(found.hits.len(), 201);
+    assert_eq!(found.hits[0].full_symbol, "MES@CME.USD.CONTFUT.1");
+    assert_eq!(found.hits[1].full_symbol, "MES@CME.USD.FUT.1");
+    assert!(found.hits[0].future.as_ref().unwrap().continuous);
 }
 
 #[test]

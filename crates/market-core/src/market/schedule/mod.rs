@@ -103,6 +103,12 @@ impl Schedule {
         }
     }
 
+    /// Exchange-local session edges, including any lunch break. The calendar
+    /// decides whether each boundary is active on a particular date.
+    pub(crate) fn boundaries(&self) -> impl Iterator<Item = i64> {
+        self.windows.iter().flat_map(|w| [w.open, w.close])
+    }
+
     /// The longest length, an hour at most, that fits a whole number of times between a UTC
     /// midnight and every moment a session opens or shuts.
     pub(crate) fn step_ms(&self) -> i64 {

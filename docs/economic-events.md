@@ -81,6 +81,18 @@ and `workspace::calendar`. The default key can be changed in **Settings → Keyb
 
 The panel is not tied to a chart and is not kept across sessions.
 
+## Event reminders
+
+Open the bell in the calendar header and choose **5m**, **15m** or **30m** before a release.
+Choose **Off** to stop reminders. **High impact only** narrows your saved filters further.
+For low or medium events, include them in the impact filter and clear **High impact only**.
+
+While Local Charts is open, reminders follow the current week even if the calendar panel is closed,
+another week is on screen, or you are replaying historical bars. Events without a scheduled time
+are skipped. Releases for the same country and time share a single reminder across windows and
+tabs. The time shown uses the chart time zone. The app's alert delivery, banner and sound
+preferences apply. The lead time and impact choice are stored locally in `calendar.reminders.v1`.
+
 ## Where the code is
 
 `crates/calendar` (`degenview-calendar`) holds everything that draws nothing, and names no network,
@@ -127,10 +139,12 @@ and for `/api/calendar/countries` once. Measured 2026-12-19:
   `tentative` (a central bank decision, an auction) carries the expected time and is read as one
   (174 `date` and 328 `tentative` rows in six months, 2026-12-20).
 
-`host::calendar::CalendarHost` holds the answers for every window, in memory: one list for charts,
-one per week the panel has shown. Only a chart that marks releases, or an open panel, asks. Each is
-fetched every 15 minutes, every minute while a release that is out
-still lacks its figure, and right after the next one is due; a failure keeps the last list.
+`host::calendar::CalendarHost` shares a marker list and per-week calendar results across windows.
+Charts with markers request the marker list. Open panels request the displayed week. Enabled
+reminders request the current week and reuse the same result as an open panel. The host refreshes
+a requested list every 15 minutes, every minute while a published release still lacks its figure,
+and just after the next release. A failed request leaves the last list visible in the panel.
+Reminders wait for a fresh result before notifying.
 
 ## Differences from TradingView
 

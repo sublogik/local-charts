@@ -32,3 +32,27 @@ fn one_request_is_under_way_at_a_time_and_a_fresh_answer_is_not_asked_again() {
     assert!(asked.pending.is_none());
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn reminder_and_panel_share_the_all_impact_week_and_failed_schedules_are_not_delivered() {
+    let host = CalendarHost::default();
+    let ctx = egui::Context::default();
+    let now = now_ms();
+    let monday = 21_000;
+    {
+        let mut state = lock(&host.state);
+        let week = state.weeks.entry(monday).or_default();
+        week.held.take_releases(Ok(Vec::new()), now);
+    }
+    let events = host.reminder_week(&ctx, monday).unwrap();
+    assert!(Arc::ptr_eq(&events, &host.week(&ctx, monday).events));
+    {
+        let mut state = lock(&host.state);
+        assert!(!state.marks.held.answered && state.marks.pending.is_none());
+        let week = state.weeks.get_mut(&monday).unwrap();
+        assert!(week.pending.is_none());
+        week.held.take_releases(Err(Error::Unreadable), now);
+    }
+    assert!(host.reminder_week(&ctx, monday).is_none());
+    assert!(Arc::ptr_eq(&events, &host.week(&ctx, monday).events));
+}

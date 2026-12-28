@@ -3,6 +3,7 @@
 //! banner that shows what fired.
 
 mod fx;
+mod local;
 mod registration;
 #[cfg(test)]
 mod tests;
@@ -43,6 +44,7 @@ pub(super) struct AlertCoordinator {
     fx: AlertFxFeed,
     window: AlertsWindow,
     banner: SharedAlertBanner,
+    local: local::LocalAlerts,
     script_cursor: Option<(i64, i64)>,
     last_script_poll: i64,
     /// Keeps the system from napping this app while it has price alerts to judge.
@@ -74,6 +76,7 @@ impl AlertCoordinator {
             fx: AlertFxFeed::new(fx_rates),
             window: AlertsWindow::default(),
             banner: SharedAlertBanner::default(),
+            local: local::LocalAlerts::default(),
             script_cursor: None,
             last_script_poll: i64::MIN / 2,
             activity: AlertActivity::default(),
@@ -229,6 +232,9 @@ impl LocalChartsApp {
                 })
             },
         );
+        // Price and script events have taken the shared banner first. Other
+        // alerts can now queue behind them without losing a simultaneous hit.
+        self.tick_local_alerts(ctx);
         // The banner is painted by the tab windows, which have nothing else to wake them: keep
         // them drawing while it is up, so it appears, expires and is dismissed in all of them.
         if !self.alerts.banner().is_empty() {

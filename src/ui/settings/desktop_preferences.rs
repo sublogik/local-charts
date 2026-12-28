@@ -101,9 +101,15 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
                 (true,tr!("Every 30 minutes")), (false,tr!("Daily"))
             ], &mut plan.frequent);
             kit::switch_row(ui, tr!("Download updates automatically"), &mut plan.download);
+            if plan.download {
+                kit::switch_row(ui, tr!("Install updates when I exit"), &mut plan.install_on_exit);
+            }
         }
         if plan != state.plan {desktop.configure(plan, ui.ctx());}
         note(ui,tr!("Checks go directly to GitHub. No settings are sent. You choose when to restart."),false);
+        if state.save_failed {
+            note(ui, tr!("Could not save update settings. Automatic updates are paused for this session."), true);
+        }
         if let Some(problem)=state.problem{
             note(ui,match problem{
                 Problem::Offline=>tr!("Could not reach GitHub. Try again later."),
@@ -122,7 +128,11 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         } else if let (Some(done), Some(release)) = (state.downloaded, &state.available) {
             download_progress(ui, ui.available_width(), done, release.size);
         } else if state.ready {
-            note(ui,tr!("SHA-256 verified. Local Charts will save your session, install the update and reopen."),false);
+            if plan.installs_on_exit() {
+                note(ui, tr!("Update verified. Exit to install without reopening, or restart now."), false);
+            } else {
+                note(ui,tr!("SHA-256 verified. Local Charts will save your session, install the update and reopen."),false);
+            }
             row(ui,|ui|{
                 let enabled=!matches!(state.status,Task::Busy|Task::Confirm(_));
                 if kit::sheet_button(ui,tr!("Restart to update"),true,enabled).clicked(){quit=desktop.arm();}
@@ -156,8 +166,14 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
                     if kit::sheet_button(ui,tr!("Cancel"),false,true).clicked(){desktop.confirm(ui.ctx(),false);}
                 });
             }
-            Task::Staged=>{
-                note(ui,tr!("Import scheduled. Close and reopen Local Charts to apply it."),false);
+            Task::Staged | Task::ImportFailed | Task::UndoFailed=>{
+                if state.status == Task::ImportFailed {
+                    note(ui, tr!("Settings import failed. Your previous settings are intact. Choose Undo to cancel the next attempt."), true);
+                } else if state.status == Task::UndoFailed {
+                    note(ui, tr!("Could not read or write these settings. Check file access and try again."), true);
+                } else {
+                    note(ui,tr!("Import scheduled. Close and reopen Local Charts to apply it."),false);
+                }
                 if kit::sheet_button(ui,tr!("Undo"),false,true).clicked(){desktop.confirm(ui.ctx(),false);}
             }
             status=>{
@@ -247,7 +263,13 @@ pub(crate) fn prompt(ctx: &egui::Context, desktop: &Desktop) -> Option<UpdateAct
                             crate::ui::icons::Icon::Xmark,
                             24.,
                             theme::text_secondary(),
-                            tr!("Later"),
+                            if state.plan.installs_on_exit()
+                                && (state.ready || state.downloaded.is_some())
+                            {
+                                tr!("Hide this notice. Ready updates still install on exit.")
+                            } else {
+                                tr!("Later")
+                            },
                         )
                         .clicked()
                         {
@@ -329,8 +351,12 @@ mod tests {
                     _ => None,
                 })
                 .expect("background switch");
+            assert!(target.view().plan.installs_on_exit());
             click(switch);
-            assert!(target.view().plan.enabled);
+            assert!(!target.view().plan.enabled);
+            assert!(!target.view().plan.installs_on_exit());
+            click(switch);
+            assert!(target.view().plan.installs_on_exit());
             click(at("Check for Updates…"));
             assert!(target.view().checking);
             let start = Instant::now();
@@ -473,6 +499,12 @@ mod tests {
             finish();
             host.tick(&egui::Context::default());
             save("ready", 480.0);
+            let mut plan = host.view().plan;
+            plan.download = true;
+            plan.install_on_exit = true;
+            host.configure(plan, &egui::Context::default());
+            save("exit", 480.0);
+            save("exit-narrow", MIN_SIZE.x - SIDEBAR_WIDTH - 56.0);
         }
     }
 }

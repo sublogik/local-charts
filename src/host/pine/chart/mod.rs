@@ -5,12 +5,15 @@
 //! opening time closes the prior bar, and a stale result never overwrites a newer request's.
 
 #[cfg(test)]
+mod benchmark;
+#[cfg(test)]
 mod tests;
 mod worker;
 
 use super::SeriesHold;
 use crate::model::chart::synthetic::Construction;
 use crate::model::pine::instance::{PineInstance, StoredInput, VisualOrder};
+use crate::service::work_queue::{self, WorkQueue};
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::kit::loading::SHOWN_AFTER;
 use eframe::egui;
@@ -25,6 +28,19 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Instant;
 use worker::{PineWorker, WorkerConfig, WorkerRequest};
+
+/// Imports can contain requests that are not in the source itself. Treat an uncertain
+/// match (including older security() syntax) as history work, never as a local calculation.
+pub(super) fn script_queue(source: &str) -> &'static WorkQueue {
+    if ["request", "security", "import"]
+        .iter()
+        .any(|name| source.contains(name))
+    {
+        &work_queue::SCRIPT_HISTORY
+    } else {
+        &work_queue::SCRIPTS
+    }
+}
 
 /// Whether a script asks where the chart is scrolled (`chart.left_visible_bar_time` and its
 /// right-hand twin), the only thing about the viewport a run can depend on.
@@ -101,6 +117,17 @@ fn same_bars(a: &[Kline], b: &[Kline]) -> bool {
                 && a.close.to_bits() == b.close.to_bits()
                 && a.volume.to_bits() == b.volume.to_bits()
         })
+}
+
+/// A late history result can describe only an unchanged prefix with the same origin.
+/// Omit its final candle even if it has since closed. It could have been forming at the time.
+fn confirmed_prefix<'a>(ran: &'a [Kline], chart: &[Kline]) -> Option<&'a [Kline]> {
+    let (tail, prefix) = ran.split_last()?;
+    let current = chart.get(prefix.len())?;
+    (!prefix.is_empty()
+        && current.open_time == tail.open_time
+        && same_bars(prefix, &chart[..prefix.len()]))
+    .then_some(prefix)
 }
 
 /// Whether a run requested at `since` is slow enough, at `now`, to show as busy.
@@ -200,8 +227,7 @@ struct Run {
     /// it replaced. Dropped with the run, which releases them.
     held_series: SeriesHold,
     requested: Option<RunRevision>,
-    /// The bars of that request: what the next result is computed over.
-    requested_bars: Arc<Vec<Kline>>,
+    /// Only this generation can complete the pending request.
     generation: u64,
     /// Which run of this chart this is; a restart (new source, inputs, symbol) is a new epoch.
     epoch: u64,
@@ -215,6 +241,9 @@ struct Run {
     /// it replaced last drew cleanly over the same series. `None` while there is neither, and the
     /// run is still to be answered.
     output: Option<Computed>,
+    /// A first drawing of confirmed bars while a slow higher-timeframe study catches up.
+    /// Never used as a script result, report, alert, failure fallback or input to a new run.
+    preview: Option<Computed>,
     /// The runtime failure that stopped this run early.
     error: Option<Diagnostic>,
     /// The last run that finished without a runtime failure: what stays on screen while a newer
@@ -242,10 +271,31 @@ impl Run {
         })
     }
 
-    /// Where the output's bars lie among `bars`; `None` while there is no output, or none that
-    /// is of these bars.
+    /// A tick can outrun the first history read. Only the bundled, backward-looking SMA
+    /// and ADR plots can use a partial result. Do not expose a custom script's drawings,
+    /// shifted values or a strategy report as if they belonged to the latest snapshot.
+    fn preview_history(&mut self, output: VisualOutput, ran: Arc<Vec<Kline>>, bars: &[Kline]) {
+        if self.output.is_some()
+            || self.series.construction.is_some()
+            || crate::model::chart::ib_desk::history_study(&self.source).is_none()
+            || confirmed_prefix(&ran, bars).is_none()
+        {
+            return;
+        }
+        let output = Arc::new(output);
+        self.declared = Some(Declared(Arc::clone(&output)));
+        self.preview = Some(Computed { output, bars: ran });
+        self.styled_with = None;
+    }
+
+    /// Where the output's bars lie among the chart's. Check the preview again whenever the
+    /// chart moves: correcting or prepending history invalidates its entire warm-up.
     fn bar_map(&self, bars: &[Kline]) -> Option<BarMap> {
-        BarMap::new(&self.output.as_ref()?.bars, bars)
+        let ran = match &self.output {
+            Some(computed) => computed.bars.as_slice(),
+            None => confirmed_prefix(&self.preview.as_ref()?.bars, bars)?,
+        };
+        BarMap::new(ran, bars)
     }
 
     /// `output` with the style choices applied and laid on the chart's bars as `map` says, or
@@ -255,7 +305,7 @@ impl Run {
         overrides: &HashMap<String, String>,
         map: Option<&BarMap>,
     ) -> Arc<VisualOutput> {
-        match (&self.output, map) {
+        match (self.output.as_ref().or(self.preview.as_ref()), map) {
             (Some(computed), Some(map)) => Arc::new(
                 StyleOverrides::new(overrides.clone())
                     .apply(&computed.output)
@@ -394,6 +444,13 @@ impl ChartRuns {
             .status()
     }
 
+    /// Whether a result is outstanding, including before the busy mark becomes visible.
+    pub fn pending(&self, id: u64) -> bool {
+        self.runs
+            .get(&id)
+            .is_some_and(|run| run.busy_since.is_some())
+    }
+
     /// Whether the instance's latest run has been going on long enough to show a busy state. A
     /// hidden instance has no run, so it is never busy.
     pub fn busy(&self, id: u64, now: Instant) -> bool {
@@ -445,7 +502,7 @@ impl ChartRuns {
             .filter_map(|instance| {
                 let run = self.runs.get(&instance.id)?;
                 let declared = run.declared.as_ref()?;
-                let output = if run.series != *series {
+                let output = if !run.is_of(instance, series) {
                     declared.placement()
                 } else {
                     let overrides = &instance.style_overrides;
@@ -489,6 +546,10 @@ impl ChartRuns {
             .map(|instance| instance.id)
             .collect();
         self.runs.retain(|id, _| visible_ids.contains(id));
+        // Keep the visual order, but start the widest cold daily-history
+        // request first. Short studies can join its first page even when
+        // the history pool has only one free worker. No per-tick sorting.
+        let mut startup = Vec::new();
         let mut outputs = Vec::new();
         for instance in instances.iter().filter(|i| i.visible) {
             let configured = self.runs.get(&instance.id).is_some_and(|run| {
@@ -505,19 +566,23 @@ impl ChartRuns {
             let Some(run) = self.runs.get_mut(&instance.id) else {
                 continue;
             };
-            while let Ok(result) = run.worker.results.try_recv() {
+            while let Some(result) = run.worker.poll(run.generation, &bars) {
                 let mut batch = result.logs;
                 if self.logging_paused.contains(&instance.id) {
                     batch.events.retain(|event| !event.realtime);
                 }
                 run.logs.apply(batch);
                 if result.generation != run.generation {
+                    if result.error.is_none() {
+                        run.preview_history(result.output, result.bars, &bars);
+                    }
                     continue;
                 }
+                run.preview = None;
                 run.busy_since = None;
                 let computed = Computed {
                     output: Arc::new(result.output),
-                    bars: Arc::clone(&run.requested_bars),
+                    bars: result.bars,
                 };
                 let shown = match (&result.error, run.last_valid.clone()) {
                     (None, _) => {
@@ -549,14 +614,32 @@ impl ChartRuns {
             if run.requested != Some(revision) {
                 run.generation = run.generation.wrapping_add(1);
                 run.requested = Some(revision);
-                run.requested_bars = Arc::clone(&bars);
-                run.worker.request(WorkerRequest {
+                let request = WorkerRequest {
                     generation: run.generation,
                     bars: Arc::clone(&bars),
                     visible_range,
                     now_ms,
-                });
+                };
+                if run.generation == 1
+                    && let Some(study) =
+                        crate::model::chart::ib_desk::history_study(&instance.source)
+                {
+                    use crate::model::chart::ib_desk::HistoryStudy;
+                    let priority = match study {
+                        HistoryStudy::Monthly => 0,
+                        HistoryStudy::Weekly => 1,
+                        HistoryStudy::Daily => 2,
+                        HistoryStudy::Adr => 3,
+                    };
+                    startup.push((priority, instance.id, request));
+                } else {
+                    run.worker.request(request);
+                }
                 run.busy_since.get_or_insert_with(Instant::now);
+            } else if run.busy_since.is_some() {
+                // A previous turn just finished. Requeue only after this frame had the
+                // opportunity to replace a pending snapshot with a still newer one.
+                run.worker.start_pending();
             }
             if let Some(since) = run.busy_since {
                 // The chip shows the indicator from the first frame past the threshold.
@@ -567,6 +650,12 @@ impl ChartRuns {
             run.restyle(&instance.style_overrides, &bars);
             if run.declared.is_some() {
                 outputs.push((Arc::clone(&run.styled), instance.visual_order, instance.id));
+            }
+        }
+        startup.sort_by_key(|(priority, _, _)| *priority);
+        for (_, id, request) in startup {
+            if let Some(run) = self.runs.get_mut(&id) {
+                run.worker.request(request);
             }
         }
         outputs
@@ -581,7 +670,7 @@ impl ChartRuns {
         let previous = self.runs.remove(&instance.id);
         let last_valid = previous
             .as_ref()
-            .filter(|run| run.series == chart.series)
+            .filter(|run| run.series == chart.series && run.inputs == instance.inputs)
             .and_then(|run| run.last_valid.clone());
         let held_series = previous
             .as_ref()
@@ -611,7 +700,6 @@ impl ChartRuns {
                 worker,
                 held_series,
                 requested: None,
-                requested_bars: Arc::default(),
                 generation: 0,
                 epoch: self.epochs,
                 logs: LogHistory::default(),
@@ -619,6 +707,7 @@ impl ChartRuns {
                 styled: Arc::default(),
                 styled_with: None,
                 output: last_valid.clone(),
+                preview: None,
                 error: None,
                 last_valid,
                 busy_since: None,

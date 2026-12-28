@@ -94,6 +94,23 @@ struct Entry {
 }
 static LEVELS: LazyLock<Mutex<HashMap<Key, Entry>>> = LazyLock::new(Mutex::default);
 
+const CAPACITY: usize = 256;
+
+/// The screener reads performance anchors after resolving the levels. Admit
+/// disk hits as well as fresh results so the two stay together at capacity.
+fn remember(cache: &mut HashMap<Key, Entry>, key: Key, entry: Entry) {
+    if cache.len() >= CAPACITY
+        && !cache.contains_key(&key)
+        && let Some(oldest) = cache
+            .iter()
+            .min_by_key(|(_, v)| v.saved.fetched_ms)
+            .map(|(k, _)| k.clone())
+    {
+        cache.remove(&oldest);
+    }
+    cache.insert(key, entry);
+}
+
 pub(super) fn anchors(source: DataSource, ticker: &str, day: i64) -> Option<Performance> {
     lock(&LEVELS)
         .get(&(source, ticker.to_owned()))
@@ -101,20 +118,27 @@ pub(super) fn anchors(source: DataSource, ticker: &str, day: i64) -> Option<Perf
         .map(|entry| entry.anchors)
 }
 
-/// Read only. Painting and sorting never contact the provider.
+/// Frame-safe probe for alerts and visible quote rows. Disk fallback stays on a worker.
+pub fn in_memory(source: DataSource, ticker: &str) -> Option<Snapshot> {
+    lock(&LEVELS)
+        .get(&(source, ticker.to_owned()))
+        .map(|v| v.saved)
+}
+
+/// Read only. This may consult the local history cache, never the provider.
 pub fn cached(source: DataSource, ticker: &str) -> Option<Snapshot> {
-    let key = (source, ticker.to_owned());
-    if let Some(v) = lock(&LEVELS).get(&key) {
-        return Some(v.saved);
+    if let Some(saved) = in_memory(source, ticker) {
+        return Some(saved);
     }
+    let key = (source, ticker.to_owned());
     let now = crate::clock::now_ms();
     let entry = load_from_disk(source, ticker, now)?;
-    let saved = entry.saved;
     let mut cache = lock(&LEVELS);
-    if cache.len() < 256 {
-        cache.entry(key).or_insert(entry);
+    if let Some(fresher) = cache.get(&key) {
+        return Some(fresher.saved);
     }
-    Some(saved)
+    remember(&mut cache, key, entry);
+    Some(entry.saved)
 }
 
 /// Whether `snapshot` is still within the 60-second cache window and has not crossed a trading day.
@@ -141,18 +165,26 @@ pub fn needs_sidebar_refresh(snapshot: Snapshot, now: i64) -> bool {
         && (now - snapshot.fetched_ms >= ROLLOVER_RETRY_MS || now < snapshot.fetched_ms)
 }
 
+/// The short response is authoritative wherever it can form a complete level.
+/// A same-day correction can change more than today's closing price. Never let
+/// an older cached daily level overwrite the one that passed the scan filter.
+fn aligned(raw: MovingAverages, recent: MovingAverages) -> Option<MovingAverages> {
+    let mut marked = raw.marked(recent.day, recent.close)?;
+    for (dest, fresh) in marked.levels.iter_mut().zip(recent.levels) {
+        *dest = fresh.or(*dest);
+    }
+    Some(marked)
+}
+
 fn reusable(saved: Snapshot, now: i64, known: Option<MovingAverages>) -> Option<Snapshot> {
     if !(0..DAY).contains(&(now - saved.fetched_ms)) {
         return None;
     }
     if let Some(today) = known {
-        return saved
-            .levels
-            .marked(today.day, today.close)
-            .map(|levels| Snapshot {
-                fetched_ms: saved.fetched_ms,
-                levels,
-            });
+        return aligned(saved.levels, today).map(|levels| Snapshot {
+            fetched_ms: saved.fetched_ms,
+            levels,
+        });
     }
     is_fresh(saved, now).then_some(saved)
 }
@@ -179,6 +211,18 @@ fn obtain_with(
     })
 }
 
+/// A longer broker request may lag the shorter sample by today's forming bar
+/// or already include a newer one. Use exactly the rows that set the screen price.
+pub(super) fn merge_sample(mut history: Vec<Kline>, recent: &[Kline]) -> Vec<Kline> {
+    if let Some(first) = recent.first() {
+        let first_day = session::bar_day(first.open_time);
+        let at = history.partition_point(|bar| session::bar_day(bar.open_time) < first_day);
+        history.truncate(at);
+        history.extend_from_slice(recent);
+    }
+    history
+}
+
 /// A historical range always supplies an explicit end. Gateway's "latest"
 /// form would create a subscription, even for a single read.
 pub fn obtain(
@@ -186,9 +230,10 @@ pub fn obtain(
     ticker: &str,
     now: i64,
     known: Option<MovingAverages>,
+    recent: &[Kline],
 ) -> Result<MovingAverages, ProviderError> {
     obtain_with(source, ticker, now, known, false, || {
-        history(source, ticker, now, 18)
+        Ok(merge_sample(history(source, ticker, now, 18)?, recent))
     })
     .map(|snapshot| snapshot.levels)
 }
@@ -236,33 +281,20 @@ pub(super) fn save(
         return Err(missing());
     }
     let levels = if let Some(today) = known {
-        // A different trading day or a shorter response cannot replace
-        // better data that already made it into the table. When 18y history and the 425d sample
-        // disagree by today's forming bar, fall back to `raw` as long as it reaches the last
-        // closed trading day rather than failing the row as NoData.
-        if let Some(mut same) = raw.marked(today.day, today.close) {
-            for (dest, recent) in same.levels.iter_mut().zip(today.levels) {
-                if recent.is_some() {
-                    *dest = recent;
-                }
-            }
-            same
-        } else if raw.day >= last_closed_day(now) {
-            raw
-        } else {
-            return Err(missing());
-        }
+        // Never combine a yesterday close with a different quote in the
+        // same result row, even if a provider omits the forming session.
+        aligned(raw, today).ok_or_else(missing)?
     } else {
         raw
     };
     let mut cache = lock(&LEVELS);
-    if cache.len() >= 256
-        && let Some(oldest) = cache
-            .iter()
-            .min_by_key(|(_, v)| v.saved.fetched_ms)
-            .map(|(k, _)| k.clone())
+    let key = (source, ticker.to_owned());
+    if cache
+        .get(&key)
+        .is_some_and(|entry| entry.saved.fetched_ms > now)
     {
-        cache.remove(&oldest);
+        // An earlier scan finished after a newer sidebar refresh.
+        return Ok(levels);
     }
     let entry = Entry {
         saved: Snapshot {
@@ -271,7 +303,7 @@ pub(super) fn save(
         },
         anchors: Performance::from_daily(bars),
     };
-    cache.insert((source, ticker.to_owned()), entry);
+    remember(&mut cache, key, entry);
     drop(cache);
     store_on_disk(source, ticker, &entry);
     Ok(levels)
@@ -307,11 +339,19 @@ mod tests {
             fetched_ms: 2000,
             levels: a,
         };
-        let mut today = MovingAverages { close: 110.0, ..a };
+        let mut today = MovingAverages {
+            close: 110.0,
+            levels: [None; 12],
+            ..a
+        };
         let fresh = reusable(saved, 4000, Some(today)).unwrap();
         assert_eq!(fresh.fetched_ms, 2000);
         assert_eq!(fresh.levels.levels[0], Some(51.0));
         assert_eq!(fresh.levels.levels[11], Some(50.1));
+        today.levels[0] = Some(52.25);
+        let corrected = reusable(saved, 4000, Some(today)).unwrap();
+        assert_eq!(corrected.levels.levels[0], Some(52.25));
+        assert_eq!(corrected.levels.levels[11], Some(50.1));
         assert_eq!(reusable(saved, DAY + 2000, Some(today)), None);
         today.day = 8;
         assert_eq!(reusable(saved, 4000, Some(today)), None);
@@ -437,41 +477,67 @@ mod tests {
     }
 
     #[test]
-    fn save_falls_back_to_raw_when_long_history_differs_from_known_by_one_forming_bar() {
+    fn long_history_uses_the_same_forming_session_as_the_table_and_cache() {
+        let source = DataSource::Yahoo;
         let ticker = "TEST_SAVE_FALLBACK_ONE_BAR";
-        let prev = days_from_civil(2026, 6, 16);
         let today = days_from_civil(2026, 6, 17);
         let now = session::open_ms(today) + 3_600_000;
-        lock(&LEVELS).remove(&(DataSource::Yahoo, ticker.to_owned()));
+        let older = daily_bars(today - 1, 100.0);
+        let recent = daily_bars(today, 105.0);
+        let today_only = &recent[recent.len() - 1..];
+        let known = MovingAverages::from_daily(today_only).unwrap();
+        let full = merge_sample(older.clone(), today_only);
+        let saved = save(source, ticker, now, Some(known), &full).unwrap();
+        assert_eq!(saved.day, today);
+        assert_eq!(saved.close, 105.0);
+        assert_eq!(saved.levels[0], Some(100.25));
+        assert!(saved.distance(0).unwrap().percent > 4.0);
+        assert_eq!(in_memory(source, ticker).unwrap().levels, saved);
+        assert_eq!(
+            save(source, ticker, now, Some(known), &older)
+                .unwrap_err()
+                .kind,
+            ErrorKind::NoData
+        );
+        // The reverse order also keeps a coherent older row.
+        let aligned = merge_sample(full, &older);
+        assert_eq!(aligned.last().unwrap().close, 100.0);
+        assert_eq!(aligned.len(), older.len());
+        let prior = save(source, ticker, now - 1, None, &aligned).unwrap();
+        assert_eq!(prior.day, today - 1);
+        assert_eq!(in_memory(source, ticker).unwrap().levels, saved);
+        lock(&LEVELS).remove(&(source, ticker.to_owned()));
+    }
 
-        let known = MovingAverages {
-            day: today,
-            close: 105.0,
-            levels: [Some(100.0); 12],
+    #[test]
+    fn a_full_cache_keeps_reloaded_levels_together_with_their_performance_anchors() {
+        let mut cache = HashMap::new();
+        let key = |i: usize| (DataSource::Yahoo, format!("S{i}"));
+        let item = |stamp: i64| Entry {
+            saved: Snapshot {
+                fetched_ms: stamp,
+                levels: MovingAverages {
+                    day: 10,
+                    close: 42.,
+                    levels: [Some(40.); 12],
+                },
+            },
+            anchors: Performance::from_anchors([Some(stamp as f64); 7]),
         };
-        let saved = save(
-            DataSource::Yahoo,
-            ticker,
-            now,
-            Some(known),
-            &daily_bars(prev, 100.0),
-        )
-        .expect("falls back to raw when raw covers last_closed_day");
-        assert_eq!(saved.day, prev);
-        assert_eq!(saved.close, 100.0);
-
-        // Stale history older than last_closed_day is still rejected.
-        let err = save(
-            DataSource::Yahoo,
-            ticker,
-            now,
-            Some(known),
-            &daily_bars(prev - 1, 100.0),
-        )
-        .expect_err("stale history rejected");
-        assert_eq!(err.kind, ErrorKind::NoData);
-
-        lock(&LEVELS).remove(&(DataSource::Yahoo, ticker.to_owned()));
+        for i in 0..CAPACITY {
+            remember(&mut cache, key(i), item(i as i64 + 10));
+        }
+        // A disk hit can be older than every resident item. It still has to
+        // reach the table with its 3Y/5Y reference closes.
+        remember(&mut cache, key(CAPACITY), item(5));
+        assert_eq!(cache.len(), CAPACITY);
+        assert!(!cache.contains_key(&key(0)));
+        let recent = cache[&key(CAPACITY)];
+        assert_eq!(recent.saved.levels.close, 42.);
+        assert_eq!(recent.anchors.anchors()[6], Some(5.));
+        remember(&mut cache, key(CAPACITY), item(500));
+        assert_eq!(cache.len(), CAPACITY);
+        assert_eq!(cache[&key(CAPACITY)].anchors.anchors()[6], Some(500.));
     }
 
     #[test]

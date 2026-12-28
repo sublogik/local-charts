@@ -15,18 +15,39 @@ use local_charts_market_core::market::session;
 use local_charts_market_core::screener::{Preset, Row};
 use std::collections::BTreeSet;
 
-/// Tickers that entered or exited relative to the previous completed scan on the same screen.
+/// A symbol with no reliable verdict is absent from both sets. A provider
+/// shortlist can rotate, and required history may be missing on either pass.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ScanMembership {
+    pub matched: BTreeSet<String>,
+    pub rejected: BTreeSet<String>,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ScanDiff {
     pub entered: Vec<String>,
     pub exited: Vec<String>,
+    pub no_previous: Vec<String>,
+    pub no_current: Vec<String>,
 }
 
 impl ScanDiff {
-    pub fn compute(previous: &BTreeSet<String>, current: &BTreeSet<String>) -> Self {
+    pub fn compute(previous: &ScanMembership, current: &ScanMembership) -> Self {
+        let (entered, no_previous) = current
+            .matched
+            .difference(&previous.matched)
+            .cloned()
+            .partition(|ticker| previous.rejected.contains(ticker));
+        let (exited, no_current) = previous
+            .matched
+            .difference(&current.matched)
+            .cloned()
+            .partition(|ticker| current.rejected.contains(ticker));
         Self {
-            entered: current.difference(previous).cloned().collect(),
-            exited: previous.difference(current).cloned().collect(),
+            entered,
+            exited,
+            no_previous,
+            no_current,
         }
     }
 }
@@ -65,12 +86,16 @@ pub enum Action {
 #[derive(Default)]
 pub struct Input<'a> {
     pub flags: Option<&'a crate::model::watchlist::layout::Flags>,
+    pub watchlists: &'a [crate::model::watchlist::Watchlist],
+    pub preferred_watchlist: Option<crate::model::watchlist::EntryId>,
+    pub watchlist: Option<&'a crate::model::screener::WatchlistPreview>,
     pub daily: bool,
     pub busy: bool,
     pub rows: &'a [Row],
     pub checked: usize,
     pub total: usize,
     pub unavailable: usize,
+    pub unresolved: &'a [String],
     pub missing_extended: usize,
     pub pending_averages: usize,
     pub problem: Option<&'a str>,
@@ -111,6 +136,23 @@ impl View {
         self.query.clear();
         self.copied = None;
     }
+    pub fn open_imported_screen(
+        &mut self,
+        prefs: &mut Preferences,
+        name: &str,
+        screen: &crate::model::screener::Screen,
+    ) {
+        let before = prefs.clone();
+        let section = self.section;
+        let previous = self.screens.current.clone();
+        self.screens
+            .open(name, screen, prefs, &mut self.desk, &mut self.section);
+        self.sort = table::Sort::default();
+        self.sort.prepare(self.section, prefs);
+        self.screens
+            .remember(&before, prefs, section, self.section, previous);
+    }
+
     pub fn current_screen_name(&self) -> Option<&str> {
         self.screens.current.as_deref()
     }
@@ -249,7 +291,13 @@ impl View {
             }
             let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(body));
             if displayed.is_empty() {
-                let text = if !changed && data.problem.is_some() {
+                if controls::watchlist_issue(prefs, &data).is_some() {
+                    // The preview already shows the reason and corrective action.
+                    return action;
+                }
+                let all_unavailable =
+                    !data.busy && data.checked > 0 && data.unavailable == data.checked;
+                let text = if !changed && (data.problem.is_some() || all_unavailable) {
                     tr!("Unavailable")
                 } else if changed || (data.stamp == 0 && !data.busy) {
                     tr!("Choose a preset and run a scan.")

@@ -1,11 +1,13 @@
 # Interactive Brokers (Trader Workstation / IB Gateway)
 
-`DataSource::Ibkr` charts and prices **shares, funds and US equity options** from the person's own Trader Workstation
-(TWS) or IB Gateway, through its API socket. The program holds the sign-in to Interactive Brokers, so
-the app keeps **no key, token or password** for it, and it never places an order (market data only;
-live trading is Settings ▸ Brokers). What the person sees is what their market data subscriptions
-allow: real-time where they subscribe, delayed otherwise (the connection asks for
-`DelayedFrozen`, which is real-time when subscribed and delayed when not).
+`DataSource::Ibkr` connects to Trader Workstation (TWS) or IB Gateway over its API socket.
+The market data connector reads shares, funds, US equity options, futures, indices, currency pairs
+and other supported listings. TWS or Gateway handles sign-in. Local Charts keeps **no IBKR key,
+token or password** for this connection and sends no orders through it.
+
+The connection requests `DelayedFrozen`. The quote reader preserves the reported mode, including
+real-time, frozen, delayed and delayed frozen. A listing can have history without a current quote.
+An open trading session alone does not establish that a price is live.
 
 ### International stocks
 
@@ -24,15 +26,42 @@ without local clock rules use UTC buckets and the bars supplied by the broker. U
 and overnight filters remain available for eligible US shares. The picker keeps same-ticker
 contracts distinct across charts, watchlists and historical caches. See [listing examples](stock-data-sources.md#find-a-listing).
 
+### Continuous and dated futures
+
+Search a root such as `MES`, `/MES` or `MES1!` on Interactive Brokers. When a continuous series is
+available, the family heading opens its chart. Expand the family to choose an individual expiry.
+The watchlist uses dated contracts. `MESH7`, `MESH27` and `MESH2027` can identify the March 2027
+delivery while listed. A missing month never selects another delivery.
+
+- **Discovery.** `gateway/futures.rs` requests contract details separately for `FUT` (all active
+  months) and `CONTFUT` (the continuous series). A dated search needs only `FUT`. The venue comes
+  from a known family or an exact broker futures listing with an exchange and currency. A stock
+  with a similar ticker cannot supply the exchange. Contract discovery opens no quote streams.
+- **Identity and dates.** Keep the type, ticker, venue, currency and contract ID. A continuous and a
+  dated result can share the same ID. Sort dated results by expiry when supplied, and match typed
+  dates against the delivery month, which can differ from the expiry month. The 16-result stock
+  search limit does not truncate the returned contract list. Successful lists are reused for up to
+  15 minutes on the same connection and New York calendar day.
+- **Historical windows.** [IBKR's continuous futures rules](https://www.interactivebrokers.com/docs/tws-api/contracts/futures)
+  require a blank `endDateTime`. Send the root, venue and currency without pinning the current
+  front contract's ID. Fetch one window ending now. Earlier views request enough additional history
+  to reach the cutoff and trim locally, excluding a candle that was still forming at that cutoff.
+  The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
+  and the history IBKR provides. A replay date beyond this reach can return no bars.
+- **Live prices.** Continuous roots do not open `keepUpToDate` or quote subscriptions. Select a
+  dated contract for live quotes, paper orders or strategy simulation. Simulation also requires
+  known contract terms. Existing paper positions and working orders retain their original size
+  until closed or canceled.
+
 ## Shape
 
 | Piece | Where |
 | --- | --- |
-| The source, its natives (1m 5m 15m 30m 1D), grid (`Grid::UsEquities`), grammar (`BRK.B`) | `crates/market-core` (`source.rs`, `natives/mod.rs`, `grammar/ibkr.rs`) |
+| The source, intervals, market grids and qualified symbols | `crates/market-core` (`source.rs`, `natives/mod.rs`, `ibkr_listing.rs`, `grammar/ibkr.rs`) |
 | The port: `Gateway { check, bars, search, prices }` and its typed answers | `crates/market/src/ports/gateway.rs`; `FakeGateway` in `ports::fakes` |
 | The venue: candles (paged by `kline_endpoint`), search, quotes, the program's error codes → `ErrorKind` | `crates/market/src/ibkr/` |
 | The real client (`ibapi`, blocking, no async runtime), connection, pacing, kept bars | `src/service/wiring/gateway/` |
-| The one setting, `ibkr.connection` (host, port; this computer only) | `service::ibkr`, Settings ▸ Market Data ▸ Interactive Brokers (`ui::settings::ibkr`) |
+| Local `ibkr.connection` settings for the host, port and reserved lines | `service::ibkr`, Settings ▸ Market Data ▸ Interactive Brokers (`ui::settings::ibkr`) |
 
 The market crate has no network: a venue test gives it a `FakeGateway`. Only `service::wiring::gateway`
 names `ibapi`.
@@ -49,13 +78,14 @@ names `ibapi`.
   `Grid::UsEquities` was not measured.
 - **Ids.** The program writes a share class with a space (`BRK B`); the id is `BRK.B` (`wire::ticker`,
   `wire::id`).
-- **Days** are dated by the program as `YYYYMMDD`; the venue puts them on the UTC midnight of their
-  trading date (`Stamp::Day`). Intraday bars are epoch seconds.
-- **Search.** `matching_symbols`, then `contract_details` (once per share, kept) for the company name
-  and whether it is an ETF (`stockType`). Only USD listings on US primary exchanges are kept
-  (`US_EXCHANGES`); OTC and Pink are not.
-- **Prices.** One short market data stream per share (not a snapshot: snapshots can be charged), the
-  last trade and the previous close, read for up to 3 s. The watchlist asks every 15 s.
+- **Days.** The broker supplies a trading date (`YYYYMMDD`). `Stamp::Day` maps it onto that
+  contract's session grid. Intraday bars use epoch seconds.
+- **Search.** `matching_symbols` supplies candidate listings. Selected `contract_details` requests
+  resolve missing names and ETF classification. US SMART symbols retain their original IDs.
+  Other listings keep their venue, currency and contract ID.
+- **Prices.** The reader deduplicates symbols and opens short market data streams in batches of
+  up to eight, with up to three seconds for the initial price. It avoids paid snapshot requests.
+  A previous close or a price without a verified trade time cannot trigger a live price alert.
 
 ## Options
 
@@ -71,7 +101,6 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   and its days fold from half hours. History is asked three times further back than a share's, as a
   thin contract has bars missing. A request is never longer than 365 days (the program wants years
   past that).
-- Contracts carry no delay mark, as shares carry none.
 - A share class (`BRKB` in a contract's root) does not reopen its chain from a chart.
 
 ## Connection
@@ -96,16 +125,18 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 
 ## The program's limits (kept by the gateway, not the venue)
 
-- History requests are spaced 450 ms apart (the program refuses identical requests inside 15 s, more
-  than 6 per contract in 2 s, and 60 small-bar requests in 10 minutes).
-- The newest bars of a chart come from **one `keepUpToDate` request per symbol, feed and bar size**
-  (`bars::Live`): the first ask sends it and waits for the bars; later asks (the chart refreshes every
-  5 s) are served from what it streamed since. At most 48 are kept, each dropped after 45 s unasked,
-  asking for more bars than it holds replaces it.
+- History requests are spaced 450 ms apart. Daily historical pages and continuous windows with
+  matching bounds can share a request. The cache retains up to 8,192 bars per page for 30 seconds
+  on recent windows or three minutes on older history. Larger responses still reach the caller.
+- Charts with live history share **one `keepUpToDate` request per symbol, feed and bar size**
+  (`bars::Live`). The app keeps up to 40 readers by default. Reserving lines for another app
+  lowers this cap. A reader expires after 45 seconds without a request. A deeper request can
+  replace it. These are local limits. Other applications can consume the same account's capacity.
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it
   sends the first bars and then nothing, with no error, so a request that has been silent for 60 s
   while the market is open is replaced (`bars::Patience`).
-- Older pages use one request per feed, `ending` where the chart's oldest bar begins.
+- Older pages of dated contracts use one request per feed, `ending` where the chart's oldest bar
+  begins. Continuous contracts use the blank end described above.
 - The reader releases its cached bars on idle expiry, error or replacement. A change
   of Gateway endpoint retires old readers. Session counters in Help count this process's
   requests only. Pacing refusals pause affected calls for 60 s, keeping other feeds available.

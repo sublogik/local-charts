@@ -49,7 +49,14 @@ fn hit(share: &Share) -> Option<SearchResult> {
             ),
         )
     };
-    Some(SearchResult::new(DataSource::Ibkr, label, id).fund(share.fund))
+    let label = if share.future.is_some() {
+        format!("{ticker}{NAME_SEPARATOR}{name}")
+    } else {
+        label
+    };
+    let mut hit = SearchResult::new(DataSource::Ibkr, label, id).fund(share.fund);
+    hit.future = share.future.clone().map(Box::new);
+    Some(hit)
 }
 
 impl SymbolSearch for Ibkr {
@@ -75,7 +82,10 @@ impl SymbolSearch for Ibkr {
             .gateway
             .search(&wire::ticker(&pattern))
             .map_err(provider_error)?;
-        let hits = shares.iter().filter_map(hit).collect();
+        let hits: Vec<_> = shares.iter().filter_map(hit).collect();
+        if hits.iter().any(|hit| hit.future.is_some()) {
+            return Ok(Found::answered(hits));
+        }
         Ok(Found::ranked(
             hits,
             pattern.to_uppercase(),

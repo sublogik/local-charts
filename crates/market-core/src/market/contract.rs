@@ -20,7 +20,6 @@ use std::time::Duration;
 
 use super::bucket::{Grid, VIETNAM_ZONE};
 use super::search_text::normalize;
-use super::session::forex;
 use crate::DataSource;
 
 /// What a contract is.
@@ -587,6 +586,46 @@ pub fn find(source: DataSource, symbol: &str) -> Option<&'static Contract> {
     listed_by(source).find(|contract| contract.symbol.eq_ignore_ascii_case(symbol))
 }
 
+/// The exchange's numeric terms only. A broker's own symbol, hours, data delay
+/// and volume rules never come from the feed that supplied the reference table.
+pub(super) struct FutureTerms {
+    pub tick: f64,
+    pub decimals: u8,
+    pub point_value: f64,
+}
+
+pub(super) fn broker_terms(source: DataSource, symbol: &str) -> Option<FutureTerms> {
+    use super::ibkr_listing;
+    let (code, venue) = match source {
+        DataSource::Schwab => (symbol.trim().strip_prefix('/')?, None),
+        DataSource::Ibkr => {
+            let listing = ibkr_listing::parse(symbol)?;
+            if !matches!(
+                listing.kind,
+                ibkr_listing::Kind::Future | ibkr_listing::Kind::ContinuousFuture
+            ) {
+                return None;
+            }
+            (listing.ticker, Some((listing.exchange, listing.currency)))
+        }
+        _ => return None,
+    };
+    let query = ibkr_listing::future_query(code)?;
+    if venue.is_some_and(|v| v != (query.exchange, query.currency)) {
+        return None;
+    }
+    let spec = listed_by(DataSource::Yahoo).find(|spec| {
+        spec.kind == ContractKind::Future && spec.symbol.strip_suffix("=F") == Some(query.root)
+    })?;
+    Some(FutureTerms {
+        tick: spec.tick,
+        decimals: spec.decimals,
+        // Both broker ids name the settlement currency. The CBOT table lists
+        // several contracts in cents, so one quoted point pays cents per bushel.
+        point_value: spec.multiplier / spec.units_per_money(),
+    })
+}
+
 impl Contract {
     /// Whether the market Yahoo describes with `kind` (`instrumentType` of a chart, `quoteType` of
     /// a quote) and `currency` is this one, not another that took its ticker.
@@ -646,22 +685,7 @@ impl Contract {
     /// day's last trade is at 14:20, and a week's is Friday's; none of them has a bar that runs
     /// to its bucket's end.
     pub fn bar_end_ms(&self, opened_ms: i64, next_ms: i64) -> i64 {
-        // A market that trades up to the bucket's end, whatever it did before, has a bar to it.
-        if self.trades_at(next_ms - 1) {
-            return next_ms;
-        }
-        // The latest close is within the last week of the bar: every market rests at the weekend.
-        let last_day = forex::trading_day(next_ms);
-        let first_day = forex::trading_day(opened_ms).max(last_day - 8) - 1;
-        (first_day..=last_day)
-            .rev()
-            .flat_map(|day| self.grid.session_stops_ms(day).rev())
-            .find(|stop| {
-                (opened_ms < *stop && *stop <= next_ms)
-                    && self.trades_at(stop - 1)
-                    && !self.trades_at(*stop)
-            })
-            .unwrap_or(next_ms)
+        self.grid.trading_day_end_ms(opened_ms, next_ms)
     }
 
     /// Whether `needle` (as [`normalize`] writes text) is a ticker of this contract.

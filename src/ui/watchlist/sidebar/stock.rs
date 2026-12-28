@@ -1,6 +1,7 @@
 //! A watchlist and its stock details can be folded independently. Opening
 //! the details follows the current chart even if the list has no such row.
 use super::*;
+use crate::service::ma_alerts::{Edit, Thresholds};
 use crate::service::screener::levels::Snapshot;
 use crate::ui::{kit, workspace::screener::ma};
 use egui::{Color32, Ui, pos2, vec2};
@@ -21,8 +22,14 @@ pub(crate) struct Detail {
     pub selected: Option<u16>,
     pub dollars: bool,
     pub retry: bool,
-    pub active_ma_alerts: u16,
-    pub toggle_ma_alert: Option<u8>,
+    pub alerts: Alerts,
+}
+
+#[derive(Default)]
+pub(crate) struct Alerts {
+    pub active: Thresholds,
+    pub edit: Option<Edit>,
+    pub has_regular_trade: bool,
 }
 
 fn fold(ui: &Ui, r: Rect, key: &str, name: &str, open: bool) -> bool {
@@ -99,8 +106,7 @@ impl Detail {
             self.market = Some(id.clone());
             self.data = None;
             self.retry = false;
-            self.active_ma_alerts = 0;
-            self.toggle_ma_alert = None;
+            self.alerts = Alerts::default();
         }
     }
     pub(super) fn show(&mut self, ui: &mut Ui, id: &InstrumentId) {
@@ -157,28 +163,14 @@ impl Detail {
             Some(Ok(snapshot)) => {
                 let snapshot = *snapshot;
                 let selected = self.selected.unwrap_or(ALL_MAS);
-                render(
-                    ui,
-                    snapshot,
-                    selected,
-                    &mut self.dollars,
-                    self.active_ma_alerts,
-                    &mut self.toggle_ma_alert,
-                );
+                render(ui, snapshot, selected, &mut self.dollars, &mut self.alerts);
             }
         }
         ui.add_space(8.0);
     }
 }
 
-fn render(
-    ui: &mut Ui,
-    snapshot: Snapshot,
-    selected: u16,
-    dollars: &mut bool,
-    active_ma_alerts: u16,
-    toggle_ma_alert: &mut Option<u8>,
-) {
+fn render(ui: &mut Ui, snapshot: Snapshot, selected: u16, dollars: &mut bool, alerts: &mut Alerts) {
     let levels = &snapshot.levels;
     let fg = theme::text_primary();
     let gray = theme::text_secondary();
@@ -326,18 +318,51 @@ fn render(
                 .hline(row.x_range(), row.top(), Stroke::new(1.0, theme::ink(25)));
         }
         let label_rect = cell(row, 0);
-        let armed = (active_ma_alerts & (1u16 << i)) != 0;
+        let d = levels.distance(i);
+        let active = alerts.active[i];
+        let armed = active.is_some();
+        let enabled = armed || d.is_some();
         let ma_resp = crate::ui::accessibility::label(
             ui.interact(
                 label_rect,
                 ui.scope_id().with(("ma-alert", i)),
-                Sense::click(),
-            )
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text(tr!("Toggle MA alert (0.25%)")),
+                if enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
+            ),
             &ma::name(i),
         );
-        if ma_resp.hovered() {
+        if enabled {
+            let button = ma_resp
+                .clone()
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            button.clone().on_hover_ui(|ui| {
+                if let Some(value) = active {
+                    ui.strong(threshold_label(value));
+                    ui.label(tr!("Click to remove. Right-click to change the alert."));
+                } else {
+                    ui.strong(tr!("Toggle MA alert (0.25%)"));
+                    ui.label(tr!("Right-click to choose a distance or crossing only."));
+                }
+                ui.label(tr!("Uses live regular-session quotes and today’s averages while Local Charts is open. No extra data requests."));
+            });
+            if button.clicked() {
+                alerts.edit = Some(Edit {
+                    ma_index: i as u8,
+                    within_pct: (!armed).then_some(0.25),
+                });
+            }
+            if d.is_some() {
+                alert_menu(ui, &button, i as u8, alerts);
+            }
+        } else {
+            ma_resp.clone().on_hover_text(tr!(
+                "A dash means there is not enough history for that average."
+            ));
+        }
+        if enabled && ma_resp.hovered() {
             ui.painter()
                 .rect_filled(label_rect.expand2(vec2(2.0, 0.0)), 3.0, theme::ink(14));
         }
@@ -366,10 +391,6 @@ fn render(
                 theme::text_primary(),
             );
         }
-        if ma_resp.clicked() {
-            *toggle_ma_alert = Some(i as u8);
-        }
-        let d = levels.distance(i);
         for j in 1..4 {
             let (text, color) = match d {
                 Some(v) if j == 1 => (ma::money(v.level), fg),
@@ -395,6 +416,28 @@ fn render(
             );
         }
     }
+    if alerts.active.iter().enumerate().any(|(i, rule)| {
+        rule.is_some()
+            && (!alerts.has_regular_trade
+                || levels.distance(i).is_none()
+                || levels.day != session::local_day(crate::clock::now_ms()))
+    }) {
+        egui::Frame::new()
+            .inner_margin(egui::Margin::symmetric(10, 6))
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(kit::text(
+                        tr!(
+                            "MA alerts wait for a live regular-session quote and today’s averages."
+                        ),
+                        11.5,
+                        kit::REGULAR,
+                        gray,
+                    ))
+                    .wrap(),
+                );
+            });
+    }
     if levels.levels.iter().any(Option::is_none) {
         egui::Frame::new()
             .inner_margin(egui::Margin::symmetric(10, 6))
@@ -410,6 +453,51 @@ fn render(
                 );
             });
     }
+}
+
+fn threshold_label(value: f64) -> String {
+    if value == 0.0 {
+        tr!("Crossing only").to_owned()
+    } else {
+        tr!("Within {gap}%", gap = format!("{value:.2}"))
+    }
+}
+
+fn alert_menu(ui: &Ui, button: &egui::Response, ma_index: u8, alerts: &mut Alerts) {
+    if !button.secondary_clicked()
+        && !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(button))
+    {
+        return;
+    }
+    let thresholds = [0.0, 0.10, 0.25, 0.50, 1.0];
+    let labels = thresholds.map(threshold_label);
+    let mut rows: Vec<_> = labels.iter().map(|label| (label.as_str(), None)).collect();
+    rows.push((tr!("Off"), None));
+    let current = alerts.active[usize::from(ma_index)];
+    kit::fitted_context_menu(ui, button, &rows, |ui| {
+        for (value, label) in thresholds.iter().zip(&labels) {
+            let within_pct = Some(*value);
+            if kit::menu_item_marked(ui, Icon::Check, label, current == within_pct) {
+                if current != within_pct {
+                    alerts.edit = Some(Edit {
+                        ma_index,
+                        within_pct,
+                    });
+                }
+                ui.close();
+            }
+        }
+        kit::menu_separator(ui);
+        if kit::menu_item_marked(ui, Icon::Check, tr!("Off"), current.is_none()) {
+            if current.is_some() {
+                alerts.edit = Some(Edit {
+                    ma_index,
+                    within_pct: None,
+                });
+            }
+            ui.close();
+        }
+    });
 }
 
 #[cfg(test)]
@@ -428,6 +516,74 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn ma_alert_menu_sets_crossing_only_and_clicks_toggle_available_levels() {
+        use crate::ui::render_tests::Clicker;
+        let id = InstrumentId::new(DataSource::Yahoo, "AAPL");
+        let day = days_from_civil(2026, 6, 17);
+        let mut averages = [Some(102.0); 12];
+        averages[11] = None;
+        let mut detail = Detail {
+            data: Some(Ok(Snapshot {
+                fetched_ms: session::open_ms(day) + 60_000,
+                levels: MovingAverages {
+                    day,
+                    close: 100.0,
+                    levels: averages,
+                },
+            })),
+            ..Default::default()
+        };
+        let mut ui = Clicker::new(vec2(330.0, 545.0));
+        let mut render = |ui: &mut Ui| detail.show(ui, &id);
+        ui.frame(Vec::new(), &mut render);
+        ui.click_text("200M", &mut render);
+        assert!(detail.alerts.edit.is_none());
+        ui.click_text("20D", &mut |ui| detail.show(ui, &id));
+        assert_eq!(
+            detail.alerts.edit.take(),
+            Some(Edit {
+                ma_index: 0,
+                within_pct: Some(0.25)
+            })
+        );
+        detail.alerts.active[0] = Some(0.25);
+        let mut render = |ui: &mut Ui| detail.show(ui, &id);
+        ui.frame(Vec::new(), &mut render);
+        let pos = ui.rects_of("20D")[0].center();
+        let secondary = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        ui.frame(vec![egui::Event::PointerMoved(pos)], &mut render);
+        ui.frame(vec![secondary(true)], &mut render);
+        ui.frame(vec![secondary(false)], &mut render);
+        ui.frame(Vec::new(), &mut render);
+        assert!(ui.popup_open());
+        if crate::ui::render_tests::gallery_dir().is_some() {
+            ui.save("ma-alert-menu", &mut render);
+        }
+        ui.click_text("Crossing only", &mut render);
+        assert_eq!(
+            detail.alerts.edit.take(),
+            Some(Edit {
+                ma_index: 0,
+                within_pct: Some(0.0)
+            })
+        );
+        detail.alerts.active[0] = Some(0.0);
+        ui.click_text("20D", &mut |ui| detail.show(ui, &id));
+        assert_eq!(
+            detail.alerts.edit.take(),
+            Some(Edit {
+                ma_index: 0,
+                within_pct: None
+            })
+        );
     }
 
     #[test]

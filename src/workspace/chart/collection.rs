@@ -932,6 +932,7 @@ mod tests {
         let mut workspace = empty_workspace(8);
         let result = SearchResult {
             etf: false,
+            future: None,
             symbol: "MCADE/USDC".into(),
             full_symbol: "7pWfX2LongPairAddress".into(),
             source: DataSource::DexScreener,
@@ -958,6 +959,7 @@ mod tests {
         let mut workspace = empty_workspace(8);
         let hit = |symbol: &str, id: &str| SearchResult {
             etf: false,
+            future: None,
             symbol: symbol.into(),
             full_symbol: id.into(),
             source: DataSource::Hyperliquid,

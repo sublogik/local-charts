@@ -672,6 +672,7 @@ fn status_line(facts: &Facts) -> Vec<Entry> {
         vec![
             switch(StatusItem::ChartValues, tr!("Chart values")),
             switch(StatusItem::BarChange, tr!("Bar change values")),
+            switch(StatusItem::MarketSession, tr!("Market session")),
         ],
         vec![
             switch(StatusItem::Titles, tr!("Indicator titles")),

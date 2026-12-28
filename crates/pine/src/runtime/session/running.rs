@@ -202,15 +202,22 @@ impl Session {
     /// the series' values, on a series whose values are no price.
     fn refusal(&self) -> Option<Diagnostic> {
         (self.program.declaration.strategy.is_some() && !self.symbol.simulates_orders).then(|| {
-            Diagnostic::error(
-                "PINE4045",
-                DiagnosticCategory::Runtime,
+            let reason = if self.symbol.kind == "futures" && self.symbol.point_value > 0.0 {
+                format!("A strategy needs a dated futures contract. Use {} for historical analysis only.", self.symbol.ticker_id)
+            } else if self.symbol.point_value <= 0.0 {
+                format!("A strategy cannot run on {} because the contract size is unknown.", self.symbol.ticker_id)
+            } else {
                 format!(
                     "A strategy cannot run on {}: its values are not prices. Run it on a price \
                      series and read this one with request.security(), or set what the series \
                      measures to Price in Settings ▸ Custom Sources.",
                     self.symbol.ticker_id
-                ),
+                )
+            };
+            Diagnostic::error(
+                "PINE4045",
+                DiagnosticCategory::Runtime,
+                reason,
                 SourceRange::default(),
             )
         })

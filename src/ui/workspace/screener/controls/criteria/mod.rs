@@ -6,8 +6,8 @@ use crate::ui::fundamentals::labels;
 use Comparison::*;
 use Metric::*;
 use local_charts_market_core::screener::{
-    Comparison, Field, Filters, MaProximity, Metric, Performance, ProximitySide, ProximityUnit,
-    Rule,
+    Comparison, Field, Filters, MaProximity, MaRequirement, MaSelection, Metric, Performance,
+    ProximitySide, ProximityUnit, Rule,
 };
 pub(super) mod editor;
 mod ribbon;
@@ -34,7 +34,7 @@ pub(in crate::ui::workspace::screener) struct Draft {
     original: Option<Field>,
     custom_horizon: bool,
     rule: Rule,
-    proximity: MaProximity,
+    selection: MaSelection,
     period: String,
     value: String,
     upper: String,
@@ -86,6 +86,7 @@ impl Draft {
 struct Quick {
     id: Metric,
     key: Field,
+    unit: ProximityUnit,
     value: String,
     focus: bool,
 }
@@ -176,6 +177,7 @@ pub(in crate::ui::workspace::screener) fn name(id: Metric) -> &'static str {
         BearRun => tr!("Consecutive down bars"),
         DistanceHigh52 => "52W High Δ %",
         DistanceLow52 => "52W Low Δ %",
+        MaSelected => tr!("Near selected MAs"),
         MaDistance => tr!("MA distance"),
         Report(i) | Growth(i) => financial::field(i)
             .map(labels::metric)
@@ -234,7 +236,17 @@ fn operator(op: Comparison) -> &'static str {
         Between => "↔",
     }
 }
-fn limits(id: Metric, r: Rule) -> String {
+/// Proximity rules follow their chosen unit in the editor, ribbon and inline input.
+fn amount_metric(id: Metric, unit: ProximityUnit) -> Metric {
+    if matches!(id, MaSelected | MaDistance) && unit == ProximityUnit::Dollars {
+        Price
+    } else {
+        id
+    }
+}
+
+fn limits(id: Metric, r: Rule, unit: ProximityUnit) -> String {
+    let id = amount_metric(id, unit);
     if id == Candle {
         return "✓".to_owned();
     }
@@ -245,10 +257,11 @@ fn limits(id: Metric, r: Rule) -> String {
         left
     }
 }
-fn normalized(id: Metric, mut r: Rule, v: &str, upper: &str) -> Option<Rule> {
-    r.value = amount::parse(id, v)?;
+fn normalized(id: Metric, mut r: Rule, unit: ProximityUnit, v: &str, upper: &str) -> Option<Rule> {
+    let amount = amount_metric(id, unit);
+    r.value = amount::parse(amount, v)?;
     if r.comparison == Between {
-        r.upper = amount::parse(id, upper)?;
+        r.upper = amount::parse(amount, upper)?;
     }
     id.valid(r).then_some(r)
 }
@@ -257,7 +270,7 @@ fn apply_with_proximity(
     id: Metric,
     old: Option<Field>,
     rule: Option<Rule>,
-    proximity: Option<MaProximity>,
+    selection: Option<MaSelection>,
 ) {
     let p = prefs.preset;
     let mut f = prefs.filters();
@@ -269,10 +282,14 @@ fn apply_with_proximity(
         return;
     }
     if f.edit(p, id, old, rule) {
-        if let (Some(r), Some(mode)) = (rule, proximity)
-            && id == MaDistance
-        {
-            f.set_ma_proximity(r.period, mode);
+        if let (Some(r), Some(group)) = (rule, selection) {
+            match id {
+                MaDistance => {
+                    f.set_ma_proximity(r.period, group.proximity);
+                }
+                MaSelected if !f.set_ma_selection(group) => return,
+                _ => {}
+            }
         }
         prefs.set_filters(f);
         if id.extended() && rule.is_some() {
@@ -313,20 +330,46 @@ impl Desk {
         if id == MarketCap && !prefs.using_list() {
             rule.comparison = AtLeast;
         }
+        let mut selection = MaSelection::default();
+        match id {
+            MaSelected => {
+                selection = prefs.filters().ma_selection().unwrap_or_else(|| {
+                    let visible = prefs.selected_mas & ALL_MAS;
+                    MaSelection {
+                        mask: if visible == 0 { ALL_MAS } else { visible },
+                        proximity: MaProximity {
+                            unit: if prefs.ma_dollars {
+                                ProximityUnit::Dollars
+                            } else {
+                                ProximityUnit::Percent
+                            },
+                            ..MaProximity::default()
+                        },
+                        ..MaSelection::default()
+                    }
+                });
+            }
+            MaDistance => selection.proximity = prefs.filters().ma_proximity(rule.period),
+            _ => {}
+        }
+        let amount = amount_metric(id, selection.proximity.unit);
         self.quick = None;
         self.draft = Some(Draft {
             id,
             original: original.map(|r| r.field(id)),
             custom_horizon: id.months() && Performance::index(rule).is_none(),
             rule,
-            proximity: if id == MaDistance {
-                prefs.filters().ma_proximity(rule.period)
+            selection,
+            period: if id == MaSelected {
+                match selection.requirement {
+                    MaRequirement::AtLeast(n) => n.to_string(),
+                    _ => selection.mask.count_ones().min(2).to_string(),
+                }
             } else {
-                MaProximity::default()
+                rule.period.to_string()
             },
-            period: rule.period.to_string(),
-            value: caption(id, rule.value),
-            upper: caption(id, rule.upper),
+            value: caption(amount, rule.value),
+            upper: caption(amount, rule.upper),
         });
     }
     pub fn show_editor(&mut self, ui: &mut Ui, prefs: &mut Preferences, rect: Rect) {
@@ -369,10 +412,12 @@ impl Desk {
                             Adr => tr!("Average daily range"),
                             Atr => tr!("Average true range"),
                             Rsi => tr!("Relative strength index"),
+                            MaDistance | MaSelected => tr!("Moving averages"),
                             _ => "",
                         })
                         .to_lowercase()
                         .contains(&q)
+                        || (matches!(id, MaSelected | MaDistance) && "sma".contains(&q))
                         || financial::alias(*id).contains(&q)
                         || (matches!(id, Growth(_))
                             && format!("{} growth", name(*id).to_lowercase()).contains(&q))
@@ -491,7 +536,7 @@ impl Quick {
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             return true;
         }
-        let next = normalized(self.id, rule, &self.value, "");
+        let next = normalized(self.id, rule, self.unit, &self.value, "");
         let remove = self.id == MarketCap && next.is_some_and(|r| r.value == 0.);
         if response.lost_focus() || commit {
             if remove {
@@ -509,7 +554,7 @@ impl Quick {
             }
         }
         let text = next
-            .map(|r| caption(self.id, r.value))
+            .map(|r| caption(amount_metric(self.id, self.unit), r.value))
             .unwrap_or_else(|| tr!("Invalid value").to_owned());
         let ink = if next.is_some() {
             theme::text_secondary()
@@ -520,5 +565,79 @@ impl Quick {
             .hline(r.x_range(), r.bottom(), Stroke::new(1., ink));
         response.on_hover_text(text);
         false
+    }
+}
+
+/// Shared by the ranking dropdown and the staged filter. They keep separate masks.
+pub(super) fn average_grid(ui: &mut Ui, mask: &mut u16) {
+    let fg = theme::text_primary();
+    for (row, unit) in ["1D", "1W", "1M"].into_iter().enumerate() {
+        let bar = strip(ui, 38.0);
+        let y = bar.center().y;
+        let label_width = (bar.width() * 0.17).min(44.);
+        let start = bar.left() + label_width;
+        let cell = (bar.width() - label_width) / 4.;
+        let group = hit(
+            ui,
+            at(bar.left(), y, label_width - 2., 30.0),
+            ("group", row),
+            unit,
+        );
+        hover(ui, &group);
+        ma::label(
+            ui,
+            group.rect.shrink2(vec2(5.0, 0.0)),
+            unit,
+            false,
+            theme::text_secondary(),
+            12.0,
+            kit::SEMIBOLD,
+        );
+        if group.clicked() {
+            let bits = 15 << (row * 4);
+            if *mask & bits == bits {
+                *mask &= !bits;
+            } else {
+                *mask |= bits;
+            }
+        }
+        for col in 0..4 {
+            let i = row * 4 + col;
+            let bit = 1u16 << i;
+            let text = ma::name(i);
+            let r = at(start + col as f32 * cell, y, cell - 2., 30.0);
+            let pick = hit(ui, r, ("eligible", i), &text);
+            hover(ui, &pick);
+            if pick.clicked() {
+                *mask ^= bit;
+            }
+            let mark = at(r.left() + 4.0, y, 13.0, 13.0);
+            let on = *mask & bit != 0;
+            if on {
+                ui.painter().rect_filled(mark, 3.0, ma::color(i));
+                icons::paint(
+                    ui.painter(),
+                    mark.shrink(1.5),
+                    Icon::Check,
+                    theme::background(),
+                );
+            } else {
+                ui.painter().rect_stroke(
+                    mark,
+                    3.0,
+                    Stroke::new(1.0, theme::text_secondary()),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            ma::label(
+                ui,
+                r.with_min_x(r.left() + 21.0),
+                &text[..text.len() - 1],
+                false,
+                if on { fg } else { theme::text_secondary() },
+                12.5,
+                kit::MEDIUM,
+            );
+        }
     }
 }

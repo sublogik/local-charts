@@ -67,6 +67,10 @@ the price chart's own scale. The title is `shorttitle`, else the
 The values line above the rows leaves out what a row says: the volume while the Volume row shows
 its value, and scripts' own candles.
 
+The built-in daily, weekly and monthly SMA groups and ADR show a small information icon when a visible plot has no value at the selected bar. Hover over the name to see the configured lookbacks for just those missing values. Each length uses its requested timeframe. A monthly SMA of 200 needs 200 monthly bars even on a one-minute chart. The chart does not infer how much history a provider holds from the number of candles on screen.
+
+While the indicator is still calculating, a slow run shows the loading indicator. A failed calculation has a warning. Neither state is treated as a completed study with insufficient history. Hidden plots and snapshots omit these hints. Hovering never requests more bars.
+
 ## State
 
 `PersistedChart.legend_collapsed` (left out while rows show). Hiding a script keeps its pane from the

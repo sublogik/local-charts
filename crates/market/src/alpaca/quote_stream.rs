@@ -281,13 +281,15 @@ mod tests {
                 {"T":"subscription","trades":["AAPL"]},
                 {"T":"t","S":"AAPL","i":1,"x":"D","p":190.5,"s":2,
                  "t":"2024-01-16T15:00:00.123456789Z","c":["@"],"z":"C"},
-                {"T":"t","S":"TSLA","p":0,"t":"2024-01-16T15:00:00Z"}]"#,
+                {"T":"t","S":"TSLA","p":0,"t":"2024-01-16T15:00:00Z"},
+                {"T":"t","S":"MSFT","p":108.0}]"#,
         );
         assert_eq!(ticks.len(), 1);
         let tick = &ticks[0];
         assert_eq!(tick.source, DataSource::Alpaca);
         assert_eq!(tick.product_id, "AAPL");
         assert_eq!(tick.quote.price, 190.5);
+        assert!(!tick.quote.trade_time_unknown && !tick.quote.previous_close_only);
         assert_eq!(
             tick.quote.timestamp_ms,
             parse_iso8601("2024-01-16T15:00:00.123456789Z")

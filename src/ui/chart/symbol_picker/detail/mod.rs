@@ -34,6 +34,7 @@ use layout::PAD;
 use local_charts_market::venue::search::{EventStats, SearchResult};
 use local_charts_market_core::market::asset_name::AssetNames;
 use local_charts_market_core::market::option;
+use local_charts_market_core::market::session::clock::{Hours, Phase};
 use local_charts_market_core::{DataSource, InstrumentId};
 
 /// The artwork of a prediction market, and of a crypto or stock market.
@@ -85,6 +86,13 @@ pub fn show(ui: &mut Ui, area: Rect, detail: &Detail, chart: &mut PreviewChart) 
     let mut body = ui.new_child(UiBuilder::new().max_rect(above));
     body.set_clip_rect(above.intersect(ui.clip_rect()));
     match detail.item {
+        Item::Family(family) => {
+            if let Some(result) = family.market() {
+                out.related = market(&mut body, area, result, detail, chart);
+            } else {
+                super::results::note_line(&mut body, tr!("Choose a dated contract to see quotes."));
+            }
+        }
         Item::Market(result) if !result.source.is_prediction_market() => {
             out.related = market(&mut body, area, result, detail, chart);
         }
@@ -520,10 +528,14 @@ fn price_line(
     quote: Option<&WatchlistQuote>,
 ) -> f32 {
     let source = result.source;
+    // History-only symbols never show a loading quote or the previous highlight's price.
+    let continuous = source.is_continuous_future(&result.full_symbol);
+    let quote = quote.filter(|_| !continuous);
     // What the watchlist shows: the regular session's figures while it is shut.
     let shown = quote.map(WatchlistQuote::shown).unwrap_or_default();
     let Some(last) = shown.last else {
         let text = match quote {
+            _ if continuous => tr!("Historical data only"),
             Some(quote) if quote.note.is_some() => quote.note.as_deref().unwrap_or_default(),
             Some(quote) if quote.freshness == Freshness::Unsupported => {
                 tr!("No quotes for this market")
@@ -581,11 +593,41 @@ fn price_line(
     height
 }
 
-/// Whether the market trades now: crypto around the clock, a share, a future or a biquote market
-/// when its quote says so. `None` while it has not said.
+/// The session of a broker listing comes from the same exchange clock as the chart header.
+/// The last print does not make an exchange open, and unknown hours never imply 24/7.
+fn broker_status(source: DataSource, symbol: &str, now_ms: i64) -> Option<(&'static str, bool)> {
+    if source.is_continuous_future(symbol) {
+        return Some((tr!("Continuous"), false));
+    }
+    let hours = Hours::for_market(source, symbol)?;
+    Some(match hours.phase(now_ms) {
+        Phase::Closed => (tr!("Market closed"), false),
+        Phase::Open if hours == Hours::Continuous => (tr!("Open 24/7"), true),
+        Phase::Open => (tr!("Market open"), true),
+        Phase::Extended(session) => (crate::model::labels::extended_session(session), true),
+    })
+}
+
+/// Provider-reported freshness stays visible, including for delayed and unverified quotes.
 fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'static str, bool)> {
     let (source, symbol) = result.source.hours_market(&result.full_symbol);
     let symbol = &*symbol;
+    if matches!(
+        source,
+        DataSource::Ibkr | DataSource::Schwab | DataSource::Massive
+    ) {
+        if !source.is_continuous_future(symbol)
+            && let Some(
+                state @ (Freshness::Delayed
+                | Freshness::Frozen
+                | Freshness::Unverified
+                | Freshness::PreviousClose),
+            ) = quote.map(|quote| quote.freshness)
+        {
+            return Some((state.label(), false));
+        }
+        return broker_status(source, symbol, crate::clock::now_ms());
+    }
     let hours = MarketHours::for_market(source, symbol);
     if hours.is_stock_session()
         || matches!(
@@ -606,7 +648,9 @@ fn status(result: &SearchResult, quote: Option<&WatchlistQuote>) -> Option<(&'st
     {
         return match quote.map(|quote| quote.freshness) {
             Some(Freshness::Live) => Some((tr!("Market open"), true)),
-            Some(Freshness::Delayed) => Some((Freshness::Delayed.label(), false)),
+            Some(status @ (Freshness::Delayed | Freshness::Frozen | Freshness::Unverified)) => {
+                Some((status.label(), false))
+            }
             Some(Freshness::PreviousClose) => Some((Freshness::PreviousClose.label(), false)),
             Some(Freshness::MarketClosed) => Some((tr!("Market closed"), false)),
             _ => None,
@@ -662,6 +706,12 @@ fn listing_line(ui: &Ui, line: Rect, result: &SearchResult, quote: Option<&Watch
 
 /// `Binance · Spot`.
 fn venue_text(result: &SearchResult) -> String {
+    if result.source.is_continuous_future(&result.full_symbol)
+        && let Some(listing) =
+            local_charts_market_core::market::ibkr_listing::parse(&result.full_symbol)
+    {
+        return format!("IBKR · {} · {}", listing.exchange, listing.currency);
+    }
     let kind = match trading_kind(result) {
         // The kind of this market, which one source's markets need not share.
         "" => hit_kind(result),
@@ -745,6 +795,57 @@ mod tests {
         let trading = status(&token, Some(&quoted(Freshness::Live)));
         assert_eq!(trading.map(|(_, open)| open), Some(true));
         assert_eq!(status(&token, None), None);
+    }
+
+    #[test]
+    fn broker_previews_use_exchange_hours_and_keep_delayed_quotes_labelled() {
+        use DataSource::{Ibkr, Massive, Schwab};
+        let utc = |day: i64, hour: i64| {
+            local_charts_market_core::calendar::days_from_civil(2026, 12, day) * 86_400_000
+                + hour * 3_600_000_i64
+        };
+        for (source, symbol) in [
+            (Schwab, "NVDA"),
+            (Schwab, "$SPX"),
+            (Schwab, "/MES"),
+            (Schwab, "EUR/USD"),
+            (Massive, "NVDA"),
+            (Massive, "I:SPX"),
+            (Massive, "C:EURUSD"),
+            (Ibkr, "MESH7@CME.USD.FUT.1"),
+        ] {
+            assert_eq!(
+                broker_status(source, symbol, utc(26, 16)),
+                Some(("Market closed", false)),
+                "{symbol}"
+            );
+            assert_eq!(
+                broker_status(source, symbol, utc(28, 16)),
+                Some(("Market open", true)),
+                "{symbol}"
+            );
+        }
+        assert_eq!(
+            broker_status(Massive, "X:BTCUSD", utc(26, 16)),
+            Some(("Open 24/7", true))
+        );
+        assert_eq!(
+            broker_status(Ibkr, "NVDA", utc(28, 10)),
+            Some(("Pre-market", true))
+        );
+        assert_eq!(
+            broker_status(Ibkr, "MES@CME.USD.CONTFUT.1", utc(28, 16)),
+            Some(("Continuous", false))
+        );
+        let delayed = WatchlistQuote {
+            freshness: Freshness::Delayed,
+            ..Default::default()
+        };
+        let market = SearchResult::new(Schwab, "/MES", "/MES");
+        assert_eq!(
+            status(&market, Some(&delayed)),
+            Some((Freshness::Delayed.label(), false))
+        );
     }
 
     #[test]
@@ -887,6 +988,7 @@ mod tests {
         let words = |symbol: &str| {
             let hit = SearchResult {
                 etf: false,
+                future: None,
                 symbol: format!("{symbol} — An index"),
                 full_symbol: symbol.to_owned(),
                 source: DataSource::Yahoo,

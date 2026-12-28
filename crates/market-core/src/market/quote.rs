@@ -64,6 +64,30 @@ pub struct OwnReading {
     pub value: f64,
 }
 
+/// Which market-data mode the program delivered for a price stream.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MarketDataKind {
+    #[default]
+    Unknown,
+    Realtime,
+    Frozen,
+    Delayed,
+    DelayedFrozen,
+}
+
+impl MarketDataKind {
+    pub fn is_delayed(self) -> bool {
+        matches!(self, Self::Delayed | Self::DelayedFrozen)
+    }
+}
+
+/// The feed and local arrival time of a broker quote. The trade time is independent.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct QuoteDelivery {
+    pub kind: MarketDataKind,
+    pub received_at_ms: i64,
+}
+
 /// A provider's answer for one market, before it becomes a row value. Mirrors the
 /// Swift `SourceQuote`: only what the quote endpoints really return.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +100,8 @@ pub struct SourceQuote {
     /// `timestamp_ms` is when the source answered, not when `price` was traded, which may be long
     /// before (Bitstamp's ticker). The price is shown, and no price alert judges it by that time.
     pub trade_time_unknown: bool,
+    /// Present when the broker reports its feed mode, including an unconfirmed mode.
+    pub delivery: Option<QuoteDelivery>,
     /// The price outside the regular session, from a source whose markets have one.
     pub extended: Option<ExtendedQuote>,
     /// The source says the market is shut, so the price is its last one. False where a source

@@ -1,6 +1,8 @@
 //! Numeric filters use the same values in the editor, in the table and on
 //! the worker. A missing measurement never passes an enabled condition.
-use super::{Cap, Extended, Filters, MaProximity, Metrics, Preset};
+use super::{
+    ALL_MAS, Cap, Extended, Filters, MaProximity, Metrics, MovingAverages, PERIODS, Preset,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
@@ -25,6 +27,7 @@ pub enum Metric {
     Return,
     Rsi,
     Volume,
+    MaSelected,
     MaDistance,
     Open,
     High,
@@ -168,17 +171,18 @@ impl Rule {
             format!("{}M", self.period)
         }
     }
-    pub fn accepts(self, measurement: Option<f64>) -> bool {
-        let Some(v) = measurement.filter(|n| n.is_finite()) else {
-            return false;
-        };
-        match self.comparison {
+    fn verdict(self, measurement: Option<f64>) -> Option<bool> {
+        let v = measurement.filter(|n| n.is_finite())?;
+        Some(match self.comparison {
             AtLeast => v >= self.value,
             Above => v > self.value,
             AtMost => v <= self.value,
             Below => v < self.value,
             Between => (self.value..=self.upper).contains(&v),
-        }
+        })
+    }
+    pub fn accepts(self, measurement: Option<f64>) -> bool {
+        self.verdict(measurement) == Some(true)
     }
     pub fn floor(self) -> Option<f64> {
         matches!(self.comparison, AtLeast | Above | Between).then_some(self.value)
@@ -209,7 +213,7 @@ impl Metric {
     pub fn statement(self) -> bool {
         matches!(self, Report(_) | Growth(_))
     }
-    pub const ALL: [Self; 85] = [
+    pub const ALL: [Self; 86] = [
         Adr,
         Atr,
         AverageVolume,
@@ -230,6 +234,7 @@ impl Metric {
         Return,
         Rsi,
         Volume,
+        MaSelected,
         MaDistance,
         Open,
         High,
@@ -492,6 +497,7 @@ impl Metric {
             Return => (Above, 10., months),
             Rsi => (Below, 30., 14),
             Volume => (AtLeast, 1_000_000., 0),
+            MaSelected => (AtMost, 0.25, 0),
             MaDistance => (AtMost, 1., 3),
             Open => (AtLeast, 5f64, 0),
             High => (AtLeast, 5f64, 0),
@@ -594,6 +600,8 @@ impl Metric {
                 key < 9 && rule.period == 0
             } else if self == Candle {
                 usize::from(rule.period) < super::PATTERNS.len()
+            } else if self == MaSelected {
+                rule.period == 0 && rule.comparison == AtMost
             } else if self == MaDistance {
                 rule.period < 12
             } else {
@@ -653,6 +661,71 @@ impl Metric {
         }
     }
 }
+/// A group counts distinct qualifying levels. Each separate MA distance rule remains mandatory.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MaRequirement {
+    #[default]
+    Any,
+    AtLeast(u8),
+    All,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MaSelection {
+    pub mask: u16,
+    pub requirement: MaRequirement,
+    pub proximity: MaProximity,
+}
+
+impl Default for MaSelection {
+    fn default() -> Self {
+        Self {
+            mask: ALL_MAS,
+            requirement: MaRequirement::Any,
+            proximity: MaProximity::default(),
+        }
+    }
+}
+
+impl MaSelection {
+    pub fn required(self) -> u32 {
+        match self.requirement {
+            MaRequirement::Any => 1,
+            MaRequirement::AtLeast(count) => u32::from(count),
+            MaRequirement::All => self.mask.count_ones(),
+        }
+    }
+
+    pub fn valid(self) -> bool {
+        self.mask & !ALL_MAS == 0 && (1..=self.mask.count_ones()).contains(&self.required())
+    }
+
+    /// Return a mask in the same order as MovingAverages::levels for the result table.
+    pub fn hits(self, averages: &MovingAverages, limit: f64) -> u16 {
+        (0..averages.levels.len()).fold(0, |hits, i| {
+            let bit = 1 << i;
+            if self.mask & bit != 0 && averages.within(i, limit, self.proximity) {
+                hits | bit
+            } else {
+                hits
+            }
+        })
+    }
+}
+
+/// Unknown inputs are not failures. A definite failure still wins regardless of rule order.
+fn all_conditions(results: impl Iterator<Item = Option<bool>>) -> Option<bool> {
+    let mut matched = Some(true);
+    for result in results {
+        match result {
+            Some(false) => return Some(false),
+            None => matched = None,
+            Some(true) => {}
+        }
+    }
+    matched
+}
+
 impl Filters {
     fn base(&self, preset: Preset, id: Metric) -> Option<Rule> {
         let mut rule = id.suggested(preset);
@@ -698,7 +771,10 @@ impl Filters {
         }) {
             return false;
         }
-        let removed_ma = if id == MaDistance && value.is_none() {
+        if id == MaSelected {
+            self.ma_selection = value.map(|_| self.ma_selection.unwrap_or_default());
+        }
+        let removed_ma = if id == MaDistance {
             self.rule(preset, MaDistance).map(|r| r.period)
         } else {
             None
@@ -715,12 +791,20 @@ impl Filters {
             self.edits.insert(id, value);
         }
         if let Some(period) = removed_ma
-            && !self
-                .active(preset)
-                .any(|(other, r)| other == MaDistance && r.period == period)
+            && value.is_none_or(|rule| rule.period != period)
         {
             self.ma_proximity.remove(&period);
         }
+        true
+    }
+    pub fn ma_selection(&self) -> Option<MaSelection> {
+        self.ma_selection
+    }
+    pub fn set_ma_selection(&mut self, selection: MaSelection) -> bool {
+        if self.ma_selection.is_none() || !selection.valid() {
+            return false;
+        }
+        self.ma_selection = Some(selection);
         true
     }
     pub fn ma_proximity(&self, period: u16) -> MaProximity {
@@ -773,13 +857,9 @@ impl Filters {
                 self.repeats[i].1 = rule;
             } else {
                 self.repeats.remove(i);
-                if id == MaDistance
-                    && !self
-                        .active(preset)
-                        .any(|(other, r)| other == MaDistance && r.period == key.period)
-                {
-                    self.ma_proximity.remove(&key.period);
-                }
+            }
+            if id == MaDistance && next.is_none_or(|r| r.period != key.period) {
+                self.ma_proximity.remove(&key.period);
             }
         } else {
             return self.set(preset, id, next);
@@ -791,7 +871,9 @@ impl Filters {
             return false;
         }
         let mut seen = std::collections::BTreeSet::new();
-        self.ma_proximity.keys().all(|&period| period < 12)
+        self.ma_selection.is_some() == self.rule(preset, MaSelected).is_some()
+            && self.ma_selection.is_none_or(MaSelection::valid)
+            && self.ma_proximity.keys().all(|&period| period < 12)
             && self.repeats.iter().all(|&(id, r)| {
                 id.repeatable()
                     && self.rule(preset, id).is_some()
@@ -815,60 +897,140 @@ impl Filters {
     /// Avoid downloading older series for candidates already disqualified
     /// by an independent daily filter.
     pub fn matches_short_history(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
-        self.matches_prices(preset, m, cap, true)
+        self.price_verdict(preset, m, cap, true) == Some(true)
     }
     pub fn matches_daily(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
-        self.matches_prices(preset, m, cap, false)
+        self.price_verdict(preset, m, cap, false) == Some(true)
     }
-    fn matches_prices(&self, preset: Preset, m: &Metrics, cap: Cap, only_daily: bool) -> bool {
-        self.active(preset)
-            .filter(|(id, r)| {
-                !only_daily
-                    || (r.interval == Interval::Day
-                        && (!id.months() || r.period <= 12)
-                        && (id.financial() || id.months() || id.required_bars(r.period) <= 286))
-            })
-            .filter(|(id, _)| !id.extended() && *id != MaDistance && !id.financial())
-            .all(|(id, rule)| {
-                if let (MarketCap, Cap::AtLeast(floor)) = (id, cap) {
-                    // A provider floor guarantees >= floor, so both AtLeast and Above match when
-                    // floor >= threshold (avoiding the always-false `v > v` comparison for Above).
-                    return matches!(rule.comparison, AtLeast | Above) && floor >= rule.value;
+    /// Only a conclusive match or failure can change a scan's saved membership.
+    pub fn price_verdict(
+        &self,
+        preset: Preset,
+        m: &Metrics,
+        cap: Cap,
+        only_daily: bool,
+    ) -> Option<bool> {
+        all_conditions(
+            self.active(preset)
+                .filter(|(id, r)| {
+                    !only_daily
+                        || (r.interval == Interval::Day
+                            && (!id.months() || r.period <= 12)
+                            && (id.financial()
+                                || id.months()
+                                || id.required_bars(r.period) <= Metrics::SHORT_DAILY_BARS))
+                })
+                .filter(|(id, _)| {
+                    !id.extended() && !matches!(*id, MaDistance | MaSelected) && !id.financial()
+                })
+                .map(|(id, rule)| {
+                    if let (MarketCap, Cap::AtLeast(floor)) = (id, cap) {
+                        // Keep the provider's existing minimum-cap semantics. A floor alone
+                        // cannot establish the exact cap on an unproven range.
+                        return match rule.comparison {
+                            AtLeast | Above if floor >= rule.value => Some(true),
+                            Below if floor >= rule.value => Some(false),
+                            AtMost if floor > rule.value => Some(false),
+                            Between if floor > rule.upper => Some(false),
+                            _ => None,
+                        };
+                    }
+                    let value = id.reading(m, cap, rule);
+                    if id == Pullback
+                        && value.is_none()
+                        && [m.ma20, m.ma20_past, m.ma50]
+                            .into_iter()
+                            .all(|v| v.is_some_and(f64::is_finite))
+                    {
+                        // The averages exist but do not form the required uptrend.
+                        return Some(false);
+                    }
+                    rule.verdict(value)
+                }),
+        )
+    }
+
+    pub fn has_average_filter(&self, preset: Preset) -> bool {
+        self.rule(preset, MaDistance).is_some() || self.rule(preset, MaSelected).is_some()
+    }
+
+    pub fn needs_long_averages(&self, preset: Preset) -> bool {
+        self.ma_selection
+            .is_some_and(|group| group.mask >> PERIODS.len() != 0)
+            || self
+                .active(preset)
+                .any(|(id, rule)| id == MaDistance && usize::from(rule.period) >= PERIODS.len())
+    }
+
+    /// None means missing history could change this outcome. A known failure of an
+    /// independent rule still disqualifies the row even if some other input is missing.
+    pub fn average_verdict(&self, preset: Preset, m: &Metrics) -> Option<bool> {
+        let averages = &m.averages;
+        all_conditions(self.active(preset).map(|(id, rule)| match id {
+            MaDistance => {
+                let i = usize::from(rule.period);
+                let limits = [rule.value, rule.upper];
+                let n = if rule.comparison == Between { 2 } else { 1 };
+                let value = averages.proximity_at(i, self.ma_proximity(rule.period), &limits[..n]);
+                if value.is_none() {
+                    // None also represents an existing level on the wrong side.
+                    averages.distance(i)?;
                 }
-                rule.accepts(id.reading(m, cap, rule))
-            })
+                Some(rule.accepts(value))
+            }
+            MaSelected => {
+                let group = self.ma_selection.filter(|g| g.valid())?;
+                let hits = group.hits(averages, rule.value).count_ones();
+                if hits >= group.required() {
+                    return Some(true);
+                }
+                let unknown = (0..averages.levels.len())
+                    .filter(|&i| group.mask & (1 << i) != 0 && averages.distance(i).is_none())
+                    .count() as u32;
+                (hits + unknown < group.required()).then_some(false)
+            }
+            _ => Some(true),
+        }))
     }
+
     pub fn matches_average(&self, preset: Preset, m: &Metrics) -> bool {
-        self.active(preset)
-            .filter(|(id, _)| *id == MaDistance)
-            .all(|(_, r)| {
-                r.accepts(
-                    m.averages
-                        .proximity(usize::from(r.period), self.ma_proximity(r.period)),
-                )
-            })
+        self.average_verdict(preset, m) == Some(true)
     }
+
     pub fn matches(&self, preset: Preset, m: &Metrics, cap: Cap) -> bool {
         self.matches_daily(preset, m, cap)
             && self.matches_average(preset, m)
             && self.matches_financials(preset, m)
     }
     pub fn matches_financials(&self, preset: Preset, m: &Metrics) -> bool {
-        self.active(preset)
-            .filter(|(id, _)| id.financial())
-            .all(|(id, r)| r.accepts(id.reading(m, Cap::Unknown, r)))
+        self.financial_verdict(preset, m) == Some(true)
     }
+
+    pub fn financial_verdict(&self, preset: Preset, m: &Metrics) -> Option<bool> {
+        all_conditions(
+            self.active(preset)
+                .filter(|(id, _)| id.financial())
+                .map(|(id, r)| r.verdict(id.reading(m, Cap::Unknown, r))),
+        )
+    }
+
     pub fn matches_extended(&self, preset: Preset, e: &Extended) -> bool {
-        self.active(preset)
-            .filter(|(id, _)| id.extended())
-            .all(|(id, r)| {
-                r.accepts(match id {
-                    PreVolume => e.pre_volume,
-                    PostVolume => e.post_volume,
-                    PreChange => e.pre_change,
-                    RelativeAtTime => e.relative_at_time,
-                    _ => None,
-                })
-            })
+        self.extended_verdict(preset, e) == Some(true)
+    }
+
+    pub fn extended_verdict(&self, preset: Preset, e: &Extended) -> Option<bool> {
+        all_conditions(
+            self.active(preset)
+                .filter(|(id, _)| id.extended())
+                .map(|(id, r)| {
+                    r.verdict(match id {
+                        PreVolume => e.pre_volume,
+                        PostVolume => e.post_volume,
+                        PreChange => e.pre_change,
+                        RelativeAtTime => e.relative_at_time,
+                        _ => None,
+                    })
+                }),
+        )
     }
 }

@@ -19,6 +19,25 @@ pub enum Stamp {
     Day(i64),
 }
 
+impl Stamp {
+    /// Map a daily trading date to the same session bucket as its intraday bars.
+    /// A Sunday evening Globex candle belongs to Monday, even before UTC midnight.
+    pub fn open_ms(self, grid: local_charts_market_core::market::bucket::Grid) -> Option<i64> {
+        use local_charts_market_core::market::{bucket::Grid, session::forex};
+        match self {
+            Self::Instant(ms) => Some(ms),
+            Self::Day(days) => {
+                let date = days.checked_mul(86_400_000)?;
+                match grid {
+                    Grid::Zoned(zone) => Some(zone.utc_ms(date)),
+                    grid if grid.is_forex_day() => Some(forex::day_open_ms(days)),
+                    _ => Some(date),
+                }
+            }
+        }
+    }
+}
+
 /// One bar as the program sends it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bar {
@@ -72,24 +91,11 @@ pub struct Share {
     pub currency: String,
     /// An exchange-traded fund.
     pub fund: bool,
+    /// Delivery and expiry information returned when searching a futures family.
+    pub future: Option<local_charts_market_core::market::ibkr_listing::FutureExpiry>,
 }
 
-/// Which market-data mode the program delivered for a price stream.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum MarketDataKind {
-    #[default]
-    Unknown,
-    Realtime,
-    Frozen,
-    Delayed,
-    DelayedFrozen,
-}
-
-impl MarketDataKind {
-    pub fn is_delayed(self) -> bool {
-        matches!(self, Self::Delayed | Self::DelayedFrozen)
-    }
-}
+pub use local_charts_market_core::market::quote::MarketDataKind;
 
 /// Whether a quote's price came from a trade tick or only from the previous session's close.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
