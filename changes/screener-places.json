@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "new",
+    "rank": 7,
+    "text": {
+      "en": "The stock screener can sit at the right of your charts, beside them or over them, or have its own tab or window. A running scan, the filters and the results stay with it when you move it.",
+      "de": "Der Aktien-Screener kann rechts neben oder über deinen Charts angezeigt werden oder einen eigenen Tab oder ein eigenes Fenster bekommen. Ein laufender Scan, die Filter und die Ergebnisse bleiben beim Verschieben erhalten.",
+      "es": "El filtro de acciones puede mostrarse a la derecha, junto a tus gráficos o sobre ellos, o tener su propia pestaña o ventana. La búsqueda en curso, los filtros y los resultados se conservan al moverlo.",
+      "hi": "शेयर स्क्रीनर आपके चार्ट के दाईं ओर, उनके बगल में या ऊपर रह सकता है, या उसका अपना टैब या विंडो हो सकती है। उसे ले जाने पर चल रहा स्कैन, फ़िल्टर और नतीजे बने रहते हैं।",
+      "pl": "Skaner akcji może znajdować się po prawej stronie, obok wykresów lub nad nimi, albo mieć własną kartę lub okno. Trwające skanowanie, filtry i wyniki zostają zachowane po przeniesieniu.",
+      "ru": "Скринер акций может располагаться справа, рядом с графиками или поверх них, либо в собственной вкладке или окне. При перемещении текущее сканирование, фильтры и результаты сохраняются.",
+      "zh": "股票筛选器可以停靠在右侧，显示在图表旁边或覆盖在图表上方，也可以使用独立的标签页或窗口。移动时，正在进行的扫描、筛选条件和结果都会保留。",
+      "zh-Hant": "股票篩選器可以停靠在右側，顯示在圖表旁邊或覆蓋在圖表上方，也可以使用獨立的分頁或視窗。移動時，進行中的掃描、篩選條件和結果都會保留。"
+    }
+  },
+  {
+    "kind": "new",
+    "rank": 5,
+    "text": {
+      "en": "In its own tab, the screener lets you choose which chart tab its results open in. There, one click selects a result, and a double-click or Enter opens it.",
+      "de": "In einem eigenen Tab lässt sich beim Screener wählen, in welchem Chart-Tab die Ergebnisse geöffnet werden. Dort wählt ein Klick ein Ergebnis aus, ein Doppelklick oder die Eingabetaste öffnet es.",
+      "es": "En su propia pestaña, el filtro de acciones permite elegir en qué pestaña de gráfico se abren los resultados. Allí, un clic selecciona un resultado y un doble clic o Intro lo abre.",
+      "hi": "अपने अलग टैब में स्क्रीनर आपको चुनने देता है कि नतीजे किस चार्ट टैब में खुलें। वहाँ एक क्लिक से नतीजा चुना जाता है और डबल-क्लिक या Enter से खुलता है।",
+      "pl": "Na osobnej karcie skanera można wybrać kartę wykresu, na której otwierają się wyniki. Jedno kliknięcie zaznacza tam wynik, a dwukrotne kliknięcie lub Enter go otwiera.",
+      "ru": "В отдельной вкладке скринера можно выбрать, в какой вкладке графика открываются результаты. Один щелчок там выделяет результат, а двойной щелчок или Enter открывает его.",
+      "zh": "在独立标签页中，可以选择筛选结果在哪个图表标签页中打开。在那里，单击选中结果，双击或按 Enter 打开。",
+      "zh-Hant": "在獨立分頁中，可以選擇篩選結果在哪個圖表分頁中開啟。在那裡，按一下可選取結果，按兩下或按 Enter 可開啟。"
+    }
+  }
+]

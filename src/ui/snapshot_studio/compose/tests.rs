@@ -3,6 +3,7 @@
 //! the view is framed, how a layout is put together and that the live chart is never touched.
 
 use super::*;
+use crate::build_info::PICTURE_NAME;
 use crate::model::ChartCanvas;
 use crate::model::chart::snapshot::composition::summary;
 use crate::model::chart::snapshot::framing::{Framing, MAX, MIN};
@@ -197,11 +198,11 @@ fn indicators_drawings_and_branding_are_each_left_out_when_switched_off() {
         "the trend line is gone"
     );
 
-    assert!(words(&all).contains(&"DegenView".to_owned()));
+    assert!(words(&all).contains(&PICTURE_NAME.to_owned()));
     let mut no_branding = everything;
     no_branding.include.branding = false;
     let unbranded = words(&shapes(&no_branding));
-    assert!(!unbranded.contains(&"DegenView".to_owned()));
+    assert!(!unbranded.contains(&PICTURE_NAME.to_owned()));
     assert_eq!(
         flatten(&shapes(&no_branding)).len() + 2,
         flatten(&all).len(),
@@ -246,7 +247,7 @@ fn the_styled_look_names_the_market_and_the_chart_look_does_not() {
     assert!(!chart_words.contains(&"BTC/USDT".to_owned()));
     // The mark: the chart look has the one in the pane's corner, the Styled look the one in its
     // title strip and not a second in the pane.
-    let marks = |words: &[String]| words.iter().filter(|word| *word == "DegenView").count();
+    let marks = |words: &[String]| words.iter().filter(|word| *word == PICTURE_NAME).count();
     assert_eq!(marks(&chart_words), 1, "{chart_words:?}");
     assert_eq!(marks(&styled_words), 1, "{styled_words:?}");
     // The header is inside the strip the layout gave it.
@@ -279,14 +280,14 @@ fn the_mark_gives_way_to_the_title_first_as_its_icon_and_then_altogether() {
         (words, shapes.len())
     };
     let (short, with_icon) = with_title("BTC");
-    assert!(short.contains(&"BTC".to_owned()) && short.contains(&"DegenView".to_owned()));
+    assert!(short.contains(&"BTC".to_owned()) && short.contains(&PICTURE_NAME.to_owned()));
     // A name that leaves room for the icon only: no wordmark, the icon is still drawn.
     let (middling, icon_alone) = with_title("BTC/USDT Perp");
     assert!(
         middling.contains(&"BTC/USDT Perp".to_owned()),
         "{middling:?}"
     );
-    assert!(!middling.contains(&"DegenView".to_owned()));
+    assert!(!middling.contains(&PICTURE_NAME.to_owned()));
     assert_eq!(
         icon_alone + 1,
         with_icon,
@@ -295,7 +296,7 @@ fn the_mark_gives_way_to_the_title_first_as_its_icon_and_then_altogether() {
     // A name wider than the strip alone (it is cut there) leaves no room: the mark is gone.
     let long = "A market whose name is far longer than any title strip".repeat(2);
     let (cut, nothing) = with_title(&long);
-    assert!(!cut.contains(&"DegenView".to_owned()));
+    assert!(!cut.contains(&PICTURE_NAME.to_owned()));
     assert_eq!(nothing + 1, icon_alone, "no icon either");
 }
 

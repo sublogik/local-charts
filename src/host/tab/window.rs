@@ -542,6 +542,18 @@ impl TabWindowHost {
         self.lock().windows.add_tab(Some(window), tab);
     }
 
+    /// Whether `tab` is the one its window shows, and the window is not minimized.
+    pub fn is_showing(&self, tab: TabId) -> bool {
+        let state = self.lock();
+        state.windows.windows().iter().any(|window| {
+            window.active == tab
+                && state
+                    .views
+                    .get(&window.id)
+                    .is_none_or(|view| view.state != WindowState::Minimized)
+        })
+    }
+
     /// Shows `tab` in its window and returns that window.
     pub fn select_tab(&self, tab: TabId) -> Option<WindowId> {
         let mut state = self.lock();

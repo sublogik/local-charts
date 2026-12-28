@@ -64,7 +64,8 @@ impl ChartWorkspace {
         Tool::ALL.map(|tool| {
             let (enabled, open) = match tool {
                 Watchlist => (true, self.watchlist_pane.is_visible()),
-                Alerts | Portfolio | Scripts | Screener | Help => (true, false),
+                Alerts | Portfolio | Scripts | Help => (true, false),
+                Screener => (true, self.screener.docked_in(self.id)),
                 Tree => (
                     self.object_tree_open() || self.object_tree_target().is_some(),
                     self.object_tree_open(),
@@ -116,7 +117,7 @@ impl ChartWorkspace {
                     d.toggle();
                 }
             }
-            Screener => self.open_screener(),
+            Screener => self.dock_or_hide_screener(),
             Calendar => self.toggle_calendar(),
             Portfolio => actions.push(WorkspaceAction::OpenPortfolio),
             Scripts => actions.push(WorkspaceAction::OpenPineScripts),

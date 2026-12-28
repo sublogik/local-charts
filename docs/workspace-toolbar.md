@@ -1,6 +1,6 @@
 # Workspace toolbar
 
-The personal Windows build shows a [feed selector](stock-data-sources.md) beside a US stock symbol. A change follows the tab's symbol links in one undo step. **Screener** next to **Indicators** opens the [stock screener](stock-screener.md) on the active chart tab.
+The personal Windows build shows a [feed selector](stock-data-sources.md) beside a US stock symbol. A change follows the tab's symbol links in one undo step. **Screener** next to **Indicators** shows the [stock screener](stock-screener.md) where it was used last, docked in the active chart tab the first time, and puts away one that is docked there. The Screener icon in the right rail always docks it in its own tab. The button is lit while the screener is docked in the tab (`ToolbarInput::screener_visible`).
 
 The flat bar is shared by every tab kind. `src/ui/kit/bar/` is the engine: `Button`, `Item`, the
 measuring, `arrange`, painting and `show`, generic over a click action `A` and a popup key `M` (a

@@ -1,7 +1,13 @@
-//! The workspace owns one screen. Closing or changing parameters drops the old
-//! worker so results for another period or another account can never land in the table.
+//! The app has one screener, whatever number of tabs and windows is open: [`Screener`] is a handle
+//! every chart tab and the screener's own tab hold on it. It is shown in one place at a time
+//! (`model::screener::place`), docked in a chart tab ([`dock`]) or in a tab of its own, and moving
+//! it or hiding it changes nothing else: the scan goes on and its results are there when it is
+//! shown again. Only Stop, a changed request or quitting ends a scan; a changed request drops its
+//! worker, so results for another period or another account can never land in the table. Results
+//! are never written down, and nothing starts a scan but the person.
 use super::{ChartWorkspace, WorkspaceAction};
 use crate::i18n::{tr, tr_n};
+use crate::model::screener::place::{self, Destination, Fit, Place, Placement, Target};
 use crate::model::screener::{
     Preferences, Problem, SOURCES, Screen as SavedScreen, WatchlistPreview,
 };
@@ -11,14 +17,23 @@ use crate::service::screener::local;
 use crate::service::screener::{Cache, Failure, Job, LIMIT, Progress, Screen, Universe};
 use crate::service::system::file_dialog;
 use crate::service::work_queue::{self, Pending};
-use crate::ui::workspace::screener::{Action, Input, ScanDiff, ScanMembership, View, screens};
+use crate::store::SharedStore;
+use crate::store::watchlist::WatchlistStore;
+use crate::ui::workspace::screener::{
+    Action, Input, ScanDiff, ScanMembership, Spot, View, screens,
+};
 use eframe::egui;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::{DataSource, InstrumentId};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-pub(super) const KEY: &str = "equity_screener.v1";
+mod dock;
+pub(super) use dock::Dock;
+
+const KEY: &str = "equity_screener.v1";
 const MAX_PREVIOUS_SCANS: usize = 32;
 
 enum TemplateResult {
@@ -30,8 +45,12 @@ enum TemplateResult {
 }
 
 #[derive(Default)]
-pub(super) struct Panel {
-    pub(super) open: bool,
+struct Panel {
+    placement: Placement,
+    /// The saved choices were read. Until then only the moving averages may have been, for the
+    /// watchlist's card.
+    loaded: bool,
+    averages_read: bool,
     prefs: Preferences,
     progress: Progress,
     cache: Cache,
@@ -69,10 +88,6 @@ fn scan_key(prefs: &Preferences) -> u64 {
 }
 
 impl Panel {
-    pub(super) fn set_ma_dollars(&mut self, dollars: bool) {
-        self.prefs.ma_dollars = dollars;
-    }
-
     fn reset(&mut self) {
         self.job = None;
         self.file_job = None;
@@ -166,11 +181,12 @@ impl Panel {
 
     fn frame(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut egui::Ui,
         flags: &crate::model::watchlist::layout::Flags,
         lists: &[Watchlist],
-        preferred_watchlist: Option<crate::model::watchlist::EntryId>,
+        seat: Seat<'_>,
     ) -> Option<Action> {
+        let ctx = &ui.ctx().clone();
         self.sync_watchlist(lists);
         if let Some(result) = self.file_job.as_mut().and_then(local::Job::poll) {
             self.file_job = None;
@@ -259,12 +275,12 @@ impl Panel {
                 .then(|| format!("SEC  ·  {}  {}", tr!("Unavailable"), p.missing_financials,))
         });
         let result = self.view.show(
-            ctx,
+            ui,
             &mut self.prefs,
             Input {
                 flags: Some(flags),
                 watchlists: lists,
-                preferred_watchlist,
+                preferred_watchlist: seat.preferred_watchlist,
                 watchlist: self.watchlist.as_ref(),
                 daily: self.daily.is_some(),
                 busy: self.job.is_some() || self.file_job.is_some(),
@@ -280,6 +296,10 @@ impl Panel {
                 missing_sec_contact,
                 notice: self.notice.as_deref(),
                 scan_diff: self.last_diff.as_ref(),
+                spot: seat.spot,
+                quiet: seat.quiet,
+                escape: seat.escape,
+                follow: seat.follow,
             },
         );
         if !self.prefs.same_request(&previous) {
@@ -294,6 +314,522 @@ impl Panel {
         }
         result
     }
+
+    /// Reads the saved choices the first time. `hint` is the feed a first screen starts on. From
+    /// then on the ones here are the app's, written down or not, and only the library of saved
+    /// screens is read again.
+    fn load(&mut self, store: &SharedStore, hint: Option<DataSource>) {
+        if !self.loaded {
+            self.prefs = lock(store)
+                .setting::<Preferences>(KEY)
+                .filter(|p| SOURCES.contains(&p.source))
+                .unwrap_or_else(|| {
+                    let first = Preferences::default();
+                    Preferences {
+                        source: hint.unwrap_or(first.source),
+                        ..first
+                    }
+                });
+            self.loaded = true;
+        }
+        match lock(store).stock_screens() {
+            Ok(library) => self.prefs.saved = library,
+            Err(e) => self.error = Some(tr!("Could not read saved screens. {error}", error = e)),
+        }
+    }
+
+    /// Writes the choices down, and the library of saved screens where `named` says it was edited.
+    /// `before` is what it was at the start of the frame.
+    fn keep(&mut self, store: &SharedStore, before: Preferences, named: bool) {
+        if named {
+            match lock(store).edit_stock_screens(&before.saved, &self.prefs.saved) {
+                Ok((latest, ok)) => {
+                    self.prefs.saved = latest;
+                    if !ok {
+                        self.prefs.pinned_screens = before.pinned_screens.clone();
+                        self.error = Some(tr!("Another window changed this screen. Save your edits under a new name.").to_owned());
+                    }
+                }
+                Err(e) => {
+                    self.prefs.saved = before.saved.clone();
+                    self.prefs.pinned_screens = before.pinned_screens.clone();
+                    self.error = Some(tr!("Could not save it: {error}", error = e));
+                }
+            }
+        }
+        if self.prefs != before
+            && let Err(err) = lock(store).set_setting(KEY, &self.prefs)
+        {
+            self.error = Some(err.to_string());
+        }
+    }
+
+    fn poll_template(&mut self, store: &SharedStore) {
+        let Some(outcome) = self
+            .template_job
+            .as_mut()
+            .and_then(|p| p.poll_or(|| TemplateResult::IoError))
+        else {
+            return;
+        };
+        self.template_job = None;
+        match outcome {
+            TemplateResult::Cancelled => {}
+            TemplateResult::Exported => {
+                self.error = None;
+                self.notice = Some(tr!("Screen exported.").to_owned());
+            }
+            TemplateResult::Invalid => {
+                self.notice = None;
+                self.error = Some(tr!("Invalid screen template file.").to_owned());
+            }
+            TemplateResult::IoError => {
+                self.notice = None;
+                self.error = Some(tr!("Could not read or write the template file.").to_owned());
+            }
+            TemplateResult::Imported(imported) => self.import_screens(store, imported),
+        }
+    }
+
+    /// Carries out what concerns the screen alone and hands back the rest.
+    fn act(&mut self, action: Action, ctx: &egui::Context) -> Option<Action> {
+        match action {
+            Action::Run => self.run(ctx),
+            Action::Stop => {
+                self.job = None;
+                self.file_job = None;
+            }
+            Action::Daily => self.open_file(ctx, true, false),
+            Action::Snapshot => self.open_file(ctx, false, false),
+            Action::Unload => {
+                self.reset();
+                self.daily = None;
+                self.view.unload();
+            }
+            Action::Save => {}
+            Action::ExportTemplate => {
+                let name = self
+                    .view
+                    .current_screen_name()
+                    .unwrap_or("Screen")
+                    .to_owned();
+                let screen = SavedScreen::capture(&self.prefs, self.view.current_section());
+                let title = tr!("Export screen");
+                self.template_job =
+                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
+                        let Ok(json) = screens::export_json(&name, &screen) else {
+                            return TemplateResult::IoError;
+                        };
+                        let default_name = format!(
+                            "{}.json",
+                            name.chars()
+                                .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
+                                    c
+                                } else {
+                                    '-'
+                                })
+                                .collect::<String>()
+                                .trim_matches('-')
+                        );
+                        let default_name = if default_name == ".json" {
+                            "screen-template.json".to_owned()
+                        } else {
+                            default_name
+                        };
+                        match file_dialog::choose_save_path(title, &default_name) {
+                            Ok(Some(path)) => {
+                                if file_dialog::write_text(&path, &json).is_ok() {
+                                    TemplateResult::Exported
+                                } else {
+                                    TemplateResult::IoError
+                                }
+                            }
+                            Ok(None) => TemplateResult::Cancelled,
+                            Err(_) => TemplateResult::IoError,
+                        }
+                    }));
+            }
+            Action::ImportTemplate => {
+                let title = tr!("Import screens");
+                self.template_job =
+                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
+                        match file_dialog::choose_json(title) {
+                            Ok(Some(path)) => {
+                                let Ok(text) = file_dialog::read_text_up_to(
+                                    &path,
+                                    screens::MAX_TEMPLATE_BYTES,
+                                ) else {
+                                    return TemplateResult::IoError;
+                                };
+                                match screens::parse_import_json(&text) {
+                                    Ok(list) => TemplateResult::Imported(list),
+                                    Err(_) => TemplateResult::Invalid,
+                                }
+                            }
+                            Ok(None) => TemplateResult::Cancelled,
+                            Err(_) => TemplateResult::IoError,
+                        }
+                    }));
+            }
+            other => return Some(other),
+        }
+        None
+    }
+
+    fn import_screens(&mut self, store: &SharedStore, imported: Vec<(String, SavedScreen)>) {
+        let count = imported.len() as u64;
+        let mut single = None;
+        // Merge with the current library, including edits made while the file
+        // chooser was open. Release the guard before saving the active screen.
+        let result = {
+            let store = lock(store);
+            store.stock_screens().and_then(|before| {
+                let mut next = before.clone();
+                let map = std::sync::Arc::make_mut(&mut next);
+                for (name, screen) in imported {
+                    let mut candidate = name.clone();
+                    let mut n = 2;
+                    while map.get(&candidate).is_some_and(|saved| saved != &screen) {
+                        let suffix = format!(" ({n})");
+                        let prefix = name.chars().take(64 - suffix.len()).collect::<String>();
+                        candidate = format!("{}{suffix}", prefix.trim_end());
+                        n += 1;
+                    }
+                    if count == 1 {
+                        single = Some((candidate.clone(), screen.clone()));
+                    }
+                    map.insert(candidate, screen);
+                }
+                store.edit_stock_screens(&before, &next)
+            })
+        };
+        self.notice = None;
+        match result {
+            Ok((latest, true)) => {
+                self.prefs.saved = latest;
+                self.error = None;
+                if let Some((name, screen)) = single {
+                    self.reset();
+                    self.view
+                        .open_imported_screen(&mut self.prefs, &name, &screen);
+                    if let Err(error) = lock(store).set_setting(KEY, &self.prefs) {
+                        self.error = Some(tr!("Could not save it: {error}", error = error));
+                        return;
+                    }
+                }
+                self.notice = Some(tr_n!(
+                    count,
+                    "Imported {count} screen.",
+                    "Imported {count} screens."
+                ));
+            }
+            Ok((latest, false)) => {
+                self.prefs.saved = latest;
+                self.error = Some(
+                    tr!("Another window changed this screen. Save your edits under a new name.")
+                        .to_owned(),
+                );
+            }
+            Err(error) => self.error = Some(tr!("Could not save it: {error}", error = error)),
+        }
+    }
+}
+
+/// A row of the results that was asked for, and how.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pick {
+    pub item: WatchlistInstrument,
+    pub how: How,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum How {
+    /// On the chart its place opens rows in, and go there.
+    Show,
+    /// The same without leaving the results: the arrows of a docked screener went over it.
+    Browse,
+    /// In a chart tab of its own.
+    NewTab,
+    /// As one more chart of that layout.
+    Add,
+}
+
+/// What the screener asks of the app, wherever it is shown.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// The toolbar's button and the shortcut: show it where it was last, or put it away.
+    /// `keys` says the keyboard asked, and gets it.
+    Toggle {
+        keys: bool,
+    },
+    Move(Destination),
+    Connect(Target),
+    Open(Pick),
+    SecSettings,
+}
+
+/// What a drawn frame came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outcome {
+    Ask(Request),
+    Close,
+    /// Esc with nothing of its own left to put away.
+    Release,
+}
+
+/// What the place a screener is drawn in says about this frame.
+#[derive(Clone, Copy, Default)]
+pub struct Seat<'a> {
+    pub spot: Spot<'a>,
+    /// The list a screen of a watchlist starts with.
+    pub preferred_watchlist: Option<crate::model::watchlist::EntryId>,
+    pub quiet: bool,
+    pub escape: bool,
+    pub follow: bool,
+    /// The feed a first screen starts on.
+    pub feed: Option<DataSource>,
+}
+
+/// The app's screener. A clone is the same one.
+///
+/// Its lock is taken after a tab's content and before the watchlist's and the store's, and no tab
+/// is locked while it is held.
+#[derive(Clone)]
+pub struct Screener {
+    panel: Arc<Mutex<Panel>>,
+    store: SharedStore,
+    watchlist: Arc<Mutex<WatchlistStore>>,
+}
+
+impl Screener {
+    /// One that has not been opened.
+    pub fn new(store: SharedStore, watchlist: Arc<Mutex<WatchlistStore>>) -> Self {
+        Self {
+            panel: Arc::default(),
+            store,
+            watchlist,
+        }
+    }
+
+    /// The one the last session left, in the place it was. `own_tab` says a tab of its own is
+    /// among the restored ones.
+    pub fn restore(
+        store: SharedStore,
+        watchlist: Arc<Mutex<WatchlistStore>>,
+        own_tab: bool,
+    ) -> Self {
+        let screener = Self::new(store, watchlist);
+        let mut placement: Placement = lock(&screener.store)
+            .setting(place::KEY)
+            .unwrap_or_default();
+        placement.reconcile(own_tab);
+        lock(&screener.panel).placement = placement;
+        screener
+    }
+
+    pub fn placement(&self) -> Placement {
+        lock(&self.panel).placement.clone()
+    }
+
+    /// Changes the place and writes it down. A failed write costs the place after a restart.
+    fn place(&self, change: impl FnOnce(&mut Placement)) {
+        let mut panel = lock(&self.panel);
+        let before = panel.placement.clone();
+        change(&mut panel.placement);
+        if panel.placement != before {
+            let _ = lock(&self.store).set_setting(place::KEY, &panel.placement);
+        }
+    }
+
+    /// Takes up what was saved when it is shown again after being away.
+    fn arrive(&self, feed: Option<DataSource>) {
+        let mut panel = lock(&self.panel);
+        if !panel.placement.open {
+            panel.load(&self.store, feed);
+        }
+    }
+
+    pub fn docked_in(&self, tab: u64) -> bool {
+        lock(&self.panel).placement.docked_in(tab)
+    }
+
+    /// Docks it in this chart tab, from wherever it is.
+    pub fn dock_in(&self, tab: u64, feed: Option<DataSource>) {
+        self.arrive(feed);
+        self.place(|place| {
+            place.open = true;
+            place.last = Place::Docked;
+            place.dock_tab = Some(tab);
+        });
+    }
+
+    /// Notes that a tab of its own has it, sharing a window with other tabs or not.
+    pub fn undock(&self, place: Place) {
+        self.arrive(None);
+        self.place(|now| {
+            now.open = true;
+            now.last = place;
+        });
+    }
+
+    /// Its own tab is drawn in this place. Nothing while it is docked: that tab is on its way out.
+    pub fn note_place(&self, place: Place) {
+        self.place(|now| {
+            if now.last != Place::Docked {
+                now.last = place;
+            }
+        });
+    }
+
+    /// Puts it away. The scan goes on, and everything is as it was when it is shown again.
+    pub fn hide(&self) {
+        self.place(|place| place.open = false);
+    }
+
+    /// Its own tab closed: put away, unless it went to a dock.
+    pub fn tab_closed(&self) {
+        if self.placement().last != Place::Docked {
+            self.hide();
+        }
+    }
+
+    pub fn set_fit(&self, fit: Fit) {
+        self.place(|place| place.fit = fit);
+    }
+
+    pub fn set_width(&self, width: f32) {
+        self.place(|place| place.width = width);
+    }
+
+    /// The chart tab its rows open in; `None` for the one used last.
+    pub fn connect(&self, tab: Option<u64>) {
+        self.place(|place| place.chart_tab = tab);
+    }
+
+    /// It covers all the charts of its tab for now.
+    fn expanded(&self) -> bool {
+        lock(&self.panel).view.expanded()
+    }
+
+    fn leave_expanded(&self) {
+        lock(&self.panel).view.leave_expanded();
+    }
+
+    /// The chart tab used last while the screener is not in one.
+    pub fn note_last_chart(&self, tab: Option<u64>) {
+        if tab.is_some() {
+            self.place(|place| place.last_chart = tab);
+        }
+    }
+
+    /// Whether a dialog of its own is up.
+    pub fn prompting(&self) -> bool {
+        lock(&self.panel).view.prompting()
+    }
+
+    /// Asks for a name to save the screen under.
+    pub fn save_screen(&self) {
+        lock(&self.panel).view.name_screen();
+    }
+
+    /// The moving averages picked in it, which the watchlist's stock card shows too, and whether
+    /// their distances are in dollars.
+    pub fn averages(&self) -> (u16, bool) {
+        let mut panel = lock(&self.panel);
+        if !panel.loaded && !panel.averages_read {
+            panel.averages_read = true;
+            let saved = lock(&self.store).setting::<Preferences>(KEY);
+            if let Some(saved) = saved {
+                panel.prefs.selected_mas = saved.selected_mas;
+                panel.prefs.ma_dollars = saved.ma_dollars;
+            }
+        }
+        (panel.prefs.selected_mas, panel.prefs.ma_dollars)
+    }
+
+    /// The watchlist's stock card switched between dollars and percent.
+    pub fn set_ma_dollars(&self, dollars: bool) {
+        let mut panel = lock(&self.panel);
+        let mut prefs = if panel.loaded {
+            panel.prefs.clone()
+        } else {
+            lock(&self.store).setting(KEY).unwrap_or_default()
+        };
+        prefs.ma_dollars = dollars;
+        let _ = lock(&self.store).set_setting(KEY, &prefs);
+        panel.prefs.ma_dollars = dollars;
+    }
+
+    /// Draws it over all the room `ui` has left.
+    pub fn show(&self, ui: &mut egui::Ui, seat: Seat<'_>) -> Option<Outcome> {
+        let mut guard = lock(&self.panel);
+        let panel = &mut *guard;
+        if !panel.loaded {
+            panel.load(&self.store, seat.feed);
+        }
+        panel.poll_template(&self.store);
+        let before = panel.prefs.clone();
+        let action = {
+            let watchlist = lock(&self.watchlist);
+            panel.frame(ui, watchlist.flags(), watchlist.lists(), seat)
+        };
+        panel.keep(&self.store, before, matches!(action, Some(Action::Save)));
+        let left = action.and_then(|action| panel.act(action, ui.ctx()));
+        if panel.job.is_some() || panel.file_job.is_some() || panel.template_job.is_some() {
+            // The worker wakes the app's first window, which need not be this one.
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+        }
+        let source = panel.prefs.source;
+        let pick = |ticker: &str, how| {
+            Some(Outcome::Ask(Request::Open(Pick {
+                item: instrument(source, ticker),
+                how,
+            })))
+        };
+        drop(guard);
+        match left? {
+            Action::Chart(ticker) => pick(&ticker, How::Show),
+            Action::Browse(ticker) => pick(&ticker, How::Browse),
+            Action::NewTab(ticker) => pick(&ticker, How::NewTab),
+            Action::AddChart(ticker) => pick(&ticker, How::Add),
+            Action::Move(destination) => Some(Outcome::Ask(Request::Move(destination))),
+            Action::Connect(target) => Some(Outcome::Ask(Request::Connect(target))),
+            Action::SecSettings => Some(Outcome::Ask(Request::SecSettings)),
+            Action::Close => Some(Outcome::Close),
+            Action::Release => Some(Outcome::Release),
+            Action::Fit(fit) => {
+                self.set_fit(fit);
+                None
+            }
+            Action::Flag(tickers) => {
+                let items: Vec<_> = tickers
+                    .iter()
+                    .map(|ticker| InstrumentId::new(source, ticker))
+                    .collect();
+                lock(&self.watchlist).toggle_flags(&items);
+                None
+            }
+            Action::Run
+            | Action::Stop
+            | Action::Daily
+            | Action::Snapshot
+            | Action::Unload
+            | Action::Save
+            | Action::ExportTemplate
+            | Action::ImportTemplate => None,
+        }
+    }
+}
+
+/// A result as the watchlist's rows are written, for the feed it was found on.
+fn instrument(source: DataSource, ticker: &str) -> WatchlistInstrument {
+    let written = if source == DataSource::Yahoo {
+        DataSource::Ibkr
+    } else {
+        DataSource::Yahoo
+    };
+    let symbol = stock_ticker(ticker, written, source);
+    WatchlistInstrument::from_market(source, &symbol, &symbol)
 }
 
 impl ChartWorkspace {
@@ -339,296 +875,6 @@ impl ChartWorkspace {
         self.replace_chart_market(chart.id, &item, None, ctx);
         None
     }
-
-    pub(super) fn open_screener(&mut self) {
-        let defaults = || {
-            let mut prefs = Preferences::default();
-            if let Some(chart) = self.focused_market_chart()
-                && SOURCES.contains(&chart.source)
-            {
-                prefs.source = chart.source;
-            }
-            prefs
-        };
-        let mut prefs = lock(&self.store)
-            .setting::<Preferences>(KEY)
-            .filter(|p| SOURCES.contains(&p.source))
-            .unwrap_or_else(defaults);
-        if !prefs.same_request(&self.screener.prefs) {
-            self.screener.reset();
-        }
-        match lock(&self.store).stock_screens() {
-            Ok(library) => prefs.saved = library,
-            Err(e) => {
-                self.screener.error = Some(tr!("Could not read saved screens. {error}", error = e))
-            }
-        }
-        self.watchlist_pane
-            .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
-        self.screener.prefs = prefs;
-        self.screener.open = true;
-    }
-
-    fn import_screens(&mut self, imported: Vec<(String, SavedScreen)>) {
-        let count = imported.len() as u64;
-        let mut single = None;
-        // Merge with the current library, including edits made while the file
-        // chooser was open. Release the guard before saving the active screen.
-        let result = {
-            let store = lock(&self.store);
-            store.stock_screens().and_then(|before| {
-                let mut next = before.clone();
-                let map = std::sync::Arc::make_mut(&mut next);
-                for (name, screen) in imported {
-                    let mut candidate = name.clone();
-                    let mut n = 2;
-                    while map.get(&candidate).is_some_and(|saved| saved != &screen) {
-                        let suffix = format!(" ({n})");
-                        let prefix = name.chars().take(64 - suffix.len()).collect::<String>();
-                        candidate = format!("{}{suffix}", prefix.trim_end());
-                        n += 1;
-                    }
-                    if count == 1 {
-                        single = Some((candidate.clone(), screen.clone()));
-                    }
-                    map.insert(candidate, screen);
-                }
-                store.edit_stock_screens(&before, &next)
-            })
-        };
-        self.screener.notice = None;
-        match result {
-            Ok((latest, true)) => {
-                self.screener.prefs.saved = latest;
-                self.screener.error = None;
-                if let Some((name, screen)) = single {
-                    self.screener.reset();
-                    self.screener.view.open_imported_screen(
-                        &mut self.screener.prefs,
-                        &name,
-                        &screen,
-                    );
-                    let prefs = &self.screener.prefs;
-                    self.watchlist_pane
-                        .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
-                    if let Err(error) = lock(&self.store).set_setting(KEY, prefs) {
-                        self.screener.error =
-                            Some(tr!("Could not save it: {error}", error = error));
-                        return;
-                    }
-                }
-                self.screener.notice = Some(tr_n!(
-                    count,
-                    "Imported {count} screen.",
-                    "Imported {count} screens."
-                ));
-            }
-            Ok((latest, false)) => {
-                self.screener.prefs.saved = latest;
-                self.screener.error = Some(
-                    tr!("Another window changed this screen. Save your edits under a new name.")
-                        .to_owned(),
-                );
-            }
-            Err(error) => {
-                self.screener.error = Some(tr!("Could not save it: {error}", error = error))
-            }
-        }
-    }
-
-    pub(super) fn show_screener(&mut self, ctx: &egui::Context) {
-        if !self.screener.open {
-            return;
-        }
-        if let Some(outcome) = self
-            .screener
-            .template_job
-            .as_mut()
-            .and_then(|p| p.poll_or(|| TemplateResult::IoError))
-        {
-            self.screener.template_job = None;
-            match outcome {
-                TemplateResult::Cancelled => {}
-                TemplateResult::Exported => {
-                    self.screener.error = None;
-                    self.screener.notice = Some(tr!("Screen exported.").to_owned());
-                }
-                TemplateResult::Invalid => {
-                    self.screener.notice = None;
-                    self.screener.error = Some(tr!("Invalid screen template file.").to_owned());
-                }
-                TemplateResult::IoError => {
-                    self.screener.notice = None;
-                    self.screener.error =
-                        Some(tr!("Could not read or write the template file.").to_owned());
-                }
-                TemplateResult::Imported(imported) => self.import_screens(imported),
-            }
-        }
-        let before_prefs = self.screener.prefs.clone();
-        let before = before_prefs.saved.clone();
-        let action = {
-            let store = lock(&self.watchlist);
-            self.screener.frame(
-                ctx,
-                store.flags(),
-                store.lists(),
-                self.watchlist_pane.selected_list_id(),
-            )
-        };
-        let Some(action) = action else {
-            if self.screener.prefs != before_prefs {
-                let prefs = &self.screener.prefs;
-                self.watchlist_pane
-                    .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
-                if let Err(err) = lock(&self.store).set_setting(KEY, prefs) {
-                    self.screener.error = Some(err.to_string());
-                }
-            }
-            return;
-        };
-        if matches!(&action, Action::Save) {
-            match lock(&self.store).edit_stock_screens(&before, &self.screener.prefs.saved) {
-                Ok((latest, ok)) => {
-                    self.screener.prefs.saved = latest;
-                    if !ok {
-                        self.screener.prefs.pinned_screens = before_prefs.pinned_screens;
-                        self.screener.error=Some(tr!("Another window changed this screen. Save your edits under a new name.").to_owned());
-                    }
-                }
-                Err(e) => {
-                    self.screener.prefs.saved = before;
-                    self.screener.prefs.pinned_screens = before_prefs.pinned_screens;
-                    self.screener.error = Some(tr!("Could not save it: {error}", error = e));
-                }
-            }
-        }
-        let prefs = &self.screener.prefs;
-        self.watchlist_pane
-            .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
-        if let Err(err) = lock(&self.store).set_setting(KEY, prefs) {
-            self.screener.error = Some(err.to_string());
-        }
-        match action {
-            Action::Save => {}
-            Action::SecSettings => {
-                self.error_outbox.push(WorkspaceAction::OpenSecSettings);
-            }
-            Action::ExportTemplate => {
-                let name = self
-                    .screener
-                    .view
-                    .current_screen_name()
-                    .unwrap_or("Screen")
-                    .to_owned();
-                let screen = SavedScreen::capture(
-                    &self.screener.prefs,
-                    self.screener.view.current_section(),
-                );
-                let title = tr!("Export screen");
-                self.screener.template_job =
-                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
-                        let Ok(json) = screens::export_json(&name, &screen) else {
-                            return TemplateResult::IoError;
-                        };
-                        let default_name = format!(
-                            "{}.json",
-                            name.chars()
-                                .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') {
-                                    c
-                                } else {
-                                    '-'
-                                })
-                                .collect::<String>()
-                                .trim_matches('-')
-                        );
-                        let default_name = if default_name == ".json" {
-                            "screen-template.json".to_owned()
-                        } else {
-                            default_name
-                        };
-                        match file_dialog::choose_save_path(title, &default_name) {
-                            Ok(Some(path)) => {
-                                if file_dialog::write_text(&path, &json).is_ok() {
-                                    TemplateResult::Exported
-                                } else {
-                                    TemplateResult::IoError
-                                }
-                            }
-                            Ok(None) => TemplateResult::Cancelled,
-                            Err(_) => TemplateResult::IoError,
-                        }
-                    }));
-            }
-            Action::ImportTemplate => {
-                let title = tr!("Import screens");
-                self.screener.template_job =
-                    Some(work_queue::SNAPSHOTS.start(Some(ctx.into()), move || {
-                        match file_dialog::choose_json(title) {
-                            Ok(Some(path)) => {
-                                let Ok(text) = file_dialog::read_text_up_to(
-                                    &path,
-                                    screens::MAX_TEMPLATE_BYTES,
-                                ) else {
-                                    return TemplateResult::IoError;
-                                };
-                                match screens::parse_import_json(&text) {
-                                    Ok(list) => TemplateResult::Imported(list),
-                                    Err(_) => TemplateResult::Invalid,
-                                }
-                            }
-                            Ok(None) => TemplateResult::Cancelled,
-                            Err(_) => TemplateResult::IoError,
-                        }
-                    }));
-            }
-            Action::Flag(tickers) => {
-                let items: Vec<_> = tickers
-                    .iter()
-                    .map(|ticker| InstrumentId::new(prefs.source, ticker))
-                    .collect();
-                lock(&self.watchlist).toggle_flags(&items);
-            }
-            Action::Run => self.screener.run(ctx),
-            Action::Daily => self.screener.open_file(ctx, true, false),
-            Action::Snapshot => self.screener.open_file(ctx, false, false),
-            Action::Unload => {
-                self.screener.reset();
-                self.screener.daily = None;
-                self.screener.view.unload();
-            }
-            Action::Stop => {
-                self.screener.job = None;
-                self.screener.file_job = None;
-            }
-            Action::Close => {
-                self.screener.job = None;
-                self.screener.file_job = None;
-                self.screener.open = false;
-            }
-            Action::Chart(ticker) => {
-                self.screener.job = None;
-                self.screener.file_job = None;
-                self.screener.open = false;
-                self.open_screened_chart(&ticker, ctx);
-            }
-        }
-    }
-
-    fn open_screened_chart(&mut self, ticker: &str, ctx: &egui::Context) {
-        let source = self.screener.prefs.source;
-        let symbol = if source == DataSource::Yahoo {
-            stock_ticker(ticker, DataSource::Ibkr, source)
-        } else {
-            stock_ticker(ticker, DataSource::Yahoo, source)
-        };
-        let item = WatchlistInstrument::from_market(source, &symbol, &symbol);
-        if let Some(id) = self.symbol_leader() {
-            self.replace_chart_market(id, &item, None, ctx);
-        } else {
-            self.add_chart_for(&InstrumentId::new(source, &symbol), ctx);
-        }
-    }
 }
 
 pub(super) fn stock_ticker(symbol: &str, current: DataSource, next: DataSource) -> String {
@@ -648,6 +894,18 @@ mod tests {
     use super::*;
     use crate::workspace::test_support::{chart_with_drawings, empty_workspace};
 
+    fn open(tab: &mut ChartWorkspace, ticker: &str, ctx: &egui::Context) {
+        let source = lock(&tab.screener.panel).prefs.source;
+        let item = instrument(source, ticker);
+        tab.open_screened(
+            Pick {
+                item,
+                how: How::Show,
+            },
+            ctx,
+        );
+    }
+
     #[test]
     fn stock_feeds_switch_the_linked_grid_in_one_undo_and_keep_the_preferred_session() {
         let ctx = egui::Context::default();
@@ -655,7 +913,7 @@ mod tests {
         chart_with_drawings(&mut tab, "ETHUSDT", &[]);
         let second = chart_with_drawings(&mut tab, "BTCUSDT", &[]);
         tab.focus_chart(second);
-        tab.open_screened_chart("NVDA", &ctx);
+        open(&mut tab, "NVDA", &ctx);
         let session = tab.charts[1].session;
         tab.select_stock_feed(DataSource::Yahoo, &ctx);
         assert_eq!(tab.charts[0].source, DataSource::Binance);
@@ -696,20 +954,23 @@ mod tests {
         let mut tab = empty_workspace(1);
         let id = chart_with_drawings(&mut tab, "ETHUSDT", &[]);
         tab.focus_chart(id);
-        tab.open_screened_chart("NVDA", &ctx);
+        open(&mut tab, "NVDA", &ctx);
         tab.select_stock_feed(DataSource::Yahoo, &ctx);
         tab.open_screener();
-        assert_eq!(tab.screener.prefs.source, DataSource::Yahoo);
-        tab.screener.prefs.source = DataSource::Ibkr;
-        lock(&tab.store)
-            .set_setting(KEY, &tab.screener.prefs)
-            .unwrap();
-        tab.screener.open = false;
+        assert_eq!(lock(&tab.screener.panel).prefs.source, DataSource::Yahoo);
+        // Nothing was edited, so nothing is written down yet, and a scan is running.
+        let (scan, job) = crate::service::screener::FakeScan::start();
+        lock(&tab.screener.panel).job = Some(job);
+        tab.dock_or_hide_screener();
+        assert!(!tab.screener.docked_in(1));
         tab.select_stock_feed(DataSource::Ibkr, &ctx);
-        tab.select_stock_feed(DataSource::Yahoo, &ctx);
+        assert_eq!(tab.charts[0].source, DataSource::Ibkr);
         tab.open_screener();
-        assert_eq!(tab.screener.prefs.source, DataSource::Ibkr);
-        assert_eq!(tab.charts[0].source, DataSource::Yahoo);
+        let panel = lock(&tab.screener.panel);
+        assert_eq!(panel.prefs.source, DataSource::Yahoo);
+        assert!(panel.job.is_some() && !scan.is_stopped());
+        drop(panel);
+        scan.finish();
     }
 
     #[test]
@@ -719,7 +980,7 @@ mod tests {
         chart_with_drawings(&mut tab, "BTCUSDT", &[]);
         let second = chart_with_drawings(&mut tab, "ETHUSDT", &[]);
         tab.focus_chart(second);
-        tab.open_screened_chart("AMD", &ctx);
+        open(&mut tab, "AMD", &ctx);
         assert_eq!(tab.charts[0].symbol, "BTCUSDT");
         assert_eq!(tab.charts[1].symbol, "AMD");
         tab.set_sync(
@@ -729,7 +990,7 @@ mod tests {
             },
             &ctx,
         );
-        tab.open_screened_chart("NVDA", &ctx);
+        open(&mut tab, "NVDA", &ctx);
         assert!(
             tab.charts
                 .iter()
@@ -742,13 +1003,13 @@ mod tests {
     fn opening_a_screened_chart_normalizes_share_class_tickers_for_the_active_feed() {
         let ctx = egui::Context::default();
         let mut tab = empty_workspace(1);
-        tab.screener.prefs.source = DataSource::Yahoo;
-        tab.open_screened_chart("BRK.B", &ctx);
+        lock(&tab.screener.panel).prefs.source = DataSource::Yahoo;
+        open(&mut tab, "BRK.B", &ctx);
         assert_eq!(tab.charts[0].source, DataSource::Yahoo);
         assert_eq!(tab.charts[0].symbol, "BRK-B");
 
-        tab.screener.prefs.source = DataSource::Ibkr;
-        tab.open_screened_chart("BRK-B", &ctx);
+        lock(&tab.screener.panel).prefs.source = DataSource::Ibkr;
+        open(&mut tab, "BRK-B", &ctx);
         assert_eq!(tab.charts[0].source, DataSource::Ibkr);
         assert_eq!(tab.charts[0].symbol, "BRK.B");
     }
@@ -811,11 +1072,12 @@ mod tests {
     #[test]
     fn importing_a_single_export_preserves_existing_names_and_restores_the_view() {
         use crate::model::screener::{Column, Section};
-        let mut tab = empty_workspace(1);
-        let original = SavedScreen::capture(&tab.screener.prefs, Section::Overview);
+        let tab = empty_workspace(1);
+        let mut panel = lock(&tab.screener.panel);
+        let original = SavedScreen::capture(&panel.prefs, Section::Overview);
         let name = "A".repeat(64);
-        tab.import_screens(vec![(name.clone(), original.clone())]);
-        tab.screener.prefs.source = DataSource::Schwab;
+        panel.import_screens(&tab.store, vec![(name.clone(), original.clone())]);
+        panel.prefs.source = DataSource::Schwab;
         let mut incoming = original.clone();
         incoming.section = Section::Averages;
         incoming.sort_column = Some(Column::Dollars);
@@ -823,10 +1085,10 @@ mod tests {
         incoming.ma_dollars = true;
         let json = screens::export_json(&name, &incoming).unwrap();
         for _ in 0..2 {
-            tab.import_screens(screens::parse_import_json(&json).unwrap());
-            assert!(tab.screener.error.is_none());
-            assert_eq!(tab.screener.view.current_section(), Section::Averages);
-            let active = tab.screener.view.current_screen_name().unwrap();
+            panel.import_screens(&tab.store, screens::parse_import_json(&json).unwrap());
+            assert!(panel.error.is_none());
+            assert_eq!(panel.view.current_section(), Section::Averages);
+            let active = panel.view.current_screen_name().unwrap();
             assert_eq!(active, format!("{} (2)", "A".repeat(60)));
             let store = lock(&tab.store);
             let library = store.stock_screens().unwrap();

@@ -115,6 +115,7 @@ pub fn entries() -> Vec<Entry> {
             (SYMBOL_SEARCH, tr!("Search symbol")),
             (OPEN_INDICATORS, tr!("Indicators")),
             (ECONOMIC_CALENDAR, tr!("Economic calendar")),
+            (OPEN_SCREENER, tr!("Stock screener")),
             (ADD_ALERT, tr!("Create Alert")),
             (OBJECT_TREE, tr!("Object tree")),
             (OPEN_LAYOUT, tr!("Open layout")),

@@ -7916,10 +7916,6 @@ msgid "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay
 msgstr "EMA 8、12、21 跟隨圖表週期。SMA 20、50、100、200 固定使用日、週、月線。200 月均線需要 200 根月 K 線。\n關閉僅縮放價格圖表即可顯示較遠的線。24 列成交量分佈圖會隨縮放顯示可見的 K 線。"
 
 #: src/ui/workspace/help/topics.rs
-msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
-msgstr "選擇預設並按執行。IBKR 最多提供 50 檔候選股票。按結果即可在使用中的圖表開啟。\n自訂清單以空格分隔代號。加入以百萬為單位的市值 (ABC:450) 或將市值篩選設為零。變更篩選條件後請重新執行。"
-
-#: src/ui/workspace/help/topics.rs
 msgid "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
 msgstr "確認代號旁的供應商。試開成交活躍股票的日線圖，在市場資料中測試連線。確認資料權限與交易時段。\n求助時請提供代號、週期、來源和錯誤訊息。請勿分享金鑰、登入連結或帳戶資訊。"
 
@@ -30890,3 +30886,117 @@ msgstr "選取群組"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "群組"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr "加入此版面配置"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
+msgstr "選擇在哪個圖表分頁中開啟結果"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr "複製代號"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr "將篩選器停靠在圖表分頁右側"
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
+msgstr "拖曳可調整寬度，按兩下恢復常用寬度。"
+
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr "空白分頁"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
+msgstr "最近使用的圖表"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr "將篩選器移至主視窗的分頁"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
+msgstr "將篩選器移至獨立視窗"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr "需要更寬的視窗。"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
+msgstr "新圖表分頁"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr "在獨立視窗中開啟"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr "在圖表分頁中開啟"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr "在獨立分頁中開啟"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr "在新圖表分頁中開啟"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr "在分頁中開啟"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
+msgstr "在視窗中開啟"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
+msgstr "選擇預設並按執行。IBKR 最多提供 50 檔候選股票。按結果即可在使用中的圖表開啟。\n自訂清單以空格分隔代號。加入以百萬為單位的市值 (ABC:450) 或將市值篩選設為零。變更篩選條件後請重新執行。\n篩選器會在圖表旁邊開啟。拖曳其邊緣可調整寬度。箭頭會將其移至獨立分頁，旁邊的選單可選擇獨立視窗或覆蓋在圖表上方。在獨立的分頁或視窗中，按一下可選取結果，按兩下可開啟。"
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
+msgstr "調整篩選器寬度"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr "結果開啟於"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr "顯示在圖表旁邊"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr "在圖表上顯示"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
+msgstr "覆蓋在圖表上方"
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
+msgstr "分頁 {number}"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
+msgstr "篩選器是此視窗中唯一的分頁。"
+
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr "此視窗"
+
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr "視窗 {number}"

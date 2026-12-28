@@ -10,12 +10,7 @@ pub(in super::super) fn layout(
 ) -> Option<Rect> {
     let frame = ui.available_rect_before_wrap();
     let narrow = frame.width() < 850.0;
-    let dark = if theme::is_light() {
-        Color32::WHITE
-    } else {
-        Color32::from_rgb(8, 10, 12)
-    };
-    ui.painter().rect_filled(frame, 12.0, dark);
+    ui.painter().rect_filled(frame, 0.0, theme::background());
     if *hidden {
         return Some(frame);
     }
@@ -25,13 +20,6 @@ pub(in super::super) fn layout(
         (frame.width() * 0.17).clamp(224.0, 264.0)
     };
     let side = frame.with_max_x(frame.left() + width);
-    let radius = egui::CornerRadius {
-        nw: 12,
-        sw: 12,
-        ne: 0,
-        se: 0,
-    };
-    ui.painter().rect_filled(side, radius, theme::floating());
     ui.painter().vline(
         side.right(),
         side.y_range(),
@@ -48,24 +36,23 @@ pub(in super::super) fn layout(
     let title = strip(ui, 60.0);
     let y = title.center().y;
     let mut x = title.left() + 20.0;
-    let toggle = hit(
-        ui,
-        at(title.right() - 44.0, y, 30.0, 30.0),
-        "fold-rail",
-        tr!("Filters"),
-    )
-    .on_hover_text(if narrow {
-        tr!("Results")
+    // Over the results it is a page of its own, which a back arrow leaves. Beside them it folds.
+    let end = at(title.right() - 44.0, y, 30.0, 30.0);
+    let (place, glyph, name) = if narrow {
+        let back = at(title.left() + 8.0, y, 30.0, 30.0);
+        x = back.right() + 6.0;
+        (back, Icon::ChevronLeft, tr!("Results"))
     } else {
-        tr!("Filters")
-    });
+        (end, Icon::RectLeft, tr!("Filters"))
+    };
+    let toggle = hit(ui, place, "fold-rail", name).on_hover_text(name);
     hover(ui, &toggle);
     icon(
         ui,
         toggle.rect.center().x,
         y,
-        17.0,
-        if narrow { Icon::Xmark } else { Icon::RectLeft },
+        if narrow { 14.0 } else { 17.0 },
+        glyph,
         theme::text_secondary(),
     );
     if toggle.clicked() {
@@ -73,10 +60,25 @@ pub(in super::super) fn layout(
         desk.draft = None;
     }
     let fg = theme::text_primary();
-    let headline = if desk.browse {
+    let headline = if desk.browse && narrow {
+        let presets = hit(ui, end, "presets-back", tr!("Presets")).on_hover_text(tr!("Presets"));
+        hover(ui, &presets);
+        icon(
+            ui,
+            presets.rect.center().x,
+            y,
+            16.0,
+            Icon::List,
+            theme::text_secondary(),
+        );
+        if presets.clicked() {
+            desk.switch();
+        }
+        tr!("All filters")
+    } else if desk.browse {
         let back = hit(
             ui,
-            at(x - 10., y, (toggle.rect.left() - x).max(25.), 32.),
+            at(x - 10., y, (end.left() - x).max(25.), 32.),
             "presets-back",
             tr!("Presets"),
         )
@@ -107,7 +109,7 @@ pub(in super::super) fn layout(
         17.0,
         kit::SEMIBOLD,
         fg,
-        (toggle.rect.left() - x - 6.0).max(1.0),
+        (end.left() - x - 6.0).max(1.0),
     );
     ui.painter()
         .galley(pos2(x, y - text.size().y / 2.0), text, fg);

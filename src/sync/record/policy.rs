@@ -296,7 +296,8 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "localCharts.stockScreens"
         | "calendar.filters"
         | "alerts.deliveryPresets"
-        | "equity_screener.v1" => SettingPolicy::Local,
+        | "equity_screener.v1"
+        | "screener.place.v1" => SettingPolicy::Local,
         key if key.starts_with("localCharts.symbolNote.") => SettingPolicy::Local,
         _ => SettingPolicy::Local,
     }

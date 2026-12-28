@@ -129,6 +129,18 @@ impl LocalChartsApp {
                             continue;
                         };
                         match &mut *content {
+                            TabContent::Chart(workspace)
+                                if workspace.id() == focused && workspace.screener_has_keys() =>
+                            {
+                                self.screener.save_screen();
+                                ctx.request_repaint();
+                                break;
+                            }
+                            TabContent::Screener(tab) if tab.id() == focused => {
+                                tab.screener().save_screen();
+                                ctx.request_repaint();
+                                break;
+                            }
                             TabContent::Chart(workspace) if workspace.id() == focused => {
                                 workspace.save_layout(ctx);
                                 break;
@@ -166,6 +178,7 @@ impl LocalChartsApp {
                 }
                 AppAction::OpenPortfolio => self.open_portfolio(ctx),
                 AppAction::OpenPine => self.open_pine(ctx),
+                AppAction::Screener(request) => self.screener_request(request, ctx),
                 AppAction::NewEditor { window } => {
                     self.create_editor_tab(Some(crate::pine_studio::Document::Library), window)
                 }

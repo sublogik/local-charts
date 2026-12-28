@@ -7648,10 +7648,6 @@ msgid "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay
 msgstr "EMA 8, 12 и 21 используют интервал графика. SMA 20, 50, 100 и 200 остаются дневными, недельными и месячными. Линии за 200 месяцев нужны 200 месячных свечей.\nОтключите масштабирование только цены, чтобы видеть далёкие линии. Профиль объёма из 24 строк следует за видимыми свечами при изменении масштаба."
 
 #: src/ui/workspace/help/topics.rs
-msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
-msgstr "Выберите шаблон и запустите отбор. IBKR выдаёт до 50 кандидатов. Нажмите результат, чтобы открыть его на активном графике.\nВ своём списке разделяйте тикеры пробелами. Добавьте капитализацию в миллионах (ABC:450) или обнулите фильтр. После изменения фильтра запустите отбор снова."
-
-#: src/ui/workspace/help/topics.rs
 msgid "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
 msgstr "Проверьте источник рядом с тикером. Откройте дневной график ликвидной акции и проверьте соединение в разделе «Рыночные данные». Уточните права на данные и часы торгов.\nОбращаясь за помощью, укажите тикер, интервал, источник и ошибку. Не раскрывайте ключи, ссылки входа и данные счёта."
 
@@ -28184,7 +28180,6 @@ msgstr "{path} могут прочитать другие пользовател
 
 #: src/mcp/transport/tls.rs
 msgid "{path} is not a regular file, so it was not used"
-
 msgstr "{path} не является обычным файлом, поэтому не был использован"
 
 #: src/model/mcp/mod.rs
@@ -32662,3 +32657,117 @@ msgstr "Выбрать группу"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "Группы"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr "Добавить в этот макет"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
+msgstr "Выбрать вкладку графика, в которой открывается результат"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr "Скопировать тикер"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr "Закрепить скринер справа на вкладке графика"
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
+msgstr "Перетащите, чтобы изменить ширину. Дважды щёлкните, чтобы вернуть обычную."
+
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr "Пустая вкладка"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
+msgstr "Последний график"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr "Переместить скринер во вкладку главного окна"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
+msgstr "Переместить скринер в отдельное окно"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr "Нужно более широкое окно."
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
+msgstr "Новая вкладка графика"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr "Открыть в отдельном окне"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr "Открыть с графиком"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr "Открыть в отдельной вкладке"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr "Открыть в новой вкладке графика"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr "Открыть во вкладке"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
+msgstr "Открыть в окне"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
+msgstr "Выберите шаблон и запустите отбор. IBKR выдаёт до 50 кандидатов. Нажмите результат, чтобы открыть его на активном графике.\nВ своём списке разделяйте тикеры пробелами. Добавьте капитализацию в миллионах (ABC:450) или обнулите фильтр. После изменения фильтра запустите отбор снова.\nСкринер открывается рядом с графиками. Потяните за край, чтобы изменить ширину. Стрелка переносит его в отдельную вкладку, а меню рядом предлагает отдельное окно или показ поверх графиков. В отдельной вкладке или окне один щелчок выделяет результат, а двойной открывает его."
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
+msgstr "Изменить ширину скринера"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr "Результаты открываются в"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr "Показывать рядом с графиками"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr "Показать на графике"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
+msgstr "Показывать поверх графиков"
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
+msgstr "Вкладка {number}"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
+msgstr "Скринер — единственная вкладка этого окна."
+
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr "Это окно"
+
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr "Окно {number}"

@@ -8,17 +8,19 @@ mod financials;
 mod mcp;
 mod personal;
 mod pine;
+mod screener;
 mod session;
 mod tabs;
 mod window;
 
 use crate::app::alert::AlertCoordinator;
 use crate::app::mcp::McpState;
+use crate::app::screener::ScreenerTab;
 use crate::app::session::PersistedSpecialTab;
 use crate::app::session::PersistedSpecialTabKind;
 use crate::app::session::PersistedTab;
 use crate::app::session::SessionState;
-use crate::app::session::next_tab_id;
+use crate::app::session::{keep_one_screener, next_tab_id};
 use crate::app::tabs::TabContent;
 use crate::app::tabs::TabSlot;
 use crate::app::tabs::TabState;
@@ -54,6 +56,7 @@ use crate::store::SharedStore;
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::workspace::ChartWorkspace;
+use crate::workspace::screener::Screener;
 use eframe::egui;
 use local_charts_market_core::Timeframe;
 use local_charts_market_core::lock::lock;
@@ -73,6 +76,8 @@ enum AppAction {
         proceed: bool,
     },
     OpenPortfolio,
+    /// The stock screener goes somewhere, or shows a row on a chart.
+    Screener(crate::workspace::screener::Request),
     OpenPine,
     NewEditor {
         window: bool,
@@ -160,6 +165,8 @@ pub struct LocalChartsApp {
     /// How portfolio cards on chart grids reach the portfolios.
     card_env: PortfolioCardEnv,
     portfolio: Arc<Mutex<PortfolioHost>>,
+    /// The one stock screener, wherever it is shown.
+    screener: Screener,
     paper: Arc<Mutex<PaperHost>>,
     /// Live broker connections, shared by every window (never reachable from MCP or scripts).
     broker_host: Arc<crate::host::broker::BrokerHost>,
@@ -429,10 +436,15 @@ impl LocalChartsApp {
         }
         // Rows a newer version wrote stay in the table untouched; see `UnknownTab`.
         let next_id = next_tab_id(saved_next_id, &saved_tabs);
-        let (kept, saved_tabs): (Vec<_>, Vec<_>) = saved_tabs
+        let (kept, mut saved_tabs): (Vec<_>, Vec<_>) = saved_tabs
             .into_iter()
             .partition(|tab| matches!(tab, PersistedTab::Unknown(_)));
 
+        let screener = Screener::restore(
+            store.clone(),
+            Arc::clone(&watchlist),
+            keep_one_screener(&mut saved_tabs),
+        );
         let editor_tabs = crate::pine_studio::Editors::default();
         let (slots, next_id) = if saved_tabs.is_empty() {
             let (first_id, next_id) = if kept.iter().any(|tab| tab.id() == 1) {
@@ -487,6 +499,14 @@ impl LocalChartsApp {
                             .in_tabs(&editor_tabs, editor);
                         Some(TabSlot::new(TabContent::Pine(Box::new(studio))))
                     }
+                    PersistedTab::Special(PersistedSpecialTab {
+                        id,
+                        kind: PersistedSpecialTabKind::Screener,
+                        ..
+                    }) => {
+                        let tab = ScreenerTab::new(id, screener.clone());
+                        Some(TabSlot::new(TabContent::Screener(Box::new(tab))))
+                    }
                     PersistedTab::Special(_) | PersistedTab::Unknown(_) => None,
                 })
                 .collect();
@@ -506,6 +526,7 @@ impl LocalChartsApp {
             work_area,
         );
         let tabs = TabState::restore(slots, next_id, windows, tab_title_host, tab_link_host);
+        tabs.resume_last_chart(&screener);
         let sec_contact = lock(&store)
             .setting::<String>(crate::service::fundamentals::CONTACT_KEY)
             .unwrap_or_default();
@@ -524,6 +545,7 @@ impl LocalChartsApp {
             card_env: PortfolioCardEnv::new(Arc::clone(&portfolio), portfolio_quotes.clone()),
             portfolio_quotes,
             portfolio,
+            screener,
             paper,
             broker_host,
             trading_hub,

@@ -1,6 +1,7 @@
 //! Only the controls are persisted. Scan results always belong to the current session.
 pub mod amount;
 pub mod financial;
+pub mod place;
 pub mod snapshot;
 use crate::model::watchlist::{EntryId, Watchlist};
 use local_charts_market_core::DataSource;

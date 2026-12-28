@@ -1121,7 +1121,7 @@ msgstr ""
 msgid "Add a header"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Add a market_cap column in USD or remove the market cap filter."
 msgstr ""
 
@@ -1399,6 +1399,10 @@ msgstr ""
 msgid "Add to the URL as ?token="
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr ""
+
 #: src/ui/chart/symbol_picker/detail/action.rs
 #: src/ui/chart/symbol_picker/footer.rs
 #: src/ui/chart/symbol_picker/list.rs
@@ -1413,6 +1417,7 @@ msgid "Add to watchlist"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/footer.rs
+#: src/ui/workspace/screener/controls/place.rs
 msgid "Add to {list}"
 msgstr ""
 
@@ -2160,7 +2165,7 @@ msgstr ""
 msgid "An HTTP proxy that allows CONNECT, as most do."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "An IBKR scan is still running. Wait for it to finish before starting another."
 msgstr ""
@@ -2283,7 +2288,7 @@ msgstr ""
 msgid "Another series already has this symbol."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Another window changed this screen. Save your edits under a new name."
 msgstr ""
 
@@ -4635,7 +4640,7 @@ msgstr ""
 msgid "Check at most every 5 seconds: type a whole number."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Check daily rows and headings. Required columns are symbol, date, open, high, "
 "low, close and volume."
@@ -4655,7 +4660,7 @@ msgstr ""
 msgid "Check the app key and secret, then sign in again."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Check the filter values or reset the preset."
 msgstr ""
 
@@ -5005,6 +5010,11 @@ msgstr ""
 
 #: src/ui/portfolio/tab/mod.rs
 msgid "Choose the asset this transaction is for."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -5368,8 +5378,7 @@ msgstr ""
 #: src/ui/tradingview/done.rs
 #: src/ui/window/chrome.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
-#: src/ui/workspace/screener/controls/mod.rs
-#: src/ui/workspace/screener/controls/snapshot/mod.rs
+#: src/ui/workspace/screener/controls/place.rs
 #: src/ui/workspace/studies/profile/mod.rs
 #: src/ui/workspace/studies/view.rs
 msgid "Close"
@@ -5432,6 +5441,7 @@ msgid "Close every open position at market"
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/controls/place.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 msgid "Close file"
 msgstr ""
@@ -6489,7 +6499,12 @@ msgstr ""
 msgid "Copy the version and build date for a bug report"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 msgid "Copy tickers"
 msgstr ""
@@ -6689,7 +6704,7 @@ msgstr ""
 msgid "Could not read indicator presets on this device."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Could not read or write the template file."
 msgstr ""
 
@@ -6701,11 +6716,11 @@ msgstr ""
 msgid "Could not read saved alert presets."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Could not read saved screens. {error}"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Could not read the CSV file."
 msgstr ""
 
@@ -6780,7 +6795,7 @@ msgstr ""
 
 #: src/host/snapshot/mod.rs
 #: src/workspace/input/note.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Could not save it: {error}"
 msgstr ""
 
@@ -7282,8 +7297,16 @@ msgstr ""
 msgid "Crossed above"
 msgstr ""
 
+#: src/model/alert/notification.rs
+msgid "Crossed above {price}"
+msgstr ""
+
 #: src/ui/alert/center.rs
 msgid "Crossed below"
+msgstr ""
+
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
 msgstr ""
 
 #: src/ui/alert/center.rs
@@ -7593,14 +7616,15 @@ msgstr ""
 msgid "Daily change"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Daily files cannot supply intraday or SEC filters. Remove those filters or "
 "open a screener export."
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
-#: src/workspace/screener.rs
+#: src/ui/workspace/screener/controls/place.rs
+#: src/workspace/screener/mod.rs
 msgid "Daily history"
 msgstr ""
 
@@ -8415,6 +8439,11 @@ msgstr ""
 msgid "Dock beside the charts"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr ""
+
 #: src/ui/fundamentals/financials/filings.rs
 msgid "Document"
 msgstr ""
@@ -8639,6 +8668,10 @@ msgstr ""
 #: src/ui/chart/card/header.rs
 #: src/ui/portfolio/cards/mod.rs
 msgid "Drag to reorder charts"
+msgstr ""
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
 msgstr ""
 
 #: src/ui/workspace/portion_overlay.rs
@@ -9096,6 +9129,7 @@ msgid "Edit a row to correct a price or a fee."
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/ui/alert/banner.rs
 msgid "Edit alert…"
 msgstr ""
 
@@ -9260,6 +9294,10 @@ msgstr ""
 msgid "Empty"
 msgstr ""
 
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr ""
+
 #: src/ui/webhook/settings.rs
 msgid "Enable"
 msgstr ""
@@ -9281,7 +9319,7 @@ msgstr ""
 msgid "Enable breakpoint"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Enable extended hours or remove the extended-hours filters."
 msgstr ""
 
@@ -9942,7 +9980,7 @@ msgid "Export Transactions…"
 msgstr ""
 
 #: src/ui/workspace/screener/screens.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Export screen"
 msgstr ""
 
@@ -10014,6 +10052,7 @@ msgstr ""
 
 #: src/model/watchlist/mod.rs
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/controls/place.rs
 #: src/ui/workspace/screener/table.rs
 msgid "Extended hours"
 msgstr ""
@@ -10247,7 +10286,7 @@ msgstr ""
 msgid "File Error"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "File too large. Use up to 50,000 symbols and 2 million snapshot cells."
 msgstr ""
 
@@ -10565,6 +10604,7 @@ msgid "Fixed range volume profile"
 msgstr ""
 
 #: src/model/drawings/style.rs
+#: src/ui/workspace/screener/controls/place.rs
 msgid "Flag"
 msgstr ""
 
@@ -10640,6 +10680,11 @@ msgstr ""
 
 #: src/ui/chart/settings/style.rs
 msgid "Follows the bullish colour until set."
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid "Follows the front contract through each roll"
 msgstr ""
 
 #: src/ui/drawing/properties/tests.rs
@@ -11190,7 +11235,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Group daily bars by symbol. Use one row per date, oldest first, in YYYY-MM-DD "
 "format."
@@ -11947,7 +11992,7 @@ msgid ""
 "watchlist quotes."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "IBKR reports a market cap minimum only. Use ≥ or remove this filter."
 msgstr ""
 
@@ -12127,7 +12172,7 @@ msgid "Import scheduled. Close and reopen Local Charts to apply it."
 msgstr ""
 
 #: src/ui/workspace/screener/screens.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Import screens"
 msgstr ""
 
@@ -12146,7 +12191,7 @@ msgstr[1] ""
 msgid "Imported"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Imported {count} screen."
 msgid_plural "Imported {count} screens."
 msgstr[0] ""
@@ -12523,7 +12568,7 @@ msgstr ""
 msgid "Invalid header"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Invalid screen template file."
 msgstr ""
 
@@ -13104,6 +13149,10 @@ msgstr ""
 
 #: src/ui/watchlist/sidebar/detail.rs
 msgid "Last update at {time}"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
 msgstr ""
 
 #: src/ui/chart/settings/overlay.rs
@@ -14906,6 +14955,7 @@ msgstr ""
 #: src/ui/chart/symbol_picker/tabs.rs
 #: src/ui/settings/data_sources/mod.rs
 #: src/ui/trade/panel_header.rs
+#: src/ui/workspace/screener/controls/place.rs
 msgid "More"
 msgstr ""
 
@@ -15077,6 +15127,15 @@ msgstr ""
 
 #: src/workspace/chart/context/mod.rs
 msgid "Move the pointer to a price on the chart first."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
 msgstr ""
 
 #: src/ui/portfolio/tab/mod.rs
@@ -15293,6 +15352,10 @@ msgstr ""
 msgid "Near selected MAs"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr ""
+
 #: src/ui/settings/ai.rs
 msgid "Needs an update"
 msgstr ""
@@ -15444,6 +15507,10 @@ msgstr ""
 
 #: src/ui/settings/clock/mod.rs
 msgid "New York"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
@@ -15857,7 +15924,7 @@ msgid "No economic calendar is available for this symbol."
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "No eligible US stocks on this feed."
 msgstr ""
 
@@ -16734,6 +16801,7 @@ msgstr ""
 msgid "Now"
 msgstr ""
 
+#: src/model/alert/notification.rs
 #: src/ui/alert/center.rs
 msgid "Now {price}"
 msgstr ""
@@ -17213,6 +17281,7 @@ msgstr ""
 msgid "Open Bitpanda’s API keys page"
 msgstr ""
 
+#: src/ui/alert/banner.rs
 #: src/ui/alert/script_list.rs
 #: src/ui/portfolio/holdings.rs
 msgid "Open Chart"
@@ -17366,8 +17435,34 @@ msgstr ""
 msgid "Open in New Tab"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr ""
+
 #: src/model/chart/snapshot/mod.rs
 msgid "Open in new tab"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
 msgstr ""
 
 #: src/ui/chart/symbol_info.rs
@@ -18265,7 +18360,11 @@ msgid ""
 "result to open it in the focused chart.\n"
 "For a custom list, enter tickers separated by spaces. Add market caps in "
 "millions (ABC:450) or set the cap filter to zero. Run again after changing a "
-"filter."
+"filter.\n"
+"The screener opens beside your charts. Drag its edge to resize it. The arrow "
+"moves it to its own tab, and the menu next to it offers a separate window or a"
+" view over the charts. In its own tab or window, one click selects a result "
+"and a double-click opens it."
 msgstr ""
 
 #: src/ui/replay/bar.rs
@@ -20571,6 +20670,7 @@ msgstr ""
 #: src/ui/workspace/help/mod.rs
 #: src/ui/workspace/help/navigation.rs
 #: src/ui/workspace/screener/controls/criteria/ribbon.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
 #: src/ui/workspace/screener/screens.rs
 #: src/ui/workspace/studies/details.rs
 #: src/ui/workspace/studies/profile/mod.rs
@@ -20723,6 +20823,10 @@ msgstr ""
 
 #: src/ui/workspace/grid/splitter.rs
 msgid "Resize columns"
+msgstr ""
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
 msgstr ""
 
 #: src/ui/drawing/properties/content.rs
@@ -21222,6 +21326,11 @@ msgstr ""
 msgid "Rows layout"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr ""
+
 #: src/model/indicators/profile.rs
 msgid "Rows {size} · {volume}"
 msgstr ""
@@ -21709,7 +21818,7 @@ msgstr ""
 msgid "Screen a list of tickers with your own data"
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Screen exported."
 msgstr ""
 
@@ -21717,14 +21826,16 @@ msgstr ""
 msgid "Screen name"
 msgstr ""
 
+#: src/app/tabs.rs
 #: src/ui/workspace/help/guide.rs
 #: src/ui/workspace/toolbar.rs
 msgid "Screener"
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/controls/place.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Screener export"
 msgstr ""
 
@@ -21878,7 +21989,10 @@ msgid "Search fonts"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
-msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgid ""
+"Search for MES and press Enter for the continuous chart. Click Continuous on "
+"the chart to see expiries, or type MESH7 for a specific contract. Streaming "
+"quotes depend on your IBKR permissions."
 msgstr ""
 
 #: src/ui/workspace/help/navigation.rs
@@ -22749,6 +22863,10 @@ msgstr ""
 msgid "Show bar volume unless the Volume indicator already displays it."
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr ""
+
 #: src/ui/chart/settings/style.rs
 msgid "Show candle bodies."
 msgstr ""
@@ -22835,6 +22953,10 @@ msgstr ""
 msgid "Show on"
 msgstr ""
 
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr ""
+
 #: src/ui/chart/settings/compare.rs
 msgid "Show on the chart"
 msgstr ""
@@ -22846,6 +22968,10 @@ msgstr ""
 #: src/ui/chart/symbol_picker/detail/action.rs
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Show options"
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
 msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
@@ -23803,6 +23929,7 @@ msgstr ""
 msgid "Stock dividend"
 msgstr ""
 
+#: src/ui/shortcut/custom.rs
 #: src/ui/workspace/help/guide.rs
 #: src/ui/workspace/help/mod.rs
 #: src/ui/workspace/help/topics.rs
@@ -24154,7 +24281,7 @@ msgstr ""
 #: src/ui/window/tab_link_menu/mod.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
 #: src/ui/workspace/screener/table.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid "Symbol"
 msgstr ""
 
@@ -24329,6 +24456,10 @@ msgstr ""
 
 #: src/model/tab/title.rs
 msgid "Tab title: {title}"
+msgstr ""
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
 msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
@@ -25186,15 +25317,6 @@ msgstr ""
 msgid "The corner the arc is centred on"
 msgstr ""
 
-#: src/ui/chart/card/header.rs
-msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
-msgstr ""
-
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-msgid "Follows the front contract through each roll"
-msgstr ""
-
 #: src/ui/settings/data_sources/mod.rs
 msgid ""
 "The current token stops working at once. Programs that use it need the new "
@@ -25908,6 +26030,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/levels.rs
 msgid "The scale of the move: it sets how the waves are written."
+msgstr ""
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
 msgstr ""
 
 #: src/pine_studio/ai/mod.rs
@@ -26871,6 +26997,10 @@ msgstr[1] ""
 msgid "This webhook isn’t used by any alert."
 msgstr ""
 
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr ""
+
 #: src/ui/doji/composer.rs
 msgid "Those files are too large together. The limit is {limit} KB."
 msgstr ""
@@ -27740,6 +27870,7 @@ msgid "US stock symbol or company name (e.g. AAPL)"
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
 #: src/ui/workspace/screener/tests.rs
 msgid "US stocks"
 msgstr ""
@@ -27775,7 +27906,7 @@ msgstr ""
 #: src/ui/workspace/screener/controls/snapshot/grid.rs
 #: src/ui/workspace/screener/heatmap.rs
 #: src/ui/workspace/screener/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 #: src/workspace/watchlist.rs
 msgid "Unavailable"
 msgstr ""
@@ -28166,7 +28297,7 @@ msgstr ""
 msgid "Use YYYY-MM-DD HH:MM."
 msgstr ""
 
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Use a comma-separated CSV with a Symbol or Ticker column, unique headings and "
 "consistent rows."
@@ -28315,7 +28446,7 @@ msgid "Use the prices from your feed without a dividend adjustment."
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Use up to 50 tickers. Add caps in millions (ABC:450) or set the cap filter to "
 "0."
@@ -28388,7 +28519,7 @@ msgid "User-defined functions"
 msgstr ""
 
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Uses SEC filings. Set an SEC contact in Market Data before running this "
 "filter. Some valuations also need Alpaca corporate actions."
@@ -28944,7 +29075,7 @@ msgid "Watchlists have no market caps."
 msgstr ""
 
 #: src/ui/workspace/screener/controls/mod.rs
-#: src/workspace/screener.rs
+#: src/workspace/screener/mod.rs
 msgid ""
 "Watchlists have no market caps. Remove the market cap filter to continue."
 msgstr ""
@@ -29388,6 +29519,10 @@ msgstr ""
 msgid "Window copied"
 msgstr ""
 
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr ""
+
 #: src/platform.rs
 msgid "Windows Notifications"
 msgstr ""
@@ -29645,6 +29780,12 @@ msgstr ""
 msgid ""
 "Your Bitget account must be a Unified Trading Account. A Classic account can "
 "be upgraded on bitget.com."
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+msgid ""
+"Your Interactive Brokers login has no live data for this market. Add its "
+"market data subscription to get live prices."
 msgstr ""
 
 #: src/service/provider_message.rs
@@ -30677,6 +30818,7 @@ msgid_plural "{count} changes"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/model/tab/choice.rs
 #: src/ui/tradingview/words.rs
 #: src/ui/workspace/grid/menu.rs
 msgid "{count} chart"
@@ -32472,6 +32614,14 @@ msgstr ""
 msgid "{symbol} alert: {condition} {target}, {status}"
 msgstr ""
 
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr ""
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr ""
+
 #: src/app/alert/local.rs
 msgid "{symbol} crossed the {ma} SMA"
 msgstr ""
@@ -32505,22 +32655,6 @@ msgstr ""
 
 #: src/ui/chart/symbol_picker/list.rs
 msgid "{symbol} on {venue}"
-msgstr ""
-
-#: src/model/alert/notification.rs
-msgid "Crossed above {price}"
-msgstr ""
-
-#: src/model/alert/notification.rs
-msgid "Crossed below {price}"
-msgstr ""
-
-#: src/model/alert/notification.rs
-msgid "{symbol} crossed above {price}"
-msgstr ""
-
-#: src/model/alert/notification.rs
-msgid "{symbol} crossed below {price}"
 msgstr ""
 
 #: src/model/alert/notification.rs

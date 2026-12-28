@@ -151,7 +151,7 @@ pub(in crate::ui) fn paint(painter: &Painter, pane: Rect, style: &CanvasStyle) -
         if local_edition(painter.ctx()) {
             "Local Charts"
         } else {
-            crate::build_info::NAME
+            crate::build_info::PICTURE_NAME
         },
         HEIGHT * NAME_SHARE,
         SEMIBOLD,

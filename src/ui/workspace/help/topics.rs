@@ -394,7 +394,7 @@ impl Topic {
             Self::Scan => (
                 tr!("How do I run a stock screen?"),
                 tr!(
-                    "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
+                    "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
                 ),
                 Action::Screener,
                 None,

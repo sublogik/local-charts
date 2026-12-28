@@ -20,11 +20,12 @@ use crate::i18n::tr;
 use crate::model::alert::{AlertRuntimeCommand, AlertRuntimeCommandPayload};
 use crate::model::tab::saved_window::WindowState;
 use crate::model::tab::windows::WindowId;
+use crate::model::watchlist::WatchlistInstrument;
 use crate::native_bridge;
 use crate::service::alert::background_service::BackgroundAlertService;
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
-use crate::model::watchlist::WatchlistInstrument;
 use crate::ui::alert::banner::{BannerAction, SharedAlertBanner};
+use crate::ui::chart::symbol_picker;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::mcp::McpSettingsInput;
@@ -90,6 +91,7 @@ pub(super) struct WindowEnv {
     pub(super) mcp_questions: McpQuestions,
     /// Doji, the built-in assistant, whose window floats over the focused window.
     pub(super) doji: super::mcp::DojiWindow,
+    pub(super) screener: crate::workspace::screener::Screener,
     /// The alert banner: every window paints it, wherever the user is looking.
     pub(super) alert_banner: SharedAlertBanner,
     /// The shared quotes the tab strip reads its prices from.
@@ -105,14 +107,13 @@ fn show_window(
 ) {
     let ctx = ui.ctx().clone();
     crate::graphics::observe_frame(&ctx);
+    let exits = crate::build_info::WINDOW_CLOSE_EXITS && !env.tabs.is_screener_window(window_id);
     if ui.input(|input| input.viewport().close_requested()) {
         // Let the coordinator flush the whole desktop and ask about edited scripts
         // while every tab is still alive. Never let the OS destroy a strip first.
         ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
         env.updates.close_review_in(ctx.viewport_id());
-        env.tabs
-            .windows()
-            .request_close_window(window_id, crate::build_info::WINDOW_CLOSE_EXITS);
+        env.tabs.windows().request_close_window(window_id, exits);
         ctx.request_repaint_of(egui::ViewportId::ROOT);
         return;
     }
@@ -197,6 +198,7 @@ fn show_window(
                 quotes: &env.quote_book,
                 style: env.tabs.titles().style(),
                 update: Some(&update),
+                exits,
             }
             .show(ui)
         })
@@ -306,6 +308,16 @@ fn show_window(
                 }
             }
         }
+        let modal = ctx.memory(|memory| memory.top_modal_layer().is_some());
+        if !modal
+            && ui.input_mut(|input| shortcut::OPEN_SCREENER.consume_once(input))
+            && let Ok(mut pending) = env.app_actions.lock()
+        {
+            pending.push(AppAction::Screener(
+                crate::workspace::screener::Request::Toggle { keys: true },
+            ));
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
         let mut toggle_doji = false;
         let cycle = ui.input_mut(|input| {
             // macOS reaches these two through File ▸ New Tab / Close Tab.
@@ -363,8 +375,17 @@ fn show_window(
     {
         pending.push(AppAction::OpenAiSettings);
     }
+    let own_screener = content
+        .lock()
+        .is_ok_and(|content| matches!(&*content, TabContent::Screener(_)));
+    let around = if own_screener {
+        env.tabs.note_screener_window(window_id, &env.screener);
+        env.tabs.around_screener(window_id, &env.screener)
+    } else {
+        Default::default()
+    };
     ui.push_id(window.active, |ui| {
-        show_tab(ui, env, window.active, &content, chart_info);
+        show_tab(ui, env, window.active, &content, chart_info, &around);
     });
 }
 
@@ -530,25 +551,27 @@ impl LocalChartsApp {
             depth: self.depth.clone(),
             mcp_questions: self.mcp.questions().clone(),
             doji: self.mcp.doji().clone(),
+            screener: self.screener.clone(),
             alert_banner: self.alerts.banner().clone(),
             quote_book: self.quote_book.clone(),
         };
         for (window, placement) in self.tabs.windows().snapshot() {
-            let (title, is_scripts) = env
+            let (title, tab_min) = env
                 .tabs
                 .content(window.active)
                 .and_then(|content| {
                     let content = content.lock().ok()?;
-                    Some((content.title(), matches!(&*content, TabContent::Pine(_))))
+                    let min = match &*content {
+                        TabContent::Pine(_) => Some([620.0, symbol_picker::MIN_HOST_SIZE[1]]),
+                        TabContent::Screener(_) => Some([480.0, 480.0]),
+                        _ => None,
+                    };
+                    Some((content.title(), min))
                 })
                 .unwrap_or_default();
             // The Pine Studio shrinks to what its panes' minimums allow, and no further than
-            // its market picker fits.
-            let min = if is_scripts {
-                [620.0, crate::ui::chart::symbol_picker::MIN_HOST_SIZE[1]]
-            } else {
-                [960.0, 620.0]
-            };
+            // its market picker fits; the screener as far as its narrow layout goes.
+            let min = tab_min.unwrap_or([960.0, 620.0]);
             let builder = crate::ui::window::chrome::apply(
                 placement.apply(
                     egui::ViewportBuilder::default()

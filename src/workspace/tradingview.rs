@@ -31,7 +31,7 @@ impl ChartWorkspace {
             || self.replay.is_choosing_date()
             || self.tradingview.is_some()
             || self.script_setups.dialog_open()
-            || self.screener.open
+            || self.screener_prompting()
             || self.symbol_note.is_some()
             || self.studies.editor.is_some()
             || self.help.is_open()

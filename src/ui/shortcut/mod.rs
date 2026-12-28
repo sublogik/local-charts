@@ -709,6 +709,13 @@ pub const ECONOMIC_CALENDAR: Shortcut = Shortcut::new(
 )
 .named("ECONOMIC_CALENDAR");
 
+/// Shows the stock screener where it was last, or puts it away, from any tab.
+pub const OPEN_SCREENER: Shortcut = Shortcut::new(
+    &[Chord::new(Key::F).primary().shift()],
+    &[Chord::new(Key::F).primary().shift()],
+)
+.named("OPEN_SCREENER");
+
 pub const COPY_WINDOW: Shortcut = Shortcut::new(&[], &[]).named("COPY_WINDOW");
 pub const COPY_GRID: Shortcut = Shortcut::new(&[], &[]).named("COPY_GRID");
 pub const COPY_SIDEBAR: Shortcut = Shortcut::new(&[], &[]).named("COPY_SIDEBAR");
@@ -875,6 +882,7 @@ mod tests {
         ("review buy order", MARKET_BUY),
         ("review sell order", MARKET_SELL),
         ("economic calendar", ECONOMIC_CALENDAR),
+        ("stock screener", OPEN_SCREENER),
         ("snapshot copy image", SNAPSHOT_COPY_IMAGE),
         ("snapshot copy link", SNAPSHOT_COPY_LINK),
         ("percent scale", SCALE_PERCENT),

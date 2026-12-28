@@ -155,7 +155,7 @@ fn mark_and_navigation(harness: &mut Harness) -> (Pos2, Rect) {
     let mark = drawn
         .texts
         .iter()
-        .find(|(_, text, _)| text == "DegenView")
+        .find(|(_, text, _)| text == crate::build_info::PICTURE_NAME)
         .map(|(at, ..)| *at)
         .expect("the mark");
     let group = drawn

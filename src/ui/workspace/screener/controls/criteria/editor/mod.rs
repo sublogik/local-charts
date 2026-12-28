@@ -569,7 +569,7 @@ pub(super) fn show(ui: &mut Ui, prefs: &mut Preferences, rect: Rect, d: &mut Dra
     let gray = theme::text_secondary();
     let filters = prefs.filters();
     let active = d.original.is_some();
-    ui.painter().rect_filled(rect, 0., theme::floating());
+    ui.painter().rect_filled(rect, 0., theme::background());
     for x in [rect.left(), rect.right()] {
         ui.painter()
             .vline(x, rect.y_range(), Stroke::new(1., theme::ink(27)));

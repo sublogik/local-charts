@@ -1,8 +1,20 @@
 # Stock screener
 
-Open **Screener** in the chart toolbar. Pick a source and a preset, then press **Run**. Editing criteria clears the results. Run again when ready. Use **Stop** to keep partial results. **Reset** restores the current preset only. Click a threshold to edit it in place. Press Enter to commit or Escape to cancel. Each preset remembers its own edits. **Extended hours** adds premarket, after-hours and relative volume at the same time of day when the data are available.
+Select the **Screener** icon in the right sidebar to dock it at the right of the chart tab. **Screener** in the toolbar and **Ctrl+Shift+F** open it where you used it last. Pick a source and a preset, then press **Run**. Editing criteria clears the results. Run again when ready. Use **Stop** to keep partial results. **Reset** restores the current preset only. Click a threshold to edit it in place. Press Enter to commit or Escape to cancel. Each preset remembers its own edits. **Extended hours** adds premarket, after-hours and relative volume at the same time of day when the data are available.
 
-Click a column heading to sort. Enter a company name or symbol in the search field to narrow the table. Click a result to open it in the focused chart. **Sync symbol** carries that choice to all linked charts. With the switch off the other tickers stay put.
+Click a column heading to sort. Enter a company name or symbol in the search field to narrow the table. Docked beside the charts, click a result to open it in the active chart. **Sync symbol** carries that choice to all linked charts. With the switch off the other tickers stay put.
+
+## Choose where it opens
+
+The app has one screener, shown in one place at a time. A running scan, the results, filters, sort order, scroll position and selection go with it. Closing it, switching tabs or minimizing a window never stops a scan. Only **Stop**, a changed request or quitting the app does. Results stay in memory, and a restart never starts a scan. The column you sort by moves next to **Change** when it would be out of view.
+
+- **Docked in a chart tab.** Drag the left edge to resize it, or press **←** and **→** while the edge has the focus. Double-click the edge for the usual width. The two-part switch in the header chooses between **Show beside the charts**, which makes the charts narrower, and **Show over the charts**, which covers part of them. A narrow dock has the same choice, and **Extended hours**, in the **…** menu. In a window with too little room for both, it covers the charts until there is room again. **Shift+M** covers all of the charts for a moment. Press it again or press **Esc** to go back. If the screener hides the charts when you open a row, it steps back so that you see the chart. In a very small window it closes, and its results are there when you open it again.
+- **In its own tab.** Select the arrow in the docked screener. **Rows open in** picks the chart tab that results go to: the chart used last, a specific tab of any window, or a new one. If the chosen tab is closed, the chart used last takes over, also after a restart. When the screener has a window to itself, new chart tabs open in the window with your charts. **Open in chart tab** docks the screener again and asks which tab when there are several.
+- **In a separate window.** Choose it in the **…** menu or in the bar of its own tab. Closing that window closes the screener. The app and your charts stay open.
+
+In a tab or window of its own, a click selects a row, and the arrow keys move the selection. Double-click the row, press **Enter** or choose **Show on chart** to change the chart and bring its tab forward. If that chart is already on screen in another window, the screener keeps the focus. Docked, one click changes the chart at once, and the arrow keys open each row they reach while the charts are in view. Rows of a CSV file work the same way with their symbols. Right-click a row for **Show on chart**, **Open in new chart tab**, **Add to this layout** (or the name of the chart tab it goes to), **Flag** and **Copy ticker**.
+
+The keyboard belongs to the side you pressed last. Press inside the docked screener to use its shortcuts, or on a chart to return to the chart's. **Esc** closes one thing at a time in the screener and then hands the keyboard back. It never closes the screener.
 
 ## Keep several screens
 
@@ -14,7 +26,7 @@ Search **Add filter** by name, abbreviation or period. For example, **SMA 200D**
 
 For **Candlestick pattern**, choose a daily, weekly or monthly interval. The menu shows a small example of each pattern. Hover to enlarge it. The example below the field shows how many bars the detector needs, including any preceding trend. These illustrations use no quote data. If the security has too little history, the scanner leaves that reading unavailable.
 
-Use **Shift+C** to add a column and **Shift+M** to switch between the normal and maximized views. **Ctrl+Z** and **Ctrl+Y** step through editing changes. To flag several rows, select them with **Ctrl+click** or **Shift+↑ / ↓**, then press **Alt+Enter**. See [Windows list shortcuts](windows-shortcuts.md#lists-screens-and-alerts).
+Use **Shift+C** to add a column and **Shift+M** to maximize the results. **Ctrl+Z** and **Ctrl+Y** step through editing changes. To flag several rows, select them with **Ctrl+click** or **Shift+↑ / ↓**, then press **Alt+Enter**. See [Windows list shortcuts](windows-shortcuts.md#lists-screens-and-alerts).
 
 **Flash changes** in the column menu briefly highlights increases and decreases after two completed runs of the same provider scan. This optional comparison works by ticker. It skips missing values, partial runs and local files. Enabling it never starts another scan.
 

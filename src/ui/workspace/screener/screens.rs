@@ -114,6 +114,9 @@ pub(super) struct Library {
     prompt: Option<Prompt>,
     menu: bool,
     columns: bool,
+    /// Docked, maximizing covers the charts; in a tab of its own there is nothing to cover, so
+    /// it puts the filters away instead.
+    pub docked: bool,
     restore_rail: Option<bool>,
     undo: Vec<Step>,
     redo: Vec<Step>,
@@ -141,14 +144,25 @@ impl Library {
         self.restore_rail.is_some()
     }
     pub fn maximize(&mut self, hidden: &mut bool) {
-        if let Some(restore) = self.restore_rail.take() {
+        if self.docked {
+            self.restore_rail = match self.restore_rail {
+                Some(_) => None,
+                None => Some(*hidden),
+            };
+        } else if let Some(restore) = self.restore_rail.take() {
             *hidden = restore;
         } else {
             self.restore_rail = Some(*hidden);
             *hidden = true;
         }
     }
-    fn name_screen(&mut self, delete: bool) {
+    /// Ends it as it began, before the screener goes to another place.
+    pub fn leave_maximized(&mut self, hidden: &mut bool) {
+        if self.maximized() {
+            self.maximize(hidden);
+        }
+    }
+    pub fn name_screen(&mut self, delete: bool) {
         self.prompt = Some(Prompt {
             name: self.current.clone().unwrap_or_default(),
             delete,

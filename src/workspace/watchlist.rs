@@ -192,6 +192,11 @@ fn initial_sidebar_levels(
 }
 
 impl WatchlistPane {
+    /// Something else has the keyboard now.
+    pub(super) fn release_keys(&mut self) {
+        self.sidebar.disarm();
+    }
+
     pub(super) fn sync_ma_selection(&mut self, mask: u16, dollars: bool) {
         self.sidebar.stock.selected = Some(mask);
         self.sidebar.stock.dollars = dollars;
@@ -452,13 +457,8 @@ impl ChartWorkspace {
     }
 
     fn show_watchlist(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        if self.watchlist_pane.sidebar.stock.selected.is_none() {
-            let prefs = lock(&self.store)
-                .setting::<crate::model::screener::Preferences>(super::screener::KEY)
-                .unwrap_or_default();
-            self.watchlist_pane
-                .sync_ma_selection(prefs.selected_mas, prefs.ma_dollars);
-        }
+        let (averages, dollars) = self.screener.averages();
+        self.watchlist_pane.sync_ma_selection(averages, dollars);
         let dollars_before = self.watchlist_pane.sidebar.stock.dollars;
         if let Some(export) = &mut self.watchlist_pane.file_result {
             if let Some(Err(error)) = export.poll() {
@@ -520,11 +520,6 @@ impl ChartWorkspace {
         };
         let dollars_after = self.watchlist_pane.sidebar.stock.dollars;
         if dollars_after != dollars_before {
-            let mut prefs = lock(&self.store)
-                .setting::<crate::model::screener::Preferences>(super::screener::KEY)
-                .unwrap_or_default();
-            prefs.ma_dollars = dollars_after;
-            let _ = lock(&self.store).set_setting(super::screener::KEY, &prefs);
             self.screener.set_ma_dollars(dollars_after);
         }
         let now_ms = crate::clock::now_ms();

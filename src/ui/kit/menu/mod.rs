@@ -100,7 +100,11 @@ impl<'a> MenuRow<'a> {
 /// The height of a [`menu_row`].
 pub const MENU_ROW_HEIGHT: f32 = 24.0;
 
-/// Paints one menu row and returns its response. A disabled row still reports hovers (for its
+/// The least of a row that its trailing hint may take when the label wants it all.
+const HINT_SHARE: f32 = 0.45;
+
+/// Paints one menu row and returns its response. Where the label and the hint do not both fit,
+/// the hint is cut first, down to its share, and hovering shows both in full. A disabled row still reports hovers (for its
 /// tooltip) but never clicks, and is announced to screen readers as disabled.
 pub fn menu_row(ui: &mut Ui, row: MenuRow) -> egui::Response {
     let width = ui.available_width();
@@ -157,18 +161,15 @@ pub fn menu_row(ui: &mut Ui, row: MenuRow) -> egui::Response {
     } else {
         theme::text_tertiary()
     };
-    let hint = row
-        .shortcut
-        .map(|shortcut| galley(ui, shortcut, size::BODY, REGULAR, hint_color, width));
+    let room = width - text_left - 8.0 - trailing;
+    let hint = row.shortcut.map(|shortcut| {
+        let label = galley(ui, row.label, size::BODY, REGULAR, color, f32::INFINITY);
+        let most = (room - 12.0 - label.size().x).max(room * HINT_SHARE);
+        galley(ui, shortcut, size::BODY, REGULAR, hint_color, most)
+    });
     let hint_room = hint.as_ref().map_or(0.0, |hint| hint.size().x + 12.0);
-    let label = galley(
-        ui,
-        row.label,
-        size::BODY,
-        REGULAR,
-        color,
-        width - text_left - 8.0 - trailing - hint_room,
-    );
+    let label = galley(ui, row.label, size::BODY, REGULAR, color, room - hint_room);
+    let cut = label.elided || hint.as_ref().is_some_and(|hint| hint.elided);
     painter.galley(
         pos2(
             rect.left() + text_left,
@@ -219,6 +220,14 @@ pub fn menu_row(ui: &mut Ui, row: MenuRow) -> egui::Response {
             &description,
         )
     });
+    if cut {
+        let mut full = row.label.to_owned();
+        if let Some(hint) = row.shortcut {
+            full.push('\n');
+            full.push_str(hint);
+        }
+        return response.on_hover_text(full);
+    }
     response
 }
 

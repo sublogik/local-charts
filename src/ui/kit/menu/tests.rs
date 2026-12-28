@@ -38,6 +38,37 @@ fn a_menu_is_as_wide_as_its_rows_need() {
     assert_eq!(widths[4], 150.0, "a wide trigger is the floor");
 }
 
+/// A label and a hint too long for the row together: the hint gives way first, never all of it.
+#[test]
+fn a_long_hint_leaves_its_label_readable() {
+    let ctx = egui::Context::default();
+    crate::ui::theme::install_offscreen(&ctx);
+    let (short, long) = ("NVDA · 1D · earnings", "x".repeat(90));
+    let mut widths = Vec::new();
+    for (label, hint) in [(short, long.as_str()), (long.as_str(), long.as_str())] {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_width(350.0);
+            let row = MenuRow {
+                shortcut: Some(hint),
+                ..MenuRow::new(label)
+            };
+            menu_row(ui, row);
+        });
+        output.textures_delta.clear();
+        for shape in output.shapes {
+            if let egui::Shape::Text(text) = shape.shape {
+                widths.push((text.galley.size().x, text.galley.elided));
+            }
+        }
+    }
+    let [name, detail, long_name, long_detail] = widths[..] else {
+        panic!("{widths:?}")
+    };
+    assert!(!name.1 && detail.1, "{widths:?}");
+    assert!(long_name.0 > 120.0 && long_detail.0 > 100.0, "{widths:?}");
+    assert!(long_name.0 + long_detail.0 < 310.0, "{widths:?}");
+}
+
 fn menu_width_for_rows_plain(ctx: &egui::Context, label: &str) -> f32 {
     let mut width = 0.0;
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

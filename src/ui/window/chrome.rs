@@ -216,8 +216,9 @@ pub fn title_bar_button() -> Sense {
     Sense::click_and_drag()
 }
 
-/// Draws the window buttons in `strip` (the whole strip) and reports a click.
-pub fn window_controls(ui: &mut Ui, strip: Rect, maximized: bool) -> Option<Control> {
+/// Draws the window buttons in `strip` (the whole strip) and reports a click. `exits` says the
+/// close button ends the app.
+pub fn window_controls(ui: &mut Ui, strip: Rect, maximized: bool, exits: bool) -> Option<Control> {
     if trailing_inset() == 0.0 {
         return None;
     }
@@ -253,7 +254,7 @@ pub fn window_controls(ui: &mut Ui, strip: Rect, maximized: bool) -> Option<Cont
         );
         let danger = control == Control::Close;
         let exit;
-        let name = if danger && crate::build_info::WINDOW_CLOSE_EXITS {
+        let name = if danger && exits {
             exit = crate::ui::shortcut::EXIT_DESKTOP.hint(tr!("Exit Local Charts"));
             exit.as_str()
         } else {

@@ -45,6 +45,8 @@ pub struct ToolbarInput<'a> {
     pub watchlist_visible: bool,
     pub market_flow_visible: bool,
     pub calendar_visible: bool,
+    /// The screener is docked in this tab.
+    pub screener_visible: bool,
     pub open_layout_menu: bool,
     /// Doji's window is open.
     pub doji_visible: bool,
@@ -132,7 +134,7 @@ pub enum ToolbarAction {
     /// Open the indicator picker for the focused chart.
     OpenIndicators,
     OpenStudyTemplates,
-    OpenScreener,
+    ToggleScreener,
     ToggleCalendar,
     /// Open the focused chart's settings sheet.
     OpenChartSettings,
@@ -412,10 +414,14 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
                 .on_click(ToolbarAction::OpenStudyTemplates),
         ));
         items.push(Item::Button(
-            Button::new("screener", tr!("Stock screener"))
-                .icon(Icon::Filter)
-                .label(tr!("Screener"))
-                .on_click(ToolbarAction::OpenScreener),
+            Button::new(
+                "screener",
+                shortcut::OPEN_SCREENER.hint(tr!("Stock screener")),
+            )
+            .icon(Icon::Filter)
+            .label(tr!("Screener"))
+            .active(input.screener_visible)
+            .on_click(ToolbarAction::ToggleScreener),
         ));
         items.push(Item::Button(
             Button::new(
@@ -876,6 +882,7 @@ mod tests {
             watchlist_visible: true,
             market_flow_visible: false,
             calendar_visible: false,
+            screener_visible: false,
             open_layout_menu: false,
             doji_visible: false,
             object_tree_visible: false,

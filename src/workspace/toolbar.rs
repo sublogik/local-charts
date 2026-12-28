@@ -82,6 +82,7 @@ impl ChartWorkspace {
             watchlist_visible: self.watchlist_pane.is_visible(),
             market_flow_visible: self.market_flow.is_visible(),
             calendar_visible: self.calendar_panel.is_some(),
+            screener_visible: self.screener.docked_in(self.id),
             open_layout_menu: std::mem::take(&mut self.layout_key),
             doji_visible: self
                 .doji
@@ -196,7 +197,7 @@ impl ChartWorkspace {
                 ToolbarAction::OpenStudyTemplates => {
                     self.launch_tool(Tool::Templates, &mut actions)
                 }
-                ToolbarAction::OpenScreener => self.launch_tool(Tool::Screener, &mut actions),
+                ToolbarAction::ToggleScreener => self.toggle_screener(false),
                 ToolbarAction::ToggleCalendar => self.launch_tool(Tool::Calendar, &mut actions),
                 ToolbarAction::OpenHelp => self.launch_tool(Tool::Help, &mut actions),
                 ToolbarAction::StockHelp(source) => self.help.for_provider(source),

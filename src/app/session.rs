@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 pub(super) enum PersistedSpecialTabKind {
     Portfolio,
     Pine,
+    Screener,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -50,6 +51,18 @@ impl PersistedTab {
             Self::Unknown(tab) => tab.id,
         }
     }
+
+    fn is_screener(&self) -> bool {
+        matches!(self, Self::Special(tab) if tab.kind == PersistedSpecialTabKind::Screener)
+    }
+}
+
+/// Whether the screener's own tab is among the saved ones. The app has one screener, so a second
+/// row of it, which only a damaged or merged profile holds, is dropped.
+pub(super) fn keep_one_screener(tabs: &mut Vec<PersistedTab>) -> bool {
+    let mut found = false;
+    tabs.retain(|tab| !(tab.is_screener() && std::mem::replace(&mut found, true)));
+    found
 }
 
 /// The id the next new tab gets: above the saved counter and above every kept row, so a new tab
@@ -212,6 +225,11 @@ fn persisted_session(tabs: &TabState) -> Result<PersistedSession, String> {
                 TabContent::Portfolio(portfolio) => PersistedTab::Special(PersistedSpecialTab {
                     id: portfolio.id(),
                     kind: PersistedSpecialTabKind::Portfolio,
+                    editor: None,
+                }),
+                TabContent::Screener(tab) => PersistedTab::Special(PersistedSpecialTab {
+                    id: tab.id(),
+                    kind: PersistedSpecialTabKind::Screener,
                     editor: None,
                 }),
                 TabContent::Pine(pine) => PersistedTab::Special(PersistedSpecialTab {

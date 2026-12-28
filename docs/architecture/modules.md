@@ -202,7 +202,7 @@ and what guards it: `auth`, `cancel`, `limits`, `seal`, `tls`, `tls_protect`.
 `app/` splits `impl DegenViewApp` by concern, each child adding an `impl` block (like `workspace/`):
 `tabs` (open, close, show, tab quotes, Tab Linking), `window` (the tab windows and Settings, and their viewports), `commands`
 (native menu commands, quit), `mcp` (the MCP command loop, which routes each command to its domain, and confirmation), `pine` (Pine Studio and
-scripts), `alert/` (the alert coordinator and the Alerts window), `background` (broker notices,
+scripts), `alert/` (the alert coordinator and the Alerts window), `screener` (the stock screener's own tab and its moves between docks, tabs and windows), `background` (broker notices,
 editor themes, sync), `session` (the saved session) and `tests`. A helper used by one child stays
 private to it; what two children share is `pub(super)`.
 
@@ -214,7 +214,7 @@ what a window shares with the app is a part's cheap `Clone` handle, not the app'
 
 | Part | Field | Module | Owns | Handle the windows hold |
 | --- | --- | --- | --- | --- |
-| `TabState` | `tabs` | `tabs` | The open `TabSlot`s, the next tab id, Tab Linking's hub, what the tab windows were last repainted for (quotes, title style, broker, links); opening, closing, showing and the per-frame quote and link ticks | `SharedTabs`: the window host, the id→content registry, the focused tab, the title and link hosts |
+| `TabState` | `tabs` | `tabs` | The open `TabSlot`s, the next tab id, Tab Linking's hub, what the tab windows were last repainted for (quotes, title style, broker, links); opening, closing, showing and the per-frame quote and link ticks | `SharedTabs`: the window host, the id→content registry, the focused tab and the chart tabs used last, the title and link hosts |
 | `AlertCoordinator` | `alerts` | `alert/` | The alert host, the runtime this window runs, the FX feed (`alert/fx`), the banner, the Alerts window (`alert/window`: its open flag, and the centre, editor, Webhooks… sheet and chart datasets behind one lock) | `AlertRegistration` (`alert/registration`: notifier, background service, runtime control; commit an alert, retry), `SharedFxRates` |
 | `McpState` | `mcp` | `mcp` | The MCP host, the clients' questions, the orders placed and pictures being made between requests | `McpQuestions` |
 | `SessionState` | `session` | `session` | When the session was last written, what was written, why the write failed | `SessionSaveError` |

@@ -1404,7 +1404,7 @@ fn brand_marks(drawn: &Drawn) -> Vec<Pos2> {
     drawn
         .texts
         .iter()
-        .filter(|(_, text, _)| text == "DegenView")
+        .filter(|(_, text, _)| text == crate::build_info::PICTURE_NAME)
         .map(|(at, ..)| *at)
         .collect()
 }

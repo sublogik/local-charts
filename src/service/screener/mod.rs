@@ -141,6 +141,54 @@ impl Job {
     }
 }
 
+/// A scan a test runs by hand, for what holds the [`Job`].
+#[cfg(test)]
+pub(crate) struct FakeScan {
+    stopped: Arc<AtomicBool>,
+    updates: Arc<Mutex<Progress>>,
+    end: std::sync::mpsc::Sender<()>,
+}
+
+#[cfg(test)]
+impl FakeScan {
+    pub(crate) fn start() -> (Self, Job) {
+        let (end, ended) = std::sync::mpsc::channel();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let updates = Arc::new(Mutex::new(Progress::default()));
+        let job = Job {
+            pending: work_queue::SNAPSHOTS.start(None, move || {
+                let _ = ended.recv();
+            }),
+            stopped: Arc::clone(&stopped),
+            updates: Arc::clone(&updates),
+        };
+        let scan = Self {
+            stopped,
+            updates,
+            end,
+        };
+        (scan, job)
+    }
+
+    pub(crate) fn report(&self, rows: Vec<Row>, total: usize) {
+        let mut now = lock(&self.updates);
+        now.revision += 1;
+        now.checked = rows.len();
+        now.total = total;
+        now.stamp = 1_797_987_600_000;
+        now.rows = rows;
+    }
+
+    pub(crate) fn finish(&self) {
+        lock(&self.updates).completed = true;
+        let _ = self.end.send(());
+    }
+
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed)
+    }
+}
+
 type Samples = HashMap<(DataSource, String, bool), (i64, Arc<Vec<Kline>>)>;
 
 /// Retain only recent bars in memory for fast threshold changes. Each provider

@@ -20,7 +20,8 @@ that opened the menu. Window and sidebar copies use the current egui viewport's 
 frame, after the camera menu is gone. The capture never requests the desktop or another
 application. On a tab change, focus loss, size mismatch or failure, discard the request.
 
-The entire right panel stack is excluded by default. The camera's Include sidebar switch is
+The entire right panel stack is excluded by default. A screener docked beside the charts is part of
+that stack; one shown over the charts covers them in the copy too. The camera's Include sidebar switch is
 saved with snapshot preferences and read by Copy window on every invocation. Copy sidebar only
 requires an open sidebar. Both captures are local clipboard operations. Hosted actions remain
 separate and always use the chart pipeline. An account panel prevents a window capture when

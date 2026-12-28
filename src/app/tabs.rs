@@ -1,10 +1,12 @@
 use super::AppAction;
 use super::LocalChartsApp;
+use super::screener::{ScreenerTab, Surroundings};
 use super::window::WindowEnv;
 use crate::host::tab::link::TabLinkHost;
 use crate::host::tab::title::TabTitleHost;
 use crate::host::tab::window::TabWindowHost;
 use crate::host::tradingview::Start;
+use crate::i18n::tr;
 use crate::model::setup::StepKey;
 use crate::model::tab::link::LinkHub;
 use crate::model::tab::windows::{LAST_WINDOW_QUITS, WindowId};
@@ -26,6 +28,7 @@ pub(super) enum TabContent {
     Chart(Box<ChartWorkspace>),
     Portfolio(Box<PortfolioTab>),
     Pine(Box<PineStudio>),
+    Screener(Box<ScreenerTab>),
 }
 
 impl TabContent {
@@ -34,6 +37,7 @@ impl TabContent {
             Self::Chart(workspace) => workspace.id(),
             Self::Portfolio(portfolio) => portfolio.id(),
             Self::Pine(pine) => pine.id(),
+            Self::Screener(tab) => tab.id(),
         }
     }
 
@@ -42,6 +46,7 @@ impl TabContent {
             Self::Chart(workspace) => workspace.title(),
             Self::Portfolio(portfolio) => portfolio.title().to_owned(),
             Self::Pine(pine) => pine.title(),
+            Self::Screener(_) => tr!("Screener").to_owned(),
         }
     }
 
@@ -50,6 +55,7 @@ impl TabContent {
             Self::Chart(_) => Icon::ChartLine,
             Self::Portfolio(_) => Icon::Briefcase,
             Self::Pine(_) => Icon::AngleBrackets,
+            Self::Screener(_) => Icon::Filter,
         }
     }
 }
@@ -89,6 +95,7 @@ pub(super) fn show_tab(
     id: u64,
     content: &Arc<Mutex<TabContent>>,
     chart_info: Option<crate::pine_studio::ChartInfo>,
+    around: &Surroundings,
 ) {
     let Ok(mut content) = content.lock() else {
         return;
@@ -102,6 +109,7 @@ pub(super) fn show_tab(
             env.alert_fx
                 .with(|rates| workspace.set_alert_fx_rates(rates));
             workspace.update_chart_currencies(|| env.alert_fx.display(ui.ctx()));
+            workspace.set_screener(&env.screener);
             workspace.set_card_env(&env.card_env);
             workspace.set_trading_hub(&env.trading_hub);
             workspace.set_snapshots(&env.snapshots);
@@ -125,6 +133,7 @@ pub(super) fn show_tab(
                     WorkspaceAction::OpenPineSource(target) => AppAction::OpenPineSource(target),
                     WorkspaceAction::SavePineAlert(alert) => AppAction::SavePineAlert(alert),
                     WorkspaceAction::OpenAlerts => AppAction::OpenAlerts,
+                    WorkspaceAction::Screener(request) => AppAction::Screener(request),
                     WorkspaceAction::OpenFinancials(instrument, place) => {
                         AppAction::OpenFinancials(instrument, place)
                     }
@@ -165,6 +174,14 @@ pub(super) fn show_tab(
                 && let Ok(mut pending) = env.app_actions.lock()
             {
                 pending.push(AppAction::OpenWatchlistInNewTab(item));
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
+        }
+        TabContent::Screener(tab) => {
+            if let Some(request) = tab.ui(ui, around)
+                && let Ok(mut pending) = env.app_actions.lock()
+            {
+                pending.push(AppAction::Screener(request));
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         }
@@ -238,6 +255,8 @@ pub(super) struct SharedTabs {
     /// The id of the tab whose window last had keyboard focus, for Save and other app-level
     /// commands.
     focused: Arc<AtomicU64>,
+    /// The chart tabs that had the focus, the latest first. Tabs closed since may be among them.
+    recent: Arc<Mutex<Vec<u64>>>,
     /// How chart tabs name themselves, shared by every window and Settings.
     titles: TabTitleHost,
     /// Tab Linking: the switches of every colour, and who is in which group.
@@ -268,7 +287,39 @@ impl SharedTabs {
 
     /// Notes `tab` as the focused window's active tab. True when that changed it.
     pub(super) fn note_focused_tab(&self, tab: u64) -> bool {
-        self.focused.swap(tab, Ordering::AcqRel) != tab
+        let changed = self.focused.swap(tab, Ordering::AcqRel) != tab;
+        if changed {
+            self.note_recent(tab);
+        }
+        changed
+    }
+
+    fn note_recent(&self, tab: u64) {
+        let chart = self.content(tab).is_some_and(|content| {
+            content
+                .lock()
+                .is_ok_and(|content| matches!(&*content, TabContent::Chart(_)))
+        });
+        if chart && let Ok(mut recent) = self.recent.lock() {
+            recent.retain(|known| *known != tab);
+            recent.insert(0, tab);
+        }
+    }
+
+    /// Notes a chart tab used before all the known ones.
+    pub(super) fn note_older_chart(&self, tab: u64) {
+        if let Ok(mut recent) = self.recent.lock()
+            && !recent.contains(&tab)
+        {
+            recent.push(tab);
+        }
+    }
+
+    pub(super) fn recent_charts(&self) -> Vec<u64> {
+        self.recent
+            .lock()
+            .map(|recent| recent.clone())
+            .unwrap_or_default()
     }
 
     pub(super) fn content(&self, tab: u64) -> Option<Arc<Mutex<TabContent>>> {
@@ -371,16 +422,19 @@ impl TabState {
                 .map(|tab| (tab.id(), Arc::clone(&tab.content)))
                 .collect(),
         ));
+        let shared = SharedTabs {
+            windows,
+            registry,
+            closed: Arc::default(),
+            focused: Arc::new(AtomicU64::new(focused)),
+            recent: Arc::default(),
+            titles,
+            links,
+        };
+        shared.note_recent(focused);
         Self {
             slots,
-            shared: SharedTabs {
-                windows,
-                registry,
-                closed: Arc::default(),
-                focused: Arc::new(AtomicU64::new(focused)),
-                titles,
-                links,
-            },
+            shared,
             next_id,
             link_hub: LinkHub::default(),
             link_revision: 0,
@@ -460,7 +514,7 @@ impl TabState {
         })
     }
 
-    fn track(&mut self, slot: TabSlot) -> u64 {
+    pub(super) fn track(&mut self, slot: TabSlot) -> u64 {
         let id = slot.id();
         if let Ok(mut registry) = self.shared.registry.lock() {
             registry.insert(id, Arc::clone(&slot.content));
@@ -530,17 +584,27 @@ impl TabState {
         // Remember only completed closures, in close order. Empty launchers,
         // Portfolio and Pine Studio never displace a chart from this history.
         for &id in &closed {
-            if let Some(content) = self.content(id)
-                && let Ok(content) = content.lock()
-                && let TabContent::Chart(workspace) = &*content
-                && workspace.chart_count() > 0
-                && let Ok(mut history) = self.shared.closed.lock()
-            {
-                if history.len() == CLOSED_CHART_LIMIT {
-                    history.pop_front();
+            let Some(content) = self.content(id) else {
+                continue;
+            };
+            let Ok(content) = content.lock() else {
+                continue;
+            };
+            match &*content {
+                TabContent::Chart(workspace) if workspace.chart_count() > 0 => {
+                    if let Ok(mut history) = self.shared.closed.lock() {
+                        if history.len() == CLOSED_CHART_LIMIT {
+                            history.pop_front();
+                        }
+                        history.push_back(workspace.persisted());
+                    }
                 }
-                history.push_back(workspace.persisted());
+                TabContent::Screener(tab) => tab.screener().tab_closed(),
+                _ => {}
             }
+        }
+        if let Ok(mut recent) = self.shared.recent.lock() {
+            recent.retain(|tab| !closed.contains(tab));
         }
         self.slots.retain(|slot| !closed.contains(&slot.id()));
         if let Ok(mut registry) = self.shared.registry.lock() {
@@ -687,15 +751,25 @@ impl TabState {
 
 impl LocalChartsApp {
     fn blank_tab(&mut self) -> TabSlot {
-        let id = self.tabs.allocate_id();
-        TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::empty(
-            id,
-            Timeframe::DAY_1,
-            Arc::clone(&self.watchlist),
-            self.quote_book.clone(),
-            self.quote_coordinator.clone(),
-            self.store.clone(),
-        ))))
+        self.blank_tabs()(&mut self.tabs)
+    }
+
+    /// Makes an empty chart tab, for a caller that has the tabs borrowed.
+    pub(super) fn blank_tabs(&self) -> impl FnOnce(&mut TabState) -> TabSlot + use<> {
+        let watchlist = Arc::clone(&self.watchlist);
+        let quote_book = self.quote_book.clone();
+        let coordinator = self.quote_coordinator.clone();
+        let store = self.store.clone();
+        move |tabs| {
+            TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::empty(
+                tabs.allocate_id(),
+                Timeframe::DAY_1,
+                watchlist,
+                quote_book,
+                coordinator,
+                store,
+            ))))
+        }
     }
 
     /// Adds an empty chart tab and returns its id.
@@ -758,7 +832,7 @@ impl LocalChartsApp {
     }
 
     pub(super) fn add_watchlist_tab(&mut self, item: WatchlistInstrument, ctx: &egui::Context) {
-        self.add_market_tab(item, None, ctx)
+        self.add_market_tab(item, None, None, ctx);
     }
 
     pub(super) fn open_alert_chart(
@@ -775,19 +849,21 @@ impl LocalChartsApp {
         {
             let item =
                 WatchlistInstrument::from_market(source, &source.display_symbol(&symbol), &symbol);
-            self.add_market_tab(item, Some((timeframe, session)), ctx);
+            self.add_market_tab(item, Some((timeframe, session)), None, ctx);
         }
     }
 
-    fn add_market_tab(
+    /// Opens a chart tab of `item` in `window`, or in the one in front, and returns its id.
+    pub(super) fn add_market_tab(
         &mut self,
         item: WatchlistInstrument,
         context: Option<(
             Timeframe,
             local_charts_market_core::market::session::SessionMode,
         )>,
+        window: Option<WindowId>,
         ctx: &egui::Context,
-    ) {
+    ) -> u64 {
         let id = self.tabs.allocate_id();
         let mut workspace = ChartWorkspace::new_for_watchlist(
             id,
@@ -804,8 +880,9 @@ impl LocalChartsApp {
                 let _ = workspace.set_session(target.on.chart_id, session, ctx);
             }
         }
-        self.tabs
-            .register(TabSlot::new(TabContent::Chart(Box::new(workspace))), None);
+        let slot = TabSlot::new(TabContent::Chart(Box::new(workspace)));
+        self.tabs.register(slot, window);
+        id
     }
 
     pub(super) fn open_portfolio(&mut self, ctx: &egui::Context) {

@@ -109,6 +109,7 @@ A one-point drawing uses the plot under the pointer. Away from the plot, its key
 | Next row · previous row | **↓** or **Space** · **↑** or **Shift+Space** |
 | Extend the selection · pick individual rows · select all | **Shift+↑ / ↓** · **Ctrl+click** · **Ctrl+A** |
 | Toggle a flag on watchlist or screener symbols | **Alt+Enter** with the list active |
+| Open the screener where it was used last · put away a docked one | **Ctrl+Shift+F** |
 | Create a screen · load a saved one · save | **Shift+N** · **.** · **Ctrl+S** in the screener |
 | Add a filter · add a column · maximize the screener | **Shift+F** · **Shift+C** · **Shift+M** |
 | Undo · redo changes to a screen | **Ctrl+Z** · **Ctrl+Y** |

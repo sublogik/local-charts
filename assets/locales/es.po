@@ -7213,10 +7213,6 @@ msgid "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay
 msgstr "Las EMA de 8, 12 y 21 siguen el gráfico. Las SMA de 20, 50, 100 y 200 siguen siendo diarias, semanales y mensuales. La línea de 200 meses necesita 200 velas mensuales.\nDesactiva Escalar solo el precio para incluir líneas lejanas. El perfil de volumen de 24 filas sigue las velas visibles al hacer zoom."
 
 #: src/ui/workspace/help/topics.rs
-msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
-msgstr "Elige un ajuste y pulsa Ejecutar. IBKR ofrece hasta 50 candidatos. Haz clic en un resultado para abrirlo en el gráfico activo.\nSepara los símbolos de una lista con espacios. Añade capitalizaciones en millones (ABC:450) o pon el filtro a cero. Vuelve a ejecutar tras editar un filtro."
-
-#: src/ui/workspace/help/topics.rs
 msgid "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
 msgstr "Revisa el proveedor junto al símbolo. Prueba un gráfico diario de una acción líquida y la conexión en Datos de mercado. Comprueba tus permisos y el horario.\nSi pides ayuda, incluye símbolo, intervalo, fuente y error. Mantén en privado las claves, enlaces de acceso y datos de la cuenta."
 
@@ -30969,3 +30965,117 @@ msgstr "Seleccionar un grupo"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "Grupos"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr "Añadir a este diseño"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
+msgstr "Elegir la pestaña de gráfico en la que se abre un resultado"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr "Copiar ticker"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr "Acoplar el filtro de acciones a la derecha de una pestaña de gráfico"
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
+msgstr "Arrastra para cambiar el ancho. Haz doble clic para volver al ancho habitual."
+
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr "Pestaña vacía"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
+msgstr "Último gráfico usado"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr "Mover el filtro de acciones a una pestaña de la ventana principal"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
+msgstr "Mover el filtro de acciones a su propia ventana"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr "Necesita una ventana más ancha."
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
+msgstr "Nueva pestaña de gráfico"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr "Abrir en una ventana aparte"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr "Abrir en un gráfico"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr "Abrir en su propia pestaña"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr "Abrir en una nueva pestaña de gráfico"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr "Abrir en pestaña"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
+msgstr "Abrir en ventana"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
+msgstr "Elige un ajuste y pulsa Ejecutar. IBKR ofrece hasta 50 candidatos. Haz clic en un resultado para abrirlo en el gráfico activo.\nSepara los símbolos de una lista con espacios. Añade capitalizaciones en millones (ABC:450) o pon el filtro a cero. Vuelve a ejecutar tras editar un filtro.\nEl filtro de acciones se abre junto a tus gráficos. Arrastra su borde para cambiar el ancho. La flecha lo mueve a su propia pestaña, y el menú de al lado ofrece una ventana aparte o mostrarlo sobre los gráficos. En su propia pestaña o ventana, un clic selecciona un resultado y un doble clic lo abre."
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
+msgstr "Cambiar el ancho del filtro de acciones"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr "Los resultados se abren en"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr "Mostrar junto a los gráficos"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr "Mostrar en el gráfico"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
+msgstr "Mostrar sobre los gráficos"
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
+msgstr "Pestaña {number}"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
+msgstr "El filtro de acciones es la única pestaña de esta ventana."
+
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr "Esta ventana"
+
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr "Ventana {number}"

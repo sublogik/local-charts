@@ -65,7 +65,7 @@ mod market_flow;
 mod overlay;
 mod pine;
 mod replay;
-mod screener;
+pub mod screener;
 mod studies;
 pub(crate) use studies::preferred_studies;
 mod quick_access;
@@ -146,6 +146,8 @@ pub enum WorkspaceAction {
         baseline: Option<f64>,
     },
     OpenWatchlistInNewTab(WatchlistInstrument),
+    /// The screener goes to another place, or shows a row this tab is not the one to show.
+    Screener(screener::Request),
     /// An import added Pine scripts to the library, which iCloud Sync should look at.
     ScriptsImported,
 }
@@ -306,7 +308,9 @@ pub struct ChartWorkspace {
     removing_chart: Option<u64>,
     /// A grid preset that closes charts; waiting for the confirmation.
     applying_preset: Option<local_charts_chart_core::grid::Preset>,
-    screener: screener::Panel,
+    /// The app's one screener, which may be docked in this tab.
+    screener: screener::Screener,
+    screener_dock: screener::Dock,
     studies: studies::Panel,
     help: crate::ui::workspace::help::Help,
     settings_state: ChartSettingsState,
@@ -471,7 +475,8 @@ impl ChartWorkspace {
             tools: DrawingTools::default(),
             removing_chart: None,
             applying_preset: None,
-            screener: screener::Panel::default(),
+            screener: screener::Screener::new(store.clone(), Arc::clone(&watchlist)),
+            screener_dock: screener::Dock::default(),
             studies: studies::Panel::default(),
             help: crate::ui::workspace::help::Help::default(),
             settings_state: ChartSettingsState::default(),
@@ -734,7 +739,9 @@ impl ChartWorkspace {
         self.reserve_escape_for_favorites_menu(&ctx);
         self.reserve_escape_for_tool_menus(&ctx);
         self.reserve_escape_for_interval_jump(&ctx);
+        self.settle_screener_keys(&ctx);
         self.handle_keyboard(ui);
+        self.hold_screener_keys(&ctx);
         self.handle_clipboard(ui);
         self.tick_content(&ctx);
         self.tick_replay();
@@ -839,6 +846,8 @@ impl ChartWorkspace {
         }
         self.show_profile_dock(ui);
         self.show_script_dock(ui);
+        let screener = self.lay_out_screener(ui.available_rect_before_wrap());
+        self.show_screener_beside(ui, screener);
         self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
         self.show_chart_status(ui, &mut actions);
         self.show_pine_tables(ui);
@@ -854,6 +863,7 @@ impl ChartWorkspace {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(ui::theme::background()))
             .show(ui, |ui| self.render_grid(ui, &mut lock(paper), window));
+        self.show_screener_over(&ctx, screener);
         if let Some(item) = self.watchlist_pane.take_new_tab_request() {
             actions.push(WorkspaceAction::OpenWatchlistInNewTab(item));
         }
@@ -883,7 +893,6 @@ impl ChartWorkspace {
             self.confirm_preset(&ctx, preset);
         }
         self.show_setup_dialog(&ctx);
-        self.show_screener(&ctx);
         self.show_symbol_note(&ctx);
         self.show_study_templates(&ctx);
         let stock = self
@@ -927,6 +936,7 @@ impl ChartWorkspace {
         self.show_replay_date_sheet(&ctx);
         ui::kit::focus::note_typing(&ctx, self.typing_id());
         self.note_over_charts(&ctx);
+        self.release_screener_keys(&ctx);
         actions
     }
 }

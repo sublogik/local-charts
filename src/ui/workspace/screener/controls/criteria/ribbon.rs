@@ -91,14 +91,30 @@ impl Desk {
         let reset_width = (size(ui, reset_text, 12., kit::MEDIUM) + 16.).min(88.);
         let space = (full - lead_width - reset_width - 42.).max(40.);
         // When two rows are needed, split near the middle instead of leaving
-        // one condition stranded below. Keep both actions within reach.
+        // one condition stranded below. Keep both actions within reach. Docked beside
+        // charts there may be room for neither half: they fill three rows then, and scroll
+        // sideways in two where even that is too little, so the results keep their height.
         let total: f32 = items.iter().map(Item::width).sum();
+        let widest = items.iter().map(Item::width).fold(0., f32::max);
+        let rows = items.iter().fold((1, 0.), |(rows, x), item| {
+            if x > 0. && x + item.width() > space {
+                (rows + 1, item.width())
+            } else {
+                (rows, x + item.width())
+            }
+        });
+        let fill = total / 2. + widest / 2. > space && rows.0 <= 3;
         let mut x = 0.;
         let mut line = 0;
         let mut positions = Vec::with_capacity(items.len());
         for item in &items {
-            if line == 0 && x > 0. && total > space && 2. * x + item.width() >= total {
-                line = 1;
+            let next = if fill {
+                x > 0. && x + item.width() > space
+            } else {
+                line == 0 && x > 0. && total > space && 2. * x + item.width() >= total
+            };
+            if next {
+                line += 1;
                 x = 0.;
             }
             positions.push((x, line));
@@ -161,7 +177,7 @@ impl Desk {
         let clip = Rect::from_min_size(pos2(add.rect.right() + 9., row.top()), vec2(space, height));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(clip));
         child.set_clip_rect(child.clip_rect().intersect(clip));
-        egui::ScrollArea::horizontal()
+        let list = egui::ScrollArea::horizontal()
             .id_salt("active-filters")
             .auto_shrink([false, false])
             .show(&mut child, |ui| {
@@ -177,6 +193,13 @@ impl Desk {
                     self.active_item(ui, prefs, hidden, item, rect);
                 }
             });
+        let view = list.inner_rect;
+        let beyond = kit::scroll::Beyond::of(
+            list.state.clamped_offset().x,
+            list.content_size.x,
+            view.width(),
+        );
+        kit::scroll::fade_sides(ui.painter(), view, theme::background(), beyond);
         rule(ui, row);
     }
 

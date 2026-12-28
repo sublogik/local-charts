@@ -27,6 +27,18 @@ impl ChartWorkspace {
             && !self.covered_for_keys(ui.ctx())
             && crate::ui::kit::focus::chords_reach(ui);
         let table_cell = crate::ui::table_cell_selected(ui.ctx());
+        // The docked screener has the keys: only what opens something of its own, or takes a
+        // picture, works from there.
+        if self.screener_dock.owns_keys() {
+            if chart_keys && ui.input_mut(|input| shortcut::ECONOMIC_CALENDAR.consume_once(input)) {
+                self.toggle_calendar();
+            } else if chart_keys && ui.input_mut(|input| shortcut::SYMBOL_SEARCH.consume(input)) {
+                self.open_symbol_picker();
+            } else if chart_keys {
+                self.handle_snapshot_keys(ui);
+            }
+            return;
+        }
         self.watchlist_pane
             .allow_browsing(chart_keys && !table_cell && self.tools.selection().is_none());
         if chart_keys
@@ -148,31 +160,8 @@ impl ChartWorkspace {
         {
             self.set_scale_inverted(chart_id, !chart.scale_inverted);
         }
-        // The snapshot shortcuts act on the focused chart, the one whose frame is lit.
-        if chart_keys
-            && !crate::ui::table_cell_selected(ui.ctx())
-            && let Some(chart_id) = self.resolved_focused_id()
-        {
-            if ui.input_mut(|input| shortcut::COPY_WINDOW.consume_once(input)) {
-                self.copy_window(ui.ctx(), false);
-            } else if ui.input_mut(|input| shortcut::COPY_SIDEBAR.consume_once(input)) {
-                self.copy_window(ui.ctx(), true);
-            } else if ui.input_mut(|input| shortcut::COPY_GRID.consume_once(input)) {
-                self.copy_chart_layout(ui.ctx());
-            } else if ui.input_mut(|input| shortcut::SELECT_PORTION.consume_once(input)) {
-                self.begin_portion_selection();
-            }
-            for action in [
-                SnapshotAction::Download,
-                SnapshotAction::CopyImage,
-                SnapshotAction::CopyLink,
-            ] {
-                let pressed = shortcut::snapshot(action)
-                    .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume_once(input)));
-                if pressed {
-                    self.begin_snapshot(ui.ctx(), chart_id, action);
-                }
-            }
+        if chart_keys && !table_cell {
+            self.handle_snapshot_keys(ui);
         }
         // macOS owns Save in its menu (`NativeCommand::SaveCurrentLayout`); everywhere else the
         // shortcut is handled here, in the tab that has focus.
@@ -182,6 +171,33 @@ impl ChartWorkspace {
             && ui.input_mut(|input| shortcut::SAVE.consume(input))
         {
             self.save_layout(ui.ctx());
+        }
+    }
+
+    /// The snapshot shortcuts act on the focused chart, the one whose frame is lit.
+    fn handle_snapshot_keys(&mut self, ui: &egui::Ui) {
+        let Some(chart_id) = self.resolved_focused_id() else {
+            return;
+        };
+        if ui.input_mut(|input| shortcut::COPY_WINDOW.consume_once(input)) {
+            self.copy_window(ui.ctx(), false);
+        } else if ui.input_mut(|input| shortcut::COPY_SIDEBAR.consume_once(input)) {
+            self.copy_window(ui.ctx(), true);
+        } else if ui.input_mut(|input| shortcut::COPY_GRID.consume_once(input)) {
+            self.copy_chart_layout(ui.ctx());
+        } else if ui.input_mut(|input| shortcut::SELECT_PORTION.consume_once(input)) {
+            self.begin_portion_selection();
+        }
+        for action in [
+            SnapshotAction::Download,
+            SnapshotAction::CopyImage,
+            SnapshotAction::CopyLink,
+        ] {
+            let pressed = shortcut::snapshot(action)
+                .is_some_and(|shortcut| ui.input_mut(|input| shortcut.consume_once(input)));
+            if pressed {
+                self.begin_snapshot(ui.ctx(), chart_id, action);
+            }
         }
     }
 }

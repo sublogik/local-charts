@@ -181,7 +181,7 @@ impl DojiWindow {
             match &mut *content {
                 TabContent::Chart(_) => {}
                 TabContent::Pine(studio) => return studio.toggle_ai_panel(),
-                TabContent::Portfolio(_) => return,
+                TabContent::Portfolio(_) | TabContent::Screener(_) => return,
             }
         }
         host.toggle();
@@ -500,6 +500,11 @@ impl McpTabs for TabState {
                 TabContent::Portfolio(tab) if tab.id() == workspace_id => {
                     return Err(McpError::InvalidArgument(format!(
                         "{workspace_id} is a portfolio tab, not a chart workspace"
+                    )));
+                }
+                TabContent::Screener(tab) if tab.id() == workspace_id => {
+                    return Err(McpError::InvalidArgument(format!(
+                        "{workspace_id} is the stock screener, not a chart workspace"
                     )));
                 }
                 TabContent::Pine(manager) if manager.id() == workspace_id => {

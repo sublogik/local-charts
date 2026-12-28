@@ -280,9 +280,10 @@ pub(super) fn show(
     view: &mut View,
     prefs: &Preferences,
     flags: Option<&crate::model::watchlist::layout::Flags>,
+    reach: super::table::Reach,
 ) -> Option<Action> {
     let selection = &mut view.selection;
-    let (mut action, scroll_to) = selection.keys(ui, displayed);
+    let (mut action, scroll_to) = selection.keys(ui, displayed, reach);
     let height = ui.available_height().max(140.);
     let page_size = ((ui.available_width() / 104.).floor().max(2.) as usize)
         .saturating_mul((height / 84.).floor().max(1.) as usize)
@@ -337,8 +338,12 @@ pub(super) fn show(
                         }
                         let ticker = &row.stock.ticker;
                         let hit = tile(ui, r, row, prefs, selection.contains(ticker), &caption);
-                        if hit.clicked() {
-                            action = selection.click(ticker, ui.input(|i| i.modifiers.command));
+                        if let Some(chosen) = selection.click(ui, &hit, ticker, reach) {
+                            action = Some(chosen);
+                        }
+                        if let Some(chosen) = selection.menu(ui, &hit, ticker, displayed, reach.add)
+                        {
+                            action = Some(chosen);
                         }
                         if let Some(flags) = flags
                             && !flags.is_empty()

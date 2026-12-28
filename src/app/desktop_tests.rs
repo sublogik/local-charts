@@ -1,6 +1,7 @@
 //! Exercise the real workspace serializer, SQLite transaction and window host
 //! without a monitor, network requests or a user's actual profile.
 use super::*;
+use crate::app::screener::ScreenerTab;
 use crate::app::tabs::TabSlot;
 use crate::host::tab::link::TabLinkHost;
 use crate::host::tab::title::TabTitleHost;
@@ -12,6 +13,7 @@ use crate::store::Store;
 use crate::store::watchlist::WatchlistStore;
 use crate::ui::window::tab_bar::TabBarEvent;
 use crate::workspace::ChartWorkspace;
+use crate::workspace::screener::Screener;
 use eframe::egui::{self, pos2, vec2};
 use local_charts_market_core::{DataSource, Timeframe};
 
@@ -54,16 +56,27 @@ fn session() -> PersistedSession {
 }
 
 fn open(store: &SharedStore, session: PersistedSession) -> TabState {
+    open_with_screener(store, session).0
+}
+
+fn open_with_screener(store: &SharedStore, mut session: PersistedSession) -> (TabState, Screener) {
     let ctx = egui::Context::default();
     let watchlist = Arc::new(Mutex::new(WatchlistStore::new(store.clone())));
     let quotes = WatchlistQuoteBook::default();
     let coordinator = WatchlistQuoteCoordinator::new(quotes.clone(), Arc::new(|| {}));
+    let own_tab = keep_one_screener(&mut session.tabs);
+    let screener = Screener::restore(store.clone(), watchlist.clone(), own_tab);
     let slots: Vec<_> = session
         .tabs
         .into_iter()
         .map(|tab| {
-            let PersistedTab::Chart(workspace) = tab else {
-                unreachable!()
+            let workspace = match tab {
+                PersistedTab::Chart(workspace) => workspace,
+                PersistedTab::Special(tab) => {
+                    let tab = ScreenerTab::new(tab.id, screener.clone());
+                    return TabSlot::new(TabContent::Screener(Box::new(tab)));
+                }
+                PersistedTab::Unknown(_) => unreachable!(),
             };
             TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::restored(
                 *workspace,
@@ -82,13 +95,15 @@ fn open(store: &SharedStore, session: PersistedSession) -> TabState {
         &screens(),
         None,
     );
-    TabState::restore(
+    let tabs = TabState::restore(
         slots,
         session.next_id,
         windows,
         TabTitleHost::load(store.clone()),
         TabLinkHost::load(store.clone()),
-    )
+    );
+    tabs.resume_last_chart(&screener);
+    (tabs, screener)
 }
 
 fn read(store: &SharedStore) -> PersistedSession {
@@ -447,3 +462,6 @@ fn restart_chord_reaches_the_normal_restart_action_once_and_respects_input_captu
     key(true, false, false);
     assert!(actions.lock().unwrap().is_empty());
 }
+
+#[path = "screener_tests.rs"]
+mod screener_tests;

@@ -133,6 +133,8 @@ pub struct TabBar<'a> {
     pub style: TabTitleStyle,
     /// The app's update state; a mark shows at the strip's right end while there is news.
     pub update: Option<&'a UpdateView>,
+    /// The window's close button ends the app, not only this window.
+    pub exits: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -454,7 +456,7 @@ impl TabBar<'_> {
             events.push(TabBarEvent::UpdateClicked);
         }
 
-        match chrome::window_controls(ui, full, maximized) {
+        match chrome::window_controls(ui, full, maximized, self.exits) {
             Some(Control::Minimize) => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
             }

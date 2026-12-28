@@ -17,7 +17,7 @@ pub const FADE_VERTICES: usize = (FADE_STEPS + 1) * 2;
 /// Offsets within this many points of an end count as being at it.
 const END_TOLERANCE: f32 = 1.0;
 
-/// Which edges of a vertical list have content past them.
+/// Which edges of a list have content past them.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Beyond {
     pub above: bool,
@@ -81,6 +81,23 @@ pub fn fade_edges(painter: &Painter, viewport: Rect, color: Color32, beyond: Bey
             -height,
             color,
         )));
+    }
+}
+
+/// [`fade_edges`] for a row that scrolls sideways: `above` is its left end, `below` its right.
+pub fn fade_sides(painter: &Painter, viewport: Rect, color: Color32, beyond: Beyond) {
+    let width = FADE_HEIGHT.min(viewport.width() / 2.0);
+    for (past, edge, reach) in [
+        (beyond.above, viewport.left(), width),
+        (beyond.below, viewport.right(), -width),
+    ] {
+        if past {
+            let mut mesh = fade(viewport.top(), viewport.bottom(), edge, reach, color);
+            for vertex in &mut mesh.vertices {
+                vertex.pos = pos2(vertex.pos.y, vertex.pos.x);
+            }
+            painter.add(Shape::mesh(mesh));
+        }
     }
 }
 

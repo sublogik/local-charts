@@ -1,13 +1,40 @@
 //! Only visible rows and columns draw. The symbol stays fixed while scrolling.
 use super::*;
+
+pub(super) struct Rows<'a> {
+    pub shown: &'a [usize],
+    pub current: &'a mut Option<usize>,
+    /// One click on a symbol opens its chart; otherwise it only selects the row.
+    pub click_opens: bool,
+    pub keys: bool,
+}
+
+impl Rows<'_> {
+    /// The row Enter was pressed on, unless the search has put it out of the list.
+    fn opened(&self, ui: &Ui, table: &Table) -> Option<String> {
+        let row = self.current.filter(|row| self.shown.contains(row))?;
+        if !self.keys || !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
+            return None;
+        }
+        ui.input_mut(|i| crate::ui::shortcut::OPEN_ROW.consume_once(i))
+            .then(|| table.chart_ticker(row))?
+    }
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     table: &Table,
-    rows: &[usize],
+    rows: Rows,
     order: &mut (usize, bool),
     source: DataSource,
 ) -> Option<String> {
-    let mut result = None;
+    let mut result = rows.opened(ui, table);
+    let Rows {
+        shown: rows,
+        current,
+        click_opens,
+        ..
+    } = rows;
     let columns = &table.columns;
     let frozen = if ui.available_width() < 420. {
         104.
@@ -124,8 +151,10 @@ pub(super) fn show(
                         let row = rows[slot];
                         let rect = strip(ui, 34.);
                         let hovered = ui.rect_contains_pointer(rect);
-                        if hovered {
-                            ui.painter().rect_filled(rect, 0., theme::ink(11));
+                        let selected = *current == Some(row);
+                        if hovered || selected {
+                            let shade = theme::ink(if selected { 27 } else { 11 });
+                            ui.painter().rect_filled(rect, 0., shade);
                         }
                         for &(i, r, clip) in &visible {
                             let cell = rect.with_min_x(r.left()).with_max_x(r.right());
@@ -153,7 +182,10 @@ pub(super) fn show(
                                                 ticker
                                             ));
                                         if resp.clicked() {
-                                            result = Some(ticker)
+                                            *current = Some(row);
+                                            if click_opens || resp.double_clicked() {
+                                                result = Some(ticker);
+                                            }
                                         }
                                         ink = fg;
                                     } else {

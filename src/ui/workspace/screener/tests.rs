@@ -13,6 +13,13 @@ struct Rig {
     words: Vec<(String, Pos2)>,
     copied: Vec<String>,
     watchlists: Vec<crate::model::watchlist::Watchlist>,
+    place: Place,
+}
+
+/// The page with room around it, as a dock has.
+fn page(ui: &mut Ui) -> Ui {
+    let room = ui.max_rect().shrink(12.0);
+    ui.new_child(egui::UiBuilder::new().max_rect(room))
 }
 
 pub(super) fn sample_rows() -> Vec<Row> {
@@ -54,6 +61,7 @@ impl Rig {
             words: Vec::new(),
             copied: Vec::new(),
             watchlists: Vec::new(),
+            place: Place::Docked,
         }
     }
     fn frame(&mut self, events: Vec<Event>) -> Option<Action> {
@@ -75,7 +83,7 @@ impl Rig {
             action = self
                 .view
                 .show(
-                    ui.ctx(),
+                    &mut page(ui),
                     &mut self.prefs,
                     Input {
                         rows: &self.rows,
@@ -84,6 +92,10 @@ impl Rig {
                         checked: 50,
                         total: 50,
                         stamp: 1_797_987_600_000,
+                        spot: Spot {
+                            place: self.place,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     },
                 )
@@ -280,7 +292,7 @@ fn windows_screener_screenshot_uses_sample_data_only() {
         }
         let output = screen.run(vec![], |ui| {
             rig.view.show(
-                ui.ctx(),
+                &mut page(ui),
                 &mut rig.prefs,
                 Input {
                     rows: &rows,
@@ -685,6 +697,46 @@ fn rows_and_group_flags_use_the_current_table_order_and_enter_opens_one_chart() 
     );
 }
 
+/// Opening a row there can bring another tab to the front, so it takes a clear request.
+#[test]
+fn in_a_tab_or_window_of_its_own_one_click_only_selects_a_row() {
+    use crate::model::screener::snapshot::Table;
+    use egui::{Key, Modifiers as M};
+    let chart = |ticker: &str| Some(Action::Chart(ticker.into()));
+    for place in [Place::Tab, Place::Window] {
+        for heatmap in [false, true] {
+            let mut rig = Rig::new(1500., 880.);
+            rig.place = place;
+            rig.prefs.heatmap.visible = heatmap;
+            rig.settle();
+            assert_eq!(rig.click(rig.word("XYZ")), None, "{place:?} {heatmap}");
+            assert_eq!(rig.view.selection.cursor.as_deref(), Some("XYZ"));
+            assert_eq!(rig.click(rig.word("XYZ")), chart("XYZ"), "a double-click");
+            rig.now += 1.0;
+            assert_eq!(rig.click(rig.word("ABC")), None, "another row");
+            assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), chart("ABC"));
+            let before = rig.view.selection.cursor.clone();
+            assert_eq!(rig.frame(hotkey(Key::ArrowDown, M::NONE)), None);
+            assert_eq!(rig.frame(hotkey(Key::ArrowUp, M::NONE)), None);
+            assert!(rig.view.selection.cursor.is_some() && before.is_some());
+        }
+        // The rows of a CSV file are the same to use.
+        let mut tab = Table::new(["Symbol", "Sector"].map(String::from).into());
+        for row in [["ABC", "Technology"], ["XYZ", "Energy"]] {
+            tab.push(row.map(String::from).into());
+        }
+        tab.finish();
+        let mut rig = Rig::new(1366., 768.);
+        rig.place = place;
+        rig.view.snapshot(tab);
+        rig.settle();
+        assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), None, "no row yet");
+        assert_eq!(rig.click(rig.word("XYZ")), None);
+        assert_eq!(rig.click(rig.word("XYZ")), chart("XYZ"));
+        assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), chart("XYZ"));
+    }
+}
+
 #[test]
 fn screen_library_restores_columns_and_rules_without_forwarding_a_list_or_launching_a_scan() {
     use crate::model::screener::Column;
@@ -780,7 +832,7 @@ fn screener_shortcut_gallery() {
             };
             let output = screen.run(events, |ui| {
                 rig.view.show(
-                    ui.ctx(),
+                    &mut page(ui),
                     &mut rig.prefs,
                     Input {
                         rows: &rig.rows,
@@ -825,7 +877,7 @@ fn screener_watchlist_gallery() {
     egui_extras::install_image_loaders(&clicker.context());
     let mut render = |ui: &mut egui::Ui| {
         let _ = rig.view.show(
-            ui.ctx(),
+            &mut page(ui),
             &mut rig.prefs,
             Input {
                 watchlists: &lists,
@@ -936,7 +988,7 @@ fn extended_hours_and_ibkr_custom_scope_persist_across_frames_outside_daily_csv(
     };
     let mut out = rig.ctx.run_ui(raw, |ui| {
         rig.view.show(
-            ui.ctx(),
+            &mut page(ui),
             &mut rig.prefs,
             Input {
                 daily: true,
@@ -1015,7 +1067,7 @@ fn missing_sec_contact_shows_a_clickable_setup_button() {
             },
             |ui| {
                 got = rig.view.show(
-                    ui.ctx(),
+                    &mut page(ui),
                     &mut rig.prefs,
                     Input {
                         problem: Some("Set an SEC contact."),
@@ -1181,7 +1233,7 @@ fn selected_mas_saved_screen_gallery() {
     }
     let frame = |ui: &mut Ui, rig: &mut Rig| {
         rig.view.show(
-            ui.ctx(),
+            &mut page(ui),
             &mut rig.prefs,
             Input {
                 rows: &rig.rows,
@@ -1293,7 +1345,7 @@ fn screener_heatmap_gallery() {
     egui_extras::install_image_loaders(&screen.context());
     let mut draw = |ui: &mut Ui| {
         rig.view.show(
-            ui.ctx(),
+            &mut page(ui),
             &mut rig.prefs,
             Input {
                 rows: &rig.rows,
@@ -1364,7 +1416,8 @@ fn candlestick_examples_follow_the_draft_until_apply() {
     screen.context().set_pixels_per_point(1.);
     egui_extras::install_image_loaders(&screen.context());
     let mut draw = |ui: &mut Ui| {
-        rig.view.show(ui.ctx(), &mut rig.prefs, Input::default());
+        rig.view
+            .show(&mut page(ui), &mut rig.prefs, Input::default());
     };
     for _ in 0..5 {
         screen.frame(vec![], &mut draw);

@@ -1019,7 +1019,7 @@ impl ChartWorkspace {
 /// What lies over the charts, as of the last frame drawn.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::workspace) struct OverCharts {
-    menu: bool,
+    pub(in crate::workspace) menu: bool,
     anything: bool,
     /// The button is down on a press that was made to shut a menu.
     press_spent: bool,

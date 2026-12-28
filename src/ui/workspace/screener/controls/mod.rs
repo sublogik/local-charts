@@ -5,6 +5,7 @@ use crate::ui::icons::{self, Icon};
 use egui::{Color32, Rect, Response, Sense, Stroke, pos2};
 use local_charts_market_core::screener::ALL_MAS;
 pub(super) mod pins;
+pub(super) mod place;
 pub(super) mod snapshot;
 
 pub(super) fn strip(ui: &mut Ui, height: f32) -> Rect {
@@ -105,12 +106,12 @@ fn select(
     choice
 }
 
-fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences, data: &Input) {
+/// The switch of the extended hours at the right end of `r`. Returns the room left of it.
+fn hours(ui: &Ui, r: Rect, prefs: &mut Preferences) -> f32 {
     let y = r.center().y;
-    let right = r.right();
     let extended = tr!("Extended hours");
     let width = (size(ui, extended, 13.0, kit::MEDIUM) + 34.0).min(r.width() * 0.36);
-    let check = at(right - width, y, width, 30.0);
+    let check = at(r.right() - width, y, width, 30.0);
     let response = hit(ui, check, "extended", extended);
     if response.clicked() {
         prefs.extended = !prefs.extended;
@@ -151,8 +152,20 @@ fn sources(ui: &Ui, r: Rect, prefs: &mut Preferences, data: &Input) {
     );
     if r.width() >= 465.0 {
         divider(ui, check.left() - 10.0, y);
+        return check.left() - r.left() - 22.0;
     }
-    let remaining = check.left() - r.left() - if r.width() >= 465.0 { 22.0 } else { 4.0 };
+    check.left() - r.left() - 4.0
+}
+
+/// The provider and what it scans, at the right of `r`, and after them the hours unless a menu
+/// has those.
+fn sources(ui: &Ui, r: Rect, with_hours: bool, prefs: &mut Preferences, data: &Input) {
+    let y = r.center().y;
+    let remaining = if with_hours {
+        hours(ui, r, prefs)
+    } else {
+        r.width()
+    };
     let mut end = r.left() + remaining;
     let mut scope = Vec::with_capacity(3);
     if prefs.source == DataSource::Ibkr {
@@ -386,21 +399,33 @@ pub(super) fn header(
         tr!("Run")
     };
     let fg = theme::text_primary();
-    let close = at(bar.right() - 48.0, y, 32.0, 32.0);
-    let cross = hit(ui, close, "close", tr!("Close")).on_hover_text(tr!("Close"));
-    hover(ui, &cross);
-    icon(ui, close.center().x, y, 17.0, Icon::Xmark, fg);
-    if cross.clicked() {
-        action = Some(Action::Close);
-    }
-    let button_width = (size(ui, run, 13.0, kit::SEMIBOLD) + 49.0).min(bar.width() * 0.33);
-    let r = at(close.left() - button_width - 12.0, y, button_width, 31.0);
+    let narrow = bar.width() < place::NARROW;
+    let files = (narrow && !data.busy).then_some(data.daily);
+    // A narrow dock has no row to spare for the hours.
+    let sources_width = bar.width() - 28.0;
+    let hours_in_menu = sources_width < 420.0 && !data.daily;
+    let hours = hours_in_menu.then_some(&mut prefs.extended);
+    let (tools, asked) = place::buttons(ui, bar, &data.spot, files, hours);
+    action = asked.or(action);
+    // The icon alone says it where the screen's name would have no room left.
+    let bare = bar.width() < 440.0;
+    let button_width = if bare {
+        36.0
+    } else {
+        (size(ui, run, 13.0, kit::SEMIBOLD) + 49.0).min(bar.width() * 0.33)
+    };
+    let r = at(tools - button_width - 8.0, y, button_width, 31.0);
     let blocked = watchlist_issue(prefs, data);
     let button = if let Some(reason) = blocked {
         ui.interact(r, ui.scope_id().with("run"), Sense::hover())
             .on_hover_text(reason)
     } else {
-        hit(ui, r, "run", run)
+        let button = hit(ui, r, "run", run);
+        if bare {
+            button.on_hover_text(run)
+        } else {
+            button
+        }
     };
     let fill = if blocked.is_some() {
         theme::ink(34)
@@ -427,15 +452,17 @@ pub(super) fn header(
         },
         ink,
     );
-    ma::label(
-        ui,
-        r.with_min_x(r.left() + 32.0),
-        run,
-        false,
-        ink,
-        13.0,
-        kit::SEMIBOLD,
-    );
+    if !bare {
+        ma::label(
+            ui,
+            r.with_min_x(r.left() + 32.0),
+            run,
+            false,
+            ink,
+            13.0,
+            kit::SEMIBOLD,
+        );
+    }
     if blocked.is_none() && button.clicked() {
         action = Some(if data.busy { Action::Stop } else { Action::Run });
     }
@@ -457,8 +484,12 @@ pub(super) fn header(
             *hidden = false;
         }
     }
-    let csv = at(r.left() - 70., y, 60., 30.);
-    if !data.busy {
+    let csv = if narrow {
+        r.with_max_x(r.left())
+    } else {
+        at(r.left() - 70., y, 60., 30.)
+    };
+    if !data.busy && !narrow {
         let open = hit(ui, csv, "csv", "CSV");
         hover(ui, &open);
         ma::label(
@@ -516,8 +547,9 @@ pub(super) fn header(
         .current
         .as_deref()
         .unwrap_or_else(|| preset_name(prefs.preset));
-    let available = (csv.left() - x - 62.0).clamp(1.0, 284.0);
-    let caption = kit::galley(ui, name, 20.0, kit::SEMIBOLD, fg, available);
+    let (px, spare) = if narrow { (17.0, 26.0) } else { (20.0, 62.0) };
+    let available = (csv.left() - x - spare).clamp(1.0, 284.0);
+    let caption = kit::galley(ui, name, px, kit::SEMIBOLD, fg, available);
     let end = x + caption.size().x + 21.;
     let trigger = hit(
         ui,
@@ -689,20 +721,22 @@ pub(super) fn header(
             action = Some(Action::Unload);
         }
     } else if space >= 465.0 {
-        sources(ui, at(after_title + 16.0, y, space, 32.0), prefs, data);
-    } else {
-        let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
         sources(
             ui,
-            at(
-                row.left(),
-                row.center().y - 4.0,
-                row.width().min(500.0),
-                32.0,
-            ),
+            at(after_title + 16.0, y, space, 32.0),
+            true,
             prefs,
             data,
         );
+    } else {
+        let row = strip(ui, 38.0).shrink2(vec2(14.0, 0.0));
+        let line = at(
+            row.left(),
+            row.center().y - 4.0,
+            row.width().min(500.0),
+            32.0,
+        );
+        sources(ui, line, !hours_in_menu, prefs, data);
     }
     if prefs.watchlist.is_some() && !data.daily {
         watchlist_preview(ui, prefs, data);

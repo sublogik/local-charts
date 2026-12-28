@@ -7477,10 +7477,6 @@ msgid "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay
 msgstr "8, 12 और 21 EMA चार्ट का अंतराल अपनाते हैं। 20, 50, 100 और 200 SMA दैनिक, साप्ताहिक और मासिक रहते हैं। 200 माह की रेखा के लिए 200 मासिक कैंडल चाहिए।\nदूर की रेखाएँ देखने के लिए केवल मूल्य चार्ट स्केल करना बंद करें। 24 पंक्तियों वाली वॉल्यूम प्रोफ़ाइल ज़ूम के साथ दिखाई दे रहे बार पर बनती है।"
 
 #: src/ui/workspace/help/topics.rs
-msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
-msgstr "प्रीसेट चुनकर चलाएँ। IBKR अधिकतम 50 उम्मीदवार देता है। परिणाम पर क्लिक कर उसे सक्रिय चार्ट में खोलें।\nअपनी सूची में टिकर स्पेस से अलग करें। मार्केट कैप मिलियन में जोड़ें (ABC:450) या फ़िल्टर शून्य करें। फ़िल्टर बदलने पर दोबारा चलाएँ।"
-
-#: src/ui/workspace/help/topics.rs
 msgid "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
 msgstr "सिंबल के पास प्रदाता जाँचें। अधिक कारोबार वाले शेयर का दैनिक चार्ट आज़माएँ और बाज़ार डेटा में कनेक्शन जाँचें। अनुमतियाँ और ट्रेडिंग समय देखें।\nमदद माँगते समय टिकर, अंतराल, फ़ीड और त्रुटि बताएँ। कुंजियाँ, लॉगिन लिंक और खाते का विवरण निजी रखें।"
 
@@ -31051,3 +31047,117 @@ msgstr "समूह चुनें"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "समूह"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr "इस लेआउट में जोड़ें"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
+msgstr "चुनें कि नतीजा किस चार्ट टैब में खुले"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr "टिकर कॉपी करें"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr "स्क्रीनर को चार्ट टैब के दाईं ओर डॉक करें"
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
+msgstr "चौड़ाई बदलने के लिए खींचें। सामान्य चौड़ाई के लिए डबल-क्लिक करें।"
+
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr "खाली टैब"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
+msgstr "पिछली बार इस्तेमाल हुआ चार्ट"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr "स्क्रीनर को मुख्य विंडो के टैब में ले जाएँ"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
+msgstr "स्क्रीनर को उसकी अपनी विंडो में ले जाएँ"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr "इसके लिए ज़्यादा चौड़ी विंडो चाहिए।"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
+msgstr "नया चार्ट टैब"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr "अलग विंडो में खोलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr "चार्ट टैब में खोलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr "अपने अलग टैब में खोलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr "नए चार्ट टैब में खोलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr "टैब में खोलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
+msgstr "विंडो में खोलें"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
+msgstr "प्रीसेट चुनकर चलाएँ। IBKR अधिकतम 50 उम्मीदवार देता है। परिणाम पर क्लिक कर उसे सक्रिय चार्ट में खोलें।\nअपनी सूची में टिकर स्पेस से अलग करें। मार्केट कैप मिलियन में जोड़ें (ABC:450) या फ़िल्टर शून्य करें। फ़िल्टर बदलने पर दोबारा चलाएँ।\nस्क्रीनर आपके चार्ट के बगल में खुलता है। चौड़ाई बदलने के लिए उसका किनारा खींचें। तीर उसे अपने अलग टैब में ले जाता है, और उसके पास का मेनू अलग विंडो या चार्ट के ऊपर दिखाने का विकल्प देता है। अपने अलग टैब या विंडो में एक क्लिक से नतीजा चुना जाता है और डबल-क्लिक से खुलता है।"
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
+msgstr "स्क्रीनर की चौड़ाई बदलें"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr "नतीजे यहाँ खुलते हैं"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr "चार्ट के बगल में दिखाएँ"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr "चार्ट पर दिखाएँ"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
+msgstr "चार्ट के ऊपर दिखाएँ"
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
+msgstr "टैब {number}"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
+msgstr "इस विंडो में स्क्रीनर ही एकमात्र टैब है।"
+
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr "यह विंडो"
+
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr "विंडो {number}"

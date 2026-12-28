@@ -1,4 +1,4 @@
-//! The same sheet, with a file-defined field catalog. A draft never changes
+//! The same page, with a file-defined field catalog. A draft never changes
 //! the rows until Apply, and only an explicit ticker selection opens a chart.
 use super::criteria::editor::{caption_line, input, menu};
 use super::*;
@@ -17,6 +17,8 @@ pub(in crate::ui::workspace::screener) struct Browser {
     active_only: bool,
     order: (usize, bool),
     rows: Vec<usize>,
+    /// The row Enter opens.
+    current: Option<usize>,
     copied: Option<Instant>,
 }
 fn ops(kind: Kind) -> Vec<&'static str> {
@@ -69,6 +71,7 @@ impl Browser {
             active_only: false,
             order: (0, false),
             rows,
+            current: None,
             copied: None,
         }
     }
@@ -80,16 +83,13 @@ impl Browser {
     }
     pub(in crate::ui::workspace::screener) fn show(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         feed: DataSource,
+        data: &Input<'_>,
     ) -> Option<Action> {
-        let bounds = (ctx.content_rect().size() - vec2(24., 24.)).max(vec2(260., 260.));
-        let id = egui::Id::unique("stock-snapshot");
-        let (action, escaped) = kit::sheet::show_escapable(ctx, id, bounds.x, |ui| {
-            ui.set_width(bounds.x);
-            ui.set_height(bounds.y);
-            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-            let frame = ui.available_rect_before_wrap();
+        let frame = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(frame, 0., theme::background());
+        let action = (|| {
             let mut main = frame;
             let compact = frame.width() < 760.;
             if !self.hidden && !(compact && self.draft.is_some()) {
@@ -118,17 +118,19 @@ impl Browser {
                 }
             }
             let ui = &mut child(ui, main);
-            self.results(ui, feed)
-        });
-        if escaped {
+            self.results(ui, feed, data)
+        })();
+        if data.escape {
             if self.draft.take().is_some() {
                 return None;
             }
-            if !self.hidden && bounds.x < 760. {
+            if !self.hidden && frame.width() < 760. {
                 self.hidden = true;
                 return None;
             }
-            return Some(Action::Close);
+            if data.spot.place == Place::Docked {
+                return Some(Action::Release);
+            }
         }
         action
     }
@@ -368,7 +370,8 @@ impl Browser {
             self.refresh();
         }
     }
-    fn results(&mut self, ui: &mut Ui, feed: DataSource) -> Option<Action> {
+    fn results(&mut self, ui: &mut Ui, feed: DataSource, data: &Input<'_>) -> Option<Action> {
+        let spot = &data.spot;
         let fg = theme::text_primary();
         let gray = theme::text_secondary();
         let head = strip(ui, 56.).shrink2(vec2(14., 0.));
@@ -386,13 +389,13 @@ impl Browser {
             }
             x += 40.;
         }
-        let close = at(head.right() - 30., y, 30., 30.);
-        if small_button(ui, close, "close", tr!("Close"), Icon::Xmark) {
-            return Some(Action::Close);
+        let (tools, asked) = place::buttons(ui, head, spot, None, None);
+        if asked.is_some() {
+            return asked;
         }
         let back = tr!("Close file");
         let width = (size(ui, back, 13., kit::MEDIUM) + 22.).min(head.width() * 0.38);
-        let area = at(close.left() - width - 8., y, width, 32.);
+        let area = at(tools - width - 8., y, width, 32.);
         let leave = hit(ui, area, "file", back);
         hover(ui, &leave);
         ma::label(
@@ -490,7 +493,13 @@ impl Browser {
         }
         let ui = &mut child(ui, body);
         let old = self.order;
-        let answer = grid::show(ui, &self.table, &self.rows, &mut self.order, feed);
+        let rows = grid::Rows {
+            shown: &self.rows,
+            current: &mut self.current,
+            click_opens: spot.click_opens(),
+            keys: !data.quiet,
+        };
+        let answer = grid::show(ui, &self.table, rows, &mut self.order, feed);
         if old != self.order {
             self.refresh();
         }

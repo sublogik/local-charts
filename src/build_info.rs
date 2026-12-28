@@ -27,6 +27,13 @@ pub const NAME: &str = if LOCAL_CHARTS {
 } else {
     "DegenView"
 };
+/// The name drawn on charts and their pictures. The desktop edition's tests draw it as the shipped
+/// app does, so what they check and the pictures they write carry the shipped name.
+pub const PICTURE_NAME: &str = if cfg!(feature = "personal-ibkr") {
+    "Local Charts"
+} else {
+    "DegenView"
+};
 /// The PNG of the app icon with its corners rounded, shared by the window icon and Windows
 /// notifications.
 #[cfg(not(target_os = "macos"))]

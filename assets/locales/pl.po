@@ -8295,10 +8295,6 @@ msgid "The 8, 12 and 21 EMAs follow the chart. The 20, 50, 100 and 200 SMAs stay
 msgstr "EMA 8, 12 i 21 używają interwału wykresu. SMA 20, 50, 100 i 200 pozostają dzienne, tygodniowe i miesięczne. Linia 200-miesięczna wymaga 200 świec miesięcznych.\nWyłącz skalowanie tylko ceny, by zmieścić odległe linie. Profil wolumenu z 24 wierszami obejmuje widoczne świece przy zmianie powiększenia."
 
 #: src/ui/workspace/help/topics.rs
-msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter."
-msgstr "Wybierz ustawienie i kliknij Uruchom. IBKR zwraca do 50 kandydatów. Kliknij wynik, aby otworzyć go na aktywnym wykresie.\nWłasne symbole oddziel spacjami. Podaj kapitalizację w milionach (ABC:450) albo wyzeruj filtr. Po zmianie filtra uruchom ponownie."
-
-#: src/ui/workspace/help/topics.rs
 msgid "Check the provider beside the symbol. Try a daily chart of a liquid stock and test the connection in Market Data. Confirm your data permissions and trading hours.\nIf you ask for help, include the ticker, interval, feed and error. Keep keys, login links and account details private."
 msgstr "Sprawdź dostawcę obok symbolu. Wypróbuj wykres dzienny płynnej akcji i sprawdź połączenie w Danych rynkowych. Sprawdź uprawnienia i godziny handlu.\nProsząc o pomoc, podaj symbol, interwał, źródło i błąd. Nie udostępniaj kluczy, linków do logowania ani danych konta."
 
@@ -33521,3 +33517,117 @@ msgstr "Wybierz grupę"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "Grupy"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Add to this layout"
+msgstr "Dodaj do tego układu"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Choose the chart tab that a result opens in"
+msgstr "Wybierz kartę wykresu, na której otwiera się wynik"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Copy ticker"
+msgstr "Kopiuj ticker"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Dock the screener at the right of a chart tab"
+msgstr "Zadokuj skaner po prawej stronie karty wykresu"
+
+#: src/workspace/screener/dock.rs
+msgid "Drag to resize. Double-click for the usual width."
+msgstr "Przeciągnij, aby zmienić szerokość. Kliknij dwukrotnie, aby przywrócić zwykłą szerokość."
+
+#: src/model/tab/choice.rs
+msgid "Empty tab"
+msgstr "Pusta karta"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Last used chart"
+msgstr "Ostatnio używany wykres"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Move the screener to a tab of the main window"
+msgstr "Przenieś skaner na kartę głównego okna"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Move the screener to a window of its own"
+msgstr "Przenieś skaner do osobnego okna"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Needs a wider window."
+msgstr "Wymaga szerszego okna."
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "New chart tab"
+msgstr "Nowa karta wykresu"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in a separate window"
+msgstr "Otwórz w osobnym oknie"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in chart tab"
+msgstr "Otwórz na karcie wykresu"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in its own tab"
+msgstr "Otwórz na osobnej karcie"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in new chart tab"
+msgstr "Otwórz na nowej karcie wykresu"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Open in tab"
+msgstr "Otwórz na karcie"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Open in window"
+msgstr "Otwórz w oknie"
+
+#: src/ui/workspace/help/topics.rs
+msgid "Pick a preset and select Run. IBKR supplies up to 50 candidates. Click a result to open it in the focused chart.\nFor a custom list, enter tickers separated by spaces. Add market caps in millions (ABC:450) or set the cap filter to zero. Run again after changing a filter.\nThe screener opens beside your charts. Drag its edge to resize it. The arrow moves it to its own tab, and the menu next to it offers a separate window or a view over the charts. In its own tab or window, one click selects a result and a double-click opens it."
+msgstr "Wybierz ustawienie i kliknij Uruchom. IBKR zwraca do 50 kandydatów. Kliknij wynik, aby otworzyć go na aktywnym wykresie.\nWłasne symbole oddziel spacjami. Podaj kapitalizację w milionach (ABC:450) albo wyzeruj filtr. Po zmianie filtra uruchom ponownie.\nSkaner otwiera się obok wykresów. Przeciągnij jego krawędź, aby zmienić szerokość. Strzałka przenosi go na osobną kartę, a menu obok pozwala wybrać osobne okno lub widok nad wykresami. Na osobnej karcie lub w osobnym oknie jedno kliknięcie zaznacza wynik, a dwukrotne go otwiera."
+
+#: src/workspace/screener/dock.rs
+msgid "Resize the screener"
+msgstr "Zmień szerokość skanera"
+
+#: src/ui/workspace/screener/controls/place.rs
+#: src/ui/workspace/screener/controls/place_tests.rs
+msgid "Rows open in"
+msgstr "Wyniki otwierają się w"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show beside the charts"
+msgstr "Pokaż obok wykresów"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show on chart"
+msgstr "Pokaż na wykresie"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "Show over the charts"
+msgstr "Pokaż nad wykresami"
+
+#: src/model/tab/choice.rs
+msgid "Tab {number}"
+msgstr "Karta {number}"
+
+#: src/ui/workspace/screener/controls/place.rs
+msgid "The screener is the only tab of this window."
+msgstr "Skaner jest jedyną kartą tego okna."
+
+#: src/model/tab/choice.rs
+msgid "This window"
+msgstr "To okno"
+
+#: src/model/tab/choice.rs
+msgid "Window {number}"
+msgstr "Okno {number}"

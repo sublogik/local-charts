@@ -1,5 +1,6 @@
-//! A stock screen over the current chart workspace. The host submits or stops work;
-//! the sheet only edits the parameters and reports a symbol selection.
+//! The stock screener as it is drawn, docked beside or over the charts or in a tab of its own.
+//! The host submits or stops work and moves it; the view only edits the parameters and reports
+//! what was asked for. It keeps no state of the place, so moving it changes nothing on screen.
 mod controls;
 mod heatmap;
 pub(crate) mod ma;
@@ -9,8 +10,10 @@ mod table;
 #[cfg(test)]
 mod tests;
 use crate::i18n::tr;
+use crate::model::screener::place::{Destination, Fit, Place, Target};
 use crate::model::screener::{Preferences, SOURCES};
 use crate::ui::{kit, theme};
+pub use controls::place::Spot;
 use eframe::egui::{self, Ui, vec2};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::market::session;
@@ -62,10 +65,16 @@ pub struct View {
     screens: screens::Library,
     query: String,
     sort: table::Sort,
+    /// A heading was clicked in the last frame.
+    resorted: bool,
     ranked: table::Ranked,
     section: table::Section,
     filters_hidden: bool,
-    compact: Option<bool>,
+    /// The same choice for the other of the two layouts, wide and compact, so that a visit to a
+    /// narrow dock leaves a wide tab as it was. Compact starts with the filters hidden.
+    other_hidden: Option<bool>,
+    compact: bool,
+    place: Place,
     desk: controls::Desk,
     copied: Option<std::time::Instant>,
 }
@@ -78,7 +87,17 @@ pub enum Action {
     Run,
     Stop,
     Close,
+    /// Open this row's chart, and go to it.
     Chart(String),
+    /// The arrows went to this row beside its chart: show it there, and stay here.
+    Browse(String),
+    NewTab(String),
+    AddChart(String),
+    Move(Destination),
+    Fit(Fit),
+    Connect(Target),
+    /// Esc with nothing left to put away: a docked screener gives the keys back to the charts.
+    Release,
     Save,
     Flag(Vec<String>),
     SecSettings,
@@ -106,6 +125,13 @@ pub struct Input<'a> {
     pub notice: Option<&'a str>,
     pub scan_diff: Option<&'a ScanDiff>,
     pub stamp: i64,
+    pub spot: Spot<'a>,
+    /// The keys belong to something else, such as the charts beside it.
+    pub quiet: bool,
+    /// Esc was pressed for the screener, and nothing over it or in it has used it.
+    pub escape: bool,
+    /// The chart is beside the results, so the arrows open each row they reach.
+    pub follow: bool,
 }
 
 fn preset_name(p: Preset) -> &'static str {
@@ -167,14 +193,58 @@ impl View {
         self.section
     }
 
+    /// It covers all the charts of its tab for now.
+    pub fn expanded(&self) -> bool {
+        self.place == Place::Docked && self.snapshot.is_none() && self.screens.maximized()
+    }
+
+    /// Gives the charts back the room it covers for now.
+    pub fn leave_expanded(&mut self) {
+        self.screens.leave_maximized(&mut self.filters_hidden);
+    }
+
+    /// Asks for a name to save the screen under. A file on show has no screen to save.
+    pub fn name_screen(&mut self) {
+        if self.snapshot.is_none() {
+            self.screens.name_screen(false);
+        }
+    }
+
+    /// Whether a dialog of its own is up.
+    pub fn prompting(&self) -> bool {
+        self.screens.editing()
+    }
+
+    /// Draws it over all the room `ui` has left. The screener is in one place at a time, so its
+    /// widgets have the same ids wherever that is, and its scroll positions go along.
     pub fn show(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         prefs: &mut Preferences,
         data: Input<'_>,
     ) -> Option<Action> {
+        let ui = &mut ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(ui.available_rect_before_wrap())
+                .scope_id(egui::Id::unique("stock-screener-body")),
+        );
+        ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        if self.place != data.spot.place {
+            self.place = data.spot.place;
+            self.screens.leave_maximized(&mut self.filters_hidden);
+        }
+        self.screens.docked = self.place == Place::Docked;
+        let moved = if self.place == Place::Docked {
+            None
+        } else {
+            controls::place::bar(ui, &data.spot)
+        };
+        self.body(ui, prefs, data).or(moved)
+    }
+
+    fn body(&mut self, ui: &mut Ui, prefs: &mut Preferences, data: Input<'_>) -> Option<Action> {
         if let Some(browser) = self.snapshot.as_mut() {
-            return browser.show(ctx, prefs.source);
+            return browser.show(ui, prefs.source, &data);
         }
         // The history file supplies actual capitalizations. Let its editor offer
         // both bounds, and hide intraday columns without changing feed settings.
@@ -183,11 +253,11 @@ impl View {
             prefs.custom = true;
             prefs.extended = false;
         }
-        self.sheet(ctx, prefs, data, saved_daily)
+        self.screen(ui, prefs, data, saved_daily)
     }
-    fn sheet(
+    fn screen(
         &mut self,
-        ctx: &egui::Context,
+        ui: &mut Ui,
         prefs: &mut Preferences,
         data: Input<'_>,
         saved_daily: Option<(bool, bool)>,
@@ -198,27 +268,42 @@ impl View {
         let mut prior = prefs.clone();
         let before_section = self.section;
         let before_name = self.screens.current.clone();
-        self.screens.keys(
-            ctx,
-            prefs,
-            &mut self.filters_hidden,
-            &mut self.desk,
-            &mut self.section,
-        );
-        let room = ctx.content_rect().size();
-        let margin = if self.screens.maximized() { 0.0 } else { 24.0 };
-        let width = (room.x - margin).max(260.0);
-        let height = (room.y - margin).max(260.0);
-        let compact = width < 850.0;
-        if self.compact != Some(compact) {
-            self.compact = Some(compact);
-            self.filters_hidden = compact;
+        let ctx = ui.ctx().clone();
+        let room = ui.available_size();
+        let height = room.y;
+        let compact = room.x < 850.0;
+        if self.compact != compact {
+            self.compact = compact;
+            let next = self.other_hidden.unwrap_or(compact);
+            self.other_hidden = Some(std::mem::replace(&mut self.filters_hidden, next));
+            // An edit under way stays in view.
+            if compact && self.desk.draft.is_some() {
+                self.filters_hidden = false;
+            }
         }
-        let id = egui::Id::unique("stock-screener");
-        let (action, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
-            ui.set_width(width);
-            ui.set_height(height);
-            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+        if !data.quiet && kit::focus::chords_reach(ui) {
+            self.screens.keys(
+                &ctx,
+                prefs,
+                &mut self.filters_hidden,
+                &mut self.desk,
+                &mut self.section,
+            );
+        }
+        // Rows keep most of a dock: it is as tall as the window but has few of them across.
+        let criteria = if self.place == Place::Docked && compact {
+            height * 0.5
+        } else {
+            height - 132.0
+        };
+        let add = data.spot.add_label();
+        let rows = table::Reach {
+            keys: !data.quiet,
+            click_opens: data.spot.click_opens(),
+            follow: data.follow,
+            add: add.as_deref(),
+        };
+        let action = (|| {
             let mut action = None;
             let Some(main) = controls::layout(ui, prefs, &mut self.filters_hidden, &mut self.desk)
             else {
@@ -234,7 +319,7 @@ impl View {
             };
             egui::ScrollArea::vertical()
                 .id_salt("criteria")
-                .max_height((height - 132.0).max(96.0))
+                .max_height(criteria.max(96.0))
                 .auto_shrink([false, true])
                 .show(ui, bars);
             if self.section != before_section
@@ -321,14 +406,14 @@ impl View {
                     ui.label(kit::text(text, 14.0, kit::MEDIUM, theme::text_secondary()));
                 });
             } else if let Some(choice) = if prefs.heatmap.visible {
-                heatmap::show(ui, &displayed, self, prefs, data.flags)
+                heatmap::show(ui, &displayed, self, prefs, data.flags, rows)
             } else {
-                table::show(ui, displayed, self, prefs, data.flags)
+                table::show(ui, displayed, self, prefs, data.flags, rows)
             } {
                 action = Some(choice);
             }
             action
-        });
+        })();
         if let Some((custom, extended)) = saved_daily {
             prefs.custom = custom;
             prefs.extended = extended;
@@ -337,13 +422,13 @@ impl View {
         }
         self.screens
             .remember(&prior, prefs, before_section, self.section, before_name);
-        if self.screens.prompt(ctx, prefs, self.section) {
+        if self.screens.prompt(&ctx, prefs, self.section) {
             return Some(Action::Save);
         }
         if self.screens.editing() {
             return None;
         }
-        if escaped {
+        if data.escape {
             if self.desk.cancel() {
                 return None;
             }
@@ -355,10 +440,9 @@ impl View {
                 self.screens.maximize(&mut self.filters_hidden);
                 return None;
             }
-            return Some(Action::Close);
-        }
-        if matches!(action, Some(Action::Chart(_) | Action::Close)) {
-            self.desk = controls::Desk::default();
+            if self.place == Place::Docked {
+                return Some(Action::Release);
+            }
         }
         action
     }

@@ -3,7 +3,16 @@
 ## Ownership
 
 - Each tab owns one `ChartWorkspace`, never app-global. The app's `TabState` owns `TabSlot`s holding
-  a workspace, portfolio tab, or Pine Studio; window callbacks reach them through `SharedTabs`.
+  a workspace, portfolio tab, Pine Studio, or the stock screener; window callbacks reach them through `SharedTabs`.
+- The app has one stock screener (`workspace::screener::Screener`, a cloneable handle in `WindowEnv`),
+  shown in one place at a time: docked in a chart tab by tab ID, or in `TabContent::Screener`, alone in
+  a window or not. `model::screener::place` holds the place (setting `screener.place.v1`, local only);
+  a session row `{"id", "kind": "screener"}` holds the tab. Moves go through
+  `app/screener.rs`: set the place, create or show the destination, then close the old tab, so the
+  last tab of a window can be left. Lock a tab's content before the screener, never another tab while
+  holding it: chart choices are read before `show_tab` locks the tab (`SharedTabs::around_screener`).
+  A docked screener owns the keyboard after a press inside it: `workspace/screener/dock.rs` takes the
+  key events out of the input for the rest of the frame and puts them back while the dock is drawn.
 - Duplicate opens an independent, unnamed chart with a new workspace ID. Copy layout-scoped
   drawing IDs and clear the link group and saved-layout association. Reopen preserves the
   original tab ID and edits from a bounded stack of eight session snapshots. Capture only

@@ -799,22 +799,61 @@ impl Selection {
         self.group.contains(self.cursor.as_ref(), ticker)
     }
 
-    pub(super) fn click(&mut self, ticker: &String, command: bool) -> Option<super::Action> {
-        if command {
-            self.group.toggle(&mut self.cursor, ticker.clone());
-            None
-        } else {
-            Some(super::Action::Chart(ticker.clone()))
+    /// A press on a row makes it the current one. It opens the row's chart too where one click
+    /// does that, and on the second click of a double-click anywhere else.
+    pub(super) fn click(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        ticker: &String,
+        reach: Reach,
+    ) -> Option<super::Action> {
+        if !response.clicked() {
+            return None;
         }
+        if ui.input(|i| i.modifiers.command) {
+            self.group.toggle(&mut self.cursor, ticker.clone());
+            return None;
+        }
+        self.group.clear();
+        self.cursor = Some(ticker.clone());
+        (reach.click_opens || response.double_clicked())
+            .then(|| super::Action::Chart(ticker.clone()))
+    }
+
+    /// The menu of a right-click on a row. The row is the current one from then on, unless it is
+    /// part of the selection, which stays.
+    pub(super) fn menu(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        ticker: &String,
+        displayed: &[&Row],
+        add: Option<&str>,
+    ) -> Option<super::Action> {
+        if response.secondary_clicked() && !self.contains(ticker) {
+            self.group.clear();
+            self.cursor = Some(ticker.clone());
+        }
+        super::controls::place::row_menu(ui, response, ticker, add, || self.tickers(displayed))
+    }
+
+    fn tickers(&self, displayed: &[&Row]) -> Vec<String> {
+        displayed
+            .iter()
+            .filter(|row| self.contains(&row.stock.ticker))
+            .map(|row| row.stock.ticker.clone())
+            .collect()
     }
 
     pub(super) fn keys(
         &mut self,
         ui: &Ui,
         displayed: &[&Row],
+        reach: Reach,
     ) -> (Option<super::Action>, Option<usize>) {
         use kit::row_keys::Intent;
-        if !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
+        if !reach.keys || !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
             return (None, None);
         }
         let pos = |cursor: Option<&String>| {
@@ -831,19 +870,22 @@ impl Selection {
             return (None, None);
         };
         if intent == Intent::Flag {
-            let tickers = displayed
-                .iter()
-                .filter(|row| self.group.contains(self.cursor.as_ref(), &row.stock.ticker))
-                .map(|row| row.stock.ticker.clone())
-                .collect::<Vec<_>>();
+            let tickers = self.tickers(displayed);
             return (
                 (!tickers.is_empty()).then_some(super::Action::Flag(tickers)),
                 None,
             );
         }
         let order: Vec<_> = displayed.iter().map(|r| r.stock.ticker.clone()).collect();
+        let before = self.cursor.clone();
         self.group.apply(intent, &mut self.cursor, &order);
-        (None, pos(self.cursor.as_ref()))
+        let plain = matches!(intent, Intent::Move { extend: false, .. });
+        let opened = self
+            .cursor
+            .clone()
+            .filter(|_| plain && reach.follow && self.cursor != before)
+            .map(super::Action::Browse);
+        (opened, pos(self.cursor.as_ref()))
     }
 }
 
@@ -921,19 +963,58 @@ impl Flashes {
     }
 }
 
+/// What the rows may do this frame, with the keyboard and in their menu.
+#[derive(Clone, Copy)]
+pub(super) struct Reach<'a> {
+    pub keys: bool,
+    /// One click opens a row; otherwise it only selects it.
+    pub click_opens: bool,
+    /// The arrows open the row they reach.
+    pub follow: bool,
+    /// [`super::Spot::add_label`].
+    pub add: Option<&'a str>,
+}
+
+/// Brings price, change and the column sorted by to the front where the table is narrow, or
+/// where the column sorted by would be out of view. Only the order drawn changes; the columns the
+/// person keeps are not touched. Returns whether it did.
+fn lead_with_the_essentials(
+    columns: &mut [(Column, f32, String)],
+    sorted: Column,
+    viewport: f32,
+) -> bool {
+    let mut end = 0.0;
+    let in_view = columns.iter().any(|(column, width, _)| {
+        end += width;
+        *column == sorted && end <= viewport
+    });
+    if in_view && viewport >= super::controls::place::NARROW {
+        return false;
+    }
+    let lead = [Ticker, Price, Change, sorted];
+    columns.sort_by_key(|(column, ..)| {
+        lead.iter()
+            .position(|first| first == column)
+            .unwrap_or(lead.len())
+    });
+    true
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     displayed: Vec<&Row>,
     view: &mut super::View,
     prefs: &mut Preferences,
     flags: Option<&crate::model::watchlist::layout::Flags>,
+    reach: Reach,
 ) -> Option<super::Action> {
     let section = view.section;
     let sort = &mut view.sort;
     let selection = &mut view.selection;
     let flashes = &mut view.flashes;
+    let resorted = &mut view.resorted;
     let opacity = flashes.opacity(ui.input(|i| i.time));
-    let (mut pick, scroll_to) = selection.keys(ui, &displayed);
+    let (mut pick, scroll_to) = selection.keys(ui, &displayed, reach);
     let viewport = ui.available_width();
     let filters = prefs.filters();
     let compact = viewport < 1070.0;
@@ -962,6 +1043,7 @@ pub(super) fn show(
             (col, width, title)
         })
         .collect();
+    let leads = lead_with_the_essentials(&mut columns, sort.column, viewport);
     let minimum = columns.iter().map(|c| c.1).sum::<f32>();
     let width = minimum.max(viewport);
     let extra = (width - minimum).max(0.0);
@@ -979,205 +1061,210 @@ pub(super) fn show(
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let line = Stroke::new(1.0, theme::ink(22));
     let left_edge = ui.cursor().left();
-    egui::ScrollArea::horizontal()
+    let mut sideways = egui::ScrollArea::horizontal()
         .id_salt(("stocks-x", section))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.set_min_width(width);
-            let (head, _) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
-            let pinned = left_edge.max(head.left());
-            let frozen = columns[0].1;
-            let scrolled = pinned > head.left() + 1.0;
-            ui.painter().rect_filled(head, 0.0, theme::ink(6));
-            let mut offset = 0.0;
-            for (col, w, title) in &columns {
-                let fixed = *col == Ticker;
-                let rect = cell(head, if fixed { pinned - head.left() } else { offset }, *w);
-                offset += w;
-                let clip = if fixed {
-                    rect
+        .auto_shrink([false, false]);
+    if std::mem::take(resorted) && leads {
+        // The heading clicked is at the front now.
+        sideways = sideways.horizontal_scroll_offset(0.0);
+    }
+    sideways.show(ui, |ui| {
+        ui.set_min_width(width);
+        let (head, _) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
+        let pinned = left_edge.max(head.left());
+        let frozen = columns[0].1;
+        let scrolled = pinned > head.left() + 1.0;
+        ui.painter().rect_filled(head, 0.0, theme::ink(6));
+        let mut offset = 0.0;
+        for (col, w, title) in &columns {
+            let fixed = *col == Ticker;
+            let rect = cell(head, if fixed { pinned - head.left() } else { offset }, *w);
+            offset += w;
+            let clip = if fixed {
+                rect
+            } else {
+                rect.with_min_x(rect.left().max(pinned + frozen))
+            };
+            if !clip.is_positive() || !ui.is_rect_visible(clip) {
+                continue;
+            }
+            let hit = ui
+                .interact(
+                    clip,
+                    ui.scope_id().with(("stock-head", col)),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if hit.clicked() {
+                sort.select(*col);
+                sort.write_to(prefs);
+                *resorted = true;
+            }
+            let active = *col == sort.column;
+            if hit.hovered() {
+                ui.painter().rect_filled(clip, 0.0, theme::ink(11));
+            }
+            let color = if let Sma(i) = col {
+                ma::color(*i)
+            } else if active || hit.hovered() {
+                theme::text_primary()
+            } else {
+                theme::text_secondary()
+            };
+            hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
+            let right = rect.right() - 10.0;
+            let left = rect.left() + 16.0;
+            let label = kit::galley(ui, title, 12.0, kit::MEDIUM, color, f32::INFINITY);
+            let x = if fixed {
+                left
+            } else if *col == Trend {
+                rect.center().x - label.size().x / 2.0
+            } else {
+                right - label.size().x
+            };
+            let painter = ui.painter().with_clip_rect(clip);
+            if active {
+                let cx = if fixed || *col == Trend {
+                    x + label.size().x + 10.0
                 } else {
-                    rect.with_min_x(rect.left().max(pinned + frozen))
+                    x - 10.0
                 };
-                if !clip.is_positive() || !ui.is_rect_visible(clip) {
-                    continue;
-                }
-                let hit = ui
-                    .interact(
-                        clip,
-                        ui.scope_id().with(("stock-head", col)),
-                        Sense::click(),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if hit.clicked() {
-                    sort.select(*col);
-                    sort.write_to(prefs);
-                }
-                let active = *col == sort.column;
-                if hit.hovered() {
-                    ui.painter().rect_filled(clip, 0.0, theme::ink(11));
-                }
-                let color = if let Sma(i) = col {
-                    ma::color(*i)
-                } else if active || hit.hovered() {
-                    theme::text_primary()
-                } else {
-                    theme::text_secondary()
-                };
-                hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
-                let right = rect.right() - 10.0;
-                let left = rect.left() + 16.0;
-                let label = kit::galley(ui, title, 12.0, kit::MEDIUM, color, f32::INFINITY);
-                let x = if fixed {
-                    left
-                } else if *col == Trend {
-                    rect.center().x - label.size().x / 2.0
-                } else {
-                    right - label.size().x
-                };
-                let painter = ui.painter().with_clip_rect(clip);
-                if active {
-                    let cx = if fixed || *col == Trend {
-                        x + label.size().x + 10.0
+                icons::paint(
+                    &painter,
+                    Rect::from_center_size(pos2(cx, rect.center().y), vec2(12.0, 12.0)),
+                    if sort.ascending {
+                        Icon::ArrowUp
                     } else {
-                        x - 10.0
-                    };
-                    icons::paint(
-                        &painter,
-                        Rect::from_center_size(pos2(cx, rect.center().y), vec2(12.0, 12.0)),
-                        if sort.ascending {
-                            Icon::ArrowUp
-                        } else {
-                            Icon::ArrowDown
-                        },
-                        color,
-                    );
-                }
-                painter.galley(
-                    pos2(x, rect.center().y - label.size().y * 0.5),
-                    label,
+                        Icon::ArrowDown
+                    },
                     color,
                 );
-                if fixed && scrolled {
-                    painter.vline(rect.right() - 1.0, rect.y_range(), line);
-                }
             }
-            ui.painter().hline(head.x_range(), head.bottom(), line);
-            egui::ScrollArea::vertical()
-                .id_salt(("stocks-y", section))
-                .auto_shrink([false, false])
-                .show_rows(ui, height, displayed.len(), |ui, range| {
-                    if let Some(index) = scroll_to {
-                        let top = ui.cursor().top() + (index as f32 - range.start as f32) * height;
-                        ui.scroll_to_rect(
-                            Rect::from_min_size(pos2(pinned, top), vec2(frozen, height)),
-                            None,
+            painter.galley(
+                pos2(x, rect.center().y - label.size().y * 0.5),
+                label,
+                color,
+            );
+            if fixed && scrolled {
+                painter.vline(rect.right() - 1.0, rect.y_range(), line);
+            }
+        }
+        ui.painter().hline(head.x_range(), head.bottom(), line);
+        egui::ScrollArea::vertical()
+            .id_salt(("stocks-y", section))
+            .auto_shrink([false, false])
+            .show_rows(ui, height, displayed.len(), |ui, range| {
+                if let Some(index) = scroll_to {
+                    let top = ui.cursor().top() + (index as f32 - range.start as f32) * height;
+                    ui.scroll_to_rect(
+                        Rect::from_min_size(pos2(pinned, top), vec2(frozen, height)),
+                        None,
+                    );
+                }
+                for i in range {
+                    let row = displayed[i];
+                    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+                    let hit = ui
+                        .interact(
+                            rect,
+                            ui.scope_id().with(("stock", &row.stock.ticker)),
+                            Sense::click(),
+                        )
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    hit.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, &row.stock.ticker)
+                    });
+                    let ticker_id = &row.stock.ticker;
+                    let selected = selection.contains(ticker_id);
+                    let prior = flashes.previous.get(ticker_id);
+                    if selected || hit.hovered() || hit.has_focus() {
+                        ui.painter().rect_filled(
+                            rect,
+                            0.0,
+                            theme::ink(if selected { 27 } else { 13 }),
                         );
                     }
-                    for i in range {
-                        let row = displayed[i];
-                        let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-                        let hit = ui
-                            .interact(
-                                rect,
-                                ui.scope_id().with(("stock", &row.stock.ticker)),
-                                Sense::click(),
-                            )
-                            .on_hover_cursor(egui::CursorIcon::PointingHand);
-                        hit.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::Role::Button, true, &row.stock.ticker)
-                        });
-                        let ticker_id = &row.stock.ticker;
-                        let selected = selection.contains(ticker_id);
-                        let prior = flashes.previous.get(ticker_id);
-                        if selected || hit.hovered() || hit.has_focus() {
-                            ui.painter().rect_filled(
-                                rect,
-                                0.0,
-                                theme::ink(if selected { 27 } else { 13 }),
-                            );
-                        }
-                        if hit.clicked() {
-                            pick = selection.click(ticker_id, ui.input(|i| i.modifiers.command));
-                        }
-                        ui.painter().hline(rect.x_range(), rect.bottom(), line);
-                        let old = ui.clip_rect();
-                        ui.set_clip_rect(old.intersect(old.with_min_x(pinned + frozen)));
-                        let hits = sort
-                            .group
-                            .map_or(0, |(group, limit)| group.hits(&row.data.averages, limit));
-                        let mut x = frozen;
-                        for (c, w, _) in &columns[1..] {
-                            let r = cell(rect, x, *w);
-                            if ui.is_rect_visible(r) {
-                                if let Some(prev) = prior
-                                    && let Some(change) = Flashes::movement(*c, row, prev, sort)
-                                {
-                                    ui.painter().rect_filled(
-                                        r.shrink(1.),
-                                        2.,
-                                        ma::ink(change).gamma_multiply(opacity * 0.29),
-                                    );
-                                    ui.ctx().request_repaint_after(
-                                        std::time::Duration::from_millis(33),
-                                    );
-                                }
-                                values(ui, r, *c, row, sort, hits);
-                                if hits != 0
-                                    && *c == MatchingMas
-                                    && hit.hover_pos().is_some_and(|p| {
-                                        r.contains(p) && ui.clip_rect().contains(p)
-                                    })
-                                {
-                                    let lines = (0..12)
-                                        .filter(|&i| hits & (1 << i) != 0)
-                                        .filter_map(|i| row.data.averages.distance(i))
-                                        .map(|d| {
-                                            format!(
-                                                "{}   ${}   Δ {}   {}",
-                                                ma::name(d.index),
-                                                ma::money(d.level),
-                                                dollar_gap(d),
-                                                ma::gap(d, false)
-                                            )
-                                        })
-                                        .collect::<Vec<_>>();
-                                    hit.clone().on_hover_text(lines.join("\n"));
-                                }
-                            }
-                            x += w;
-                        }
-                        ui.set_clip_rect(old);
-                        let identity = cell(rect, pinned - rect.left(), frozen);
-                        ticker(ui, identity, row);
-                        if let Some(flags) = flags
-                            && !flags.is_empty()
-                            && let Some(flag) = flags.get(
-                                &local_charts_market_core::InstrumentId::new(
-                                    prefs.source,
-                                    ticker_id,
-                                )
-                                .key(),
-                            )
-                        {
-                            crate::ui::watchlist::style::paint_flag(
-                                ui.painter(),
-                                identity.left(),
-                                identity.center().y,
-                                *flag,
-                            );
-                        }
-                        if scrolled {
-                            ui.painter().vline(identity.right(), rect.y_range(), line);
-                        }
-                        if !row.stock.name.is_empty()
-                            && hit.hover_pos().is_some_and(|p| identity.contains(p))
-                        {
-                            hit.on_hover_text(format!("{} · {}", row.stock.ticker, row.stock.name));
-                        }
+                    if let Some(chosen) = selection.click(ui, &hit, ticker_id, reach) {
+                        pick = Some(chosen);
                     }
-                });
-        });
+                    if let Some(chosen) = selection.menu(ui, &hit, ticker_id, &displayed, reach.add)
+                    {
+                        pick = Some(chosen);
+                    }
+                    ui.painter().hline(rect.x_range(), rect.bottom(), line);
+                    let old = ui.clip_rect();
+                    ui.set_clip_rect(old.intersect(old.with_min_x(pinned + frozen)));
+                    let hits = sort
+                        .group
+                        .map_or(0, |(group, limit)| group.hits(&row.data.averages, limit));
+                    let mut x = frozen;
+                    for (c, w, _) in &columns[1..] {
+                        let r = cell(rect, x, *w);
+                        if ui.is_rect_visible(r) {
+                            if let Some(prev) = prior
+                                && let Some(change) = Flashes::movement(*c, row, prev, sort)
+                            {
+                                ui.painter().rect_filled(
+                                    r.shrink(1.),
+                                    2.,
+                                    ma::ink(change).gamma_multiply(opacity * 0.29),
+                                );
+                                ui.ctx()
+                                    .request_repaint_after(std::time::Duration::from_millis(33));
+                            }
+                            values(ui, r, *c, row, sort, hits);
+                            if hits != 0
+                                && *c == MatchingMas
+                                && hit
+                                    .hover_pos()
+                                    .is_some_and(|p| r.contains(p) && ui.clip_rect().contains(p))
+                            {
+                                let lines = (0..12)
+                                    .filter(|&i| hits & (1 << i) != 0)
+                                    .filter_map(|i| row.data.averages.distance(i))
+                                    .map(|d| {
+                                        format!(
+                                            "{}   ${}   Δ {}   {}",
+                                            ma::name(d.index),
+                                            ma::money(d.level),
+                                            dollar_gap(d),
+                                            ma::gap(d, false)
+                                        )
+                                    })
+                                    .collect::<Vec<_>>();
+                                hit.clone().on_hover_text(lines.join("\n"));
+                            }
+                        }
+                        x += w;
+                    }
+                    ui.set_clip_rect(old);
+                    let identity = cell(rect, pinned - rect.left(), frozen);
+                    ticker(ui, identity, row);
+                    if let Some(flags) = flags
+                        && !flags.is_empty()
+                        && let Some(flag) = flags.get(
+                            &local_charts_market_core::InstrumentId::new(prefs.source, ticker_id)
+                                .key(),
+                        )
+                    {
+                        crate::ui::watchlist::style::paint_flag(
+                            ui.painter(),
+                            identity.left(),
+                            identity.center().y,
+                            *flag,
+                        );
+                    }
+                    if scrolled {
+                        ui.painter().vline(identity.right(), rect.y_range(), line);
+                    }
+                    if !row.stock.name.is_empty()
+                        && hit.hover_pos().is_some_and(|p| identity.contains(p))
+                    {
+                        hit.on_hover_text(format!("{} · {}", row.stock.ticker, row.stock.name));
+                    }
+                }
+            });
+    });
     pick
 }
 
