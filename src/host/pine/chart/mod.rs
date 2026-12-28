@@ -86,12 +86,14 @@ pub(crate) fn last_candle_is_closed(candles: &[Kline], now_ms: i64) -> bool {
 }
 
 /// What a run over a series of bars depends on besides the script: the bars (by fingerprint), the
-/// visible range for a script that reads it, and whether the last bar has closed.
+/// visible range for a script that reads it, whether the last bar has closed, and whether a bar replay
+/// cut them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RunRevision {
     candles: u64,
     visible_range: Option<(i64, i64)>,
     last_is_closed: bool,
+    replayed: bool,
 }
 
 impl RunRevision {
@@ -100,6 +102,7 @@ impl RunRevision {
             candles: candles_fingerprint(candles),
             visible_range,
             last_is_closed: last_candle_is_closed(candles, now_ms),
+            replayed: false,
         }
     }
 }
@@ -166,6 +169,9 @@ pub struct ChartFrame<'a> {
     pub theme: ChartTheme,
     /// The open times of the first and last bar on screen, for a script that reads them.
     pub visible_range: Option<(i64, i64)>,
+    /// Whether the bars are cut at a bar replay's position. A script is told nothing that came
+    /// after them.
+    pub replayed: bool,
 }
 
 /// One run's `log.*()` messages. The epoch tells a restarted run from the one before it, which
@@ -593,6 +599,7 @@ impl ChartRuns {
                 chart.bars,
                 chart.series.symbol.market_time_ms(now_ms),
             ),
+            replayed: chart.replayed,
         };
         let bars = Arc::clone(&bars.bars);
         let visible_ids: HashSet<u64> = instances
@@ -674,6 +681,7 @@ impl ChartRuns {
                     bars: Arc::clone(&bars),
                     visible_range,
                     now_ms,
+                    replayed: chart.replayed,
                 };
                 if run.generation == 1
                     && let Some(study) =

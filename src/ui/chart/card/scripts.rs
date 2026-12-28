@@ -390,6 +390,7 @@ impl ChartCard {
             series,
             theme: self.script_theme(),
             visible_range: self.visible_open_range(bars),
+            replayed: self.series_cutoff.is_some(),
         };
         let outputs = self.pine.update(ctx, &chart, &self.instances);
         self.remember_pane_scales(&outputs);

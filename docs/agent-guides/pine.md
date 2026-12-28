@@ -1170,8 +1170,15 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   no window (probes D, E). **Known divergence:** TradingView shares one window per timeframe (the
   largest count wins); here each request has its own.
 - **First candle and warm-up.** A chart opening inside a candle reads it whole from the provider
-  (`SecuritySite::first_candle`, set by `warm_up`) when it completes, and in `ahead_value` only
-  when the run has its last bar. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
+  (`SecuritySite::first_candle`, set by `warm_up`) when it completes, and in `ahead_value` when the
+  run has its last bar. While it is still forming, the provider's candle is extended by the chart's
+  bars (`Session::forming_candle`): its high, low and volume count from the load's newest bar on, and
+  volume grows only by what came after the load (`Loaded::added`). That holds only where the
+  candle cannot be ahead of the chart (`Loaded::reaches_now`: the host says it is no replay through
+  `ExecutionController::set_replayed`, or by the clock the market traded nothing since its last bar).
+  Any other chart learns only the candle's open, which came before its first bar; a replay that
+  reaches the candle's end asks the provider for it again. A live chart loaded with old bars
+  (`Loaded::is_behind`) starts over when the newer ones come, or their volume would count twice. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
   at least 500 candles in all) deliberately differs from TradingView, which has none. Fetch depth:
   [Market data](market-data.md).
 - **Returned references.** A result is a `SiteValue` (`runtime/site_value.rs`): arrays, maps,

@@ -221,6 +221,17 @@ impl ExecutionController {
         self
     }
 
+    /// Says whether the chart is cut at a moment of the past, as a bar replay cuts it: what came
+    /// after its last bar is then never read, from a data source either. Not said, the clock tells
+    /// (a chart that ends where the market last traded is a live one). A change starts the run over
+    /// with the next update.
+    pub fn set_replayed(&mut self, replayed: bool) {
+        if self.session.replayed != Some(replayed) {
+            self.session.replayed = Some(replayed);
+            self.bars.clear();
+        }
+    }
+
     /// How the script's last run failed; `None` while it runs, and before its first update.
     pub fn error(&self) -> Option<&Diagnostic> {
         self.last_error.as_ref()
@@ -306,6 +317,9 @@ impl ExecutionController {
         let Some(step) = keeps_view
             .then(|| self.continuation(bars, clock.settle_ms))
             .flatten()
+            // A chart loaded with bars that end before what its data source knew catches up with
+            // candles that hold them already.
+            .filter(|step| step.added == 0 || !self.session.loaded_behind())
         else {
             return self.rebuild(bars, clock.settle_ms);
         };

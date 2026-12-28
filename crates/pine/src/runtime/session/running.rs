@@ -78,6 +78,7 @@ impl Session {
             )
         });
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
+        self.loaded = self.loaded_with(bars, live);
         self.bulk_replay = true;
         let mut failed_bar = 0;
         let result = self.replay_history(bars, bars.len(), precedes_live_bar, &mut failed_bar);

@@ -83,6 +83,7 @@ fn profile(ticker: &'static str, expected_plots: usize) {
                 },
                 theme: ChartTheme::DARK,
                 visible_range: None,
+                replayed: false,
             };
             runs.update(&ctx, &chart, studies);
             for (study, waiting) in studies.iter().zip(pending) {

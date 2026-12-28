@@ -26,6 +26,7 @@ pub(super) struct WorkerRequest {
     pub(super) bars: Arc<Vec<Kline>>,
     pub(super) visible_range: Option<(i64, i64)>,
     pub(super) now_ms: i64,
+    pub(super) replayed: bool,
 }
 
 pub(super) struct WorkerResult {
@@ -154,6 +155,7 @@ impl PineWorker {
             };
             let result = match &mut engine {
                 WorkerEngine::Ready(controller) => {
+                    controller.set_replayed(request.replayed);
                     let update =
                         controller.update(&request.bars, request.visible_range, request.now_ms);
                     WorkerResult {
@@ -247,6 +249,7 @@ mod tests {
             bars: Arc::clone(bars),
             visible_range: None,
             now_ms: crate::clock::now_ms(),
+            replayed: false,
         }
     }
 

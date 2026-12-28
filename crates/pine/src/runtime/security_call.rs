@@ -1140,27 +1140,132 @@ impl Session {
         // bucket at UTC's), and is kept under the bucket's own times, as the folded one carries.
         let chart_candle = time::bucket::start(request.grid, before, request.interval);
         if chart_candle < before {
-            site.first_candle = candles
-                .iter()
-                .find(|candle| {
-                    time::bucket::start(request.grid, candle.open_time, request.interval)
-                        == chart_candle
-                })
-                .map(|candle| Kline {
-                    open_time: chart_candle,
-                    close_time: time::bucket::end(request.grid, chart_candle, request.interval),
-                    ..candle.clone()
-                });
+            site.first_candle = candle_of(&candles, request, chart_candle);
         }
         Ok(())
     }
 
-    /// `folded`, a candle built from the chart's bars, or the data source's whole candle of the same
+    /// What to remember of a history of `bars`, then `live`, as it is loaded.
+    pub(super) fn loaded_with(&self, bars: &[Kline], live: Option<&Kline>) -> Option<Loaded> {
+        let newest = live.or(bars.last())?;
+        let up_to_date = match self.now_ms {
+            Some(now) => self.trades_nothing_new(newest.open_time, self.symbol.market_time_ms(now)),
+            // Only a bar that is still filling says that the chart ends now.
+            None => live.is_some(),
+        };
+        Some(Loaded {
+            newest: newest.open_time,
+            is_live: live.is_some(),
+            volume: bars.iter().chain(live).map(|bar| bar.volume).sum(),
+            reaches_now: !self.replayed.unwrap_or(!up_to_date),
+            is_behind: self.replayed == Some(false) && !up_to_date,
+        })
+    }
+
+    /// Whether the market can have traded nothing by `now` that a chart whose newest bar opens at
+    /// `last` does not show: no more than the first moments of its next bar, which opens with the
+    /// first trade.
+    fn trades_nothing_new(&self, last: i64, now: i64) -> bool {
+        /// Longer than any market is shut for.
+        const LONGEST_PAUSE_MS: i64 = 14 * 86_400_000;
+        const PROBE_MS: i64 = 15 * 60_000;
+        let end = self.chart_end(last);
+        let since = now - (self.bar_seconds * 1000.0).round() as i64;
+        since <= end
+            || since - end <= LONGEST_PAUSE_MS
+                && !(end..since)
+                    .step_by(PROBE_MS as usize)
+                    .any(|moment| self.symbol.grid.is_market_open(moment))
+    }
+
+    /// Whether the chart was loaded with fewer bars than its data source knew of.
+    pub(super) fn loaded_behind(&self) -> bool {
+        self.loaded.is_some_and(|loaded| loaded.is_behind)
+    }
+
+    /// The data source's candle of the bucket the chart opened inside, if `folded` is of it.
+    fn first_candle<'a>(site: &'a SecuritySite, folded: &Kline) -> Option<&'a Kline> {
+        site.first_candle
+            .as_ref()
+            .filter(|whole| whole.open_time == folded.open_time)
+    }
+
+    /// `folded`, the finished candle built from the chart's bars, or the data source's of the same
     /// bucket when the chart opened inside it and the source has it.
-    fn whole_candle(site: &SecuritySite, folded: Kline) -> Kline {
-        match &site.first_candle {
-            Some(whole) if whole.open_time == folded.open_time => whole.clone(),
-            _ => folded,
+    fn whole_candle(
+        &mut self,
+        site: &mut SecuritySite,
+        request: &SecurityRequest,
+        folded: Kline,
+    ) -> Kline {
+        let Some(whole) = Self::first_candle(site, &folded) else {
+            return folded;
+        };
+        let Some(loaded) = self
+            .loaded
+            .filter(|_| self.security_depth == 0)
+            .filter(|loaded| self.was_open(loaded, request, &folded))
+        else {
+            return whole.clone();
+        };
+        if loaded.reaches_now {
+            // Over by the clock since the last bar: a stock's week on Friday evening.
+            if !loaded.is_live && loaded.added(&folded) == 0.0 && whole.close == folded.close {
+                return whole.clone();
+            }
+            return extended(whole, folded, &loaded);
+        }
+        // The chart has all of the bucket now, so the source may tell all of it.
+        let key = self.series_key(&self.symbol.ticker_id, request.interval, SeriesDepth::Chart);
+        if let Some(candles) = self.series(key, false, true)
+            && let Some(whole) = candle_of(&candles, request, folded.open_time)
+        {
+            return whole;
+        }
+        opened(whole, folded)
+    }
+
+    /// Whether the bucket of `candle` was not over yet for the chart as it was `loaded`.
+    fn was_open(&self, loaded: &Loaded, request: &SecurityRequest, candle: &Kline) -> bool {
+        let (grid, interval) = (request.grid, request.interval);
+        time::bucket::start(grid, loaded.newest, interval) == candle.open_time
+            && (loaded.is_live
+                || self.chart_end_for(grid, interval, loaded.newest)
+                    < time::bucket::end(grid, candle.open_time, interval))
+    }
+
+    /// `folded`, the candle built so far from the chart's bars up to the one that opens at `last`
+    /// and ends at `end`, with what the bucket held before the chart's first bar. That is the data
+    /// source's candle, but only where it cannot hold anything later than the chart shows: from the
+    /// newest bar of the load on, on a chart that ended then with the market. Elsewhere (a bar
+    /// replay, an older bar) only its open is known to have come before.
+    fn forming_candle(
+        &self,
+        site: &SecuritySite,
+        request: &SecurityRequest,
+        folded: Kline,
+        (last, end): (i64, i64),
+    ) -> Kline {
+        let Some((whole, loaded)) = Self::first_candle(site, &folded)
+            .zip(self.loaded)
+            .filter(|_| self.security_depth == 0)
+        else {
+            return folded;
+        };
+        if loaded.reaches_now && last >= loaded.newest {
+            return extended(whole, folded, &loaded);
+        }
+        // A stock's day opens after a chart of its extended hours does.
+        let opens = Some(request.grid)
+            .filter(|grid| grid.is_us_session() && request.interval >= 86_400.0)
+            .and_then(|grid| self.calendar_of(grid, request.interval))
+            .map_or(whole.open_time, |calendar| {
+                calendar.opens_at(whole.open_time)
+            });
+        if opens < end {
+            opened(whole, folded)
+        } else {
+            folded
         }
     }
 
@@ -1445,7 +1550,7 @@ impl Session {
                 && let Some(pending) = state.accumulated.clone()
             {
                 self.replay_globals = skipped_after.map(|back| self.variables_as_of(back));
-                let pending = Self::whole_candle(state, pending);
+                let pending = self.whole_candle(state, request, pending);
                 state.last_result =
                     self.evaluate_higher_timeframe(state, &pending, request, chart, true)?;
                 fresh = true;
@@ -1478,7 +1583,7 @@ impl Session {
         let mut result;
         if closes_bucket && confirmed {
             self.replay_globals = skipped_after.map(|back| self.variables_as_of(back));
-            let completed = Self::whole_candle(state, developing.clone());
+            let completed = self.whole_candle(state, request, developing);
             result = self.evaluate_higher_timeframe(state, &completed, request, chart, true)?;
             state.last_result = result.clone();
             state.accumulated = None;
@@ -1490,8 +1595,9 @@ impl Session {
                 state.has_pending_bars = true;
             }
             if !replay && ahead.is_none() && (request.lookahead_on || chart.realtime) {
-                result =
-                    self.evaluate_higher_timeframe(state, &developing, request, chart, false)?;
+                let forming =
+                    self.forming_candle(state, request, developing, (bar.open_time, chart.end));
+                result = self.evaluate_higher_timeframe(state, &forming, request, chart, false)?;
             } else {
                 result = state.last_result.clone();
             }
@@ -1856,12 +1962,20 @@ impl Session {
         // Only a run that has the bucket's last bar may take the source's whole candle for it:
         // nothing past the bars it was given leaks in.
         let end = time::bucket::end(request.grid, start, request.interval);
-        if self
-            .history_end
-            .is_some_and(|history_end| end <= history_end)
+        let was_open = self.security_depth == 0
+            && self
+                .loaded
+                .is_some_and(|loaded| self.was_open(&loaded, request, &candle));
+        candle = if !was_open
+            && self
+                .history_end
+                .is_some_and(|history_end| end <= history_end)
         {
-            candle = Self::whole_candle(state, candle);
-        }
+            self.whole_candle(state, request, candle)
+        } else {
+            let last = known[last - 1].open_time;
+            self.forming_candle(state, request, candle, (last, self.chart_end(last)))
+        };
         let value = self.evaluate_higher_timeframe(state, &candle, request, chart_bar, false)?;
         state.ahead = Some((start, value.clone()));
         Ok(Some(value))
@@ -2122,6 +2236,76 @@ fn fold_one(grid: Grid, candles: &[Kline], interval_seconds: f64) -> Kline {
         folded.absorb(candle);
     }
     folded
+}
+
+/// The candle of the bucket opening at `start` among a data source's `candles`, however the source
+/// stamps it, under the bucket's own times, as one folded from the chart's bars carries.
+fn candle_of(candles: &[Kline], request: &SecurityRequest, start: i64) -> Option<Kline> {
+    let (grid, interval) = (request.grid, request.interval);
+    candles
+        .iter()
+        .find(|candle| time::bucket::start(grid, candle.open_time, interval) == start)
+        .map(|candle| Kline {
+            open_time: start,
+            close_time: time::bucket::end(grid, start, interval),
+            ..candle.clone()
+        })
+}
+
+/// The history a run began with: how far the data source's candles, asked for then, can be ahead of
+/// it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Loaded {
+    /// When its newest bar opens, the live one included.
+    newest: i64,
+    /// Whether that bar was still filling.
+    is_live: bool,
+    /// What all its bars traded.
+    volume: f64,
+    /// Whether it ended where the market was, so that no candle of the source held more.
+    reaches_now: bool,
+    /// Whether it ended before that though the chart is a live one: its newest bars are on their
+    /// way.
+    is_behind: bool,
+}
+
+impl Loaded {
+    /// What the chart's bars traded since the load, of `folded`, a candle that holds all of them.
+    fn added(&self, folded: &Kline) -> f64 {
+        let added = folded.volume - self.volume;
+        // Volumes are summed in the same order both times, but a tick rewrites the last of them.
+        if added > self.volume.abs() * 1e-12 {
+            added
+        } else {
+            0.0
+        }
+    }
+}
+
+/// `whole`, the source's candle at the load, with what `folded`, the chart's bars of its bucket, says
+/// since. Their volume at the load is in the source's already.
+fn extended(whole: &Kline, folded: Kline, loaded: &Loaded) -> Kline {
+    Kline {
+        volume: (whole.volume + loaded.added(&folded)).max(folded.volume),
+        ..opened(
+            whole,
+            Kline {
+                high: folded.high.max(whole.high),
+                low: folded.low.min(whole.low),
+                ..folded
+            },
+        )
+    }
+}
+
+/// `folded` with the open of its bucket, which `whole` knows.
+fn opened(whole: &Kline, folded: Kline) -> Kline {
+    Kline {
+        open: whole.open,
+        high: folded.high.max(whole.open),
+        low: folded.low.min(whole.open),
+        ..folded
+    }
 }
 
 /// What `calc_bars_count` asks for, 0 when it is absent or not positive, and never more than a

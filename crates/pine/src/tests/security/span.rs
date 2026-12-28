@@ -263,12 +263,20 @@ fn the_sources_whole_candle_is_not_taken_before_the_chart_has_all_of_it() {
     // Bars 01:00 and 02:00 only: the run does not have the candle's last hour, and the source's
     // candle, which does, must not leak into it.
     let chart: Vec<Kline> = (1..3).map(hourly_bar).collect();
-    let values = plotted(
-        "request.security(syminfo.tickerid, \"240\", open, lookahead = barmerge.lookahead_on)",
-        &chart,
-        source_candles(),
-    );
-    assert_eq!(values, [Some(hourly_bar(1).open); 2]);
+    let read = |field: &str| {
+        plotted(
+            &format!(
+                "request.security(syminfo.tickerid, \"240\", {field}, lookahead = barmerge.lookahead_on)"
+            ),
+            &chart,
+            source_candles(),
+        )
+    };
+    let bars = [hourly_bar(1), hourly_bar(2)];
+    assert_eq!(read("close"), [Some(bars[1].close); 2]);
+    assert_eq!(read("volume"), [Some(bars[0].volume + bars[1].volume); 2]);
+    // Its open came before the chart's first bar did.
+    assert_eq!(read("open"), [Some(100.0); 2]);
 }
 
 const DAY: i64 = 24 * HOUR;

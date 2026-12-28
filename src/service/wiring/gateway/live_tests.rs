@@ -175,6 +175,7 @@ fn measure_eight_charts_switching_from_daily_to_thirty_minutes() {
                             bars: &bars,
                             theme: Default::default(),
                             visible_range: None,
+                            replayed: false,
                         };
                         let ctx = eframe::egui::Context::default();
                         let studies = Starter::Desk.studies(tf).scripts;

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 7,
+    "text": {
+      "en": "Scripts on intraday charts now show the right open, high, low and volume of the current week, month, quarter or year when it began before the chart's first candle. They counted only the candles on the chart.",
+      "de": "Skripte auf Intraday-Charts zeigen Eröffnung, Hoch, Tief und Volumen der laufenden Woche, des Monats, Quartals oder Jahres jetzt richtig an, wenn der Zeitraum vor der ersten Kerze des Charts begann. Bisher zählten nur die Kerzen im Chart.",
+      "es": "Los scripts en gráficos intradía muestran ahora correctamente la apertura, el máximo, el mínimo y el volumen de la semana, el mes, el trimestre o el año en curso cuando empezó antes de la primera vela del gráfico. Antes solo contaban las velas del gráfico.",
+      "hi": "इंट्राडे चार्ट पर स्क्रिप्ट अब मौजूदा सप्ताह, महीने, तिमाही या साल का ओपन, हाई, लो और वॉल्यूम सही दिखाती हैं, जब वह अवधि चार्ट की पहली कैंडल से पहले शुरू हुई हो। पहले केवल चार्ट की कैंडल गिनी जाती थीं।",
+      "pl": "Skrypty na wykresach śróddziennych pokazują teraz prawidłowe otwarcie, maksimum, minimum i wolumen bieżącego tygodnia, miesiąca, kwartału lub roku, gdy okres zaczął się przed pierwszą świecą wykresu. Wcześniej liczyły tylko świece na wykresie.",
+      "ru": "Скрипты на внутридневных графиках теперь правильно показывают открытие, максимум, минимум и объём текущей недели, месяца, квартала или года, если период начался раньше первой свечи графика. Раньше учитывались только свечи на графике.",
+      "zh": "当本周、本月、本季度或本年早于图表第一根K线开始时，日内图表上的脚本现在会显示正确的开盘价、最高价、最低价和成交量。此前只计算图表上的K线。",
+      "zh-Hant": "當本週、本月、本季或本年早於圖表第一根K 線開始時，日內圖表上的腳本現在會顯示正確的開盤價、最高價、最低價和成交量。先前只計算圖表上的K 線。"
+    }
+  }
+]

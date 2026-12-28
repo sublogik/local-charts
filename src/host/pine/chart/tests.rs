@@ -57,6 +57,7 @@ fn frame<'a>(bars: &'a [Kline], symbol: &SymbolInfo) -> ChartFrame<'a> {
         },
         theme: ChartTheme::DARK,
         visible_range: None,
+        replayed: false,
     }
 }
 

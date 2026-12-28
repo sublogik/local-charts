@@ -1483,6 +1483,7 @@ fn weekly_desk_over_simulated_gateway() {
             bars: &bars,
             theme: Default::default(),
             visible_range: None,
+            replayed: false,
         };
         let studies = Starter::Desk.studies(tf).scripts;
         let mut runs = ChartRuns::default();

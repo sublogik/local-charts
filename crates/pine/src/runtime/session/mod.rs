@@ -158,6 +158,11 @@ pub struct Session {
     pub history_end: Option<i64>,
     /// Where the history's last bar closes, and the clock at the load if a live bar followed it.
     history_close: Option<(i64, Option<i64>)>,
+    /// Whether the chart is cut in the past, when known
+    /// ([`ExecutionController::set_replayed`](super::execution::ExecutionController::set_replayed)).
+    pub(crate) replayed: Option<bool>,
+    /// The history the run began with; None until one is loaded.
+    pub(super) loaded: Option<super::security_call::Loaded>,
     /// The wall-clock time of the run (the app's update), when known. Not reset with the history.
     pub now_ms: Option<i64>,
     pub visible_range: Option<(i64, i64)>,
@@ -350,7 +355,7 @@ impl Session {
         self.calendar_of(grid, self.bar_seconds)
     }
 
-    fn calendar_of(&self, grid: Grid, seconds: f64) -> Option<Calendar> {
+    pub(super) fn calendar_of(&self, grid: Grid, seconds: f64) -> Option<Calendar> {
         // The configured timeframe where it is what runs: a request runs another length.
         let timeframe = self
             .configured_timeframe
@@ -386,6 +391,7 @@ impl Session {
         self.bar_opens.clear();
         self.history_end = None;
         self.history_close = None;
+        self.loaded = None;
         self.mintick = self.supplied_mintick.unwrap_or(DEFAULT_MINTICK);
         self.deadline_at = None;
     }
