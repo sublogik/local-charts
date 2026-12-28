@@ -3225,6 +3225,49 @@ fn fast_enter_waits_for_the_preferred_feed_retains_modifiers_and_ignores_partial
 }
 
 #[test]
+fn enter_uses_an_enabled_exact_pair_after_stock_preferences_even_when_already_open() {
+    use DataSource::{Binance, Coinbase, Ibkr, Yahoo};
+    for (query, expected, modifiers, late) in [
+        ("ethusdt", "ETHUSDT", Modifiers::NONE, false),
+        ("ETHUSDT", "ETHUSDT", Modifiers::SHIFT, true),
+        ("ETHUSDT.P", "ETHUSDT.P", Modifiers::NONE, false),
+    ] {
+        let mut rig = waiting_for_nvda();
+        for source in [Binance, Coinbase] {
+            assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Set(source, true)));
+        }
+        assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Priority(1, Some(Yahoo))));
+        rig.picker.open_typed(query);
+        let key = query.to_lowercase();
+        let pairs = vec![
+            pair(Binance, "WBETHUSDT", "WBETH", "USDT"),
+            pair(Binance, "ETHUSDT.P", "ETH", "USDT"),
+            pair(Binance, "ETHUSDT", "ETH", "USDT"),
+        ];
+        rig.picker.search.receive(Yahoo, &key, Ok(vec![]));
+        let send = late.then(|| rig.picker.search.delay_answer(Binance, &key));
+        if !late {
+            rig.picker.search.receive(Binance, &key, Ok(pairs.clone()));
+            rig.picker.search.receive(Coinbase, &key, Ok(vec![pair(Coinbase, "ETH-USDT", "ETH", "USDT")]));
+        }
+        rig.frame(vec![]);
+        assert!(rig.frame(vec![press(Key::Enter, modifiers)]).is_none());
+        rig.picker.search.receive(Ibkr, &key, Ok(vec![]));
+        if let Some(send) = send {
+            assert!(rig.frame(vec![]).is_none());
+            send.send(Ok(pairs)).unwrap();
+        }
+        let selected = match rig.frame(vec![]) {
+            Some(Output::Replace(hit)) if modifiers == Modifiers::NONE => hit,
+            Some(Output::Add(hit)) if modifiers == Modifiers::SHIFT => hit,
+            _ => panic!("Enter lost the exact listing for {query}"),
+        };
+        assert_eq!(selected.source, Binance);
+        assert_eq!(selected.full_symbol, expected);
+    }
+}
+
+#[test]
 fn missing_broker_match_needs_a_choice_and_late_replies_cannot_steal_it() {
     let mut rig = waiting_for_nvda();
     assert!(

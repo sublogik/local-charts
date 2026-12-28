@@ -199,7 +199,7 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
     let size = bar_size(request.length)?;
     let reserve = || {
         gateway.meter.check(Kind::History)?;
-        gateway.wait_for_history_turn();
+        gateway.history_pace.wait(request.ticker, request.length, request.before_ms);
         Ok(())
     };
     let mut contract = contract(request.ticker);
@@ -547,7 +547,7 @@ fn ask(
     live_key: LiveKey,
 ) -> Result<Vec<Bar>, Error> {
     gateway.meter.check(Kind::Live)?;
-    gateway.wait_for_history_turn();
+    gateway.history_pace.wait(request.ticker, request.length, request.before_ms);
     let wanted = request.count.max(1);
     let opened = Instant::now();
     let ((subscription, owner, owner_stamp), request_guard) =

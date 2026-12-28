@@ -33,6 +33,9 @@ fn local_exchange(
             }
         };
         assert!(remote.ip().is_loopback());
+        // Windows gives accepted sockets the listener's nonblocking mode.
+        // Accept can finish before any part of the mock request has arrived.
+        client.set_nonblocking(false).unwrap();
         client
             .set_read_timeout(Some(Duration::from_secs(4)))
             .unwrap();

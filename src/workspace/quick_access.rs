@@ -212,6 +212,7 @@ impl ChartWorkspace {
             shown: chart.shown_session,
             offered: chart.sessions_offered(self.shared_timeframe),
             own: chart.source.sessions(&chart.symbol),
+            multiple: self.has_multiple_session_charts(),
             source: chart.source,
         };
         if !session.offered.is_empty() {
@@ -223,7 +224,7 @@ impl ChartWorkspace {
                     ui.scope_id().with(("footer_session", id)),
                     rect.center(),
                     &session,
-                ) && let Some(a) = self.set_session(id, mode, ui.ctx())
+                ) && let Some(a) = self.pick_session(id, mode, ui.ctx())
                 {
                     actions.push(a);
                 }

@@ -25,6 +25,7 @@ mod futures;
 mod live_tests;
 mod lookup;
 mod options;
+mod pacing;
 mod recovery;
 mod scanner;
 
@@ -33,6 +34,7 @@ use recovery::Stamp;
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};
+pub(crate) use config::current as preview_connection;
 pub use config::{Connection, KEY as CONNECTION_KEY, MAX_RESERVED_LINES};
 
 use ibapi::client::blocking::Client;
@@ -52,10 +54,6 @@ const CLIENT_IDS: std::ops::Range<i32> = 4300..4310;
 
 /// How long a failed connection is believed before another is tried.
 const RETRY_AFTER: Duration = Duration::from_secs(4);
-
-/// The least time between two history requests: the program allows six an instant for one
-/// contract and sixty in ten minutes for the smallest bars, and the venue pages in bursts.
-const HISTORY_SPACING: Duration = Duration::from_millis(450);
 
 /// Makes `connection` the one the gateway reaches the program by. Returns whether it changed.
 pub fn configure(connection: Connection) -> bool {
@@ -83,7 +81,7 @@ pub struct TwsGateway {
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
     watch: recovery::Watch,
-    last_history: Mutex<Option<Instant>>,
+    history_pace: pacing::Pacing,
     symbol_search: Mutex<lookup::Search>,
     // Never hold this mutex while using the socket, including on cache misses.
     directory: Mutex<lookup::Directory>,
@@ -304,18 +302,6 @@ impl TwsGateway {
             Some(Link::Up { address, .. }) => address.clone(),
             _ => self.wanted().addresses().join(", "),
         }
-    }
-
-    /// Waits until a history request may be sent.
-    fn wait_for_history_turn(&self) {
-        let mut last = lock(&self.last_history);
-        if let Some(at) = *last {
-            let wait = HISTORY_SPACING.saturating_sub(at.elapsed());
-            if !wait.is_zero() {
-                std::thread::sleep(wait);
-            }
-        }
-        *last = Some(Instant::now());
     }
 }
 

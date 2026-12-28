@@ -33,7 +33,7 @@ pub(super) struct LiveOverlays<'a> {
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
     pub scale_pick: Option<scale_menu::Pick>,
-    pub session: Option<SessionMode>,
+    pub session: Option<session_menu::Pick>,
     pub overlay_action: Option<indicator_action::Action>,
     /// What a click on an indicator asked for: to select it, or to take it off.
     pub indicator_clicked: Option<indicator_action::Action>,

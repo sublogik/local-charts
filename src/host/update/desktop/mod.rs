@@ -18,9 +18,11 @@ use std::time::{Duration, Instant};
 
 const AUTO: &str = "localCharts.checkForUpdates";
 const LAST: &str = "localCharts.updateCheckTime";
-const DAY: i64 = 86_400_000;
-const HALF_HOUR: i64 = 1_800_000;
-const FREQUENT: &str = "localCharts.frequentUpdates";
+mod pace;
+pub use pace::Cadence;
+#[cfg(test)]
+use pace::{DAY, HALF_HOUR};
+use crate::service::update::desktop::notices::Listener;
 const DOWNLOAD: &str = "localCharts.downloadUpdates";
 const INSTALL_ON_EXIT: &str = "localCharts.installOnExit";
 
@@ -28,7 +30,7 @@ const INSTALL_ON_EXIT: &str = "localCharts.installOnExit";
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plan {
     pub enabled: bool,
-    pub frequent: bool,
+    pub cadence: Cadence,
     pub download: bool,
     pub install_on_exit: bool,
 }
@@ -41,7 +43,7 @@ impl Plan {
         Self {
             enabled: explicit.unwrap_or(true),
             // Existing daily checks without a download choice remain manual.
-            frequent: flag(FREQUENT).unwrap_or(explicit.is_none()),
+            cadence: Cadence::read(db, explicit.is_none()),
             download,
             // Before this switch existed, automatic downloads installed on exit.
             install_on_exit: flag(INSTALL_ON_EXIT).unwrap_or(download),
@@ -56,13 +58,13 @@ impl Plan {
     fn write(self, db: &crate::store::Store) -> rusqlite::Result<()> {
         db.in_transaction(|| {
             db.set_setting(AUTO, &self.enabled)?;
-            db.set_setting(FREQUENT, &self.frequent)?;
+            self.cadence.write(db)?;
             db.set_setting(DOWNLOAD, &self.download)?;
             db.set_setting(INSTALL_ON_EXIT, &self.install_on_exit)
         })
     }
     fn interval(self) -> i64 {
-        if self.frequent { HALF_HOUR } else { DAY }
+        self.cadence.interval()
     }
     fn delay(self, now: i64, last: i64) -> Option<Duration> {
         if !self.enabled {
@@ -129,6 +131,12 @@ struct State {
     #[cfg(test)]
     check_override: Option<fn() -> Result<Option<Release>, Problem>>,
     next: Option<Instant>,
+    listener: Option<Listener>,
+    connected: bool,
+    hint: Option<String>,
+    next_hint: Option<Instant>,
+    failures: u8,
+    returns: pace::ReturnCheck,
     manual: bool,
     dismissed: Option<String>,
     attempted: Option<String>,
@@ -143,6 +151,8 @@ struct State {
 pub struct Desktop(Arc<Mutex<State>>);
 pub struct Display {
     pub plan: Plan,
+    pub connected: bool,
+    pub next: Option<Duration>,
     pub save_failed: bool,
     pub checked: bool,
     pub checking: bool,
@@ -176,7 +186,7 @@ impl Desktop {
         s.next = plan.delay(crate::clock::now_ms(), last).map(|remaining| {
             let startup = Duration::from_secs(5);
             Instant::now()
-                + if plan.frequent {
+                + if plan.cadence != Cadence::Daily {
                     startup
                 } else {
                     remaining.max(startup)
@@ -190,6 +200,8 @@ impl Desktop {
     fn display(s: &State) -> Display {
         Display {
             plan: s.plan,
+            connected: s.connected,
+            next: s.next.map(|at| at.saturating_duration_since(Instant::now())),
             save_failed: s.save_failed,
             checked: s.checked,
             checking: s.check.is_some(),
@@ -211,7 +223,13 @@ impl Desktop {
             s.dismissed = None;
             s.attempted = None;
         }
+        if s.plan.cadence != plan.cadence || s.plan.enabled != plan.enabled {
+            s.failures = 0;
+        }
         s.plan = plan;
+        if !plan.enabled || plan.cadence != Cadence::Live {
+            s.stop_listening();
+        }
         if !plan.enabled {
             s.start_download = false;
             if s.ready.is_none() {
@@ -281,7 +299,7 @@ impl Desktop {
         s.release = Some(update::sample_installer("1.2.3").release);
         s.plan = Plan {
             enabled: true,
-            frequent: true,
+            cadence: Cadence::HalfHour,
             download: false,
             install_on_exit: false,
         };
@@ -308,6 +326,7 @@ impl Desktop {
         s.dismissed = s.release.as_ref().map(|release| release.version.clone());
     }
     pub fn tick(&self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.focused);
         let mut repaint = self.save_preferences(ctx);
         let mut s = lock(&self.0);
         // A confirmed restart is tied to exactly the version the user chose.
@@ -324,6 +343,7 @@ impl Desktop {
             s.checked = true;
             match outcome {
                 Ok(release) => {
+                    s.failures = 0;
                     if s.manual {
                         s.dismissed = None;
                     }
@@ -338,6 +358,10 @@ impl Desktop {
                     }
                 }
                 Err(problem) => {
+                    if s.plan.enabled && s.plan.cadence.fast() {
+                        s.failures = s.failures.saturating_add(1);
+                        s.next = Some(Instant::now() + s.plan.cadence.after_failure(s.failures));
+                    }
                     // A transient outage doesn't revoke a verified local copy.
                     // A withdrawn or unverified listing does.
                     if problem != Problem::Offline {
@@ -383,6 +407,7 @@ impl Desktop {
             };
             repaint = true;
         }
+        repaint |= s.schedule(ctx, focused);
         if s.pending_plan.is_none() && s.check.is_none() && s.download.is_none() {
             if std::mem::take(&mut s.start_download)
                 && s.ready.is_none()
@@ -426,6 +451,9 @@ impl Desktop {
     fn begin(s: &mut State, ctx: &egui::Context, manual: bool) {
         if s.download.is_some() || s.check.is_some() || s.armed {
             return;
+        }
+        if s.hint.take().is_some() {
+            s.next_hint = Some(Instant::now() + Duration::from_secs(60));
         }
         s.manual = manual;
         s.problem = None;
@@ -640,7 +668,7 @@ mod tests {
         let ctx = egui::Context::default();
         host.tick(&ctx);
         let plan = host.view().plan;
-        assert!(plan.frequent && plan.installs_on_exit());
+        assert!(plan.cadence != Cadence::Daily && plan.installs_on_exit());
         assert!(lock(&host.0).next.is_some());
         assert!(!host.arm());
         assert!(host.take_installer_on_exit().is_none());
@@ -661,7 +689,7 @@ mod tests {
         lock(&db).set_setting(LAST, &(now - 60_000)).unwrap();
         host.connect(&db);
         let daily = host.view().plan;
-        assert!(daily.enabled && !daily.frequent && !daily.download);
+        assert!(daily.enabled && daily.cadence == Cadence::Daily && !daily.download);
         assert!(!daily.installs_on_exit());
         assert!(
             lock(&host.0)
@@ -676,7 +704,7 @@ mod tests {
         );
         let plan = Plan {
             enabled: true,
-            frequent: true,
+            cadence: Cadence::HalfHour,
             download: true,
             install_on_exit: false,
         };
@@ -703,6 +731,59 @@ mod tests {
             done(&host.view())
         });
     }
+
+    #[test]
+    fn a_notice_only_triggers_verification_and_pausing_disconnects() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        let plan = Plan { enabled: true, cadence: Cadence::Live, download: false, install_on_exit: false };
+        host.configure(plan,&ctx);
+        host.simulate_check(fake_release);
+        {
+            let _busy = lock(&db);
+            host.tick(&ctx);
+            let s = lock(&host.0);
+            assert!(s.listener.is_none() && s.check.is_none());
+        }
+        lock(&host.0).listener = Some(Listener::sample("9.1.0"));
+        until(&host,&ctx,|s| s.checked);
+        // The hint is never used as a release, URL or download instruction.
+        assert_eq!(host.view().available.unwrap().version, "1.2.3");
+        assert!(host.view().downloaded.is_none());
+        assert_eq!(Plan::read(&lock(&db)), plan);
+        lock(&host.0).listener = Some(Listener::sample("1.2.3"));
+        host.tick(&ctx);
+        assert!(lock(&host.0).hint.is_none());
+        lock(&host.0).listener = Some(Listener::sample("9.2.0"));
+        host.tick(&ctx);
+        assert!(!host.view().checking);
+        assert!(host.view().next.unwrap() <= Duration::from_secs(60));
+        host.configure(Plan { enabled:false,..plan }, &ctx);
+        host.tick(&ctx);
+        let s = lock(&host.0);
+        assert!(s.listener.is_none() && s.hint.is_none() && s.next.is_none());
+    }
+
+    #[test]
+    fn fast_checks_back_off_after_an_outage_and_recover_on_manual_success() {
+        let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
+        let ctx = egui::Context::default();
+        let host = Desktop::default();
+        host.connect(&db);
+        host.configure(Plan { enabled:true, cadence:Cadence::Fast, download:false, install_on_exit:false }, &ctx);
+        host.simulate_check(|| Err(Problem::Offline));
+        host.check(&ctx);
+        until(&host,&ctx,|s| s.checked);
+        assert!(host.view().next.unwrap() > Duration::from_secs(590));
+        host.simulate_check(fake_release);
+        host.check(&ctx);
+        until(&host,&ctx,|s| !s.checking);
+        assert!(host.view().next.unwrap() <= Duration::from_secs(300));
+        assert_eq!(lock(&host.0).failures, 0);
+        assert!(lock(&host.0).listener.is_none());
+    }
     #[test]
     fn check_download_restart_are_three_separate_decisions_and_later_silences_one_version() {
         let db = Arc::new(Mutex::new(crate::store::Store::open_in_memory().unwrap()));
@@ -714,7 +795,7 @@ mod tests {
         host.configure(
             Plan {
                 enabled: true,
-                frequent: true,
+                cadence: Cadence::HalfHour,
                 download: false,
                 install_on_exit: false,
             },
@@ -738,7 +819,7 @@ mod tests {
         host.configure(
             Plan {
                 enabled: true,
-                frequent: true,
+                cadence: Cadence::HalfHour,
                 download: true,
                 install_on_exit: false,
             },
@@ -794,7 +875,7 @@ mod tests {
         host.configure(
             Plan {
                 enabled: true,
-                frequent: true,
+                cadence: Cadence::HalfHour,
                 download: true,
                 install_on_exit: false,
             },

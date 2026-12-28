@@ -410,7 +410,9 @@ impl Lanes {
             deriv: WorkQueue::new(1),
             deriv_older: WorkQueue::new(1),
             metatrader: WorkQueue::set_aside(2),
-            ibkr: WorkQueue::set_aside(2),
+            // Independent price histories can open together. Repeated contracts and
+            // the sustained rate still share the Gateway's pacing budget.
+            ibkr: WorkQueue::set_aside(8),
             ibkr_search: WorkQueue::set_aside(1),
             ibkr_background: WorkQueue::set_aside(1),
             schwab: WorkQueue::set_aside(2),

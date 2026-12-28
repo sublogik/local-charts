@@ -9,12 +9,13 @@
 //! images/<aa>/<sha256>     one file per icon URL
 //! lookups/<namespace>.json persisted keyed lookups (`cache::lookup`)
 //! fx/<name>.json           FX and BTC history (`service::fx`)
+//! candles/                optional, per-device chart previews and history
 //! fundamentals/            the fundamentals service's database, which it deletes itself
 //! ```
 //!
 //! File names are always generated (a hash or a constant), never taken from a URL or a ticker, so
 //! nothing a provider returns can name a path. Writes are atomic (temporary file + rename).
-//! Clearing removes only the four directories above, so pointing `DEGENVIEW_CACHE_DIR` at a
+//! Clearing removes only the listed directories above, so pointing `DEGENVIEW_CACHE_DIR` at a
 //! shared folder can never delete anything else.
 
 use std::fs;
@@ -204,6 +205,22 @@ impl DiskCache {
         let modified = fs::metadata(&path).ok()?.modified().ok()?;
         let bytes = fs::read(&path).ok()?;
         Some(Stored { bytes, modified })
+    }
+
+    /// Decline excessive input before allocating its full size, even if a
+    /// concurrent process grows the file between the metadata check and read.
+    pub(crate) fn read_bounded(&self, kind: Kind, name: &str, limit: u64) -> Option<Stored> {
+        use std::io::Read;
+        let path = self.path(kind, name)?;
+        let file = fs::File::open(path).ok()?;
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() || meta.len() > limit {
+            return None;
+        }
+        let modified = meta.modified().ok()?;
+        let mut bytes = Vec::with_capacity(meta.len() as usize);
+        file.take(limit.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+        (bytes.len() as u64 <= limit).then_some(Stored { bytes, modified })
     }
 
     /// Writes `bytes` atomically, unless the cache was cleared since `generation` was read.

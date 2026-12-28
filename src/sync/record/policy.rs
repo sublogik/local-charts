@@ -397,6 +397,7 @@ mod tests {
             "tiingo.backgroundFill",
             // Where Trader Workstation listens: a program on this computer.
             "ibkr.connection",
+            "ibkr.saveChartPreviews",
             // Their prompts about their own scripts, and the model's replies.
             "ai.history",
             // What Doji may do on this Mac, and the user's questions to it and its answers.
@@ -448,6 +449,8 @@ mod tests {
             "localCharts.checkForUpdates",
             "localCharts.updateCheckTime",
             "localCharts.frequentUpdates",
+            "localCharts.fastUpdates",
+            "localCharts.releaseNotices",
             "localCharts.downloadUpdates",
             "localCharts.installOnExit",
             "localCharts.shortcuts",

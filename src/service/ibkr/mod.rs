@@ -4,6 +4,7 @@
 //!
 //! The program holds the sign-in to Interactive Brokers; the app has no key for it.
 
+pub(crate) mod preview;
 pub(crate) use super::wiring::gateway::ChartLink;
 pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
 use crate::store::Store;
@@ -47,12 +48,15 @@ pub fn activity() -> Activity {
 
 /// Reads the saved connection; the one to use from now on. Call at launch.
 pub fn load(store: &Store) {
+    preview::enable(store.setting(preview::SETTING).unwrap_or(false));
     apply(store.setting(CONNECTION_KEY).unwrap_or_default());
 }
 
 /// Uses `connection` from now on. A new one is tried at the next request.
 pub fn apply(connection: Connection) {
-    super::wiring::gateway::configure(connection);
+    if super::wiring::gateway::configure(connection) {
+        preview::clear_memory();
+    }
 }
 
 /// Both calls read local state. No frame ever probes a port or waits for TWS.

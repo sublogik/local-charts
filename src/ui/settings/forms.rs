@@ -33,6 +33,7 @@ pub enum FormAction {
     SetSecContact(String),
     /// Where Trader Workstation or IB Gateway listens.
     SetIbkrConnection(crate::service::ibkr::Connection),
+    SetIbkrPreviews(bool),
     /// MetaTrader was turned on or off.
     SetMetaTrader(bool),
     /// Settings ▸ Market Data ▸ dxFeed, and a token typed there (empty: none).

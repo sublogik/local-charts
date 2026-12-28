@@ -213,6 +213,8 @@ fn icon_for(item: &Item) -> Option<Icon> {
     }
     Some(match item.command.as_ref()? {
         Command::SymbolInfo => Icon::InfoCircle,
+        Command::SymbolNote => Icon::NoteTool,
+        Command::ChooseSessionCharts => Icon::Layers,
         Command::ChooseIndicator => Icon::Indicators,
         Command::CopyPrice => Icon::CopyDoc,
         Command::Paste | Command::PasteOriginal | Command::PasteScreen => Icon::Clipboard,
@@ -223,7 +225,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
             PaperOrderSide::Sell => Icon::ArrowDown,
             PaperOrderSide::Buy => Icon::ArrowUp,
         },
-        Command::AddOrder => Icon::Plus,
+        Command::AddOrder | Command::LiveOrder(_) => Icon::Plus,
         Command::DrawHorizontalLine => Icon::LineHorizontal,
         Command::ToggleTimeLock => Icon::LockFill,
         Command::ToggleTable => Icon::List,

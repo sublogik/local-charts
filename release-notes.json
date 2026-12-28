@@ -1,6 +1,68 @@
 {
   "versions": [
     {
+      "version": "1.8.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Interactive Brokers charts start together. You can keep marked previews on this device to see the last bars while reconnecting.",
+            "de": "Charts von Interactive Brokers starten gleichzeitig. Du kannst gekennzeichnete Vorschauen auf diesem Gerät speichern, um beim erneuten Verbinden die letzten Kerzen zu sehen.",
+            "es": "Los gráficos de Interactive Brokers se cargan en paralelo. Puedes guardar vistas previas identificadas en este dispositivo para ver las últimas velas mientras se restablece la conexión.",
+            "hi": "Interactive Brokers के चार्ट एक साथ खुलने लगते हैं। कनेक्शन दोबारा जुड़ते समय पिछली कैंडल देखने के लिए इस डिवाइस पर पूर्वावलोकन सहेज सकते हैं। इन पर पूर्वावलोकन का निशान दिखता है।",
+            "pl": "Wykresy Interactive Brokers wczytują się równolegle. Możesz zachować oznaczone podglądy na tym urządzeniu, aby widzieć ostatnie świece podczas ponownego łączenia.",
+            "ru": "Графики Interactive Brokers загружаются параллельно. Можно сохранять на этом устройстве помеченные снимки последних свечей, чтобы видеть их при восстановлении связи.",
+            "zh": "Interactive Brokers 图表可并行加载。你可以在此设备上保存带标记的预览，重新连接时仍能看到最近的 K 线。",
+            "zh-Hant": "Interactive Brokers 圖表可同時載入。你可以在此裝置上儲存帶有標示的預覽，重新連線時仍能看到最近的 K 線。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Change trading hours on one chart, a selection or every compatible chart in the tab.",
+            "de": "Ändere die Handelszeiten für einen Chart, eine Auswahl oder alle passenden Charts im Tab.",
+            "es": "Cambia el horario de negociación en un gráfico, en una selección o en todos los gráficos compatibles de la pestaña.",
+            "hi": "एक चार्ट, चुने हुए चार्ट या टैब के सभी संगत चार्ट के लिए ट्रेडिंग के घंटे बदलें।",
+            "pl": "Zmień godziny handlu na jednym wykresie, na wybranych wykresach lub na wszystkich zgodnych wykresach w karcie.",
+            "ru": "Меняйте торговую сессию на одном графике, на выбранных или на всех совместимых графиках вкладки.",
+            "zh": "可为单个图表、选中的图表或标签页中所有兼容的图表更改交易时段。",
+            "zh-Hant": "可為單一圖表、選取的圖表或分頁中所有相容的圖表變更交易時段。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Choose Live in update settings to hear about releases as soon as they are announced, or check every five minutes.",
+            "de": "Wähle in den Update-Einstellungen „Live“, um sofort von neuen Versionen zu erfahren, oder lass alle fünf Minuten nach Updates suchen.",
+            "es": "Elige el modo en directo en los ajustes de actualización para recibir avisos en cuanto se anuncie una versión o busca actualizaciones cada cinco minutos.",
+            "hi": "नई रिलीज़ की घोषणा होते ही सूचना पाने के लिए अपडेट सेटिंग में लाइव चुनें या हर पाँच मिनट में अपडेट की जाँच करें।",
+            "pl": "W ustawieniach aktualizacji wybierz tryb na żywo, aby otrzymywać powiadomienia zaraz po ogłoszeniu wersji, lub sprawdzaj aktualizacje co pięć minut.",
+            "ru": "В настройках обновлений выберите уведомления в реальном времени, чтобы узнавать о новых версиях сразу после публикации, или проверку каждые пять минут.",
+            "zh": "在更新设置中选择实时通知，新版本发布后即可收到消息。也可选择每五分钟检查一次。",
+            "zh-Hant": "在更新設定中選擇即時通知，新版本發布後即可收到消息。也可選擇每五分鐘檢查一次。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Enter opens an exact crypto pair such as ETHUSDT on a visible feed when your preferred feeds have no match.",
+            "de": "Die Eingabetaste öffnet ein exakt passendes Kryptopaar wie ETHUSDT aus einer sichtbaren Datenquelle, wenn deine bevorzugten Quellen keinen Treffer liefern.",
+            "es": "Intro abre un par de criptomonedas exacto como ETHUSDT en una fuente visible cuando ninguna de tus fuentes preferidas tiene una coincidencia.",
+            "hi": "आपके पसंदीदा फ़ीड में सटीक मिलान न मिलने पर Enter से किसी दिखाई देने वाले फ़ीड में ETHUSDT जैसा हूबहू मिलता क्रिप्टो युग्म खुलता है।",
+            "pl": "Jeśli preferowane źródła nie znajdą dopasowania, Enter otworzy dokładnie pasującą parę kryptowalut, np. ETHUSDT, z widocznego źródła.",
+            "ru": "Если в приоритетных источниках нет совпадений, Enter открывает точно совпавшую криптопару, например ETHUSDT, из видимого источника.",
+            "zh": "如果首选数据源没有匹配项，按回车键即可从可见的数据源打开完全匹配的加密货币交易对，例如 ETHUSDT。",
+            "zh-Hant": "如果首選資料來源沒有相符項目，按 Enter 即可從可見的資料來源開啟完全相符的加密貨幣交易對，例如 ETHUSDT。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.7.0",
       "date": "2026-12-28",
       "changes": [

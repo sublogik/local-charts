@@ -289,6 +289,7 @@ pub fn forget_source(source: local_charts_market_core::DataSource) {
 
 /// Forgets every series (the user cleared the cache).
 pub fn clear() {
+    super::ibkr::preview::clear_memory();
     forget_where(|_| true);
 }
 

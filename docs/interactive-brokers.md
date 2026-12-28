@@ -155,9 +155,20 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   the existing history budget and a separate cache entry. It opens no new quote stream.
   The adjusted window cannot page beyond what IBKR will supply in one request. A missing
   adjusted price never falls back to a TRADES price or a quote tick.
-- History requests are spaced 450 ms apart. Daily historical pages and continuous windows with
+- The chart queue can start eight workers. The Gateway history scheduler permits an initial
+  group of up to 12 requests and replenishes one slot every 450 ms. A contract gets at most
+  eight requests in two seconds, with at most five for the same interval. Matching windows
+  wait at least 450 ms between sends and distinct pages at least 100 ms at that interval.
+  These local limits are for minute and larger bars only. Keep the [IBKR pacing rules](https://www.interactivebrokers.com/docs/tws-api/doc/md/market-data-limitations)
+  in mind before adding a shorter interval. Actual delays still depend on Gateway.
+  Daily historical pages and continuous windows with
   matching bounds can share a request. The cache retains up to 8,192 bars per page for 30 seconds
   on recent windows or three minutes on older history. Larger responses still reach the caller.
+- While prices load, a chart can paint a labelled preview from the last successful load.
+  Its key includes host, port, contract, session and interval. Up to 64 previews stay in
+  memory. **Keep chart previews on this device** also writes them to the local candle cache
+  with a 72-hour display limit. Off-thread reads check the key, bounds and cache generation.
+  The preview contains no live quote, volume or study inputs. A normal response replaces it.
 - Charts with live history share **one `keepUpToDate` request per symbol, feed and bar size**
   (`bars::Live`). The app keeps up to 40 readers by default. Reserving lines for another app
   lowers this cap. A reader expires after 45 seconds without a request. A deeper request can

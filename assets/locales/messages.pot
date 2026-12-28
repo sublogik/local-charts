@@ -237,8 +237,16 @@ msgstr ""
 msgid "30 days"
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid "30 min"
+msgstr ""
+
 #: src/ui/chart/cmc_gauge.rs
 msgid "30D Range"
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "5 min"
 msgstr ""
 
 #: src/ui/market_flow/flow.rs
@@ -2451,6 +2459,7 @@ msgstr ""
 #: src/workspace/chart/context/currency.rs
 #: src/workspace/chart/context/legends.rs
 #: src/workspace/chart/context/mod.rs
+#: src/workspace/chart/context/sessions.rs
 msgid "Apply"
 msgstr ""
 
@@ -4297,6 +4306,11 @@ msgstr ""
 msgid "Change model in Settings…"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/session_menu.rs
+msgid "Change multiple charts…"
+msgstr ""
+
 #: src/ui/broker/panel.rs
 msgid "Change order"
 msgstr ""
@@ -4730,6 +4744,11 @@ msgstr ""
 #: src/ui/settings/ai.rs
 #: src/ui/settings/provider_card.rs
 msgid "Checking…"
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Checks GitHub every five minutes and when you return after two minutes away."
 msgstr ""
 
 #: src/ui/settings/desktop_preferences.rs
@@ -5523,6 +5542,12 @@ msgstr ""
 msgid "Closest MA"
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Cloudflare sends public version numbers. The app checks GitHub on each notice,"
+" on return and every five minutes."
+msgstr ""
+
 #: src/model/drawings/style.rs
 msgid "Clover"
 msgstr ""
@@ -6015,6 +6040,10 @@ msgstr ""
 
 #: src/ui/settings/network/mod.rs
 msgid "Connecting directly"
+msgstr ""
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Connecting to notices · Next GitHub check in {time}"
 msgstr ""
 
 #: src/ui/market_flow/book/mod.rs
@@ -6860,7 +6889,7 @@ msgstr ""
 msgid "Could not sign the certificate: {error}"
 msgstr ""
 
-#: src/host/update/desktop.rs
+#: src/host/update/desktop/mod.rs
 msgid "Could not start the installer."
 msgstr ""
 
@@ -9619,10 +9648,6 @@ msgstr ""
 msgid "Events breaks"
 msgstr ""
 
-#: src/ui/settings/desktop_preferences.rs
-msgid "Every 30 minutes"
-msgstr ""
-
 #: src/ui/settings/mcp/security.rs
 msgid ""
 "Every change a remote credential makes waits for your approval here. Failed "
@@ -9920,7 +9945,7 @@ msgstr ""
 msgid "Export screen"
 msgstr ""
 
-#: src/host/update/desktop.rs
+#: src/host/update/desktop/mod.rs
 #: src/ui/settings/desktop_preferences.rs
 msgid "Export settings"
 msgstr ""
@@ -12101,7 +12126,7 @@ msgstr ""
 msgid "Import screens"
 msgstr ""
 
-#: src/host/update/desktop.rs
+#: src/host/update/desktop/mod.rs
 #: src/ui/settings/desktop_preferences.rs
 msgid "Import settings"
 msgstr ""
@@ -12679,6 +12704,10 @@ msgstr ""
 
 #: src/ui/settings/metatrader.rs
 msgid "Keep candles on this computer"
+msgstr ""
+
+#: src/ui/settings/market_data.rs
+msgid "Keep chart previews on this device"
 msgstr ""
 
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -13627,6 +13656,10 @@ msgstr ""
 msgid "Listening"
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid "Listening for releases · Next GitHub check in {time}"
+msgstr ""
+
 #: src/mcp/mod.rs
 msgid ""
 "Listening on a network interface needs a TLS certificate; refusing to serve "
@@ -13647,6 +13680,7 @@ msgstr ""
 #: src/ui/alert/editor.rs
 #: src/ui/chart/card/crosshair.rs
 #: src/ui/replay/bar.rs
+#: src/ui/settings/desktop_preferences.rs
 msgid "Live"
 msgstr ""
 
@@ -15522,6 +15556,10 @@ msgstr ""
 msgid "Next Change"
 msgstr ""
 
+#: src/ui/settings/desktop_preferences.rs
+msgid "Next GitHub check in {time}"
+msgstr ""
+
 #: src/ui/settings/data_sources/words.rs
 msgid "Next address in the answer"
 msgstr ""
@@ -17056,6 +17094,12 @@ msgstr ""
 
 #: src/ui/settings/network/mod.rs
 msgid "Only if the proxy asks for a user name and password."
+msgstr ""
+
+#: src/workspace/chart/context/sessions.rs
+msgid ""
+"Only intraday charts that support these hours on their current feed are "
+"listed."
 msgstr ""
 
 #: src/workspace/input/note.rs
@@ -21503,6 +21547,10 @@ msgstr ""
 msgid "Saved on this computer"
 msgstr ""
 
+#: src/ui/chart/card/history_preview.rs
+msgid "Saved preview · {age} · Updating…"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/mod.rs
 #: src/ui/workspace/screener/screens.rs
 msgid "Saved screens"
@@ -22876,6 +22924,12 @@ msgstr ""
 
 #: src/ui/trade/panel_header.rs
 msgid "Show trading on charts"
+msgstr ""
+
+#: src/ui/settings/market_data.rs
+msgid ""
+"Show up to 300 recent candles while a chart loads. Previews expire after three"
+" days. Clear the cache to remove them."
 msgstr ""
 
 #: src/ui/settings/brokers.rs
@@ -25030,6 +25084,10 @@ msgstr ""
 #: src/workspace/chart/context/mod.rs
 #: src/workspace/chart/context/profile.rs
 msgid "The chart list changed. Choose the charts again."
+msgstr ""
+
+#: src/workspace/chart/context/sessions.rs
+msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr ""
 
 #: src/ui/trade/order_sheet/state.rs
@@ -27291,6 +27349,7 @@ msgid "Trading is unavailable for this chart."
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/workspace/chart/context/sessions.rs
 msgid "Trading session"
 msgstr ""
 
@@ -31610,6 +31669,7 @@ msgid "{host} needs setting up"
 msgstr ""
 
 #: src/ui/chart/session_menu.rs
+#: src/workspace/chart/context/sessions.rs
 msgid "{hours} New York time"
 msgstr ""
 

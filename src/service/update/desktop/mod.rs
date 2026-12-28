@@ -1,6 +1,7 @@
 //! Configurable Windows updates for Local Charts. Only the stable asset in this
 //! repository is eligible. A GitHub digest verifies integrity, not a publisher
 //! signature. Verified installers may run on exit or when the user chooses to restart.
+pub(crate) mod notices;
 use super::download;
 use crate::service::net::http;
 use serde::Deserialize;
@@ -59,7 +60,7 @@ struct Asset {
 }
 /// Only the local build may be a candidate. The remote must be a stable,
 /// canonical Windows version, even if GitHub labels a prerelease as stable.
-fn stable_is_newer(tag: &str, current: &str) -> Result<bool, Problem> {
+pub(crate) fn stable_is_newer(tag: &str, current: &str) -> Result<bool, Problem> {
     let Some((next, None)) = super::windows_version::parse(tag) else {
         return Err(Problem::Invalid);
     };

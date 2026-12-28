@@ -30225,10 +30225,6 @@ msgid "Check GitHub in the background"
 msgstr "Проверять GitHub в фоне"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Every 30 minutes"
-msgstr "Каждые 30 минут"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Download updates automatically"
 msgstr "Загружать обновления автоматически"
 
@@ -32584,3 +32580,63 @@ msgstr "Авто"
 msgctxt "short price scale button"
 msgid "A"
 msgstr "А"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "30 min"
+msgstr "30 мин"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "5 min"
+msgstr "5 мин"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/session_menu.rs
+msgid "Change multiple charts…"
+msgstr "Изменить несколько графиков…"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Checks GitHub every five minutes and when you return after two minutes away."
+msgstr "Проверка GitHub каждые пять минут и при возвращении после двух минут отсутствия."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Cloudflare sends public version numbers. The app checks GitHub on each notice,"
+" on return and every five minutes."
+msgstr "Cloudflare передаёт общедоступные номера версий. Приложение проверяет GitHub при каждом уведомлении, при возвращении и каждые пять минут."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Connecting to notices · Next GitHub check in {time}"
+msgstr "Подключение уведомлений · Следующая проверка GitHub через {time}"
+
+#: src/ui/settings/market_data.rs
+msgid "Keep chart previews on this device"
+msgstr "Сохранять предпросмотр графиков на этом устройстве"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Listening for releases · Next GitHub check in {time}"
+msgstr "Уведомления включены · Следующая проверка GitHub через {time}"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Next GitHub check in {time}"
+msgstr "Следующая проверка GitHub через {time}"
+
+#: src/workspace/chart/context/sessions.rs
+msgid ""
+"Only intraday charts that support these hours on their current feed are "
+"listed."
+msgstr "Показаны только внутридневные графики, для которых текущий источник данных поддерживает эти часы."
+
+#: src/ui/chart/card/history_preview.rs
+msgid "Saved preview · {age} · Updating…"
+msgstr "Сохранённый график · {age} · Обновление…"
+
+#: src/ui/settings/market_data.rs
+msgid ""
+"Show up to 300 recent candles while a chart loads. Previews expire after three"
+" days. Clear the cache to remove them."
+msgstr "Показывать до 300 последних свечей, пока график загружается. Предпросмотр доступен три дня. Чтобы удалить его, очистите кеш."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "The charts changed. Reopen Trading session to choose them again."
+msgstr "Графики изменились. Снова откройте торговую сессию и выберите графики."

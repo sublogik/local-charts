@@ -22,7 +22,8 @@ Both editions use the same per-user profile in `%LOCALAPPDATA%\Local Charts`. Th
 
 Open **Settings → About** for **Check for Updates…** and automatic update controls. Local Charts keeps your saved choices and profile through upgrades.
 
-- **Check GitHub in the background** defaults to **Every 30 minutes**, with a check shortly after startup. **Daily** remembers the last check across restarts. Turn the switch off for manual checks only.
+- **Check GitHub in the background** defaults to **30 min**, with a check shortly after startup. Existing choices are preserved.
+- Choose **Live** in **Settings → About** for immediate public release notices from Cloudflare. A new version prompts the app to check GitHub. Both **Live** and **5 min** also check GitHub every five minutes and when you return after at least two minutes away. Choose **5 min** to skip the Cloudflare connection. **Daily** remembers the last check across restarts. Turn the switch off for manual checks only.
 - **Download updates automatically** is on by default. Turn it off to use **Download update** for each release.
 - **Install updates when I exit** appears when automatic downloads are on. By default, exiting installs a verified update without reopening the app. Turn it off to keep downloading updates until you choose **Restart to update**. Hiding the notice only dismisses the reminder.
 - **Restart to update** saves the session, runs setup and reopens the app. In version 1.0.1 choose **Download update** and then **Install and exit**.
@@ -85,15 +86,21 @@ For a single PowerShell reading with Help closed, run `.\Measure-LocalCharts.ps1
 
 Use the provider button beside the ticker to switch a US stock between **Interactive Brokers**, **Charles Schwab**, **Massive (Polygon)**, **Alpaca** and **Yahoo Finance**. Click **Market Data** for setup. The [provider guide](docs/stock-data-sources.md) covers personal credentials, coverage and refresh limits. Schwab and Massive use REST polling. Each user connects their own data locally.
 
-In **Search → Feeds**, select a **Primary feed** and up to two backups. An explicitly selected feed wins over the automatic choice. **Best match** restores normal ranking. With Interactive Brokers as primary, typing **NVDA** and pressing **Enter** waits for IBKR, even if another provider replies first. If none of your priority feeds finds the exact ticker, select a result yourself. Clicking a row, using the arrow keys or typing a provider prefix always gives you control.
+In **Search → Feeds**, select a **Primary feed** and up to two backups. An explicitly selected feed wins over the automatic choice. **Best match** restores normal ranking. With Interactive Brokers as primary, typing **NVDA** and pressing **Enter** waits for IBKR, even if another provider replies first. If the preferred feeds miss, a full crypto pair such as **ETHUSDT** can open from another visible feed. An ordinary stock ticker still waits for you to choose a different listing. Clicking a row, using the arrow keys or typing a provider prefix always gives you control.
 
 **Preload IBKR tickers** looks up a short list of recent and common symbols while Gateway is already connected and idle. Other lookups are cached in memory for up to 15 minutes. New symbols can still take a moment. These lookups use no quote subscriptions.
+
+## Set trading hours for several charts
+
+On an intraday chart, click **RTH**, **ETH** or the current session beside **Auto**. Choose the hours directly for just that chart. For several charts, use **Change multiple charts…**, pick the hours, select the charts or use **All**, then **Apply**. The same choice is in the chart's session menu on right-click. Only charts in this tab whose feed supports the selected hours are eligible. Daily and longer intervals are unaffected. **Ctrl+Z** undoes the group change.
 
 ## Connect your own Gateway
 
 1. Sign in to your local IB Gateway or Trader Workstation. Enable socket API access on localhost and use the read-only API setting. Do not forward the port.
 2. Match the port in Settings → Market Data → Interactive Brokers. Use the port shown by the running program. Common ports are 4002 for paper Gateway, 4001 for live Gateway, and 7497 or 7496 for TWS.
 3. Pick Interactive Brokers in symbol search. Data can be delayed, frozen or unavailable depending on permissions and the market. A successful connection does not establish real-time entitlement. No brokerage login belongs in this repository.
+
+IBKR charts can now load together. For a faster first look after restarting, open **Settings → Market Data → Interactive Brokers** and turn on **Keep chart previews on this device**. After a chart loads successfully the app can show its last 300 bars while waiting for a fresh response. Previews are marked with their age and expire after three days. They never drive orders, alerts, indicators or current prices. Use **Clear cache** to delete stored previews. A first visit or a different connection, session or interval still requires Gateway data.
 
 On a US stock intraday chart, the session control by the time axis selects regular, extended, 23h or 24h. Extended covers 04:00–20:00 Eastern on a full trading day. The 24h view starts at 20:00 the preceding evening. Weekend trading is excluded. The exchange calendar handles holidays and short days. The 24h view requires overnight data for the extra hour. See [feed details](docs/interactive-brokers.md).
 

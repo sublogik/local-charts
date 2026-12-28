@@ -390,6 +390,7 @@ pub enum ReplayGap {
 }
 
 pub struct ChartCard {
+    pub(crate) opening_preview: Option<crate::service::ibkr::preview::Preview>,
     display_rates: crate::model::chart::currency::DisplayRates,
     currency: currency::AxisCurrency,
     /// The places the market last drawn is quoted in (`DataSource::quoted_decimals`).
@@ -640,7 +641,8 @@ pub struct ChartCard {
     /// The hours the candles drawn cover, which the workspace sets with each fetch, and the ones
     /// picked from the corner menu since it last took them.
     session: SessionMode,
-    session_request: Option<SessionMode>,
+    session_request: Option<session_menu::Pick>,
+    multiple_sessions: bool,
 }
 
 /// The bars a price-based type built, with what they were built from.
@@ -658,6 +660,7 @@ pub const PREVIEW_INSTANCE: u64 = 0;
 impl Default for ChartCard {
     fn default() -> Self {
         Self {
+            opening_preview: None,
             display_rates: Default::default(),
             currency: Default::default(),
             quoted_decimals: None,
@@ -780,6 +783,7 @@ impl Default for ChartCard {
             scale_menu: true,
             session: SessionMode::Regular,
             session_request: None,
+            multiple_sessions: false,
         }
     }
 }
@@ -855,6 +859,10 @@ impl ChartCard {
         self.session = session;
     }
 
+    pub fn set_multiple_sessions(&mut self, multiple: bool) {
+        self.multiple_sessions = multiple;
+    }
+
     pub fn session(&self) -> SessionMode {
         self.session
     }
@@ -877,6 +885,7 @@ impl ChartCard {
                 shown: self.session,
                 offered,
                 own: source.sessions(symbol),
+                multiple: self.multiple_sessions,
                 source,
             },
         )
@@ -1314,6 +1323,7 @@ impl ChartCard {
 mod bar_colors;
 mod bar_marker;
 mod body;
+mod history_preview;
 mod context;
 mod crosshair;
 mod cursor;

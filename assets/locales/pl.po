@@ -31084,10 +31084,6 @@ msgid "Check GitHub in the background"
 msgstr "Sprawdzaj GitHub w tle"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Every 30 minutes"
-msgstr "Co 30 minut"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Download updates automatically"
 msgstr "Pobieraj aktualizacje automatycznie"
 
@@ -33443,3 +33439,63 @@ msgstr "Auto"
 msgctxt "short price scale button"
 msgid "A"
 msgstr "A"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "30 min"
+msgstr "30 min"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "5 min"
+msgstr "5 min"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/session_menu.rs
+msgid "Change multiple charts…"
+msgstr "Zmień wiele wykresów…"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Checks GitHub every five minutes and when you return after two minutes away."
+msgstr "Sprawdza GitHub co pięć minut i po powrocie po co najmniej dwóch minutach nieobecności."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Cloudflare sends public version numbers. The app checks GitHub on each notice,"
+" on return and every five minutes."
+msgstr "Cloudflare wysyła publiczne numery wersji. Aplikacja sprawdza GitHub po każdym powiadomieniu, po powrocie i co pięć minut."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Connecting to notices · Next GitHub check in {time}"
+msgstr "Łączenie z usługą powiadomień · Kolejne sprawdzenie GitHub za {time}"
+
+#: src/ui/settings/market_data.rs
+msgid "Keep chart previews on this device"
+msgstr "Zachowuj podglądy wykresów na tym urządzeniu"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Listening for releases · Next GitHub check in {time}"
+msgstr "Powiadomienia włączone · Kolejne sprawdzenie GitHub za {time}"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Next GitHub check in {time}"
+msgstr "Kolejne sprawdzenie GitHub za {time}"
+
+#: src/workspace/chart/context/sessions.rs
+msgid ""
+"Only intraday charts that support these hours on their current feed are "
+"listed."
+msgstr "Widać tylko wykresy śróddzienne, których obecne źródło danych obsługuje te godziny."
+
+#: src/ui/chart/card/history_preview.rs
+msgid "Saved preview · {age} · Updating…"
+msgstr "Zapisany podgląd · {age} · Aktualizowanie…"
+
+#: src/ui/settings/market_data.rs
+msgid ""
+"Show up to 300 recent candles while a chart loads. Previews expire after three"
+" days. Clear the cache to remove them."
+msgstr "Podczas ładowania wykresu pokazuj do 300 ostatnich świec. Podglądy wygasają po trzech dniach. Wyczyść pamięć podręczną, aby je usunąć."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "The charts changed. Reopen Trading session to choose them again."
+msgstr "Wykresy uległy zmianie. Otwórz ponownie sesję giełdową i wybierz wykresy."

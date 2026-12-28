@@ -14,7 +14,6 @@ use crate::ui::alert::lines;
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::drawing::layer::Projection;
 use eframe::egui::{self, Pos2, Rect};
-use local_charts_market_core::market::session::SessionMode;
 
 /// A right-click that is the chart menu's to answer.
 #[derive(Clone, Debug, PartialEq)]
@@ -216,7 +215,7 @@ impl ChartCard {
     }
 
     /// The session picked from the corner menu since the last call.
-    pub fn take_session_request(&mut self) -> Option<SessionMode> {
+    pub fn take_session_request(&mut self) -> Option<crate::ui::chart::session_menu::Pick> {
         self.session_request.take()
     }
 

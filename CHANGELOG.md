@@ -4,6 +4,18 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.8.0 (2026-12-28)
+
+### New
+
+- Interactive Brokers charts start together. You can keep marked previews on this device to see the last bars while reconnecting.
+- Change trading hours on one chart, a selection or every compatible chart in the tab.
+- Choose Live in update settings to hear about releases as soon as they are announced, or check every five minutes.
+
+### Fixed
+
+- Enter opens an exact crypto pair such as ETHUSDT on a visible feed when your preferred feeds have no match.
+
 ## 1.7.0 (2026-12-28)
 
 ### New

@@ -618,26 +618,20 @@ fn candle_rows(ui: &mut Ui, settings: &mut CandleSettings, palette: Pair, hollow
         egui::Layout::right_to_left(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 8.;
-            ui.add_space(44.);
+            // Reserve the same switch, reset and colour slots as the controls
+            // below. Use their rect centres for both short and translated labels.
+            ui.allocate_exact_size(vec2(36., 20.), egui::Sense::hover());
             for label in [tr!("Down"), tr!("Up")] {
-                ui.add_space(28.);
+                ui.allocate_exact_size(vec2(20., 20.), egui::Sense::hover());
                 ui.allocate_ui_with_layout(
                     vec2(44., 20.),
                     egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
                     |ui| {
-                        ui.add(
-                            egui::Label::new(kit::text(
-                                label,
-                                12.,
-                                kit::MEDIUM,
-                                theme::text_secondary(),
-                            ))
-                            .truncate(),
-                        )
-                        .on_hover_text(label);
+                        let text = kit::text(label, 12., kit::MEDIUM, theme::text_secondary());
+                        ui.add(egui::Label::new(text).halign(egui::Align::Center).truncate())
+                            .on_hover_text(label);
                     },
                 );
-                ui.add_space(8.);
             }
         },
     );

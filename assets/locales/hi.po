@@ -28615,10 +28615,6 @@ msgid "Check GitHub in the background"
 msgstr "बैकग्राउंड में GitHub पर जाँचें"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Every 30 minutes"
-msgstr "हर 30 मिनट में"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Download updates automatically"
 msgstr "अपडेट अपने आप डाउनलोड करें"
 
@@ -30973,3 +30969,63 @@ msgstr "ऑटो"
 msgctxt "short price scale button"
 msgid "A"
 msgstr "ऑ"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "30 min"
+msgstr "30 मि."
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "5 min"
+msgstr "5 मि."
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/session_menu.rs
+msgid "Change multiple charts…"
+msgstr "कई चार्ट बदलें…"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Checks GitHub every five minutes and when you return after two minutes away."
+msgstr "हर पाँच मिनट में और दो मिनट दूर रहने के बाद लौटने पर GitHub की जाँच होती है।"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Cloudflare sends public version numbers. The app checks GitHub on each notice,"
+" on return and every five minutes."
+msgstr "Cloudflare सार्वजनिक वर्शन नंबर भेजता है। ऐप हर सूचना पर, वापस आने पर और हर पाँच मिनट में GitHub की जाँच करता है।"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Connecting to notices · Next GitHub check in {time}"
+msgstr "सूचनाओं से कनेक्ट हो रहा है · GitHub की अगली जाँच {time} में"
+
+#: src/ui/settings/market_data.rs
+msgid "Keep chart previews on this device"
+msgstr "इस डिवाइस पर चार्ट के पूर्वावलोकन रखें"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Listening for releases · Next GitHub check in {time}"
+msgstr "रिलीज़ सूचनाएँ चालू · GitHub की अगली जाँच {time} में"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Next GitHub check in {time}"
+msgstr "GitHub की अगली जाँच {time} में"
+
+#: src/workspace/chart/context/sessions.rs
+msgid ""
+"Only intraday charts that support these hours on their current feed are "
+"listed."
+msgstr "सिर्फ़ वे इंट्राडे चार्ट दिखते हैं जिनकी मौजूदा फ़ीड में ये घंटे उपलब्ध हैं।"
+
+#: src/ui/chart/card/history_preview.rs
+msgid "Saved preview · {age} · Updating…"
+msgstr "सहेजा गया पूर्वावलोकन · {age} · अपडेट हो रहा है…"
+
+#: src/ui/settings/market_data.rs
+msgid ""
+"Show up to 300 recent candles while a chart loads. Previews expire after three"
+" days. Clear the cache to remove them."
+msgstr "चार्ट लोड होते समय हाल की 300 तक कैंडल दिखाएँ। पूर्वावलोकन तीन दिन बाद समाप्त होते हैं। उन्हें हटाने के लिए कैश साफ़ करें।"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "The charts changed. Reopen Trading session to choose them again."
+msgstr "चार्ट बदल गए हैं। दोबारा चुनने के लिए ट्रेडिंग सत्र फिर से खोलें।"

@@ -4,6 +4,8 @@
 
 use super::super::*;
 use crate::service::keychain::api_keys::alpaca_credentials;
+use crate::ui::chart::session_menu::Pick;
+use crate::workspace::undo::Snapshot;
 use local_charts_market_core::VenueSymbol;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::market::session::SessionMode;
@@ -41,6 +43,29 @@ impl Chart {
 }
 
 impl ChartWorkspace {
+    pub(in crate::workspace) fn has_multiple_session_charts(&self) -> bool {
+        self.charts
+            .iter()
+            .filter(|chart| !chart.sessions_offered(self.shared_timeframe).is_empty())
+            .nth(1)
+            .is_some()
+    }
+
+    pub(in crate::workspace) fn pick_session(
+        &mut self,
+        chart_id: u64,
+        pick: Pick,
+        ctx: &egui::Context,
+    ) -> Option<WorkspaceAction> {
+        match pick {
+            Pick::This(mode) => self.set_session(chart_id, mode, ctx),
+            Pick::ChooseCharts => {
+                self.open_session_targets(chart_id);
+                None
+            }
+        }
+    }
+
     /// Switches the hours a chart shows and loads their candles: the one place the chart's session
     /// button and its menu end up. Hours the chart's provider lacks move it to Alpaca, or ask for
     /// Alpaca's key, which is what the returned action opens.
@@ -76,22 +101,59 @@ impl ChartWorkspace {
             self.replace_market_showing(chart_id, &item, session, ctx);
             return None;
         }
-        // The bars are other bars, so the view, the rulers, the replay's position and the history
-        // paged in start again, as for a change of timeframe.
-        let shared = self.shared_timeframe;
-        let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
-        if chart.session == session {
-            return None;
+        self.apply_session_to(chart_id, &[chart_id], session, ctx);
+        None
+    }
+
+    /// Keep the feed and market fixed. One undo entry contains only changed charts.
+    pub(in crate::workspace) fn apply_session_to(
+        &mut self,
+        origin: u64,
+        ids: &[u64],
+        session: SessionMode,
+        ctx: &egui::Context,
+    ) {
+        let mut changes = Vec::new();
+        for chart in &mut self.charts {
+            if ids.contains(&chart.id)
+                && !chart.sessions_offered(self.shared_timeframe).is_empty()
+                && chart.session != session
+                && chart.source.sessions(&chart.symbol).contains(&session)
+            {
+                changes.push((
+                    chart.id,
+                    Snapshot::Session(std::mem::replace(&mut chart.session, session)),
+                ));
+            }
         }
-        chart.session = session;
+        if changes.is_empty() {
+            return;
+        }
+        for &(id, _) in &changes {
+            self.reload_session(id, ctx);
+        }
+        self.history.record_change(origin, changes);
+    }
+
+    pub(in crate::workspace) fn reload_session(&mut self, chart_id: u64, ctx: &egui::Context) {
+        let shared = self.shared_timeframe;
+        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+            return;
+        };
+        let timeframe = chart.timeframe_in(shared);
+        if chart
+            .source
+            .session_shown(&chart.symbol, timeframe, chart.session)
+            == chart.shown_session
+        {
+            return;
+        }
         chart.last_paper_quote = None;
         chart.drop_rulers();
-        let timeframe = chart.timeframe_in(shared);
         chart.reload(timeframe, ctx);
         self.replay.rebase_on_new_bars(Some(chart_id));
         self.forget_views(Some(chart_id));
         self.link_state.series_changed();
-        None
     }
 
     /// Applies the sessions picked on the charts since the last frame. The chart picked on is the
@@ -100,14 +162,14 @@ impl ChartWorkspace {
         &mut self,
         ctx: &egui::Context,
     ) -> Vec<WorkspaceAction> {
-        let picks: Vec<(u64, SessionMode)> = self
+        let picks: Vec<(u64, Pick)> = self
             .charts
             .iter_mut()
             .filter_map(|chart| Some((chart.id, chart.chart.take_session_request()?)))
             .collect();
         let mut actions = Vec::new();
         for (chart_id, session) in picks {
-            actions.extend(self.set_session(chart_id, session, ctx));
+            actions.extend(self.pick_session(chart_id, session, ctx));
             self.focused = Some(chart_id);
         }
         actions

@@ -457,6 +457,7 @@ impl Chart {
     /// timeframe the chart is leaving, and so do the error shown and the request still out. The
     /// caller fetches.
     pub(super) fn forget_candles(&mut self) {
+        self.chart.opening_preview = None;
         self.chart.set_extended_quote(None);
         self.chart.set_broker_levels(None);
         self.candles.clear();
@@ -594,6 +595,16 @@ impl Chart {
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
         let holds_none = self.candles.is_empty();
+        let preview = if source == DataSource::Ibkr && choices.is_empty() && !self.adjustment.requested {
+            service::ibkr::preview::Ticket::new(&market, timeframe)
+        } else {
+            None
+        };
+        self.chart.opening_preview = if holds_none && reload.is_none() {
+            preview.as_ref().and_then(|key| key.lookup(ctx.into()))
+        } else {
+            None
+        };
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
@@ -632,6 +643,12 @@ impl Chart {
                     service::fetch_choices(source, &choices, timeframe, CANDLE_LIMIT),
                 )
             };
+            if let (Some(key), Ok(fetched)) = (preview, &result)
+                && !fetched.borrowed
+                && current.upgrade().is_some_and(|state| state.load(Ordering::Acquire) == generation)
+            {
+                key.save(&fetched.candles, fetched.provided_ms);
+            }
             let _ = sender.send(result);
             repaint.request_repaint();
         });
@@ -972,6 +989,9 @@ impl Chart {
     }
 
     pub(super) fn receive_fetch(&mut self, timeframe: Timeframe) {
+        if let Some(preview) = &mut self.chart.opening_preview {
+            preview.poll();
+        }
         let Some(receiver) = &self.inbox else {
             return;
         };
@@ -983,6 +1003,7 @@ impl Chart {
 
         self.loading = false;
         self.inbox = None;
+        self.chart.opening_preview = None;
         match result {
             Ok(fetched) => {
                 let fetched_len = fetched.candles.len();

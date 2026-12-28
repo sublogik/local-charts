@@ -218,6 +218,7 @@ pub struct Facts {
     pub price_bar_ratio: Option<f64>,
     pub ratio_locked: bool,
     pub has_other_charts: bool,
+    pub multiple_sessions: bool,
     /// The hours the chart shows.
     pub session: SessionMode,
     /// The hours its market offers at its timeframe, empty where there is no choice.
@@ -270,6 +271,7 @@ impl Default for Facts {
             price_bar_ratio: None,
             ratio_locked: false,
             has_other_charts: false,
+            multiple_sessions: false,
             session: SessionMode::Regular,
             sessions: &[],
             own_sessions: &[],
@@ -364,6 +366,7 @@ pub enum Command {
     /// Turn the price scale over (prices grow downward), or back.
     ToggleInvertedScale,
     SetSession(SessionMode),
+    ChooseSessionCharts,
     ToggleBarCountdown,
     /// Show or hide the last price's tag on the axis, and its line across the plot.
     ToggleLastPriceLabel,
@@ -1473,7 +1476,7 @@ fn session_submenu(facts: &Facts) -> Option<Item> {
     if facts.sessions.is_empty() {
         return None;
     }
-    let rows = facts
+    let mut rows: Vec<Entry> = facts
         .sessions
         .iter()
         .map(|&session| {
@@ -1488,6 +1491,10 @@ fn session_submenu(facts: &Facts) -> Option<Item> {
             )
         })
         .collect();
+    if facts.multiple_sessions {
+        rows.push(Entry::Separator);
+        rows.push(Entry::Item(Item::new(Command::ChooseSessionCharts, tr!("Change multiple charts…"))));
+    }
     Some(Item::submenu(tr!("Trading session"), rows).glyph(Glyph::Hours))
 }
 

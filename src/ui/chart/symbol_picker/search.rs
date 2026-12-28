@@ -851,8 +851,23 @@ impl SymbolSearch {
     }
 
     #[cfg(test)]
+    pub(super) fn delay_answer(&mut self, source: DataSource, query: &str) -> std::sync::mpsc::Sender<Answer> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.pending.insert((query.to_owned(), source), Pending::from_receiver(rx));
+        tx
+    }
+
+    #[cfg(test)]
     pub(super) fn receive(&mut self, source: DataSource, query: &str, value: Answer) {
         self.answers.insert((query.to_owned(), source), value);
+    }
+
+    /// Only wait for feeds that are actually queued for this query. A
+    /// prediction result in flight must not block a completed pair lookup.
+    pub(super) fn pending_for(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {
+        let slot = (lookup.search_key(source, scope), source);
+        !self.answers.contains_key(&slot) && (self.pending.contains_key(&slot)
+            || (self.edited.is_some() && offered(source)) || (source == DataSource::Ibkr && self.broker_due))
     }
 
     pub(super) fn answered(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {

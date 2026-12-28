@@ -28455,10 +28455,6 @@ msgid "Check GitHub in the background"
 msgstr "在背景檢查 GitHub"
 
 #: src/ui/settings/desktop_preferences.rs
-msgid "Every 30 minutes"
-msgstr "每 30 分鐘"
-
-#: src/ui/settings/desktop_preferences.rs
 msgid "Download updates automatically"
 msgstr "自動下載更新"
 
@@ -30812,3 +30808,63 @@ msgstr "自動"
 msgctxt "short price scale button"
 msgid "A"
 msgstr "自"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "30 min"
+msgstr "30 分鐘"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "5 min"
+msgstr "5 分鐘"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/session_menu.rs
+msgid "Change multiple charts…"
+msgstr "變更多個圖表…"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Checks GitHub every five minutes and when you return after two minutes away."
+msgstr "每五分鐘檢查一次 GitHub，離開兩分鐘後返回時也會檢查。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid ""
+"Cloudflare sends public version numbers. The app checks GitHub on each notice,"
+" on return and every five minutes."
+msgstr "Cloudflare 傳送公開的版本號碼。應用程式會在每次收到通知時、返回時和每隔五分鐘檢查 GitHub。"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Connecting to notices · Next GitHub check in {time}"
+msgstr "正在連線至通知服務 · 距下次檢查 GitHub 還有 {time}"
+
+#: src/ui/settings/market_data.rs
+msgid "Keep chart previews on this device"
+msgstr "在此裝置保留圖表預覽"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Listening for releases · Next GitHub check in {time}"
+msgstr "已開啟版本通知 · 距下次檢查 GitHub 還有 {time}"
+
+#: src/ui/settings/desktop_preferences.rs
+msgid "Next GitHub check in {time}"
+msgstr "距下次檢查 GitHub 還有 {time}"
+
+#: src/workspace/chart/context/sessions.rs
+msgid ""
+"Only intraday charts that support these hours on their current feed are "
+"listed."
+msgstr "只列出目前資料來源支援此交易時段的日內圖表。"
+
+#: src/ui/chart/card/history_preview.rs
+msgid "Saved preview · {age} · Updating…"
+msgstr "已儲存的預覽 · {age} · 更新中…"
+
+#: src/ui/settings/market_data.rs
+msgid ""
+"Show up to 300 recent candles while a chart loads. Previews expire after three"
+" days. Clear the cache to remove them."
+msgstr "載入圖表時最多顯示最近的 300 根 K 線。預覽會在三天後過期。清除快取即可刪除預覽。"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "The charts changed. Reopen Trading session to choose them again."
+msgstr "圖表已變更。請重新開啟交易時段並再次選取圖表。"

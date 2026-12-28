@@ -570,3 +570,17 @@ executables). Deploy Production's CloudKit schema before a release that changes 
 - **The login-item alert agent is not swapped by the update**: it keeps running from the moved
   bundle. The relaunched app restarts it when its health names another build; see
   [Alerts](alerts-webhooks.md#alerts).
+
+## Local Charts for Windows
+
+The Windows build keeps the existing GitHub release checks and installer verification.
+In Settings → About, 30 min and Daily preserve the existing schedules. The 5 min and
+Live choices check every five minutes and after an absence of at least two minutes.
+Only Live opens the optional public Cloudflare socket. The socket carries a stable version
+number only. It can wake the GitHub checker but cannot choose an asset, supply a digest
+or grant download or installation permission. The fallback schedule runs independently.
+
+Publish and verify the public Windows release first. Announce the stable version only after
+the GitHub installer digest, release and update path have been checked. The ignored test
+`public_notice_uses_the_desktop_route_and_matches_the_announced_release` reads
+`LOCAL_CHARTS_ANNOUNCED_VERSION` and confirms the public notice via the desktop network stack.

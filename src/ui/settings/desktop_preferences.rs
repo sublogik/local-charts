@@ -1,5 +1,5 @@
 //! The Windows About page keeps release checks and file transfer independent.
-use crate::host::update::desktop::{Desktop, Task};
+use crate::host::update::desktop::{Cadence, Desktop, Display, Plan, Task};
 use crate::i18n::tr;
 use crate::service::update::desktop::{Problem, RELEASES};
 use crate::ui::{kit, theme};
@@ -87,6 +87,33 @@ fn download_progress(ui: &mut Ui, width: f32, received: u64, total: u64) {
     );
 }
 
+fn schedule(ui: &mut Ui, plan: &mut Plan, state: &Display) {
+    let options = [
+        (Cadence::Live, tr!("Live")),
+        (Cadence::Fast, tr!("5 min")),
+        (Cadence::HalfHour, tr!("30 min")),
+        (Cadence::Daily, tr!("Daily")),
+    ];
+    let width = ui.available_width();
+    kit::segmented_filling(ui, ui.scope_id().with("check interval"), &options, &mut plan.cadence, width);
+    match plan.cadence {
+        Cadence::Live => note(ui, tr!("Cloudflare sends public version numbers. The app checks GitHub on each notice, on return and every five minutes."), false),
+        Cadence::Fast => note(ui, tr!("Checks GitHub every five minutes and when you return after two minutes away."),false),
+        _ => {}
+    }
+    if state.plan == *plan && !state.checking && state.downloaded.is_none() && let Some(next) = state.next {
+        let seconds = next.as_secs().saturating_add(u64::from(next.subsec_nanos() > 0));
+        let time = format!("{}:{:02}:{:02}", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+        let status = match plan.cadence {
+            Cadence::Live if state.connected => tr!("Listening for releases · Next GitHub check in {time}", time = time),
+            Cadence::Live => tr!("Connecting to notices · Next GitHub check in {time}", time = time),
+            _ => tr!("Next GitHub check in {time}", time = time),
+        };
+        note(ui, &status, false);
+        ui.ctx().request_repaint_after(Duration::from_secs(1));
+    }
+}
+
 pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
     let state = desktop.view();
     let mut quit = false;
@@ -97,16 +124,16 @@ pub(super) fn show(ui: &mut Ui, desktop: &Desktop) -> bool {
         let mut plan = state.plan;
         kit::switch_row(ui, tr!("Check GitHub in the background"), &mut plan.enabled);
         if plan.enabled {
-            kit::segmented(ui, ui.scope_id().with("check interval"), &[
-                (true,tr!("Every 30 minutes")), (false,tr!("Daily"))
-            ], &mut plan.frequent);
+            schedule(ui, &mut plan, &state);
             kit::switch_row(ui, tr!("Download updates automatically"), &mut plan.download);
             if plan.download {
                 kit::switch_row(ui, tr!("Install updates when I exit"), &mut plan.install_on_exit);
             }
         }
         if plan != state.plan {desktop.configure(plan, ui.ctx());}
-        note(ui,tr!("Checks go directly to GitHub. No settings are sent. You choose when to restart."),false);
+        if !plan.enabled || plan.cadence != Cadence::Live {
+            note(ui,tr!("Checks go directly to GitHub. No settings are sent. You choose when to restart."),false);
+        }
         if state.save_failed {
             note(ui, tr!("Could not save update settings. Automatic updates are paused for this session."), true);
         }
@@ -486,6 +513,11 @@ mod tests {
             };
             host.present_sample();
             save("available", 480.0);
+            let original = host.view().plan;
+            let ctx = egui::Context::default();
+            host.configure(Plan {cadence: Cadence::Live,..original}, &ctx);
+            save("live", MIN_SIZE.x - SIDEBAR_WIDTH - 56.0);
+            host.configure(original,&ctx);
             let (bytes, finish) = host.sample_download();
             let total = host.view().available.unwrap().size;
             for percent in [0, 1, 43, 99, 100] {

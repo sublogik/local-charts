@@ -328,6 +328,17 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
             if let Some(connection) = ibkr::body(ui, &mut page.forms.ibkr, &page.inputs.ibkr) {
                 asked.forms.push(FormAction::SetIbkrConnection(connection));
             }
+            let saved = crate::service::ibkr::preview::enabled();
+            let mut keep = saved;
+            ui.add_space(12.);
+            kit::switch_row(ui, tr!("Keep chart previews on this device"), &mut keep);
+            if keep != saved {
+                asked.forms.push(FormAction::SetIbkrPreviews(keep));
+            }
+            ui.add(egui::Label::new(kit::text(
+                tr!("Show up to 300 recent candles while a chart loads. Previews expire after three days. Clear the cache to remove them."),
+                kit::size::CALLOUT, kit::REGULAR, theme::text_secondary(),
+            )).wrap());
         }
         Service::SecEdgar => {
             if let Some(contact) =

@@ -915,11 +915,11 @@ fn option_chains_open_one_probe_then_bounded_batches_and_refusal_stops_at_the_pr
 }
 
 #[test]
-fn history_requests_are_spaced_apart() {
+fn repeated_requests_for_the_same_intraday_window_are_spaced_apart() {
     let (fake, gateway) = rig();
-    for ticker in ["AAPL", "MSFT", "SPY"] {
+    for _ in 0..3 {
         gateway
-            .bars(&newest(ticker, Timeframe::MINUTE_30, 5))
+            .bars(&BarsRequest { before_ms: Some(MIDSESSION * 1_000), ..newest("AAPL", Timeframe::MINUTE_30, 5) })
             .expect("bars");
     }
     let asked = fake.requests_of("historical");
@@ -1504,4 +1504,61 @@ fn a_krw_contract_round_trips_through_symbol_search_bars_and_a_single_quote() {
     assert_eq!(prices[0].ticker, id);
     assert_eq!(fake.requests_of("market-data").len(), 1);
     assert_eq!(fake.wait_for("cancel-market-data", 1).len(), 1);
+}
+
+/// Time the app's actual chart workers, TCP client and historical readers against
+/// deterministic data. Use a separate process for each sample, with no other tests.
+#[test]
+#[ignore = "offline timing probe with a fresh loopback Gateway"]
+fn offline_eight_daily_charts() {
+    eight_daily_charts(Duration::ZERO);
+}
+
+#[test]
+#[ignore = "timed loopback workload with concurrent delayed replies"]
+fn offline_eight_slow_charts() {
+    eight_daily_charts(Duration::from_millis(350));
+}
+
+fn eight_daily_charts(latency: Duration) {
+    use crate::service::work_queue::start_for;
+    use local_charts_market_core::DataSource;
+    use std::sync::Arc;
+
+    let (fake, mut gateway) = rig();
+    fake.options().history_latency = latency;
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let gateway = Arc::new(gateway);
+    let symbols = [
+        "AAPL", "MSFT", "BRK.B", "SPY",
+        "000660@KRX.KRW.135790", "RY@TSE.CAD.135791",
+        "AAPL@MEXI.MXN.38709041", "ZQXH7@IBIS.EUR.986456",
+    ];
+    let run = |phase: &str, symbols: &[&'static str], tf: Timeframe| {
+        let before = fake.requests_of("historical").len();
+        let start = Instant::now();
+        let jobs: Vec<_> = symbols.iter().map(|&symbol| {
+            let gateway = gateway.clone();
+            start_for(DataSource::Ibkr, None, move || {
+                let scheduled = start.elapsed();
+                let bars = gateway.bars(&newest(symbol, tf, 300))
+                    .unwrap_or_else(|e| panic!("{symbol}: {e:?}"));
+                assert!(!bars.is_empty(), "{symbol}");
+                assert!(bars.windows(2).all(|w| start_ms(&w[0]) < start_ms(&w[1])));
+                (start.elapsed(), scheduled)
+            })
+        }).collect();
+        let mut times: Vec<_> = jobs.into_iter().map(|job| job.wait().expect("history")).collect();
+        times.sort();
+        let calls = fake.requests_of("historical").len()-before;
+        eprintln!("charts {phase}: n={} first={:.2?} median={:.2?} last={:.2?} latest_start={:.2?} wire={calls}",
+            times.len(), times[0].0, times[(times.len()-1)/2].0, times.last().unwrap().0,
+            times.iter().map(|x| x.1).max().unwrap());
+        calls
+    };
+    assert_eq!(run("cold", &symbols, Timeframe::DAY_1), 8);
+    assert_eq!(run("return", &symbols, Timeframe::DAY_1), 0);
+    assert_eq!(run("change", &symbols[..1], Timeframe::MINUTE_5), 1);
+    assert_eq!(run("second change", &symbols[1..2], Timeframe::MINUTE_5), 1);
+    assert_eq!(run("shared", &["SPY"; 8], Timeframe::MINUTE_5), 1);
 }

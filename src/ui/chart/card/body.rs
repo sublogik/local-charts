@@ -41,7 +41,7 @@ pub(super) struct OverlayResults {
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
-    pub session: Option<SessionMode>,
+    pub session: Option<crate::ui::chart::session_menu::Pick>,
     pub events: events::PointerOutcome,
 }
 
@@ -164,6 +164,9 @@ impl ChartCard {
                     theme::text_secondary(),
                 );
             } else if let Some(waited) = args.waited {
+                if args.source == DataSource::Ibkr && self.paint_history_preview(painter,rect) {
+                    return true;
+                }
                 let left = loading::SHOWN_AFTER.saturating_sub(waited);
                 if left.is_zero() {
                     let words = if args.source.reads_terminal(args.symbol)

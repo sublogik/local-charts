@@ -87,8 +87,10 @@ impl ChartWorkspace {
         {
             self.overlay_hub.reload(Reload::Restored(since));
         }
+        let multiple_sessions = self.has_multiple_session_charts();
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
+            chart.chart.set_multiple_sessions(multiple_sessions);
             chart.observe_ibkr(ibkr, now_ms);
             chart.receive_fetch(timeframe);
             chart.mark_stale(now_ms);

@@ -711,17 +711,21 @@ impl ChartWorkspace {
             }
             let mut inverse = Vec::new();
             let mut reloads = Vec::new();
+            let mut sessions = Vec::new();
             for (chart_id, before) in entry.parts {
                 let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
                     continue;
                 };
                 let changes_market = before.changes_market();
+                let old_session = chart.session;
                 let mut shared = SharedChanges::default();
                 let Some(after) = before.swap_into(chart, &mut shared) else {
                     continue;
                 };
                 if changes_market {
                     reloads.push(chart_id);
+                } else if old_session != chart.session {
+                    sessions.push(chart_id);
                 }
                 if !self.publish_shared(shared) {
                     // Each drawing edit is one step on one chart. Keep it on
@@ -748,6 +752,9 @@ impl ChartWorkspace {
             self.history.push_inverse(undoing, moved);
             // The chart the change was made on is turned to and told to linked tabs; those that
             // followed it only load.
+            for chart_id in sessions {
+                self.reload_session(chart_id, ctx);
+            }
             for &chart_id in reloads.iter().filter(|&&id| id != entry.chart_id) {
                 self.reload_market(chart_id, ctx);
             }
@@ -767,7 +774,9 @@ impl ChartWorkspace {
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             let mut shared = SharedChanges::default();
             let reloads = before.changes_market();
+            let old_session = chart.session;
             let inverse = before.swap_into(chart, &mut shared);
+            let session_changed = old_session != chart.session;
             if !self.publish_shared(shared)
                 && let Some(Snapshot::Drawings(step)) = inverse
             {
@@ -775,6 +784,8 @@ impl ChartWorkspace {
             }
             if reloads {
                 self.reload_market(chart_id, ctx);
+            } else if session_changed {
+                self.reload_session(chart_id, ctx);
             }
         }
     }

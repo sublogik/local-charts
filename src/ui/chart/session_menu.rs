@@ -41,6 +41,13 @@ pub fn close_on_escape(ctx: &egui::Context, chart_id: u64) {
     }
 }
 
+/// A direct pick is local. The multi-chart picker opens without editing any chart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Pick {
+    This(SessionMode),
+    ChooseCharts,
+}
+
 /// What a chart's button is about.
 #[derive(Clone, Copy)]
 pub struct SessionButton {
@@ -51,6 +58,7 @@ pub struct SessionButton {
     /// Of those, the ones the chart's provider has; picking another moves the chart to Alpaca.
     pub own: &'static [SessionMode],
     pub source: DataSource,
+    pub multiple: bool,
 }
 
 impl SessionButton {
@@ -115,7 +123,7 @@ pub fn width(painter: &egui::Painter, state: &SessionButton) -> f32 {
 }
 
 /// The button, centred on `centre`. Returns the hours picked this frame.
-pub fn show(ui: &mut Ui, id: Id, centre: egui::Pos2, state: &SessionButton) -> Option<SessionMode> {
+pub fn show(ui: &mut Ui, id: Id, centre: egui::Pos2, state: &SessionButton) -> Option<Pick> {
     let rect = Rect::from_center_size(centre, Vec2::new(width(ui.painter(), state), HEIGHT));
     let response = ui
         .interact(rect, id, Sense::click())
@@ -148,7 +156,7 @@ pub fn show(ui: &mut Ui, id: Id, centre: egui::Pos2, state: &SessionButton) -> O
     let mut picked = None;
     if open || response.clicked() {
         let heading = tr!("Session");
-        let rows: Vec<(&str, Option<&str>)> = state
+        let mut rows: Vec<(&str, Option<&str>)> = state
             .offered
             .iter()
             .map(|&session| {
@@ -158,6 +166,10 @@ pub fn show(ui: &mut Ui, id: Id, centre: egui::Pos2, state: &SessionButton) -> O
                 )
             })
             .collect();
+        let choose = tr!("Change multiple charts…");
+        if state.multiple {
+            rows.push((choose, None));
+        }
         let width = kit::menu_width_for_rows(ui, &rows, 0.0);
         kit::menu_popup(&response)
             .align(RectAlign::TOP_END)
@@ -179,7 +191,22 @@ pub fn show(ui: &mut Ui, id: Id, centre: egui::Pos2, state: &SessionButton) -> O
                     )
                     .on_hover_text(state.about(session));
                     if row.clicked() {
-                        picked = Some(session);
+                        picked = Some(Pick::This(session));
+                        ui.close();
+                    }
+                }
+                if state.multiple {
+                    kit::menu_separator(ui);
+                    if kit::menu_row(
+                        ui,
+                        kit::MenuRow {
+                            reserve_icon: false,
+                            ..kit::MenuRow::new(choose)
+                        },
+                    )
+                    .clicked()
+                    {
+                        picked = Some(Pick::ChooseCharts);
                         ui.close();
                     }
                 }
@@ -209,8 +236,9 @@ mod tests {
             offered: DataSource::Yahoo.session_choices("AAPL"),
             own: &[Regular, Extended],
             source: DataSource::Yahoo,
+            multiple: true,
         };
-        let centre = egui::pos2(200.0, 190.0);
+        let centre = egui::pos2(248.0, 260.0);
         let button = |pressed| egui::Event::PointerButton {
             pos: centre,
             button: egui::PointerButton::Primary,
@@ -218,7 +246,7 @@ mod tests {
             modifiers: Modifiers::NONE,
         };
         for (suffix, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(egui::vec2(240.0, 210.0));
+            let mut screen = Screen::new(egui::vec2(286.0, 288.0));
             theme::apply(&screen.ctx, app_theme);
             let mut last = None;
             for events in [

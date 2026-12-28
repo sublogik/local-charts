@@ -24,6 +24,28 @@ fn identity(item: &Item) -> Option<InstrumentId> {
         .map(|hit| InstrumentId::new(hit.source, &hit.full_symbol))
 }
 
+/// A complete pair is unambiguous even when the preferred feeds serve other markets.
+/// Never interpret a base alone as a request for an arbitrary quote or derivative.
+fn pair_rank(hit: &SearchResult, query: &str) -> Option<u8> {
+    let base = hit.base.as_deref()?;
+    let quote = hit.quote.as_deref()?;
+    let query = query.trim();
+    if base.is_empty()
+        || quote.is_empty()
+        || base.eq_ignore_ascii_case(query)
+        || !Scope::Crypto.shows(hit)
+        || hit.event.is_some()
+    {
+        return None;
+    }
+    if hit.ticker().eq_ignore_ascii_case(query) || hit.full_symbol.eq_ignore_ascii_case(query) {
+        return Some(0);
+    }
+    let clean = |s: &str| s.replace(['.', '/', '_', '-'], "").to_ascii_uppercase();
+    let pair = clean(query);
+    (pair == clean(hit.ticker()) && pair == clean(&format!("{base}{quote}"))).then_some(1)
+}
+
 fn exact(hit: &SearchResult, source: DataSource, query: &str) -> bool {
     if hit.source != source || hit.event.is_some() {
         return false;
@@ -251,6 +273,39 @@ impl SymbolPicker {
         if let Some(item) = needs_setup {
             let (_, keys) = self.selection_intent.waiting.take()?;
             return Some((item.clone(), keys));
+        }
+        // The search also shows enabled venues outside the priority list. A typed
+        // pair can use one of those after the user's choices have been exhausted.
+        // The literal ticker wins over a punctuation alias in the same list.
+        if lookup.venue.is_none() && matches!(self.scope, Scope::All | Scope::Crypto) {
+            let candidate = rows
+                .items
+                .iter()
+                .filter_map(|row| {
+                    let hit = row.market()?;
+                    let rank = pair_rank(hit, &lookup.query)?;
+                    (lookup.allows(hit.source)
+                        && !order.contains(&hit.source)
+                        && self.search.succeeded(&lookup, self.scope, hit.source))
+                    .then_some((rank, row))
+                })
+                .min_by_key(|(rank, _)| *rank);
+            if let Some((_, item)) = candidate {
+                let (_, keys) = self.selection_intent.waiting.take()?;
+                return Some((item.clone(), keys));
+            }
+            // Enter can arrive in the same frame as the final character. Keep
+            // the intent until the enabled crypto providers have answered.
+            if searching
+                && let Some(pending) = Scope::Crypto.venues().into_iter().find(|&source| {
+                    self.scope.includes(source)
+                        && lookup.allows(source)
+                        && self.search.pending_for(&lookup, self.scope, source)
+                })
+            {
+                self.selection_intent.waiting.as_mut()?.0 = pending;
+                return None;
+            }
         }
         self.selection_intent.waiting = None;
         self.selection_intent.missing = order.first().copied();

@@ -11,6 +11,7 @@
 //! message.
 
 mod currency;
+mod sessions;
 use crate::i18n::{tr, tr_n};
 use crate::model::Anchor;
 use crate::model::Tool;
@@ -92,6 +93,7 @@ pub(in crate::workspace) struct ContextState {
     confirm_remove_indicators: Option<u64>,
     legend_action: Option<legends::Pending>,
     apply_currency: Option<currency::Pending>,
+    apply_sessions: Option<sessions::Pending>,
     /// A snapshot of the originating chart's settings, and the chosen destinations.
     apply_targets: Option<(u64, MenuPreference, Selection)>,
     profile_editor: Option<profile::Editor>,
@@ -124,6 +126,7 @@ impl ContextState {
         self.profile_editor = None;
         self.symbol_info_chart = None;
         self.apply_currency = None;
+        self.apply_sessions = None;
         self.templates_chart = None;
         self.hover = None;
         self.plus_key = None;
@@ -393,6 +396,7 @@ impl ChartWorkspace {
                 .is_some_and(|editor| !editor.panel.docked)
             || self.context.symbol_info_chart.is_some()
             || self.context.apply_currency.is_some()
+            || self.context.apply_sessions.is_some()
     }
 
     /// Remembers where the pointer is on a chart, for a keyboard paste.
@@ -559,6 +563,7 @@ impl ChartWorkspace {
                 .charts
                 .iter()
                 .any(|c| c.id != chart.id && c.is_market()),
+            multiple_sessions: self.has_multiple_session_charts(),
             session: chart.chart.session(),
             sessions: chart.sessions_offered(self.shared_timeframe),
             own_sessions: chart.source.sessions(&chart.symbol),
@@ -703,6 +708,7 @@ impl ChartWorkspace {
             self.context.symbol_info_chart = None;
         }
         self.confirm_currency_targets(ctx);
+        self.confirm_session_targets(ctx);
         self.show_template_dialogs(ctx);
         self.poll_snapshot(ctx);
         self.show_snapshot_sheets(ctx);
@@ -912,6 +918,7 @@ impl ChartWorkspace {
                 let inverted = self.charts[index].scale_inverted;
                 self.set_scale_inverted(chart_id, !inverted);
             }
+            Command::ChooseSessionCharts => self.open_session_targets(chart_id),
             Command::SetSession(session) => {
                 actions.extend(self.set_session(chart_id, session, ctx));
             }

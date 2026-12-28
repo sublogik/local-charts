@@ -103,6 +103,19 @@ impl SharedForms {
                         ))),
                     };
             }
+            FormAction::SetIbkrPreviews(enabled) => {
+                use crate::service::ibkr::preview;
+                inner.forms.ibkr.status = match store.set_setting(preview::SETTING, &enabled) {
+                    Ok(()) => {
+                        preview::enable(enabled);
+                        None
+                    }
+                    Err(error) => Some(StatusMessage::error(tr!(
+                        "Could not save the settings: {error}",
+                        error = error
+                    ))),
+                };
+            }
             FormAction::SetMetaTrader(enabled) => {
                 let bridge = crate::service::metatrader::bridge();
                 let settings = crate::model::metatrader::Settings {

@@ -883,6 +883,8 @@ pub struct Options {
     pub refuse_market_data: bool,
     /// A history request this soon after another is refused with the pacing code.
     pub pacing_gap: Option<Duration>,
+    /// Hold each history response independently, allowing several requests in flight.
+    pub history_latency: Duration,
     /// How often the live bars and prices tick.
     pub update_every: Duration,
     /// Client ids another connection holds.
@@ -905,6 +907,7 @@ impl Default for Options {
             silent_history: false,
             refuse_market_data: false,
             pacing_gap: None,
+            history_latency: Duration::ZERO,
             update_every: Duration::from_millis(300),
             held_ids: HashSet::new(),
             drop_after: None,
@@ -1534,29 +1537,42 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     .unwrap_or(now);
                 let bars = history(stock, size, end, window, now);
                 let start = bars.first().map_or(end, |(_, candle)| candle.start);
-                send(
-                    &writer,
-                    HISTORICAL_DATA,
-                    &wire::HistoricalData {
-                        req_id: Some(req_id),
-                        historical_data_bars: bars
-                            .iter()
-                            .map(|(daily, candle)| bar_message(*daily, *candle))
-                            .collect(),
-                    },
-                )?;
-                send(
-                    &writer,
-                    HISTORICAL_DATA_END,
-                    &wire::HistoricalDataEnd {
-                        req_id: Some(req_id),
-                        // Gateway 228 sends a numeric footer with epoch-format requests.
-                        start_date_str: Some(start.to_string()),
-                        end_date_str: Some(end.to_string()),
-                    },
-                )?;
+                let sent = bars.last().map_or(0, |(_, candle)| candle.start);
+                let latency = shared.options.lock().unwrap().history_latency;
+                let target = writer.clone();
+                let reply = move || -> std::io::Result<()> {
+                    send(
+                        &target,
+                        HISTORICAL_DATA,
+                        &wire::HistoricalData {
+                            req_id: Some(req_id),
+                            historical_data_bars: bars
+                                .iter()
+                                .map(|(daily, candle)| bar_message(*daily, *candle))
+                                .collect(),
+                        },
+                    )?;
+                    send(
+                        &target,
+                        HISTORICAL_DATA_END,
+                        &wire::HistoricalDataEnd {
+                            req_id: Some(req_id),
+                            // Gateway 228 sends a numeric footer with epoch-format requests.
+                            start_date_str: Some(start.to_string()),
+                            end_date_str: Some(end.to_string()),
+                        },
+                    )?;
+                    Ok(())
+                };
+                if latency.is_zero() {
+                    reply()?;
+                } else {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(latency);
+                        let _ = reply();
+                    });
+                }
                 if keep {
-                    let sent = bars.last().map_or(0, |(_, candle)| candle.start);
                     subs.lock().unwrap().insert(
                         req_id,
                         Sub::Bars {

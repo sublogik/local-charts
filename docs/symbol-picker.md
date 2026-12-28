@@ -374,7 +374,10 @@ layouts.
 The primary feed and two optional fallbacks are saved alongside the visible providers.
 An unset preference takes IBKR when a Gateway connection was saved or established and
 that provider is visible. An explicit Best match opts out. Enter resolves an exact symbol in
-priority order. An arrow selection, a mouse selection and an explicit provider prefix
+priority order. A fully specified crypto pair can resolve to an exact row in the visible
+results after a priority miss. This includes a pair typed in lowercase. A partial result or
+an unrelated stock listing must still be chosen deliberately. Pending requests for a
+different query cannot block the current result. An arrow selection, a mouse selection and an explicit provider prefix
 remain authoritative. A failed search can be retried without editing the query.
 
 The in-memory IBKR directory holds up to 128 searches for 15 minutes. It is reset on
