@@ -29336,27 +29336,6 @@ msgstr "Ocultar contratos"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "Ocultar este aviso. Las actualizaciones listas se instalarán al salir."
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "Solo datos históricos"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "Pasa el cursor sobre la sesión junto al símbolo para ver el horario y el próximo cambio. El indicador sigue la hora del mercado incluso si las cotizaciones van con retraso. Puedes ocultarlo en Configuración del gráfico → Línea de estado."
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "Los futuros continuos de IBKR solo ofrecen datos históricos. Elige un contrato con vencimiento para ver cotizaciones en tiempo real."
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -29462,13 +29441,6 @@ msgstr "Horario previsto. La disponibilidad puede variar según los festivos y l
 msgid "Search feeds"
 msgstr "Fuentes de búsqueda"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "Busca MES y pulsa Intro para ver el historial continuo. Despliega el número de contratos para elegir un vencimiento o escribe un contrato como MESH7. IBKR requiere un contrato con vencimiento para las cotizaciones en directo."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "Selecciona al menos una media móvil."
@@ -29573,3 +29545,38 @@ msgstr "Congelada"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "Sin verificar"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "Pasa el cursor sobre la sesión junto al símbolo para ver el horario. Haz clic para mantener el panel abierto. La sesión sigue el reloj de la bolsa aunque las cotizaciones lleguen con retraso. Puedes ocultarla en Ajustes del gráfico → Línea de estado."
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "Los gráficos continuos de IBKR se actualizan periódicamente. Para ver cotizaciones en la lista de seguimiento, elige un contrato con vencimiento."
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "Actualización periódica"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "Busca MES y pulsa Intro para abrir el gráfico continuo. La última vela se actualiza periódicamente. Haz clic en Continuo para ver los vencimientos o escribe MESH7 para elegir un contrato concreto. Las cotizaciones en streaming dependen de tus permisos de IBKR."
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "La vela actual se actualiza periódicamente. Para recibir cotizaciones en streaming, elige un contrato con vencimiento."

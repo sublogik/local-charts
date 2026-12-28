@@ -7,6 +7,40 @@ use crate::ui::paper::chart_trading::QUICK_TRADE_HEIGHT;
 
 /// The height of the title row, so that its middle is the header's title line.
 const TITLE_ROW: f32 = 2.0 * header_buttons::TITLE_LINE;
+/// Chevron and the small gap before it, included in the title's fit calculation.
+const CONTRACT_ARROW: f32 = 14.0;
+
+pub(super) fn contract_button(ui: &mut egui::Ui, words: String, ink: Color32) -> Response {
+    let color = ink.gamma_multiply(0.86);
+    let text = ui
+        .painter()
+        .layout_no_wrap(words.clone(), FontId::proportional(12.), color);
+    let size = Vec2::new(text.size().x + CONTRACT_ARROW, text.size().y.max(18.));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let response = crate::ui::accessibility::label(response, words)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tr!("The current candle refreshes periodically. For streaming quotes, choose a dated contract."));
+    if response.hovered() {
+        ui.painter().rect_filled(
+            rect.expand2(Vec2::new(2., 0.)),
+            4.,
+            color.gamma_multiply(0.12),
+        );
+    }
+    ui.painter().galley(
+        Pos2::new(rect.left(), rect.center().y - text.size().y * 0.5),
+        text,
+        color,
+    );
+    crate::ui::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(rect.right_center() - Vec2::new(5., 0.), Vec2::splat(10.)),
+        crate::ui::icons::Icon::ChevronDown,
+        color,
+    );
+    response
+}
+
 /// How far the star's own margins eat into the row's gaps, on each side of it.
 const STAR_TUCK: f32 = 3.0;
 
@@ -78,7 +112,8 @@ impl ChartCard {
         let ink = theme::text_on(CanvasStyle::resolve(&self.appearance.canvas).fill.head());
         let title_content_width = title_block_width - 18.0;
         let show_replay_badge = replaying && header_width >= 430.0;
-        let historical = source.is_continuous_future(symbol);
+        let continuous = source.is_continuous_future(symbol);
+        let choose_contract = continuous && !replaying && !self.preview;
         let session_badge =
             if !replaying && !self.preview && self.appearance.canvas.status_line.market_session {
                 market_hours::Badge::new(
@@ -87,7 +122,7 @@ impl ChartCard {
                     symbol,
                     current_time_ms(),
                     ink,
-                    title_content_width - if historical { 172.0 } else { 130.0 },
+                    title_content_width - if continuous { 150.0 } else { 130.0 },
                 )
             } else {
                 None
@@ -182,13 +217,17 @@ impl ChartCard {
                             .collect();
                         // A late price, or one of the user's series gone quiet, which has no
                         // letter of its own and is always said in words.
-                        let delayed = self.shown_delay(symbol, source);
-                        let late = historical || delayed.is_some() || self.shown_stale();
-                        let delay = late.then(|| {
+                        let delayed = if continuous {
+                            None
+                        } else {
+                            self.shown_delay(symbol, source)
+                        };
+                        let show_status = continuous || delayed.is_some() || self.shown_stale();
+                        let delay = show_status.then(|| {
                             let words = delayed.map_or_else(
                                 || {
-                                    if historical {
-                                        tr!("Historical data only")
+                                    if continuous {
+                                        tr!("Continuous")
                                     } else {
                                         tr!("Stale")
                                     }
@@ -196,7 +235,9 @@ impl ChartCard {
                                 },
                                 crate::model::labels::data_delay,
                             );
-                            let word_width = gap + measure(ui, &words, 12.0);
+                            let word_width = gap
+                                + measure(ui, &words, 12.0)
+                                + if choose_contract { CONTRACT_ARROW } else { 0. };
                             let widths = DelayWidths {
                                 words: word_width,
                                 badge: delayed.map_or(word_width, |_| {
@@ -278,16 +319,22 @@ impl ChartCard {
                             (Some(DelayMark::Badge), Some((Some(delayed), _, _))) => {
                                 crate::ui::kit::delay_badge(ui, delayed);
                             }
+                            (Some(_), Some((_, words, _))) if choose_contract => {
+                                let button = contract_button(ui, words, ink);
+                                controls.push(button.rect);
+                                action.contracts_requested |= button.clicked();
+                            }
                             (Some(_), Some((delayed, words, _))) => {
-                                ui.label(
-                                    egui::RichText::new(words)
-                                        .size(12.0)
-                                        .color(crate::ui::kit::Tone::Warning.text()),
-                                )
+                                let color = if continuous {
+                                    ink.gamma_multiply(0.86)
+                                } else {
+                                    crate::ui::kit::Tone::Warning.text()
+                                };
+                                ui.label(egui::RichText::new(words).size(12.0).color(color))
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
-                                    None if historical => {
-                                        tr!("Choose a dated contract to see quotes.")
+                                    None if continuous => {
+                                        tr!("The current candle refreshes periodically. For streaming quotes, choose a dated contract.")
                                     }
                                     None => tr!("No new data for longer than expected"),
                                 });
@@ -330,7 +377,9 @@ impl ChartCard {
                             response.on_hover_text(tr!("Historical replay"));
                         }
                         if let Some(session) = session_badge {
-                            controls.push(session.paint(ui));
+                            let id =
+                                ui.make_persistent_id(("market-session", drag_id, source, symbol));
+                            controls.push(session.paint(ui, id, action));
                         }
                         if let Some((text, color)) = &inline_change {
                             ui.label(egui::RichText::new(text).size(12.0).color(*color));

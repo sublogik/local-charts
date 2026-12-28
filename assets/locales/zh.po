@@ -29104,27 +29104,6 @@ msgstr "隐藏合约"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "隐藏此通知。退出时仍会安装已就绪的更新。"
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "仅历史数据"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "将鼠标悬停在代码旁的交易时段上，即可查看日程和下次切换时间。即使报价延迟，标记也遵循市场时钟。可在“图表设置 → 状态行”中隐藏。"
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "IBKR 连续期货仅提供历史数据。请选择有到期日的合约查看实时报价。"
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -29230,13 +29209,6 @@ msgstr "以上为计划交易时间，节假日和数据源可能影响实际可
 msgid "Search feeds"
 msgstr "搜索数据源"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "搜索 MES 并按 Enter 查看连续合约历史。点击合约数量展开列表，选择到期日，或直接输入 MESH7 等合约代码。IBKR 的实时报价需要指定到期日的合约。"
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "请至少选择一条移动平均线。"
@@ -29341,3 +29313,38 @@ msgstr "已冻结"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "未核实"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "将鼠标悬停在代码旁的交易时段上可查看交易时间。点击可固定面板。即使报价延迟，时段也会按交易所时间显示。可在图表设置 → 状态栏中将其隐藏。"
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "IBKR 连续合约图表会定期更新。如需在自选列表中查看报价，请选择有到期日的合约。"
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "定期更新"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "搜索 MES 并按 Enter 打开连续合约图表。最新 K 线会定期更新。点击图表中的“连续合约”查看到期日，或输入 MESH7 选择特定合约。能否接收流式报价取决于你的 IBKR 权限。"
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "当前 K 线会定期更新。如需流式报价，请选择有到期日的合约。"

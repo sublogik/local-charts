@@ -48,8 +48,12 @@ delivery while listed. A missing month never selects another delivery.
   to reach the cutoff and trim locally, excluding a candle that was still forming at that cutoff.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
-- **Live prices.** Continuous roots do not open `keepUpToDate` or quote subscriptions. Select a
-  dated contract for live quotes, paper orders or strategy simulation. Simulation also requires
+- **Current prices.** A continuous chart refreshes its latest candle from IBKR history. The cache
+  can reuse an answer for up to 30 seconds within a bar. This is a reuse limit, not a guarantee of
+  price freshness. The countdown runs only for a candle in the current interval. Continuous roots
+  do not open `keepUpToDate` or quote subscriptions. Click **Continuous** or the session badge →
+  **Show contracts** to see this root's expiries. Select a dated contract for streaming quotes,
+  paper orders or strategy simulation. Simulation also requires
   known contract terms. Existing paper positions and working orders retain their original size
   until closed or canceled.
 

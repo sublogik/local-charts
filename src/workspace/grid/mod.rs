@@ -27,6 +27,7 @@ use std::collections::{HashMap, HashSet};
 enum ChartCommand {
     Focus(u64),
     Settings(u64),
+    Contracts(u64),
     Remove(u64),
     Indicator(u64, crate::ui::chart::indicator_action::Action),
     /// A button of a chart's error card.
@@ -657,6 +658,9 @@ impl ChartWorkspace {
                 if drawn.settings_requested {
                     commands.push(ChartCommand::Settings(chart_id));
                 }
+                if drawn.contracts_requested {
+                    commands.push(ChartCommand::Contracts(chart_id));
+                }
                 if drawn.toggle_favorite {
                     favorite_toggles.push(chart_id);
                 }
@@ -757,6 +761,7 @@ impl ChartWorkspace {
             match command {
                 ChartCommand::Focus(chart_id) => self.focus_chart(chart_id),
                 ChartCommand::Remove(chart_id) => self.removing_chart = Some(chart_id),
+                ChartCommand::Contracts(chart_id) => self.open_contract_picker(chart_id),
                 ChartCommand::Settings(chart_id) => {
                     self.settings_state = ChartSettingsState::default();
                     self.settings_chart = Some(chart_id);

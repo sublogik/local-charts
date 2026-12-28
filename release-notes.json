@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "version": "1.6.1",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Click a session such as Overnight to keep the trading hours, exchange time and next session change on screen. Click the badge again, click outside or press Esc to close it.",
+            "de": "Klicke auf eine Sitzung wie „Nachthandel“, um Handelszeiten, Börsenzeit und den nächsten Sitzungswechsel einzublenden. Schließe die Ansicht mit einem weiteren Klick auf die Anzeige, einem Klick daneben oder Esc.",
+            "es": "Haz clic en una sesión como Nocturno para mantener a la vista el horario, la hora de la bolsa y el próximo cambio de sesión. Vuelve a hacer clic en la etiqueta, haz clic fuera o pulsa Esc para cerrar el panel.",
+            "hi": "ट्रेडिंग के घंटे, एक्सचेंज का समय और अगला सत्र बदलाव स्क्रीन पर बनाए रखने के लिए ओवरनाइट जैसे सत्र पर क्लिक करें। पैनल बंद करने के लिए बैज पर दोबारा क्लिक करें, बाहर क्लिक करें या Esc दबाएँ।",
+            "pl": "Kliknij sesję, np. Handel nocny, aby godziny handlu, czas giełdy i następna zmiana sesji pozostały widoczne. Aby zamknąć panel, kliknij ponownie etykietę, kliknij poza panelem lub naciśnij Esc.",
+            "ru": "Нажмите на сессию, например «Ночные торги», чтобы закрепить часы торгов, время биржи и следующую смену сессии. Нажмите на значок ещё раз, щёлкните вне панели или нажмите Esc, чтобы закрыть её.",
+            "zh": "点击“夜盘”等交易时段，可持续显示交易时间、交易所当地时间和下次时段切换时间。再次点击时段、点击面板外或按 Esc 即可关闭。",
+            "zh-Hant": "點擊「夜盤」等交易時段，可持續顯示交易時間、交易所當地時間與下次時段切換時間。再次點擊時段、點擊面板外或按 Esc 即可關閉。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "IBKR continuous futures now explain how the latest candle refreshes. Click Continuous on the chart to see the available dated contracts.",
+            "de": "Fortlaufende IBKR-Futures erklären jetzt, wie die letzte Kerze aktualisiert wird. Klicke im Chart auf „Fortlaufend“, um die verfügbaren Kontrakte mit Verfallsdatum zu sehen.",
+            "es": "Los futuros continuos de IBKR ahora explican cómo se actualiza la última vela. Haz clic en Continuo en el gráfico para ver los contratos con vencimiento disponibles.",
+            "hi": "IBKR के निरंतर फ़्यूचर्स में अब दिखता है कि आखिरी कैंडल कैसे अपडेट होती है। उपलब्ध एक्सपायरी वाले अनुबंध देखने के लिए चार्ट पर निरंतर पर क्लिक करें।",
+            "pl": "Przy kontraktach ciągłych IBKR znajdziesz teraz opis aktualizacji ostatniej świecy. Kliknij Ciągły na wykresie, aby zobaczyć dostępne kontrakty z datami wygaśnięcia.",
+            "ru": "Для непрерывных фьючерсов IBKR теперь поясняется, как обновляется последняя свеча. Нажмите «Непрерывный» на графике для просмотра доступных контрактов с датами экспирации.",
+            "zh": "IBKR 连续期货合约现在会说明最新 K 线如何更新。点击图表中的“连续合约”即可查看可用的到期合约。",
+            "zh-Hant": "IBKR 連續期貨合約現在會說明最新 K 線如何更新。點擊圖表中的「連續合約」即可查看有到期日的可用合約。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-27",
       "changes": [

@@ -2905,7 +2905,7 @@ fn futures_enter_uses_real_continuous_and_arrow_keys_reach_exact_dated_contracts
     // Before the host can deliver any quote, the preview already knows this is history only.
     rig.picker.caches.preview = true;
     rig.settle();
-    rig.at_text("Historical data only");
+    rig.at_text("Periodic updates");
     rig.picker.caches.preview = false;
     let output = rig.key(Key::Enter, Modifiers::NONE);
     assert!(
@@ -3219,6 +3219,15 @@ fn feed_defaults_restore_a_saved_gateway_and_an_explicit_prefix_can_reach_it_onc
         rig.picker.highlighted().unwrap().symbol,
         "MES@CME.USD.CONTFUT.1"
     );
+    assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
+    // The chart's shortcut goes straight to this venue's expiries even with IBKR hidden.
+    rig.picker.open_contracts("MES@CME.USD.CONTFUT.1");
+    rig.settle();
+    assert_eq!(rig.picker.scope, Scope::Futures);
+    assert_eq!(rig.names().len(), 8);
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    let pick = rig.key(Key::Enter, Modifiers::NONE);
+    assert!(matches!(pick, Some(Output::Replace(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1"));
     assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
     rig.picker.open_typed("MES");
     rig.settle();

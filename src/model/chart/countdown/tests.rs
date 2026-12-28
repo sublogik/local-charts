@@ -404,12 +404,27 @@ fn yahoo_remaining(symbol: &str, timeframe: Timeframe, market_ms: i64) -> Option
 fn a_yahoo_future_pair_and_stock_count_down_but_an_option_or_foreign_listing_does_not() {
     let candles = ChartType::Candles;
     assert!(eligible(candles, DataSource::Yahoo, "GC=F"));
+    assert!(eligible(candles, DataSource::Ibkr, "MESH7@CME.USD.FUT.1"));
+    assert!(eligible(candles, DataSource::Ibkr, "MES@CME.USD.CONTFUT.1"));
     assert!(eligible(candles, DataSource::Yahoo, "EURUSD=X"));
     assert!(eligible(candles, DataSource::Yahoo, "AAPL"));
     assert!(eligible(candles, DataSource::Yahoo, "^GSPC"));
     assert!(eligible(candles, DataSource::Alpaca, "AAPL"));
     assert!(!eligible(ChartType::Renko, DataSource::Yahoo, "GC=F"));
     assert!(!eligible(ChartType::Range, DataSource::Alpaca, "AAPL"));
+}
+
+#[test]
+fn a_refreshing_continuous_bar_counts_down_only_while_current() {
+    let minute = Timeframe::MINUTE_1;
+    let now = utc(2026, 12, 28, 2, 4, 10);
+    let current = candle(minute, now);
+    let mut chart = input(minute, Some(&current), now);
+    chart.source = DataSource::Ibkr;
+    chart.symbol = "MES@CME.USD.CONTFUT.1";
+    assert_eq!(Countdown::resolve(&chart).unwrap().remaining_ms, 50_000);
+    chart.now_ms += MINUTE_MS;
+    assert!(Countdown::resolve(&chart).is_none());
 }
 
 #[test]

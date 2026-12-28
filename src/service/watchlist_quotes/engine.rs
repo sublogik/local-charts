@@ -491,7 +491,7 @@ impl Engine {
             if self.supply_for(instrument) == Supply::None && !self.known.contains_key(key) {
                 let reason = if instrument.source.is_continuous_future(&instrument.symbol) {
                     tr!(
-                        "IBKR continuous futures have historical data only. Choose a dated contract for live quotes."
+                        "IBKR continuous charts refresh periodically. Choose a dated contract for watchlist quotes."
                     )
                 } else if instrument.symbol.starts_with("portfolio:") {
                     tr!("Portfolio cards have no market quote")

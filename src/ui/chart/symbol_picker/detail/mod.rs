@@ -535,7 +535,7 @@ fn price_line(
     let shown = quote.map(WatchlistQuote::shown).unwrap_or_default();
     let Some(last) = shown.last else {
         let text = match quote {
-            _ if continuous => tr!("Historical data only"),
+            _ if continuous => tr!("Periodic updates"),
             Some(quote) if quote.note.is_some() => quote.note.as_deref().unwrap_or_default(),
             Some(quote) if quote.freshness == Freshness::Unsupported => {
                 tr!("No quotes for this market")

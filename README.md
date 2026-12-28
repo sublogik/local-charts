@@ -77,10 +77,10 @@ With a chart focused, type a company name or ticker. Use the top row for numeric
 
 Type **MES** and press **Enter** to open the continuous series when Interactive Brokers offers one. Use the arrow beside the contract count to see listed expiries. **→** expands the list, **←** collapses it and **↑** or **↓** selects a row. Type **MESH7** or **MESH2027** to go directly to a March 2027 listing if it is available. **IBKR:MES** searches just that provider.
 
-The continuous series is for historical charts. Select a dated contract for quotes, subject to your [IBKR market data access and continuous futures rules](https://www.interactivebrokers.com/docs/tws-api/contracts/futures). Looking up the list uses contract details and opens no quote streams.
+The latest candle on a continuous chart refreshes periodically. Local Charts can reuse the same IBKR response for up to 30 seconds. Click **Continuous** beside the symbol to see the available expiries. Choose a dated contract for streaming quotes, subject to your [IBKR market data permissions](https://www.interactivebrokers.com/docs/tws-api/contracts/futures). Looking up the list uses contract details and opens no quote streams.
 
 - **Feeds** controls which providers appear in symbol search. Keep only the feeds you use or choose **Restore defaults**. Your choices are saved on this device. A provider prefix works for a single search even when that provider is hidden.
-- **Market session** shows the scheduled phase beside each supported chart symbol. Hover for the market clock, timeline and next change. A market can be open while your prices are delayed. Use **Chart settings → Status line** to hide the badge.
+- **Market session** shows the scheduled phase beside each supported chart symbol. Hover for the market clock, timeline and next change. Click the badge to keep the panel open. Press **Esc** or click outside to close it. A market can be open while your prices are delayed. Use **Chart settings → Status line** to hide the badge.
 - A long average needs that many bars of its own timeframe. A recently listed future may have no 200-month average. Hover over the indicator status for missing periods.
 
 ![Local Charts on Windows with the MES continuous series and the list of dated contracts expanded over three charts](docs/images/windows-futures.png)

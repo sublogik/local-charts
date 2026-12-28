@@ -29398,27 +29398,6 @@ msgstr "Kontrakte ausblenden"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "Hinweis ausblenden. Bereitstehende Updates werden beim Beenden trotzdem installiert."
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "Nur historische Daten"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "Zeige auf die Sitzung neben dem Symbol, um den Handelsplan und den nächsten Wechsel zu sehen. Die Anzeige folgt auch bei verzögerten Kursen der Marktzeit. Unter Chart-Einstellungen → Statuszeile kannst du sie ausblenden."
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "Für fortlaufende IBKR-Futures sind nur historische Daten verfügbar. Für Echtzeitkurse einen Kontrakt mit Verfallsdatum wählen."
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -29524,13 +29503,6 @@ msgstr "Regulärer Zeitplan. Feiertage und Datenquelle können die Verfügbarkei
 msgid "Search feeds"
 msgstr "Quellen für die Suche"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "Suche nach MES und drücke die Eingabetaste, um den fortlaufenden Kursverlauf zu öffnen. Klicke auf die Kontraktanzahl und wähle einen Verfallstermin oder gib einen Kontrakt wie MESH7 ein. IBKR benötigt für Live-Kurse einen Kontrakt mit Verfallstermin."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "Mindestens einen gleitenden Durchschnitt auswählen."
@@ -29635,3 +29607,38 @@ msgstr "Eingefroren"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "Unbestätigt"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "Zeige auf die Sitzung neben dem Symbol, um die Handelszeiten zu sehen. Klicke darauf, um die Ansicht offen zu halten. Die Sitzung folgt auch bei verzögerten Kursen der Börsenzeit. Unter Chart-Einstellungen → Statuszeile kannst du sie ausblenden."
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "Fortlaufende IBKR-Charts werden regelmäßig aktualisiert. Für Kurse in der Watchlist wähle einen Kontrakt mit Verfallsdatum."
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "Regelmäßige Aktualisierung"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "Suche nach MES und drücke die Eingabetaste für den fortlaufenden Chart. Die letzte Kerze wird regelmäßig aktualisiert. Klicke im Chart auf „Fortlaufend“, um die Verfallstermine zu sehen, oder gib MESH7 für einen bestimmten Kontrakt ein. Streaming-Kurse hängen von deinen IBKR-Berechtigungen ab."
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "Die aktuelle Kerze wird regelmäßig aktualisiert. Wähle für Streaming-Kurse einen Kontrakt mit Verfallsdatum."

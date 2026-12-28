@@ -228,6 +228,23 @@ pub(super) fn group(
 }
 
 impl SymbolPicker {
+    /// An explicit lookup, like typing the prefix, works for a hidden source without
+    /// changing feed preferences. Only unfold the chart's venue and currency.
+    pub fn open_contracts(&mut self, symbol: &str) {
+        let Some(listing) =
+            ibkr_listing::parse(symbol).filter(|listing| listing.kind == Kind::ContinuousFuture)
+        else {
+            return;
+        };
+        self.open_typed(&format!("IBKR:{}", listing.ticker));
+        self.set_scope(super::Scope::Futures);
+        self.expanded_futures.insert(Key {
+            root: listing.ticker.to_owned(),
+            exchange: listing.exchange.to_owned(),
+            currency: listing.currency.to_owned(),
+        });
+    }
+
     pub(super) fn fold_family(&mut self, family: &Family) {
         self.pending_future = None;
         if family.count == 0 {
@@ -336,7 +353,7 @@ pub(super) fn row(
     replacing: Option<&str>,
 ) -> (Response, RowOutput) {
     let history = if family.pick_continuous {
-        tr!("Historical data only")
+        tr!("Periodic updates")
     } else {
         tr!("Choose a dated contract to see quotes.")
     };

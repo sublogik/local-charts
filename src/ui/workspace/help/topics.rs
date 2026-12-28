@@ -151,13 +151,13 @@ impl Topic {
             Self::Ibkr => Some((
                 tr!("Futures"),
                 tr!(
-                    "Search for MES and press Enter for continuous history. Expand the contract count to choose an expiry, or type a contract such as MESH7. IBKR requires a dated contract for live quotes."
+                    "Search for MES and press Enter for the continuous chart. Its latest candle refreshes periodically. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
                 ),
             )),
             Self::Sessions => Some((
                 tr!("Market session"),
                 tr!(
-                    "Hover over the session beside a symbol for the schedule and the next change. The badge follows the market clock even when quotes are delayed. Hide it in Chart Settings → Status line."
+                    "Hover over the session next to the symbol for trading hours. Click to keep the panel open. The session follows the exchange clock even when quotes are delayed. Hide it in Chart Settings → Status line."
                 ),
             )),
             Self::Studies => Some((

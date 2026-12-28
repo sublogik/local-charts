@@ -29434,27 +29434,6 @@ msgstr "अनुबंध छिपाएँ"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "यह सूचना छिपाएँ। तैयार अपडेट फिर भी बाहर निकलते समय इंस्टॉल होंगे।"
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "केवल ऐतिहासिक डेटा"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "समय और अगला बदलाव देखने के लिए सिंबल के पास सत्र पर कर्सर ले जाएँ। देर से भाव मिलने पर भी बैज बाज़ार के समय के अनुसार चलता है। इसे चार्ट सेटिंग → स्थिति पंक्ति में छिपाएँ।"
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "IBKR के निरंतर फ़्यूचर्स में केवल ऐतिहासिक डेटा मिलता है। लाइव भाव के लिए निश्चित समाप्ति तिथि वाला अनुबंध चुनें।"
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -29560,13 +29539,6 @@ msgstr "ये निर्धारित समय हैं। छुट्�
 msgid "Search feeds"
 msgstr "खोज के लिए फ़ीड"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "निरंतर इतिहास के लिए MES खोजें और Enter दबाएँ। समाप्ति तिथि चुनने के लिए अनुबंधों की संख्या पर क्लिक करें या MESH7 जैसा अनुबंध लिखें। IBKR में लाइव भावों के लिए निश्चित समाप्ति तिथि वाला अनुबंध ज़रूरी है।"
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "कम से कम एक मूविंग एवरेज चुनें।"
@@ -29671,3 +29643,38 @@ msgstr "स्थिर"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "अपुष्ट"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "ट्रेडिंग के घंटे देखने के लिए सिंबल के पास सत्र पर कर्सर रखें। पैनल खुला रखने के लिए क्लिक करें। भाव देर से आने पर भी सत्र एक्सचेंज के समय के अनुसार दिखता है। इसे चार्ट सेटिंग्स → स्टेटस लाइन में छिपाएँ।"
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "IBKR के निरंतर चार्ट समय-समय पर अपडेट होते हैं। वॉचलिस्ट में भाव देखने के लिए एक्सपायरी वाला अनुबंध चुनें।"
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "समय-समय पर अपडेट"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "निरंतर चार्ट खोलने के लिए MES खोजें और Enter दबाएँ। आखिरी कैंडल समय-समय पर अपडेट होती है। एक्सपायरी देखने के लिए चार्ट पर निरंतर पर क्लिक करें या किसी खास अनुबंध के लिए MESH7 टाइप करें। स्ट्रीमिंग भाव आपकी IBKR अनुमतियों पर निर्भर हैं।"
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "मौजूदा कैंडल समय-समय पर अपडेट होती है। स्ट्रीमिंग भाव देखने के लिए एक्सपायरी वाला अनुबंध चुनें।"

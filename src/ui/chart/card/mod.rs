@@ -111,6 +111,8 @@ fn visible_price_move(
 pub struct ChartCardAction {
     pub focus_requested: bool,
     pub settings_requested: bool,
+    /// Open the dated contracts of this chart's continuous series.
+    pub contracts_requested: bool,
     /// CoinMarketCap charts have no settings sheet, so removal lives in the header.
     pub remove_requested: bool,
     /// A header SELL / BUY pill was clicked: open the order ticket on that side.

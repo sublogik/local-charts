@@ -31905,27 +31905,6 @@ msgstr "Ukryj kontrakty"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "Ukryj powiadomienie. Gotowe aktualizacje nadal będą instalowane przy wyjściu."
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "Tylko dane historyczne"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "Najedź na sesję obok symbolu, aby sprawdzić harmonogram i następną zmianę. Oznaczenie odpowiada czasowi rynku także przy opóźnionych notowaniach. Ukryjesz je w Ustawieniach wykresu → Wiersz stanu."
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "Dla ciągłych kontraktów terminowych IBKR dostępne są tylko dane historyczne. Aby zobaczyć notowania na żywo, wybierz kontrakt z datą wygaśnięcia."
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -32031,13 +32010,6 @@ msgstr "Planowe godziny handlu. Dostępność zależy od dni wolnych i źródła
 msgid "Search feeds"
 msgstr "Źródła wyszukiwania"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "Wyszukaj MES i naciśnij Enter, aby zobaczyć historię ciągłą. Rozwiń listę pod liczbą kontraktów i wybierz termin wygaśnięcia lub wpisz kod, np. MESH7. Do bieżących notowań IBKR wymaga kontraktu z terminem wygaśnięcia."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "Wybierz co najmniej jedną średnią kroczącą."
@@ -32142,3 +32114,38 @@ msgstr "Zamrożone"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "Niepotwierdzone"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "Najedź na sesję obok symbolu, aby zobaczyć godziny handlu. Kliknij, aby pozostawić panel otwarty. Sesja uwzględnia czas giełdy nawet przy opóźnionych notowaniach. Ukryjesz ją w Ustawienia wykresu → Linia statusu."
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "Wykresy ciągłe IBKR odświeżają się okresowo. Aby widzieć notowania na liście obserwowanych, wybierz kontrakt z datą wygaśnięcia."
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "Okresowe aktualizacje"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "Wyszukaj MES i naciśnij Enter, aby otworzyć wykres ciągły. Ostatnia świeca odświeża się okresowo. Kliknij Ciągły na wykresie, aby zobaczyć daty wygaśnięcia, lub wpisz MESH7, aby wybrać konkretny kontrakt. Notowania strumieniowe zależą od uprawnień w IBKR."
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "Bieżąca świeca odświeża się okresowo. Aby odbierać notowania strumieniowe, wybierz kontrakt z datą wygaśnięcia."

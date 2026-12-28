@@ -4,6 +4,13 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.6.1 (2026-12-27)
+
+### Fixed
+
+- Click a session such as Overnight to keep the trading hours, exchange time and next session change on screen. Click the badge again, click outside or press Esc to close it.
+- IBKR continuous futures now explain how the latest candle refreshes. Click Continuous on the chart to see the available dated contracts.
+
 ## 1.6.0 (2026-12-27)
 
 ### New

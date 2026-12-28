@@ -109,6 +109,11 @@ impl Countdown {
         // it; once the bar has rolled over, the candle is behind and only the clock speaks.
         let opened = grid.bucket_start_ms(input.timeframe, market_ms);
         let forming = opened == newest.open_time;
+        // A repeated IBKR history response can be fresh even if its last
+        // candle is from a prior interval. Do not time a missing bar.
+        if !forming && input.source.is_continuous_future(input.symbol) {
+            return None;
+        }
         if forming && (newest.close_time + 1 - next_ms).abs() > CLOSE_TOLERANCE_MS {
             return None;
         }

@@ -55,7 +55,7 @@ impl SymbolPicker {
             quotes.coordinator.release(owner);
             return Some(WatchlistQuote {
                 freshness: Freshness::Unsupported,
-                note: Some(tr!("Historical data only").to_owned()),
+                note: Some(tr!("Periodic updates").to_owned()),
                 ..WatchlistQuote::default()
             });
         }

@@ -21,6 +21,17 @@ impl ChartWorkspace {
         self.symbol_picker.open(&current, source);
     }
 
+    /// A session popup may extend over another pane. Always target its owner.
+    pub(in crate::workspace) fn open_contract_picker(&mut self, chart_id: u64) {
+        if let Some(index) = self.chart_index(chart_id) {
+            let chart = &self.charts[index];
+            if chart.source.is_continuous_future(&chart.symbol) {
+                self.symbol_picker.open_contracts(&chart.symbol);
+                self.focus_chart(chart_id);
+            }
+        }
+    }
+
     /// Opens the picker to add a chart (the new-tab page's search).
     pub(in crate::workspace) fn open_add_picker(&mut self) {
         self.symbol_picker.open_add();
@@ -257,6 +268,56 @@ mod tests {
         workspace.focused = Some(eth);
         workspace.open_symbol_picker();
         assert_eq!(workspace.symbol_picker.query(), "ETHUSDT");
+    }
+
+    #[test]
+    fn a_continuous_charts_header_and_its_session_panel_both_reach_its_contracts() {
+        use crate::workspace::chart::snapshot::select_tests::Rig;
+        for via_session in [false, true] {
+            let mut grid = Rig::new(&["BTCUSDT", "ETHUSDT"]).with_studio();
+            let chart = &mut grid.workspace.charts[1];
+            chart.source = DataSource::Ibkr;
+            chart.symbol = "MES@CME.USD.CONTFUT.1".to_owned();
+            grid.workspace.focus_chart(grid.ids[0]);
+            grid.settle();
+            let click = |grid: &mut Rig, at| {
+                grid.press(at);
+                grid.release(at);
+                grid.settle();
+            };
+            if via_session {
+                let session = ["Market open", "Market closed"]
+                    .iter()
+                    .filter_map(|name| grid.labels.get(*name))
+                    .map(|rect| rect.center())
+                    .find(|at| {
+                        grid.card(1)
+                            .header_control_rects()
+                            .iter()
+                            .any(|rect| rect.contains(*at))
+                    })
+                    .unwrap_or_else(|| panic!("no CME session control in {:?}", grid.labels));
+                click(&mut grid, session);
+                assert!(egui::Popup::is_any_open(&grid.ctx));
+                grid.escape();
+                grid.settle();
+                assert!(!egui::Popup::is_any_open(&grid.ctx));
+                click(&mut grid, session);
+                grid.workspace.focus_chart(grid.ids[0]);
+            }
+            let at = grid.label_at(if via_session {
+                "Show contracts"
+            } else {
+                "Continuous"
+            });
+            click(&mut grid, at);
+            assert!(!egui::Popup::is_any_open(&grid.ctx));
+            assert!(grid.workspace.symbol_picker.is_open());
+            assert_eq!(grid.workspace.symbol_picker.query(), "IBKR:MES");
+            assert_eq!(grid.workspace.resolved_focused_id(), Some(grid.ids[1]));
+            assert_eq!(grid.workspace.charts[0].symbol, "BTCUSDT");
+            assert_eq!(grid.workspace.charts[1].symbol, "MES@CME.USD.CONTFUT.1");
+        }
     }
 
     #[test]

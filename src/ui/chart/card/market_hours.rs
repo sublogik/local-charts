@@ -20,7 +20,7 @@ pub(super) struct Badge {
     phase: Phase,
     now: i64,
     source: DataSource,
-    historical: bool,
+    continuous: bool,
     text: Option<Arc<Galley>>,
     ink: Color32,
 }
@@ -74,7 +74,7 @@ impl Badge {
             phase,
             now,
             source,
-            historical: source.is_continuous_future(symbol),
+            continuous: source.is_continuous_future(symbol),
             text,
             ink,
         })
@@ -84,8 +84,19 @@ impl Badge {
         self.text.as_ref().map_or(16.0, |g| g.size().x + 23.0)
     }
 
-    pub(super) fn paint(self, ui: &mut Ui) -> Rect {
-        let (rect, response) = ui.allocate_exact_size(vec2(self.width(), 18.0), Sense::hover());
+    pub(super) fn paint(
+        self,
+        ui: &mut Ui,
+        id: egui::Id,
+        action: &mut super::ChartCardAction,
+    ) -> Rect {
+        let (_, rect) = ui.allocate_space(vec2(self.width(), 18.0));
+        let response = crate::ui::accessibility::label(
+            ui.interact(rect, id, Sense::click()),
+            title(self.phase, true),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let pinned = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
         if self.hours != Hours::Continuous {
             ui.ctx().request_repaint_after(Duration::from_millis(
                 (MINUTE - self.now.rem_euclid(MINUTE)) as u64,
@@ -96,7 +107,11 @@ impl Badge {
         painter.rect_filled(
             rect,
             4.0,
-            color.gamma_multiply(if response.hovered() { 0.23 } else { 0.13 }),
+            color.gamma_multiply(if pinned || response.hovered() {
+                0.23
+            } else {
+                0.13
+            }),
         );
         let center = pos2(rect.left() + 8.0, rect.center().y);
         if self.phase == Phase::Closed {
@@ -114,7 +129,31 @@ impl Badge {
                 self.ink,
             );
         }
-        response.on_hover_ui(|ui| popover(ui, self.hours, self.source, self.now, self.historical));
+        let popup = egui::Popup::from_toggle_button_response(&response)
+            .frame(kit::menu_frame().inner_margin(egui::Margin::same(12)))
+            .gap(5.)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+        let details = |ui: &mut Ui| popover(ui, self.hours, self.source, self.now, self.continuous);
+        let shown = kit::show_popup(&response, popup, |ui| {
+            details(ui);
+            if self.continuous && kit::push_button(ui, None, tr!("Show contracts"), true).clicked()
+            {
+                action.contracts_requested = true;
+                ui.close();
+            }
+        });
+        // A second click or Escape should actually dismiss the panel, even if the
+        // pointer stays put long enough to trigger the hover preview again.
+        let hover_block = id.with("suppress-preview");
+        if shown.is_some() {
+            ui.data_mut(|data| data.insert_temp(hover_block, true));
+        } else if !response.contains_pointer() {
+            ui.data_mut(|data| data.remove::<bool>(hover_block));
+        } else if !egui::Popup::is_any_open(ui.ctx())
+            && !ui.data(|data| data.get_temp::<bool>(hover_block).unwrap_or_default())
+        {
+            response.on_hover_ui(details);
+        }
         rect
     }
 }
@@ -181,7 +220,7 @@ fn pair(ui: &mut Ui, first: &str, second: &str, strong: bool) {
     ui.painter().galley(b, second, theme::text_secondary());
 }
 
-fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, historical: bool) {
+fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, continuous: bool) {
     ui.set_width(284.0_f32.min((ui.ctx().content_rect().width() - 40.).max(140.)));
     ui.spacing_mut().item_spacing.y = 6.;
     let phase = hours.phase(now);
@@ -244,15 +283,17 @@ fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, historical: 
     pair(
         ui,
         source.display_name(),
-        if historical {
-            tr!("Historical data only")
+        if continuous {
+            tr!("Periodic updates")
         } else {
             tr!("Trading hours")
         },
         false,
     );
-    let hint = if historical {
-        tr!("Choose a dated contract to see quotes.")
+    let hint = if continuous {
+        tr!(
+            "The current candle refreshes periodically. For streaming quotes, choose a dated contract."
+        )
     } else if hours == Hours::Continuous {
         tr!("Trades around the clock. Feed availability may vary.")
     } else {
@@ -275,7 +316,56 @@ mod tests {
     use local_charts_market_core::calendar::days_from_civil;
 
     #[test]
-    #[ignore = "render the native session hover with an offline clock"]
+    fn the_session_pins_until_dismissed_even_in_a_compact_header() {
+        use crate::ui::render_tests::Clicker;
+        let monday = days_from_civil(2026, 12, 28) * DAY;
+        for room in [180., 16.] {
+            let mut rig = Clicker::new(vec2(480., 320.));
+            let mut body = |ui: &mut Ui| {
+                let mut action = Default::default();
+                Badge::new(
+                    ui,
+                    DataSource::Ibkr,
+                    "NVDA",
+                    monday + 100 * MINUTE,
+                    theme::text_primary(),
+                    room,
+                )
+                .unwrap()
+                .paint(ui, ui.make_persistent_id("session"), &mut action);
+                assert!(!action.contracts_requested);
+            };
+            rig.frame(vec![], &mut body);
+            let at = rig.rect_of("Overnight").center();
+            let away = pos2(450., 300.);
+            rig.click_at(at, &mut body);
+            rig.frame(vec![egui::Event::PointerMoved(away)], &mut body);
+            assert!(rig.popup_open());
+            assert!(rig.words().iter().any(|s| s == "Trading hours"));
+            rig.click_at(at, &mut body);
+            for _ in 0..12 {
+                rig.frame(vec![], &mut body);
+            }
+            assert!(!rig.popup_open());
+            assert!(rig.rects_of("Trading hours").is_empty());
+            rig.click_at(at, &mut body);
+            assert!(rig.popup_open());
+            rig.click_at(away, &mut body);
+            assert!(!rig.popup_open());
+            rig.frame(vec![egui::Event::PointerMoved(at)], &mut body);
+            for _ in 0..12 {
+                rig.frame(vec![], &mut body);
+            }
+            assert!(!rig.popup_open());
+            assert!(
+                !rig.rects_of("Trading hours").is_empty(),
+                "hover returns after leaving"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "render the native session panel with an offline clock"]
     fn gallery_of_market_sessions() {
         let _restore = theme::RestoreDefaultTheme;
         let monday = days_from_civil(2026, 12, 28) * DAY;
@@ -285,11 +375,11 @@ mod tests {
             ("pre", 622, "NVDA", false),
             ("open", 935, "NVDA", false),
             ("post", 1320, "NVDA", false),
-            ("future", 1350, "MES@CME.USD.CONTFUT.711280073", false),
+            ("future", 110, "MES@CME.USD.CONTFUT.711280073", false),
             ("light", 935, "NVDA", true),
             ("seoul", 100, "000660@KRX.KRW.135790", false),
         ] {
-            let mut screen = Screen::new(vec2(400., 246.));
+            let mut screen = Screen::new(vec2(480., 315.));
             if light {
                 theme::apply(&screen.ctx, theme::AppTheme::Light);
             }
@@ -301,7 +391,7 @@ mod tests {
                         .fill(theme::background())
                         .inner_margin(12)
                         .show(ui, |ui| {
-                            ui.set_min_size(vec2(376., 222.));
+                            ui.set_min_size(vec2(456., 291.));
                             ui.horizontal(|ui| {
                                 ui.label(
                                     egui::RichText::new(DataSource::Ibkr.display_symbol(symbol))
@@ -313,6 +403,13 @@ mod tests {
                                         .size(12.0)
                                         .color(theme::text_secondary()),
                                 );
+                                if DataSource::Ibkr.is_continuous_future(symbol) {
+                                    super::super::header::contract_button(
+                                        ui,
+                                        tr!("Continuous").to_owned(),
+                                        theme::text_primary(),
+                                    );
+                                }
                                 let r = Badge::new(
                                     ui,
                                     DataSource::Ibkr,
@@ -322,17 +419,35 @@ mod tests {
                                     180.,
                                 )
                                 .unwrap()
-                                .paint(ui);
+                                .paint(
+                                    ui,
+                                    egui::Id::unique("session"),
+                                    &mut Default::default(),
+                                );
                                 center.set(r.center());
                             });
                         });
                 })
             };
             frame(&mut screen, vec![]);
-            let mut output = frame(&mut screen, vec![egui::Event::PointerMoved(center.get())]);
+            let at = center.get();
+            frame(&mut screen, vec![egui::Event::PointerMoved(at)]);
+            for pressed in [true, false] {
+                frame(
+                    &mut screen,
+                    vec![egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            let mut output = frame(&mut screen, vec![egui::Event::PointerGone]);
             for _ in 0..12 {
                 output = frame(&mut screen, vec![]);
             }
+            assert!(egui::Popup::is_any_open(&screen.ctx));
             screen.save(&format!("market-session-{name}"), output);
         }
     }

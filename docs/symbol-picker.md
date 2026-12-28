@@ -335,6 +335,11 @@ contracts. Use Up or Down to choose, Enter to open and Left Arrow to collapse. A
 requires a dated contract because continuous series have no live quote. When only dated contracts
 exist, Enter expands the family. Typing `MESH7` or `MESH2027` goes directly to that delivery month.
 
+A click on **Continuous** in the chart header or **Show contracts** in the pinned market session
+opens **Futures** with the IBKR prefix. Only the matching exchange and currency expand. Closing the
+picker leaves the chart and feed preferences intact. Choosing a listing uses the usual replace,
+add or compare action on the chart that opened it.
+
 Search keeps the broker’s qualified IDs and dates, including contracts where the delivery month
 differs from the expiry. It shows a month when the exact day is unknown. An Enter pressed during
 a lookup waits for the requested contract. Changing the search cancels the pending selection.

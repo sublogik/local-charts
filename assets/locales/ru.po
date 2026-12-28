@@ -31029,27 +31029,6 @@ msgstr "Скрыть контракты"
 msgid "Hide this notice. Ready updates still install on exit."
 msgstr "Скрыть уведомление. Готовые обновления всё равно установятся при выходе."
 
-#: src/ui/chart/card/header.rs
-#: src/ui/chart/card/market_hours.rs
-#: src/ui/chart/symbol_picker/detail/mod.rs
-#: src/ui/chart/symbol_picker/futures.rs
-#: src/ui/chart/symbol_picker/quotes.rs
-msgid "Historical data only"
-msgstr "Только исторические данные"
-
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Hover over the session beside a symbol for the schedule and the next change. "
-"The badge follows the market clock even when quotes are delayed. Hide it in "
-"Chart Settings → Status line."
-msgstr "Наведите курсор на сессию рядом с тикером, чтобы увидеть расписание и следующую смену сессии. Метка показывает время рынка даже при задержке котировок. Скрыть её можно в разделе «Настройки графика → Строка состояния»."
-
-#: src/service/watchlist_quotes/engine.rs
-msgid ""
-"IBKR continuous futures have historical data only. Choose a dated contract for"
-" live quotes."
-msgstr "Для непрерывных фьючерсов IBKR доступны только исторические данные. Чтобы видеть котировки в реальном времени, выберите контракт со сроком исполнения."
-
 #: src/ui/workspace/help/topics.rs
 msgid ""
 "In symbol search, open Feeds to hide providers. Your choices are saved on this"
@@ -31155,13 +31134,6 @@ msgstr "Часы по расписанию. Доступность зависи�
 msgid "Search feeds"
 msgstr "Источники поиска"
 
-#: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for continuous history. Expand the contract "
-"count to choose an expiry, or type a contract such as MESH7. IBKR requires a "
-"dated contract for live quotes."
-msgstr "Введите MES и нажмите Enter, чтобы открыть непрерывную историю. Нажмите на число контрактов и выберите дату экспирации или введите код контракта, например MESH7. Для котировок в реальном времени IBKR требует контракт с датой экспирации."
-
 #: src/ui/workspace/screener/controls/criteria/editor.rs
 msgid "Select at least one moving average."
 msgstr "Выберите хотя бы одну скользящую среднюю."
@@ -31266,3 +31238,38 @@ msgstr "Заморожено"
 msgctxt "watchlist status"
 msgid "Unverified"
 msgstr "Не подтверждено"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Hover over the session next to the symbol for trading hours. Click to keep the"
+" panel open. The session follows the exchange clock even when quotes are "
+"delayed. Hide it in Chart Settings → Status line."
+msgstr "Наведите курсор на сессию рядом с тикером, чтобы увидеть часы торгов. Нажмите, чтобы закрепить панель. Сессия следует часам биржи даже при задержке котировок. Скрыть её можно в разделе Настройки графика → Строка состояния."
+
+#: src/service/watchlist_quotes/engine.rs
+msgid ""
+"IBKR continuous charts refresh periodically. Choose a dated contract for "
+"watchlist quotes."
+msgstr "Непрерывные графики IBKR периодически обновляются. Для котировок в списке наблюдения выберите контракт с датой экспирации."
+
+#: src/ui/chart/card/market_hours.rs
+#: src/ui/chart/symbol_picker/detail/mod.rs
+#: src/ui/chart/symbol_picker/futures.rs
+#: src/ui/chart/symbol_picker/quotes.rs
+msgid "Periodic updates"
+msgstr "Периодическое обновление"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Search for MES and press Enter for the continuous chart. Its latest candle "
+"refreshes periodically. Click Continuous on the chart to see expiries, or type"
+" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
+"permissions."
+msgstr "Найдите MES и нажмите Enter, чтобы открыть непрерывный график. Последняя свеча периодически обновляется. Нажмите «Непрерывный» на графике, чтобы увидеть даты экспирации, или введите MESH7 для выбора конкретного контракта. Потоковые котировки зависят от ваших разрешений IBKR."
+
+#: src/ui/chart/card/header.rs
+#: src/ui/chart/card/market_hours.rs
+msgid ""
+"The current candle refreshes periodically. For streaming quotes, choose a "
+"dated contract."
+msgstr "Текущая свеча периодически обновляется. Для потоковых котировок выберите контракт с датой экспирации."
