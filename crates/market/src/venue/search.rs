@@ -189,6 +189,12 @@ pub trait SymbolSearch: Send + Sync {
     /// The venue's markets matching `query`.
     fn search_tickers(&self, query: &str) -> Result<Found, ProviderError>;
 
+    /// A local answer, if available, and whether it covers this whole query.
+    /// Must never do I/O or wait for a worker.
+    fn cached_tickers(&self, _query: &str) -> Option<(Found, bool)> {
+        None
+    }
+
     /// The markets matching `query` that the venue knows without asking anyone: what is still to
     /// be listed when [`Self::search_tickers`] fails, beside the failure. Most know none.
     fn known_tickers(&self, _query: &str) -> Found {

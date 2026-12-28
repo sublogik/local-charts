@@ -9,6 +9,7 @@ use crate::host::alert::AlertHost;
 use crate::host::pine::subscription::PineSubscriptionHost;
 use crate::host::settings::SettingsHost;
 use crate::i18n::tr;
+use crate::model::alert::batch::{SelectedRule, SelectionChange};
 use crate::model::alert::pine::{PineAlertState, PineAlertSubscription};
 use crate::model::alert::{AlertRuntimeCommand, AlertRuntimeCommandPayload, AlertState, PriceUnit};
 use crate::model::watchlist::quote::Freshness;
@@ -259,11 +260,24 @@ fn show(ui: &mut egui::Ui, env: &AlertsWindowEnv) {
     drop(store);
     for action in actions {
         match action {
-            AlertCenterAction::Delete(id) => {
-                let _ = lock(&env.store).enqueue_alert_command(&AlertRuntimeCommand::new(
-                    AlertRuntimeCommandPayload::Delete(id),
-                    now_ms(),
-                ));
+            AlertCenterAction::Selected(change, targets) => {
+                let store = lock(&env.store);
+                let now = now_ms();
+                match store.apply_alert_selection(change, &targets, now) {
+                    Ok(())
+                        if change == SelectionChange::Resume
+                            && targets
+                                .iter()
+                                .any(|t| matches!(t, SelectedRule::Script { .. })) =>
+                    {
+                        env.registration.enable_monitoring(&store, now);
+                    }
+                    Ok(()) => {}
+                    Err(rusqlite::Error::QueryReturnedNoRows) => {
+                        window.action_error = Some(pine_conflict())
+                    }
+                    Err(error) => window.action_error = Some(error.to_string()),
+                }
             }
             AlertCenterAction::ClearHistory => {
                 let store = lock(&env.store);
@@ -326,8 +340,7 @@ fn show(ui: &mut egui::Ui, env: &AlertsWindowEnv) {
             | AlertCenterAction::DuplicateScript(id)
             | AlertCenterAction::UpdateScript(id)
             | AlertCenterAction::ToggleScript(id, _)
-            | AlertCenterAction::OpenScriptChart(id)
-            | AlertCenterAction::DeleteScript(id, _) => {
+            | AlertCenterAction::OpenScriptChart(id) => {
                 if let Err(error) = apply_script_action(action, id, window, env) {
                     window.action_error = Some(error);
                 }
@@ -401,7 +414,7 @@ fn show(ui: &mut egui::Ui, env: &AlertsWindowEnv) {
         state.feed_from_book(&env.quote_book, &rates);
         let endpoints = lock(&env.store).webhook_endpoints_cached();
         let now = now_ms();
-        match editor::show(ui.ctx(), state, &endpoints, now) {
+        match editor::show(ui.ctx(), state, &endpoints, &env.store, now) {
             Some(PriceAlertEditorOutcome::Save(alert)) => {
                 let baseline = state.draft.current_price();
                 env.registration
@@ -443,9 +456,6 @@ fn apply_script_action(
                 symbol_key: alert.symbol_key,
                 timeframe: alert.timeframe,
             });
-        }
-        AlertCenterAction::DeleteScript(_, expected) => {
-            pine_write(lock(&env.store).delete_pine_alert(id, expected))?;
         }
         AlertCenterAction::DuplicateScript(_) => {
             window.script_editor = Some(ScriptEditor {

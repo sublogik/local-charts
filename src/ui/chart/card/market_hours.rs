@@ -6,7 +6,8 @@ use crate::ui::{kit, theme};
 use eframe::egui::{self, Align2, Color32, FontId, Galley, Rect, Sense, Stroke, Ui, pos2, vec2};
 use local_charts_market_core::market::{
     quote::ExtendedSession,
-    session::clock::{Hours, Phase},
+    session::SessionMode,
+    session::clock::{Hours, Phase, Timeline},
 };
 use local_charts_market_core::{DataSource, calendar::civil_from_days};
 use std::sync::Arc;
@@ -20,6 +21,7 @@ pub(super) struct Badge {
     phase: Phase,
     now: i64,
     source: DataSource,
+    session: SessionMode,
     continuous: bool,
     text: Option<Arc<Galley>>,
     ink: Color32,
@@ -51,6 +53,7 @@ impl Badge {
         ui: &Ui,
         source: DataSource,
         symbol: &str,
+        session: SessionMode,
         now: i64,
         ink: Color32,
         room: f32,
@@ -74,6 +77,7 @@ impl Badge {
             phase,
             now,
             source,
+            session,
             continuous: source.is_continuous_future(symbol),
             text,
             ink,
@@ -133,7 +137,16 @@ impl Badge {
             .frame(kit::menu_frame().inner_margin(egui::Margin::same(12)))
             .gap(5.)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        let details = |ui: &mut Ui| popover(ui, self.hours, self.source, self.now, self.continuous);
+        let details = |ui: &mut Ui| {
+            popover(
+                ui,
+                self.hours,
+                self.source,
+                self.session,
+                self.now,
+                self.continuous,
+            )
+        };
         let shown = kit::show_popup(&response, popup, |ui| {
             details(ui);
             if self.continuous && kit::push_button(ui, None, tr!("Show contracts"), true).clicked()
@@ -220,7 +233,14 @@ fn pair(ui: &mut Ui, first: &str, second: &str, strong: bool) {
     ui.painter().galley(b, second, theme::text_secondary());
 }
 
-fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, continuous: bool) {
+fn popover(
+    ui: &mut Ui,
+    hours: Hours,
+    source: DataSource,
+    session: SessionMode,
+    now: i64,
+    continuous: bool,
+) {
     ui.set_width(284.0_f32.min((ui.ctx().content_rect().width() - 40.).max(140.)));
     ui.spacing_mut().item_spacing.y = 6.;
     let phase = hours.phase(now);
@@ -237,8 +257,107 @@ fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, continuous: 
         );
         pair(ui, &change, &moment(hours.local_ms(at)), false);
     }
+    timeline_strip(ui, hours, &timeline, now);
+    let zone = hours.zone().replace('_', " ");
+    pair(ui, &zone, &offset(local - now), false);
+    ui.add_space(1.);
+    ui.separator();
+    if hours == Hours::UsStock {
+        pair(
+            ui,
+            tr!("Chart session"),
+            labels::session_name(session),
+            false,
+        );
+    }
+    pair(
+        ui,
+        source.display_name(),
+        if continuous {
+            tr!("Periodic updates")
+        } else {
+            tr!("Trading hours")
+        },
+        false,
+    );
+    let hint = if continuous {
+        tr!(
+            "The current candle refreshes periodically. For streaming quotes, choose a dated contract."
+        )
+    } else if hours == Hours::Continuous {
+        tr!("Trades around the clock. Feed availability may vary.")
+    } else if hours == Hours::UsStock && phase != Phase::Closed && !session.grid().is_trading(now) {
+        tr!("The market is active outside this chart’s selected hours.")
+    } else {
+        tr!("Scheduled hours. Holidays and your feed can affect availability.")
+    };
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(hint)
+                .size(11.5)
+                .color(theme::text_secondary()),
+        )
+        .wrap(),
+    );
+}
+
+/// A compact exchange day. The exact ranges are available over the strip,
+/// even when the exchange has two separate overnight intervals.
+pub(in crate::ui::chart) fn summary(ui: &mut Ui, hours: Hours, now: i64) {
+    let state = hours.phase(now);
+    let timeline = hours.timeline(now);
+    let local = hours.local_ms(now);
+    ui.spacing_mut().item_spacing.y = 5.;
+    pair(ui, title(state, true), &moment(local), false);
+    timeline_strip(ui, hours, &timeline, now);
+    if timeline.spans.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 11.;
+            let mut seen = Vec::new();
+            for span in &timeline.spans {
+                let phase = span.phase;
+                if phase == Phase::Closed || seen.contains(&phase) {
+                    continue;
+                }
+                seen.push(phase);
+                let label = kit::galley(
+                    ui,
+                    title(phase, false),
+                    11.5,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                    f32::INFINITY,
+                );
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(11. + label.size().x, 17.), Sense::hover());
+                ui.painter().circle_filled(
+                    rect.left_center() + vec2(3., 0.),
+                    2.5,
+                    tint(phase, theme::text_primary()),
+                );
+                ui.painter().galley(
+                    rect.left_center() + vec2(11., -label.size().y / 2.),
+                    label,
+                    theme::text_secondary(),
+                );
+            }
+        });
+    }
+    ui.add_space(3.);
+    pair(
+        ui,
+        &hours.zone().replace('_', " "),
+        &offset(local - now),
+        false,
+    );
+    ui.ctx().request_repaint_after(Duration::from_millis(
+        (MINUTE - now.rem_euclid(MINUTE)) as u64,
+    ));
+}
+
+fn timeline_strip(ui: &mut Ui, hours: Hours, timeline: &Timeline, now: i64) {
     if let (Some(first), Some(last)) = (timeline.spans.first(), timeline.spans.last()) {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::hover());
+        let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::hover());
         let x = |at: i64| {
             r.left()
                 + ((at - first.start_ms) as f64 / (last.end_ms - first.start_ms) as f64) as f32
@@ -275,38 +394,35 @@ fn popover(ui: &mut Ui, hours: Hours, source: DataSource, now: i64, continuous: 
                 theme::text_secondary(),
             );
         }
+        response.on_hover_ui(|ui| {
+            ui.set_width(252.0_f32.min((ui.ctx().content_rect().width() - 36.).max(142.)));
+            ui.spacing_mut().item_spacing.y = 5.;
+            for span in &timeline.spans {
+                let start = hours.local_ms(span.start_ms);
+                let end = hours.local_ms(span.end_ms);
+                let finish = if end.div_euclid(DAY) == start.div_euclid(DAY) {
+                    clock(end)
+                } else {
+                    moment(end)
+                };
+                pair(
+                    ui,
+                    title(span.phase, false),
+                    &format!("{} – {finish}", clock(start)),
+                    false,
+                );
+            }
+            ui.add(
+                egui::Label::new(kit::text(
+                    tr!("Scheduled hours. Holidays and your feed can affect availability."),
+                    11.5,
+                    kit::REGULAR,
+                    theme::text_secondary(),
+                ))
+                .wrap(),
+            );
+        });
     }
-    let zone = hours.zone().replace('_', " ");
-    pair(ui, &zone, &offset(local - now), false);
-    ui.add_space(1.);
-    ui.separator();
-    pair(
-        ui,
-        source.display_name(),
-        if continuous {
-            tr!("Periodic updates")
-        } else {
-            tr!("Trading hours")
-        },
-        false,
-    );
-    let hint = if continuous {
-        tr!(
-            "The current candle refreshes periodically. For streaming quotes, choose a dated contract."
-        )
-    } else if hours == Hours::Continuous {
-        tr!("Trades around the clock. Feed availability may vary.")
-    } else {
-        tr!("Scheduled hours. Holidays and your feed can affect availability.")
-    };
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(hint)
-                .size(11.5)
-                .color(theme::text_secondary()),
-        )
-        .wrap(),
-    );
 }
 
 #[cfg(test)]
@@ -327,6 +443,7 @@ mod tests {
                     ui,
                     DataSource::Ibkr,
                     "NVDA",
+                    SessionMode::Hours23,
                     monday + 100 * MINUTE,
                     theme::text_primary(),
                     room,
@@ -342,6 +459,8 @@ mod tests {
             rig.frame(vec![egui::Event::PointerMoved(away)], &mut body);
             assert!(rig.popup_open());
             assert!(rig.words().iter().any(|s| s == "Trading hours"));
+            assert!(rig.words().iter().any(|s| s == "23 hours"));
+            assert!(rig.words().iter().any(|s| s.contains("outside this chart")));
             rig.click_at(at, &mut body);
             for _ in 0..12 {
                 rig.frame(vec![], &mut body);
@@ -414,6 +533,7 @@ mod tests {
                                     ui,
                                     DataSource::Ibkr,
                                     symbol,
+                                    SessionMode::Hours24,
                                     monday + minutes * MINUTE,
                                     theme::text_primary(),
                                     180.,

@@ -386,6 +386,28 @@ fn a_session_a_stocks_provider_lacks_is_alpacas() {
 }
 
 #[test]
+fn a_saved_24h_preference_keeps_massive_exchange_hours_without_switching_feeds() {
+    use crate::VenueSymbol;
+    use crate::market::session::SessionMode::{Hours23, Hours24, Regular};
+    let massive = DataSource::Massive;
+    let symbol = VenueSymbol::new(massive, "AAPL").in_session(Hours24);
+    assert_eq!(symbol.source(), massive);
+    assert_eq!(symbol.session(), Hours23);
+    assert!(!massive.sessions("AAPL").contains(&Hours24));
+    assert_eq!(massive.session_shown("AAPL", tf("1h"), Hours24), Hours23);
+    assert_eq!(massive.session_shown("AAPL", tf("1d"), Hours24), Regular);
+    assert_eq!(
+        massive.session_market("AAPL", Hours23),
+        Some((massive, "AAPL".to_owned()))
+    );
+    // Only an explicit menu choice labelled Alpaca may change the provider.
+    assert_eq!(
+        massive.session_market("AAPL", Hours24),
+        Some((DataSource::Alpaca, "AAPL".to_owned()))
+    );
+}
+
+#[test]
 fn a_night_a_stocks_provider_lacks_still_shows_its_extended_hours() {
     use crate::market::session::SessionMode;
     let yahoo = DataSource::Yahoo;

@@ -71,6 +71,8 @@ pub(super) struct FrameData<'a> {
     pub countdown: Option<Countdown>,
     /// The extended-hours price (a snapshot's is the one it was taken with).
     pub extended: Option<ExtendedQuote>,
+    /// A single snapshot from the same instant as the candles, absent during replay.
+    pub broker_levels: Option<BrokerLevels>,
     /// How late the market is published, for the "D" beside its price.
     pub delay: Option<std::time::Duration>,
 }
@@ -376,6 +378,16 @@ impl ChartCard {
                 for price in tagged.map(|bar| bar.close) {
                     widest = widest.max(measure(&scale.tag_label(format, price)));
                 }
+                // Optional tags read in the active price scale too. Their short
+                // names sit outside the price column and need no extra axis width.
+                for level in self
+                    .price_levels(data, &bars[view.start..view.end], style)
+                    .into_iter()
+                    .flatten()
+                    .filter(|level| level.label && level.price.is_finite())
+                {
+                    widest = widest.max(measure(&scale.tag_label(format, level.price)));
+                }
                 // And the last values of the lines compared on this scale, which read as a price
                 // of their own (Regular, Logarithmic) or as their own change (Percent, Indexed).
                 for text in self.overlay_tag_texts(bars, &view, chart_type) {
@@ -399,12 +411,14 @@ impl ChartCard {
                     }
                 }
             }
-            // A stock's corner holds the session button beside the scale's.
-            let corner = self
-                .session_button(data.symbol, data.source)
-                .map_or(0.0, |button| {
-                    session_menu::width(painter, &button) + session_menu::BESIDE
-                });
+            let corner = if self.scale_menu {
+                scale_menu::width(painter)
+                    + self
+                        .session_button(data.symbol, data.source)
+                        .map_or(0.0, |button| session_menu::width(painter, &button) + 2.0)
+            } else {
+                0.0
+            };
             chart::canvas::axis_width(
                 widest,
                 style.min_axis_width(PRICE_AXIS_WIDTH).max(corner),
@@ -414,10 +428,14 @@ impl ChartCard {
         let axis_width = eased.map_or(axis_width, |eased| {
             eased.axis_width(axis_width, rect.width())
         });
-        let plot = Rect::from_min_max(
-            Pos2::new(rect.min.x, plot_top),
-            Pos2::new(rect.max.x - axis_width, plot_bottom),
-        );
+        // Split a single column from the card. All other geometry reads the
+        // actual plot and card, even during a zoom or a frozen snapshot.
+        let (left, right) = if style.scale_left {
+            (rect.left() + axis_width, rect.right())
+        } else {
+            (rect.left(), rect.right() - axis_width)
+        };
+        let plot = Rect::from_min_max(Pos2::new(left, plot_top), Pos2::new(right, plot_bottom));
         // A pane maximized over the chart, a card too short to plot in, or one narrower than
         // its price axis (the plot is then inside out, and clamping into it panics) leaves the
         // price chart nothing to draw or to take input: only its time axis (under the header,
@@ -558,13 +576,8 @@ impl ChartCard {
         };
         self.paint_session_shade(painter, &areas, shown, &column);
         self.draw_grid(&main_painter, plot, rect, scale, style, &tick_xs);
-        canvas::paint_scale_lines(
-            painter,
-            plot,
-            rect.right(),
-            full_rect.bottom(),
-            style.scale_line,
-        );
+        let price_axis = price_text::PriceAxis::new(plot, rect);
+        canvas::paint_scale_lines(painter, plot, full_rect, style.scale_line);
         if self
             .appearance
             .canvas
@@ -589,15 +602,6 @@ impl ChartCard {
         // A bar the pan cuts at the plot's edge, or a price panned off the plot, stops there: it
         // must not run over the axes.
         let clipped = main_painter.with_clip_rect(plot);
-        if main_visible && !line && data.indicators.visible_volume_profile {
-            super::paint::visible_volume_profile(
-                &clipped,
-                plot,
-                scale,
-                shown,
-                &data.indicators.profile,
-            );
-        }
         for (pine_layer, _, _) in &pine_layers {
             pine_layer.draw_background(&clipped);
         }
@@ -624,9 +628,51 @@ impl ChartCard {
                 .find_map(|pine| chart_render::bar_color_at(pine, shown.len(), tail, index))
         };
 
+        // Compute once over precisely the visible replay-cut window. Reuse the same
+        // distribution for hit testing, painting and the legend's price-row readout.
+        let profile = if main_visible
+            && !line
+            && drawn_indicators.visible_volume_profile
+            && self
+                .timeframe
+                .is_none_or(|tf| drawn_indicators.profile.visibility.shows(tf))
+            && self.has_volume(data.source)
+        {
+            let price = shown.last().unwrap().close;
+            let settings = drawn_indicators.profile;
+            let tick = data.source.price_step(data.symbol, price).or_else(|| {
+                (settings.layout == crate::model::forecast::style::RowsLayout::Ticks)
+                    .then(|| crate::model::PriceFormat::AUTO.tick_size(price))
+            });
+            self.profile_cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(shown, settings, tick)
+        } else {
+            None
+        };
         // The order they are painted in; `source_order` says why.
         let mut stack = Stack::default();
         let built_in = |kind| Source::Indicator(IndicatorKey::BuiltIn(kind));
+        if let Some(profile) = &profile {
+            stack.push(built_in(BuiltIn::Vrvp), Targets::LINES, move |painter| {
+                crate::ui::volume_profile::paint(
+                    painter,
+                    plot,
+                    |value| scale.y(value),
+                    &profile.profile,
+                    &drawn_indicators.profile,
+                );
+                crate::ui::volume_profile::developing(
+                    painter,
+                    plot,
+                    x_for,
+                    |value| scale.y(value),
+                    &profile.developing,
+                    &drawn_indicators.profile,
+                );
+            });
+        }
         if !line && drawn_indicators.show_volume {
             stack.push(built_in(BuiltIn::Volume), Targets::LINES, |painter| {
                 self.draw_volume(
@@ -750,7 +796,7 @@ impl ChartCard {
             view.projection(plot, bars, data.candles, format, calendar, painter.ctx());
         // The header covers the plot's top and the values line stands under it, both painted
         // over the drawings.
-        let values_line = style.ohlc_readout && main_visible && !bars.is_empty();
+        let values_line = self.has_values_line(data, layout);
         if values_line {
             projection.header_bottom += values_line::LINE_HEIGHT;
         }
@@ -790,22 +836,32 @@ impl ChartCard {
                 target_at(&targets, pointer).cloned()
             });
 
+        let symbol = style
+            .symbol_price_name
+            .then(|| data.source.display_symbol(data.symbol));
         let last_price_tag = self.draw_last_price(
             &main_painter,
             plot,
             rect,
             scale,
             candles,
+            symbol.as_deref(),
             shown_synthetic.and_then(|_| bars.last()),
             data.countdown.filter(|_| style.bar_countdown),
             style,
             colors,
         );
-        let session_tag = self.draw_extended_line(&main_painter, plot, scale, data.extended);
+        let level_tags = self.draw_levels(
+            &main_painter,
+            plot,
+            scale,
+            self.price_levels(data, shown, style),
+            TagBand::room(plot, style, last_price_tag),
+        );
         // The band of a late market's price, which its "D" stands beside.
         let delayed_tag = last_price_tag.filter(|_| data.delay.is_some());
         if let (Some(tag), Some(last)) = (delayed_tag, candles.last()) {
-            Self::paint_delay_chip(&main_painter, tag, scale.y(last.close), style);
+            Self::paint_delay_chip(&main_painter, price_axis, tag, scale.y(last.close), style);
         }
         self.paint_overlay_tags(
             &main_painter,
@@ -813,18 +869,17 @@ impl ChartCard {
             plot,
             rect,
             &overlay_frame,
-            layout
-                .overlay_outputs
-                .iter()
-                .map(|(output, _, _)| output.as_ref()),
+            data,
+            &series,
+            profile.as_ref().map(|range| &range.profile),
             tail,
             view,
             style,
             last_price_tag,
-            session_tag,
+            level_tags,
             delayed_tag,
         );
-        self.draw_time_axis(painter, rect, &time_labels, &x_for, plot.right(), style);
+        self.draw_time_axis(painter, rect, &time_labels, &x_for, plot, style);
         // The tags of the lines at a price or a time sit on the axes, which the drawings'
         // clipped painter cannot reach.
         let time_text =
@@ -862,7 +917,25 @@ impl ChartCard {
             } else {
                 0.0
             };
-        let mut legend = self.legend_plan(data, layout, named_bar, &all_series, legend_top);
+        let profile_readout = profile.as_ref().map(|profile| {
+            let price = decor
+                .crosshair
+                .filter(|hair| hair.owner_id == decor.chart_id && self.cursor.caps().readout)
+                .and_then(|hair| match hair.level {
+                    Some(HoverLevel::Price(level)) => Some(level),
+                    _ => None,
+                })
+                .unwrap_or_else(|| shown[shown.len() - 1].close);
+            (&profile.profile, price)
+        });
+        let mut legend = self.legend_plan(
+            data,
+            layout,
+            named_bar,
+            &all_series,
+            legend_top,
+            profile_readout,
+        );
         let legend_look = self.legend_look(data, style);
         for (index, (pane_rect, (id, pine))) in layout
             .pane_rects
@@ -958,7 +1031,7 @@ impl ChartCard {
             // The price axis' edge runs on through the pane.
             canvas::vertical(
                 painter,
-                plot.right(),
+                price_axis.inner,
                 (pane_rect.top(), pane_rect.bottom()),
                 canvas::solid(style.scale_line),
             );
@@ -1107,7 +1180,10 @@ impl ChartCard {
                 style,
                 &whole,
                 (index, &bars[index], previous),
-                show_volume && !volume_listed,
+                (
+                    self.appearance.canvas.volume_readout() && show_volume && !volume_listed,
+                    self.latest_day_change(data, layout.grid),
+                ),
             );
             status_bottom = status_bottom.max(bottom);
         }

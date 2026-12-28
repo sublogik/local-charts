@@ -252,7 +252,7 @@ impl ChartWorkspace {
             source: chart.source,
             timeframe,
             title: chart.display_title(),
-            candles: displayed_candles(&chart.candles, replay_ms).to_vec(),
+            candles: chart.adjustment.display(&chart.candles, replay_ms).to_vec(),
             images: snapshot_images(ctx, &drawings),
             open_notes: if hidden {
                 Vec::new()
@@ -267,7 +267,16 @@ impl ChartWorkspace {
                 .chart
                 .shown_extended_quote()
                 // A tab nobody drew since the open still holds the price from before it.
-                .filter(|extended| replay_ms.is_none() && extended.holds_at(now_ms)),
+                .filter(|extended| {
+                    replay_ms.is_none()
+                        && extended.holds_at(now_ms)
+                        && (chart.source != DataSource::Ibkr
+                            || extended.is_current_ibkr_trade(now_ms))
+                }),
+            broker_levels: chart
+                .chart
+                .shown_broker_levels()
+                .filter(|levels| replay_ms.is_none() && levels.current_at(now_ms)),
             include_trading,
             scale_mode: chart.scale_mode,
             scale_inverted: chart.scale_inverted,

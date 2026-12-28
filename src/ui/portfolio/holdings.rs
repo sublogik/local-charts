@@ -7,6 +7,7 @@
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio::format::PortfolioValueFormatter;
 use crate::model::portfolio::{PortfolioAsset, PortfolioHolding, PortfolioHoldingsSort};
+use crate::model::watchlist::WatchlistInstrument;
 use crate::ui::accessibility;
 use crate::ui::icons::Icon;
 use crate::ui::kit::{self, MEDIUM, REGULAR, SEMIBOLD};
@@ -167,6 +168,8 @@ pub enum HoldingsAction {
     SetSort(PortfolioHoldingsSort),
     /// Open this asset's transactions (double-click, or the menu).
     Open(String),
+    /// Chart only this listing, even if its display name matches a different exchange.
+    OpenChart(WatchlistInstrument),
     /// Remap the asset to another market.
     Remap(String),
 }
@@ -805,14 +808,14 @@ fn holding_row(
         cells[7],
         egui::Id::unique(("portfolio-holding-menu", item.key())),
         &tr!("Actions for {ticker}", ticker = ticker_text),
-        |ui| row_menu(ui, item.key(), actions),
+        |ui| row_menu(ui, &item.holding.asset, actions),
     );
     if row.response.double_clicked() {
         actions.push(HoldingsAction::Open(item.key().to_owned()));
     }
     egui::Popup::context_menu(row.response)
         .frame(kit::menu_frame())
-        .show(|ui| row_menu(ui, item.key(), actions));
+        .show(|ui| row_menu(ui, &item.holding.asset, actions));
     let spoken = tr!(
         "{ticker}, {name}, {value}",
         ticker = ticker_text,
@@ -822,11 +825,47 @@ fn holding_row(
     accessibility::label_as(row.response.clone(), egui::Role::Button, spoken);
 }
 
-fn row_menu(ui: &mut egui::Ui, key: &str, actions: &mut Vec<HoldingsAction>) {
-    grid::fit_menu(ui, &[tr!("View Transactions"), tr!("Remap Asset\u{2026}")]);
+/// Imported holdings can have a display label with no corresponding market. Never
+/// route that label as a provider symbol, or silently use the user's default feed.
+fn chart_symbol(asset: &PortfolioAsset) -> Option<&str> {
+    let (provider, symbol) = asset.key.split_once(':')?;
+    let source = asset.source;
+    let matches = provider.eq_ignore_ascii_case(source.display_name())
+        || provider.eq_ignore_ascii_case(source.watchlist_slug());
+    (matches && !symbol.trim().is_empty() && crate::model::portfolio::holdable(source, symbol))
+        .then_some(symbol)
+}
+
+pub(super) fn row_menu(
+    ui: &mut egui::Ui,
+    asset: &PortfolioAsset,
+    actions: &mut Vec<HoldingsAction>,
+) {
+    let key = asset.key.as_str();
+    let symbol = chart_symbol(asset);
+    grid::fit_menu(
+        ui,
+        &[
+            tr!("View Transactions"),
+            tr!("Open Chart"),
+            tr!("Remap Asset\u{2026}"),
+        ],
+    );
     ui.spacing_mut().item_spacing.y = 0.0;
     if kit::menu_item(ui, Icon::List, tr!("View Transactions"), true, false) {
         actions.push(HoldingsAction::Open(key.to_owned()));
+        ui.close();
+    }
+    if kit::menu_item(
+        ui,
+        Icon::ChartLine,
+        tr!("Open Chart"),
+        symbol.is_some(),
+        false,
+    ) && let Some(symbol) = symbol
+    {
+        let item = WatchlistInstrument::from_market(asset.source, &asset.symbol, symbol);
+        actions.push(HoldingsAction::OpenChart(item));
         ui.close();
     }
     if kit::menu_item(
@@ -892,6 +931,24 @@ mod tests {
 
     fn subtitle(asset: &PortfolioAsset) -> String {
         asset.name.clone()
+    }
+
+    #[test]
+    fn opening_a_holding_requires_its_own_qualified_listing() {
+        let mut asset = holding("ETH", "Ethereum", None, 0., 1.).asset;
+        assert_eq!(chart_symbol(&asset), Some("ETHUSDT"));
+        asset.source = DataSource::Yahoo;
+        assert_eq!(chart_symbol(&asset), None, "mismatched source");
+        asset.symbol = "Apple Inc.".into();
+        asset.key = format!("{}:AAPL", asset.source.display_name());
+        assert_eq!(chart_symbol(&asset), Some("AAPL"));
+        asset.key = "Apple Inc.".into();
+        assert_eq!(chart_symbol(&asset), None);
+        asset.key = "Yahoo:".into();
+        assert_eq!(chart_symbol(&asset), None);
+        asset.source = DataSource::Binance;
+        asset.key = "binance:BTCUSDT.P".into();
+        assert_eq!(chart_symbol(&asset), None, "not a spot holding");
     }
 
     #[test]

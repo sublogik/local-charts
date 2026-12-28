@@ -4,6 +4,8 @@
 use super::canvas_tests::{Harness, axis_texts, series};
 use super::*;
 use crate::model::ChartCanvas;
+use crate::model::chart::context::{ChartContext, Command, Facts, Target, menu};
+use crate::ui::chart::context_menu::{self, MenuState, Outcome};
 use eframe::egui::vec2;
 
 fn plot() -> Rect {
@@ -327,6 +329,8 @@ struct Live {
     escape_left: bool,
     enter_left: bool,
     drawing_escape: bool,
+    menu: Option<(Pos2, MenuState)>,
+    chosen: Option<Command>,
 }
 
 impl Live {
@@ -334,7 +338,7 @@ impl Live {
         let mut card = ChartCard::default();
         card.set_timeframe(Timeframe::HOUR_1);
         let mut live = Self {
-            screen: crate::ui::render_tests::Screen::new(vec2(520.0, 340.0)),
+            screen: crate::ui::render_tests::Screen::new(vec2(780.0, 560.0)),
             card,
             candles: series(300),
             tool,
@@ -342,27 +346,33 @@ impl Live {
             escape_left: false,
             enter_left: false,
             drawing_escape: false,
+            menu: None,
+            chosen: None,
         };
+        live.screen
+            .ctx
+            .data_mut(|data| data.insert_temp(egui::Id::unique("windows-edition-preview"), true));
         for _ in 0..6 {
             live.frame(Vec::new());
         }
         live
     }
 
-    fn frame(&mut self, events: Vec<egui::Event>) {
+    fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         let (card, candles, tool) = (&mut self.card, &self.candles, self.tool);
         let (mut commands, mut escape_left, mut enter_left, mut drawing_escape) =
             (0, false, false, false);
-        self.screen.run(events, |ui| {
-            let mut drawing =
-                DrawingFrame::new(&[], tool, None, 100).with_view(Timeframe::HOUR_1, false);
+        let out = self.screen.run(events, |ui| {
+            let mut drawing = DrawingFrame::new(&[], tool, None, 100)
+                .with_view(Timeframe::HOUR_1, false)
+                .with_keys_blocked(self.menu.is_some());
             let mut replay = ReplayChartFrame {
                 selecting: false,
                 active: false,
                 picked_ms: None,
                 picked_range: None,
             };
-            card.body(
+            let pointer = card.body(
                 ui,
                 "BTCUSDT",
                 candles,
@@ -376,6 +386,46 @@ impl Live {
                 &mut drawing,
                 &mut replay,
             );
+            if let Some(request) = pointer.context {
+                assert_eq!(request.target, Target::PriceAxis);
+                assert!(request.price.is_none() && request.time_ms.is_none());
+                self.menu = Some((request.at, MenuState::default()));
+            }
+            if let Some((at, state)) = &mut self.menu {
+                let entries = menu(
+                    &ChartContext {
+                        chart_id: 1,
+                        source: DataSource::Binance,
+                        title: "BTCUSDT".into(),
+                        symbol: "BTCUSDT".into(),
+                        price: None,
+                        time_ms: None,
+                        target: Target::PriceAxis,
+                    },
+                    &Facts {
+                        canvas: card.appearance().canvas,
+                        price_bar_ratio: card.price_bar_ratio(PriceScaleMode::Regular),
+                        has_other_charts: true,
+                        ..Facts::default()
+                    },
+                );
+                match context_menu::show(
+                    ui.ctx(),
+                    egui::Id::unique("axis-picker"),
+                    *at,
+                    &entries,
+                    state,
+                    ui.ctx().content_rect(),
+                    None,
+                ) {
+                    Outcome::Open => {}
+                    Outcome::Close => self.menu = None,
+                    Outcome::Run(command) => {
+                        self.chosen = Some(command);
+                        self.menu = None;
+                    }
+                }
+            }
             commands = drawing.commands.len();
             drawing_escape = drawing.escape_consumed;
             (escape_left, enter_left) = ui.input(|input| {
@@ -389,6 +439,7 @@ impl Live {
         self.escape_left |= escape_left;
         self.enter_left |= enter_left;
         self.drawing_escape |= drawing_escape;
+        out
     }
 
     fn click(&mut self, at: Pos2) {
@@ -421,33 +472,31 @@ impl Live {
         self.card.probe.expect("a frame was drawn").plot
     }
 
+    fn corner_buttons(&self) -> (Rect, Rect) {
+        let cell = scale_menu::corner(
+            self.plot(),
+            Rect::from_min_size(Pos2::ZERO, self.screen.size),
+        )
+        .expect("a corner");
+        let (auto, menu) = scale_menu::split(cell, self.card.appearance.canvas.scale_left);
+        (auto.expect("Auto alongside scale menu"), menu)
+    }
+
     fn corner(&self) -> Pos2 {
-        let size = self.screen.size;
-        scale_menu::corner(self.plot(), Rect::from_min_size(Pos2::ZERO, size))
-            .expect("a corner")
-            .center()
+        self.corner_buttons().1.center()
     }
 
     fn open_menu(&mut self) {
         let corner = self.corner();
         self.click(corner);
-        assert!(
-            scale_menu::is_open(&self.screen.ctx, 1),
-            "the button opens the menu"
-        );
+        assert!(self.menu.is_some(), "the button opens the menu");
     }
 
-    /// The middle of row `index` of the open menu.
-    fn row(&self, index: usize) -> Pos2 {
-        let menu = self
-            .screen
-            .ctx
-            .memory(|memory| memory.area_rect(scale_menu::id(1).with("popup")))
-            .expect("the menu is shown");
-        Pos2::new(
-            menu.center().x,
-            menu.top() + 6.0 + 24.0 * (index as f32 + 0.5),
-        )
+    fn row(&mut self, label: &str) -> Pos2 {
+        let frame = self.frame(Vec::new());
+        crate::ui::render_tests::Screen::rect_of(&frame, label)
+            .expect("menu row")
+            .center()
     }
 
     fn spent(&mut self) -> (usize, bool, bool, bool) {
@@ -468,20 +517,36 @@ impl Live {
 }
 
 #[test]
+fn auto_in_the_corner_pins_and_refits_without_opening_the_menu_or_drawing() {
+    for left in [false, true] {
+        let mut live = Live::new(crate::model::Tool::TrendLine);
+        live.card.appearance_mut().canvas.scale_left = left;
+        live.frame(Vec::new());
+        live.frame(Vec::new());
+        assert!(live.card.prices_fit_screen());
+        live.spent();
+        live.click(live.corner_buttons().0.center());
+        assert!(!live.card.prices_fit_screen());
+        assert!(live.menu.is_none());
+        live.click(live.corner_buttons().0.center());
+        assert!(live.card.prices_fit_screen());
+        assert!(live.menu.is_none());
+        assert_eq!(live.spent().0, 0);
+    }
+}
+
+#[test]
 fn a_click_on_a_menu_row_with_a_tool_armed_picks_the_row_and_draws_nothing() {
     let mut live = Live::new(crate::model::Tool::TrendLine);
     live.open_menu();
     live.spent();
-    let percent = live.row(1);
+    let percent = live.row("Percent");
     live.click(percent);
     assert_eq!(
-        live.card.take_scale_request(),
-        Some(ScalePick::Mode(PriceScaleMode::Percent))
+        live.chosen.take(),
+        Some(Command::SetScaleMode(PriceScaleMode::Percent))
     );
-    assert!(
-        !scale_menu::is_open(&live.screen.ctx, 1),
-        "a pick closes the menu"
-    );
+    assert!(live.menu.is_none(), "a pick closes the menu");
     let (commands, ..) = live.spent();
     assert_eq!(commands, 0, "the click that picked a row placed nothing");
     // And it started no draft: with one, Escape would be spent cancelling it.
@@ -501,10 +566,7 @@ fn the_keys_belong_to_the_open_menu_and_reach_nothing_behind_it() {
     live.open_menu();
     live.spent();
     live.press(egui::Key::Escape);
-    assert!(
-        !scale_menu::is_open(&live.screen.ctx, 1),
-        "Escape closes the menu"
-    );
+    assert!(live.menu.is_none(), "Escape closes the menu");
     let (_, escape_left, _, drawing_escape) = live.spent();
     assert!(
         !escape_left,
@@ -516,19 +578,16 @@ fn the_keys_belong_to_the_open_menu_and_reach_nothing_behind_it() {
     );
     live.click(Pos2::new(plot_x(&live, 0.7), plot_y(&live, 0.6)));
     assert_eq!(live.spent().0, 1, "the draft was still there to finish");
-    assert_eq!(live.card.take_scale_request(), None);
+    assert_eq!(live.chosen.take(), None);
 
     // The arrows and Enter pick a row, and are not left for anything else either.
     live.open_menu();
     live.spent();
-    live.press(egui::Key::ArrowDown);
+    live.press(egui::Key::ArrowUp);
     live.press(egui::Key::ArrowDown);
     live.press(egui::Key::Enter);
-    assert_eq!(
-        live.card.take_scale_request(),
-        Some(ScalePick::Mode(PriceScaleMode::Percent))
-    );
-    assert!(!scale_menu::is_open(&live.screen.ctx, 1));
+    assert_eq!(live.chosen.take(), Some(Command::ToggleAutoScale));
+    assert!(live.menu.is_none());
     let (commands, _, enter_left, _) = live.spent();
     assert_eq!(commands, 0);
     assert!(!enter_left, "Enter was the menu's");
@@ -549,19 +608,12 @@ fn plot_y(live: &Live, share: f32) -> f32 {
 #[test]
 #[ignore = "writes pictures; run by hand"]
 fn gallery_of_the_scale_modes() {
-    use crate::ui::chart::scale_menu;
     use crate::ui::render_tests::{Screen, gallery_dir};
     if gallery_dir().is_none() {
         return;
     }
     let size = vec2(520.0, 340.0);
     let candles = series(300);
-    let button = |pressed, at: Pos2| egui::Event::PointerButton {
-        pos: at,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
     let frame = |screen: &mut Screen, card: &mut ChartCard, mode, events| {
         screen.run(events, |ui| {
             let mut drawing = DrawingFrame::new(&[], crate::model::Tool::Cursor, None, 1)
@@ -602,30 +654,52 @@ fn gallery_of_the_scale_modes() {
             last = frame(&mut screen, &mut card, mode, Vec::new());
         }
         screen.save(&format!("scale-{name}"), last);
-
-        if mode == PriceScaleMode::Percent {
-            // The corner button under the axis, then its menu open.
-            let plot = card.probe.expect("a frame was drawn").plot;
-            let cell =
-                scale_menu::corner(plot, Rect::from_min_size(Pos2::ZERO, size)).expect("a corner");
-            let at = cell.center();
-            frame(
-                &mut screen,
-                &mut card,
-                mode,
-                vec![egui::Event::PointerMoved(at)],
-            );
-            let hover = frame(&mut screen, &mut card, mode, Vec::new());
-            screen.save("scale-button-hover", hover);
-            frame(&mut screen, &mut card, mode, vec![button(true, at)]);
-            frame(&mut screen, &mut card, mode, vec![button(false, at)]);
-            let mut open = frame(&mut screen, &mut card, mode, Vec::new());
-            for _ in 0..3 {
-                open = frame(&mut screen, &mut card, mode, Vec::new());
-            }
-            screen.save("scale-menu-open", open);
-        }
     }
+    let mut live = Live::new(crate::model::Tool::Cursor);
+    let auto = live.corner_buttons().0.center();
+    live.frame(vec![egui::Event::PointerMoved(auto)]);
+    for _ in 0..10 {
+        live.frame(Vec::new());
+    }
+    let frame = live.frame(Vec::new());
+    live.screen.save("scale-auto-hover", frame);
+    let corner = live.corner();
+    live.frame(vec![egui::Event::PointerMoved(corner)]);
+    let frame = live.frame(vec![]);
+    live.screen.save("scale-button-hover", frame);
+    live.open_menu();
+    for (name, row) in [
+        ("open", None),
+        ("panning", Some("Panning")),
+        ("labels", Some("Labels")),
+        ("lines", Some("Lines")),
+    ] {
+        if let Some(label) = row {
+            let at = live.row(label);
+            let mid = Pos2::new(at.x, at.y - 4.);
+            live.frame(vec![egui::Event::PointerMoved(mid)]);
+            live.frame(vec![egui::Event::PointerMoved(at)]);
+        }
+        for _ in 0..3 {
+            live.frame(vec![]);
+        }
+        let frame = live.frame(vec![]);
+        live.screen.save(&format!("scale-menu-{name}"), frame);
+    }
+}
+
+#[test]
+fn panning_can_be_chosen_from_the_corner_without_placing_a_drawing() {
+    let mut live = Live::new(crate::model::Tool::TrendLine);
+    live.open_menu();
+    live.press(egui::Key::ArrowDown);
+    live.press(egui::Key::ArrowDown);
+    live.press(egui::Key::ArrowRight);
+    live.press(egui::Key::ArrowDown);
+    live.press(egui::Key::Enter);
+    assert_eq!(live.chosen, Some(Command::SetFreePan(true)));
+    assert!(live.menu.is_none());
+    assert_eq!(live.spent().0, 0);
 }
 
 #[test]

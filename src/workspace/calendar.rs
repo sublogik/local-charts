@@ -11,9 +11,15 @@ use local_charts_calendar::week;
 use local_charts_market_core::lock::lock;
 
 impl ChartWorkspace {
+    /// A restored replay without its source grid still has a cut. Do not fall back to
+    /// today's calendar or show figures from the future while reconstructing that grid.
+    fn calendar_replay_ms(&self) -> Option<i64> {
+        self.replay.end_ms().or_else(|| self.replay.cut_ms())
+    }
+
     pub(super) fn toggle_calendar(&mut self) {
         if self.calendar_panel.take().is_none() {
-            let now = self.replay.end_ms().unwrap_or_else(now_ms);
+            let now = self.calendar_replay_ms().unwrap_or_else(now_ms);
             self.calendar_panel = Some(PanelState::at(week::local_day(now, effective_offset_secs)));
         }
     }
@@ -31,10 +37,11 @@ impl ChartWorkspace {
     }
 
     pub(super) fn show_calendar_panel(&mut self, ui: &mut egui::Ui) {
+        let replay = self.calendar_replay_ms();
         let (Some(host), Some(state)) = (&self.calendar, &mut self.calendar_panel) else {
             return;
         };
-        let now_ms = self.replay.end_ms().unwrap_or_else(now_ms);
+        let now_ms = replay.unwrap_or_else(now_ms);
         let (filters, reminders) = self
             .store
             .lock()
@@ -71,6 +78,7 @@ impl ChartWorkspace {
                     filters: &filters,
                     reminders: &reminders,
                     now_ms,
+                    replay: replay.is_some(),
                     monday,
                     tab: self.id,
                 };
@@ -99,5 +107,21 @@ impl ChartWorkspace {
             }
             None => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::workspace::test_support::empty_workspace;
+
+    #[test]
+    fn calendar_without_a_source_grid_keeps_the_replay_cut() {
+        let mut workspace = empty_workspace(98);
+        assert_eq!(workspace.calendar_replay_ms(), None);
+        let cut = 1_800_000_000_000;
+        workspace
+            .replay
+            .start(cut, "AAPL", vec![cut, cut + 60_000], None);
+        assert_eq!(workspace.calendar_replay_ms(), Some(cut));
     }
 }

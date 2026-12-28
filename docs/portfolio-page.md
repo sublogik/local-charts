@@ -264,6 +264,10 @@ all the bar is dropped with the section strip (`shows_header`).
   Rows are 52 pt: the 24 h move is a tinted pill, the allocation cell carries a bar against the
   largest position, and P&L is the amount over its percentage. The band shows skeletons while
   prices load and is absent for a portfolio with no holdings.
+  The row menu's **Open Chart** action passes the qualified provider symbol to the existing
+  new-chart action after releasing the ledger lock. Unsupported or unmapped assets have
+  this action disabled. The display ticker never substitutes for a missing provider symbol.
+  Double-click and Return still open transactions.
 - Transactions: the same band above the toolbar (the ledger's count with buys and sells, one bar
   of the mix by type in the capsule colours, fees paid), 48 pt rows with the date over the time,
   the asset over its name, and a tick in the type's colour at the row's edge. The table shows

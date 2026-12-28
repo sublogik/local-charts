@@ -4,6 +4,7 @@
 //!
 //! The program holds the sign-in to Interactive Brokers; the app has no key for it.
 
+pub(crate) use super::wiring::gateway::ChartLink;
 pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
 use crate::store::Store;
 use local_charts_market::error::{ErrorKind, ProviderError};
@@ -52,4 +53,40 @@ pub fn load(store: &Store) {
 /// Uses `connection` from now on. A new one is tried at the next request.
 pub fn apply(connection: Connection) {
     super::wiring::gateway::configure(connection);
+}
+
+/// Both calls read local state. No frame ever probes a port or waits for TWS.
+pub(crate) fn search_state() -> (u64, std::time::Duration) {
+    let gateway = super::wiring::gateway();
+    (gateway.generation(), gateway.search_delay())
+}
+
+pub(crate) fn cached_symbols(
+    query: &str,
+) -> Option<(Vec<local_charts_market::venue::search::SearchResult>, bool)> {
+    let (found, complete) = super::for_source(DataSource::Ibkr)
+        .search()
+        .cached_tickers(query)?;
+    Some((super::discovery::rank::settle(found), complete))
+}
+
+/// Preloading uses an existing socket only, never a connection probe.
+pub(crate) fn connected_generation() -> Option<u64> {
+    super::wiring::gateway().connected_generation()
+}
+
+/// All tabs and windows share this one observation and one possible probe.
+/// A reconnect never waits behind the chart loads it is meant to release.
+pub(crate) fn chart_link(notify: impl FnOnce() -> super::notify::Notify) -> ChartLink {
+    static CHECK: super::work_queue::WorkQueue = super::work_queue::WorkQueue::new(1);
+    let gateway = super::wiring::gateway();
+    let (status, probe) = gateway.chart_link(std::time::Instant::now());
+    if probe {
+        let wake = notify();
+        CHECK.submit(move || {
+            gateway.probe_link();
+            wake.notify();
+        });
+    }
+    status
 }

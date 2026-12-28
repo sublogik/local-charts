@@ -4,6 +4,11 @@
 
 - Each tab owns one `ChartWorkspace`, never app-global. The app's `TabState` owns `TabSlot`s holding
   a workspace, portfolio tab, or Pine Studio; window callbacks reach them through `SharedTabs`.
+- Duplicate opens an independent, unnamed chart with a new workspace ID. Copy layout-scoped
+  drawing IDs and clear the link group and saved-layout association. Reopen preserves the
+  original tab ID and edits from a bounded stack of eight session snapshots. Capture only
+  completed closes of nonempty charts. Never retain running workspaces or persist close history.
+  New Window starts a separate blank strip without moving the current window's selection.
 - Live feeds/refreshes follow the workspace window's visibility/occlusion; hidden tabs suspend,
   except a tab with an armed script alert, which the app keeps current from its own loop
   (`ChartWorkspace::update_market_data`). Fetching never belongs in `ui` alone.

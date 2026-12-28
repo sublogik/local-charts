@@ -84,6 +84,39 @@ short stall the closes of bars that ended in the last five minutes are still del
   attachment can migrate automatically. A migrated definition retains all-sites behavior and a
   backup of the original payload. Review other rows in the Alerts window.
 
+## Local hours, presets and selections
+
+Price and Pine alerts have an optional notification schedule. Without one they keep
+their existing delivery behavior. The initial example uses weekdays from 09:30 to
+16:00 in New York. Set each weekday independently in a named zone or UTC. The
+start is inclusive and the end exclusive. An earlier end carries into the next
+day even if that day's own switch is off. Equal start and end times allow the
+whole calendar day. The time zone's rules apply at each instant, including both
+occurrences of a repeated hour. These are notification preferences and do not
+follow exchange holidays or change a chart's trading sessions.
+
+The engine still evaluates the rule, logs triggers, spends one-time alerts and
+runs independently configured webhooks. Local sound, banner and desktop delivery
+require both the trigger and the dispatch instant to be inside the saved hours.
+History keeps the schedule in effect when the rule fired. A muted event does not
+queue a catch-up notification. The alert history bell explains quiet hours.
+
+The two editors share an opt-in local preset library under
+`alerts.deliveryPresets`. Price presets keep the direction, percentage, frequency,
+sound and schedule. Applying one clears an absolute price and rebinds a percentage
+to the destination symbol's current reference. Pine presets keep only desktop
+notifications, sound and schedule. Presets cannot copy a symbol, price, note,
+script, inputs, expiration, message or webhook destination. Saving a preset does
+not create an alert. Applying one changes only the open draft until it is saved.
+
+Selecting several visible rules in Alerts shows Pause, Resume and Delete with
+eligible counts. Pause applies only to active rules. Resume applies only to paused
+rules, excluding expired or unreviewed scripts and spent one-time alerts.
+Keyboard and menu deletion ask for confirmation and keep history. A selection
+captures script revisions and price definitions. SQLite commits the script writes
+and queued price commands together. The price engine checks the original rule
+again before executing each queued command, so later edits survive.
+
 ## Delivery
 
 The GUI shares the unseen bell and banner preferences across both rule types. Native desktop

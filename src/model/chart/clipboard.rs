@@ -9,7 +9,21 @@
 
 use crate::model::drawings::synced::{Reach, SyncedDrawing};
 use crate::model::drawings::{self, Anchor, Drawing, MAX_POINTS};
+use crate::model::pine::instance::PineInstance;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// Pane ids are local to each chart. Match script + inputs, ignoring styling.
+/// Neither script text nor settings go on the system clipboard.
+fn pane_key(instance: &PineInstance) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update((instance.source.len() as u64).to_le_bytes());
+    hash.update(instance.source.as_bytes());
+    let ordered: BTreeMap<_, _> = instance.inputs.iter().collect();
+    hash.update(serde_json::to_vec(&ordered).unwrap_or_default());
+    hash.finalize().into()
+}
 
 const HEADER: &str = "degenview-clipboard/v1\n";
 const VERSION: u32 = 1;
@@ -57,6 +71,8 @@ struct Wire {
     /// and height.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     screen: Vec<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    panes: BTreeMap<u64, [u8; 32]>,
     /// How far each drawing is shared, in their order; empty when none is. Older builds write
     /// none and ignore it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -81,6 +97,7 @@ pub struct DrawingClip {
     pub symbol: String,
     from: Option<Origin>,
     screen: Vec<[f32; 2]>,
+    panes: BTreeMap<u64, [u8; 32]>,
     drawings: Vec<Drawing>,
 }
 
@@ -97,6 +114,7 @@ impl DrawingClip {
             symbol: symbol.to_owned(),
             from: None,
             screen: Vec::new(),
+            panes: BTreeMap::new(),
             drawings,
         })
     }
@@ -106,7 +124,79 @@ impl DrawingClip {
     pub fn taken_from(mut self, from: Origin, screen: Vec<[f32; 2]>) -> Self {
         self.from = Some(from);
         self.screen = screen;
+        self.validated()
+    }
+
+    fn validated(mut self) -> Self {
+        if self.screen.len()
+            != self
+                .drawings
+                .iter()
+                .map(|d| d.anchors().len())
+                .sum::<usize>()
+            || !self.screen.iter().flatten().all(|v| v.is_finite())
+        {
+            self.screen.clear();
+        }
         self
+    }
+
+    pub(crate) fn with_panes(mut self, scripts: &[PineInstance]) -> Self {
+        let used: HashSet<_> = self.drawings.iter().filter_map(Drawing::pane).collect();
+        for instance in scripts.iter().filter(|p| used.contains(&p.id)) {
+            self.panes.insert(instance.id, pane_key(instance));
+        }
+        self
+    }
+
+    /// Align compatible secondary panes by content. In particular, pane 1
+    /// of the destination may be an entirely different study. An ambiguous
+    /// duplicate must never receive a line in someone else's units.
+    pub(crate) fn match_panes(
+        &self,
+        scripts: &[PineInstance],
+        same_card: bool,
+    ) -> Result<(Self, usize), ClipError> {
+        let mut copy = self.clone();
+        if !self.drawings.iter().any(|d| d.pane().is_some()) {
+            return Ok((copy, 0));
+        }
+        let mut destinations = HashMap::new();
+        for s in scripts {
+            destinations
+                .entry(pane_key(s))
+                .and_modify(|unique| *unique = None)
+                .or_insert(Some(s.id));
+        }
+        let mut screen = Vec::with_capacity(self.screen.len());
+        let mut offset = 0;
+        copy.drawings.retain_mut(|drawing| {
+            let start = offset;
+            offset += drawing.anchors().len();
+            if let Some(id) = drawing.pane() {
+                let compatible = if same_card && scripts.iter().any(|s| s.id == id) {
+                    Some(id)
+                } else {
+                    self.panes
+                        .get(&id)
+                        .and_then(|key| destinations.get(key).copied().flatten())
+                };
+                let Some(target) = compatible else {
+                    return false;
+                };
+                drawing.set_pane(Some(target));
+            }
+            if let Some(slice) = self.screen.get(start..offset) {
+                screen.extend_from_slice(slice);
+            }
+            true
+        });
+        if copy.drawings.is_empty() {
+            return Err(ClipError::NoPane);
+        }
+        copy.screen = screen;
+        let skipped = self.count() - copy.count();
+        Ok((copy, skipped))
     }
 
     pub fn origin(&self) -> Option<&Origin> {
@@ -122,9 +212,7 @@ impl DrawingClip {
 
     /// Where anchor `index` lay on the plot it was copied from, if the copy says.
     pub fn screen(&self, index: usize) -> Option<[f32; 2]> {
-        let sound = self.screen.len() == self.anchors().count()
-            && self.screen.iter().flatten().all(|value| value.is_finite());
-        sound.then(|| self.screen.get(index).copied()).flatten()
+        self.screen.get(index).copied()
     }
 
     /// How many drawings it holds.
@@ -149,6 +237,7 @@ impl DrawingClip {
             symbol: self.symbol.clone(),
             from: self.from.clone(),
             screen: self.screen.clone(),
+            panes: self.panes.clone(),
             reach: self.reaches(),
             drawings: self.drawings.clone(),
         };
@@ -192,8 +281,10 @@ impl DrawingClip {
             symbol: wire.symbol,
             from: wire.from,
             screen: wire.screen,
+            panes: wire.panes,
             drawings,
-        })
+        }
+        .validated())
     }
 
     /// How far each drawing is shared; empty when none is.
@@ -478,6 +569,7 @@ mod tests {
             symbol: String::new(),
             from: None,
             screen: Vec::new(),
+            panes: BTreeMap::new(),
             reach: Vec::new(),
             drawings: many,
         };

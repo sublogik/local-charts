@@ -100,6 +100,7 @@ pub struct CanvasStyle {
     pub price_size: f32,
     pub time_size: f32,
     pub scale_line: Color32,
+    pub scale_left: bool,
     pub navigation: ButtonVisibility,
     pub pane_buttons: ButtonVisibility,
     /// Whether the crosshair carries its box of values.
@@ -107,8 +108,21 @@ pub struct CanvasStyle {
     /// Whether the last price's tag carries the time the forming bar has left.
     pub bar_countdown: bool,
     /// Whether the last price has its tag on the axis and its line across the plot.
+    pub symbol_price_name: bool,
+    pub indicator_price_names: bool,
+    pub indicator_price_values: bool,
+    pub spread_price_labels: bool,
+    pub axis_plus: bool,
     pub last_price_label: bool,
     pub last_price_line: bool,
+    pub bid_ask_label: bool,
+    pub bid_ask_line: bool,
+    pub previous_close_label: bool,
+    pub previous_close_line: bool,
+    pub high_low_label: bool,
+    pub high_low_line: bool,
+    pub extended_price_label: bool,
+    pub extended_price_line: bool,
 }
 
 /// What a picture of the chart changes in its canvas without touching the chart's settings.
@@ -241,12 +255,26 @@ impl CanvasStyle {
             price_size: size.points(),
             time_size: size.time_points(),
             scale_line: canvas.scales.line_color.map_or(colors.border, rgba),
+            scale_left: canvas.scale_left,
             navigation: canvas.buttons.navigation,
             pane_buttons: canvas.buttons.pane,
             ohlc_readout: canvas.ohlc_readout,
             bar_countdown: canvas.bar_countdown,
+            symbol_price_name: canvas.symbol_price_name,
+            indicator_price_names: canvas.indicator_price_names,
+            indicator_price_values: canvas.indicator_price_values,
+            spread_price_labels: canvas.spread_price_labels,
+            axis_plus: canvas.axis_plus,
             last_price_label: canvas.last_price_label,
             last_price_line: canvas.last_price_line,
+            bid_ask_label: canvas.bid_ask_label,
+            bid_ask_line: canvas.bid_ask_line,
+            previous_close_label: canvas.previous_close_label,
+            previous_close_line: canvas.previous_close_line,
+            high_low_label: canvas.high_low_label,
+            high_low_line: canvas.high_low_line,
+            extended_price_label: canvas.extended_price_label,
+            extended_price_line: canvas.extended_price_line,
         }
     }
 
@@ -522,12 +550,12 @@ pub fn paint_background(painter: &Painter, rect: Rect, fill: Fill) {
     }
 }
 
-/// The lines that bound the scales: the price axis' left edge, down to `bottom`, and the time
-/// axis' top edge, out to `right`.
-pub fn paint_scale_lines(painter: &Painter, plot: Rect, right: f32, bottom: f32, color: Color32) {
+/// The plot-facing edge of the price scale continues through the lower panes.
+pub fn paint_scale_lines(painter: &Painter, plot: Rect, card: Rect, color: Color32) {
     let style = solid(color);
-    vertical(painter, plot.right(), (plot.top(), bottom), style);
-    horizontal(painter, (plot.left(), right), plot.bottom(), style);
+    let axis = super::price_text::PriceAxis::new(plot, card);
+    vertical(painter, axis.inner, (plot.top(), card.bottom()), style);
+    horizontal(painter, (card.left(), card.right()), plot.bottom(), style);
 }
 
 /// The most space a watermark may take of the plot, as a share of its width and height.

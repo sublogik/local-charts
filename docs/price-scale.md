@@ -51,6 +51,38 @@ rebased onto that same reference, so its line reads as its own percent change fr
 value on this axis; the prediction markets' outcome lines (`ChartCard::series`) simply share the main
 series' reference.
 
+## Display currency
+
+In Regular and Logarithmic modes the currency button beside the chart title controls the
+price scale, including its tags and the crosshair price. **Original currency** follows the
+symbol and needs no rate. Each chart remembers its own choice in
+`ChartAppearance.display_currency`. Old layouts default to the original currency. Applying
+a colour or appearance template preserves that chart's currency choice. Percent and Indexed
+ignore it and do not request rates.
+
+In a layout with several charts, select a currency on one chart, then reopen its currency
+menu and choose **Apply EUR to charts…** (or the selected currency). Choose one, several
+or all compatible charts. A destination must have a known unit, an absolute price scale
+and a usable rate for that specific pair. Changing a selected symbol or losing the rate
+before confirmation cancels the whole copy. **Restore original currencies…** clears the
+preference for each selected chart, even without a rate. Neither action
+touches the order ticket, alerts or scale modes.
+
+For a supported fiat quote, choose USD, EUR, GBP, JPY, CHF, CAD or VND. The menu shows the
+Frankfurter observation date and rate. One daily rate applies to the entire scale. The
+header, OHLC values, orders, alert levels, drawings' stored coordinates, comparison markets
+and historical bars keep their original units. This is not a historical FX-adjusted series.
+Absolute ticks are rounded in the displayed unit and mapped back to the original price for
+placement. `PriceScale::price` always returns the instrument's own units.
+
+An active request reuses the portfolio's daily currency cache and shares one background
+fetch across visible charts. The request carries only the standard currency list. Rates
+must come from a fetch less than 24 hours old, with a valid observation date at most five
+UTC days old to allow for weekends and holidays. A cross rate requires both legs to have
+the same observation date. A missing, unsupported or stale quote leaves the scale in
+original units and the menu explains why. Stablecoin tickers, pence and unsupported quote
+units are never treated as US dollars.
+
 ## Axis ticks and labels
 
 `PriceScale::axis_ticks` is the one list the grid lines and the labels come from (the grid and the
@@ -67,6 +99,7 @@ axis is as wide as the widest of the tick and tag labels, measured in the mode's
 
 On the axis column the **tags** read as the axis does: the last-price tag (its countdown row is a
 time, never a price, and is not touched by the mode), the constructed-bar tag,
+[study and market price tags](chart-canvas.md#settings),
 the crosshair pill and a drawing's price tag. **Everything else keeps real prices**: the header and
 the OHLC legend, alert tags and paper order/position pills (trading semantics), Fibonacci and Gann labels, ruler,
 arrow and price-label text, high/low markers, "Copy price", the order and alert entries, indicator
@@ -89,6 +122,10 @@ price, so in a view that is drawn linear for that reason the paste is refused wi
 message. Unverified edge.
 
 ## Switching, panning, zooming
+
+Chart Settings uses the [Edit charts selection](chart-canvas.md#settings) for mode and
+inversion changes. Each selected chart recalculates its own reference and preserves the
+other scale controls. The selection ends when the sheet closes.
 
 A switch changes only the map and the labels: no refetch, no Pine run, no change to the horizontal
 position, the bars shown or the drawings. A **manual price range** (real prices) is kept when it is
@@ -166,8 +203,9 @@ here the row stays enabled and a pinned range survives a mode change, as the sec
 
 ## The corner button
 
-A small button sits where the price axis meets the time axis (`ui::chart::scale_menu`): the cell right of
-the plot and under it, centred, 20 pt (smaller in a tight cell, absent when the cell cannot hold it,
+A small button sits where the price axis meets the time axis (`ui::chart::scale_menu`). The corner
+follows the chosen [scale side](chart-canvas.md). Where a session switch is available it sits
+between the plot and the scale button. The button is 20 pt (smaller in a tight cell, absent when the cell cannot hold it,
 the chart has no plot, or the card is a script preview). It is drawn in the primary text ink instead of the muted one when the
 mode is not Regular (a control, so no accent colour). It opens a menu in the shared kit style (`kit::menu_popup`, `menu_scope`,
 `menu_row` with the check and shortcut slots): one row checked, Percent `⌥P` and Logarithmic `⌥L`

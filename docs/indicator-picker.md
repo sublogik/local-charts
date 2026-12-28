@@ -20,8 +20,22 @@ imports neither `ui::chart` nor `pine_studio`; add what differs to `Host`, not a
 
 The toolbar's **Indicators** pill (left of the timeframe selector, `ToolbarAction::OpenIndicators`)
 opens the picker, owned by `ChartWorkspace::indicator_picker` and shown beside
-the symbol picker. It adds to the **focused** chart (`ChartWorkspace::indicator_target` names it;
-a portfolio card is not a target) through `apply_indicator_action`, so undo is one step.
+the symbol picker. It starts on the focused chart. In a layout, **Charts** in the footer shows
+the selected count and the number of available charts. Open it to choose one chart, a subset or all
+eligible charts in this tab. The original chart is optional. Chart positions identify duplicate
+symbols and intervals, including charts outside the current solo view. Portfolio cards, gauges
+and prediction markets are excluded.
+
+- Choosing charts changes the destination only. **Apply** confirms the list. **Cancel** keeps
+  the previous list. Shift+Return adds an indicator and keeps that selection for another pick.
+  Closing the picker resets the scope.
+- On a mixed selection, **Add missing** fills gaps and preserves existing copies and their inputs.
+  Once every eligible chart has the script, **Add another copy** adds a fresh instance to each.
+  A native indicator can be removed only with the explicit remove button. Volume and visible
+  range volume profile additions require volume on that chart.
+- Immediate changes across charts share a single Undo entry. Scripts with interactive inputs
+  ask for each chart in turn. The next chart comes into focus after confirmation or cancellation.
+  Only confirmed instances are saved, each with its own Undo step.
 
 - **Sidebar**: Yours (Favorites, Recents, My scripts, Open Pine Studio), Built-in
   (Overlays, Separate pane), Library (Discover, All indicators), Families. Counts sit on the right.
@@ -43,6 +57,19 @@ a portfolio card is not a target) through `apply_indicator_action`, so undo is o
   prediction market or a CoinMarketCap gauge, `DataSource::takes_indicators`), is blocked with the
   reason shown; blocked entries are dimmed and Return does nothing. The toolbar's Indicators button
   is disabled on such a chart too.
+## Visible Range Volume Profile
+
+Search **Indicators** for **VRVP**, **VPVR** or **Visible Range Volume Profile**. This native
+study is in **Overlays** and **Volume & Flow**. A chart can have one profile. Its retained
+settings and eye state use the existing chart and indicator template data. Favorites and
+recents use `native:vrvp`.
+
+The profile stays on the price pane so its rows follow the chart’s price scale. Pan, zoom
+or replay to change the visible range. The chart and catalog preview share the histogram
+painter in `ui/volume_profile.rs`. On the chart the visible bars provide one distribution
+for painting, picking and the [legend readout](indicator-legend.md#visible-range-volume-profile).
+No additional data request is needed. This study is available in the chart UI only.
+
 ## In Pine Studio
 
 The bar's script button (⌃⌘S / Ctrl+B) opens it with the open script badged "In editor", and selected
@@ -99,13 +126,13 @@ into sections (the picker's sections) partition stably afterwards, so the rank s
 section.
 
 The chart header's "+" menu (`ui::add_indicator_menu`) is gone: the toolbar's Indicators button opens
-the picker for the focused chart, and nothing else adds an indicator from a card. The picker lists the
-native built-ins not yet applied, the bundled indicators and the saved scripts; a chart that takes
-none (prediction market, gauge) lists the saved scripts' place empty and blocks every row. A bundled row's tooltip is its family and summary, and it shows "On chart"
+the picker for the current selection. The picker lists native built-ins, bundled indicators and
+saved scripts. When there are no eligible charts, adding is disabled. A bundled row's tooltip is its family and summary, and it shows "On chart"
 when the chart already has an instance (a bundled indicator can be added again). A pick is an
-`Action` (`Add`, `AddScript`, `AddBundled`) that `ChartWorkspace::apply_indicator_action` applies as
-one undo step; it refuses every add on a chart that takes no indicators (taking one off is still
-allowed), so any surface can call it, as the MCP tools and Pine Studio's "Add to Chart" do through
+`Action` (`Add`, `AddScript`, `AddBundled`). The chart host resolves the chosen IDs.
+`ChartWorkspace::apply_picker_choice` handles groups, `apply_indicator_action` handles a
+single chart, and both use the same native and Pine placement helpers. MCP tools and Pine
+Studio's "Add to Chart" continue to use
 `apply_indicator`, `insert_script` and `add_script_on_focused`. Replacing a chart's market with one
 that takes none removes its indicators and scripts in the same undo step as the replacement, and a layout
 saved before this rule drops them when it opens.

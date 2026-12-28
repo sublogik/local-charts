@@ -42,6 +42,8 @@ pub(super) struct WorkerResult {
 
 /// What the controller is built from, on the first request.
 pub(super) struct WorkerConfig {
+    pub(super) company: Option<Arc<degenview_fundamentals::Snapshot>>,
+    pub(super) adjusted_history: Option<crate::model::chart::adjusted::AdjustedHistory>,
     pub(super) theme: ChartTheme,
     pub(super) source: String,
     pub(super) inputs: HashMap<String, InputValue>,
@@ -110,11 +112,16 @@ impl PineWorker {
             };
             let mut engine = match engine {
                 WorkerEngine::Uninitialized(config) => {
-                    let provider = KlineSecurityDataProvider::for_study(
+                    let mut provider = KlineSecurityDataProvider::for_study(
                         config.series.clone(),
                         &config.source,
                         &config.inputs,
+                        config.adjusted_history,
                     );
+                    provider.company = config
+                        .company
+                        .as_deref()
+                        .map(super::super::financial::from_snapshot);
                     match ExecutionController::new(
                         &config.source,
                         config.inputs,
@@ -218,6 +225,8 @@ mod tests {
     fn test_worker(queue: &'static WorkQueue) -> PineWorker {
         let mut worker = PineWorker::new(
             WorkerConfig {
+                company: None,
+                adjusted_history: None,
                 theme: ChartTheme::DARK,
                 source: "//@version=6\nindicator(\"Test\")\nplot(close)\n".to_string(),
                 inputs: HashMap::new(),

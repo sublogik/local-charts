@@ -1,5 +1,6 @@
 //! No keystroke in this panel changes a live filter. Apply commits the draft.
 use super::*;
+mod patterns;
 pub(in crate::ui::workspace::screener::controls) fn caption_line(ui: &mut Ui, s: &str) {
     let row = strip(ui, 28.);
     ma::label(ui, row, s, false, theme::text_secondary(), 12., kit::MEDIUM);
@@ -53,13 +54,13 @@ fn field_row(ui: &mut Ui, key: &str, label: &str, min_control: f32) -> Rect {
     );
     row.with_min_x(l.right() + 9.)
 }
-fn choose(ui: &mut Ui, key: &str, label: &str, items: &[&str], which: usize) -> Option<usize> {
-    let width = size(ui, items[which], 13., kit::MEDIUM) + 26.;
+fn choice_field(ui: &mut Ui, key: &str, label: &str, item: &str) -> Response {
+    let width = size(ui, item, 13., kit::MEDIUM) + 26.;
     let r = field_row(ui, key, label, width.min(137.));
-    let response = hit(ui, r, key, items[which]);
+    let response = hit(ui, r, key, item);
     let text = kit::galley_fitted(
         ui,
-        items[which],
+        item,
         13.,
         kit::MEDIUM,
         theme::text_primary(),
@@ -88,6 +89,10 @@ fn choose(ui: &mut Ui, key: &str, label: &str, items: &[&str], which: usize) -> 
         text,
         theme::text_primary(),
     );
+    response
+}
+fn choose(ui: &mut Ui, key: &str, label: &str, items: &[&str], which: usize) -> Option<usize> {
+    let response = choice_field(ui, key, label, items[which]);
     let mut choice = None;
     kit::fitted_menu(ui, &response, egui::RectAlign::BOTTOM_END, items, |ui| {
         egui::ScrollArea::vertical()
@@ -410,16 +415,7 @@ fn controls(ui: &mut Ui, d: &mut Draft, floor: bool) -> Option<Rule> {
     }
     let cross = matches!(id, CrossSma | CrossEma);
     if id == Candle {
-        let patterns = local_charts_market_core::screener::PATTERNS;
-        if let Some(i) = choose(
-            ui,
-            "pattern",
-            tr!("Pattern"),
-            patterns,
-            usize::from(d.rule.period).min(patterns.len() - 1),
-        ) {
-            d.rule.period = i as u16;
-        }
+        patterns::choose(ui, &mut d.rule);
     } else if id == MaSelected {
         amount_field(ui, "value", tr!("Within"), &mut d.value);
     } else if cross {

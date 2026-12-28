@@ -160,6 +160,67 @@ fn session_choice_controls_both_feeds_and_the_grid_for_live_and_paged_bars() {
 }
 
 #[test]
+fn a_quiet_venue_does_not_hide_valid_bars_and_an_overnight_refusal_is_not_a_quiet_venue() {
+    let request = symbol("AAPL").in_session(SessionMode::Hours24);
+    let latest = CandleRequest::latest(&request, Timeframe::MINUTE_1, 2);
+    let rejection = |code, message: &str| Error::Refused {
+        code,
+        message: message.into(),
+    };
+    let empty = || rejection(162, "HMDS query returned no data");
+    let night = OPEN - 810 * MINUTE;
+    let rig = Rig::new();
+    rig.gateway
+        .fail_bars(empty())
+        .answer_bars(minute_bars(night, 1, 1));
+    assert_eq!(
+        venue(&rig).fetch_candles(&latest).unwrap()[0].open_time,
+        night
+    );
+    let rig = Rig::new();
+    rig.gateway
+        .answer_bars(minute_bars(OPEN, 1, 1))
+        .fail_bars(empty());
+    assert_eq!(
+        venue(&rig).fetch_candles(&latest).unwrap()[0].open_time,
+        OPEN
+    );
+    for (reason, expected) in [
+        (
+            rejection(200, "No security definition"),
+            ErrorKind::OvernightUnavailable,
+        ),
+        (
+            rejection(162, "No permissions"),
+            ErrorKind::OvernightUnavailable,
+        ),
+        (
+            rejection(354, "Not subscribed"),
+            ErrorKind::OvernightUnavailable,
+        ),
+        (rejection(162, "pacing violation"), ErrorKind::RateLimited),
+        (Error::Disconnected, ErrorKind::SignedOut),
+    ] {
+        let rig = Rig::new();
+        rig.gateway
+            .answer_bars(minute_bars(OPEN, 1, 1))
+            .fail_bars(reason);
+        assert_eq!(
+            venue(&rig).fetch_candles(&latest).unwrap_err().kind,
+            expected
+        );
+        assert_eq!(rig.gateway.asked().len(), 2);
+    }
+    let rig = Rig::new();
+    rig.gateway.fail_bars(rejection(354, "SMART denied"));
+    assert_eq!(
+        venue(&rig).fetch_candles(&latest).unwrap_err().kind,
+        ErrorKind::NotInPlan
+    );
+    assert_eq!(rig.gateway.asked().len(), 1);
+}
+
+#[test]
 fn overnight_buckets_fold_from_the_evening_and_daily_prices_stay_regular() {
     let rig = Rig::new();
     let start = OPEN - 810 * MINUTE;
@@ -493,6 +554,8 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
         Price {
             ticker: "AAPL".to_owned(),
             last: 200.0,
+            bid: Some(199.99),
+            ask: Some(200.02),
             previous_close: Some(198.0),
             trade_at_ms: Some(OPEN),
             received_at_ms: OPEN,
@@ -503,6 +566,8 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
         Price {
             ticker: "BRK B".to_owned(),
             last: 450.0,
+            bid: None,
+            ask: None,
             previous_close: None,
             trade_at_ms: Some(OPEN),
             received_at_ms: OPEN,
@@ -525,6 +590,11 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
     let quotes = fetched.outcome.quotes;
     assert_eq!(quotes.len(), 2);
     assert_eq!(quotes["AAPL"].price, 200.0);
+    let snapshot = quotes["AAPL"].broker_levels.as_deref().unwrap();
+    assert_eq!((snapshot.bid, snapshot.ask), (Some(199.99), Some(200.02)));
+    assert_eq!(snapshot.previous_close, Some(198.0));
+    assert!(quotes["AAPL"].extended.is_none());
+    assert!(quotes["BRK.B"].broker_levels.is_none());
     assert_eq!(quotes["AAPL"].previous_day_price, Some(198.0));
     assert_eq!(quotes["AAPL"].timestamp_ms, Some(OPEN));
     assert!(!quotes["AAPL"].trade_time_unknown);
@@ -537,12 +607,87 @@ fn a_watchlist_round_is_one_question_and_a_share_without_a_price_is_left_out() {
 }
 
 #[test]
+fn only_us_stock_trades_from_the_current_realtime_session_get_an_extended_price() {
+    use local_charts_market_core::market::quote::ExtendedSession;
+    let rig = Rig::new();
+    let pre = OPEN - 30 * MINUTE;
+    let stock = Price {
+        ticker: "AAPL".to_owned(),
+        last: 201.5,
+        bid: Some(201.4),
+        ask: None,
+        previous_close: Some(200.0),
+        trade_at_ms: Some(pre),
+        received_at_ms: pre + 400,
+        closed: true,
+        data_kind: MarketDataKind::Realtime,
+        basis: PriceBasis::Trade,
+    };
+    let foreign = "000660@KRX.KRW.135790";
+    rig.gateway.answer_prices(vec![
+        stock.clone(),
+        Price {
+            ticker: foreign.to_owned(),
+            ..stock.clone()
+        },
+        Price {
+            ticker: "MSFT".to_owned(),
+            trade_at_ms: None,
+            ..stock.clone()
+        },
+        Price {
+            ticker: "SPY".to_owned(),
+            data_kind: MarketDataKind::Delayed,
+            ..stock.clone()
+        },
+        Price {
+            ticker: "AMD".to_owned(),
+            basis: PriceBasis::PreviousClose,
+            ..stock
+        },
+    ]);
+    let requests = ["AAPL", foreign, "MSFT", "SPY", "AMD"]
+        .map(|text| QuoteRequest::plain(DataSource::Ibkr, text));
+    let quotes = venue(&rig)
+        .fetch_quotes(Market::Spot, &requests)
+        .unwrap()
+        .outcome
+        .quotes;
+    assert_eq!(
+        rig.gateway.asked().len(),
+        1,
+        "levels reuse the existing round"
+    );
+    let ext = quotes["AAPL"].extended.unwrap();
+    assert_eq!(ext.session, ExtendedSession::Pre);
+    assert_eq!(
+        (ext.price, ext.timestamp_ms, ext.regular_close),
+        (201.5, pre, 200.0)
+    );
+    assert_eq!(quotes["AAPL"].broker_levels.as_ref().unwrap().ask, None);
+    assert!(quotes[foreign].broker_levels.is_none());
+    for key in [foreign, "MSFT", "SPY", "AMD"] {
+        assert!(quotes[key].extended.is_none(), "{key}");
+    }
+    let spy = quotes["SPY"].broker_levels.as_ref().unwrap();
+    assert_eq!(spy.delivery.kind, MarketDataKind::Delayed);
+    let amd = &quotes["AMD"];
+    assert_eq!(
+        amd.broker_levels.as_ref().unwrap().previous_close,
+        Some(201.5)
+    );
+    assert!(amd.timestamp_ms.is_none() && amd.previous_day_price.is_none());
+}
+
+#[test]
 fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
     let rig = Rig::new();
     rig.gateway.answer_prices(vec![
         Price {
             ticker: "AAPL".to_owned(),
             last: 201.0,
+            bid: None,
+            ask: None,
             previous_close: Some(199.0),
             trade_at_ms: Some(OPEN - 900_000),
             received_at_ms: OPEN,
@@ -553,6 +698,8 @@ fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
         Price {
             ticker: "MSFT".to_owned(),
             last: 410.0,
+            bid: None,
+            ask: None,
             previous_close: Some(408.0),
             trade_at_ms: None,
             received_at_ms: OPEN,
@@ -563,6 +710,8 @@ fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
         Price {
             ticker: "SPY".to_owned(),
             last: 555.0,
+            bid: None,
+            ask: None,
             previous_close: Some(554.0),
             trade_at_ms: Some(OPEN),
             received_at_ms: OPEN,
@@ -573,6 +722,8 @@ fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
         Price {
             ticker: "NVDA".to_owned(),
             last: 130.0,
+            bid: None,
+            ask: None,
             previous_close: Some(128.0),
             trade_at_ms: None,
             received_at_ms: OPEN,
@@ -661,6 +812,8 @@ fn a_chain_lists_every_strike_and_marks_those_near_the_price() {
         .answer_prices(vec![Price {
             ticker: "AAPL".to_owned(),
             last: 220.5,
+            bid: None,
+            ask: None,
             previous_close: None,
             trade_at_ms: Some(OPEN),
             received_at_ms: OPEN,

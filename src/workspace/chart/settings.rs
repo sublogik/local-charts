@@ -1,6 +1,8 @@
-//! The chart settings window and applying one chart's appearance to the others.
+//! Chart Settings applies live edits to chosen market cards in this layout.
+//! A complete look is copied only on an explicit template or copy action.
 
 use crate::model::BuiltIn;
+use crate::model::chart::preferences::Preferences;
 use crate::model::indicators::catalog::EntryKey;
 use crate::ui::chart::settings::{self, ChartSettingsAction, ChartSettingsContext};
 use crate::workspace::{ChartWorkspace, WorkspaceAction, events};
@@ -17,21 +19,38 @@ impl ChartWorkspace {
         let Some(chart_id) = self.settings_chart else {
             return Vec::new();
         };
-        let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+        if !self.settings_state.has_targets(chart_id) {
+            let edit = self.chart_selection(chart_id, |chart| chart.is_market());
+            let copy =
+                self.chart_selection(chart_id, |chart| chart.is_market() && chart.id != chart_id);
+            self.settings_state.setup_targets(chart_id, edit, copy);
+        }
+        let Some(chart) = self
+            .charts
+            .iter_mut()
+            .find(|chart| chart.id == chart_id && chart.is_market())
+        else {
             self.settings_chart = None;
             return Vec::new();
         };
         let title = chart.display_title();
-        let events_errors = events::load_errors(
-            self.fundamentals.as_ref(),
-            ctx,
-            &InstrumentId::new(chart.source, &chart.symbol),
-        );
-        let calendar_failed = self
-            .calendar
-            .as_ref()
-            .is_some_and(|calendar| calendar.known().error.is_some());
-        let before = chart.indicators;
+        let event_data = if self.settings_state.tab == settings::Tab::Events {
+            let instrument = InstrumentId::new(chart.source, &chart.symbol);
+            events::event_data(
+                self.fundamentals.as_ref(),
+                self.calendar.as_ref(),
+                ctx,
+                &instrument,
+                &chart.chart,
+                self.replay.cut_ms().is_some(),
+            )
+        } else {
+            settings::EventData::default()
+        };
+        let before = Preferences {
+            appearance: chart.chart.appearance(),
+            indicators: chart.indicators,
+        };
         let outcome = settings::show(
             ctx,
             &mut self.settings_state,
@@ -44,14 +63,42 @@ impl ChartWorkspace {
                 scale_mode: chart.scale_mode,
                 scale_inverted: chart.scale_inverted,
                 store: &self.store,
-                events_errors: &events_errors,
-                calendar_failed,
+                event_data,
             },
         );
+        // A direct switch and a library add use the same saved preference.
+        if BuiltIn::ALL
+            .into_iter()
+            .any(|kind| !kind.applied(&before.indicators) && kind.applied(&chart.indicators))
+            && let Ok(presets) = crate::workspace::pine::presets::read(
+                &local_charts_market_core::lock::lock(&self.store),
+            )
+        {
+            for kind in BuiltIn::ALL {
+                if !kind.applied(&before.indicators)
+                    && kind.applied(&chart.indicators)
+                    && let Some(style) = presets.native_default(kind, false)
+                {
+                    style.apply(&mut chart.indicators, None);
+                }
+            }
+        }
         // The sheet switches built-in indicators on in place.
-        let after = chart.indicators;
+        let after = Preferences {
+            appearance: chart.chart.appearance(),
+            indicators: chart.indicators,
+        };
+        if let Some(scope) = self.settings_state.take_applied_template() {
+            let targets = self.settings_state.targets(chart_id);
+            if targets.len() > 1 {
+                let text = self.apply_appearance_to(chart_id, &after.appearance, scope, &targets);
+                self.settings_state.say(text);
+            }
+        } else if before != after {
+            self.apply_preference_edit(chart_id, &before, &after);
+        }
         for kind in BuiltIn::ALL {
-            if kind.applied(&after) && !kind.applied(&before) {
+            if kind.applied(&after.indicators) && !kind.applied(&before.indicators) {
                 self.used_indicator(&EntryKey::Native(kind));
             }
         }
@@ -68,11 +115,25 @@ impl ChartWorkspace {
                 self.overlay_popover = None;
                 self.remove_chart(chart_id);
             }
+            // Leave this chart's sheet in place while the Settings window is open. On
+            // return it will show the source's new status without losing any switch edits.
+            Some(ChartSettingsAction::OpenAlpacaSettings) => {
+                actions.push(WorkspaceAction::OpenAlpacaSettings);
+            }
+            Some(ChartSettingsAction::OpenSecSettings) => {
+                actions.push(WorkspaceAction::OpenSecSettings);
+            }
             Some(ChartSettingsAction::OpenPineStudio) => {
                 self.settings_chart = None;
                 self.dismiss_script_popover();
                 self.overlay_popover = None;
                 actions.push(WorkspaceAction::OpenPineScripts);
+            }
+            Some(ChartSettingsAction::ConfigureVolumeProfile) => {
+                self.settings_chart = None;
+                self.dismiss_script_popover();
+                self.overlay_popover = None;
+                self.open_profile_settings(chart_id);
             }
             Some(ChartSettingsAction::ConfigureScript(id, anchor)) => {
                 self.toggle_script_popover(chart_id, id, anchor);
@@ -83,9 +144,15 @@ impl ChartWorkspace {
             Some(ChartSettingsAction::Script(command)) => {
                 self.edit_script(chart_id, &command);
             }
-            Some(ChartSettingsAction::SetScaleMode(mode)) => self.set_scale_mode(chart_id, mode),
+            Some(ChartSettingsAction::SetScaleMode(mode)) => {
+                for id in self.settings_state.targets(chart_id) {
+                    self.set_scale_mode(id, mode);
+                }
+            }
             Some(ChartSettingsAction::SetScaleInverted(on)) => {
-                self.set_scale_inverted(chart_id, on);
+                for id in self.settings_state.targets(chart_id) {
+                    self.set_scale_inverted(id, on);
+                }
             }
             Some(ChartSettingsAction::SetMomentFormat(format)) => {
                 // Applied in memory even when the save fails, like the time zone.
@@ -103,14 +170,55 @@ impl ChartWorkspace {
                 self.focus_chart(chart_id);
                 self.open_compare_picker();
             }
-            Some(ChartSettingsAction::ApplyToAll(scope)) => {
+            Some(choice @ (ChartSettingsAction::ResetLabels | ChartSettingsAction::ResetLines)) => {
+                let labels = matches!(choice, ChartSettingsAction::ResetLabels);
+                self.edit_target_charts(chart_id, |chart| {
+                    chart.chart.appearance_mut().canvas.reset_axis_marks(labels);
+                });
+            }
+            Some(ChartSettingsAction::ResetCanvas) => {
+                self.edit_target_charts(chart_id, |chart| {
+                    let canvas = &mut chart.chart.appearance_mut().canvas;
+                    *canvas = canvas.canvas_defaults();
+                });
+            }
+            Some(ChartSettingsAction::ResetColors) => {
+                self.edit_target_charts(chart_id, |chart| {
+                    let appearance = chart.chart.appearance_mut();
+                    appearance.bullish = None;
+                    appearance.bearish = None;
+                });
+            }
+            Some(ChartSettingsAction::ResetStyle(kind)) => {
+                self.edit_target_charts(chart_id, |chart| {
+                    if chart.chart.appearance().style.chart_type == kind
+                        && kind.supported_by(chart.source, chart.chart.has_volume(chart.source))
+                    {
+                        chart.chart.chart_style_mut().reset_selected();
+                    }
+                });
+            }
+            Some(ChartSettingsAction::CandlePreset(preset)) => {
+                self.edit_target_charts(chart_id, |chart| {
+                    use crate::model::ChartType::{Candles, HollowCandles};
+                    if chart.source.trades_us_session()
+                        && matches!(
+                            chart.chart.appearance().style.chart_type,
+                            Candles | HollowCandles
+                        )
+                    {
+                        preset.apply(chart.chart.appearance_mut());
+                    }
+                });
+            }
+            Some(ChartSettingsAction::CopyAppearance(scope, targets)) => {
                 let appearance = self
                     .charts
                     .iter()
                     .find(|chart| chart.id == chart_id)
                     .map(|chart| chart.chart.appearance());
                 if let Some(appearance) = appearance {
-                    let message = self.apply_appearance_to_all(chart_id, &appearance, scope);
+                    let message = self.apply_appearance_to(chart_id, &appearance, scope, &targets);
                     self.settings_state.say(message);
                 }
             }
@@ -119,20 +227,65 @@ impl ChartWorkspace {
         actions
     }
 
-    /// Gives every other chart of this workspace `appearance`. The plan is made first, for every
+    fn edit_target_charts(&mut self, chart_id: u64, mut apply: impl FnMut(&mut super::Chart)) {
+        let selected = self.settings_state.targets(chart_id);
+        for chart in &mut self.charts {
+            if chart.is_market() && selected.contains(&chart.id) {
+                apply(chart);
+            }
+        }
+    }
+
+    /// An ordinary toggle, color change or drag edits just those controls.
+    /// Use the destination's own type setter for synthetic-series invalidation.
+    fn apply_preference_edit(&mut self, chart_id: u64, before: &Preferences, after: &Preferences) {
+        let selected = self.settings_state.targets(chart_id);
+        if selected.len() <= 1 {
+            return;
+        }
+        for chart in &mut self.charts {
+            if !chart.is_market() || chart.id == chart_id || !selected.contains(&chart.id) {
+                continue;
+            }
+            let original = chart.chart.appearance();
+            let mut target = Preferences {
+                appearance: original,
+                indicators: chart.indicators,
+            };
+            target.edit(
+                before,
+                after,
+                chart.source,
+                &chart.symbol,
+                chart.chart.has_volume(chart.source),
+            );
+            chart.indicators = target.indicators;
+            let next = target.appearance.style.chart_type;
+            target.appearance.style.chart_type = original.style.chart_type;
+            if target.appearance != original {
+                chart.chart.set_appearance(target.appearance);
+            }
+            if next != original.style.chart_type {
+                chart.chart.set_chart_type(next);
+            }
+        }
+    }
+
+    /// Gives the chosen charts of this workspace `appearance`. The plan is made first, for every
     /// chart, so none is left half-restyled; each chart then takes it through its own card, so a
     /// new chart type resets that chart's scroll and bars the way a pick in its selector does.
     /// Other workspaces, saved layouts and everything else a chart holds are not touched.
-    fn apply_appearance_to_all(
+    fn apply_appearance_to(
         &mut self,
         source_chart: u64,
         appearance: &crate::model::ChartAppearance,
         scope: crate::model::chart::template::ApplyScope,
+        targets: &[u64],
     ) -> String {
         let markets: Vec<(u64, DataSource, bool)> = self
             .charts
             .iter()
-            .filter(|chart| chart.is_market())
+            .filter(|chart| chart.is_market() && targets.contains(&chart.id))
             .map(|chart| {
                 let has_volume = chart.chart.has_volume(chart.source);
                 (chart.id, chart.source, has_volume)
@@ -160,6 +313,86 @@ mod tests {
     use super::*;
     use crate::workspace::test_support::empty_workspace;
     use local_charts_market_core::InstrumentId;
+
+    #[test]
+    fn events_follow_the_sheet_target_even_if_another_chart_is_focused() {
+        use crate::ui::render_tests::Clicker;
+        use crate::workspace::chart::Chart;
+        let mut workspace = empty_workspace(37);
+        workspace
+            .charts
+            .push(Chart::blank(1, "BTCUSDT", DataSource::Binance));
+        workspace
+            .charts
+            .push(Chart::blank(2, "AAPL", DataSource::Ibkr));
+        workspace.focused = Some(1);
+        workspace.settings_chart = Some(2);
+        workspace.settings_state.tab = settings::Tab::Events;
+        let mut screen = Clicker::new(egui::vec2(900.0, 860.0));
+        for _ in 0..4 {
+            screen.frame(Vec::new(), &mut |ui| {
+                assert!(workspace.show_settings_window(ui.ctx()).is_empty());
+            });
+        }
+        let words = screen.words();
+        assert!(words.iter().any(|s| s == "Earnings"));
+        assert!(
+            words
+                .iter()
+                .any(|s| s == "Local storage for company events is unavailable.")
+        );
+        assert!(!words.iter().any(|s| s == "Set up Alpaca"));
+        assert_eq!(workspace.focused, Some(1));
+        assert_eq!(workspace.settings_chart, Some(2));
+    }
+
+    #[test]
+    fn preferences_stay_on_the_chosen_market_cards_and_instance_pages_stay_local() {
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(3);
+        let ids = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].map(|symbol| {
+            workspace
+                .add_chart_for(&InstrumentId::new(DataSource::Binance, symbol), &ctx)
+                .chart_id
+        });
+        let choose = |workspace: &mut ChartWorkspace, also: &[u64]| {
+            let mut edit = workspace.chart_selection(ids[0], |chart| chart.is_market());
+            for &id in also {
+                edit.set_selected(id, true);
+            }
+            let copy =
+                workspace.chart_selection(ids[0], |chart| chart.is_market() && chart.id != ids[0]);
+            workspace.settings_state.setup_targets(ids[0], edit, copy);
+        };
+        workspace.settings_state.tab = settings::Tab::Canvas;
+        let original = workspace.charts[1].chart.appearance();
+        let before = Preferences {
+            appearance: workspace.charts[0].chart.appearance(),
+            indicators: workspace.charts[0].indicators,
+        };
+        let mut after = before;
+        after.appearance.canvas.scale_left = !before.appearance.canvas.scale_left;
+        let mut selected_look = original;
+        selected_look.canvas.scale_left = after.appearance.canvas.scale_left;
+        choose(&mut workspace, &[]);
+        workspace.apply_preference_edit(ids[0], &before, &after);
+        assert_eq!(workspace.charts[1].chart.appearance(), original);
+        choose(&mut workspace, &ids[1..2]);
+        workspace.apply_preference_edit(ids[0], &before, &after);
+        assert_eq!(workspace.charts[1].chart.appearance(), selected_look);
+        assert_eq!(workspace.charts[2].chart.appearance(), original);
+        for tab in [settings::Tab::Scripts, settings::Tab::Overlays] {
+            workspace.settings_state.tab = tab;
+            assert_eq!(workspace.settings_state.targets(ids[0]), vec![ids[0]]);
+        }
+        workspace.settings_state.tab = settings::Tab::Appearance;
+        assert_eq!(workspace.settings_state.targets(ids[0]).len(), 2);
+        choose(&mut workspace, &ids[1..]);
+        workspace.apply_preference_edit(ids[0], &before, &after);
+        assert_eq!(workspace.charts[2].chart.appearance(), selected_look);
+        assert_eq!(workspace.charts[1].symbol, "ETHUSDT");
+        assert_eq!(workspace.charts[2].symbol, "SOLUSDT");
+    }
 
     #[test]
     #[allow(clippy::field_reassign_with_default)]
@@ -198,7 +431,8 @@ mod tests {
         look.canvas.margins.right = 21;
         look.canvas.bar_countdown = false;
         look.style.chart_type = crate::model::ChartType::Renko;
-        let message = workspace.apply_appearance_to_all(ids[0], &look, ApplyScope::ColorsAndCanvas);
+        let message =
+            workspace.apply_appearance_to(ids[0], &look, ApplyScope::ColorsAndCanvas, &ids);
         assert_eq!(message, "Applied the appearance to 2 charts.");
         for chart in &workspace.charts[1..] {
             let appearance = chart.chart.appearance();
@@ -232,13 +466,25 @@ mod tests {
         assert_eq!(control.charts[0].chart.appearance(), untouched);
         assert_eq!(control.charts[0].id, other);
 
+        // An explicit whole-look copy can select a single destination.
+        workspace.apply_appearance_to(ids[0], &look, ApplyScope::AppearanceAndCanvas, &ids[1..2]);
+        assert_eq!(
+            workspace.charts[1].chart.appearance().style.chart_type,
+            crate::model::ChartType::Renko
+        );
+        assert_eq!(
+            workspace.charts[2].chart.appearance().style.chart_type,
+            crate::model::ChartType::Candles
+        );
+
         // With the type too, charts whose market can draw it take it.
-        workspace.apply_appearance_to_all(ids[0], &look, ApplyScope::AppearanceAndCanvas);
+        workspace.apply_appearance_to(ids[0], &look, ApplyScope::AppearanceAndCanvas, &ids);
         assert_eq!(
             workspace.charts[2].chart.appearance().style.chart_type,
             crate::model::ChartType::Renko
         );
-        let alone = control.apply_appearance_to_all(other, &look, ApplyScope::AppearanceAndCanvas);
+        let alone =
+            control.apply_appearance_to(other, &look, ApplyScope::AppearanceAndCanvas, &[other]);
         assert_eq!(alone, "There are no other charts in this workspace.");
     }
 }

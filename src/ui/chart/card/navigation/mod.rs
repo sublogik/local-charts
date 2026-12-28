@@ -32,7 +32,7 @@ const TIME_POINTS_PER_DOUBLING: f32 = 160.0;
 pub(super) enum Region {
     /// The candles' plot.
     Plot,
-    /// The price labels right of the plot.
+    /// The price labels beside the plot.
     PriceAxis,
     /// The time labels under the plot.
     TimeAxis,
@@ -60,9 +60,9 @@ impl Regions {
             Region::Elsewhere
         } else if point.y >= self.main.bottom() {
             Region::Pane
-        } else if point.x > self.plot.right() && point.y <= self.plot.bottom() {
+        } else if !self.plot.x_range().contains(point.x) && self.plot.y_range().contains(point.y) {
             Region::PriceAxis
-        } else if point.y > self.plot.bottom() && point.x <= self.plot.right() {
+        } else if point.y > self.plot.bottom() && self.plot.x_range().contains(point.x) {
             Region::TimeAxis
         } else {
             Region::Elsewhere
@@ -361,6 +361,10 @@ impl ChartCard {
 
     /// Shows `factor` times the price range about its centre, as dragging the price axis does.
     fn stretch_prices(&mut self, factor: f64, nav: &Navigation<'_>) {
+        if self.price_bar_ratio_locked() {
+            self.zoom_by(factor, 1.0, nav);
+            return;
+        }
         let from = self.viewport.vertical;
         self.viewport
             .vertical
@@ -374,7 +378,11 @@ impl ChartCard {
                 let shown = nav.shown.unwrap_or_else(|| PriceRange::new(0.0, 1.0));
                 Kind::Pan {
                     drag: PanGesture::begin(&self.viewport, shown),
-                    vertical: region == Region::Plot && nav.shown.is_some(),
+                    // Capture the policy at press time. A time-only pan may change
+                    // the visible extremes, but must never pin the price range.
+                    vertical: region == Region::Plot
+                        && nav.shown.is_some()
+                        && (self.appearance.canvas.always_free_pan || !self.prices_fit_screen()),
                 }
             }
             Region::PriceAxis if nav.shown.is_some() => Kind::PriceAxis {
@@ -417,9 +425,17 @@ impl ChartCard {
             Kind::PriceAxis { origin } => {
                 // Dragging up stretches the candles taller: a smaller span is shown.
                 let factor = 2_f64.powf(f64::from(dy) / f64::from(AXIS_POINTS_PER_DOUBLING));
-                self.viewport
-                    .vertical
-                    .stretch(origin, factor, nav.logarithmic);
+                if origin.price_bar_ratio.is_some() {
+                    self.viewport.horizontal.stretch(
+                        active.start.horizontal.visible,
+                        factor,
+                        nav.bar_axis(),
+                    );
+                } else {
+                    self.viewport
+                        .vertical
+                        .stretch(origin, factor, nav.logarithmic);
+                }
             }
             Kind::TimeAxis { origin_visible } => {
                 // Dragging right spreads the bars apart, so fewer fit.

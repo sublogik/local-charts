@@ -1,9 +1,13 @@
 //! Pine scripts and built-in indicators on a chart: the views the app and MCP take, and applying, changing and removing them.
 
 pub(in crate::workspace) mod logs;
+mod picker;
+mod preset_editor;
+pub(crate) mod presets;
 mod scripts;
 mod selection;
 pub mod setup;
+mod tables;
 
 use super::ChartWorkspace;
 use super::chart::Chart;
@@ -16,7 +20,6 @@ use crate::model::pine::bundled::{self, BundledIndicator};
 use crate::model::pine::command::{NewScript, ScriptChange, ScriptCommand};
 use crate::model::pine::logs_view::SourceTarget;
 use crate::model::{BuiltIn, EMA_PERIODS, IndicatorConfig, IndicatorKey};
-use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::pine::settings_popover::{self, PineSettingsPopover};
 use crate::ui::{self};
 use crate::workspace::WorkspaceAction;
@@ -130,7 +133,10 @@ impl ChartWorkspace {
                             &chart.symbol,
                             chart.source,
                             chart.timeframe_in(self.shared_timeframe),
-                            &chart.candles,
+                            chart.adjustment.display(
+                                &chart.candles,
+                                self.replay.cut_for(chart, self.shared_timeframe),
+                            ),
                         )
                         .map(|status| PineRunView {
                             error: status.error.cloned(),
@@ -318,16 +324,7 @@ impl ChartWorkspace {
             .charts
             .iter()
             .find(|chart| chart.id == id && chart.is_market())?;
-        Some(ui::chart::indicator_host::Target {
-            config: chart.indicators,
-            source: chart.source,
-            on_chart: chart
-                .chart
-                .pine_instances()
-                .iter()
-                .filter_map(|instance| instance.script_id.clone())
-                .collect(),
-        })
+        Some(Self::picker_target(chart))
     }
 
     /// Does what a chart's indicator chips, menus or the indicator picker asked for on
@@ -347,17 +344,8 @@ impl ChartWorkspace {
             .find(|chart| chart.id == chart_id)
             .is_some_and(Chart::takes_indicators);
         match action {
-            Action::Add(kind) => {
-                let added = takes_indicators
-                    && self.edit_built_ins(chart_id, |config| kind.set_applied(config, true));
-                if added {
-                    self.used_indicator(&EntryKey::Native(*kind));
-                }
-                added
-            }
-            Action::Remove(kind) => {
-                self.edit_built_ins(chart_id, |config| kind.set_applied(config, false))
-            }
+            Action::Add(kind) => self.apply_native_to(&[chart_id], *kind, true),
+            Action::Remove(kind) => self.apply_native_to(&[chart_id], *kind, false),
             Action::AddScript(_) | Action::AddBundled(_) if !takes_indicators => false,
             Action::AddScript(script) => {
                 let script = NewScript::new(Some(script.id.clone()), &script.name, &script.source);
@@ -382,9 +370,8 @@ impl ChartWorkspace {
             Action::EmaPeriod(period) => {
                 self.edit_built_ins(chart_id, |config| config.ema_period = *period)
             }
-            Action::OpenIndicatorSettings => {
-                self.settings_state = ChartSettingsState::default();
-                self.settings_chart = Some(chart_id);
+            Action::NativeSettings(kind) => {
+                self.open_native_settings(chart_id, *kind);
                 false
             }
             Action::ConfigureScript(id, anchor) => {
@@ -532,6 +519,7 @@ impl ChartWorkspace {
                     let store = lock(&self.store);
                     popover.set_compact(store.script_inputs_compact());
                     popover.set_auto_apply(store.script_inputs_auto_apply());
+                    popover.enable_presets(instance, presets::read(&store));
                 }
                 popover.set_docked(docked);
                 Some(popover)
@@ -611,6 +599,10 @@ impl ChartWorkspace {
         let Some(applied) = applied else {
             return;
         };
+        if !popover.still_editing(applied) {
+            return;
+        }
+        self.prepare_preset_targets(&mut popover, applied);
         popover.follow(applied);
         let (compact, auto_apply) = (popover.is_compact(), popover.is_auto_apply());
         let outcome = show(&mut popover);
@@ -619,6 +611,20 @@ impl ChartWorkspace {
         }
         if popover.is_auto_apply() != auto_apply {
             let _ = lock(&self.store).set_script_inputs_auto_apply(popover.is_auto_apply());
+        }
+        if !self.commit_presets(&mut popover, &outcome) {
+            self.script_popover = Some(popover);
+            return;
+        }
+        if let Some(targets) = popover.take_targets() {
+            self.apply_preset_targets(&popover, &targets, applied.clone(), &outcome);
+            if matches!(
+                outcome,
+                settings_popover::Outcome::Open | settings_popover::Outcome::Live { .. }
+            ) {
+                self.script_popover = Some(popover);
+            }
+            return;
         }
         match outcome {
             settings_popover::Outcome::Open => {
@@ -1299,7 +1305,7 @@ mod tests {
         assert!(!workspace.charts[0].indicators.show_bollinger);
 
         // Opening a window changes nothing on the chart; neither does a missing chart.
-        assert!(!workspace.apply_indicator_action(a, &Action::OpenIndicatorSettings));
+        assert!(!workspace.apply_indicator_action(a, &Action::NativeSettings(BuiltIn::Ema)));
         assert!(!workspace.apply_indicator_action(999, &Action::Add(BuiltIn::Bollinger)));
         assert!(!workspace.apply_indicator_action(999, &Action::AddBundled(macd)));
 

@@ -13,6 +13,17 @@ use local_charts_market_core::InstrumentId;
 use local_charts_market_core::lock::lock;
 
 impl ChartWorkspace {
+    /// A seed from the chart or the empty tab has already been read from the event
+    /// stream. A simultaneous Enter must travel with it through the provider lookup.
+    pub(in crate::workspace) fn open_typed_picker(&mut self, query: &str, enter: bool) {
+        self.studies.pick_desk = self.charts.is_empty() && self.stock_start_page();
+        if enter {
+            self.symbol_picker.open_submitted(query);
+        } else {
+            self.symbol_picker.open_typed(query);
+        }
+    }
+
     /// Opens the picker searching for the focused chart's market (nothing with no chart).
     pub(in crate::workspace) fn open_symbol_picker(&mut self) {
         let chart = self.focused_market_chart();
@@ -22,11 +33,15 @@ impl ChartWorkspace {
     }
 
     /// A session popup may extend over another pane. Always target its owner.
-    pub(in crate::workspace) fn open_contract_picker(&mut self, chart_id: u64) {
+    pub(in crate::workspace) fn open_contract_picker(
+        &mut self,
+        chart_id: u64,
+        ctx: &egui::Context,
+    ) {
         if let Some(index) = self.chart_index(chart_id) {
             let chart = &self.charts[index];
             if chart.source.is_continuous_future(&chart.symbol) {
-                self.symbol_picker.open_contracts(&chart.symbol);
+                self.symbol_picker.open_contracts(ctx, &chart.symbol);
                 self.focus_chart(chart_id);
             }
         }
@@ -56,6 +71,7 @@ impl ChartWorkspace {
         if !self.symbol_picker.is_open() {
             // A watchlist the picker was opened for is only the target while it is open.
             self.watchlist_pane.clear_picker_target();
+            self.studies.pick_desk = false;
             return Vec::new();
         }
         if self.symbol_picker.wants_watchlists()
@@ -117,8 +133,8 @@ impl ChartWorkspace {
         );
         let mut actions = Vec::new();
         match output {
-            Some(Output::Replace(result)) => self.replace_focused_market(&result, ctx),
-            Some(Output::Add(result)) => self.add_from_search(&result, ctx),
+            Some(Output::Replace(result)) => self.finish_market_pick(&result, true, ctx),
+            Some(Output::Add(result)) => self.finish_market_pick(&result, false, ctx),
             Some(Output::Overlay(result)) => self.overlay_from_search(&result),
             Some(Output::AddCard(card)) => {
                 self.add_card(card);
@@ -149,9 +165,27 @@ impl ChartWorkspace {
             None => {}
         }
         if !self.symbol_picker.is_open() {
+            self.studies.pick_desk = false;
             self.quote_coordinator.release(owner);
         }
         actions
+    }
+
+    fn finish_market_pick(&mut self, result: &SearchResult, replace: bool, ctx: &egui::Context) {
+        crate::service::discovery::names::restore_ibkr_company(result);
+        if std::mem::take(&mut self.studies.pick_desk)
+            && self.charts.is_empty()
+            && self.layout.active_view_id().is_none()
+            && crate::model::screener::SOURCES.contains(&result.source)
+            && result.event.is_none()
+            && !result.source.is_opaque(&result.full_symbol)
+        {
+            self.start_resolved_desk(result.source, &result.full_symbol, ctx);
+        } else if replace {
+            self.replace_focused_market(result, ctx);
+        } else {
+            self.add_from_search(result, ctx);
+        }
     }
 
     /// What the watchlist the picker was opened for already holds (nothing for any other mode).
@@ -181,16 +215,6 @@ impl ChartWorkspace {
             .as_ref()
             .and_then(|event| event.image_url.clone());
         self.add_to_picker_watchlist(item);
-    }
-
-    fn add_to_picker_watchlist(&mut self, item: WatchlistInstrument) {
-        let Some(list_id) = self.watchlist_pane.picker_target() else {
-            return;
-        };
-        if let Ok(mut store) = self.watchlist.lock() {
-            let result = store.add_to_list(list_id, item).map(|_| ());
-            self.watchlist_pane.report(result);
-        }
     }
 
     /// Draws `result` over the focused chart.
@@ -251,6 +275,73 @@ mod tests {
 
     fn pair(source: DataSource, symbol: &str, base: &str, quote: &str) -> SearchResult {
         SearchResult::new(source, symbol, symbol).pair(base, quote)
+    }
+
+    #[test]
+    fn typing_on_an_empty_tab_opens_the_picker_even_with_immediate_enter() {
+        for seed in ["NVDA", "IBKR:MESH7", "000660", "BINANCE:BTCUSDT"] {
+            let ctx = egui::Context::default();
+            let mut workspace = empty_workspace(1);
+            let input = egui::RawInput {
+                events: vec![
+                    egui::Event::Text(seed.into()),
+                    egui::Event::Key {
+                        key: egui::Key::Enter,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                workspace.handle_keyboard(ui);
+                assert!(!ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            });
+            output.textures_delta.clear();
+            assert!(workspace.symbol_picker.is_open());
+            assert_eq!(workspace.symbol_picker.query(), seed);
+            assert!(workspace.interval_jump.is_none());
+            assert!(workspace.charts.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_stock_start_pick_preserves_the_resolved_venue_contract_and_layout_choice() {
+        let ctx = egui::Context::default();
+        for (feed, ticker, single) in [
+            (DataSource::Ibkr, "NVDA", false),
+            (DataSource::Ibkr, "MESH7@CME.USD.FUT.1234", true),
+            (DataSource::Ibkr, "MES@CME.USD.CONTFUT.1234", false),
+            (DataSource::Yahoo, "BRK-B", false),
+        ] {
+            let mut workspace = empty_workspace(1);
+            workspace.studies.pick_desk = true;
+            workspace.studies.start.single = single;
+            let result = SearchResult::new(feed, "Display title", ticker);
+            workspace.finish_market_pick(&result, false, &ctx);
+            assert_eq!(workspace.charts.len(), if single { 1 } else { 3 });
+            assert!(
+                workspace
+                    .charts
+                    .iter()
+                    .all(|c| c.symbol == ticker && c.source == feed)
+            );
+            assert!(!workspace.studies.pick_desk);
+        }
+        let mut workspace = empty_workspace(1);
+        workspace.studies.pick_desk = true;
+        workspace.symbol_picker.close();
+        workspace.show_symbol_picker(&ctx);
+        assert!(!workspace.studies.pick_desk);
+        let result = SearchResult::new(DataSource::Ibkr, "NVDA", "NVDA");
+        workspace.finish_market_pick(&result, false, &ctx);
+        assert_eq!(
+            workspace.charts.len(),
+            1,
+            "cancelling releases the stock layout"
+        );
     }
 
     #[test]
@@ -318,6 +409,160 @@ mod tests {
             assert_eq!(grid.workspace.charts[0].symbol, "BTCUSDT");
             assert_eq!(grid.workspace.charts[1].symbol, "MES@CME.USD.CONTFUT.1");
         }
+    }
+
+    #[test]
+    fn continuous_star_chooses_a_contract_for_favorites_and_can_remove_a_legacy_bookmark() {
+        use crate::ui::chart::symbol_picker::PickMode;
+        use crate::workspace::chart::snapshot::select_tests::Rig;
+        let mut grid = Rig::new(&["BTCUSDT"]).with_studio();
+        let root = "MES@CME.USD.CONTFUT.1";
+        let chart = &mut grid.workspace.charts[0];
+        chart.source = DataSource::Ibkr;
+        chart.symbol = root.to_owned();
+        grid.settle();
+        let id = grid.workspace.watchlist.lock().unwrap().favorites();
+        let at = grid.label_at("Add to watchlist");
+        grid.press(at);
+        grid.release(at);
+        assert_eq!(grid.workspace.watchlist_pane.picker_target(), Some(id));
+        assert_eq!(grid.workspace.symbol_picker.mode(), PickMode::Watchlist);
+        assert_eq!(grid.workspace.symbol_picker.query(), "IBKR:MES");
+        grid.workspace.symbol_picker.close();
+        grid.workspace.show_symbol_picker(&grid.ctx);
+        assert!(grid.workspace.watchlist_pane.picker_target().is_none());
+        let item = grid.workspace.favorite_item(&grid.workspace.charts[0]);
+        {
+            let mut store = grid.workspace.watchlist.lock().unwrap();
+            assert!(
+                !store
+                    .lists()
+                    .iter()
+                    .any(|list| list.contains(&item.instrument))
+            );
+            store.add_to_list(id, item.clone()).unwrap();
+        }
+        grid.settle();
+        let at = grid.label_at("Remove from watchlist");
+        grid.press(at);
+        grid.release(at);
+        assert!(!grid.workspace.symbol_picker.is_open());
+        assert_eq!(grid.workspace.charts[0].symbol, root);
+        let store = grid.workspace.watchlist.lock().unwrap();
+        assert!(
+            !store
+                .lists()
+                .iter()
+                .any(|list| list.contains(&item.instrument))
+        );
+    }
+
+    #[test]
+    fn continuous_watchlist_add_keeps_its_list_and_never_switches_linked_charts() {
+        use crate::ui::chart::symbol_picker::PickMode;
+        use crate::ui::watchlist::sidebar::WatchlistAction;
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(1);
+        let root = "MES@CME.USD.CONTFUT.1";
+        let first = chart_with_drawings(&mut workspace, "BTCUSDT", &[]);
+        chart_with_drawings(&mut workspace, "ETHUSDT", &[]);
+        for chart in &mut workspace.charts {
+            chart.source = DataSource::Ibkr;
+            chart.symbol = root.to_owned();
+        }
+        workspace.focus_chart(first);
+        workspace.sync.symbol = true;
+        let item = workspace.favorite_item(&workspace.charts[0]);
+        let named = workspace
+            .watchlist
+            .lock()
+            .unwrap()
+            .create_list("Futures", None)
+            .unwrap();
+        let dated = pair(DataSource::Ibkr, "MESH7@CME.USD.FUT.1", "MESH7", "USD");
+        let other = pair(DataSource::Ibkr, "MESM7@CME.USD.FUT.2", "MESM7", "USD");
+        workspace.watchlist_pane.restore_selected_list(Some(named));
+        let input = egui::RawInput {
+            events: vec![
+                egui::Event::ModifiersChanged(egui::Modifiers::ALT),
+                egui::Event::Key {
+                    key: egui::Key::W,
+                    physical_key: Some(egui::Key::W),
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::ALT,
+                },
+            ],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            workspace.handle_watchlist_keys(ui);
+        })
+        .textures_delta
+        .clear();
+        assert_eq!(workspace.watchlist_pane.picker_target(), Some(named));
+        assert_eq!(workspace.symbol_picker.query(), "IBKR:MES");
+        workspace.symbol_picker.close();
+        workspace.show_symbol_picker(&ctx);
+
+        // Choosing a destination from the membership menu follows the same route.
+        let action = WatchlistAction::AddToList {
+            list: named,
+            item: item.clone(),
+        };
+        workspace.apply_watchlist_actions(vec![action], &ctx);
+        assert_eq!(workspace.symbol_picker.mode(), PickMode::Watchlist);
+        assert_eq!(workspace.watchlist_pane.picker_target(), Some(named));
+        assert!(workspace.picker_list_instruments().is_empty());
+        workspace.add_pick_to_watchlist(&dated);
+        assert_eq!(
+            workspace.picker_list_instruments()[0].symbol,
+            dated.full_symbol
+        );
+        workspace.symbol_picker.close();
+        workspace.show_symbol_picker(&ctx);
+
+        // The new-list path commits only after a pick. Cancel must not create an empty list.
+        let create = WatchlistAction::CreateList {
+            name: "Roll".into(),
+            with: Some(item.clone()),
+        };
+        workspace.apply_watchlist_actions(vec![create.clone()], &ctx);
+        assert!(workspace.symbol_picker.is_open());
+        workspace.symbol_picker.close();
+        workspace.show_symbol_picker(&ctx);
+        assert!(
+            !workspace
+                .watchlist
+                .lock()
+                .unwrap()
+                .lists()
+                .iter()
+                .any(|list| list.name == "Roll")
+        );
+        workspace.apply_watchlist_actions(vec![create], &ctx);
+        workspace.add_pick_to_watchlist(&dated);
+        workspace.add_pick_to_watchlist(&other);
+        let target = workspace.watchlist_pane.picker_target().unwrap();
+        assert_ne!(named, target);
+        assert_eq!(workspace.picker_list_instruments().len(), 2);
+        let store = workspace.watchlist.lock().unwrap();
+        assert_eq!(
+            store
+                .lists()
+                .iter()
+                .filter(|list| list.name == "Roll")
+                .count(),
+            1
+        );
+        assert!(
+            !store
+                .lists()
+                .iter()
+                .any(|list| list.contains(&item.instrument))
+        );
+        assert_eq!(workspace.resolved_focused_id(), Some(first));
+        assert!(workspace.charts.iter().all(|chart| chart.symbol == root));
     }
 
     #[test]

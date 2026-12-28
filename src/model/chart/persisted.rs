@@ -72,6 +72,10 @@ pub struct PersistedChart {
     /// session's, as older builds write it.
     #[serde(default, skip_serializing_if = "SessionMode::is_regular")]
     pub session: SessionMode,
+    /// A display preference only. Unsupported instruments, intraday views, and replay use
+    /// the native series without discarding the choice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dividend_adjusted: bool,
     /// The indicator legend's rows are folded away. Left out of the row while they are not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legend_collapsed: bool,
@@ -146,6 +150,7 @@ mod tests {
             card: None,
             overlays: Default::default(),
             legend_collapsed: false,
+            dividend_adjusted: false,
         }
     }
 
@@ -251,6 +256,7 @@ mod tests {
         let mut saved = chart();
         saved.viewport = SavedViewport {
             right_offset: -12.5,
+            price_bar_ratio: Some(2.5),
             price_range: Some(PriceRange::new(60_000.0, 70_000.0)),
         };
         let decoded: PersistedChart =

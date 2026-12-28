@@ -94,6 +94,40 @@ fn trigger(subscription: &PineAlertSubscription, now_ms: i64) -> PineAlertHistor
     )
 }
 
+#[test]
+fn a_delivery_edit_while_pine_evaluates_keeps_history_and_suppresses_the_local_notice() {
+    let store = Store::open_in_memory().unwrap();
+    let mut current = confirmed_alert(45);
+    let mut quiet = crate::model::alert::schedule::NotificationSchedule::default();
+    quiet.days.iter_mut().for_each(|day| day.enabled = false);
+    current.snapshot.as_mut().unwrap().schedule = Some(quiet);
+    store.insert_pine_alert(&current).unwrap();
+    let mut running = store.pine_alert(45).unwrap().unwrap();
+    running.snapshot.as_mut().unwrap().schedule = None;
+    let fired = trigger(&running, 2_000);
+    let recorded = store
+        .record_pine_alert_event(&running, Some("bar"), &fired)
+        .unwrap()
+        .unwrap();
+    assert!(!recorded.desktop && !recorded.sound);
+    assert!(
+        store
+            .record_pine_alert_event(&running, Some("bar"), &fired)
+            .unwrap()
+            .is_none()
+    );
+    let rows = store.pine_alert_history().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].desktop_delivery, AlertDeliveryState::Suppressed);
+    assert!(!rows[0].may_notify(2_001));
+    assert!(
+        store
+            .take_interrupted_pine_deliveries(0)
+            .unwrap()
+            .is_empty()
+    );
+}
+
 /// An upgrade while a once-per-bar alert had already fired on the forming candle: the claim an
 /// earlier build wrote (`alert|site|bar|frequency`) still holds that candle under the key that
 /// carries the execution identity.

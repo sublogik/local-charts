@@ -1,14 +1,10 @@
 //! Volume analysis over the bars the chart draws: the anchored VWAP and the volume profile (with
 //! its point of control and value area).
 //!
-//! **What the data can and cannot say.** Both are worked from the bars' volume. A bar carries one
-//! volume and a high and a low, not the trades inside it, so a profile spreads each bar's volume
-//! evenly over the prices from its low to its high (the usual approximation) and calls it up
-//! volume when the bar closed above its open and down volume otherwise (TradingView's own rule for a
-//! single bar). TradingView refines this with lower-timeframe bars (down to 1 second); this build
-//! has none under an hour, so what it shows is a distribution of the chart's own bars, not the
-//! tick-accurate one, and must not be read as such. A market with no volume (some providers send
-//! none) has no VWAP and no profile, and says so rather than inventing one.
+//! Each bar contributes its volume uniformly over its high-to-low range. This estimates a
+//! distribution from OHLCV, without claiming a trade-by-trade or bid/ask breakdown.
+//! Drawings and Pine footprints keep their original value-area convention. The visible
+//! indicator has its own tick grid, doji direction and adjacent-row rule.
 //!
 //! Pure: no egui types, nothing read but the slice of bars it is given.
 
@@ -145,7 +141,7 @@ impl Profile {
 /// - The **value area** starts at the point of control and grows by whichever pair of rows beside it
 ///   holds more volume (two rows above against two below; one when only one is left) until it holds
 ///   at least `value_area` (a fraction, 0.7 is TradingView's default) of the total volume. This is the
-///   classical market-profile method; TradingView does not document its own, so it is **inferred**,
+///   classic method retained for existing drawings and footprints,
 ///   and it is not simply the middle 70 % of the price range. A tie grows upward.
 ///
 /// `None` when there is nothing to profile: no bars in range, no volume, a range that is not a
@@ -165,76 +161,13 @@ pub fn profile(
         return None;
     }
     let slice = &bars[first..=last];
-    let usable = |bar: &&Kline| {
-        bar.high.is_finite() && bar.low.is_finite() && bar.volume.is_finite() && bar.volume > 0.0
-    };
-    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut grid = Grid::new(slice, size, None)?;
     for bar in slice.iter().filter(usable) {
-        low = low.min(bar.low.min(bar.high));
-        high = high.max(bar.high.max(bar.low));
+        grid.add(bar, bar.close > bar.open);
     }
-    if !(low.is_finite() && high.is_finite()) {
-        return None;
-    }
-    let span = high - low;
-    let count = match size {
-        RowSize::Count(rows) => rows.clamp(MIN_ROWS, MAX_ROWS),
-        RowSize::Height(height) => {
-            if !(height.is_finite() && height > 0.0) {
-                return None;
-            }
-            ((span / height).ceil() as u32).clamp(MIN_ROWS, MAX_ROWS)
-        }
-    } as usize;
-    // A range with no height (every bar flat on one price) is one row of no height.
-    let count = if span > 0.0 { count } else { 1 };
-    // Rows of a given height are that tall, the last one only as tall as what is left; only when
-    // that would be more than MAX_ROWS are they stretched to fit.
-    let height = match size {
-        _ if span <= 0.0 => 0.0,
-        RowSize::Height(wanted) if (span / wanted).ceil() <= f64::from(MAX_ROWS) => wanted,
-        _ => span / count as f64,
-    };
-    let mut rows: Vec<Row> = (0..count)
-        .map(|index| Row {
-            low: low + height * index as f64,
-            high: if index + 1 == count {
-                high
-            } else {
-                low + height * (index + 1) as f64
-            },
-            up: 0.0,
-            down: 0.0,
-        })
-        .collect();
-    let row_of = |price: f64| -> usize {
-        if height > 0.0 {
-            (((price - low) / height) as usize).min(count - 1)
-        } else {
-            0
-        }
-    };
-    for bar in slice.iter().filter(usable) {
-        let (bottom, top) = (bar.low.min(bar.high), bar.high.max(bar.low));
-        let up = bar.close > bar.open;
-        let put = |rows: &mut [Row], row: usize, volume: f64| {
-            if up {
-                rows[row].up += volume;
-            } else {
-                rows[row].down += volume;
-            }
-        };
-        if top - bottom <= 0.0 || height <= 0.0 {
-            put(&mut rows, row_of(bottom), bar.volume);
-            continue;
-        }
-        let (from, to) = (row_of(bottom), row_of(top));
-        for row in from..=to {
-            // The part of the bar's range inside this row.
-            let overlap = (rows[row].high.min(top) - rows[row].low.max(bottom)).max(0.0);
-            put(&mut rows, row, bar.volume * overlap / (top - bottom));
-        }
-    }
+    let Grid {
+        rows, low, high, ..
+    } = grid;
     let total: f64 = rows.iter().map(Row::total).sum();
     if !(total.is_finite() && total > 0.0) {
         return None;
@@ -248,6 +181,238 @@ pub fn profile(
         poc,
         value_area,
         total,
+    })
+}
+
+/// Lines after consuming one more visible bar. Indexes are relative to the visible slice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Levels {
+    pub index: usize,
+    pub poc: f64,
+    pub high: f64,
+    pub low: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VisibleRange {
+    pub profile: Profile,
+    pub developing: Vec<Levels>,
+}
+
+fn usable(bar: &&Kline) -> bool {
+    bar.high.is_finite() && bar.low.is_finite() && bar.volume.is_finite() && bar.volume > 0.0
+}
+
+/// Floating point subtraction (e.g. 105.10 - 105.00) can create an extra sliver of a row.
+fn row_count(span: f64, height: f64) -> f64 {
+    let n = span / height;
+    if (n - n.round()).abs() < 1e-8 {
+        n.round().max(1.)
+    } else {
+        n.ceil()
+    }
+}
+
+fn tick_height(span: f64, count: u32, tick: f64) -> f64 {
+    let want = f64::from(count.clamp(MIN_ROWS, MAX_ROWS));
+    let exact = span / tick / want;
+    let lower = exact.floor().max(1.);
+    let upper = exact.ceil().max(1.);
+    let distance = |n| (row_count(span, n * tick) - want).abs();
+    let ticks = if distance(upper) < distance(lower) {
+        upper
+    } else {
+        lower
+    };
+    // The safety limit should still use whole ticks.
+    ticks.max(row_count(span, tick * f64::from(MAX_ROWS))) * tick
+}
+
+struct Grid {
+    low: f64,
+    high: f64,
+    height: f64,
+    rows: Vec<Row>,
+}
+
+impl Grid {
+    fn new(slice: &[Kline], size: RowSize, tick: Option<f64>) -> Option<Self> {
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+        for bar in slice.iter().filter(usable) {
+            low = low.min(bar.low.min(bar.high));
+            high = high.max(bar.high.max(bar.low));
+        }
+        if !(low.is_finite() && high.is_finite()) {
+            return None;
+        }
+        let span = high - low;
+        if !span.is_finite() {
+            return None;
+        }
+        let size = match (size, tick.filter(|x| x.is_finite() && *x > 0.)) {
+            (RowSize::Count(rows), Some(tick)) if span > 0. => {
+                RowSize::Height(tick_height(span, rows, tick))
+            }
+            (RowSize::Height(height), Some(tick)) if height > 0. && span > 0. => {
+                RowSize::Height(height.max(row_count(span, tick * f64::from(MAX_ROWS)) * tick))
+            }
+            _ => size,
+        };
+        let count = match size {
+            RowSize::Count(rows) => rows.clamp(MIN_ROWS, MAX_ROWS),
+            RowSize::Height(height) => {
+                if !(height.is_finite() && height > 0.0) {
+                    return None;
+                }
+                (row_count(span, height) as u32).clamp(MIN_ROWS, MAX_ROWS)
+            }
+        } as usize;
+        // A range with no height (every bar flat on one price) is one row of no height.
+        let count = if span > 0.0 { count } else { 1 };
+        // Rows of a given height are that tall, the last one only as tall as what is left; only when
+        // that would be more than MAX_ROWS are they stretched to fit.
+        let height = match size {
+            _ if span <= 0.0 => 0.0,
+            RowSize::Height(wanted) if row_count(span, wanted) <= f64::from(MAX_ROWS) => wanted,
+            _ => span / count as f64,
+        };
+        let rows: Vec<Row> = (0..count)
+            .map(|index| Row {
+                low: low + height * index as f64,
+                high: if index + 1 == count {
+                    high
+                } else {
+                    low + height * (index + 1) as f64
+                },
+                up: 0.0,
+                down: 0.0,
+            })
+            .collect();
+
+        Some(Self {
+            low,
+            high,
+            height,
+            rows,
+        })
+    }
+
+    fn add(&mut self, bar: &Kline, up: bool) {
+        let (low, height, count) = (self.low, self.height, self.rows.len());
+        let rows = &mut self.rows;
+        let row_of = |price: f64| {
+            if height <= 0. {
+                return 0;
+            }
+            let n = (price - low) / height;
+            let n = if (n - n.round()).abs() < 1e-8 {
+                n.round()
+            } else {
+                n.floor()
+            };
+            (n as usize).min(count - 1)
+        };
+        let (bottom, top) = (bar.low.min(bar.high), bar.high.max(bar.low));
+        let put = |rows: &mut [Row], row: usize, volume: f64| {
+            if up {
+                rows[row].up += volume;
+            } else {
+                rows[row].down += volume;
+            }
+        };
+        if top - bottom <= 0.0 || height <= 0.0 {
+            put(rows, row_of(bottom), bar.volume);
+            return;
+        }
+        let (from, to) = (row_of(bottom), row_of(top));
+        for row in from..=to {
+            // The part of the bar's range inside this row.
+            let overlap = (rows[row].high.min(top) - rows[row].low.max(bottom)).max(0.0);
+            put(rows, row, bar.volume * (overlap / (top - bottom)));
+        }
+    }
+
+    /// Start with the busiest row. Add the heavier neighbouring row if it fits.
+    /// On a tie, take the closer row, preferring the upper one at equal distance.
+    fn visible_levels(&self, total: f64, fraction: f64) -> (usize, (usize, usize)) {
+        let rows = &self.rows;
+        let middle = self.low + (self.high - self.low) / 2.;
+        let distance = |i: usize| (rows[i].middle() - middle).abs();
+        let mut poc = 0;
+        for i in 1..rows.len() {
+            let current = rows[i].total();
+            let best = rows[poc].total();
+            if current > best || (current == best && distance(i) < distance(poc)) {
+                poc = i;
+            }
+        }
+        let mut held = rows[poc].total();
+        let target = total * fraction.clamp(0., 1.);
+        let tolerance = 1e-10 * total;
+        let (mut lo, mut hi) = (poc, poc);
+        while held + tolerance < target && (lo > 0 || hi + 1 < rows.len()) {
+            let above = hi + 1 < rows.len()
+                && (lo == 0 || {
+                    let (a, b) = (rows[hi + 1].total(), rows[lo - 1].total());
+                    a > b || (a == b && hi - poc <= poc - lo)
+                });
+            let next = if above { hi + 1 } else { lo - 1 };
+            held += rows[next].total();
+            if held > target + tolerance {
+                break;
+            }
+            if above {
+                hi = next;
+            } else {
+                lo = next;
+            }
+        }
+        (poc, (lo, hi))
+    }
+}
+
+/// Estimate the visible distribution in one pass over volume contributions. Developing
+/// levels use the same visible price grid, consuming each bar once, with no future volume.
+/// A doji counts as up volume. Caller truncates the slice at the replay cursor.
+pub fn visible_range(
+    bars: &[Kline],
+    size: RowSize,
+    tick: Option<f64>,
+    fraction: f64,
+    track: bool,
+) -> Option<VisibleRange> {
+    let mut grid = Grid::new(bars, size, tick)?;
+    let mut total = 0.;
+    let mut developing = Vec::new();
+    for (index, bar) in bars.iter().enumerate() {
+        if usable(&bar) && bar.open.is_finite() && bar.close.is_finite() {
+            grid.add(bar, bar.close >= bar.open);
+            total += bar.volume;
+        }
+        if track && total > 0. {
+            let (poc, (low, high)) = grid.visible_levels(total, fraction);
+            developing.push(Levels {
+                index,
+                poc: grid.rows[poc].middle(),
+                high: grid.rows[high].high,
+                low: grid.rows[low].low,
+            });
+        }
+    }
+    if !total.is_finite() || total <= 0. {
+        return None;
+    }
+    let (poc, value_area) = grid.visible_levels(total, fraction);
+    let profile = Profile {
+        rows: grid.rows,
+        poc,
+        value_area,
+        total,
+    };
+    let peak = profile.peak();
+    (peak.is_finite() && peak > 0.).then_some(VisibleRange {
+        profile,
+        developing,
     })
 }
 
@@ -315,6 +480,77 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn visible_area_respects_ties_the_target_and_the_cumulative_distribution() {
+        let bars = [
+            bar(2., 3., 2., 2., 40.), // flat close counts as up
+            bar(2., 2., 1., 1., 20.),
+            bar(3., 4., 3., 4., 20.),
+            bar(0., 1., 0., 1., 10.),
+            bar(4., 5., 4., 5., 10.),
+        ];
+        let v = visible_range(&bars, RowSize::Count(5), Some(0.5), 0.7, true).unwrap();
+        assert_eq!(v.profile.poc, 2);
+        assert_eq!(v.profile.value_area, (2, 3)); // the next 20 would exceed 70
+        assert_eq!((v.profile.rows[2].up, v.profile.rows[1].down), (40., 20.));
+        assert_eq!(v.developing.len(), bars.len());
+        assert_eq!(
+            v.developing[0],
+            Levels {
+                index: 0,
+                poc: 2.5,
+                low: 2.,
+                high: 3.
+            }
+        );
+        let last = *v.developing.last().unwrap();
+        assert_eq!(
+            last,
+            Levels {
+                index: 4,
+                poc: v.profile.poc_price(),
+                low: v.profile.value_area_low(),
+                high: v.profile.value_area_high()
+            }
+        );
+        let all = visible_range(&bars, RowSize::Count(5), None, 1., false).unwrap();
+        assert_eq!(all.profile.value_area, (0, 4));
+        assert!(all.developing.is_empty());
+        let bars = [bar(0., 5., 0., 5., 50.), bar(2., 3., 2., 3., 50.)];
+        let equal = visible_range(&bars, RowSize::Count(5), None, 0.8, false).unwrap();
+        assert_eq!(equal.profile.value_area, (1, 3));
+    }
+
+    #[test]
+    fn visible_rows_use_whole_ticks_without_a_rounding_sliver_or_lost_volume() {
+        let p = |lo: f64, hi: f64, size: RowSize| {
+            visible_range(&[bar(lo, hi, lo, hi, 100.)], size, Some(0.01), 0.7, false)
+                .unwrap()
+                .profile
+        };
+        let exact = p(105., 105.10, RowSize::Height(0.01));
+        assert_eq!(exact.rows.len(), 10);
+        let rounded = p(0., 1., RowSize::Count(30)); // 34 is closer than 25
+        assert_eq!(rounded.rows.len(), 34);
+        assert!(close(rounded.rows[0].high, 0.03));
+        let large = p(0., 50.05, RowSize::Height(0.01));
+        assert!(large.rows.len() <= MAX_ROWS as usize);
+        assert!(close(large.rows[0].high, 0.11));
+        for result in [rounded, large, exact, p(10., 10., RowSize::Count(99))] {
+            assert!(close(result.rows.iter().map(Row::total).sum(), 100.));
+        }
+        assert!(
+            visible_range(
+                &[bar(1., 2., 1., 2., 0.)],
+                RowSize::Count(5),
+                None,
+                0.70,
+                true
+            )
+            .is_none()
+        );
     }
 
     // MARK: VWAP

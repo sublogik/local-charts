@@ -310,6 +310,9 @@ pub fn validate(
     let prefixes = function_prefixes();
     let stubbed = stubbed_functions();
     let partly = partly_supported_functions();
+    // Company tables often read a dozen metrics. Give the setup and coverage
+    // limits once per script, including scripts that use only syminfo.
+    let mut company_use = None;
 
     let mut diagnostics = Vec::new();
     for_each_call_site(statements, &mut |call| {
@@ -320,6 +323,9 @@ pub fn validate(
         }
         let name = resolved.map_or(call.name, String::as_str);
         let range = call.range;
+        if name == "request.financial" {
+            company_use.get_or_insert_with(|| spanning(call.name, range));
+        }
         if let Some((_, explanation)) = prefixes.iter().find(|(p, _)| name.starts_with(p)) {
             diagnostics.push(warning(
                 "PINE7002",
@@ -387,6 +393,13 @@ pub fn validate(
         }
     });
     for_each_identifier(statements, &mut |name, range| {
+        if matches!(
+            name,
+            "syminfo.industry" | "syminfo.shares_outstanding_total"
+        ) && !own.contains(name)
+        {
+            company_use.get_or_insert_with(|| spanning(name, range));
+        }
         if crate::compiler::symbol_catalog::is_unimplemented_variable(name) && !own.contains(name) {
             let message = format!(
                 "`{name}` is not supported. It is not modelled here, so it is always `na`."
@@ -394,6 +407,13 @@ pub fn validate(
             diagnostics.push(warning("PINE7003", message, spanning(name, range)));
         }
     });
+    if let Some(range) = company_use {
+        diagnostics.push(warning(
+            "PINE7001",
+            "Company data requires SEC EDGAR and Alpaca setup for the US stock on this chart. Other symbols, currency conversions and unavailable figures (including public float) return `na`.".to_owned(),
+            range,
+        ));
+    }
     // A name no zone has stops the script at the time function that takes it.
     for_each_string_literal(statements, &mut |text, range| {
         if crate::time::timezone::looks_like_iana(text)

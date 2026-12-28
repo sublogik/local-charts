@@ -75,7 +75,7 @@ pub struct Stats {
     pub risk_reward: Option<f64>,
     /// The amount at risk.
     pub risk_size: f64,
-    /// The quantity in lots, the smaller of what the risk and the leverage allow, rounded to the
+    /// The quantity in lots, the smaller of what the risk and the leverage allow, rounded down to the
     /// precision. `None` when the stop is not on the losing side or a setting is not usable.
     pub quantity: Option<f64>,
     /// The profit at the target and the loss at the stop (negative), in the account's currency.
@@ -91,10 +91,23 @@ fn finite(value: f64) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
-/// Rounds to `places` decimals (at most 8).
-fn round_to(value: f64, places: u8) -> f64 {
+/// The largest representable lot size at this precision that fits both caps.
+/// Compare after dividing back so an exact decimal like 0.29 does not lose a
+/// step when its intermediate product is just shy of 29.
+fn lots_within(limit: f64, places: u8) -> f64 {
     let scale = 10f64.powi(i32::from(places.min(8)));
-    (value * scale).round() / scale
+    let units = limit * scale;
+    if units >= 9_007_199_254_740_992. {
+        // A decimal step is smaller than the available integer precision.
+        return limit;
+    }
+    let rounded = units.round();
+    let candidate = rounded / scale;
+    if candidate <= limit {
+        candidate
+    } else {
+        ((rounded - 1.) / scale).min(limit)
+    }
 }
 
 /// What a `side` position with these `levels` and `sizing` works out to.
@@ -103,9 +116,8 @@ fn round_to(value: f64, places: u8) -> f64 {
 ///   first for a short.
 /// - Quantity: `min(risk quantity, leverage quantity)`, where the risk quantity is
 ///   `risk size / (stop distance × point value) / lot` and the leverage quantity
-///   `account × leverage / (entry × point value) / lot`. (TradingView's page words the second as
-///   "divided by entry price, times point value, divided by lot size"; with a point value of one
-///   the two readings agree, and this one keeps the unit of a quantity.)
+///   `account × leverage / (entry × point value) / lot`. Round down to the lot precision to
+///   stay within both limits.
 /// - Profit at the target `distance × quantity × point value × lot`, the loss at the stop the same
 ///   with its distance, and the balances add them to the account.
 pub fn stats(side: Side, levels: Levels, sizing: &Sizing) -> Stats {
@@ -144,7 +156,7 @@ pub fn stats(side: Side, levels: Levels, sizing: &Sizing) -> Stats {
         (Some(risk), Some(leverage)) => Some(risk.min(leverage)),
         _ => None,
     }
-    .map(|quantity| round_to(quantity, sizing.qty_precision));
+    .map(|quantity| lots_within(quantity, sizing.qty_precision));
     let money = |distance: f64| {
         quantity.and_then(|quantity| finite(distance * quantity * sizing.point_value * sizing.lot))
     };
@@ -162,8 +174,8 @@ pub fn stats(side: Side, levels: Levels, sizing: &Sizing) -> Stats {
         quantity,
         profit,
         loss,
-        balance_at_target: profit.map(|profit| sizing.account + profit),
-        balance_at_stop: loss.map(|loss| sizing.account + loss),
+        balance_at_target: profit.and_then(|profit| finite(sizing.account + profit)),
+        balance_at_stop: loss.and_then(|loss| finite(sizing.account + loss)),
     }
 }
 
@@ -495,6 +507,27 @@ mod tests {
         sizing.qty_precision = 0;
         let none = stats(Side::Long, levels(100.0, 97.0, 103.0), &sizing);
         assert_eq!(none.quantity, Some(33.0));
+        // The risk cap is 100 / 6. A nearest integer would overshoot by 2.
+        let risk = stats(Side::Short, levels(100., 106., 90.), &sizing);
+        assert_eq!(risk.quantity, Some(16.));
+        assert_eq!(risk.loss, Some(-96.));
+        sizing.leverage = 1.;
+        sizing.qty_precision = 2;
+        let exposure = stats(Side::Long, levels(600., 599., 602.), &sizing);
+        assert_eq!(exposure.quantity, Some(1.66));
+        assert!(exposure.quantity.unwrap() * 600. <= sizing.account);
+        assert_eq!(lots_within(0.29, 2), 0.29);
+        assert_eq!(lots_within(f64::MAX, 8), f64::MAX);
+        let huge = Sizing {
+            account: f64::MAX,
+            risk: f64::MAX * 0.25,
+            risk_is_percent: false,
+            ..sizing
+        };
+        let capped = stats(Side::Long, levels(1., 0., 3.), &huge);
+        assert_eq!(capped.quantity, Some(f64::MAX * 0.25));
+        assert_eq!(capped.profit, Some(f64::MAX * 0.5));
+        assert_eq!(capped.balance_at_target, None);
     }
 
     #[test]

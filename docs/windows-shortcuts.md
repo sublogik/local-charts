@@ -1,6 +1,6 @@
 # Windows shortcuts
 
-This guide covers Local Charts 1.1 for Windows. The defaults follow the [TradingView shortcut reference](https://www.tradingview.com/support/shortcuts/) where the two apps share an action. Local Charts uses the digit row for symbols, opens order drafts for review and keeps image hosting optional.
+This guide covers Local Charts for Windows. The defaults follow the [TradingView shortcut reference](https://www.tradingview.com/support/shortcuts/) where the two apps share an action. Local Charts uses the digit row for symbols, opens order drafts for review and keeps image hosting optional.
 
 ## Assign a shortcut
 
@@ -27,8 +27,27 @@ Bindings in Settings are for the workspace. Other shortcuts depend on focus. Cli
 | Show or hide Doji | **Alt+K**. The assistant has its own setup. |
 | Toggle full screen | **Shift+F** |
 | Undo · redo | **Ctrl+Z** · **Ctrl+Y** or **Ctrl+Shift+Z** |
-| New tab · close tab · exit the app | **Ctrl+T** · **Ctrl+W** · **Ctrl+Q** |
+| New tab · close tab · exit the app | **Ctrl+T** · **Ctrl+W** · **Ctrl+Q** or **Ctrl+Shift+Q** |
 | Open Help & FAQ | **F1** |
+
+### Tabs and windows
+
+| Action | Windows default |
+| --- | --- |
+| Open a blank window | **Ctrl+N** |
+| Duplicate the active chart tab | **Ctrl+U** |
+| Reopen the most recently closed chart in this window | **Ctrl+Shift+T** |
+| Previous or next tab | **Ctrl+Shift+Tab** or **Ctrl+Tab** · **Ctrl+Page Up** or **Ctrl+Page Down** |
+| Go to one of the first eight tabs | **Ctrl+1** through **Ctrl+8** |
+| Go to the last tab | **Ctrl+9** |
+
+Right-click a tab for **New Window**, **Duplicate Tab** and **Reopen Closed Chart**. A duplicate starts as an independent, unnamed layout with the same panes, symbols, intervals, indicators and chart drawings. It starts outside the original tab's link group. Drawings shared across all layouts remain shared.
+
+Press **Ctrl+Shift+T** again to work back through the last eight chart tabs closed across all windows during this session. The chart opens in your current window. Blank tabs, Portfolio and Pine Studio stay out of this history. Exiting the app clears the history and keeps your open windows and tabs for next time.
+
+Click the chart before using a desktop shortcut. A custom chart key takes precedence. Pine Studio keeps **Ctrl+N** for a new script and **Ctrl+U** for its cursor history. Text fields and dialogs keep their own commands.
+
+To chart a holding, open **Portfolio → Holdings**, right-click the row or click its three dots and choose **Open Chart**. The new tab uses that holding's provider and symbol. Double-clicking the row still opens its transactions.
 
 ### Navigate and arrange charts
 
@@ -38,6 +57,8 @@ Bindings in Settings are for the workspace. Other shortcuts depend on focus. Cli
 | Reach the first loaded bar · return to the latest bar | **Alt+Shift+← / →** |
 | Zoom in · zoom out | **Ctrl+↑ / ↓** |
 | Scroll horizontally · zoom around the pointer | **Shift+wheel** · **Ctrl+wheel** |
+| Reload chart data in the current tab, including comparisons | **Ctrl+R** |
+| Save the workspace and restart Local Charts | **Ctrl+Alt+R** |
 | Reset framing · invert the price scale | **Alt+R** · **Alt+I** |
 | Toggle logarithmic · percentage scale | **Alt+L** · **Alt+P** |
 | Play or pause replay · advance one bar | **Shift+↓** · **Shift+→** during replay |
@@ -119,6 +140,18 @@ In a two-step shortcut, release the first combination before pressing the second
 | Open another editor tab · window | **Alt+Shift+T** · **Alt+Shift+W** |
 | Toggle the console · open a built-in's online reference | **Ctrl+backtick** · **Ctrl+click** the built-in |
 | Show suggestions · parameter hints | **Ctrl+Space** or **Ctrl+I** · **Ctrl+Shift+Space** |
+
+### Read a strategy report
+
+Run a strategy and open **Report** in Pine Studio, or use the compact report in the strategy's chart settings. Choose **Equity** for account value at each bar close, **Cumulative P&L** for the running net result of closed trades, or **Drawdown** for the decline from the highest closing equity so far, including starting capital. Hover over the curve to see the plotted bar or trade and its value.
+
+Switch between money and **%** when starting capital is positive. Equity and cumulative P&L use starting capital as the reference. Drawdown uses the running peak. Cumulative P&L appears after the first trade closes. An open position can change equity before it changes cumulative P&L.
+
+### Keep an indicator table below the charts
+
+Open the indicator's **More** menu on the chart and choose **Move tables below chart**. Drag the panel's upper edge to resize it. If several indicators or tables are available, select the one you want in the panel header. **Copy table** puts its values on the clipboard for pasting into a spreadsheet. **Move tables to chart** restores that indicator's tables to their original positions.
+
+The chart's candle **Table view** temporarily takes precedence. Close it to see the indicator tables again.
 
 ### Edit and navigate source
 

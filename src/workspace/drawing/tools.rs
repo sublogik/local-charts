@@ -25,6 +25,9 @@ pub(in crate::workspace) struct DrawingTools {
     pub(super) hide_all: bool,
     /// The selected drawings of one chart: `(chart id, drawing ids)`.
     pub(super) selected: Option<(u64, Vec<u64>)>,
+    /// Select all treats complete folders as folders. Selecting each leaf
+    /// individually is a different gesture even when the ids are identical.
+    bulk_selection: bool,
     /// The style last copied from a drawing, for Paste style.
     pub(super) style_clipboard: Option<(Tool, DrawingStyle)>,
     /// The open properties dialog of a drawing.
@@ -33,6 +36,7 @@ pub(in crate::workspace) struct DrawingTools {
     pub(super) confirm_remove: Option<u64>,
     /// A removal that includes locked drawings; waiting for the answer about them.
     pub(in crate::workspace) locked_removal: Option<LockedRemoval>,
+    pub(super) pending_change: Option<super::guard::PendingChange>,
 }
 
 /// A group or a selection being removed that holds locked drawings.
@@ -55,10 +59,12 @@ impl Default for DrawingTools {
             templates: None,
             hide_all: false,
             selected: None,
+            bulk_selection: false,
             style_clipboard: None,
             properties: None,
             confirm_remove: None,
             locked_removal: None,
+            pending_change: None,
         }
     }
 }
@@ -211,6 +217,13 @@ impl DrawingTools {
         {
             self.properties = None;
         }
+        if self
+            .pending_change
+            .as_ref()
+            .is_some_and(|pending| pending.chart_id == chart_id)
+        {
+            self.pending_change = None;
+        }
         if self.confirm_remove == Some(chart_id) {
             self.confirm_remove = None;
         }
@@ -229,6 +242,7 @@ impl DrawingTools {
         self.properties = None;
         self.confirm_remove = None;
         self.locked_removal = None;
+        self.pending_change = None;
     }
 
     /// The selected drawings when they are on `chart_id`, else none.
@@ -241,7 +255,16 @@ impl DrawingTools {
     }
 
     pub(in crate::workspace) fn select(&mut self, chart_id: u64, drawings: Vec<u64>) {
+        self.bulk_selection = false;
         self.selected = Some((chart_id, drawings));
+    }
+
+    pub(in crate::workspace) fn mark_bulk_selection(&mut self) {
+        self.bulk_selection = true;
+    }
+
+    pub(in crate::workspace) fn is_bulk_selection(&self) -> bool {
+        self.selected.is_some() && self.bulk_selection
     }
 
     pub(in crate::workspace) fn clear_selection(&mut self) {
@@ -266,7 +289,10 @@ impl DrawingTools {
 
     /// A dialog about drawings (properties, or Remove all's question) is up and takes the keys.
     pub(in crate::workspace) fn has_dialog(&self) -> bool {
-        self.properties.is_some() || self.confirm_remove.is_some() || self.locked_removal.is_some()
+        self.properties.is_some()
+            || self.confirm_remove.is_some()
+            || self.locked_removal.is_some()
+            || self.pending_change.is_some()
     }
 
     /// The drawing the properties dialog edits, as it would look: the chart draws it in its place.

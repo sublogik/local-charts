@@ -535,7 +535,11 @@ fn a_forecast_is_an_arrow_with_its_source_and_target_and_how_it_turned_out() {
     assert_eq!(
         texts(&screen),
         // The source price; the move (+10 or +10 %) and the time; and the bars never got there.
-        ["100.00", "+10.00 (+10.00%)\n5 bars · 4m", "Failure"]
+        [
+            "100.00",
+            "110.00 · +10.00 (+10.00%)\n5 bars · 4m",
+            "Failure"
+        ]
     );
     assert_eq!(screen.handles.len(), 2);
 }
@@ -561,6 +565,23 @@ fn a_forecast_succeeds_when_a_bar_reaches_the_target() {
         false,
     );
     assert_eq!(early.labels.len(), 2, "no result yet");
+    let missing = built_on(
+        Tool::PositionForecast,
+        &[at(2, 100.), at(6, 110.)],
+        Tool::PositionForecast.default_style(),
+        &flat()[4..],
+        false,
+    );
+    assert!(missing.labels[1].text.ends_with("Missing history"));
+    assert_eq!(missing.labels.len(), 2);
+    let backwards = built(Tool::PositionForecast, &[at(7, 100.), at(3, 110.)]);
+    assert!(
+        backwards.labels[1]
+            .text
+            .ends_with("Target must follow the start")
+    );
+    let zero = built(Tool::PositionForecast, &[at(2, 0.), at(6, 110.)]);
+    assert!(!zero.labels[1].text.contains('%'));
 }
 
 // MARK: Bars pattern
@@ -798,6 +819,38 @@ fn a_price_range_is_a_box_between_two_prices_with_an_arrow_and_its_numbers() {
 }
 
 #[test]
+fn a_price_range_extends_independently_of_drag_direction_without_changing_the_measurement() {
+    let tool = Tool::PriceRange;
+    assert!(tool.caps().has(crate::model::Caps::EXTEND));
+    let anchors = [at(5, 100.), at(2, 112.)];
+    let original = built(tool, &anchors);
+    for (left, right) in [(true, false), (false, true), (true, true)] {
+        let mut style = tool.default_style();
+        style.extend_left = left;
+        style.extend_right = right;
+        let extended = built_on(tool, &anchors, style, &flat(), false);
+        assert_eq!(texts(&extended), texts(&original));
+        let edges = &extended.outlines[0];
+        assert_eq!(
+            edges[0].x,
+            if left {
+                PLOT.left()
+            } else {
+                original.outlines[0][0].x
+            }
+        );
+        assert_eq!(
+            edges[2].x,
+            if right {
+                PLOT.right()
+            } else {
+                original.outlines[0][2].x
+            }
+        );
+    }
+}
+
+#[test]
 fn a_price_range_downwards_reads_negative_and_hangs_below() {
     let screen = built(Tool::PriceRange, &[at(2, 100.0), at(5, 90.0)]);
     assert_eq!(texts(&screen), ["-10.00 (-10.00%) -1,000"]);
@@ -852,7 +905,7 @@ fn the_measurers_print_only_what_they_are_set_to_and_never_a_volume_that_is_not_
         &silent,
         false,
     );
-    assert_eq!(texts(&screen), ["5 bars · 4m"]);
+    assert_eq!(texts(&screen), ["5 bars · 4m\nNo volume data"]);
     // Nothing on at all: no label.
     let mut none = Tool::PriceRange.default_style();
     none.measure.price = false;

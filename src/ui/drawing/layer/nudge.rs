@@ -100,7 +100,8 @@ impl DrawingLayer {
         if !matches!(self.gesture, Some(Gesture::Nudge(_))) {
             return;
         }
-        if !frame.escape_consumed
+        if !frame.keys_blocked
+            && !frame.escape_consumed
             && crate::ui::kit::focus::escape_below_popups(ui.ctx())
             && ui.input(escape_came_first)
         {

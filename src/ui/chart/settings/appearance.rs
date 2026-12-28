@@ -6,15 +6,13 @@ use crate::i18n::{tr, tr_n};
 use crate::model::chart::moment_format;
 use crate::model::chart::price_format::MAX_DECIMALS;
 use crate::model::chart::price_scale::PriceScaleMode;
-use crate::model::{
-    ChartAppearance, DateFormat, MomentFormat, PriceFormat, SmallPrices, TimeFormat,
-};
+use crate::model::{DateFormat, MomentFormat, PriceFormat, SmallPrices, TimeFormat};
 use crate::store::SharedStore;
 use crate::ui::chart::card::ChartCard;
+use crate::ui::chart::settings::rows as card;
 use crate::ui::chart::settings::templates::TemplateState;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::settings::card;
 use crate::ui::theme;
 use eframe::egui::{
     self, Align, Align2, Color32, FontId, Id, Layout, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2,
@@ -25,10 +23,10 @@ pub(super) fn appearance_page(
     c: &mut ChartSettingsContext,
     templates: &mut TemplateState,
 ) -> Option<ChartSettingsAction> {
-    ui.spacing_mut().item_spacing.y = 8.0;
-    if c.source.is_line_chart() {
+    ui.spacing_mut().item_spacing.y = card::SPACING;
+    let style = if c.source.is_line_chart() {
         // A market drawn as a line has no chart types: its two colours are all there is to set.
-        line_colors(ui, c, templates);
+        line_colors(ui, c, templates).then_some(ChartSettingsAction::ResetColors)
     } else {
         let store = c.store;
         super::style::show(
@@ -37,14 +35,74 @@ pub(super) fn appearance_page(
             c.source,
             Id::unique(("chart-style", c.symbol)),
             |ui, card| templates::menu(ui, templates, store, card),
-        );
-    }
+        )
+    };
 
-    ui.add_space(16.0);
-    let scale = price_axis(ui, c.card, c.scale_mode, c.scale_inverted);
-    ui.add_space(16.0);
-    let moment = time_axis(ui, moment_format::active());
-    scale.or(moment.map(ChartSettingsAction::SetMomentFormat))
+    style
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum AxisPage {
+    #[default]
+    Price,
+    Labels,
+    Lines,
+    Time,
+}
+
+pub(super) fn axes(
+    ui: &mut Ui,
+    c: &mut ChartSettingsContext,
+    page: &mut AxisPage,
+) -> Option<ChartSettingsAction> {
+    let tabs = [
+        kit::Segment::new(AxisPage::Price, tr!("Price axis")),
+        kit::Segment::new(AxisPage::Labels, tr!("Labels")),
+        kit::Segment::new(AxisPage::Lines, tr!("Lines")),
+        kit::Segment::new(AxisPage::Time, tr!("Time axis")),
+    ];
+    if kit::segments_width(ui, &tabs) <= ui.available_width() {
+        if let Some(tab) = kit::segments(ui, ui.make_persistent_id("axis-page"), &tabs, *page, true)
+        {
+            *page = tab;
+        }
+    } else {
+        let labels = tabs.map(|tab| tab.label.to_owned());
+        if let Some(index) =
+            kit::menu_picker_fitted(ui, ui.available_width(), &labels, *page as usize, true)
+        {
+            *page = tabs[index].value;
+        }
+    }
+    ui.add_space(12.);
+    match *page {
+        AxisPage::Time => {
+            time_axis(ui, moment_format::active()).map(ChartSettingsAction::SetMomentFormat)
+        }
+        AxisPage::Price => {
+            let change = price_axis(ui, c.card, c.scale_mode, c.scale_inverted);
+            ui.add_space(5.);
+            super::canvas::scales_rows(ui, &mut c.card.appearance_mut().canvas);
+            change
+        }
+        AxisPage::Labels | AxisPage::Lines => {
+            let labels = *page == AxisPage::Labels;
+            super::canvas::decoration_rows(ui, &mut c.card.appearance_mut().canvas, labels);
+            ui.add_space(10.);
+            let label = if labels {
+                tr!("Reset labels")
+            } else {
+                tr!("Reset lines")
+            };
+            kit::push_button(ui, Some(Icon::Undo), label, true)
+                .clicked()
+                .then_some(if labels {
+                    ChartSettingsAction::ResetLabels
+                } else {
+                    ChartSettingsAction::ResetLines
+                })
+        }
+    }
 }
 
 /// What the price scale reads, for the line under the Scale picker.
@@ -97,7 +155,7 @@ pub(super) fn price_axis(
         )),
     );
     // The section title tightens the spacing for its own subtitle; the cards keep the page's.
-    ui.spacing_mut().item_spacing.y = 8.0;
+    ui.spacing_mut().item_spacing.y = card::SPACING;
     let mut picked = None;
     card::card(
         ui,
@@ -120,6 +178,7 @@ pub(super) fn price_axis(
             }
         },
     );
+    card::note(ui, scale_hint(mode));
     card::card(
         ui,
         Icon::PriceScale,
@@ -277,7 +336,7 @@ pub(super) fn time_axis(ui: &mut Ui, current: MomentFormat) -> Option<MomentForm
         )),
     );
     // The section title tightens the spacing for its own subtitle; the cards keep the page's.
-    ui.spacing_mut().item_spacing.y = 8.0;
+    ui.spacing_mut().item_spacing.y = card::SPACING;
     card::card(
         ui,
         Icon::Calendar,
@@ -333,6 +392,7 @@ pub(super) fn time_axis(ui: &mut Ui, current: MomentFormat) -> Option<MomentForm
             }
         },
     );
+    card::note(ui, time_format_hint(chosen.time));
     time_preview(ui, chosen);
     (chosen != current).then_some(chosen)
 }
@@ -359,13 +419,13 @@ fn time_preview(ui: &mut Ui, format: MomentFormat) {
 
 /// The colours of a market drawn as a line (prediction markets, CoinMarketCap): where it rises
 /// and where it falls, with a preview and "Reset Colors".
-fn line_colors(ui: &mut Ui, c: &mut ChartSettingsContext, templates: &mut TemplateState) {
+fn line_colors(ui: &mut Ui, c: &mut ChartSettingsContext, templates: &mut TemplateState) -> bool {
     card::section_title(
         ui,
         tr!("Colors"),
         Some(tr!("Used for rising and falling prices.")),
     );
-    ui.spacing_mut().item_spacing.y = 8.0;
+    ui.spacing_mut().item_spacing.y = card::SPACING;
     card::card(
         ui,
         Icon::ArrowUpRight,
@@ -390,7 +450,7 @@ fn line_colors(ui: &mut Ui, c: &mut ChartSettingsContext, templates: &mut Templa
             }
         },
     );
-    preview_row(ui, c.card, c.store, templates);
+    preview_row(ui, c.card, c.store, templates)
 }
 
 /// The line colour preview, "Reset Colors" and the Templates menu: a rising and a falling run on
@@ -400,7 +460,8 @@ fn preview_row(
     card: &mut ChartCard,
     store: &SharedStore,
     templates: &mut TemplateState,
-) {
+) -> bool {
+    let mut reset = false;
     let appearance = card.appearance();
     let width = ui.available_width();
     kit::card_frame(false).show(ui, |ui| {
@@ -440,15 +501,11 @@ fn preview_row(
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Right to left: Templates first puts it after Reset Colors.
                 templates::menu(ui, templates, store, card);
-                if kit::push_button(ui, None, tr!("Reset Colors"), true).clicked() {
-                    let defaults = ChartAppearance::default();
-                    let appearance = card.appearance_mut();
-                    appearance.bullish = defaults.bullish;
-                    appearance.bearish = defaults.bearish;
-                }
+                reset = kit::push_button(ui, None, tr!("Reset Colors"), true).clicked();
             });
         });
     });
+    reset
 }
 
 /// `ColorPicker` as the macOS well, for a colour with no opacity: the colour picked, if one was.

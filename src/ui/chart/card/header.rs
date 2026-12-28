@@ -74,18 +74,25 @@ impl ChartCard {
         controls.clear();
         // The body sets the card's own copy; the header is drawn from the market it is given.
         let places = source.quoted_decimals(symbol);
+        let status = self.appearance.canvas.status_line;
+        let title = status.symbol_title || self.preview || source == DataSource::CoinMarketCap;
+        let logo = status.logo || self.preview || source == DataSource::CoinMarketCap;
+        let status_menu = !self.preview && source != DataSource::CoinMarketCap;
         // The right end holds the cross and little else. A chart alone in its tab has none, except
         // a CoinMarketCap gauge, which nothing else would remove.
         let closable = self.closable || source == DataSource::CoinMarketCap;
         let corner_end = header_buttons::corner_reach(closable);
-        let paper_price = if self.paper.trading_enabled {
+        let currency =
+            (!self.preview && self.scale_menu && self.currency.visible()).then_some(self.currency);
+        let corner_end = corner_end + currency.map_or(0., |unit| unit.width(ui) + 4.);
+        let paper_price = if status.trade_buttons && self.paper.trading_enabled {
             candles
                 .last()
                 .map(|last| self.price_format().format(last.close))
         } else {
             None
         };
-        let live_pills = self.live.pills_visible();
+        let live_pills = status.trade_buttons && self.live.pills_visible();
         let reserved = 108.0
             + paper_price.as_deref().map_or(0.0, |price_text| {
                 chart_trading::quick_trade_width(ui, price_text) + 8.0
@@ -107,7 +114,15 @@ impl ChartCard {
             } else {
                 0.0
             };
-        let title_block_width = (header_width - reserved).max(96.0);
+        // On the left the scale sits under the title, not the trade
+        // controls. Leave room for it before allocating the title row.
+        let inset = if self.appearance.canvas.scale_left {
+            self.axis_width
+                .min((header_width - reserved - 96.0).max(0.0))
+        } else {
+            0.0
+        };
+        let title_block_width = (header_width - reserved - inset).max(96.0);
         // What the title is painted on.
         let ink = theme::text_on(CanvasStyle::resolve(&self.appearance.canvas).fill.head());
         let title_content_width = title_block_width - 18.0;
@@ -120,6 +135,7 @@ impl ChartCard {
                     ui,
                     source,
                     symbol,
+                    self.session(),
                     current_time_ms(),
                     ink,
                     title_content_width - if continuous { 150.0 } else { 130.0 },
@@ -153,6 +169,9 @@ impl ChartCard {
             // Top-aligned: what shares the title line is placed on it, however tall the header is.
             egui::Layout::left_to_right(egui::Align::Min),
             |ui| {
+                if inset > 0.0 {
+                    ui.add_space(inset);
+                }
                 if !self.preview {
                     controls.push(self.drag_handle(ui, drag_id));
                 }
@@ -164,28 +183,33 @@ impl ChartCard {
                     ui.allocate_ui_with_layout(row, along, |ui| {
                         ui.set_min_height(TITLE_ROW);
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        let (icon_rect, icon_response) =
-                            ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
-                        crate::ui::kit::chart_icon_with_label(
-                            ui,
-                            icon_rect,
-                            symbol,
-                            self.title.as_deref().unwrap_or(symbol),
-                            source,
-                            true,
-                        );
-                        controls.push(icon_response.rect);
-                        if icon_response.settings_tip(source, self.preview).clicked() {
-                            action.settings_requested = source != DataSource::CoinMarketCap;
+                        if logo {
+                            let (icon_rect, icon_response) =
+                                ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
+                            crate::ui::kit::chart_icon_with_label(
+                                ui,
+                                icon_rect,
+                                symbol,
+                                self.title.as_deref().unwrap_or(symbol),
+                                source,
+                                true,
+                            );
+                            controls.push(icon_response.rect);
+                            if status_menu && icon_response.secondary_clicked() {
+                                action.status_menu = icon_response.interact_pointer_pos();
+                            }
+                            if icon_response.settings_tip(source, self.preview).clicked() {
+                                action.settings_requested = source != DataSource::CoinMarketCap;
+                            }
                         }
                         // The star keeps its place however narrow the card: the words make room.
-                        let star_width = if self.preview {
+                        let star_width = if self.preview || !title {
                             0.0
                         } else {
                             ui.spacing().item_spacing.x + header_buttons::SIZE - 2.0 * STAR_TUCK
                         };
                         let title_max_width = (title_content_width
-                            - 26.0
+                            - if logo { 26.0 } else { 0.0 }
                             - star_width
                             - if show_replay_badge { 72.0 } else { 0.0 }
                             - session_badge
@@ -194,7 +218,11 @@ impl ChartCard {
                         .max(20.0);
                         // What follows the name is dropped step by step (exchange, then
                         // timeframe) before the name itself is cut short to make room.
-                        let name = self.header_name(symbol, source);
+                        let mut name = if title {
+                            self.header_name(symbol, source)
+                        } else {
+                            String::new()
+                        };
                         let measure = |ui: &egui::Ui, text: &str, size: f32| {
                             ui.painter()
                                 .layout_no_wrap(
@@ -205,15 +233,23 @@ impl ChartCard {
                                 .size()
                                 .x
                         };
-                        let name_width = measure(ui, &name, 13.0);
+                        let mut name_width = measure(ui, &name, 13.0);
+                        if title && name_width > title_max_width
+                            && status.title_format == crate::model::chart::canvas::TitleFormat::SymbolAndName
+                            && !source.is_opaque(symbol) && !source.is_prediction_market()
+                        {
+                            // Keep the full ticker on narrow charts before truncating both.
+                            name = source.display_symbol(symbol);
+                            name_width = measure(ui, &name, 13.0);
+                        }
                         let gap = ui.spacing().item_spacing.x;
                         // The dot is a label of its own, so each part costs a gap.
-                        let dot_width = measure(ui, "·", 12.0) + gap;
-                        let mut contexts = self.header_contexts(source);
+                        let dot_width = if title { measure(ui, "·", 12.0) + gap * 2.0 } else { 0.0 };
+                        let mut contexts = self.header_contexts(symbol, source);
                         // A context costs its dot too.
                         let context_widths: Vec<f32> = contexts
                             .iter()
-                            .map(|context| gap + dot_width + measure(ui, context, 12.0))
+                            .map(|context| dot_width + measure(ui, context, 12.0))
                             .collect();
                         // A late price, or one of the user's series gone quiet, which has no
                         // letter of its own and is always said in words.
@@ -275,35 +311,42 @@ impl ChartCard {
                             } else {
                                 (title_max_width - delay_width).max(20.0)
                             };
-                        let name_response = ui
-                            .scope(|ui| {
-                                ui.set_max_width(name_max_width);
-                                ui.add(
-                                    egui::Label::new(
-                                        egui::RichText::new(name).size(13.0).color(ink),
+                        if title {
+                            let name_response = ui
+                                .scope(|ui| {
+                                    ui.set_max_width(name_max_width);
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(name).size(13.0).color(ink),
+                                        )
+                                        .truncate()
+                                        .sense(Sense::click()),
                                     )
-                                    .truncate()
-                                    .sense(Sense::click()),
-                                )
-                            })
-                            .inner;
-                        controls.push(name_response.rect);
-                        if name_response.settings_tip(source, self.preview).clicked() {
-                            action.settings_requested = source != DataSource::CoinMarketCap;
+                                })
+                                .inner;
+                            controls.push(name_response.rect);
+                            if status_menu && name_response.secondary_clicked() {
+                                action.status_menu = name_response.interact_pointer_pos();
+                            }
+                            if name_response.settings_tip(source, self.preview).clicked() {
+                                action.settings_requested = source != DataSource::CoinMarketCap;
+                            }
                         }
                         if let Some(context) = context {
-                            ui.label(
-                                egui::RichText::new("·")
-                                    .size(12.0)
-                                    .color(theme::text_secondary()),
-                            );
+                            if title {
+                                ui.label(
+                                    egui::RichText::new("·")
+                                        .size(12.0)
+                                        .color(theme::text_secondary()),
+                                );
+                            }
                             ui.label(
                                 egui::RichText::new(context)
                                     .size(12.0)
                                     .color(theme::text_secondary()),
                             );
                         }
-                        if !self.preview {
+                        if title && !self.preview {
                             ui.add_space(-STAR_TUCK);
                             let tip = if is_favorite {
                                 tr!("Remove from watchlist")
@@ -384,6 +427,27 @@ impl ChartCard {
                         if let Some((text, color)) = &inline_change {
                             ui.label(egui::RichText::new(text).size(12.0).color(*color));
                         }
+                        // This last control never pushes a quote, a session badge or
+                        // the watchlist star out from under a moving pointer.
+                        if status_menu
+                            && (title || logo)
+                            && ui.available_width() >= header_buttons::SIZE
+                            && ui.rect_contains_pointer(ui.max_rect())
+                        {
+                            let more = crate::ui::icons::button(
+                                ui,
+                                crate::ui::icons::Icon::Ellipsis,
+                                header_buttons::SIZE,
+                                theme::text_secondary(),
+                                tr!("Symbol actions"),
+                            ).on_hover_cursor(egui::CursorIcon::PointingHand);
+                            controls.push(more.rect);
+                            if more.clicked() {
+                                action.symbol_menu = Some(more.rect.left_bottom());
+                            } else if more.secondary_clicked() {
+                                action.status_menu = more.interact_pointer_pos();
+                            }
+                        }
                     });
                     // A second row only for what the first has no room for: the change, or the
                     // value of an index series, written on its 0–100 scale. A gauge card writes
@@ -437,7 +501,10 @@ impl ChartCard {
                         controls.push(cross.rect);
                         action.remove_requested |= cross.clicked();
                     }
-                    if paper_price.is_some() || self.live.pills_visible() {
+                    if let Some(unit) = currency {
+                        controls.push(unit.show(ui, ink, self.closable, action));
+                    }
+                    if paper_price.is_some() || live_pills {
                         // The header is drawn over the plot, so the pills would cover the price
                         // axis: move them left until they end a gap before it.
                         let used = ui.max_rect().right() - ui.cursor().max.x;
@@ -456,7 +523,7 @@ impl ChartCard {
                     {
                         action.quick_trade = Some(side);
                     }
-                    if let Some(entry) = self.live.order_entry
+                    if live_pills && let Some(entry) = self.live.order_entry
                         // Live pills: the broker's own bid and ask, never the chart's last price.
                         && let Some(side) = pills_on_title_line(
                             ui,
@@ -529,7 +596,7 @@ impl ChartCard {
     /// How far from the header's right edge the trade pills must end: the price axis the header is
     /// drawn over, and a gap. Zero before a plot has been drawn, which leaves the pills at the corner.
     fn axis_clearance(&self) -> f32 {
-        if self.axis_width > 0.0 {
+        if !self.appearance.canvas.scale_left && self.axis_width > 0.0 {
             self.axis_width + AXIS_GAP
         } else {
             0.0

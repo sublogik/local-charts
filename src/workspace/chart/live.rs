@@ -2,6 +2,7 @@
 //! source on the workspace, folding its candles into the charts.
 
 use crate::service;
+use crate::service::chart_series::Reload;
 use crate::service::live::LiveFeed;
 use crate::service::live::trades::{self, Want, Wants};
 use crate::workspace::ChartWorkspace;
@@ -13,16 +14,84 @@ use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timefra
 use std::collections::HashMap;
 use std::time::Instant;
 
+impl Chart {
+    /// A refresh preserves the viewport, drawings, indicators, replay cut
+    /// and older candles. A replaced reply must never make this view fresh.
+    fn request_reload(&mut self, reload: Reload) {
+        if !self.is_market() {
+            return;
+        }
+        self.inbox = None;
+        self.older_inbox = None;
+        self.fetch_generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        self.loading = false;
+        self.reload = Some(reload);
+    }
+
+    fn observe_ibkr(&mut self, link: service::ibkr::ChartLink, now_ms: i64) {
+        if self.source != DataSource::Ibkr || !self.is_market() {
+            return;
+        }
+        if link.offline {
+            self.series_gap_since_ms.get_or_insert(now_ms);
+        } else if let Some(since) = link.restored
+            && self.last_fetch < since
+        {
+            if !matches!(self.reload, Some(Reload::Manual(_))) {
+                self.request_reload(Reload::Restored(since));
+            }
+            // No cached price or delayed pre-reconnect answer can bridge
+            // an alert gap. Only a fresh response may do so.
+            self.series_gap_since_ms
+                .get_or_insert(now_ms.saturating_sub(1));
+            self.provided_ms = None;
+            self.forget_live();
+        }
+    }
+}
+
 impl ChartWorkspace {
+    pub(in crate::workspace) fn reload_charts(&mut self, ctx: &egui::Context) {
+        if !self.charts.iter().any(Chart::is_market) {
+            return;
+        }
+        let reload = Reload::Manual(Instant::now());
+        for chart in &mut self.charts {
+            chart.request_reload(reload);
+        }
+        self.overlay_hub.reload(reload);
+        self.say(crate::i18n::tr!("Reloading charts in this tab…"), false);
+        ctx.request_repaint();
+    }
+
     /// Brings the charts' data up to date: takes finished fetches, starts the ones due and reads
     /// the live feeds. Needs no window, so it serves a tab that is drawn and one that is only
     /// watched (a script alert on a tab that is not on screen).
     pub fn update_market_data(&mut self, ctx: &egui::Context) {
         let shared = self.shared_timeframe;
+        let now_ms = crate::clock::now_ms();
+        let ibkr = if self
+            .charts
+            .iter()
+            .any(|c| c.source == DataSource::Ibkr && c.is_market())
+            || self.overlay_hub.shows_ibkr()
+        {
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            service::ibkr::chart_link(|| ctx.into())
+        } else {
+            service::ibkr::ChartLink::default()
+        };
+        if let Some(since) = ibkr.restored
+            && !ibkr.offline
+        {
+            self.overlay_hub.reload(Reload::Restored(since));
+        }
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
-            chart.mark_stale(crate::clock::now_ms());
+            chart.observe_ibkr(ibkr, now_ms);
             chart.receive_fetch(timeframe);
+            chart.mark_stale(now_ms);
             chart.receive_older(timeframe);
             let cut = self.replay.cut_for(chart, shared);
             chart.request_older(timeframe, cut, ctx);
@@ -38,6 +107,7 @@ impl ChartWorkspace {
         let now = Instant::now();
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
+            chart.update_adjustment(timeframe, self.replay.is_active(), ctx);
             chart.publish_series(timeframe, now);
         }
         self.publish_chart_prices();
@@ -356,6 +426,164 @@ mod tests {
     use local_charts_market::error::{ErrorKind, ProviderError};
     use local_charts_market::venue::streams::StreamTick;
     use local_charts_market_core::market::quote::SourceQuote;
+
+    #[test]
+    fn eight_daily_charts_recover_on_the_wire_without_a_user_action() {
+        use crate::service::chart_fixture::{Desk, SYMBOL};
+        use crate::service::work_queue::wait_until;
+
+        // The same contract forces every chart through the shared fetch path.
+        // A successful restore should read it once and deliver to all eight.
+        let desk = Desk::start(SYMBOL);
+        let tf = Timeframe::DAY_1;
+        let ctx = egui::Context::default();
+        let mut grid: Vec<_> = (0..8)
+            .map(|id| Chart::blank(id, SYMBOL, DataSource::Ibkr))
+            .collect();
+        let update = |grid: &mut [Chart]| {
+            let link = desk.link();
+            for chart in grid {
+                chart.observe_ibkr(link, crate::clock::now_ms());
+                chart.receive_fetch(tf);
+                if chart.refresh_due() {
+                    chart.fetch(tf, &ctx);
+                }
+            }
+            link
+        };
+        for chart in &mut grid {
+            chart.fetch(tf, &ctx);
+        }
+        wait_until("initial daily charts", || {
+            update(&mut grid);
+            grid.iter().all(|chart| chart.inbox.is_none())
+        });
+        for chart in &grid {
+            assert!(!chart.candles.is_empty(), "{:?}", chart.error);
+        }
+        let before = desk.wire_count();
+        assert!(before > 0);
+        let lost = Instant::now();
+        desk.restart();
+        wait_until("new session and completed daily history", || {
+            let link = update(&mut grid);
+            link.restored.is_some_and(|at| at >= lost)
+                && !link.offline
+                && grid
+                    .iter()
+                    .all(|c| c.inbox.is_none() && c.last_fetch >= lost)
+        });
+        for chart in &grid {
+            assert!(chart.error.is_none(), "{:?}", chart.error);
+            assert!(chart.provided_ms.is_some() && chart.series_gap_since_ms.is_none());
+        }
+        assert_eq!(desk.wire_count(), before + 1);
+    }
+
+    #[test]
+    fn a_restore_retries_the_entire_ibkr_grid_once_and_rejects_old_replies() {
+        let mut charts: Vec<_> = (0..8)
+            .map(|i| Chart::blank(i, format!("STOCK{i}"), DataSource::Ibkr))
+            .collect();
+        let mut other = Chart::blank(10, "YAHOO", DataSource::Yahoo);
+        let offline = service::ibkr::ChartLink {
+            offline: true,
+            restored: None,
+        };
+        let restored = service::ibkr::ChartLink {
+            offline: false,
+            restored: Some(Instant::now()),
+        };
+        for c in &mut charts {
+            c.candles = vec![candle(0, 45.0)];
+            c.data_timeframe = Some(Timeframe::DAY_1);
+            let (send, recv) = std::sync::mpsc::channel();
+            c.inbox = Some(recv);
+            c.observe_ibkr(offline, 100);
+            c.observe_ibkr(restored, 200);
+            assert!(c.refresh_due());
+            assert!(
+                send.send(Err(ProviderError::interrupted(DataSource::Ibkr)))
+                    .is_err()
+            );
+            assert_eq!(c.candles[0].close, 45.0);
+            assert_eq!(c.series_gap_since_ms, Some(100));
+            assert_eq!(
+                c.reload.take(),
+                Some(Reload::Restored(restored.restored.unwrap()))
+            );
+            c.last_fetch = Instant::now();
+            c.observe_ibkr(restored, 201);
+            assert!(c.reload.is_none());
+        }
+        other.observe_ibkr(offline, 100);
+        other.observe_ibkr(restored, 200);
+        assert!(other.series_gap_since_ms.is_none() && other.reload.is_none());
+    }
+
+    #[test]
+    fn reload_chord_refreshes_the_whole_tab_and_preserves_the_manual_view() {
+        let mut workspace = empty_workspace(1);
+        for i in 1..=8 {
+            let mut chart = Chart::blank(i, "XYZ", DataSource::Ibkr);
+            chart.candles = vec![candle(0, 42.0)];
+            chart.chart.place_prices_for_test(41.0, 43.0);
+            chart.error = Some(ProviderError::new(
+                chart.source,
+                ErrorKind::OvernightUnavailable,
+            ));
+            assert!(!chart.refresh_due());
+            workspace.charts.push(chart);
+        }
+        let ctx = egui::Context::default();
+        let key = |ws: &mut ChartWorkspace, repeat| {
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key: egui::Key::R,
+                physical_key: None,
+                pressed: true,
+                repeat,
+                modifiers: egui::Modifiers {
+                    ctrl: !crate::ui::shortcut::is_mac(),
+                    mac_cmd: crate::ui::shortcut::is_mac(),
+                    command: true,
+                    ..Default::default()
+                },
+            });
+            ctx.run_ui(input, |ui| ws.handle_keyboard(ui))
+                .textures_delta
+                .clear();
+        };
+        let field = egui::Id::unique("type-instead");
+        ctx.memory_mut(|m| m.request_focus(field));
+        let mut text = String::new();
+        ctx.run_ui(Default::default(), |ui| {
+            ui.add(egui::TextEdit::singleline(&mut text).id(field));
+        })
+        .textures_delta
+        .clear();
+        key(&mut workspace, false);
+        assert!(workspace.charts.iter().all(|c| c.reload.is_none()));
+        ctx.memory_mut(|m| m.surrender_focus(field));
+        let mut release = egui::RawInput::default();
+        release.events.push(egui::Event::Key {
+            key: egui::Key::R,
+            physical_key: None,
+            pressed: false,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        ctx.run_ui(release, |_| {}).textures_delta.clear();
+        key(&mut workspace, false);
+        let expected = workspace.charts[0].reload;
+        assert!(matches!(expected, Some(Reload::Manual(_))));
+        key(&mut workspace, true);
+        for c in &workspace.charts {
+            assert!(c.refresh_due() && c.reload == expected);
+            assert_eq!(c.candles[0].close, 42.0);
+            assert!(!c.chart.prices_fit_screen());
+        }
+    }
 
     /// A tab that is not on screen is never drawn; its data must arrive all the same.
     #[test]

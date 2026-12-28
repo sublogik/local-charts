@@ -227,6 +227,10 @@ pub fn month_trends() -> &'static discovery::trend::TrendLoader {
 /// cannot reach it, never a nearby one. A source whose API takes no time range
 /// (`Candles::Newest`) answers `ErrorKind::NoTimeRange` to any span but the newest.
 pub fn fetch_candles(request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
+    read_candles(request, false)
+}
+
+fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>, ProviderError> {
     #[cfg(test)]
     if let Some(result) = chart_fixture::intercept(request) {
         return result;
@@ -254,9 +258,49 @@ pub fn fetch_candles(request: &CandleRequest<'_>) -> Result<Vec<Kline>, Provider
     let policy = cache::policy(symbol.listing(), timeframe)
         .filter(|_| !source.restates_history(symbol.as_str()));
     match policy {
+        Some(_) if reload => cache::reload(symbol, timeframe, limit as u32, tail),
         Some(policy) => cache::fetch(symbol, timeframe, limit as u32, policy, tail),
         None => tail(limit as u32),
     }
+}
+
+/// Whether this market offers dividend-adjusted daily history. No connection or login
+/// check is made here. A supported provider can still refuse the actual request.
+pub fn supports_dividend_adjusted_daily(symbol: &VenueSymbol) -> bool {
+    local_charts_market::venue::candles::supports_dividend_adjusted_daily(symbol)
+}
+
+/// Fetch the venue's current split- and dividend-adjusted US daily prices, oldest first.
+/// A range selects trading dates, not the vintage of the adjustments. Historical simulation
+/// needs its own as-of normalization. Never merge a split-only live tail into these rows.
+pub fn fetch_dividend_adjusted_daily(
+    request: &CandleRequest<'_>,
+) -> Result<Vec<Kline>, ProviderError> {
+    use local_charts_market::venue::candles::Candles;
+    let original = request.symbol;
+    if request.timeframe != Timeframe::DAY_1 || !supports_dividend_adjusted_daily(original) {
+        return Err(ProviderError::unsupported(
+            original.listing(),
+            request.timeframe,
+        ));
+    }
+    let symbol = original.clone().for_timeframe(Timeframe::DAY_1);
+    let request = CandleRequest {
+        symbol: &symbol,
+        ..*request
+    };
+    let Candles::Ranged(venue) = for_source(symbol.source()).candles() else {
+        return Err(ProviderError::unsupported(
+            symbol.listing(),
+            request.timeframe,
+        ));
+    };
+    if symbol.source() == DataSource::Ibkr {
+        // This cache is scoped to the active connection. The Gateway checks the endpoint
+        // even on hits and coalesces requests for overlapping blank-ended windows.
+        return venue.fetch_dividend_adjusted_daily(&request);
+    }
+    cache::fetch_adjusted_daily(&request, || venue.fetch_dividend_adjusted_daily(&request))
 }
 
 /// The newest `limit` candles of the market `symbol` names on `source`: [`fetch_candles`] for a
@@ -350,8 +394,26 @@ pub fn fetch_klines_live(
     timeframe: Timeframe,
     limit: u32,
 ) -> Result<LiveCandles, ProviderError> {
-    chart_series::fetch(symbol, timeframe, limit, || {
-        let candles = fetch_candles(&CandleRequest::latest(symbol, timeframe, limit as usize))?;
+    fetch_klines_since(symbol, timeframe, limit, None)
+}
+
+pub(crate) fn fetch_klines_since(
+    symbol: &VenueSymbol,
+    timeframe: Timeframe,
+    limit: u32,
+    reload: Option<chart_series::Reload>,
+) -> Result<LiveCandles, ProviderError> {
+    chart_series::fetch(symbol, timeframe, limit, reload, || {
+        if let Some(chart_series::Reload::Manual(since)) = reload
+            && symbol.source() == DataSource::Ibkr
+        {
+            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
+            wiring::gateway().expire_bars(symbol.as_str(), base, since);
+        }
+        let candles = read_candles(
+            &CandleRequest::latest(symbol, timeframe, limit as usize),
+            reload.is_some(),
+        )?;
         let age = cache::age(symbol, timeframe).unwrap_or_default();
         let bars = symbol
             .plan(timeframe)
@@ -361,11 +423,10 @@ pub fn fetch_klines_live(
                     && symbol.source().streams_symbol(symbol.as_str())
             })
             .and_then(|plan| {
-                let base = fetch_candles(&CandleRequest::latest(
-                    symbol,
-                    plan.base(),
-                    plan.per_target(),
-                ))
+                let base = read_candles(
+                    &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
+                    reload.is_some(),
+                )
                 .ok()?;
                 Some(plan.newest_bucket(&base))
             })

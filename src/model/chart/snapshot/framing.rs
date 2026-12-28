@@ -452,6 +452,7 @@ impl Framing {
             horizontal,
             vertical: VerticalViewport {
                 zoom: 1.0,
+                price_bar_ratio: None,
                 manual: moved.is_valid(log).then_some(moved),
             },
         }

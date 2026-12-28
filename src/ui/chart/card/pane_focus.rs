@@ -73,7 +73,7 @@ impl ChartCard {
             return false;
         };
         let modifiers = ui.input(|input| input.modifiers);
-        if modifiers.alt || modifiers.shift || at.x > layout.plot.right() {
+        if modifiers.alt || modifiers.shift || !layout.plot.x_range().contains(at.x) {
             return false;
         }
         let collapse = modifiers.command;

@@ -229,7 +229,8 @@ impl PineDelivery {
                     content.sound &= sound;
                     (
                         event.id,
-                        notifications_enabled(&settings).then_some(content),
+                        (notifications_enabled(&settings) && event.may_notify(now_ms))
+                            .then_some(content),
                     )
                 })
                 .collect::<Vec<_>>()

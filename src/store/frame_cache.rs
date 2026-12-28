@@ -122,6 +122,10 @@ pub(crate) struct FrameCaches {
     drawing_favorites: ChangeCached<Vec<Favorite>>,
     /// The drawing strip's options, which every tab follows.
     drawing_prefs: ChangeCached<DrawingPrefs>,
+    match_drawings: ChangeCached<bool>,
+    /// Plain-ticker evidence learned by chart headers, shared only for this
+    /// app session among the tabs and windows that use this store.
+    drawing_listings: crate::model::drawings::listing::EquityListings,
     /// The favorites bar's place and hidden flag.
     favorites_bar: ChangeCached<BarPrefs>,
     /// The template new charts start from, which every added chart and the template manager read.
@@ -142,6 +146,27 @@ impl Store {
             .query_row("PRAGMA data_version", [], |row| row.get::<_, i64>(0))
             .ok()?;
         Some((self.connection.total_changes(), version))
+    }
+
+    pub(crate) fn match_drawings_cached(&self) -> bool {
+        *self
+            .frame_caches
+            .match_drawings
+            .get(self.change_stamp(), || {
+                self.setting("drawing.matchUsStocks").unwrap_or(false)
+            })
+    }
+
+    pub(crate) fn set_match_drawings(&self, enabled: bool) -> rusqlite::Result<()> {
+        self.set_setting("drawing.matchUsStocks", &enabled)
+    }
+
+    pub(crate) fn drawing_listings(&self) -> &crate::model::drawings::listing::EquityListings {
+        &self.frame_caches.drawing_listings
+    }
+
+    pub(crate) fn note_drawing_listing(&mut self, key: &str, exchange: &str) {
+        self.frame_caches.drawing_listings.observe(key, exchange);
     }
 
     /// `drawing_prefs`, read again only after a write.

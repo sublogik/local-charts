@@ -2,6 +2,7 @@
 //! the selected type only. Each type keeps its own, so a switch never loses what was set, and a
 //! setting that means nothing for the type on screen is not offered.
 
+use super::ChartSettingsAction;
 use crate::i18n::tr;
 use crate::model::chart::ib_desk::CandlePreset;
 use crate::model::chart::kind::{
@@ -11,9 +12,9 @@ use crate::model::chart::kind::{
 };
 use crate::ui::chart::card::ChartCard;
 use crate::ui::chart::series::{HLC_FILL_ALPHA, line_default, neutral_line};
+use crate::ui::chart::settings::rows as card;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::settings::card;
 use crate::ui::theme;
 use eframe::egui::{self, Id, Ui, color_picker::Alpha, vec2};
 use local_charts_market_core::DataSource;
@@ -28,7 +29,8 @@ pub fn show(
     source: DataSource,
     chart_id: Id,
     beside_reset: impl FnOnce(&mut Ui, &mut ChartCard),
-) {
+) -> Option<ChartSettingsAction> {
+    let mut action = None;
     let current = card.effective_chart_type(source);
     card::section_title(
         ui,
@@ -37,7 +39,7 @@ pub fn show(
             "How the price is drawn. Each type remembers its own settings."
         )),
     );
-    ui.spacing_mut().item_spacing.y = 8.0;
+    ui.spacing_mut().item_spacing.y = card::SPACING;
     let types: Vec<ChartType> = ChartGroup::ALL
         .into_iter()
         .flat_map(ChartType::in_group)
@@ -80,7 +82,7 @@ pub fn show(
         if selected != active
             && let Some(preset) = selected
         {
-            preset.apply(card.appearance_mut());
+            action = Some(ChartSettingsAction::CandlePreset(preset));
         }
     }
     let (up, down) = theme::candle_colors(&card.appearance());
@@ -275,10 +277,11 @@ pub fn show(
             chart_type = crate::model::labels::chart_type(current)
         );
         if kit::push_button(ui, None, &label, true).clicked() {
-            card.chart_style_mut().reset_selected();
+            action = Some(ChartSettingsAction::ResetStyle(current));
         }
         beside_reset(ui, card);
     });
+    action
 }
 
 fn opaque([r, g, b]: [u8; 3]) -> Rgba {
@@ -595,77 +598,96 @@ fn size_rows(ui: &mut Ui, id: Id, rule: &mut SizeRule, title: &str, hint: &str) 
 
 // MARK: Per-type groups
 
+/// A fixed reset slot keeps both the colour and its popup in place when an
+/// inherited colour is first overridden. Border and wick follow the body.
+fn candle_well(ui: &mut Ui, title: &str, slot: &mut Option<Rgba>, default: Rgba) {
+    let (rect, _) = ui.allocate_exact_size(vec2(20., 22.), egui::Sense::hover());
+    let id = ui.make_persistent_id(("reset-candle-color", title));
+    if slot.is_some()
+        && kit::hover_button(ui, rect, id, Icon::Undo, tr!("Reset"), true, true).clicked()
+    {
+        *slot = None;
+    }
+    color_well_of(ui, title, slot, default);
+}
+
 fn candle_rows(ui: &mut Ui, settings: &mut CandleSettings, palette: Pair, hollow: bool) {
-    switch_row(
-        ui,
-        Icon::Eye,
+    const RESERVE: f32 = 217.;
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 20.),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 8.;
+            ui.add_space(44.);
+            for label in [tr!("Down"), tr!("Up")] {
+                ui.add_space(28.);
+                ui.allocate_ui_with_layout(
+                    vec2(44., 20.),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(kit::text(
+                                label,
+                                12.,
+                                kit::MEDIUM,
+                                theme::text_secondary(),
+                            ))
+                            .truncate(),
+                        )
+                        .on_hover_text(label);
+                    },
+                );
+                ui.add_space(8.);
+            }
+        },
+    );
+    let mut row = |title: &str,
+                   hint: &str,
+                   on: &mut bool,
+                   up_title: &str,
+                   up: &mut Option<Rgba>,
+                   down_title: &str,
+                   down: &mut Option<Rgba>,
+                   (rise, fall): Pair| {
+        card::field(ui, title, Some(hint), RESERVE, |ui| {
+            card::switch(ui, on);
+            candle_well(ui, down_title, down, fall);
+            candle_well(ui, up_title, up, rise);
+        });
+    };
+    row(
         tr!("Body"),
         tr!("Show candle bodies."),
         &mut settings.body,
+        tr!("Up body"),
+        &mut settings.up_body,
+        tr!("Down body"),
+        &mut settings.down_body,
+        palette,
     );
-    switch_row(
-        ui,
-        Icon::Eye,
+    let body = (
+        settings.up_body.unwrap_or(palette.0),
+        settings.down_body.unwrap_or(palette.1),
+    );
+    row(
         tr!("Border"),
         tr!("Outline the bodies."),
         &mut settings.border,
+        tr!("Up border"),
+        &mut settings.up_border,
+        tr!("Down border"),
+        &mut settings.down_border,
+        body,
     );
-    switch_row(
-        ui,
-        Icon::Eye,
+    row(
         tr!("Wick"),
         tr!("Show the high and low as wicks."),
         &mut settings.wick,
-    );
-    let up = settings.up_body.unwrap_or(palette.0);
-    let down = settings.down_body.unwrap_or(palette.1);
-    color_row(
-        ui,
-        Icon::ArrowUpRight,
-        tr!("Up body"),
-        Some(tr!("Follows the bullish colour until set.")),
-        &mut settings.up_body,
-        palette.0,
-    );
-    color_row(
-        ui,
-        Icon::ArrowDownRight,
-        tr!("Down body"),
-        Some(tr!("Follows the bearish colour until set.")),
-        &mut settings.down_body,
-        palette.1,
-    );
-    color_row(
-        ui,
-        Icon::ArrowUpRight,
-        tr!("Up border"),
-        None,
-        &mut settings.up_border,
-        up,
-    );
-    color_row(
-        ui,
-        Icon::ArrowDownRight,
-        tr!("Down border"),
-        None,
-        &mut settings.down_border,
-        down,
-    );
-    color_row(
-        ui,
-        Icon::ArrowUpRight,
         tr!("Up wick"),
-        None,
         &mut settings.up_wick,
-        up,
-    );
-    color_row(
-        ui,
-        Icon::ArrowDownRight,
         tr!("Down wick"),
-        None,
         &mut settings.down_wick,
-        down,
+        body,
     );
     if !hollow {
         switch_row(
@@ -945,7 +967,7 @@ mod tests {
         for _ in 0..2 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 let start = ui.cursor().top();
-                show(ui, card, source, Id::unique("test-chart"), |_, _| {});
+                let _ = show(ui, card, source, Id::unique("test-chart"), |_, _| {});
                 height = ui.cursor().top() - start;
             });
             output.textures_delta.clear();

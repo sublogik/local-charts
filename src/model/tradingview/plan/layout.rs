@@ -172,6 +172,7 @@ pub(super) fn plan(
             card: None,
             overlays: Default::default(),
             legend_collapsed: false,
+            dividend_adjusted: false,
         };
         for overlay in &source.overlays {
             match mappings.market(overlay) {

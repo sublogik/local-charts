@@ -17,6 +17,35 @@ use crate::pine_studio::editor::EditAction;
 use crate::ui::window::tab_bar;
 use crate::workspace::AddOutcome;
 use eframe::egui;
+use std::sync::{Arc, Mutex};
+
+/// An app-level key must reach the host from any viewport, including Settings.
+/// Run after input capture, so recording a new binding cannot exit the app.
+pub(super) struct RestartShortcut(pub(super) Arc<Mutex<Vec<AppAction>>>);
+
+impl egui::Plugin for RestartShortcut {
+    fn debug_name(&self) -> &'static str {
+        "restart_shortcut"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let restart = ui.input_mut(|input| {
+            // AltGr can be reported as Ctrl+Alt when typing on Windows.
+            !input
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Text(_) | egui::Event::Ime(_)))
+                && crate::ui::shortcut::RESTART_APP.consume_once(input)
+        });
+        if restart
+            && let Ok(mut queue) = self.0.lock()
+            && !queue.contains(&AppAction::Restart)
+        {
+            queue.push(AppAction::Restart);
+            ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+}
 
 impl LocalChartsApp {
     pub(super) fn process_commands(&mut self, ctx: &egui::Context) {
@@ -284,6 +313,19 @@ impl LocalChartsApp {
             match request {
                 TabRequest::New(window) => {
                     self.add_tab(Some(window));
+                }
+                TabRequest::NewWindow(window) => self.new_window(window, ctx),
+                TabRequest::Duplicate(window, tab) => {
+                    if let Some(saved) = self.tabs.duplicate_chart(tab) {
+                        self.restore_chart_tab(window, saved, ctx);
+                    }
+                }
+                TabRequest::ReopenChart(window) => {
+                    // A close and its undo may have reached the root in the same frame.
+                    self.tabs.drop_closed(ctx);
+                    if let Some(saved) = self.tabs.reopen_chart() {
+                        self.restore_chart_tab(window, saved, ctx);
+                    }
                 }
                 TabRequest::Close(tab) => self.tabs.request_close(ctx, tab),
                 TabRequest::OpenSettings => self.open_settings(ctx),

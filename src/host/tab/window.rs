@@ -100,6 +100,10 @@ impl Default for Placement {
 pub enum TabRequest {
     /// The `+`: a new empty tab in this window.
     New(WindowId),
+    /// A blank tab in a separate window the size of the source window.
+    NewWindow(WindowId),
+    Duplicate(WindowId, TabId),
+    ReopenChart(WindowId),
     /// Close one tab (a Pine Studio with edits asks first).
     Close(TabId),
     /// Explicitly close this one window, with the platform fallback for the last window.
@@ -517,6 +521,23 @@ impl TabWindowHost {
         window
     }
 
+    /// Unlike tearing off the selected tab, adding a window does not change
+    /// the selection or order in the source window.
+    pub fn new_window(&self, source: WindowId, tab: TabId) -> WindowId {
+        let mut state = self.lock();
+        let size = state.size_of(source);
+        let window = state.windows.add_tab(None, tab);
+        state.place(
+            window,
+            Placement {
+                position: None,
+                size,
+                mode: WindowMode::Normal,
+            },
+        );
+        window
+    }
+
     pub fn add_tab_to(&self, window: WindowId, tab: TabId) {
         self.lock().windows.add_tab(Some(window), tab);
     }
@@ -606,6 +627,11 @@ impl TabWindowHost {
                         .extend(right.into_iter().map(TabRequest::Close));
                 }
                 TabBarEvent::New => state.requests.push(TabRequest::New(window)),
+                TabBarEvent::NewWindow => state.requests.push(TabRequest::NewWindow(window)),
+                TabBarEvent::Duplicate(tab) => {
+                    state.requests.push(TabRequest::Duplicate(window, tab))
+                }
+                TabBarEvent::ReopenChart => state.requests.push(TabRequest::ReopenChart(window)),
                 TabBarEvent::OpenSettings => state.requests.push(TabRequest::OpenSettings),
                 TabBarEvent::MoveToNewWindow(tab) => {
                     Self::detach(&mut state, tab, None);

@@ -10,6 +10,14 @@
 
 use local_charts_market_core::Timeframe;
 
+/// How TWS writes the share `id` names: a class's dot is its space (`BRK.B` is `BRK B`).
+pub fn ticker(id: &str) -> String {
+    if local_charts_market_core::market::ibkr_listing::parse(id).is_some() {
+        return id.to_owned();
+    }
+    id.replace('.', " ")
+}
+
 /// When a bar opened, as the program states it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Stamp {
@@ -56,6 +64,9 @@ pub enum BarFeed {
     Regular,
     Extended,
     Overnight,
+    /// US equity regular-session daily ADJUSTED_LAST, snapshot only. The gateway must
+    /// leave the wire end blank and trim a requested historical boundary locally.
+    AdjustedLast,
 }
 
 /// Which bars are asked for.
@@ -112,6 +123,9 @@ pub enum PriceBasis {
 pub struct Price {
     pub ticker: String,
     pub last: f64,
+    /// Optional sides already received during this round, independent of the price basis.
+    pub bid: Option<f64>,
+    pub ask: Option<f64>,
     /// The close of the session before the one the last price is in, where the program says.
     pub previous_close: Option<f64>,
     /// When the last trade occurred (from `LastTimestamp` / `DelayedLastTimestamp`), in
@@ -172,6 +186,13 @@ pub trait Gateway: Send + Sync {
 
     /// The shares and funds whose ticker or name matches `pattern`, as the program lists them.
     fn search(&self, pattern: &str) -> Result<Vec<Share>, Error>;
+
+    /// Local symbol directory, without opening a connection or waiting on a lookup.
+    /// True means the whole query has a fresh answer. Partial suggestions are
+    /// displayed while a search for this spelling is still needed.
+    fn cached_search(&self, _pattern: &str) -> Option<(Vec<Share>, bool)> {
+        None
+    }
 
     /// The latest price of each of `tickers` (a share, or an option contract's symbol). One the
     /// program has no price for is left out.

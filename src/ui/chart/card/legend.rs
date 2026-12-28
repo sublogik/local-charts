@@ -38,6 +38,7 @@ impl ChartCard {
         index: Option<usize>,
         series: &IndicatorSeries,
         top: f32,
+        profile: Option<(&crate::model::forecast::volume_profile::Profile, f64)>,
     ) -> Plan {
         let plot = layout.plot;
         let bar = index.and_then(|index| data.bars.get(index));
@@ -49,14 +50,26 @@ impl ChartCard {
             .filter(|kind| kind.applied(data.indicators))
             .map(|kind| {
                 let bar = bar.filter(|_| kind != BuiltIn::Volume || !no_volume);
-                built_in_row(
+                let mut row = built_in_row(
                     kind,
                     data.indicators,
                     series,
                     index,
                     bar,
                     self.price_format(),
-                )
+                );
+                if kind == BuiltIn::Vrvp && row.visible {
+                    let settings = &data.indicators.profile;
+                    if self
+                        .timeframe
+                        .is_none_or(|tf| settings.visibility.shows(tf))
+                    {
+                        row.read_profile(profile, settings);
+                    } else {
+                        row.mark = Some(crate::model::chart::legend::Mark::HiddenOnTimeframe);
+                    }
+                }
+                row
             })
             .collect();
         let in_pane = |id: u64| layout.pane_outputs.iter().any(|(pane, _)| *pane == id);
@@ -105,7 +118,7 @@ impl ChartCard {
                 },
             };
             let strip = !shows_values(*rect);
-            let left = rect.left();
+            let left = plot.left();
             let top = rect.top() + if strip { 0.0 } else { PANE_INSET };
             stacks.push(Stack {
                 pane: Some(*id),
@@ -129,11 +142,8 @@ impl ChartCard {
                 row.values.clear();
             }
         }
-        // With nothing on the price chart there is no toggle to unfold with, so nothing is folded.
-        let collapsed = self.legend_collapsed
-            && stacks
-                .iter()
-                .any(|stack| stack.pane.is_none() && !stack.rows.is_empty());
+        // Folding also applies to studies that only have a separate pane.
+        let collapsed = self.legend_collapsed;
         Plan { stacks, collapsed }
     }
 
@@ -239,6 +249,7 @@ impl ChartCard {
         #[cfg(test)]
         {
             self.legend_toggle = outcome.toggle;
+            self.legend_controls = outcome.controls;
         }
         pointer.on_control |= self.legend_takes_pointer(ctx);
         if let Some(action) = outcome.action {
@@ -253,11 +264,13 @@ impl ChartCard {
         }
         // The menu opens from the next frame's request, as an alert tag's does.
         // The preview's script has no menu: everything in it takes the script off or moves it.
+        use crate::model::chart::context::Target;
         let menu = outcome
             .menu
             .filter(|(key, _)| *key != IndicatorKey::Script(PREVIEW_INSTANCE))
-            .map(|(key, at)| (Some(key), at))
-            .or(outcome.status_menu.map(|at| (None, at)));
+            .map(|(key, at)| (Target::Indicator { key }, at))
+            .or(outcome.status_menu.map(|at| (Target::StatusLine, at)))
+            .or(outcome.legend_menu.map(|at| (Target::Legends, at)));
         if let Some(menu) = menu {
             self.indicator_menu = Some(menu);
             ctx.request_repaint();

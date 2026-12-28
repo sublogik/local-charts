@@ -75,6 +75,7 @@ fn profile(ticker: &'static str, expected_plots: usize) {
             let chart = ChartFrame {
                 bars,
                 series: Series {
+                    adjusted_history: None,
                     symbol: symbol.clone(),
                     timeframe: Some(*tf),
                     construction: None,

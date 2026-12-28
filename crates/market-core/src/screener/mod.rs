@@ -9,7 +9,7 @@ pub use averages::{
 };
 pub use criteria::{Comparison, Field, Interval, MaRequirement, MaSelection, Metric, Rule};
 pub use metrics::{Extended, Metrics, Performance};
-pub use technical::PATTERNS;
+pub use technical::{PATTERNS, candle_example};
 
 use serde::{Deserialize, Serialize};
 

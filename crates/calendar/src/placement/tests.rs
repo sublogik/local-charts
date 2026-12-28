@@ -156,6 +156,15 @@ fn a_release_of_an_unknown_time_stays_to_the_end_of_its_date() {
     };
     assert_eq!(marked(date + 20 * HOUR_MS), [(0, date + 12 * HOUR_MS)]);
     assert!(marked(date + DAY_MS).is_empty());
+    let mut unknown = held[0].clone();
+    unknown.actual = Some(4.2);
+    assert_eq!(actual_at(&unknown, date + DAY_MS - 1, true), None);
+    assert_eq!(actual_at(&unknown, date + DAY_MS, true), Some(4.2));
+    assert_eq!(actual_at(&unknown, date, false), Some(4.2));
+    let mut exact = unknown;
+    exact.exact_time = true;
+    assert_eq!(actual_at(&exact, date - 1, true), None);
+    assert_eq!(actual_at(&exact, date, true), Some(4.2));
 }
 
 #[test]

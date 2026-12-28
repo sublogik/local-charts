@@ -32,7 +32,7 @@ pub(super) struct LiveOverlays<'a> {
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
-    pub scale_pick: Option<ScalePick>,
+    pub scale_pick: Option<scale_menu::Pick>,
     pub session: Option<SessionMode>,
     pub overlay_action: Option<indicator_action::Action>,
     /// What a click on an indicator asked for: to select it, or to take it off.
@@ -178,6 +178,7 @@ impl Overlays for LiveOverlays<'_> {
         let live = legend_ui::Live {
             selected: self.card.selected_indicator(),
             open: self.card.configuring,
+            preview: self.card.preview,
             interactive,
         };
         self.legend = legend_ui::show(self.ui, painter, self.chart_id, plan, look, live);
@@ -200,7 +201,7 @@ impl Overlays for LiveOverlays<'_> {
         if let Some(action) = buttons::pane(
             self.ui,
             egui::Id::unique(("pane-buttons", self.chart_id, slot.id)),
-            slot.rect,
+            Rect::from_x_y_ranges(layout.plot.x_range(), slot.rect.y_range()),
             layout.plot.right(),
             slot.legend,
             slot.tables,
@@ -319,6 +320,7 @@ impl Overlays for LiveOverlays<'_> {
                 &release_popover::Known {
                     releases: self.card.known_releases(),
                     now_ms: self.card.now(data),
+                    replay: self.card.series_cutoff.is_some(),
                     grid: self.card.grid(data.symbol, data.source),
                 },
                 self.card.today(data),
@@ -353,7 +355,13 @@ impl Overlays for LiveOverlays<'_> {
         {
             if let Some(button) = self.card.session_button(data.symbol, data.source) {
                 let width = session_menu::width(self.ui.painter(), &button);
-                let left = cell.left() + 2.0;
+                // Keep the session beside the plot and the scale control
+                // at the outer edge, independent of the chosen axis side.
+                let left = if layout.style.scale_left {
+                    cell.right() - 2.0 - width
+                } else {
+                    cell.left() + 2.0
+                };
                 if let Some(session) = session_menu::show(
                     self.ui,
                     session_menu::id(self.chart_id),
@@ -362,18 +370,26 @@ impl Overlays for LiveOverlays<'_> {
                 ) {
                     self.session = Some(session);
                 }
-                cell.set_left(left + width);
+                if layout.style.scale_left {
+                    cell.set_right(left);
+                } else {
+                    cell.set_left(left + width);
+                }
             }
             let state = scale_menu::ScaleButton {
                 mode: scale.mode,
                 inverted: scale.inverted,
                 logarithmic_drawn: scale.logarithmic,
             };
-            if let Some(pick) =
-                scale_menu::show(self.ui, scale_menu::id(self.chart_id), cell, &state)
-            {
-                self.scale_pick = Some(pick);
-            }
+            self.scale_pick = scale_menu::show(
+                self.ui,
+                scale_menu::id(self.chart_id),
+                cell,
+                &state,
+                layout.style.scale_left,
+                self.card.prices_fit_screen(),
+                self.card.appearance.canvas.always_free_pan,
+            );
         }
     }
 }

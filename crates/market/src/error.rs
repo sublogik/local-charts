@@ -44,6 +44,9 @@ pub enum ErrorKind {
     Unauthorized,
     /// The credentials are fine, but the plan they belong to does not include what was asked for.
     NotInPlan,
+    /// The supplemental venue needed for the 24-hour session refused the request.
+    /// Exchange hours can still be requested, independently, from the same source.
+    OvernightUnavailable,
     /// No credentials of the provider are saved, so its markets can be neither searched nor
     /// charted.
     MissingKey,

@@ -177,11 +177,19 @@ pub fn step_focus(entries: &[Entry], from: Option<usize>, step: i32) -> Option<u
 
 // MARK: Drawing
 
+fn row_hint(item: &Item) -> Option<String> {
+    if let Some(Command::SetScaleMode(mode)) = &item.command {
+        return shortcut::scale_mode(*mode).map(|key| key.label());
+    }
+    item.hint.map(hint_label)
+}
+
 fn hint_label(hint: Hint) -> String {
     match hint {
         Hint::CopyImage => shortcut::SNAPSHOT_COPY_IMAGE.label(),
         Hint::SymbolNote => shortcut::SYMBOL_NOTE.label(),
         Hint::Paste => shortcut::PASTE.label(),
+        Hint::SelectAll => shortcut::SELECT_ALL.label(),
         Hint::ResetView => shortcut::RESET_VIEW.label(),
         Hint::InvertScale => shortcut::SCALE_INVERT.label(),
         Hint::AddAlert => shortcut::ADD_ALERT.label(),
@@ -196,6 +204,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
     if let Some(glyph) = item.glyph {
         return Some(match glyph {
             Glyph::Template => Icon::Palette,
+            Glyph::Indicators => Icon::Indicators,
             Glyph::Layers => Icon::Layers,
             Glyph::Pause => Icon::PauseFill,
             Glyph::Play => Icon::PlayFill,
@@ -203,8 +212,11 @@ fn icon_for(item: &Item) -> Option<Icon> {
         });
     }
     Some(match item.command.as_ref()? {
+        Command::SymbolInfo => Icon::InfoCircle,
+        Command::ChooseIndicator => Icon::Indicators,
         Command::CopyPrice => Icon::CopyDoc,
-        Command::Paste => Icon::Clipboard,
+        Command::Paste | Command::PasteOriginal | Command::PasteScreen => Icon::Clipboard,
+        Command::SelectDrawings => Icon::Layers,
         Command::DuplicateChart => Icon::CopyDoc,
         Command::AddAlert | Command::AddPineAlert(_) => Icon::Bell,
         Command::QuickOrder(order) => match order.side {
@@ -222,14 +234,21 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::SaveTemplate => Icon::Plus,
         Command::ManageTemplates => Icon::Sliders,
         Command::ResetTemplate | Command::ResetChartView => Icon::Undo,
+        Command::Legends(crate::model::chart::context::LegendAction::Collapse) => Icon::ChevronUp,
+        Command::Legends(crate::model::chart::context::LegendAction::Expand) => Icon::ChevronDown,
+        Command::Legends(crate::model::chart::context::LegendAction::Clear) => Icon::Trash,
         Command::RemoveDrawings
         | Command::RemoveIndicators
         | Command::PaneRemove(_)
         | Command::RemoveIndicator(_)
         | Command::DeleteAlert(_) => Icon::Trash,
-        Command::OpenSettings | Command::PaneSettings(_) => Icon::Sliders,
+        Command::OpenSettings | Command::OpenAxisSettings | Command::PaneSettings(_) => {
+            Icon::Sliders
+        }
         Command::EditAlert(_) => Icon::Pencil,
         Command::PineLogs(_) => Icon::DocText,
+        Command::SetTablesBelow(_, true) => Icon::RectBottom,
+        Command::SetTablesBelow(_, false) => Icon::ChartLine,
         Command::ToggleIndicator(_) => Icon::Eye,
         Command::IndicatorSettings(_) | Command::OpenStatusSettings => Icon::Sliders,
         Command::IndicatorSource(_) => Icon::Braces,
@@ -277,7 +296,7 @@ fn rows(ui: &mut egui::Ui, entries: &[Entry], focus: Option<usize>) -> Rows {
                 ));
             }
             Entry::Item(item) => {
-                let hint = item.hint.map(hint_label);
+                let hint = row_hint(item);
                 let mut response = kit::menu_row(
                     ui,
                     kit::MenuRow {
@@ -295,6 +314,15 @@ fn rows(ui: &mut egui::Ui, entries: &[Entry], focus: Option<usize>) -> Rows {
                 );
                 if let Some(reason) = item.disabled {
                     response = response.on_hover_text(reason);
+                } else if matches!(item.command, Some(Command::ToggleAutoScale)) {
+                    response = response.on_hover_text(crate::i18n::tr!("Fit prices to the visible bars without changing the time range. Turn Auto off to pan freely."));
+                }
+                if focus == Some(index)
+                    && ui.input(|input| {
+                        input.key_down(Key::ArrowDown) || input.key_down(Key::ArrowUp)
+                    })
+                {
+                    response.scroll_to_me(None);
                 }
                 if response.hovered() {
                     out.hovered = Some(index);
@@ -339,10 +367,10 @@ fn measure(ui: &egui::Ui, entries: &[Entry]) -> f32 {
             )
             .size()
             .x;
-            let hint = item.hint.map_or(0.0, |hint| {
+            let hint = row_hint(item).map_or(0.0, |hint| {
                 kit::galley(
                     ui,
-                    &hint_label(hint),
+                    &hint,
                     kit::size::BODY,
                     kit::REGULAR,
                     egui::Color32::WHITE,
@@ -409,23 +437,25 @@ pub fn show(
     if !entries.iter().any(|entry| matches!(entry, Entry::Item(_))) {
         return Outcome::Close;
     }
-    let (escape, down, up, right, left, activate, moved, pressed, pointer) = ctx.input(|input| {
-        (
-            input.key_pressed(Key::Escape),
-            input.key_pressed(Key::ArrowDown),
-            input.key_pressed(Key::ArrowUp),
-            input.key_pressed(Key::ArrowRight),
-            input.key_pressed(Key::ArrowLeft),
-            input.key_pressed(Key::Enter) || input.key_pressed(Key::Space),
-            input.pointer.delta() != Vec2::ZERO,
-            input
-                .pointer
-                .any_pressed()
-                .then(|| input.pointer.interact_pos())
-                .flatten(),
-            input.pointer.hover_pos(),
-        )
-    });
+    let (escape, down, up, right, left, activate, moved, pressed, pointer) =
+        ctx.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::NONE, Key::Escape),
+                input.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
+                input.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
+                input.consume_key(egui::Modifiers::NONE, Key::ArrowRight),
+                input.consume_key(egui::Modifiers::NONE, Key::ArrowLeft),
+                input.consume_key(egui::Modifiers::NONE, Key::Enter)
+                    || input.consume_key(egui::Modifiers::NONE, Key::Space),
+                input.pointer.delta() != Vec2::ZERO,
+                input
+                    .pointer
+                    .any_pressed()
+                    .then(|| input.pointer.interact_pos())
+                    .flatten(),
+                input.pointer.hover_pos(),
+            )
+        });
 
     // The first frame only measures, invisibly, so the menu is placed knowing its size.
     let Some(width) = state.width else {

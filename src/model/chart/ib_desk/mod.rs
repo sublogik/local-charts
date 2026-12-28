@@ -160,5 +160,6 @@ pub fn chart(id: u64, symbol: String, timeframe: Timeframe, candle_count: i64) -
         card: None,
         overlays: Default::default(),
         legend_collapsed: false,
+        dividend_adjusted: false,
     }
 }

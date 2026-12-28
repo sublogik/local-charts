@@ -13,6 +13,11 @@
 //! every read of an overlay's candles goes through `shown_candles`, which keeps the ones that
 //! were over when the replayed bar was, on that market's own grid.
 
+mod tags;
+#[cfg(test)]
+mod tests;
+
+use super::frame::FrameData;
 use super::indicator_hit::Targets;
 use super::source_order::{Source, Stack};
 use super::{ChartCard, View};
@@ -21,6 +26,7 @@ use crate::model::chart;
 use crate::model::chart::kind::{ChartType, PriceSource};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::editor_theme::Rgba;
+use crate::model::indicators::IndicatorSeries;
 use crate::model::overlay::align::{Aligned, align, align_standing};
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
 use crate::model::overlay::scale::{Mapping, legend_value, mappings};
@@ -455,28 +461,29 @@ impl ChartCard {
     }
 
     /// The last value of each line as a tag: on the axis for a main-scale line (it reads as the
-    /// axis does), in the plot's right edge for one on a scale of its own (it has no axis).
+    /// axis does), just inside the plot for one on a scale of its own (it has no axis).
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn paint_overlay_tags<'a>(
+    pub(super) fn paint_overlay_tags(
         &self,
         axis_painter: &Painter,
         plot_painter: &Painter,
         plot: Rect,
         rect: Rect,
         frame: &OverlayFrame,
-        studies: impl Iterator<Item = &'a local_charts_pine::compiler::program::VisualOutput>,
+        data: &FrameData<'_>,
+        series: &IndicatorSeries,
+        profile: Option<&crate::model::forecast::volume_profile::Profile>,
         tail: usize,
         view: &View,
         style: &CanvasStyle,
         last_price_tag: Option<TagBand>,
-        session: Option<SessionTag>,
+        mut axis: Vec<AxisTag<AxisLabel>>,
         delayed_tag: Option<TagBand>,
     ) {
         let half = style.tag_half_height();
         let format = self.appearance.price_format();
         let mode = view.scale.mode;
-        let mut axis: Vec<(f32, Color32, String)> = Vec::new();
-        let mut inside: Vec<(f32, Color32, String)> = Vec::new();
+        let mut inside = Vec::new();
         for line in frame
             .lines
             .iter()
@@ -491,104 +498,102 @@ impl ChartCard {
             if !plot.y_range().contains(y) {
                 continue;
             }
-            let tag = (y, line.color(), line.text(value, mode, format));
+            let text = line.text(value, mode, format);
             match line.mapping {
-                Mapping::Main { .. } => axis.push(tag),
-                _ => inside.push(tag),
+                Mapping::Main { .. } => axis.push((y, line.color(), AxisLabel::Price(text))),
+                _ => inside.push((y, line.color(), AxisLabel::Inside(text))),
             }
         }
-        if let Some(session) = &session {
-            axis.push((session.y, session.color, session.price.clone()));
-        }
-        if crate::paths::PERSONAL && style.last_price_label {
-            let room = match last_price_tag {
-                Some(tag) => {
-                    Span::new(plot.top(), tag.top - 1.0).capacity(half)
-                        + Span::new(tag.bottom + 1.0, plot.bottom()).capacity(half)
-                }
-                None => Span::new(plot.top(), plot.bottom()).capacity(half),
+        let room = TagBand::room(plot, style, last_price_tag);
+        if style.indicator_price_names || style.indicator_price_values {
+            let share_edge =
+                style.indicator_price_names || axis.iter().any(|(_, _, label)| label.beside());
+            let available = if share_edge {
+                room.saturating_sub(inside.len())
+            } else {
+                room
             };
-            for output in studies.filter(|study| study.on_price_scale()) {
-                for line in &output.plots {
-                    if line.display & local_charts_pine::outputs::DISPLAY_PRICE_SCALE == 0
-                        || axis.len() >= room
-                    {
-                        continue;
-                    }
-                    let Some(index) = line.values.len().checked_sub(tail + 1) else {
-                        continue;
-                    };
-                    let Some(value) = line.drawn_value(index).filter(|v| v.is_finite()) else {
-                        continue;
-                    };
-                    let y = view.scale.y(value);
-                    let ink = crate::ui::pine::geometry::rgba(
-                        line.colors
-                            .get(index)
-                            .copied()
-                            .flatten()
-                            .unwrap_or(line.color),
-                    );
-                    if plot.y_range().contains(y) && ink.a() > 0 {
-                        axis.push((y, ink, view.scale.tag_label(format, value)));
-                    }
-                }
-            }
-        }
-        for (y, fill, text) in spread(axis, half, plot, last_price_tag) {
-            let tag = price_text::axis_tag(
-                axis_painter,
-                (plot.right(), rect.right()),
-                (y - half, y + half),
-                &[&text],
-                &style.price_font(),
-            );
-            // "Pre" or "Post" beside the session's tag, wherever it was placed.
-            if let Some(session) = session
-                .as_ref()
-                .filter(|session| session.color == fill && session.price == text)
-            {
-                let ink = on_color(fill);
-                let name =
-                    axis_painter.layout_no_wrap(session.name.to_owned(), style.price_font(), ink);
-                let chip = Rect::from_min_max(
-                    Pos2::new(tag.left() - name.size().x - 10.0, y - half),
-                    Pos2::new(tag.left() - 2.0, y + half),
-                );
-                axis_painter.rect_filled(chip, 3.0, fill);
-                axis_painter.galley(chip.center() - name.size() / 2.0, name, ink);
-            }
-            axis_painter.rect_filled(tag, 3.0, fill);
-            price_text::paint(
-                axis_painter,
-                tag.center(),
-                Align2::CENTER_CENTER,
-                &text,
-                style.price_font(),
-                on_color(fill),
+            self.add_study_tags(
+                &mut axis, data, series, profile, tail, view, plot, style, available,
             );
         }
-        // A late market's "D" stands inside the plot, where these tags are, and so does a last
-        // price's tag too long for the axis.
+        // A name sits where a comparison on its own scale draws its value.
+        // Only share the two lanes' collision pass when a name reaches into the plot.
+        if style.spread_price_labels && axis.iter().any(|(_, _, label)| label.beside()) {
+            axis.append(&mut inside);
+        }
         let in_the_way =
-            delayed_tag.or_else(|| last_price_tag.filter(|tag| tag.left < plot.right()));
-        for (y, fill, text) in spread(inside, half, plot, in_the_way) {
-            let galley =
-                plot_painter.layout_no_wrap(text.clone(), style.price_font(), Color32::WHITE);
-            let width = galley.size().x + 10.0;
-            let tag = Rect::from_min_max(
-                Pos2::new(plot.right() - 4.0 - width, y - half),
-                Pos2::new(plot.right() - 4.0, y + half),
-            );
-            plot_painter.rect_filled(tag, 3.0, fill);
-            price_text::paint(
-                plot_painter,
-                tag.center(),
-                Align2::CENTER_CENTER,
-                &text,
-                style.price_font(),
-                on_color(fill),
-            );
+            delayed_tag.or_else(|| last_price_tag.filter(|tag| plot.x_range().contains(tag.inner)));
+        let column = price_text::PriceAxis::new(plot, rect);
+        let axis = place(axis, plot, style, last_price_tag);
+        let inside = place(inside, plot, style, in_the_way);
+        for (y, fill, label) in axis.into_iter().chain(inside) {
+            let (price, name, delayed) = match label {
+                AxisLabel::Inside(text) => {
+                    let galley = plot_painter.layout_no_wrap(
+                        text.clone(),
+                        style.price_font(),
+                        Color32::WHITE,
+                    );
+                    let tag = column.beside(column.inner, 4.0, galley.size().x + 10.0, y, half);
+                    plot_painter.rect_filled(tag, 3.0, fill);
+                    price_text::paint(
+                        plot_painter,
+                        tag.center(),
+                        Align2::CENTER_CENTER,
+                        &text,
+                        style.price_font(),
+                        on_color(fill),
+                    );
+                    continue;
+                }
+                AxisLabel::Price(price) => (Some(price), None, false),
+                AxisLabel::Named {
+                    price,
+                    name,
+                    delayed,
+                } => (price, Some(name), delayed),
+            };
+            let mut band = price.map(|text| {
+                let tag = price_text::axis_tag(
+                    axis_painter,
+                    column,
+                    (y - half, y + half),
+                    &[&text],
+                    &style.price_font(),
+                );
+                axis_painter.rect_filled(tag, 3.0, fill);
+                price_text::paint(
+                    axis_painter,
+                    tag.center(),
+                    Align2::CENTER_CENTER,
+                    &text,
+                    style.price_font(),
+                    on_color(fill),
+                );
+                TagBand {
+                    top: tag.top(),
+                    bottom: tag.bottom(),
+                    inner: column.facing(tag),
+                }
+            });
+            // Keep each name with its price even when another plot has the same
+            // formatted value and color. Name-only rows sit on the scale itself.
+            if let Some(name) = name {
+                band = Some(Self::paint_axis_name(
+                    axis_painter,
+                    column,
+                    plot,
+                    band,
+                    y,
+                    &name,
+                    fill,
+                    style,
+                ));
+            }
+            if delayed && let Some(band) = band {
+                Self::paint_delay_chip(axis_painter, column, band, y, style);
+            }
         }
     }
 
@@ -620,24 +625,61 @@ impl ChartCard {
 }
 
 /// Where the last price's tag stands on the axis, top to bottom (one row of the price, or two
-/// with the countdown under it) and how far left it reaches.
+/// with the countdown under it) and the edge facing the plot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct TagBand {
     pub top: f32,
     pub bottom: f32,
-    pub left: f32,
+    pub inner: f32,
 }
 
-/// The tag of an extended-hours price, and the word that stands beside it.
-pub(super) struct SessionTag {
-    pub y: f32,
-    pub color: Color32,
-    pub price: String,
-    pub name: &'static str,
+impl TagBand {
+    pub(super) fn room(plot: Rect, style: &CanvasStyle, last_price_tag: Option<Self>) -> usize {
+        if !style.spread_price_labels {
+            return usize::MAX;
+        }
+        let half = style.tag_half_height();
+        match last_price_tag {
+            Some(tag) => {
+                Span::new(plot.top(), tag.top - 1.0).capacity(half)
+                    + Span::new(tag.bottom + 1.0, plot.bottom()).capacity(half)
+            }
+            None => Span::new(plot.top(), plot.bottom()).capacity(half),
+        }
+    }
 }
 
-/// One tag on the axis: where it is centred, what it is filled with, what it says.
-type AxisTag = (f32, Color32, String);
+/// Keep metadata attached through the same collision pass as all other prices.
+pub(super) enum AxisLabel {
+    Price(String),
+    Named {
+        name: String,
+        price: Option<String>,
+        delayed: bool,
+    },
+    Inside(String),
+}
+
+impl AxisLabel {
+    fn beside(&self) -> bool {
+        matches!(self, Self::Named { .. })
+    }
+}
+
+fn place<T>(
+    tags: Vec<AxisTag<T>>,
+    plot: Rect,
+    style: &CanvasStyle,
+    avoid: Option<TagBand>,
+) -> Vec<AxisTag<T>> {
+    if style.spread_price_labels && !tags.is_empty() {
+        spread(tags, style.tag_half_height(), plot, avoid)
+    } else {
+        tags
+    }
+}
+
+pub(super) type AxisTag<T> = (f32, Color32, T);
 
 /// Pushes tags apart so neighbours do not stack, keeping them in the plot and clear of `avoid`
 /// (the last price's tag, which the chart itself draws); top to bottom.
@@ -647,12 +689,12 @@ type AxisTag = (f32, Color32, String);
 /// other, nearest first, so no tag is ever pushed back over `avoid` by the edge of the plot. Only
 /// when there are more tags than the axis holds do they stack over the whole plot, as when there
 /// is nothing to avoid.
-pub(super) fn spread(
-    tags: Vec<AxisTag>,
+pub(super) fn spread<T>(
+    tags: Vec<AxisTag<T>>,
     half: f32,
     plot: Rect,
     avoid: Option<TagBand>,
-) -> Vec<AxisTag> {
+) -> Vec<AxisTag<T>> {
     let Some(band) = avoid else {
         return stack(tags, half, plot);
     };
@@ -717,7 +759,7 @@ impl Span {
 /// Spreads tags that sit closer than a tag is tall, top to bottom, inside the plot: pushed down
 /// from the top, then back up from the bottom, so a pile at an edge keeps its spacing instead
 /// of collapsing onto one height.
-fn stack(mut tags: Vec<AxisTag>, half: f32, plot: Rect) -> Vec<AxisTag> {
+fn stack<T>(mut tags: Vec<AxisTag<T>>, half: f32, plot: Rect) -> Vec<AxisTag<T>> {
     let pitch = 2.0 * half + 1.0;
     let (lowest, highest) = (plot.top() + half, plot.bottom() - half);
     tags.sort_by(|a, b| a.0.total_cmp(&b.0));

@@ -77,6 +77,13 @@ names `ibapi`.
   228 (OVERNIGHT on older versions) supplements SMART. Where two bars share a timestamp
   SMART wins, including volume. Use the New York trading-day grid, skip weekends and
   holidays, and honor early closes. Options and daily or coarser charts stay regular.
+  The chart's 24h window starts at 20:00 New York time. On eligible shares
+  [IBKR EARLY](https://www.interactivebrokers.com/support/faq/content/early-trading-session-455082053)
+  operates from 20:00 to 21:00 Monday through Thursday and from 18:00 to 21:00 on
+  Sunday. The additional two Sunday hours are outside this standard chart window.
+  A quiet venue may have no bars. If the supplemental route rejects the symbol or
+  account, the chart offers the 23h SMART session and stops retrying the refused
+  request. This choice only affects chart data.
 - **Natives** 1m, 5m, 15m, 30m, 1D. Hours, weeks and months fold from half hours and days on the
   session grid. IBKR's own `1 hour`, `1 week` and `1 month` bars are **not** used: how they align with
   `Grid::UsEquities` was not measured.
@@ -90,6 +97,18 @@ names `ibapi`.
 - **Prices.** The reader deduplicates symbols and opens short market data streams in batches of
   up to eight, with up to three seconds for the initial price. It avoids paid snapshot requests.
   A previous close or a price without a verified trade time cannot trigger a live price alert.
+- **Chart levels.** For US stocks, optional bid, ask and previous close levels reuse information
+  from the same short quote streams as the watchlist. Showing these levels during the regular
+  session can request a quote for a chart that had no watchlist row. Multiple panes of a symbol
+  share one request. A missing side stays blank. Crossed sides and frozen or unverified feeds
+  supply no live levels. Delayed levels keep a D badge even if only the line is visible.
+- **Extended prices.** On regular-hours charts a separate tag requires a timestamped real-time
+  trade in the current pre-market, post-market or overnight session. Trades older than one minute
+  and quotes carried across session boundaries expire. The Close tick has no date. After today's
+  close, a completed regular-session candle from a matching chart must confirm the reference.
+  During pre-market the prior session's close can come directly from Gateway. A chart already
+  drawing extended bars uses those bars for its price. These features issue no extra history
+  requests and do not turn a previous close into a trade.
 
 ## Options
 
@@ -129,6 +148,13 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 
 ## The program's limits (kept by the gateway, not the venue)
 
+- **Dividend adjustment** is an optional US equity daily-history request. IBKR's
+  [TRADES prices already reflect splits](https://www.interactivebrokers.com/docs/tws-api/doc/md/historical-bars).
+  ADJUSTED_LAST includes dividends as well and [requires an empty end time](https://www.interactivebrokers.com/docs/tws-api/sync-doc/historical-market-data).
+  The app requests one regular-hours window ending now and slices it locally. This uses
+  the existing history budget and a separate cache entry. It opens no new quote stream.
+  The adjusted window cannot page beyond what IBKR will supply in one request. A missing
+  adjusted price never falls back to a TRADES price or a quote tick.
 - History requests are spaced 450 ms apart. Daily historical pages and continuous windows with
   matching bounds can share a request. The cache retains up to 8,192 bars per page for 30 seconds
   on recent windows or three minutes on older history. Larger responses still reach the caller.
@@ -179,3 +205,16 @@ not lots, as the server version implies); the open of a daily bar; that the `Del
 subscription; history depth for 1m/5m; whether 1h/1W/1M could be native; the previous close tick
 (`Close`) before the open; the connection prompt wording; pacing under a long paged history.
 Compare candles with TradingView (`NASDAQ:AAPL`) before calling it done, as for any new market.
+
+## Reconnecting chart data
+
+A visible IBKR chart or comparison checks the shared Gateway link. A single background
+worker handles recovery for all windows. A replacement connection or TWS message 1101
+retires invalid streams. A 1102 recovery keeps surviving subscriptions and refreshes
+finite history. A reconnect does not consume the recovery signal for other tabs. Each
+chart can catch up when it next runs. Charts keep the visible history but record the
+gap until a new request succeeds. Matching panes share a refresh.
+
+Press **Ctrl+R** to request fresh prices for the current tab and its comparisons. The
+shortcut keeps the viewport. **Ctrl+Alt+R** requests a normal save and restart of the
+desktop application. It does not log in to Gateway or install an update.

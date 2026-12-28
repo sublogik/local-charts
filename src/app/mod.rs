@@ -148,6 +148,7 @@ enum AppAction {
 }
 
 pub struct LocalChartsApp {
+    preload: crate::ui::chart::symbol_picker::feeds::Preload,
     tabs: TabState,
     store: SharedStore,
     watchlist: Arc<Mutex<WatchlistStore>>,
@@ -389,6 +390,9 @@ impl LocalChartsApp {
         };
         let setup = SetupAssistant::new(store.clone(), forms, sync.clone(), &creation.egui_ctx);
         let actions = Arc::new(Mutex::new(Vec::new()));
+        creation
+            .egui_ctx
+            .add_plugin(commands::RestartShortcut(Arc::clone(&actions)));
         let notifier = macos_notifications::default_notifier();
         let alerts = AlertCoordinator::new(
             alert_host,
@@ -509,6 +513,7 @@ impl LocalChartsApp {
             mcp.attach_fundamentals(fundamentals);
         }
         Self {
+            preload: Default::default(),
             tabs,
             store,
             watchlist,
@@ -603,6 +608,7 @@ impl eframe::App for LocalChartsApp {
             &self.quote_coordinator,
             self.broker_host.revision(),
         );
+        self.preload.tick(&self.store);
         self.tick_broker_notices();
         self.tick_paper_sound();
         self.broker_host.tick_quotes();

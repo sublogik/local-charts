@@ -96,6 +96,10 @@ pub struct PineInstance {
     /// with no entry is drawn as the script has it.
     #[serde(default)]
     pub style_overrides: HashMap<String, String>,
+    /// Route only the script's tables to the bottom panel. Existing layouts keep
+    /// their original on-chart placement. Inputs and the computation stay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tables_below: bool,
     /// Where the script's visuals sit against the chart's candles.
     #[serde(default)]
     pub visual_order: VisualOrder,
@@ -127,6 +131,7 @@ impl PineInstance {
             inputs: HashMap::new(),
             visible: true,
             style_overrides: HashMap::new(),
+            tables_below: false,
             visual_order: VisualOrder::Script,
             pane: PaneLayout::default(),
         }
@@ -200,6 +205,8 @@ mod tests {
             serde_json::from_str(r#"{"id":1,"name":"x","source":"plot(close)"}"#).unwrap();
         assert!(minimal.visible && minimal.inputs.is_empty() && minimal.script_id.is_none());
         assert!(minimal.style_overrides.is_empty());
+        assert!(!minimal.tables_below);
+        instance.tables_below = true;
 
         instance
             .style_overrides

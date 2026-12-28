@@ -83,8 +83,11 @@ settings dialog (510 px of content):
 - Reset points on a separate-pane script that has run reads its own pane.
 - A chart switched to another market while a script is being added starts its clicks over (what was typed in the Confirm Inputs sheet for other inputs stays); a reset
   is dropped.
-- A second script added meanwhile waits its turn. Reset points is asked at once: a script waiting to be
-  added waits behind it.
+- A second script added meanwhile waits its turn. Reset points is asked at once and a script waiting to be
+  added waits behind it. A multi-chart add asks once per destination and focuses the chart currently
+  answering, including in solo view. Cancelling one setup advances to the next selected chart.
+  Each confirmation has its own Undo step. Scripts without interactive inputs share one Undo step
+  across all selected charts.
 - Right-click is unchanged while picking.
 - A click that shuts a menu or popover picks nothing, and lets go of no selected script.
 - Esc gives up the setup only when nothing lies on top of the chart (picker, popover, sheet,

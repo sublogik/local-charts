@@ -2,7 +2,9 @@
 //! sidebar bell's "seen" timestamp. Ported from `AlertRuntimePersistence.swift` +
 //! `UnseenAlertsStore.swift`.
 
+use crate::model::alert::batch::{SelectedRule, SelectionChange};
 use crate::model::alert::feed::LAST_SEEN_KEY;
+use crate::model::alert::preset::NamedPreset;
 use crate::model::alert::{
     AlertCommandRejection, AlertNotificationSettings, AlertPersistenceSnapshot,
     AlertRuntimeCommand, AlertRuntimeHealth, AlertTriggerEvent, PriceAlert,
@@ -11,6 +13,7 @@ use crate::store::{Document, Store};
 use rusqlite::params;
 use serde::Serialize;
 
+const KEY_PRESETS: &str = "alerts.deliveryPresets";
 const KEY_REVISION: &str = "alert.revision";
 const KEY_SETTINGS: &str = "alert.settings";
 const KEY_PROCESSED_COMMAND_IDS: &str = "alert.processedCommandIDs";
@@ -24,6 +27,113 @@ impl Document for PriceAlert {
 }
 
 impl Store {
+    /// Commit the requested set in one transaction. Price rules are owned by the
+    /// runtime, which checks each original definition again before applying it.
+    /// Script rules are protected by their stored revisions.
+    pub(crate) fn apply_alert_selection(
+        &self,
+        change: SelectionChange,
+        targets: &[SelectedRule],
+        now: i64,
+    ) -> rusqlite::Result<()> {
+        use crate::model::alert::{
+            AlertPrecondition, AlertRuntimeCommandPayload, AlertState, pine::PineAlertState,
+        };
+        use rusqlite::Error::QueryReturnedNoRows as Changed;
+        self.in_transaction(|| {
+            for target in targets {
+                match target {
+                    SelectedRule::Price(alert) => {
+                        if !change.price(alert.state) {
+                            return Err(Changed);
+                        }
+                        let id = alert.id;
+                        let payload = match change {
+                            SelectionChange::Delete => AlertRuntimeCommandPayload::Delete(id),
+                            SelectionChange::Pause | SelectionChange::Resume => {
+                                AlertRuntimeCommandPayload::SetState {
+                                    id,
+                                    state: if change == SelectionChange::Pause {
+                                        AlertState::Paused
+                                    } else {
+                                        AlertState::Active
+                                    },
+                                    baseline: None,
+                                }
+                            }
+                        };
+                        self.enqueue_alert_command(
+                            &AlertRuntimeCommand::new(payload, now)
+                                .with_precondition(AlertPrecondition::Unchanged(alert.clone())),
+                        )?;
+                    }
+                    SelectedRule::Script {
+                        id,
+                        revision,
+                        state,
+                        ..
+                    } => {
+                        let mut script = self.pine_alert(*id)?.ok_or(Changed)?;
+                        let expires = script.snapshot.as_ref().and_then(|s| s.expires_at_ms);
+                        if script.state != *state
+                            || script.snapshot.as_ref().map(|s| s.revision) != *revision
+                            || !change.script(script.state, *revision, expires, now)
+                        {
+                            return Err(Changed);
+                        }
+                        let applied = if change == SelectionChange::Delete {
+                            self.delete_pine_alert(*id, *revision)?
+                        } else {
+                            script.state = if change == SelectionChange::Pause {
+                                PineAlertState::Paused
+                            } else {
+                                PineAlertState::Active
+                            };
+                            self.update_pine_alert(&script, revision.ok_or(Changed)?)?
+                        };
+                        if !applied {
+                            return Err(Changed);
+                        }
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Used only when the editor opens the library or mutates a preset. Reject a
+    /// malformed list rather than replacing definitions the current build cannot read.
+    pub(crate) fn alert_presets(&self) -> rusqlite::Result<Vec<NamedPreset>> {
+        Ok(self.setting_strict(KEY_PRESETS)?.unwrap_or_default())
+    }
+
+    pub(crate) fn add_alert_preset(&self, item: &NamedPreset) -> rusqlite::Result<bool> {
+        self.in_transaction(|| {
+            let mut items = self.alert_presets()?;
+            if item.name.trim().is_empty() || items.iter().any(|old| old.same_name(item)) {
+                return Ok(false);
+            }
+            items.push(item.clone());
+            items.sort_by_cached_key(|item| item.name.to_lowercase());
+            self.set_setting(KEY_PRESETS, &items)?;
+            Ok(true)
+        })
+    }
+
+    /// Remove only the exact version that was confirmed, even if a second editor
+    /// replaced a preset with the same name in the meantime.
+    pub(crate) fn remove_alert_preset(&self, item: &NamedPreset) -> rusqlite::Result<bool> {
+        self.in_transaction(|| {
+            let mut items = self.alert_presets()?;
+            let Some(at) = items.iter().position(|old| old == item) else {
+                return Ok(false);
+            };
+            items.remove(at);
+            self.set_setting(KEY_PRESETS, &items)?;
+            Ok(true)
+        })
+    }
+
     /// Script delivery needs the global preferences without loading the entire price history.
     pub(crate) fn pine_notification_settings(&self) -> rusqlite::Result<AlertNotificationSettings> {
         Ok(self.setting_strict(KEY_SETTINGS)?.unwrap_or_default())
@@ -159,6 +269,120 @@ mod tests {
         );
         alert.id = id;
         alert
+    }
+
+    #[test]
+    fn mixed_alert_changes_commit_together_and_never_resume_stale_or_spent_rules() {
+        use crate::model::alert::{
+            AlertState,
+            pine::{PineAlertSnapshot, PineAlertState},
+        };
+        let store = Store::open_in_memory().unwrap();
+        let mut script = crate::store::pine::tests::subscription(77);
+        script.source = "indicator('Market')\nalert('condition')".to_owned();
+        script.snapshot = Some(PineAlertSnapshot {
+            revision: 1,
+            expires_at_ms: Some(5_000),
+            ..Default::default()
+        });
+        store.insert_pine_alert(&script).unwrap();
+        let target = |state, rev| SelectedRule::Script {
+            id: 77,
+            revision: Some(rev),
+            state,
+            name: String::new(),
+        };
+        let price = SelectedRule::Price(Box::new(alert(12)));
+        let active = target(PineAlertState::Active, 1);
+        store
+            .apply_alert_selection(
+                SelectionChange::Pause,
+                &[price.clone(), active.clone()],
+                1_000,
+            )
+            .unwrap();
+        let pending = store.pending_alert_commands();
+        assert_eq!(pending.len(), 1);
+        assert!(pending[0].precondition.is_some());
+        assert!(matches!(
+            pending[0].payload,
+            AlertRuntimeCommandPayload::SetState {
+                id: 12,
+                state: AlertState::Paused,
+                ..
+            }
+        ));
+        let row = store.pine_alert(77).unwrap().unwrap();
+        assert_eq!(row.state, PineAlertState::Paused);
+        let paused = target(row.state, row.snapshot.unwrap().revision);
+        assert!(
+            store
+                .apply_alert_selection(SelectionChange::Delete, &[price.clone(), active], 2_000)
+                .is_err()
+        );
+        assert_eq!(
+            store.pending_alert_commands().len(),
+            1,
+            "a stale script revision rolls back the price command"
+        );
+        assert!(
+            store
+                .apply_alert_selection(
+                    SelectionChange::Resume,
+                    std::slice::from_ref(&paused),
+                    5_000
+                )
+                .is_err()
+        );
+        assert!(!SelectionChange::Resume.price(AlertState::Triggered));
+        assert!(!SelectionChange::Resume.script(PineAlertState::Paused, None, None, 2_000));
+        assert!(!SelectionChange::Resume.script(PineAlertState::Triggered, Some(1), None, 2_000));
+        store
+            .apply_alert_selection(SelectionChange::Resume, &[paused], 4_999)
+            .unwrap();
+        let row = store.pine_alert(77).unwrap().unwrap();
+        assert_eq!(row.state, PineAlertState::Active);
+        store
+            .apply_alert_selection(
+                SelectionChange::Delete,
+                &[price, target(row.state, row.snapshot.unwrap().revision)],
+                6_000,
+            )
+            .unwrap();
+        assert!(store.pine_alert(77).unwrap().is_none());
+        assert_eq!(store.pending_alert_commands().len(), 2);
+    }
+
+    #[test]
+    fn saved_alert_presets_resist_stale_deletions_and_corrupt_settings() {
+        use crate::model::alert::preset::{AlertPreset, Fields};
+        let store = Store::open_in_memory().unwrap();
+        let mut item = NamedPreset {
+            name: "Opening".to_owned(),
+            settings: AlertPreset {
+                schedule: None,
+                fields: Fields::Script {
+                    desktop: true,
+                    sound: true,
+                },
+            },
+        };
+        let first = item.clone();
+        assert!(store.add_alert_preset(&first).unwrap());
+        item.name = "opening".into();
+        assert!(!store.add_alert_preset(&item).unwrap());
+        assert!(store.remove_alert_preset(&first).unwrap());
+        item.settings.schedule = Some(Default::default());
+        assert!(store.add_alert_preset(&item).unwrap());
+        assert!(!store.remove_alert_preset(&first).unwrap());
+        assert_eq!(store.alert_presets().unwrap(), vec![item.clone()]);
+        store.set_setting(KEY_PRESETS, &"future format").unwrap();
+        assert!(store.add_alert_preset(&first).is_err());
+        assert!(store.remove_alert_preset(&item).is_err());
+        assert_eq!(
+            store.setting::<String>(KEY_PRESETS).as_deref(),
+            Some("future format")
+        );
     }
 
     #[test]

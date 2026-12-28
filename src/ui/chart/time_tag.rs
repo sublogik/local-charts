@@ -63,7 +63,8 @@ fn moment(epoch_ms: i64, timeframe: Option<Timeframe>, grid: Grid) -> (i64, Opti
     let local_ms = if calendar {
         grid.dated_ms(epoch_ms)
     } else {
-        let offset_secs = crate::model::timezone::effective_offset_secs(epoch_ms);
+        let offset_secs =
+            crate::model::timezone::active_timezone().chart_offset_secs(grid, epoch_ms);
         epoch_ms.saturating_add(offset_secs.saturating_mul(1_000))
     };
     let seconds = local_ms.div_euclid(1_000);
@@ -266,6 +267,20 @@ mod tests {
             assert_eq!(
                 text_default(july_first, Some(Timeframe::HOUR_1), Grid::Utc),
                 "Tue 30 Jun '26   20:00"
+            );
+        });
+        with_timezone(ChartTimezone::Exchange, || {
+            assert_eq!(
+                text_default(july_first, Some(Timeframe::HOUR_1), Grid::Us24h),
+                "Tue 30 Jun '26   20:00"
+            );
+            assert_eq!(
+                text_default(july_first, Some(Timeframe::HOUR_1), Grid::Utc),
+                "Wed 01 Jul '26   00:00"
+            );
+            assert_eq!(
+                text_default(july_first, Some(Timeframe::DAY_1), Grid::Us24h),
+                "Wed 01 Jul '26"
             );
         });
     }

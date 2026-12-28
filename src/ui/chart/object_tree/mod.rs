@@ -11,8 +11,8 @@
 
 use crate::i18n::{tr, tr_c, tr_n};
 use crate::model::chart::object_tree::{
-    Key, Mark, Row, Section, covered, draggable, drop_over, landing, siblings, targets, unfolded,
-    wholly_in, without,
+    DrawingOrder, Key, Mark, Row, Section, covered, draggable, drop_over, landing, siblings,
+    targets, unfolded, wholly_in, without,
 };
 use crate::model::drawings::groups::{Item, Place};
 use crate::model::drawings::synced::Reach;
@@ -39,6 +39,9 @@ const MAX_INDENTS: u8 = 6;
 #[derive(Default)]
 pub struct TreeState {
     pub filter: String,
+    /// Presentation only. The storage order and drag targets remain untouched.
+    pub(crate) order: DrawingOrder,
+    pub(crate) recent_edits: std::collections::HashMap<u64, usize>,
     /// The sections folded away. Not kept across sessions.
     pub collapsed: HashSet<Section>,
     /// The groups opened. Every other is folded, as TradingView lists them: a list of many
@@ -62,6 +65,7 @@ impl TreeState {
         self.dragging = None;
         self.anchor = None;
         self.picked.clear();
+        self.recent_edits.clear();
     }
 }
 
@@ -77,6 +81,9 @@ pub enum TreeAction {
     Close,
     /// A row that is not a drawing's or a group's was clicked.
     Select(Key),
+    /// All eligible leaves matching the active filter, including folded figures.
+    SelectAll,
+    ClearSelection,
     /// These drawings are the selection now.
     Pick(Vec<u64>),
     /// A row was double-clicked or "Settings…" was chosen.
@@ -176,16 +183,22 @@ pub fn show(
     toolbar(ui, title, &selection, &mut actions);
     kit::divider(ui);
     ui.add_space(10.0);
-    search(ui, state);
+    search(ui, state, every);
     ui.add_space(8.0);
 
     let filtering = !state.filter.trim().is_empty();
+    if every.iter().any(|row| row.tool.is_some()) {
+        let any = rows.iter().any(|row| row.tool.is_some());
+        selection_actions(ui, filtering, any, &selection, &mut actions);
+        ui.add_space(8.);
+    }
     if rows.is_empty() {
         no_matches(ui, state);
         return actions;
     }
     let folded = folded_groups(rows, &state.opened);
-    let list = unfolded(rows, &state.collapsed, &folded, filtering);
+    let mut list = unfolded(rows, &state.collapsed, &folded, filtering);
+    state.order.arrange(&mut list, &state.recent_edits);
     // A name being typed in a row that is gone is dropped with it.
     if state
         .renaming
@@ -334,14 +347,89 @@ fn toolbar(ui: &mut Ui, title: &str, selection: &Selection, actions: &mut Vec<Tr
     );
 }
 
+/// The keyboard action is available even when the Drawings section is folded.
+/// Keep Clear reachable when a filter hides all of the currently picked rows.
+fn selection_actions(
+    ui: &mut Ui,
+    filtering: bool,
+    any: bool,
+    selection: &Selection,
+    actions: &mut Vec<TreeAction>,
+) {
+    use crate::ui::shortcut;
+    let label = if filtering {
+        tr!("Select matches")
+    } else {
+        tr!("Select all")
+    };
+    let keys = shortcut::SELECT_ALL.label();
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(FIELD_MARGIN as i8, 0))
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6., 6.);
+                if kit::push_button(ui, None, label, any)
+                    .on_hover_text(&keys)
+                    .clicked()
+                {
+                    actions.push(TreeAction::SelectAll);
+                }
+                if selection.ids.is_empty() {
+                    ui.label(kit::text(
+                        &keys,
+                        kit::size::CAPTION,
+                        kit::MEDIUM,
+                        theme::text_secondary(),
+                    ));
+                    return;
+                }
+                let clear = tr!("Clear selection");
+                if kit::push_button(ui, None, clear, true).clicked() {
+                    actions.push(TreeAction::ClearSelection);
+                }
+                if icons::button(
+                    ui,
+                    Icon::Clipboard,
+                    24.,
+                    theme::text_secondary(),
+                    tr!("Copy selected drawings"),
+                )
+                .on_hover_text(shortcut::COPY.label())
+                .clicked()
+                {
+                    actions.push(TreeAction::Copy(selection.ids.clone()));
+                }
+                if ui.available_width() >= 34. {
+                    ui.label(kit::text(
+                        &selection.ids.len().to_string(),
+                        kit::size::CAPTION,
+                        kit::MEDIUM,
+                        theme::text_secondary(),
+                    ));
+                }
+            });
+        });
+}
+
 /// The filter field: a rounded well with a magnifier, and a clear button once there is text.
-fn search(ui: &mut Ui, state: &mut TreeState) {
+fn search(ui: &mut Ui, state: &mut TreeState, every: &[Row]) {
     let (rect, _) =
         ui.allocate_exact_size(vec2(ui.available_width(), FIELD_HEIGHT), Sense::hover());
+    let show_sort = every.iter().any(|r| r.key.item().is_some());
     let well = Rect::from_min_size(
         pos2(rect.left() + FIELD_MARGIN, rect.top()),
-        vec2(rect.width() - FIELD_MARGIN * 2.0, FIELD_HEIGHT),
+        vec2(
+            rect.width() - FIELD_MARGIN * 2.0 - if show_sort { FIELD_HEIGHT + 4. } else { 0. },
+            FIELD_HEIGHT,
+        ),
     );
+    if show_sort {
+        let slot = Rect::from_min_size(
+            pos2(well.right() + 4., rect.top()),
+            vec2(FIELD_HEIGHT, FIELD_HEIGHT),
+        );
+        sort_menu(ui, state, slot, every);
+    }
     let id = ui.scope_id().with("object-tree-filter");
     let focused = ui.memory(|memory| memory.has_focus(id));
     ui.painter().rect_filled(well, 8.0, theme::ink(10));
@@ -395,6 +483,85 @@ fn search(ui: &mut Ui, state: &mut TreeState) {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
     }
+}
+
+fn sort_menu(ui: &mut Ui, state: &mut TreeState, rect: Rect, every: &[Row]) {
+    use DrawingOrder::*;
+    let options = [
+        (Stack, tr!("Stacking order")),
+        (Name, tr!("Name A–Z")),
+        (NameDescending, tr!("Name Z–A")),
+        (Tool, tr!("Tool type")),
+        (Recent, tr!("Newest edits in history")),
+        (Oldest, tr!("Oldest edits in history")),
+    ];
+    let current = options
+        .iter()
+        .find(|(v, _)| *v == state.order)
+        .map_or("", |(_, name)| *name);
+    let title = tr!("Sort drawings");
+    let response = ui.interact(rect, ui.scope_id().with("sort-drawings"), Sense::click());
+    let response = accessibility::label(response, title)
+        .on_hover_text(format!("{title} · {current}"))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let icon = match state.order {
+        Stack => Icon::ChevronUpDown,
+        Name | Oldest => Icon::ArrowUp,
+        NameDescending | Recent => Icon::ArrowDown,
+        Tool => Icon::Layers,
+    };
+    if response.hovered() || response.has_focus() || state.order != Stack {
+        ui.painter().rect_filled(rect, 5., theme::ink(15));
+    }
+    icons::paint(
+        ui.painter(),
+        rect.shrink(7.),
+        icon,
+        if state.order == Stack {
+            theme::text_secondary()
+        } else {
+            theme::text_primary()
+        },
+    );
+    let groups = every.iter().any(|r| matches!(r.key, Key::Group(_)));
+    let mut labels = options.iter().map(|(_, label)| *label).collect::<Vec<_>>();
+    labels.push(title);
+    if groups {
+        labels.extend([tr!("Expand all"), tr!("Collapse all")]);
+    }
+    kit::fitted_menu(ui, &response, egui::RectAlign::BOTTOM_END, &labels, |ui| {
+        kit::menu_heading(ui, title);
+        for (order, label) in options {
+            if kit::menu_item_marked(ui, Icon::Check, label, order == state.order) {
+                state.order = order;
+                state.dragging = None;
+                if !order.uses_edits() {
+                    state.recent_edits.clear();
+                }
+                ui.close();
+                ui.ctx().request_repaint();
+            }
+        }
+        if groups {
+            kit::menu_separator(ui);
+            let enabled = state.filter.trim().is_empty();
+            if kit::menu_item(ui, Icon::ChevronDown, tr!("Expand all"), enabled, false) {
+                state.collapsed.remove(&Section::Drawings);
+                state.opened.extend(every.iter().filter_map(|r| {
+                    if let Key::Group(id) = r.key {
+                        Some(id)
+                    } else {
+                        None
+                    }
+                }));
+                ui.close();
+            }
+            if kit::menu_item(ui, Icon::ChevronRight, tr!("Collapse all"), enabled, false) {
+                state.opened.clear();
+                ui.close();
+            }
+        }
+    });
 }
 
 fn no_matches(ui: &mut Ui, state: &mut TreeState) {
@@ -818,6 +985,7 @@ fn row_icon(row: &Row) -> Icon {
         Key::Symbol | Key::Heading(_) => Icon::ChartLine,
         Key::Indicator(IndicatorKey::BuiltIn(indicator)) => match indicator {
             BuiltIn::Volume => Icon::BarChart,
+            BuiltIn::Vrvp => Icon::ProfileFixed,
             BuiltIn::Ema | BuiltIn::Bollinger | BuiltIn::TrendFlips => Icon::ChartUptrend,
         },
         Key::Indicator(IndicatorKey::Script(_)) => Icon::AngleBrackets,
@@ -913,7 +1081,11 @@ fn row_ui(
     // Rows move within their own stack or the drawings' tree, and not in a filtered list, where a
     // row's neighbours are not the ones it would be placed among. Only a row that can move senses
     // a drag: on any other a finger's swipe goes on to scroll the list.
-    let movable = draggable(row) && !view.filtering && !renaming;
+    // A sorted drawing's apparent neighbours are not its neighbours in the stack.
+    let movable = draggable(row)
+        && !view.filtering
+        && !renaming
+        && (row.key.item().is_none() || state.order == DrawingOrder::Stack);
     let sense = if movable {
         Sense::click_and_drag()
     } else {

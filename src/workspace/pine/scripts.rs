@@ -11,7 +11,7 @@ use crate::workspace::undo::Snapshot;
 
 impl ChartWorkspace {
     /// Puts a script on a chart as it is given, after the ones already there, asking for
-    /// nothing: an agent's add, or a person's once nothing needs asking (`add_script`). `None`
+    /// nothing and using no personal defaults: an agent's explicit add. `None`
     /// when the chart is not one that takes indicators in this workspace.
     pub fn insert_script(&mut self, chart_id: u64, script: NewScript) -> Option<u64> {
         let chart = self

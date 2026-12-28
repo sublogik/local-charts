@@ -126,14 +126,21 @@ fn markers_sit_at_the_foot_of_the_plot_without_moving_the_prices() {
     let (plain, rect) = shapes_of(&mut harness);
     assert!(letters(&plain, "D").is_empty());
 
-    harness
-        .card
-        .set_corporate_events(Some(Arc::new(actions)), None);
+    harness.card.set_corporate_events(
+        Some(Arc::new(actions)),
+        Some(Arc::new(company(&harness.candles[278]))),
+    );
     let (marked, _) = shapes_of(&mut harness);
-    let (dividends, splits) = (letters(&marked, "D"), letters(&marked, "S"));
-    assert_eq!((dividends.len(), splits.len()), (2, 1));
-    assert!(dividends[0].x < splits[0].x && splits[0].x < dividends[1].x);
-    for at in dividends.iter().chain(&splits) {
+    let dividends = letters(&marked, "D");
+    let earnings = letters(&marked, "E");
+    let splits = letters(&marked, "S");
+    assert_eq!((dividends.len(), earnings.len(), splits.len()), (2, 1, 1));
+    assert!(
+        dividends[0].x < earnings[0].x
+            && earnings[0].x < splits[0].x
+            && splits[0].x < dividends[1].x
+    );
+    for at in dividends.iter().chain(&earnings).chain(&splits) {
         assert!(
             at.y > rect.bottom() - 90.0 && at.y < rect.bottom(),
             "{at:?}"
@@ -239,6 +246,47 @@ fn a_replay_shows_nothing_it_has_not_reached() {
     let (drawn, _) = shapes_of(&mut harness);
     assert_eq!(letters(&drawn, "D").len(), 1);
     assert!(letters(&drawn, "S").is_empty());
+}
+
+#[test]
+fn partial_week_replay_does_not_reveal_later_actions_or_filings_in_the_same_bar() {
+    let (mut harness, _) = stock(ChartCanvas::default());
+    // Weekly bars open on Monday. The replay stops at Tuesday's close, before
+    // Wednesday's split and the SEC announcement on Wednesday after the close.
+    harness.card.set_timeframe(Timeframe::WEEK_1);
+    harness.candles = weekdays(1405)
+        .into_iter()
+        .step_by(5)
+        .map(|mut bar| {
+            bar.close_time = bar.open_time + 7 * DAY_MS - 1;
+            bar
+        })
+        .collect();
+    let last = harness.candles.last().unwrap().clone();
+    let mut wednesday = last.clone();
+    wednesday.open_time += 2 * DAY_MS;
+    let actions = CorporateActions {
+        dividends: vec![dividend(on(&last, 0))],
+        splits: vec![split(on(&last, 2))],
+    };
+    harness
+        .card
+        .set_corporate_events(Some(Arc::new(actions)), Some(Arc::new(company(&wednesday))));
+    harness.card.set_series_cutoff(Some(last.open_time));
+    harness
+        .card
+        .set_replay_end(Some(last.open_time + DAY_MS + 16 * 3_600_000));
+    let (early, _) = shapes_of(&mut harness);
+    assert_eq!(letters(&early, "D").len(), 1);
+    assert!(letters(&early, "S").is_empty());
+    assert!(letters(&early, "E").is_empty());
+    harness
+        .card
+        .set_replay_end(Some(last.open_time + 3 * DAY_MS + 16 * 3_600_000));
+    let (later, _) = shapes_of(&mut harness);
+    for letter in ["D", "S", "E"] {
+        assert_eq!(letters(&later, letter).len(), 1, "{letter}");
+    }
 }
 
 #[test]
@@ -511,11 +559,12 @@ fn gallery_of_event_markers() {
     }
     use crate::ui::theme::{AppTheme, apply};
     for (theme, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-        for letter in ["D", "S"] {
+        for letter in ["E", "D", "S"] {
             let (mut harness, actions) = stock(ChartCanvas::default());
-            harness
-                .card
-                .set_corporate_events(Some(Arc::new(actions)), None);
+            harness.card.set_corporate_events(
+                Some(Arc::new(actions)),
+                Some(Arc::new(company(&harness.candles[278]))),
+            );
             let mut screen = Screen::new(eframe::egui::vec2(760.0, 520.0));
             apply(&screen.ctx, app_theme);
             let mut draw = |screen: &mut Screen, events: Vec<egui::Event>| {
@@ -552,6 +601,10 @@ fn gallery_of_event_markers() {
             };
             let mut output = draw(&mut screen, Vec::new());
             for _ in 0..3 {
+                output = draw(&mut screen, Vec::new());
+            }
+            if letter == "E" {
+                screen.save(&format!("events-{theme}-EDS"), output);
                 output = draw(&mut screen, Vec::new());
             }
             let at = output

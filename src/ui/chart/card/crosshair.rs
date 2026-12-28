@@ -134,7 +134,13 @@ impl ChartCard {
                 canvas::horizontal(painter, (plot.left(), plot.right()), y, line);
             }
             if caps.axis_tags {
-                paint_value_tag(painter, (plot.right(), rect.right()), y, &label, style);
+                paint_value_tag(
+                    painter,
+                    price_text::PriceAxis::new(plot, rect),
+                    y,
+                    &label,
+                    style,
+                );
             }
         }
 
@@ -278,6 +284,12 @@ impl ChartCard {
         candle: &Kline,
         show_volume: bool,
     ) -> Vec<(String, String)> {
+        if !self.appearance.canvas.ohlc_readout {
+            return show_volume
+                .then(|| Self::volume_item(candle))
+                .into_iter()
+                .collect();
+        }
         let (mut items, made_from) = self.bar_items(info, index, candle);
         items.extend(self.carried_items(info, index, candle, show_volume));
         items.extend(made_from);
@@ -299,6 +311,15 @@ impl ChartCard {
         )
     }
 
+    fn volume_item(candle: &Kline) -> (String, String) {
+        let volume = if candle.volume.is_finite() && candle.volume >= 0.0 {
+            crate::model::watchlist::quote::compact_number(candle.volume)
+        } else {
+            crate::model::watchlist::quote::MISSING.to_owned()
+        };
+        (tr_c!("readout label", "Vol").to_owned(), volume)
+    }
+
     /// What goes with the bar: its volume, and the market's price beside a constructed bar.
     fn carried_items(
         &self,
@@ -311,12 +332,7 @@ impl ChartCard {
         let price_format = self.price_format();
         let mut items = Vec::new();
         if show_volume {
-            let volume = if candle.volume.is_finite() && candle.volume >= 0.0 {
-                crate::model::watchlist::quote::compact_number(candle.volume)
-            } else {
-                crate::model::watchlist::quote::MISSING.to_owned()
-            };
-            items.push((tr_c!("readout label", "Vol").to_owned(), volume));
+            items.push(Self::volume_item(candle));
         }
         // The market's own price, apart from the constructed bar's.
         if constructed.is_some()
@@ -515,10 +531,10 @@ pub(super) const READOUT_MARGIN: f32 = 8.0;
 pub(super) const READOUT_PAD: Vec2 = Vec2::new(8.0, 5.0);
 pub(super) const READOUT_ROW_GAP: f32 = 2.0;
 
-/// A value on the price axis, which runs from `axis.0` to `axis.1`, at height `y`.
+/// A value on the price axis at height `y`.
 pub(super) fn paint_value_tag(
     painter: &egui::Painter,
-    axis: (f32, f32),
+    axis: price_text::PriceAxis,
     y: f32,
     label: &str,
     style: &CanvasStyle,

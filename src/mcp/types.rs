@@ -697,10 +697,12 @@ pub fn indicator_catalog() -> Vec<IndicatorSpecInfo> {
     };
     let mut specs: Vec<IndicatorSpecInfo> = BuiltIn::ALL
         .into_iter()
-        .map(|kind| IndicatorSpecInfo {
+        .filter_map(|kind| Some(IndicatorSpecInfo {
             id: kind.id().to_owned(),
             title: kind.menu_title().to_owned(),
             description: match kind {
+                // A viewport-dependent profile has no MCP add/reading target.
+                BuiltIn::Vrvp => return None,
                 BuiltIn::Volume => "Traded volume bars under the price.".to_owned(),
                 BuiltIn::Ema => "Exponential moving average of closes.".to_owned(),
                 BuiltIn::Bollinger => format!(
@@ -730,7 +732,7 @@ pub fn indicator_catalog() -> Vec<IndicatorSpecInfo> {
             } else {
                 Vec::new()
             },
-        })
+        }))
         .collect();
     // RSI is a bundled Pine indicator with a pane of its own, listed where it always was.
     specs.insert(

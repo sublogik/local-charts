@@ -315,10 +315,12 @@ pub struct ChartCanvas {
     pub crosshair: LineAppearance,
     pub watermark: WatermarkAppearance,
     pub scales: ScaleAppearance,
+    /// Price ticks, tags and scale controls share this side on every pane.
+    #[serde(skip_serializing_if = "is_off")]
+    pub scale_left: bool,
     pub buttons: ChartButtons,
     pub margins: ChartMargins,
-    /// Whether the box of values (open, high, low, close, volume…) under the crosshair is shown.
-    /// The crosshair itself is drawn either way.
+    /// Open, high, low and close in the chart header. The crosshair itself is drawn either way.
     pub ohlc_readout: bool,
     /// Whether the last price's tag on the axis also tells how long the forming bar has left.
     /// A row with the setting on is written without the key, so a build that predates it
@@ -332,12 +334,44 @@ pub struct ChartCanvas {
     /// Whether the last price has its line across the plot. Written only when off, too.
     #[serde(skip_serializing_if = "is_on")]
     pub last_price_line: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub symbol_price_name: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub indicator_price_names: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub indicator_price_values: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub spread_price_labels: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub axis_plus: bool,
+    /// Optional levels are independent of the last price, as are their lines and
+    /// axis tags. Omit the defaults so existing layouts keep their serialized form.
+    #[serde(skip_serializing_if = "is_off")]
+    pub bid_ask_label: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub bid_ask_line: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub previous_close_label: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub previous_close_line: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub high_low_label: bool,
+    #[serde(skip_serializing_if = "is_off")]
+    pub high_low_line: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub extended_price_label: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub extended_price_line: bool,
     /// TradingView's "Scale price chart only": the automatic price range fits the main series
     /// (and the markets compared with it) and no indicator or script, which are drawn off the
     /// scale where they fall outside it. Written only when set, so a build that predates it
     /// reads and writes the same row back.
     #[serde(skip_serializing_if = "is_off")]
     pub scale_chart_only: bool,
+    /// Allow a plot drag to take the chart out of Auto. When off, the price scale
+    /// must be adjusted first. Only the preference belongs to the template.
+    #[serde(skip_serializing_if = "is_off")]
+    pub always_free_pan: bool,
     /// Which corporate events are marked on a stock's chart. Written only when changed, for the
     /// same reason.
     #[serde(skip_serializing_if = "is_default_events")]
@@ -347,15 +381,62 @@ pub struct ChartCanvas {
     pub status_line: StatusLine,
 }
 
+/// The title is a display preference. Changing it never changes a symbol's identity.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TitleFormat {
+    #[default]
+    Name,
+    Symbol,
+    SymbolAndName,
+}
+
+impl TitleFormat {
+    pub const ALL: [Self; 3] = [Self::Name, Self::Symbol, Self::SymbolAndName];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Name => tr!("Name"),
+            Self::Symbol => tr!("Symbol"),
+            Self::SymbolAndName => tr!("Symbol and name"),
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// TradingView's status-line switches, beside "Chart values" (`ohlc_readout`).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct StatusLine {
+    #[serde(skip_serializing_if = "is_on")]
+    pub logo: bool,
+    /// The symbol's title and favorite star. Data warnings are independent.
+    #[serde(skip_serializing_if = "is_on")]
+    pub symbol_title: bool,
+    #[serde(skip_serializing_if = "TitleFormat::is_default")]
+    pub title_format: TitleFormat,
+    #[serde(skip_serializing_if = "is_on")]
+    pub interval: bool,
+    #[serde(skip_serializing_if = "is_on")]
+    pub exchange: bool,
     /// The bar's change beside the chart's title.
     pub bar_change: bool,
+    /// Older layouts had one switch for OHLC and volume. Only persist a separate
+    /// volume preference if it differs from the OHLC switch.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    volume: Option<bool>,
+    /// The latest chart price versus the prior trading day's close.
+    #[serde(skip_serializing_if = "is_off")]
+    pub day_change: bool,
     /// The current scheduled market phase, independent of the chart's bar filter.
     #[serde(skip_serializing_if = "is_on")]
     pub market_session: bool,
+    /// Visibility only. The active venue owns order entry and eligibility.
+    #[serde(skip_serializing_if = "is_on")]
+    pub trade_buttons: bool,
     /// The indicators' names in the legend, and with them their inputs ([`StatusItem::parent`]).
     pub titles: bool,
     pub inputs: bool,
@@ -365,8 +446,16 @@ pub struct StatusLine {
 impl Default for StatusLine {
     fn default() -> Self {
         Self {
+            logo: true,
+            symbol_title: true,
+            title_format: TitleFormat::default(),
+            interval: true,
+            exchange: true,
             bar_change: true,
+            volume: None,
+            day_change: false,
             market_session: true,
+            trade_buttons: true,
             titles: true,
             inputs: true,
             values: true,
@@ -383,22 +472,52 @@ impl StatusLine {
 /// One status-line switch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StatusItem {
+    Logo,
+    SymbolTitle,
+    Interval,
+    Exchange,
     ChartValues,
     BarChange,
+    Volume,
+    DayChange,
     MarketSession,
+    TradeButtons,
     Titles,
     Inputs,
     Values,
 }
 
 impl StatusItem {
+    pub const ALL: [Self; 13] = [
+        Self::SymbolTitle,
+        Self::Logo,
+        Self::Interval,
+        Self::Exchange,
+        Self::ChartValues,
+        Self::BarChange,
+        Self::Volume,
+        Self::DayChange,
+        Self::MarketSession,
+        Self::TradeButtons,
+        Self::Titles,
+        Self::Inputs,
+        Self::Values,
+    ];
+
     /// The switch this one is nested under: as on TradingView, inputs go with the names.
     pub fn parent(self) -> Option<StatusItem> {
         match self {
             StatusItem::Inputs => Some(StatusItem::Titles),
-            StatusItem::ChartValues
+            StatusItem::Logo
+            | StatusItem::SymbolTitle
+            | StatusItem::Interval
+            | StatusItem::Exchange
+            | StatusItem::ChartValues
             | StatusItem::BarChange
+            | StatusItem::Volume
+            | StatusItem::DayChange
             | StatusItem::MarketSession
+            | StatusItem::TradeButtons
             | StatusItem::Titles
             | StatusItem::Values => None,
         }
@@ -419,25 +538,80 @@ impl ChartCanvas {
     /// Whether `item` is on.
     pub fn shows(&self, item: StatusItem) -> bool {
         match item {
+            StatusItem::Logo => self.status_line.logo,
+            StatusItem::SymbolTitle => self.status_line.symbol_title,
+            StatusItem::Interval => self.status_line.interval,
+            StatusItem::Exchange => self.status_line.exchange,
             StatusItem::ChartValues => self.ohlc_readout,
             StatusItem::BarChange => self.status_line.bar_change,
+            StatusItem::Volume => self.volume_readout(),
+            StatusItem::DayChange => self.status_line.day_change,
             StatusItem::MarketSession => self.status_line.market_session,
+            StatusItem::TradeButtons => self.status_line.trade_buttons,
             StatusItem::Titles => self.status_line.titles,
             StatusItem::Inputs => self.status_line.inputs,
             StatusItem::Values => self.status_line.values,
         }
     }
 
+    pub fn volume_readout(&self) -> bool {
+        self.status_line.volume.unwrap_or(self.ohlc_readout)
+    }
+
     pub fn toggle(&mut self, item: StatusItem) {
         let switch = match item {
-            StatusItem::ChartValues => &mut self.ohlc_readout,
+            StatusItem::Logo => &mut self.status_line.logo,
+            StatusItem::SymbolTitle => &mut self.status_line.symbol_title,
+            StatusItem::Interval => &mut self.status_line.interval,
+            StatusItem::Exchange => &mut self.status_line.exchange,
+            StatusItem::ChartValues | StatusItem::Volume => {
+                // Preserve the other switch, including the first edit of a legacy chart.
+                let mut volume = self.volume_readout();
+                if item == StatusItem::ChartValues {
+                    self.ohlc_readout = !self.ohlc_readout;
+                } else {
+                    volume = !volume;
+                }
+                self.status_line.volume = (volume != self.ohlc_readout).then_some(volume);
+                return;
+            }
             StatusItem::BarChange => &mut self.status_line.bar_change,
+            StatusItem::DayChange => &mut self.status_line.day_change,
             StatusItem::MarketSession => &mut self.status_line.market_session,
+            StatusItem::TradeButtons => &mut self.status_line.trade_buttons,
             StatusItem::Titles => &mut self.status_line.titles,
             StatusItem::Inputs => &mut self.status_line.inputs,
             StatusItem::Values => &mut self.status_line.values,
         };
         *switch = !*switch;
+    }
+}
+
+/// A menu edit is a value, not a toggle. Applying it to a mixed selection and
+/// undoing it must both preserve every unrelated field of every chart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MenuPreference {
+    Status(StatusLine, bool),
+    Axis(axis::AxisOption, bool),
+}
+
+impl MenuPreference {
+    pub fn status(canvas: &ChartCanvas) -> Self {
+        Self::Status(canvas.status_line, canvas.ohlc_readout)
+    }
+
+    pub fn swap(self, canvas: &mut ChartCanvas) -> Self {
+        match self {
+            Self::Status(line, ohlc) => {
+                let old = Self::status(canvas);
+                canvas.status_line = line;
+                canvas.ohlc_readout = ohlc;
+                old
+            }
+            Self::Axis(option, enabled) => {
+                Self::Axis(option, std::mem::replace(option.edit(canvas), enabled))
+            }
+        }
     }
 }
 
@@ -469,9 +643,25 @@ impl Default for ChartCanvas {
             margins: ChartMargins::default(),
             ohlc_readout: true,
             bar_countdown: true,
+            scale_left: false,
+            symbol_price_name: false,
+            indicator_price_names: false,
+            indicator_price_values: true,
+            spread_price_labels: true,
+            axis_plus: true,
+
             last_price_label: true,
             last_price_line: true,
+            bid_ask_label: false,
+            bid_ask_line: false,
+            previous_close_label: false,
+            previous_close_line: false,
+            high_low_label: false,
+            high_low_line: false,
+            extended_price_label: true,
+            extended_price_line: true,
             scale_chart_only: false,
+            always_free_pan: false,
             events: EventMarkers::default(),
             status_line: StatusLine::default(),
         }
@@ -891,3 +1081,5 @@ pub fn drag_divider(
 
 #[cfg(test)]
 mod tests;
+
+pub mod axis;

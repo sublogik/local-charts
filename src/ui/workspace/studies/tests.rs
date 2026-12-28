@@ -4,7 +4,14 @@ use eframe::egui::{self, vec2};
 use local_charts_pine::compiler::program::InputValue;
 
 fn new_editor() -> Editor {
-    Editor::new(Ok(Book::default()), false, Timeframe::DAY_1, None, false)
+    Editor::new(
+        Ok(Book::default()),
+        IndicatorPresets::default(),
+        false,
+        Timeframe::DAY_1,
+        None,
+        None,
+    )
 }
 
 #[test]
@@ -148,4 +155,181 @@ fn picking_a_different_template_does_not_drop_unsaved_changes_or_apply_without_c
     assert!(e.book.entries.is_empty());
     e.confirmed();
     assert_eq!(e.selected, Some(Choice::Preset(Starter::Kullamagi)));
+}
+
+#[test]
+fn applying_a_template_names_the_selected_charts_and_requires_confirmation_for_group_replacement() {
+    use crate::ui::chart::scope::Choice as Destination;
+    let mut editor = new_editor();
+    let choices = (1..=3)
+        .map(|index| Destination {
+            id: index as u64,
+            index,
+            symbol: "AMD".to_owned(),
+            interval: "1D".to_owned(),
+            detail: String::new(),
+        })
+        .collect();
+    let mut selection = Selection::new(choices, 1);
+    editor.destinations = Some(Destinations::new(selection.clone()));
+    let Some(Action::Apply(_, ids)) = editor.request_apply() else {
+        panic!()
+    };
+    assert_eq!(ids, [1]);
+    editor.pending = vec![1];
+    assert!(editor.request_apply().is_none());
+    assert!(matches!(
+        editor.confirm,
+        Some(Confirm::Replace { pending: true })
+    ));
+    assert!(editor.close().is_none());
+    selection.select_all();
+    selection.set_selected(1, false);
+    editor.destinations = Some(Destinations::new(selection));
+    assert!(editor.request_apply().is_none());
+    assert!(matches!(
+        editor.confirm,
+        Some(Confirm::Replace { pending: false })
+    ));
+    let Some(Action::Apply(_, ids)) = editor.confirmed() else {
+        panic!()
+    };
+    assert_eq!(ids, [2, 3]);
+}
+
+#[test]
+fn indicator_templates_choose_destination_charts_in_compact_and_desktop_footers() {
+    use crate::ui::chart::scope::Choice as Destination;
+    for width in [1100.0, 490.0] {
+        let mut editor = new_editor();
+        editor.current = Some(Studies::default());
+        let choices = (1..=3)
+            .map(|index| Destination {
+                id: index as u64,
+                index,
+                symbol: "AMD".to_owned(),
+                interval: "15m".to_owned(),
+                detail: String::new(),
+            })
+            .collect();
+        editor.destinations = Some(Destinations::new(Selection::new(choices, 1)));
+        let mut screen = Clicker::new(vec2(width, 700.0));
+        let mut draw = |ui: &mut egui::Ui| {
+            assert!(editor.show(ui.ctx()).is_none());
+        };
+        for _ in 0..4 {
+            screen.frame(Vec::new(), &mut draw);
+        }
+        screen.save(&format!("study-destinations-{width}"), &mut draw);
+        screen.click_text("Charts (1/3)", &mut draw);
+        for _ in 0..3 {
+            screen.frame(Vec::new(), &mut draw);
+        }
+        screen.click_text("All", &mut draw);
+        screen.click_text("Apply", &mut draw);
+        for _ in 0..3 {
+            screen.frame(Vec::new(), &mut draw);
+        }
+        assert!(screen.words().iter().any(|text| text == "Charts (3/3)"));
+        screen.click_text("Apply", &mut draw);
+        assert!(matches!(
+            editor.confirm,
+            Some(Confirm::Replace { pending: false })
+        ));
+    }
+}
+
+#[test]
+fn copying_a_study_to_selected_templates_requires_review_and_keeps_other_unsaved_edits() {
+    let mut editor = new_editor();
+    let set = Starter::Momentum.studies(Timeframe::DAY_1);
+    let first = editor.book.save(None, "Momentum", set.clone()).unwrap();
+    editor
+        .book
+        .save(None, "Breakouts", Studies::default())
+        .unwrap();
+    editor.book.save(None, "Swing", set.clone()).unwrap();
+    let mut matching = set;
+    matching.scripts[0].visible = !matching.scripts[0].visible;
+    editor
+        .book
+        .save(None, "Already matches", matching.clone())
+        .unwrap();
+    editor.load(Some(Choice::Saved(first)));
+    editor.draft.scripts[0].visible = matching.scripts[0].visible;
+    let original_second = editor.draft.scripts[1].visible;
+    editor.draft.scripts[1].visible = !original_second;
+    editor.open_details(Study::Script(0));
+    let before = editor.book.clone();
+
+    let mut screen = Clicker::new(vec2(1160., 730.));
+    let mut action = None;
+    let mut draw = |ui: &mut egui::Ui| {
+        if action.is_none() {
+            action = editor.show(ui.ctx());
+        }
+    };
+    for _ in 0..5 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.click_text("Copy to templates…", &mut draw);
+    // A blank selection cannot accept, even if the source was a saved set.
+    screen.click_text("Review changes", &mut draw);
+    screen.click_text("Momentum", &mut draw);
+    screen.click_text("Breakouts", &mut draw);
+    screen.click_text("Review changes", &mut draw);
+    screen.click_text("Back", &mut draw);
+    screen.save("study-copy-choose", &mut draw);
+    screen.click_text("Review changes", &mut draw);
+    screen.save("study-copy-review", &mut draw);
+    screen.click_text("Copy", &mut draw);
+    let Some(Action::Write {
+        book,
+        select: None,
+        close: false,
+    }) = action
+    else {
+        panic!("a reviewed copy only writes the selected templates");
+    };
+    assert_eq!(editor.book, before);
+    assert_eq!(book.entries[0].studies, matching);
+    assert_eq!(book.entries[1].studies.scripts, matching.scripts[..1]);
+    assert_eq!(book.entries[2..], before.entries[2..]);
+    editor.committed(*book, None);
+    assert!(editor.dirty());
+    editor.draft.scripts[1].visible = original_second;
+    assert!(!editor.dirty());
+}
+
+#[test]
+fn dismissing_the_template_copy_or_acknowledging_an_exact_match_writes_nothing() {
+    let mut editor = new_editor();
+    editor.draft = Starter::Momentum.studies(Timeframe::DAY_1);
+    editor
+        .book
+        .save(None, "Momentum", editor.draft.clone())
+        .unwrap();
+    let before = editor.book.clone();
+    for (matches, button) in [(true, "Done"), (false, "Cancel")] {
+        if !matches {
+            editor.draft.scripts[0].visible = !editor.draft.scripts[0].visible;
+        }
+        editor.start_copy(Study::Script(0));
+        let mut screen = Clicker::new(vec2(540., 630.));
+        let mut draw = |ui: &mut egui::Ui| {
+            assert!(editor.show(ui.ctx()).is_none());
+        };
+        for _ in 0..4 {
+            screen.frame(vec![], &mut draw);
+        }
+        if !matches {
+            screen.click_text("All", &mut draw);
+        }
+        screen.click_text(button, &mut draw);
+        assert!(editor.copying.is_none());
+        assert_eq!(editor.book, before);
+    }
+    editor.read_only = true;
+    editor.start_copy(Study::Script(0));
+    assert!(editor.copying.is_none());
 }

@@ -748,14 +748,14 @@ fn a_stock_header_reads_company_timeframe_and_exchange() {
     card.set_timeframe(Timeframe::DAY_1);
     // Until the listing is known the header is the ticker and the timeframe.
     assert_eq!(card.header_name("AAPL", DataSource::Alpaca), "AAPL");
-    assert_eq!(card.header_contexts(DataSource::Alpaca), ["1D"]);
+    assert_eq!(card.header_contexts("AAPL", DataSource::Alpaca), ["1D"]);
     card.set_listing(Some(StockListing {
         company: "Apple Inc.".to_owned(),
         exchange: Some("NASDAQ".to_owned()),
     }));
     assert_eq!(card.header_name("AAPL", DataSource::Alpaca), "Apple Inc.");
     assert_eq!(
-        card.header_contexts(DataSource::Alpaca),
+        card.header_contexts("AAPL", DataSource::Alpaca),
         ["1D · NASDAQ", "1D"],
         "the exchange goes first when room is short"
     );
@@ -764,7 +764,7 @@ fn a_stock_header_reads_company_timeframe_and_exchange() {
         company: "Old Corp".to_owned(),
         exchange: None,
     }));
-    assert_eq!(card.header_contexts(DataSource::Alpaca), ["1D"]);
+    assert_eq!(card.header_contexts("OLD", DataSource::Alpaca), ["1D"]);
     card.set_title(Some("My title".to_owned()));
     assert_eq!(card.header_name("OLD", DataSource::Alpaca), "My title");
 }
@@ -773,16 +773,74 @@ fn a_stock_header_reads_company_timeframe_and_exchange() {
 fn only_a_price_series_has_a_timeframe_after_its_name() {
     let mut card = ChartCard::default();
     card.set_timeframe(Timeframe::HOUR_1);
-    assert_eq!(card.header_contexts(DataSource::Binance), ["1h"]);
-    assert!(card.header_contexts(DataSource::Polymarket).is_empty());
-    assert!(card.header_contexts(DataSource::CoinMarketCap).is_empty());
+    assert_eq!(
+        card.header_contexts("BTCUSDT", DataSource::Binance),
+        ["1h · Binance", "1h"]
+    );
+    assert!(
+        card.header_contexts("question", DataSource::Polymarket)
+            .is_empty()
+    );
+    assert!(
+        card.header_contexts("index", DataSource::CoinMarketCap)
+            .is_empty()
+    );
     // A stock's listing never names another venue's market.
     card.set_listing(Some(local_charts_market::venue::search::StockListing {
         company: "Apple Inc.".to_owned(),
         exchange: Some("NASDAQ".to_owned()),
     }));
     assert_eq!(card.header_name("BTCUSDT", DataSource::Binance), "BTCUSDT");
-    assert_eq!(card.header_contexts(DataSource::Binance), ["1h"]);
+    assert_eq!(
+        card.header_contexts("BTCUSDT", DataSource::Binance),
+        ["1h · Binance", "1h"]
+    );
+}
+
+#[test]
+fn title_format_uses_verified_names_and_exchanges_independently() {
+    use crate::model::chart::canvas::TitleFormat;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    let source = DataSource::Ibkr;
+    let contract = "MESH7@CME.USD.FUT.1234";
+    assert_eq!(
+        card.symbol_exchange(contract, source).as_deref(),
+        Some("CME")
+    );
+    assert!(card.symbol_exchange("NVDA", DataSource::Yahoo).is_none());
+    assert_eq!(
+        card.symbol_exchange("000660.KS", DataSource::Yahoo)
+            .as_deref(),
+        Some("KRX")
+    );
+    for id in [
+        "NVDA@SMART.USD.123",
+        "NVDA@SMART.USD.STK.123",
+        "NVDA@AUTO.USD.123",
+    ] {
+        assert!(card.symbol_exchange(id, source).is_none());
+    }
+    card.appearance_mut().canvas.status_line.title_format = TitleFormat::SymbolAndName;
+    assert_eq!(card.header_name(contract, source), "MESH7");
+    card.set_listing(Some(StockListing {
+        company: "Example Corp".into(),
+        exchange: Some("NASDAQ".into()),
+    }));
+    assert_eq!(card.header_name("DEMO", source), "DEMO · Example Corp");
+    card.appearance_mut().canvas.status_line.title_format = TitleFormat::Symbol;
+    assert_eq!(card.header_name("DEMO", source), "DEMO");
+    card.appearance_mut().canvas.status_line.interval = false;
+    assert_eq!(card.header_contexts("DEMO", source), ["NASDAQ"]);
+    card.appearance_mut().canvas.status_line.exchange = false;
+    assert!(card.header_contexts("DEMO", source).is_empty());
+    card.appearance_mut().canvas.status_line.interval = true;
+    assert_eq!(card.header_contexts("DEMO", source), ["1D"]);
+    card.set_title(Some("Readable pair".into()));
+    assert_eq!(
+        card.header_name("opaque-id", DataSource::DexScreener),
+        "Readable pair"
+    );
 }
 
 /// Pictures of a stock's header from wide to tight, to look at by hand: `DEGENVIEW_GALLERY_DIR`
@@ -1010,6 +1068,102 @@ fn a_late_markets_header_always_says_so() {
     assert!(!has(&on_time, "D") && !has(&on_time, "15 min delayed"));
 }
 
+#[test]
+fn header_more_opens_symbol_actions_without_also_opening_settings() {
+    use crate::ui::render_tests::Clicker;
+    let card = ChartCard::default();
+    let candles = [candle(18., 19.)];
+    let mut clicks = Clicker::new(egui::vec2(810., 110.));
+    let mut opened = 0;
+    let mut frame = |ui: &mut egui::Ui| {
+        let mut action = ChartCardAction::default();
+        card.header(
+            ui,
+            "DEMO",
+            DataSource::Yahoo,
+            &candles,
+            false,
+            false,
+            &[],
+            &mut action,
+            1,
+        );
+        assert!(!action.settings_requested && action.status_menu.is_none());
+        if action.symbol_menu.is_some() {
+            opened += 1;
+        }
+    };
+    for _ in 0..3 {
+        clicks.frame(vec![], &mut frame);
+    }
+    let at = clicks.rects_of("DEMO")[0].center();
+    clicks.frame(vec![egui::Event::PointerMoved(at)], &mut frame);
+    clicks.click("Symbol actions", &mut frame);
+    assert_eq!(opened, 1);
+}
+
+#[test]
+fn title_right_click_requests_status_and_hiding_it_keeps_warnings_and_trade_state() {
+    use crate::ui::render_tests::Screen;
+    let mut card = ChartCard::default();
+    card.set_timeframe(Timeframe::DAY_1);
+    card.paper.trading_enabled = true;
+    let mut screen = Screen::new(egui::vec2(980., 120.));
+    let candles = [candle(18., 19.)];
+    let mut frame = |card: &ChartCard, events: Vec<egui::Event>| {
+        let mut action = ChartCardAction::default();
+        let output = screen.run(events, |ui| {
+            card.header(
+                ui,
+                "^VIX",
+                DataSource::Yahoo,
+                &candles,
+                false,
+                false,
+                &[],
+                &mut action,
+                1,
+            );
+        });
+        (output, action)
+    };
+    for _ in 0..3 {
+        frame(&card, vec![]);
+    }
+    let title = card.header_name("^VIX", DataSource::Yahoo);
+    let (visible, _) = frame(&card, vec![]);
+    let is_ticket = |word: &String| word.starts_with("BUY ") || word.starts_with("SELL ");
+    assert_eq!(
+        Screen::words(&visible)
+            .into_iter()
+            .filter(is_ticket)
+            .count(),
+        2
+    );
+    let at = Screen::position_of(&visible, &title).expect("title") + egui::vec2(4., 6.);
+    let click = |pressed| egui::Event::PointerButton {
+        pos: at,
+        pressed,
+        button: egui::PointerButton::Secondary,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(&card, vec![egui::Event::PointerMoved(at)]);
+    frame(&card, vec![click(true)]);
+    let (_, action) = frame(&card, vec![click(false)]);
+    assert_eq!(action.status_menu, Some(at));
+    assert!(!action.settings_requested);
+    assert!(action.quick_trade.is_none() && action.live_trade.is_none());
+    let status = &mut card.appearance_mut().canvas.status_line;
+    status.symbol_title = false;
+    status.trade_buttons = false;
+    let (hidden, _) = frame(&card, vec![]);
+    let words = Screen::words(&hidden);
+    assert!(words.iter().any(|w| w == "15 min delayed"));
+    assert!(!words.contains(&title));
+    assert!(!words.iter().any(is_ticket));
+    assert!(card.paper.trading_enabled);
+}
+
 /// Hovering the words of a late chart's header says what they mean.
 #[test]
 fn a_late_markets_header_words_explain_themselves() {
@@ -1041,6 +1195,14 @@ fn a_late_markets_header_words_explain_themselves() {
         .map(|_| Screen::words(&frame(Vec::new())))
         .any(|words| words.iter().any(|word| word == "Data is delayed"));
     assert!(said);
+}
+
+#[test]
+fn clearing_a_restored_script_cannot_reuse_its_pane_id() {
+    let mut card = ChartCard::default();
+    card.set_pine_instances(vec![PineInstance::new(1, None, "First", "plot(open)")]);
+    card.set_pine_instances(Vec::new());
+    assert!(card.add_pine_instance(None, "Next", "plot(close)") > 1);
 }
 
 #[test]

@@ -475,10 +475,9 @@ fn the_view_menu_lists_the_panels_the_preview_chart_and_the_drawer() {
         item(&entries, "Hide Drawer").command,
         Cmd::ToggleDrawer
     ));
-    assert_eq!(
-        item(&entries, "Profiler").shortcut,
-        Some(shortcut::PROFILER_TOGGLE.label())
-    );
+    let profiler = item(&entries, "Profiler");
+    assert!(matches!(profiler.command, Cmd::ProfilerToggle));
+    assert!(profiler.shortcut.is_none());
     assert_eq!(
         item(&entries, "Hide Preview Chart").shortcut,
         Some(shortcut::TOGGLE_PREVIEW_CHART.label())

@@ -41,9 +41,6 @@ pub fn close_on_escape(ctx: &egui::Context, chart_id: u64) {
     }
 }
 
-/// What the corner keeps for the price-scale button beside this one, margins included.
-pub const BESIDE: f32 = 24.0;
-
 /// What a chart's button is about.
 #[derive(Clone, Copy)]
 pub struct SessionButton {
@@ -92,6 +89,9 @@ impl SessionButton {
         }
         // Which venues the night comes from.
         match (source, session) {
+            (DataSource::Ibkr, SessionMode::Hours24) => {
+                lines.push(tr!("Includes overnight bars from IBKR when available. The trading day starts at 8 PM New York time.").to_owned());
+            }
             (DataSource::Alpaca, SessionMode::Hours24) => {
                 lines.push(tr!("The night is Blue Ocean's, one overnight venue.").to_owned());
             }

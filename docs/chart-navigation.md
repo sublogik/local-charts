@@ -259,13 +259,35 @@ false while the view holds a price a logarithm cannot take. What the automatic r
 price chart only") and the Auto row are in
 [what the automatic range fits](price-scale.md#what-the-automatic-range-fits).
 
+## Auto scaling and panning
+
+With Auto active, a normal drag pans in time while the visible prices fit the plot.
+Dragging the price axis switches to manual scaling, where both axes move. The Auto
+button and a double-click on the price axis restore automatic scaling. **Always allow
+free panning** restores the former behavior. The decision is made at press time to
+avoid changing direction partway through a gesture. The axis menu, the scale corner
+menu and **Chart settings → Scales and lines** share this per-chart preference.
+
+## Price-to-bar ratio lock
+
+The ratio is the native price change spanning the on-screen width of one bar. For example, a
+ratio of 0.5 gives a move of 0.5 price units per bar a 45-degree slope. Inverting the scale flips
+the direction and leaves the ratio unchanged. The chart needs a drawn price pane with a regular
+linear axis and uniform bar widths. Percentage, Indexed to 100, Logarithmic and Volume Candles
+release the lock. A separate currency display does not change the stored instrument units.
+
+Locking starts at the displayed ratio or a chosen positive finite value. The chart holds the
+vertical centre as the slot width or usable pane height changes. The wheel and price-axis drag
+zoom both axes together. A vertical pan moves the centre. The renderer uses the actual bar width
+through every wheel transition. Unlocking keeps the current range. Auto, a price-axis reset or a
+chart reset releases the lock and restores automatic scaling.
+
 ## Persistence
 
 `PersistedChart::viewport` (`SavedViewport`, `#[serde(default)]`) keeps `right_offset` and the
-manual range next to the existing `candle_count` and `y_zoom`. It is chart/layout state, not
-appearance: templates (`ChartAppearance`) neither carry nor reset it, and `LayoutSnapshot` still
-ignores it, so panning does not mark a layout dirty. Tab switches and window resizes keep it (it is
-in bars, not pixels); a symbol or timeframe change resets it as before (`reset_view`).
+manual range and the optional locked ratio next to the existing bar count and axis stretch.
+The layout fingerprint tracks a change to the locked ratio. Ordinary panning and zooming leave
+the layout clean. Old saved views open unlocked. A symbol or timeframe change resets the view.
 
 ## Older history
 

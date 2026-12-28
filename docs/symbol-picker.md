@@ -336,9 +336,16 @@ requires a dated contract because continuous series have no live quote. When onl
 exist, Enter expands the family. Typing `MESH7` or `MESH2027` goes directly to that delivery month.
 
 A click on **Continuous** in the chart header or **Show contracts** in the pinned market session
-opens **Futures** with the IBKR prefix. Only the matching exchange and currency expand. Closing the
+opens **Futures** with the IBKR prefix. The initial results are restricted to the chart’s root,
+exchange and currency, including when typing a delivery month. Closing the
 picker leaves the chart and feed preferences intact. Choosing a listing uses the usual replace,
 add or compare action on the chart that opened it.
+
+Adding a continuous IBKR chart from its star, the watchlist menu or the watchlist keyboard
+shortcuts opens the same family in **Watchlist** mode. Pick a dated contract to get watchlist
+quotes. Choices go to the requested list and leave the chart and linked charts unchanged. A new
+list is created with the first pick, so cancelling before then leaves no empty list. Existing
+continuous bookmarks can still be opened and removed.
 
 Search keeps the broker’s qualified IDs and dates, including contracts where the delivery month
 differs from the expiry. It shows a month when the exact day is unknown. An Enter pressed during
@@ -363,6 +370,17 @@ The picker checks visibility before queuing searches, fetching names and finding
 Work that was already in flight can finish, but hidden results are not shown. Local series and
 typed formulas remain available. Run the ignored `gallery_of_search_feeds` test to see the two
 layouts.
+
+The primary feed and two optional fallbacks are saved alongside the visible providers.
+An unset preference takes IBKR when a Gateway connection was saved or established and
+that provider is visible. An explicit Best match opts out. Enter resolves an exact symbol in
+priority order. An arrow selection, a mouse selection and an explicit provider prefix
+remain authoritative. A failed search can be retried without editing the query.
+
+The in-memory IBKR directory holds up to 128 searches for 15 minutes. It is reset on
+connection changes. While connected and idle, optional preloading asks for recent US
+stocks and a small set of common stocks and ETFs. It shares the lookup pacing gate and
+cannot open a Gateway session. It never downloads an entire exchange or takes a quote line.
 
 ## Search
 

@@ -25,6 +25,7 @@ pub struct Known<'a> {
     pub releases: &'a [EconomicEvent],
     /// The moment the chart stands at: a replay has no figure for what came out later.
     pub now_ms: i64,
+    pub replay: bool,
     pub grid: Grid,
 }
 
@@ -114,5 +115,5 @@ fn entry(ui: &mut Ui, known: Known, release: &EconomicEvent) {
             .wrap(),
         );
     });
-    super::figures(ui, release, known.now_ms);
+    super::figures(ui, release, known.now_ms, known.replay);
 }

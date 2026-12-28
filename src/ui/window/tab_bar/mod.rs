@@ -125,6 +125,7 @@ pub struct TabBar<'a> {
     pub window: WindowId,
     pub tabs: &'a [TabView],
     pub active: TabId,
+    pub can_reopen: bool,
     pub drag: DragView,
     pub other_windows: &'a [WindowChoice],
     /// The shared quotes the price and change are read from. The strip never asks a provider.
@@ -141,6 +142,9 @@ pub enum TabBarEvent {
     CloseWindow,
     Exit,
     New,
+    NewWindow,
+    Duplicate(TabId),
+    ReopenChart,
     /// The settings button was clicked (Windows and Linux; macOS has Settings in its menu).
     OpenSettings,
     /// The update mark was clicked: the app decides what that means for the update's phase.

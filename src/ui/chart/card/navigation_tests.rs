@@ -220,7 +220,12 @@ impl Rig {
     }
 
     fn on_price_axis(&self) -> Pos2 {
-        Pos2::new(self.rect.right() - 20.0, self.rect.top() + 180.0)
+        let x = if self.card.appearance.canvas.scale_left {
+            self.rect.left() + 20.0
+        } else {
+            self.rect.right() - 20.0
+        };
+        Pos2::new(x, self.rect.top() + 180.0)
     }
 
     fn on_time_axis(&self) -> Pos2 {
@@ -520,8 +525,9 @@ fn a_drag_has_no_dead_zone_and_no_jump_on_release() {
 }
 
 #[test]
-fn a_vertical_drag_moves_the_prices_and_turns_autoscale_off() {
+fn always_free_panning_lets_a_vertical_drag_turn_auto_off() {
     let mut rig = Rig::new();
+    rig.card.appearance_mut().canvas.always_free_pan = true;
     let before = rig.range();
     let from = rig.in_plot();
     rig.drag(from, Vec2::new(0.0, 60.0));
@@ -541,6 +547,7 @@ fn a_vertical_drag_moves_the_prices_and_turns_autoscale_off() {
 #[test]
 fn on_an_inverted_scale_a_drag_still_carries_the_chart_with_the_pointer() {
     let mut rig = Rig::new();
+    rig.card.toggle_price_autoscale();
     rig.card.set_scale_inverted(true);
     rig.frames(&[]);
     let before = rig.range();
@@ -571,8 +578,44 @@ fn a_horizontal_drag_leaves_autoscale_on() {
 }
 
 #[test]
-fn a_diagonal_drag_moves_both_ways() {
+fn auto_only_scrolls_through_time_until_the_scale_is_adjusted_and_resets_on_double_click() {
+    for left in [false, true] {
+        let mut rig = Rig::new();
+        rig.card.appearance_mut().canvas.scale_left = left;
+        rig.frames(&[]);
+        let delta = Vec2::new(60.0, 50.0);
+        rig.drag(rig.in_plot(), delta);
+        assert!(rig.offset() > 0.);
+        assert!(
+            rig.card.prices_fit_screen(),
+            "a vertical component must never disable Auto"
+        );
+        rig.drag(rig.on_price_axis(), Vec2::new(0., 48.));
+        rig.frames(&[]);
+        assert!(!rig.card.prices_fit_screen());
+        let previous = rig.offset();
+        rig.drag(rig.in_plot(), delta);
+        assert!(rig.offset() > previous);
+        assert!(rig.card.viewport.vertical.manual.is_some());
+        let at = rig.on_price_axis();
+        rig.frame(vec![egui::Event::PointerMoved(at)]);
+        for _ in 0..2 {
+            rig.frame(vec![rig.button(at, true)]);
+            rig.frame(vec![rig.button(at, false)]);
+        }
+        assert!(rig.card.prices_fit_screen());
+        rig.drag(rig.in_plot(), delta);
+        assert!(rig.card.prices_fit_screen());
+        rig.card.appearance_mut().canvas.always_free_pan = true;
+        rig.drag(rig.in_plot(), delta);
+        assert!(rig.card.viewport.vertical.manual.is_some());
+    }
+}
+
+#[test]
+fn a_diagonal_drag_moves_both_ways_with_auto_switched_off() {
     let mut rig = Rig::new();
+    rig.card.toggle_price_autoscale();
     let from = rig.in_plot();
     rig.drag(from, Vec2::new(-60.0, -50.0));
     assert!(rig.offset() < 0.0);
@@ -581,14 +624,47 @@ fn a_diagonal_drag_moves_both_ways() {
 
 #[test]
 fn the_price_axis_stretches_the_scale_and_never_pans_the_time() {
+    for scale_left in [false, true] {
+        let mut rig = Rig::new();
+        rig.card.appearance_mut().canvas.scale_left = scale_left;
+        rig.frames(&[]);
+        let from = rig.on_price_axis();
+        rig.drag(from, Vec2::new(-40.0, -60.0));
+        assert!(
+            rig.card.viewport.vertical.zoom > 1.0,
+            "dragging up zooms in"
+        );
+        assert_eq!(rig.offset(), 0.0, "an axis drag does not pan sideways");
+    }
+}
+
+#[test]
+fn changing_sides_moves_the_resize_cursor_and_wheel_without_moving_the_view() {
     let mut rig = Rig::new();
-    let from = rig.on_price_axis();
-    rig.drag(from, Vec2::new(-40.0, -60.0));
-    assert!(
-        rig.card.viewport.vertical.zoom > 1.0,
-        "dragging up zooms in"
-    );
-    assert_eq!(rig.offset(), 0.0, "an axis drag does not pan sideways");
+    let initial = rig.card.viewport;
+    let previous = rig.on_price_axis();
+    rig.card.appearance_mut().canvas.scale_left = true;
+    rig.frames(&[egui::Event::PointerMoved(previous)]);
+    rig.frame(Vec::new());
+    assert_eq!(rig.card.viewport, initial, "the same market window is kept");
+    assert!(rig.probe().plot.contains(previous));
+    assert_ne!(rig.cursor, egui::CursorIcon::ResizeVertical);
+    let price = rig.on_price_axis();
+    rig.frames(&[egui::Event::PointerMoved(price)]);
+    rig.frame(Vec::new());
+    assert_eq!(rig.cursor, egui::CursorIcon::ResizeVertical);
+    wheel_in(&mut rig);
+    assert!(rig.card.viewport.vertical.zoom > initial.vertical.zoom);
+    assert_eq!(rig.card.viewport.horizontal, initial.horizontal);
+
+    let time = Pos2::new(previous.x, rig.on_time_axis().y);
+    rig.frames(&[egui::Event::PointerMoved(time)]);
+    rig.frame(Vec::new());
+    assert_eq!(rig.cursor, egui::CursorIcon::ResizeHorizontal);
+    let corner = Pos2::new(price.x, time.y);
+    rig.frames(&[egui::Event::PointerMoved(corner)]);
+    rig.frame(Vec::new());
+    assert_ne!(rig.cursor, egui::CursorIcon::ResizeHorizontal);
 }
 
 #[test]
@@ -603,18 +679,22 @@ fn the_time_axis_stretches_the_bars_and_leaves_the_prices() {
 
 #[test]
 fn double_clicking_the_price_axis_restores_autoscale() {
-    let mut rig = Rig::new();
-    rig.card.viewport.vertical.zoom = 3.0;
-    rig.card.viewport.vertical.manual = Some(PriceRange::new(10.0, 20.0));
-    rig.card.viewport.horizontal.right_offset = 9.0;
-    let at = rig.on_price_axis();
-    rig.frame(vec![egui::Event::PointerMoved(at)]);
-    for _ in 0..2 {
-        rig.frame(vec![rig.button(at, true)]);
-        rig.frame(vec![rig.button(at, false)]);
+    for scale_left in [false, true] {
+        let mut rig = Rig::new();
+        rig.card.appearance_mut().canvas.scale_left = scale_left;
+        rig.frames(&[]);
+        rig.card.viewport.vertical.zoom = 3.0;
+        rig.card.viewport.vertical.manual = Some(PriceRange::new(10.0, 20.0));
+        rig.card.viewport.horizontal.right_offset = 9.0;
+        let at = rig.on_price_axis();
+        rig.frame(vec![egui::Event::PointerMoved(at)]);
+        for _ in 0..2 {
+            rig.frame(vec![rig.button(at, true)]);
+            rig.frame(vec![rig.button(at, false)]);
+        }
+        assert!(rig.card.viewport.vertical.is_default());
+        assert_eq!(rig.offset(), 9.0, "the time position stays");
     }
-    assert!(rig.card.viewport.vertical.is_default());
-    assert_eq!(rig.offset(), 9.0, "the time position stays");
 }
 
 #[test]
@@ -670,6 +750,121 @@ fn the_auto_toggle_pins_the_range_shown_and_a_second_one_fits_the_data_again() {
     assert!(rig.card.prices_fit_screen());
     rig.frames(&[]);
     assert_ne!((rig.probe().minimum, rig.probe().maximum), shown);
+}
+
+fn drawn_price_bar_ratio(rig: &Rig) -> f64 {
+    let view = rig.card.drawn.as_ref().unwrap();
+    (view.maximum - view.minimum) * f64::from(view.slot_width)
+        / f64::from(view.plot.height() - view.top_inset)
+}
+
+#[test]
+fn price_bar_lock_follows_wheel_transition_and_the_axis_drag_zooms_both() {
+    let mut rig = Rig::new();
+    let mode = rig.scale_mode;
+    let initial = drawn_price_bar_ratio(&rig);
+    assert_eq!(rig.card.price_bar_ratio(mode), Some(initial));
+    assert!(rig.card.toggle_price_bar_ratio(mode));
+    assert!(rig.card.price_bar_ratio_locked() && !rig.card.prices_fit_screen());
+    let slot = rig.slot_width();
+    let at = rig.in_plot();
+    rig.frames(&[egui::Event::PointerMoved(at)]);
+    wheel_in(&mut rig);
+    for _ in 0..16 {
+        rig.frame(Vec::new());
+        assert!((drawn_price_bar_ratio(&rig) / initial - 1.0).abs() < 1.0e-8);
+    }
+    assert!(rig.slot_width() > slot);
+    let before_drag = rig.card.visible_candles();
+    let axis = rig.on_price_axis();
+    rig.drag(axis, Vec2::new(0.0, -45.0));
+    assert!(rig.card.visible_candles() < before_drag);
+    assert!((drawn_price_bar_ratio(&rig) / initial - 1.0).abs() < 1.0e-8);
+    let before = rig.range();
+    let body = rig.in_plot();
+    rig.drag(body, Vec2::new(0.0, 55.0));
+    assert_ne!(before, rig.range());
+    assert!((drawn_price_bar_ratio(&rig) / initial - 1.0).abs() < 1.0e-8);
+    let shown = rig.range();
+    assert!(rig.card.toggle_price_bar_ratio(mode));
+    assert!(!rig.card.price_bar_ratio_locked());
+    rig.frames(&[]);
+    assert_eq!(shown, rig.range(), "unlocking pins the current range");
+    rig.card.toggle_price_autoscale();
+    assert!(rig.card.prices_fit_screen());
+}
+
+#[test]
+fn explicit_price_bar_ratio_survives_reopen_and_axis_inversion_and_auto_releases_it() {
+    let mut rig = Rig::new();
+    let mode = rig.scale_mode;
+    let wanted = 0.25;
+    assert!(rig.card.set_price_bar_ratio(mode, Some(wanted)));
+    rig.frames(&[]);
+    let saved = rig.card.saved_viewport();
+    assert_eq!(saved.price_bar_ratio, Some(wanted));
+    let mut back = Rig::new();
+    back.card.restore_viewport(saved);
+    back.card.set_scale_inverted(true);
+    back.card.set_visible_candles(80);
+    back.frames(&[]);
+    assert!((drawn_price_bar_ratio(&back) - wanted).abs() < 1.0e-9);
+    let changed = back
+        .card
+        .view(
+            back.card.framing(),
+            &back.candles,
+            (
+                Rect::from_min_size(Pos2::ZERO, Vec2::new(500.0, 280.0)),
+                30.0,
+            ),
+            mode,
+            ChartType::Candles,
+        )
+        .unwrap();
+    assert!(
+        ((changed.scale.maximum - changed.scale.minimum) * f64::from(changed.slot_width)
+            / f64::from(changed.scale.height)
+            - wanted)
+            .abs()
+            < 1.0e-9
+    );
+    back.card.toggle_price_autoscale();
+    assert!(back.card.prices_fit_screen() && !back.card.price_bar_ratio_locked());
+}
+
+#[test]
+fn a_price_bar_lock_requires_a_uniform_regular_scale_and_a_real_frame() {
+    let mode = PriceScaleMode::Regular;
+    let mut blank = ChartCard::default();
+    assert!(!blank.toggle_price_bar_ratio(mode));
+    assert!(!blank.set_price_bar_ratio(mode, Some(0.1)));
+    let mut rig = Rig::new();
+    for unavailable in [
+        PriceScaleMode::Logarithmic,
+        PriceScaleMode::Percent,
+        PriceScaleMode::IndexedTo100,
+    ] {
+        assert_eq!(rig.card.price_bar_ratio(unavailable), None);
+        assert!(!rig.card.set_price_bar_ratio(unavailable, Some(0.2)));
+    }
+    for invalid in [0.0, -0.1, f64::NAN, f64::INFINITY] {
+        assert!(!rig.card.set_price_bar_ratio(mode, Some(invalid)));
+    }
+    assert!(rig.card.prices_fit_screen());
+    assert!(rig.card.toggle_price_bar_ratio(mode));
+    rig.scale_mode = PriceScaleMode::Percent;
+    rig.frames(&[]);
+    assert!(
+        !rig.card.price_bar_ratio_locked(),
+        "a comparison changed the mode"
+    );
+    rig.scale_mode = mode;
+    rig.frames(&[]);
+    assert!(rig.card.toggle_price_bar_ratio(mode));
+    rig.card.set_chart_type(ChartType::VolumeCandles);
+    assert!(!rig.card.price_bar_ratio_locked());
+    assert!(!rig.card.toggle_price_bar_ratio(mode));
 }
 
 #[test]
@@ -3063,14 +3258,18 @@ mod right_click {
 
     #[test]
     fn the_axes_open_their_menu_at_once_and_keep_the_tool() {
-        let mut rig = Rig::new();
-        rig.tool = Tool::TrendLine;
-        let axis = rig.on_price_axis();
-        assert_eq!(answer(&mut rig, axis), Some(Target::PriceAxis));
-        let time = rig.on_time_axis();
-        assert_eq!(answer(&mut rig, time), Some(Target::TimeAxis));
-        assert_eq!(rig.put_downs, 0);
-        assert_eq!(rig.tool, Tool::TrendLine);
+        for scale_left in [false, true] {
+            let mut rig = Rig::new();
+            rig.card.appearance_mut().canvas.scale_left = scale_left;
+            rig.frames(&[]);
+            rig.tool = Tool::TrendLine;
+            let axis = rig.on_price_axis();
+            assert_eq!(answer(&mut rig, axis), Some(Target::PriceAxis));
+            let time = rig.on_time_axis();
+            assert_eq!(answer(&mut rig, time), Some(Target::TimeAxis));
+            assert_eq!(rig.put_downs, 0);
+            assert_eq!(rig.tool, Tool::TrendLine);
+        }
     }
 
     #[test]

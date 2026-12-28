@@ -736,6 +736,9 @@ type Answer = Result<Vec<SearchResult>, ProviderError>;
 /// Where the answers come from: the providers, or canned ones under test.
 #[derive(Clone, Copy)]
 pub struct Backend {
+    /// The broker's local directory and pacing clock, both safe on the UI thread.
+    pub ibkr_cached: fn(&str) -> Option<(Vec<SearchResult>, bool)>,
+    pub ibkr_state: fn() -> (u64, Duration),
     pub search: fn(DataSource, &str) -> Result<Vec<SearchResult>, ProviderError>,
     /// What a provider whose search failed still knows to match.
     pub known: fn(DataSource, &str) -> Vec<SearchResult>,
@@ -757,6 +760,8 @@ pub struct Backend {
 
 impl Backend {
     pub const LIVE: Self = Self {
+        ibkr_cached: service::ibkr::cached_symbols,
+        ibkr_state: service::ibkr::search_state,
         search: service::search,
         known: service::known_matches,
         related: related_markets,
@@ -771,6 +776,13 @@ impl Backend {
 
 /// The provider searches under way and finished.
 pub struct SymbolSearch {
+    /// Dropping this ticket invalidates queued work for stale text. Other
+    /// pickers have independent tickets and share the completed directory.
+    broker_ticket: Option<Arc<()>>,
+    broker_generation: u64,
+    broker_key: Option<String>,
+    broker_due: bool,
+    broker_suggestions: Vec<SearchResult>,
     answers: HashMap<(String, DataSource), Answer>,
     pending: HashMap<(String, DataSource), Pending<Answer>>,
     /// When the box last changed; the search starts once it has been still for `DEBOUNCE`.
@@ -800,6 +812,11 @@ pub struct Listing {
 impl SymbolSearch {
     pub fn new(backend: Backend) -> Self {
         Self {
+            broker_ticket: None,
+            broker_generation: (backend.ibkr_state)().0,
+            broker_key: None,
+            broker_due: false,
+            broker_suggestions: Vec::new(),
             answers: HashMap::new(),
             pending: HashMap::new(),
             has_own: false,
@@ -821,7 +838,32 @@ impl SymbolSearch {
 
     /// The box changed.
     pub fn edited(&mut self) {
+        self.cancel_queued_broker_search();
         self.edited = Some(Instant::now());
+    }
+
+    pub(super) fn cancel_queued_broker_search(&mut self) {
+        self.broker_ticket = None;
+        self.broker_suggestions.clear();
+        self.broker_due = false;
+        self.pending
+            .retain(|(_, source), _| *source != DataSource::Ibkr);
+    }
+
+    #[cfg(test)]
+    pub(super) fn receive(&mut self, source: DataSource, query: &str, value: Answer) {
+        self.answers.insert((query.to_owned(), source), value);
+    }
+
+    pub(super) fn answered(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {
+        self.answers
+            .contains_key(&(lookup.search_key(source, scope), source))
+    }
+
+    pub(super) fn succeeded(&self, lookup: &Lookup, scope: Scope, source: DataSource) -> bool {
+        self.answers
+            .get(&(lookup.search_key(source, scope), source))
+            .is_some_and(Result::is_ok)
     }
 
     /// Exact IBKR roots and contract aliases have priority over partial matches from faster
@@ -835,6 +877,23 @@ impl SymbolSearch {
 
     /// Reads what arrived, starts the searches that are due and returns what to list.
     pub fn listing(&mut self, ctx: &egui::Context, lookup: &Lookup, scope: Scope) -> Listing {
+        let broker = DataSource::Ibkr;
+        let (generation, delay) = (self.backend.ibkr_state)();
+        let key = lookup.search_key(broker, scope);
+        let switched = self.broker_generation != generation;
+        if switched || self.broker_key.as_ref().is_some_and(|old| *old != key) {
+            // Only the gateway owns a multi-query cache. Its generation,
+            // freshness and contract expiry checks also apply on revisits.
+            // Drop receivers *before* polling any old socket's replies.
+            self.cancel_queued_broker_search();
+            self.answers
+                .retain(|(query, source), _| *source != broker || (!switched && *query == key));
+            if switched || self.edited.is_none() {
+                self.ask_now();
+            }
+        }
+        self.broker_generation = generation;
+        self.broker_key = Some(key);
         let answers = &mut self.answers;
         self.pending.retain(|slot, search| {
             let Some(answer) = search.poll_or(|| Err(ProviderError::interrupted(slot.1))) else {
@@ -857,6 +916,9 @@ impl SymbolSearch {
                 None => offered(*source) && lookup.allows(*source),
             })
             .collect();
+        if !sources.contains(&broker) || lookup.is_empty() || lookup.formula.is_some() {
+            self.cancel_queued_broker_search();
+        }
         if lookup.is_empty() || lookup.formula.is_some() {
             // A formula is read from the box, so no provider is asked about it.
             return Listing {
@@ -865,13 +927,39 @@ impl SymbolSearch {
                 errors: Vec::new(),
             };
         }
+        // Hydrate even on the first frame, before the typing debounce.
+        // Hints from a longer spelling never count as a complete response.
+        let ibkr_slot = (key_of(broker), broker);
+        self.broker_suggestions.clear();
+        if sources.contains(&broker)
+            && !self.answers.contains_key(&ibkr_slot)
+            && let Some((results, complete)) = (self.backend.ibkr_cached)(&ibkr_slot.0)
+        {
+            if complete {
+                self.answers.insert(ibkr_slot.clone(), Ok(results));
+            } else {
+                self.broker_suggestions = results;
+            }
+        }
         if let Some(edited) = self.edited {
             let wait = DEBOUNCE.saturating_sub(edited.elapsed());
             if wait.is_zero() {
                 self.edited = None;
+                self.broker_due = sources.contains(&broker);
                 self.start(ctx, &sources, key_of);
             } else {
                 ctx.request_repaint_after(wait);
+            }
+        }
+        if self.broker_due {
+            if self.answers.contains_key(&ibkr_slot) || self.pending.contains_key(&ibkr_slot) {
+                self.broker_due = false;
+            } else if delay.is_zero() || ibkr_slot.0.starts_with('/') || ibkr_slot.0.ends_with("1!")
+            {
+                self.broker_due = false;
+                self.start_broker(ctx, ibkr_slot);
+            } else {
+                ctx.request_repaint_after(delay);
             }
         }
         let mut groups = Vec::new();
@@ -892,7 +980,18 @@ impl SymbolSearch {
                     let known = (self.backend.known)(*source, &slot.0);
                     groups.push(known.into_iter().filter(|r| scope.shows(r)).collect());
                 }
-                None => searching = true,
+                None => {
+                    searching = true;
+                    if *source == broker {
+                        groups.push(
+                            self.broker_suggestions
+                                .iter()
+                                .filter(|hit| scope.shows(hit))
+                                .cloned()
+                                .collect(),
+                        );
+                    }
+                }
             }
         }
         let mut results = if scope == Scope::Predictions {
@@ -911,6 +1010,21 @@ impl SymbolSearch {
         }
     }
 
+    fn start_broker(&mut self, ctx: &egui::Context, slot: (String, DataSource)) {
+        let ticket = Arc::new(());
+        let active = Arc::downgrade(&ticket);
+        self.broker_ticket = Some(ticket);
+        let search = self.backend.search;
+        let (query, source) = slot.clone();
+        let job = work_queue::start_search(source, Some(ctx.into()), move || {
+            if active.upgrade().is_none() {
+                return Err(ProviderError::interrupted(source));
+            }
+            search(source, &query)
+        });
+        self.pending.insert(slot, job);
+    }
+
     /// Asks each provider that has neither answered nor been asked this query, on the workers
     /// of that provider.
     fn start(
@@ -920,6 +1034,9 @@ impl SymbolSearch {
         key_of: impl Fn(DataSource) -> String,
     ) {
         for source in sources {
+            if *source == DataSource::Ibkr {
+                continue;
+            }
             let slot = (key_of(*source), *source);
             if self.answers.contains_key(&slot) || self.pending.contains_key(&slot) {
                 continue;
@@ -935,6 +1052,7 @@ impl SymbolSearch {
 
     /// A changed scope must never reuse the previous related-markets result.
     pub(super) fn set_visible(&mut self, visible: Arc<[DataSource]>) {
+        self.cancel_queued_broker_search();
         self.related = Related::new(self.backend);
         self.related.visible = visible;
         self.ask_now();

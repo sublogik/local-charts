@@ -68,6 +68,7 @@ impl ApplyScope {
                 style: target.style.typed_by(&template.style),
                 axis_decimals: target.axis_decimals,
                 axis_small_prices: target.axis_small_prices,
+                display_currency: target.display_currency,
                 ..*template
             },
             Self::ColorsAndCanvas => {
@@ -90,6 +91,7 @@ impl ApplyScope {
                     style,
                     axis_decimals: target.axis_decimals,
                     axis_small_prices: target.axis_small_prices,
+                    display_currency: target.display_currency,
                     ..*template
                 }
             }

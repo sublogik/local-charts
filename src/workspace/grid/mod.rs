@@ -11,10 +11,10 @@ use super::chart::displayed_candles;
 use super::{ChartWorkspace, events};
 use crate::host::paper::PaperHost;
 use crate::model::cursor::CursorMode;
-use crate::model::watchlist::WatchlistError;
 use crate::model::{Drawing, DrawingCommand, DrawingStyle, Tool};
 use crate::ui::ViewMove;
 use crate::ui::chart::settings::ChartSettingsState;
+use crate::ui::watchlist::sidebar::WatchlistAction;
 use crate::ui::workspace::grid::{card, drop, splitter};
 use crate::ui::{self, ChartCardAction, CrosshairInfo, DrawingFrame, PickKind, ReplayChartFrame};
 use eframe::egui;
@@ -38,15 +38,6 @@ enum ChartCommand {
         before: Option<u64>,
     },
     NewColumn(u64),
-}
-
-/// What a star or membership toggle has to report: finding the market already in (or already out
-/// of) the list is no failure; anything else says why it was refused.
-fn star_result(result: Result<bool, WatchlistError>) -> Result<(), WatchlistError> {
-    match result {
-        Err(WatchlistError::Duplicate(_) | WatchlistError::NotFound) => Ok(()),
-        other => other.map(|_| ()),
-    }
 }
 
 /// The markets of the Favorites list, by `InstrumentId::key`, so the star reads "on" for a
@@ -177,8 +168,10 @@ impl ChartWorkspace {
         let mut drawing_properties_request: Option<(u64, u64)> = None;
         let mut drawing_style_copied: Option<(Tool, DrawingStyle)> = None;
         let style_clipboard = self.tools.style_clipboard();
-        let dialog_open =
-            self.tools.has_dialog() || self.content.sheet_open() || self.sheet_over_charts();
+        let dialog_open = self.context_menu_open()
+            || self.tools.has_dialog()
+            || self.content.sheet_open()
+            || self.sheet_over_charts();
         let mut drawing_reveal = false;
         let mut drawing_copy = false;
         let mut drawing_removal = None;
@@ -200,7 +193,8 @@ impl ChartWorkspace {
         let mut live_actions = Vec::new();
         let mut live_trade = None;
         let mut context_request: Option<(u64, ui::ContextRequest)> = None;
-        let (favorites, watchlist_memberships): (HashSet<String>, Vec<_>) = {
+        let mut currency_request = None;
+        let (favorites_id, favorites, watchlist_memberships): (_, HashSet<String>, Vec<_>) = {
             let store = lock(&self.watchlist);
             let favorites = favorite_keys(store.lists());
             let memberships = store
@@ -216,9 +210,8 @@ impl ChartWorkspace {
                     )
                 })
                 .collect();
-            (favorites, memberships)
+            (store.favorites(), favorites, memberships)
         };
-        let mut favorite_toggles = Vec::new();
         let mut watchlist_changes = Vec::new();
         let card_env = self.card_env.clone();
 
@@ -377,8 +370,16 @@ impl ChartWorkspace {
                     if let Some(countdown) = countdown {
                         ui.ctx().request_repaint_after(countdown.next_repaint());
                     }
-                    let waited = chart.awaited_for();
-                    let candles = displayed_candles(&chart.candles, replay_ms);
+                    let waited = chart
+                        .adjustment
+                        .waited(replay_ms)
+                        .or_else(|| chart.awaited_for());
+                    let adjustment_error = chart.adjustment.error(replay_ms);
+                    chart.chart.set_adjusted_history(
+                        chart.adjustment.history(replay_ms),
+                        adjustment_error.is_some(),
+                    );
+                    let candles = chart.adjustment.display(&chart.candles, replay_ms);
                     if linked {
                         chart.chart.follow_sync(
                             &mut self.sync_hub,
@@ -509,7 +510,7 @@ impl ChartWorkspace {
                             &chart.symbol,
                             candles,
                             waited,
-                            chart.error.as_ref(),
+                            adjustment_error.or(chart.error.as_ref()),
                             chart.scale_mode,
                             chart.source,
                             &chart.indicators,
@@ -533,6 +534,25 @@ impl ChartWorkspace {
                             &mut action,
                             chart_id,
                         );
+                        if let Some(choice) = action.display_currency {
+                            chart.chart.appearance_mut().display_currency = choice;
+                            ui.ctx().request_repaint();
+                        }
+                        if let Some(choice) = action.apply_currency {
+                            currency_request = Some((chart_id, choice));
+                        }
+                        if !selecting_portion && !replay_frame.selecting && !zoom_armed {
+                            if let Some(at) = action.symbol_menu {
+                                pointer.context = Some(ui::ContextRequest {
+                                    target: crate::model::chart::context::Target::SymbolActions,
+                                    ..ui::ContextRequest::status_line(at)
+                                });
+                            } else if active_tool == crate::model::Tool::Cursor
+                                && let Some(at) = action.status_menu
+                            {
+                                pointer.context = Some(ui::ContextRequest::status_line(at));
+                            }
+                        }
                         if let Some(range) = replay_frame.picked_range {
                             logs_picked = Some(range);
                         }
@@ -662,7 +682,9 @@ impl ChartWorkspace {
                     commands.push(ChartCommand::Contracts(chart_id));
                 }
                 if drawn.toggle_favorite {
-                    favorite_toggles.push(chart_id);
+                    let market = Self::chart_instrument(&self.charts[index]);
+                    watchlist_changes
+                        .push((chart_id, (favorites_id, !favorites.contains(&market.key()))));
                 }
                 if let Some(change) = drawn.watchlist_change {
                     watchlist_changes.push((chart_id, change));
@@ -730,38 +752,32 @@ impl ChartWorkspace {
         drawing_escape |= self.drive_portion_selection(&ctx, grid_rect);
         self.show_favorites_bar(&ctx, grid_rect, window);
 
-        if !favorite_toggles.is_empty() || !watchlist_changes.is_empty() {
-            let mut store = lock(&self.watchlist);
-            let list_id = store.favorites();
-            for chart_id in favorite_toggles {
-                if let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) {
-                    let instrument = Self::chart_instrument(chart);
-                    let result = if favorites.contains(&instrument.key()) {
-                        store.remove_from_list(list_id, &instrument)
+        if !watchlist_changes.is_empty() {
+            let changes = watchlist_changes
+                .into_iter()
+                .filter_map(|(chart_id, (list, included))| {
+                    let chart = self.charts.iter().find(|chart| chart.id == chart_id)?;
+                    Some(if included {
+                        WatchlistAction::AddToList {
+                            list,
+                            item: self.favorite_item(chart),
+                        }
                     } else {
-                        store.add_to_list(list_id, self.favorite_item(chart))
-                    };
-                    self.watchlist_pane.report(star_result(result));
-                }
-            }
-            for (chart_id, (list_id, included)) in watchlist_changes {
-                if let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) {
-                    let instrument = Self::chart_instrument(chart);
-                    let result = if included {
-                        store.add_to_list(list_id, self.favorite_item(chart))
-                    } else {
-                        store.remove_from_list(list_id, &instrument)
-                    };
-                    self.watchlist_pane.report(star_result(result));
-                }
-            }
+                        WatchlistAction::RemoveFromList {
+                            list,
+                            instrument: Self::chart_instrument(chart),
+                        }
+                    })
+                })
+                .collect();
+            self.apply_watchlist_actions(changes, &ctx);
         }
 
         for command in commands {
             match command {
                 ChartCommand::Focus(chart_id) => self.focus_chart(chart_id),
                 ChartCommand::Remove(chart_id) => self.removing_chart = Some(chart_id),
-                ChartCommand::Contracts(chart_id) => self.open_contract_picker(chart_id),
+                ChartCommand::Contracts(chart_id) => self.open_contract_picker(chart_id, &ctx),
                 ChartCommand::Settings(chart_id) => {
                     self.settings_state = ChartSettingsState::default();
                     self.settings_chart = Some(chart_id);
@@ -795,6 +811,9 @@ impl ChartWorkspace {
         if placing_line {
             self.finish_line_shortcut(line_anchor);
             ctx.request_repaint();
+        }
+        if let Some((id, choice)) = currency_request {
+            self.open_currency_targets(id, choice);
         }
         if let Some((chart_id, request)) = context_request {
             self.open_context_menu(chart_id, request);

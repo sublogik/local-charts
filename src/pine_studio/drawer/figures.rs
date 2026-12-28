@@ -1,10 +1,11 @@
 //! The Report tab's strategy figures: the net profit large, the figures that judge a strategy under
-//! it, the rest quieter, and the equity curve with its scale and a readout under the pointer.
+//! it, the rest quieter, and the performance curve with its scale and a readout under the pointer.
 
-use super::plot::{self, Plot};
+use super::plot::Plot;
 use super::tab_chrome::{self as chrome, SECTION, panel};
 use crate::i18n::tr;
 use crate::ui::accessibility;
+use crate::ui::pine::performance;
 use crate::ui::pine::report::{self, PineReportFormat};
 use crate::ui::{kit, theme};
 use eframe::egui::{Color32, Rect, Role, Sense, Ui, pos2, vec2};
@@ -18,9 +19,7 @@ const ROW_GAP: f32 = 10.0;
 const LABEL_GAP: f32 = 3.0;
 /// The space between the headline, the key figures and the quiet ones.
 pub(super) const BLOCK_GAP: f32 = 14.0;
-const EQUITY_HEIGHT: f32 = 96.0;
-/// The most points of the equity curve drawn; more bars are sampled evenly.
-const EQUITY_POINTS: usize = 400;
+const PERFORMANCE_HEIGHT: f32 = 112.0;
 
 /// How loud a row of figures is.
 #[derive(Clone, Copy)]
@@ -69,7 +68,7 @@ impl Figure {
     }
 }
 
-/// The figures card, the equity card under it, and the simulation of the trades. `covered` says
+/// The figures card, the performance card under it, and the simulation of the trades. `covered` says
 /// which bars the strategy ran over.
 pub(super) fn strategy(ui: &mut Ui, report: &StrategyReport, covered: Option<&str>) {
     if let Some(notice) = report::synthetic_fill_notice(report.chart) {
@@ -95,10 +94,10 @@ pub(super) fn strategy(ui: &mut Ui, report: &StrategyReport, covered: Option<&st
     if let Some(covered) = covered {
         chrome::footnote(ui, covered);
     }
-    if report.equity.len() > 1 {
+    if performance::available(report) {
         ui.add_space(SECTION);
-        chrome::caption(ui, tr!("Equity"));
-        panel(ui, |ui| equity_chart(ui, report));
+        chrome::caption(ui, tr!("Performance"));
+        panel(ui, |ui| performance_chart(ui, report));
     }
     if !report.trades.is_empty() {
         ui.add_space(SECTION);
@@ -326,33 +325,39 @@ pub(super) fn grid(
     }
 }
 
-/// The equity after each bar against the initial capital; the pointer reads the bar and its equity.
-fn equity_chart(ui: &mut Ui, report: &StrategyReport) {
-    let values = report::downsample(&report.equity, EQUITY_POINTS);
-    let capital = report.settings.initial_capital;
-    let (low, high) = values
+/// Readouts use original bar or trade numbers even when the chart is sampled.
+fn performance_chart(ui: &mut Ui, report: &StrategyReport) {
+    let Some(curve) = performance::controls(ui, report) else {
+        return;
+    };
+    ui.add_space(BLOCK_GAP);
+    let (plot, hovered) = Plot::show(
+        ui,
+        PERFORMANCE_HEIGHT,
+        curve.last.step + 1,
+        curve.low,
+        curve.high,
+        curve.baseline,
+    );
+    let tone = report::tint(curve.last.value - curve.baseline, theme::text_secondary());
+    let points = curve
+        .points
         .iter()
-        .fold((capital, capital), |(low, high), &value| {
-            (low.min(value), high.max(value))
-        });
-    let (plot, hovered) = Plot::show(ui, EQUITY_HEIGHT, values.len(), low, high, capital);
-    let end = values.last().copied().unwrap_or(capital);
-    let tone = plot::tone(end, capital);
-    plot.line(values.iter().copied(), tone);
+        .map(|p| pos2(plot.x(p.step), plot.y(p.value)))
+        .collect();
+    plot.painter().add(eframe::egui::Shape::line(
+        points,
+        eframe::egui::Stroke::new(1.5, tone),
+    ));
     if let Some(step) = hovered {
-        let value = values[step];
-        let bar = report::sampled_index(report.equity.len(), EQUITY_POINTS, step);
-        let mut reading = PineReportFormat::money(value);
-        if capital > 0.0 {
-            reading.push_str(&format!(
-                "  {}",
-                PineReportFormat::percent((value - capital) / capital, true)
-            ));
-        }
+        let point = curve.nearest(step);
         plot.readout(
-            step,
-            &[(value, tone)],
-            &[tr!("Bar {bar}", bar = bar), reading],
+            point.step,
+            &[(point.value, tone)],
+            &[
+                curve.step_label(report, point.step),
+                curve.reading(point.value),
+            ],
         );
     }
 }

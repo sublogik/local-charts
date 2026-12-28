@@ -1,14 +1,21 @@
 //! Edit an isolated study set. Nothing is written or applied by navigation.
+mod copy;
 mod details;
 mod preview;
+mod profile;
 mod view;
-pub use details::profile_controls;
+#[cfg(test)]
+pub(crate) use profile::ProfilePage;
+pub(crate) use profile::{ProfilePanel, profile_controls};
 #[cfg(test)]
 mod tests;
 use crate::i18n::tr;
+use crate::model::pine::presets::IndicatorPresets;
 use crate::model::study_templates::{
     Book, Choice, LibraryItem, NameError, Starter, Studies, Study, library,
 };
+use crate::ui::chart::indicator_host::Destinations;
+use crate::ui::chart::scope::Selection;
 use crate::ui::pine::settings_popover::PineSettingsPopover;
 use local_charts_market_core::Timeframe;
 use local_charts_pine::outputs::style_overrides::StyleRow;
@@ -16,6 +23,7 @@ use std::sync::Arc;
 
 pub enum Target {
     Starter(Starter),
+    Saved(Box<Studies>),
     Custom(Box<Studies>),
 }
 pub enum Action {
@@ -25,7 +33,7 @@ pub enum Action {
         select: Option<Choice>,
         close: bool,
     },
-    Apply(Target, bool),
+    Apply(Target, Vec<u64>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -39,7 +47,7 @@ enum Confirm {
     Change(Option<Choice>),
     Close,
     Delete(u64),
-    Copy(Study),
+    Replace { pending: bool },
 }
 #[derive(Clone, Copy)]
 enum SaveMode {
@@ -50,12 +58,13 @@ enum SaveMode {
 
 pub struct Editor {
     pub book: Book,
+    presets: IndicatorPresets,
     pub error: Option<String>,
     pub existing_styles: Vec<(Arc<str>, Vec<StyleRow>)>,
     personal: bool,
     tf: Timeframe,
     current: Option<Studies>,
-    multiple: bool,
+    destinations: Option<Destinations>,
     selected: Option<Choice>,
     original: Studies,
     draft: Studies,
@@ -66,7 +75,9 @@ pub struct Editor {
     active: Option<Study>,
     edits: Option<PineSettingsPopover>,
     confirm: Option<Confirm>,
-    all: bool,
+    copying: Option<copy::Transfer>,
+    copied: bool,
+    pub pending: Vec<u64>,
     saved: bool,
     read_only: bool,
     scroll_to_selection: bool,
@@ -75,10 +86,11 @@ pub struct Editor {
 impl Editor {
     pub fn new(
         loaded: Result<Book, String>,
+        presets: IndicatorPresets,
         personal: bool,
         tf: Timeframe,
         current: Option<Studies>,
-        multiple: bool,
+        selection: Option<Selection>,
     ) -> Self {
         let (book, error) = match loaded {
             Ok(b) => (b, None),
@@ -91,13 +103,14 @@ impl Editor {
         };
         let mut edit = Self {
             book,
+            presets,
             read_only: error.is_some(),
             error,
             existing_styles: vec![],
             personal,
             tf,
             current,
-            multiple,
+            destinations: selection.map(Destinations::new),
             selected,
             original: Studies::default(),
             draft: Studies::default(),
@@ -108,7 +121,9 @@ impl Editor {
             active: None,
             edits: None,
             confirm: None,
-            all: false,
+            copying: None,
+            copied: false,
+            pending: Vec::new(),
             saved: false,
             scroll_to_selection: true,
         };
@@ -123,6 +138,10 @@ impl Editor {
             Some(key) => self.book.studies(key, self.tf).unwrap_or_default(),
             None => self.current.clone().unwrap_or_default(),
         };
+        if matches!(pick, Some(Choice::Preset(_))) {
+            self.presets.apply_native(&mut self.draft.native, false);
+            self.presets.apply_to_new(&mut self.draft.scripts);
+        }
         self.original = self.draft.clone();
         self.name = match pick {
             Some(Choice::Saved(id)) => self.book.name(Choice::Saved(id)).unwrap_or("").to_owned(),
@@ -131,6 +150,8 @@ impl Editor {
         self.active = None;
         self.edits = None;
         self.confirm = None;
+        self.copying = None;
+        self.copied = false;
         self.saved = false;
         self.page = Page::Contents;
         if !self.read_only {
@@ -173,7 +194,14 @@ impl Editor {
         if let Some(choice) = select {
             self.load(Some(choice));
             self.scroll_to_selection = true;
+        } else if let Some(choice @ Choice::Saved(_)) = self.selected
+            && let Some(saved) = self.book.studies(choice, self.tf)
+        {
+            // A study copy can include the template in the editor. Keep its
+            // draft and compare it to just what actually reached the store.
+            self.original = saved;
         }
+        self.copied = select.is_none();
         self.saved = true;
         self.error = None;
         self.confirm = None;
@@ -229,7 +257,7 @@ impl Editor {
         Some(Action::Write {
             book: Box::new(book),
             select: Some(pick),
-            close: choosing && self.current.is_none(),
+            close: choosing && self.destinations.is_none(),
         })
     }
 
@@ -250,23 +278,34 @@ impl Editor {
                     close: false,
                 })
             }
-            Confirm::Copy(study) => {
-                let mut book = self.book.clone();
-                book.copy_to_all(&self.draft, study);
-                Some(Action::Write {
-                    book: Box::new(book),
-                    select: None,
-                    close: false,
-                })
-            }
+            Confirm::Replace { .. } => self.apply(),
         }
     }
 
-    fn apply(&self) -> Action {
+    /// Applying to one chart is undoable in one step. Confirm any group
+    /// replacement or loss of an unfinished interactive setup first.
+    fn request_apply(&mut self) -> Option<Action> {
+        let ids = self.destinations.as_ref()?.selected();
+        let pending = self.pending.iter().any(|id| ids.contains(id));
+        if ids.len() > 1 || pending {
+            self.confirm = Some(Confirm::Replace { pending });
+            return None;
+        }
+        self.apply()
+    }
+
+    fn apply(&self) -> Option<Action> {
+        let ids = self.destinations.as_ref()?.selected();
+        if ids.is_empty() {
+            return None;
+        }
         let target = match self.selected {
             Some(Choice::Preset(preset)) if self.draft == self.original => Target::Starter(preset),
+            Some(Choice::Saved(_)) if self.draft == self.original => {
+                Target::Saved(Box::new(self.draft.clone()))
+            }
             _ => Target::Custom(Box::new(self.draft.clone())),
         };
-        Action::Apply(target, self.multiple && self.all)
+        Some(Action::Apply(target, ids))
     }
 }

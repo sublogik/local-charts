@@ -509,16 +509,31 @@ fn forecast(
         source.price,
         target.price,
         bars,
-        (target.time_ms - source.time_ms) / 1000,
+        target.time_ms.saturating_sub(source.time_ms) / 1000,
     );
+    let mut change = readout.price_text(proj.format);
+    if forecast::measure::percent_change(source.price, target.price).is_some() {
+        change.push_str(&format!(" ({})", readout.percent_text()));
+    }
+    let mut caption = format!(
+        "{} · {change}\n{}",
+        proj.format.format(target.price),
+        readout.coverage_text()
+    );
+    if target.time_ms <= source.time_ms {
+        caption.push('\n');
+        caption.push_str(tr!("Target must follow the start"));
+    } else if proj
+        .market
+        .first()
+        .is_none_or(|bar| source.time_ms < bar.open_time)
+    {
+        caption.push('\n');
+        caption.push_str(tr!("Missing history"));
+    }
     screen.labels.push(plate(
         to,
-        format!(
-            "{} ({})\n{}",
-            readout.price_text(proj.format),
-            readout.percent_text(),
-            readout.coverage_text()
-        ),
+        caption,
         plate_fill,
         style.text.color,
         LabelPlace::Beside,
@@ -755,11 +770,17 @@ fn measurement(
     } else {
         (plot.top(), plot.bottom())
     };
-    let (left, right) = if kind.has_time() {
-        (pa.x.min(pb.x), pa.x.max(pb.x))
-    } else {
-        (pa.x.min(pb.x), pa.x.max(pb.x).max(pa.x.min(pb.x) + 1.0))
-    };
+    let mut left = pa.x.min(pb.x);
+    let mut right = pa.x.max(pb.x);
+    if kind == MeasureKind::Price {
+        right = right.max(left + 1.);
+        if style.extend_left {
+            left = left.min(plot.left());
+        }
+        if style.extend_right {
+            right = right.max(plot.right());
+        }
+    }
     let mut screen = Screen::empty();
     screen.handles = vertex_handles(points);
     let rect = Rect::from_min_max(pos2(left, top), pos2(right, bottom));
@@ -773,7 +794,14 @@ fn measurement(
     screen.fill = polygon;
 
     // The arrows: one across the price move, one along the time.
-    let middle = rect.center();
+    // Keep the arrow and readout inside the visible part of an extended range.
+    let mut middle = rect.center();
+    if kind == MeasureKind::Price
+        && (style.extend_left || style.extend_right)
+        && rect.intersects(plot)
+    {
+        middle.x = rect.intersect(plot).center().x;
+    }
     let mut arrow = |from: Pos2, to: Pos2| {
         let (line, heads) = with_heads(
             vec![from, to],
@@ -798,7 +826,7 @@ fn measurement(
 
     // What it says.
     let tick = proj.format.tick_size(a.price);
-    let secs = (b.time_ms - a.time_ms) / 1000;
+    let secs = b.time_ms.saturating_sub(a.time_ms) / 1000;
     let readout = RulerReadout::new(
         a.price,
         b.price,
@@ -840,14 +868,16 @@ fn measurement(
         if !parts.is_empty() {
             lines.push(parts.join(" · "));
         }
-        if options.volume
-            && let Some(volume) = forecast::measure::volume_over(
+        if options.volume {
+            if let Some(volume) = forecast::measure::volume_over(
                 proj.times.bars(),
                 proj.times.index_of(a.time_ms),
                 proj.times.index_of(b.time_ms),
-            )
-        {
-            lines.push(tr!("Volume: {volume}", volume = compact_number(volume)));
+            ) {
+                lines.push(tr!("Volume: {volume}", volume = compact_number(volume)));
+            } else {
+                lines.push(tr!("No volume data").to_owned());
+            }
         }
     }
     if !lines.is_empty() {

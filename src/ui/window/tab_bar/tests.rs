@@ -59,6 +59,7 @@ fn the_tab_menu_ends_with_the_tab_linking_section() {
         };
         let mut output = ctx.run_ui(raw, |ui| {
             let shown = TabBar {
+                can_reopen: false,
                 window: 1,
                 tabs: &tabs,
                 active: 7,
@@ -175,6 +176,7 @@ fn gallery_of_the_tab_menu() {
                 screen.run(events, |ui| {
                     theme::sync(ui.ctx());
                     TabBar {
+                        can_reopen: false,
                         window: 1,
                         tabs: &tabs,
                         active: 7,
@@ -261,6 +263,7 @@ fn the_tab_strip_and_its_menu_draw_in_the_pseudo_locale() {
             let run = |screen: &mut Screen, events: Vec<egui::Event>| {
                 screen.run(events, |ui| {
                     TabBar {
+                        can_reopen: false,
                         window: 1,
                         tabs: &tabs,
                         active: 7,
@@ -343,6 +346,7 @@ fn a_tab_that_cannot_be_linked_has_no_section() {
         };
         let mut output = ctx.run_ui(raw, |ui| {
             TabBar {
+                can_reopen: false,
                 window: 1,
                 tabs: &tabs,
                 active: 8,
@@ -395,6 +399,7 @@ fn strip_with(update: Option<&UpdateView>) -> Rect {
         }];
         let quotes = WatchlistQuoteBook::default();
         strip = TabBar {
+            can_reopen: false,
             window: 1,
             tabs: &tabs,
             active: 1,
@@ -456,6 +461,7 @@ fn paint_strip_linked(
     };
     let mut output = ctx.run_ui(input, |ui| {
         TabBar {
+            can_reopen: false,
             window: 1,
             tabs: &tabs,
             active: active as u64 + 1,
@@ -489,6 +495,7 @@ fn strip_over_bar(ui: &mut egui::Ui, quotes: &WatchlistQuoteBook, active: TabId)
         .collect();
     panel().show(ui, |ui| {
         TabBar {
+            can_reopen: false,
             window: 1,
             tabs: &tabs,
             active,
@@ -674,6 +681,7 @@ fn a_scrolled_strip_still_paints_and_reports_where_it_is() {
             },
             |ui| {
                 let output = TabBar {
+                    can_reopen: false,
                     window: 1,
                     tabs: &tabs,
                     // The last tab is the active one, so the strip scrolls to it.
@@ -822,6 +830,7 @@ fn a_tab_shows_the_price_of_its_chart() {
     let words = |screen: &mut Screen| {
         let frame = screen.run(Vec::new(), |ui| {
             TabBar {
+                can_reopen: false,
                 window: 1,
                 tabs: &tabs,
                 active: 1,

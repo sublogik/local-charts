@@ -10,6 +10,35 @@ use crate::model::pine::command::ScriptCommand;
 use local_charts_pine::outputs::{MarkerLocation, YLocation};
 
 impl ChartCard {
+    pub(crate) fn set_adjusted_history(
+        &mut self,
+        history: Option<crate::model::chart::adjusted::AdjustedHistory>,
+        failed: bool,
+    ) {
+        if self.adjusted_history.is_some() != history.is_some() {
+            // Even an unchanged latest close can have different earlier inputs. Do not
+            // retain a plot, report or scale from the other basis while the next run starts.
+            self.pine = ChartRuns::default();
+            self.pane_scales.clear();
+        }
+        self.adjusted_history = history;
+        self.adjustment_failed = failed;
+    }
+
+    pub(crate) fn needs_company_data(&self) -> bool {
+        self.instances
+            .iter()
+            .any(|i| i.visible && crate::host::pine::financial::needed(&i.source))
+    }
+
+    pub(crate) fn set_company_data(
+        &mut self,
+        instrument: &local_charts_market_core::InstrumentId,
+        snapshot: Option<&degenview_fundamentals::Snapshot>,
+    ) {
+        self.pine.set_company(instrument, snapshot);
+    }
+
     pub fn pine_instances(&self) -> &[PineInstance] {
         &self.instances
     }
@@ -43,6 +72,11 @@ impl ChartCard {
     /// Replaces the chart's scripts. A script that stays as it was written keeps its run, its
     /// outputs and its logs: only those that go, or come back with another source, start over.
     pub fn set_pine_instances(&mut self, instances: Vec<PineInstance>) {
+        // Restored charts predate this card's ID allocator. After clearing a
+        // layout, a new study must not reuse an id from a pane kept by Undo.
+        if let Some(high) = instances.iter().map(|instance| instance.id).max() {
+            self.last_instance_id = self.last_instance_id.max(high);
+        }
         let stays = |old: &PineInstance| {
             instances
                 .iter()
@@ -116,6 +150,14 @@ impl ChartCard {
                 }
                 if let Some(order) = change.order {
                     self.set_pine_visual_order(*id, order);
+                }
+                if let Some(below) = change.tables_below
+                    && let Some(instance) = self
+                        .instances
+                        .iter_mut()
+                        .find(|instance| instance.id == *id)
+                {
+                    instance.tables_below = below;
                 }
             }
         }
@@ -289,6 +331,15 @@ impl ChartCard {
         self.pine.has_valid_output(PREVIEW_INSTANCE)
     }
 
+    /// End of the actual run, for ruling out future table values while scrubbing replay.
+    pub(crate) fn last_script_bar(&self, instance: u64) -> Option<i64> {
+        self.pine
+            .computed(instance)?
+            .1
+            .last()
+            .map(|bar| bar.open_time)
+    }
+
     /// The preview run's output (strategy report, alerts), for the Report tab.
     pub fn pine_visual(&self) -> Option<&VisualOutput> {
         self.pine.output(PREVIEW_INSTANCE)
@@ -310,6 +361,7 @@ impl ChartCard {
         let chart_type = self.plotted_type(source);
         let construction = self.construction_of(chart_type);
         Series {
+            adjusted_history: self.adjusted_history.clone(),
             symbol: body::symbol_info(symbol, source, chart_type, self.session),
             timeframe,
             construction,
@@ -758,10 +810,11 @@ pub(super) fn draw_script_pane(
         if let Some(grid) = style.horizontal_grid {
             canvas::horizontal(painter, (plot.left(), plot.right()), y, grid);
         }
+        let (position, align) = price_text::PriceAxis::new(plot, pane).tick(y);
         price_text::paint_weighted(
             painter,
-            Pos2::new(pane.right() - 7.0, y),
-            Align2::RIGHT_CENTER,
+            position,
+            align,
             &label,
             style.price_font(),
             style.text_color,

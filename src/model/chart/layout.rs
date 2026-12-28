@@ -19,9 +19,14 @@ pub struct ChartConfig {
     /// Whether the price scale grows downward: a change is a change to the layout.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scale_inverted: bool,
+    /// Changing the lock itself saves the layout. Panning and zooming do not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_bar_ratio: Option<f64>,
     /// The hours the chart shows: a change is a change to the layout.
     #[serde(default, skip_serializing_if = "SessionMode::is_regular")]
     pub session: SessionMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dividend_adjusted: bool,
     #[serde(default)]
     pub appearance: crate::model::ChartAppearance,
     /// Set for a portfolio card; its kind, scope and range are part of the layout.
@@ -112,12 +117,14 @@ mod tests {
             configs: vec![
                 ChartConfig {
                     session: Default::default(),
+                    dividend_adjusted: false,
                     id: 1,
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
                     timeframe: None,
                     scale_mode: Default::default(),
                     scale_inverted: false,
+                    price_bar_ratio: None,
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -125,12 +132,14 @@ mod tests {
                 },
                 ChartConfig {
                     session: Default::default(),
+                    dividend_adjusted: false,
                     id: 2,
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Binance,
                     timeframe: None,
                     scale_mode: crate::model::chart::price_scale::PriceScaleMode::Logarithmic,
                     scale_inverted: false,
+                    price_bar_ratio: None,
                     appearance: crate::model::ChartAppearance::default(),
                     card: None,
                     overlays: Default::default(),
@@ -159,12 +168,14 @@ mod tests {
             timeframe: Timeframe::HOUR_1,
             configs: vec![ChartConfig {
                 session: Default::default(),
+                dividend_adjusted: false,
                 id: 1,
                 symbol: "BTCUSDT".into(),
                 source: DataSource::Binance,
                 timeframe: None,
                 scale_mode: Default::default(),
                 scale_inverted: false,
+                price_bar_ratio: None,
                 appearance: crate::model::ChartAppearance::default(),
                 card: None,
                 overlays: Default::default(),
@@ -176,6 +187,9 @@ mod tests {
         };
         let mut other = base.clone();
         assert_eq!(base, other);
+        let mut locked = base.clone();
+        locked.configs[0].price_bar_ratio = Some(0.0125);
+        assert_ne!(base, locked, "an explicit ratio belongs to the layout");
         let mut linked = base.clone();
         linked.sync.horizontal_zoom = false;
         assert_ne!(base, linked, "unlinking charts is a change to the layout");

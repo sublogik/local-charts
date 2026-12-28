@@ -577,3 +577,364 @@ fn a_shared_drawing_over_the_charts_own_leaves_the_layout_clean() {
         );
     }
 }
+
+#[test]
+fn duplicating_a_chart_detaches_the_layout_and_its_shared_drawings() {
+    for named in [false, true] {
+        let (mut original, chart) = sharing(Reach::Layout, &[]);
+        if named {
+            assert!(original.save_named("Original".to_owned(), None));
+        }
+        let drawn = draw(&mut original, chart, 300);
+        let before = original.persisted();
+        let mut duplicate = original.duplicate_snapshot();
+        duplicate.id = 22;
+        assert_eq!(original.persisted(), before);
+        assert_eq!(duplicate.active_view, None);
+        assert_eq!(duplicate.shared.len(), 1);
+        let copied = duplicate.shared[0].id;
+        assert_ne!(copied, drawn);
+        let mut second = ChartWorkspace::restored(
+            duplicate,
+            original.watchlist.clone(),
+            original.quote_book.clone(),
+            original.quote_coordinator.clone(),
+            original.store.clone(),
+            &egui::Context::default(),
+        );
+        assert_eq!(ids(&second, chart), [copied]);
+        assert!(second.save_named("Duplicate".to_owned(), None));
+        original.follow_shared_drawings();
+        assert_eq!(ids(&original, chart), [drawn]);
+        assert_eq!(ids(&second, chart), [copied]);
+    }
+}
+
+fn same_stock_pair(reach: Reach) -> (ChartWorkspace, u64, u64) {
+    let mut workspace = empty_workspace(8);
+    let ctx = egui::Context::default();
+    workspace.add_chart_with_symbol("AMD", DataSource::Ibkr, &ctx);
+    workspace.add_chart_with_symbol("AMD", DataSource::Yahoo, &ctx);
+    draw_from_now(&mut workspace, Some(reach));
+    let (first, second) = (workspace.charts[0].id, workspace.charts[1].id);
+    (workspace, first, second)
+}
+
+#[test]
+fn stock_feed_matching_is_opt_in_and_edits_stay_with_the_original_feed() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Global);
+    let drawn = draw(&mut workspace, ibkr, 300);
+    let original = stored(&workspace);
+    assert_eq!(original[0].market, "IBKR:AMD");
+    assert!(ids(&workspace, yahoo).is_empty());
+    let mut other = restart(&workspace);
+    workspace.match_shared_stock_drawings(true);
+    assert_eq!(ids(&workspace, yahoo), [drawn]);
+    assert_eq!(
+        stored(&workspace),
+        original,
+        "matching only changes visibility"
+    );
+    other.follow_shared_drawings();
+    assert_eq!(ids(&other, yahoo), [drawn]);
+    workspace.apply_drawing_commands(
+        yahoo,
+        vec![DrawingCommand::Replace {
+            id: drawn,
+            drawing: rectangle(drawn, 900),
+        }],
+    );
+    assert_eq!(
+        workspace.chart_data(ibkr).unwrap().drawings[0].anchors()[0].time_ms,
+        900
+    );
+    assert_eq!(stored(&workspace)[0].market, "IBKR:AMD");
+    assert_eq!(stored(&workspace)[0].id, drawn);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), original);
+    workspace.redo(&egui::Context::default());
+    let edited = stored(&workspace);
+    let mut reopened = restart(&workspace);
+    reopened.follow_shared_drawings();
+    assert_eq!(ids(&reopened, yahoo), [drawn]);
+    reopened.match_shared_stock_drawings(false);
+    workspace.follow_shared_drawings();
+    assert!(ids(&workspace, yahoo).is_empty());
+    assert_eq!(ids(&workspace, ibkr), [drawn]);
+    assert_eq!(stored(&workspace), edited);
+}
+
+#[test]
+fn matching_does_not_expand_reach_or_drop_another_feeds_own_drawings() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Layout);
+    let layout_id = draw(&mut workspace, yahoo, 300);
+    draw_from_now(&mut workspace, None);
+    let own = draw(&mut workspace, yahoo, 400);
+    workspace.match_shared_stock_drawings(true);
+    assert_eq!(ids(&workspace, ibkr), [layout_id]);
+    assert!(stored(&workspace).is_empty(), "layout rows remain unsaved");
+    let mut other = empty_tab(&workspace);
+    other.add_chart_with_symbol("AMD", DataSource::Ibkr, &egui::Context::default());
+    other.follow_shared_drawings();
+    assert!(ids(&other, other.charts[0].id).is_empty());
+    workspace.match_shared_stock_drawings(false);
+    assert!(ids(&workspace, ibkr).is_empty());
+    assert_eq!(ids(&workspace, yahoo), [layout_id, own]);
+    assert_eq!(workspace.shared.unsaved[0].market, "YAHOO:AMD");
+}
+
+#[test]
+fn changing_a_peer_scope_or_removing_it_always_asks_before_affecting_the_original() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Global);
+    let drawn = draw(&mut workspace, ibkr, 300);
+    workspace.match_shared_stock_drawings(true);
+    assert_eq!(workspace.clearable_drawings(yahoo), (Vec::new(), 0, true));
+    let original = stored(&workspace);
+    workspace.share_drawings(yahoo, &[drawn], Some(Reach::Layout));
+    assert!(workspace.tools.has_dialog());
+    assert_eq!(stored(&workspace), original);
+    workspace.finish_feed_change(false);
+    assert_eq!(stored(&workspace), original);
+    workspace.share_drawings(yahoo, &[drawn], Some(Reach::Layout));
+    workspace.finish_feed_change(true);
+    assert!(stored(&workspace).is_empty());
+    assert_eq!(workspace.shared.unsaved[0].market, "IBKR:AMD");
+    assert_eq!(workspace.shared.unsaved[0].id, drawn);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), original);
+    // No sync is different from switching between shared modes. It creates
+    // a local id on this chart, and the selection must follow only on accept.
+    workspace.tools.select(yahoo, vec![drawn]);
+    workspace.share_drawings(yahoo, &[drawn], None);
+    assert!(workspace.tools.has_dialog());
+    assert_eq!(workspace.tools.selected_on(yahoo), [drawn]);
+    assert_eq!(stored(&workspace), original);
+    workspace.finish_feed_change(true);
+    assert!(stored(&workspace).is_empty());
+    assert!(ids(&workspace, ibkr).is_empty());
+    let local = ids(&workspace, yahoo);
+    assert_eq!(local.len(), 1);
+    assert!(local[0] < FIRST_ID);
+    assert_eq!(workspace.tools.selected_on(yahoo), local);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), original);
+    assert_eq!(ids(&workspace, yahoo), [drawn]);
+
+    workspace.apply_drawing_commands(yahoo, vec![DrawingCommand::Remove(drawn)]);
+    assert_eq!(stored(&workspace), original);
+    workspace.finish_feed_change(true);
+    assert!(stored(&workspace).is_empty());
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), original);
+}
+
+#[test]
+fn switching_off_matching_protects_hidden_peer_edits_and_the_original_history() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Global);
+    let drawn = draw(&mut workspace, ibkr, 300);
+    workspace.match_shared_stock_drawings(true);
+    let original = stored(&workspace);
+    workspace.apply_drawing_commands(
+        yahoo,
+        vec![DrawingCommand::Replace {
+            id: drawn,
+            drawing: rectangle(drawn, 900),
+        }],
+    );
+    let edited = stored(&workspace);
+    assert_ne!(edited, original);
+    workspace.match_shared_stock_drawings(false);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), edited);
+    workspace.match_shared_stock_drawings(true);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(stored(&workspace), original);
+}
+
+#[test]
+fn a_peer_confirmation_is_cancelled_when_another_window_edited_the_row() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Global);
+    let drawn = draw(&mut workspace, ibkr, 300);
+    workspace.match_shared_stock_drawings(true);
+    let mut other = restart(&workspace);
+    workspace.apply_drawing_commands(yahoo, vec![DrawingCommand::Remove(drawn)]);
+    assert!(workspace.tools.has_dialog());
+    other.apply_drawing_commands(
+        ibkr,
+        vec![DrawingCommand::Replace {
+            id: drawn,
+            drawing: rectangle(drawn, 600),
+        }],
+    );
+    workspace.finish_feed_change(true);
+    assert_eq!(ids(&workspace, yahoo), [drawn]);
+    assert_eq!(stored(&workspace)[0].drawing.anchors()[0].time_ms, 600);
+}
+
+#[test]
+fn mixed_feed_groups_cannot_widen_reach_or_take_an_id_when_matching_is_disabled() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Global);
+    let shared = draw(&mut workspace, ibkr, 300);
+    workspace.match_shared_stock_drawings(true);
+    draw_from_now(&mut workspace, None);
+    let own = draw(&mut workspace, yahoo, 400);
+    let original = stored(&workspace);
+    workspace.apply_drawing_commands(
+        yahoo,
+        vec![DrawingCommand::Group {
+            items: vec![Item::Drawing(own), Item::Drawing(shared)],
+            id: 7,
+            name: "A".to_owned(),
+        }],
+    );
+    assert_eq!(stored(&workspace), original);
+    assert_eq!(workspace.clearable_drawings(yahoo), (vec![own], 0, true));
+    workspace.match_shared_stock_drawings(false);
+    assert_eq!(ids(&workspace, yahoo), [own]);
+    assert_eq!(ids(&workspace, ibkr), [shared]);
+}
+
+#[test]
+fn failed_scope_promotion_keeps_local_and_unsaved_rows_and_can_be_retried() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Layout);
+    let drawn = draw(&mut workspace, ibkr, 300);
+    draw_from_now(&mut workspace, None);
+    let own = draw(&mut workspace, yahoo, 400);
+    workspace.match_shared_stock_drawings(true);
+    let original = workspace.shared.unsaved.clone();
+    // The Yahoo drawing predates turning on matching. It occupies the
+    // bottom of this stack, even though the IBKR drawing was created first.
+    let before = workspace.chart_data(yahoo).unwrap().drawings.to_vec();
+    assert_eq!(ids(&workspace, yahoo), [own, drawn]);
+    fail_drawing_writes(&workspace, true);
+    workspace.share_drawings(yahoo, &[drawn, own], Some(Reach::Global));
+    workspace.finish_feed_change(true);
+    assert_eq!(workspace.shared.unsaved, original);
+    assert!(stored(&workspace).is_empty());
+    assert_eq!(ids(&workspace, ibkr), [drawn]);
+    assert_eq!(workspace.chart_data(yahoo).unwrap().drawings, before);
+
+    fail_drawing_writes(&workspace, false);
+    workspace.share_drawings(yahoo, &[drawn], Some(Reach::Global));
+    workspace.finish_feed_change(true);
+    assert_eq!(stored(&workspace)[0].id, drawn);
+    workspace.undo(&egui::Context::default());
+    assert_eq!(workspace.shared.unsaved, original);
+    fail_drawing_writes(&workspace, true);
+    workspace.redo(&egui::Context::default());
+    assert!(stored(&workspace).is_empty());
+    assert_eq!(workspace.shared.unsaved, original);
+    fail_drawing_writes(&workspace, false);
+    workspace.redo(&egui::Context::default());
+    assert_eq!(stored(&workspace)[0].market, "IBKR:AMD");
+    assert_eq!(stored(&workspace)[0].id, drawn);
+}
+
+#[test]
+fn paste_identity_uses_existing_session_metadata_even_when_matching_is_off() {
+    let mut workspace = empty_workspace(8);
+    let a = InstrumentId::new(DataSource::Ibkr, "F");
+    let b = InstrumentId::new(DataSource::Yahoo, "F");
+    assert!(!workspace.same_drawing_listing(&a, &b));
+    let ctx = egui::Context::default();
+    workspace.add_chart_with_symbol("F", a.source, &ctx);
+    workspace.add_chart_with_symbol("F", b.source, &ctx);
+    draw_from_now(&mut workspace, Some(Reach::Global));
+    let (first, second) = (workspace.charts[0].id, workspace.charts[1].id);
+    let drawn = draw(&mut workspace, first, 300);
+    workspace
+        .store
+        .lock()
+        .unwrap()
+        .note_drawing_listing("YAHOO:F", "NYSE");
+    assert!(workspace.same_drawing_listing(&a, &b));
+    workspace.follow_shared_drawings();
+    assert!(ids(&workspace, second).is_empty());
+    workspace.match_shared_stock_drawings(true);
+    assert_eq!(ids(&workspace, second), [drawn]);
+    workspace
+        .store
+        .lock()
+        .unwrap()
+        .note_drawing_listing("MASSIVE:F", "NASDAQ");
+    workspace.follow_shared_drawings();
+    assert!(!workspace.same_drawing_listing(&a, &b));
+    assert!(ids(&workspace, second).is_empty());
+    assert_eq!(ids(&workspace, first), [drawn]);
+}
+
+fn fail_drawing_writes(workspace: &ChartWorkspace, fail: bool) {
+    workspace.store.lock().unwrap().raw_connection().execute_batch(if fail {
+        "CREATE TRIGGER reject_share BEFORE INSERT ON synced_drawing BEGIN SELECT RAISE(ABORT, 'test-only'); END;"
+    } else {
+        "DROP TRIGGER reject_share;"
+    }).unwrap();
+}
+
+#[test]
+fn a_failed_first_save_or_copy_never_commits_a_layout_missing_its_drawings() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Layout);
+    let original = draw(&mut workspace, yahoo, 300);
+    workspace.match_shared_stock_drawings(true);
+    fail_drawing_writes(&workspace, true);
+    assert!(!workspace.save_named("Failed save".to_owned(), None));
+    assert!(workspace.layout.active_view_id().is_none());
+    assert!(workspace.store.lock().unwrap().saved_views().is_empty());
+    assert!(stored(&workspace).is_empty());
+    assert_eq!(workspace.persisted().shared[0].id, original);
+    assert_eq!(ids(&workspace, ibkr), [original]);
+    assert!(workspace.is_dirty());
+
+    fail_drawing_writes(&workspace, false);
+    assert!(workspace.save_named("Original".to_owned(), None));
+    let active = workspace.layout.active_view_id().unwrap();
+    assert!(workspace.shared.unsaved.is_empty());
+    assert_eq!(stored(&workspace)[0].id, original);
+    assert_eq!(stored(&workspace)[0].scope, Scope::Layout(active));
+    fail_drawing_writes(&workspace, true);
+    assert!(!workspace.save_named("Failed copy".to_owned(), None));
+    assert_eq!(workspace.layout.active_view_id(), Some(active));
+    assert_eq!(workspace.store.lock().unwrap().saved_views().len(), 1);
+    assert_eq!(stored(&workspace).len(), 1);
+    assert_eq!(ids(&workspace, yahoo), [original]);
+}
+
+#[test]
+fn unreadable_store_keeps_the_open_copy_and_blocks_destructive_layout_changes() {
+    let (mut workspace, ibkr, yahoo) = same_stock_pair(Reach::Layout);
+    workspace.match_shared_stock_drawings(true);
+    let original = draw(&mut workspace, ibkr, 300);
+    assert!(workspace.save_named("Original".to_owned(), None));
+    let id = workspace.layout.active_view_id().unwrap();
+    assert_eq!(ids(&workspace, yahoo), [original]);
+
+    // In-memory store only. Simulate a transient drawing read failure.
+    workspace
+        .store
+        .lock()
+        .unwrap()
+        .raw_connection()
+        .execute_batch("ALTER TABLE synced_drawing RENAME TO test_unavailable;")
+        .unwrap();
+    let duplicate = workspace.duplicate_snapshot();
+    assert_eq!(duplicate.shared.len(), 1);
+    assert_eq!(duplicate.shared[0].market, "IBKR:AMD");
+    assert_ne!(duplicate.shared[0].id, original);
+    workspace.delete_saved_view(id);
+    assert_eq!(workspace.layout.active_view_id(), Some(id));
+    assert!(workspace.store.lock().unwrap().has_saved_view(id).unwrap());
+    assert_eq!(ids(&workspace, yahoo), [original]);
+
+    workspace
+        .store
+        .lock()
+        .unwrap()
+        .raw_connection()
+        .execute_batch("ALTER TABLE test_unavailable RENAME TO synced_drawing;")
+        .unwrap();
+    workspace.delete_saved_view(id);
+    assert_eq!(workspace.layout.active_view_id(), None);
+    assert_eq!(workspace.shared.unsaved.len(), 1);
+    assert_eq!(workspace.shared.unsaved[0].id, original);
+    assert_eq!(ids(&workspace, yahoo), [original]);
+}

@@ -11,7 +11,7 @@ use crate::i18n::{tr, tr_n};
 use crate::model::PriceFormat;
 use crate::model::alert::{AlertId, AlertState};
 use crate::model::broker::chart::Unavailable as LiveUnavailable;
-use crate::model::chart::canvas::{ChartCanvas, StatusItem};
+use crate::model::chart::canvas::{ChartCanvas, StatusItem, TitleFormat, axis::AxisOption};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::labels;
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
@@ -35,6 +35,10 @@ pub enum Target {
     },
     /// The status line: a right-click on a legend row.
     StatusLine,
+    /// The overflow button in the symbol heading.
+    SymbolActions,
+    /// The menu beside the fold button, independent of any single study.
+    Legends,
     /// An indicator's row in the chart's legend.
     Indicator {
         key: IndicatorKey,
@@ -145,6 +149,7 @@ pub struct PaneFacts {
     pub name: String,
     /// The script names chart points that "Reset points" can ask for again.
     pub has_points: bool,
+    pub tables_below: Option<bool>,
     pub visible: bool,
     pub order: VisualOrder,
 }
@@ -161,6 +166,7 @@ pub struct IndicatorFacts {
     /// Where an overlay script sits against the candles; `None` for anything else.
     pub order: Option<VisualOrder>,
     pub has_points: bool,
+    pub tables_below: Option<bool>,
     /// It came from a saved script the editor can open.
     pub has_source: bool,
 }
@@ -190,12 +196,16 @@ pub struct Facts {
     pub quantity: String,
     /// The chart's market is a stock with financials to show.
     pub financials: bool,
+    pub lists: Vec<(u64, String, bool)>,
     /// Drawings a Remove would delete (the user's, not the ruler).
     pub drawings: usize,
-    /// Applied built-in indicators plus script instances.
+    /// Items in the legacy chart cleanup command, including compared symbols.
     pub indicators: usize,
+    pub legends: LegendFacts,
     /// Whether a valid drawing copy is waiting to be pasted.
     pub clipboard: bool,
+    pub clipboard_screen: bool,
+    pub drawings_selected: bool,
     pub time_locked: bool,
     pub table_open: bool,
     pub tree_open: bool,
@@ -205,6 +215,9 @@ pub struct Facts {
     pub scale_inverted: bool,
     /// Whether the price axis fits the data to the screen (no pinned or stretched range).
     pub scale_auto: bool,
+    pub price_bar_ratio: Option<f64>,
+    pub ratio_locked: bool,
+    pub has_other_charts: bool,
     /// The hours the chart shows.
     pub session: SessionMode,
     /// The hours its market offers at its timeframe, empty where there is no choice.
@@ -240,9 +253,13 @@ impl Default for Facts {
             live: None,
             quantity: String::new(),
             financials: false,
+            lists: Vec::new(),
             drawings: 0,
             indicators: 0,
+            legends: LegendFacts::default(),
             clipboard: false,
+            clipboard_screen: false,
+            drawings_selected: false,
             time_locked: false,
             table_open: false,
             tree_open: false,
@@ -250,6 +267,9 @@ impl Default for Facts {
             scale_mode: PriceScaleMode::Regular,
             scale_inverted: false,
             scale_auto: true,
+            price_bar_ratio: None,
+            ratio_locked: false,
+            has_other_charts: false,
             session: SessionMode::Regular,
             sessions: &[],
             own_sessions: &[],
@@ -270,6 +290,7 @@ impl Default for Facts {
 /// shortcut table, so a hint is only ever printed for a binding that exists.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Hint {
+    SelectAll,
     CopyImage,
     SymbolNote,
     Paste,
@@ -282,6 +303,22 @@ pub enum Hint {
     HorizontalLine,
 }
 
+/// Available operations on the current grid, including its temporarily hidden charts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LegendFacts {
+    pub expanded: usize,
+    pub collapsed: usize,
+    pub studies: usize,
+    pub has_comparisons: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LegendAction {
+    Collapse,
+    Expand,
+    Clear,
+}
+
 /// What choosing an entry asks the workspace to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -289,6 +326,10 @@ pub enum Command {
     CopyChartImage,
     SymbolNote,
     Paste,
+    PasteOriginal,
+    PasteScreen,
+    SelectDrawings,
+    ClearSelection,
     DuplicateChart,
     RemoveChart,
     AddAlert,
@@ -308,11 +349,17 @@ pub enum Command {
     ResetTemplate,
     RemoveDrawings,
     RemoveIndicators,
+    Legends(LegendAction),
     OpenSettings,
     /// Turn the price scale's autoscale off, pinning the range shown, or back on.
     ToggleAutoScale,
     /// Fit the automatic price range to the main series alone, or to every indicator too.
     ToggleScaleChartOnly,
+    ToggleAxis(AxisOption),
+    ToggleRatio,
+    OpenAxisSettings,
+    SetFreePan(bool),
+    ApplyPanning,
     SetScaleMode(PriceScaleMode),
     /// Turn the price scale over (prices grow downward), or back.
     ToggleInvertedScale,
@@ -330,9 +377,15 @@ pub enum Command {
     PaneToggle(u64),
     PaneRemove(u64),
     PaneOrder(u64, VisualOrder),
+    SetTablesBelow(u64, bool),
     OpenPineStudio,
     ToggleStatus(StatusItem),
+    SetTitleFormat(TitleFormat),
+    ApplyStatusLine,
     OpenStatusSettings,
+    SymbolInfo,
+    ChooseIndicator,
+    SetWatchlist(u64, bool),
     ToggleIndicator(IndicatorKey),
     RemoveIndicator(IndicatorKey),
     IndicatorSettings(IndicatorKey),
@@ -355,6 +408,7 @@ pub enum Command {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Glyph {
     Template,
+    Indicators,
     Layers,
     Pause,
     Play,
@@ -638,9 +692,11 @@ pub fn menu(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         Target::Background => background(context, facts),
         Target::PriceAxis => price_axis(facts),
         Target::TimeAxis => time_axis(facts),
+        Target::Legends => legends(facts.legends),
         Target::Pane { instance } => pane(*instance, facts),
         Target::Indicator { key } => indicator(*key, facts),
-        Target::StatusLine => status_line(facts),
+        Target::StatusLine => status_line(context, facts),
+        Target::SymbolActions => symbol_actions(context, facts),
         Target::Alert { id } => alert(*id, facts),
         Target::Order { id } => order(*id, facts),
         Target::Position { key } => position(key),
@@ -660,8 +716,104 @@ fn grouped(groups: Vec<Vec<Item>>) -> Vec<Entry> {
     entries
 }
 
+/// A direct legend menu and its counterpart under a chart's background menu.
+fn legends(facts: LegendFacts) -> Vec<Entry> {
+    grouped(vec![
+        vec![
+            Item::new(
+                Command::Legends(LegendAction::Collapse),
+                tr!("Collapse legends…"),
+            )
+            .disabled_unless(facts.expanded > 0, tr!("All legends are collapsed.")),
+            Item::new(
+                Command::Legends(LegendAction::Expand),
+                tr!("Expand legends…"),
+            )
+            .disabled_unless(facts.collapsed > 0, tr!("All legends are expanded.")),
+        ],
+        vec![
+            Item::new(
+                Command::Legends(LegendAction::Clear),
+                tr!("Clear indicators…"),
+            )
+            .disabled_unless(facts.studies > 0, nothing_to_remove())
+            .destructive(),
+        ],
+    ])
+}
+
 /// The status line's switches, in TradingView's order.
-fn status_line(facts: &Facts) -> Vec<Entry> {
+fn copy_price(context: &ChartContext, facts: &Facts) -> Item {
+    let price = context.price();
+    let shown = |value| facts.price_format.format(value);
+    Item::new(
+        Command::CopyPrice,
+        price.map_or_else(
+            || tr!("Copy price").to_owned(),
+            |p| tr!("Copy price {price}", price = shown(p)),
+        ),
+    )
+    .disabled_unless(price.is_some(), no_price())
+}
+
+fn paste_item(facts: &Facts) -> Item {
+    Item::new(Command::Paste, tr!("Paste"))
+        .hint(Hint::Paste)
+        .disabled_unless(facts.clipboard, nothing_to_paste())
+}
+
+/// Only offer actions whose destination is known for this pane. Preserve the
+/// price captured when the menu opened even if a new quote arrives.
+fn symbol_actions(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
+    let mut trade: Vec<_> = alert_item(context, facts).into_iter().collect();
+    trade.extend(order_items(context, facts).into_iter().filter(|item| {
+        matches!(
+            item.command,
+            Some(Command::AddOrder | Command::LiveOrder(_))
+        )
+    }));
+    let direct = context.target == Target::SymbolActions;
+    let mut analysis = vec![];
+    if direct {
+        analysis.push(Item::new(Command::SymbolInfo, tr!("Symbol info…")));
+    }
+    analysis.push(Item::new(Command::ChooseIndicator, tr!("Add indicator…")));
+    if facts.financials {
+        analysis.push(Item::new(Command::OpenFinancials, tr!("Financials…")));
+    }
+    analysis.extend([
+        Item::new(Command::ToggleSessionStats, tr!("Session statistics")).checked(facts.stats_open),
+        Item::new(Command::ToggleTable, tr!("Table view")).checked(facts.table_open),
+        Item::new(Command::ToggleObjectTree, tr!("Object tree")).checked(facts.tree_open),
+    ]);
+    let mut manage = Vec::new();
+    if !facts.lists.is_empty() {
+        let children = facts
+            .lists
+            .iter()
+            .map(|(list, name, included)| {
+                Entry::item(
+                    Item::new(Command::SetWatchlist(*list, !included), name.clone())
+                        .checked(*included),
+                )
+            })
+            .collect();
+        manage.push(Item::submenu(tr!("Watchlists"), children));
+    }
+    manage.push(Item::new(Command::SymbolNote, tr!("Symbol note")).hint(Hint::SymbolNote));
+    grouped(vec![
+        trade,
+        analysis,
+        vec![copy_price(context, facts), paste_item(facts)],
+        manage,
+        direct
+            .then(|| Item::new(Command::OpenStatusSettings, tr!("Settings…")))
+            .into_iter()
+            .collect(),
+    ])
+}
+
+fn status_line(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     let switch = |item: StatusItem, label: &str| {
         Item::new(Command::ToggleStatus(item), label)
             .checked(facts.canvas.shows(item))
@@ -670,17 +822,66 @@ fn status_line(facts: &Facts) -> Vec<Entry> {
     };
     grouped(vec![
         vec![
+            Item::new(Command::SymbolInfo, tr!("Symbol info…")),
+            Item::submenu(tr!("Symbol actions"), symbol_actions(context, facts)),
+        ],
+        vec![
+            switch(StatusItem::SymbolTitle, tr!("Symbol title")),
+            Item::submenu(
+                tr!("Title format"),
+                grouped(vec![
+                    TitleFormat::ALL
+                        .into_iter()
+                        .map(|format| {
+                            Item::new(Command::SetTitleFormat(format), format.label())
+                                .checked(facts.canvas.status_line.title_format == format)
+                        })
+                        .collect(),
+                    vec![
+                        switch(StatusItem::Logo, tr!("Logo")),
+                        switch(StatusItem::Interval, tr!("Interval")),
+                        switch(StatusItem::Exchange, tr!("Exchange")),
+                    ],
+                ]),
+            ),
             switch(StatusItem::ChartValues, tr!("Chart values")),
             switch(StatusItem::BarChange, tr!("Bar change values")),
+            switch(StatusItem::Volume, tr!("Volume")),
+            switch(StatusItem::DayChange, tr!("Last day change values")),
             switch(StatusItem::MarketSession, tr!("Market session")),
         ],
+        vec![switch(
+            StatusItem::TradeButtons,
+            tr!("Show Buy/Sell buttons"),
+        )],
         vec![
             switch(StatusItem::Titles, tr!("Indicator titles")),
             switch(StatusItem::Inputs, tr!("Indicator inputs")),
             switch(StatusItem::Values, tr!("Indicator values")),
         ],
-        vec![Item::new(Command::OpenStatusSettings, tr!("Settings…"))],
+        facts
+            .has_other_charts
+            .then(|| {
+                Item::new(
+                    Command::ApplyStatusLine,
+                    tr!("Apply status line to charts…"),
+                )
+            })
+            .into_iter()
+            .chain([Item::new(Command::OpenStatusSettings, tr!("Settings…"))])
+            .collect(),
     ])
+}
+
+fn table_destination(instance: u64, below: bool) -> Item {
+    Item::new(
+        Command::SetTablesBelow(instance, !below),
+        if below {
+            tr!("Move tables to chart")
+        } else {
+            tr!("Move tables below chart")
+        },
+    )
 }
 
 /// The `…` menu of a legend row, in TradingView's order, with what this app can do.
@@ -741,6 +942,9 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
             Command::AddPineAlert(instance),
             tr!("Create Alert"),
         ));
+        if let Some(below) = about.tables_below {
+            script.push(table_destination(instance, below));
+        }
         script.push(Item::new(Command::PineLogs(instance), tr!("Pine logs")));
     }
     let shown = Item::new(
@@ -873,27 +1077,14 @@ fn live_items(context: &ChartContext, facts: &Facts, live: &LiveFacts) -> Vec<It
 }
 
 fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
-    let price = context.price();
-    let format = facts.price_format;
-    let shown = |price: f64| format.format(price);
-
-    let copy = Item::new(
-        Command::CopyPrice,
-        price.map_or_else(
-            || tr!("Copy price").to_owned(),
-            |p| tr!("Copy price {price}", price = shown(p)),
-        ),
-    )
-    .disabled_unless(price.is_some(), no_price());
+    let copy = copy_price(context, facts);
     let image = Item::new(Command::CopyChartImage, tr!("Copy chart image"))
         .hint(Hint::CopyImage)
         .disabled_unless(
             !facts.snapshot_busy,
             tr!("A snapshot is already being made."),
         );
-    let paste = Item::new(Command::Paste, tr!("Paste"))
-        .hint(Hint::Paste)
-        .disabled_unless(facts.clipboard, nothing_to_paste());
+    let paste = paste_item(facts);
 
     let mut trading: Vec<Item> = alert_item(context, facts).into_iter().collect();
     trading.extend(order_items(context, facts));
@@ -928,6 +1119,11 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
     ]);
     utilities.extend(financials);
     utilities.extend(session_submenu(facts));
+    if facts.legends.expanded + facts.legends.collapsed > 0 {
+        utilities.push(
+            Item::submenu(tr!("Indicators"), legends(facts.legends)).glyph(Glyph::Indicators),
+        );
+    }
 
     let cleanup = vec![
         Item::new(
@@ -936,23 +1132,48 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         )
         .disabled_unless(facts.drawings > 0, nothing_to_remove())
         .destructive(),
-        Item::new(
-            Command::RemoveIndicators,
-            remove_indicators_label(facts.indicators),
-        )
+        if facts.legends.has_comparisons {
+            Item::new(
+                Command::RemoveIndicators,
+                tr!("Remove indicators and comparisons…"),
+            )
+        } else {
+            Item::new(
+                Command::Legends(LegendAction::Clear),
+                remove_indicators_label(facts.indicators),
+            )
+        }
         .disabled_unless(facts.indicators > 0, nothing_to_remove())
         .destructive(),
     ];
 
+    let mut clipboard = vec![copy, image, paste];
+    if facts.clipboard {
+        let mut placement = vec![Entry::item(Item::new(
+            Command::PasteOriginal,
+            tr!("Original dates and prices"),
+        ))];
+        if facts.clipboard_screen {
+            placement.push(Entry::item(Item::new(
+                Command::PasteScreen,
+                tr!("Same position on screen"),
+            )));
+        }
+        clipboard.push(Item::submenu(tr!("Paste drawings at"), placement));
+    }
+    if facts.drawings > 0 {
+        clipboard.push(
+            Item::new(Command::SelectDrawings, tr!("Select all drawings")).hint(Hint::SelectAll),
+        );
+        if facts.drawings_selected {
+            clipboard.push(Item::new(Command::ClearSelection, tr!("Clear selection")));
+        }
+    }
+    clipboard.push(Item::new(Command::SymbolNote, tr!("Symbol note")).hint(Hint::SymbolNote));
     let settings = vec![Item::new(Command::OpenSettings, tr!("Settings…"))];
     grouped(vec![
-        vec![reset_chart_view()],
-        vec![
-            copy,
-            image,
-            paste,
-            Item::new(Command::SymbolNote, tr!("Symbol note")).hint(Hint::SymbolNote),
-        ],
+        vec![reset_chart_view(), auto_scale(facts)],
+        clipboard,
         trading,
         cursor,
         utilities,
@@ -1143,12 +1364,68 @@ fn template_submenu(facts: &Facts) -> Item {
     Item::submenu(tr!("Chart template"), children).glyph(Glyph::Template)
 }
 
+fn auto_scale(facts: &Facts) -> Item {
+    Item::new(Command::ToggleAutoScale, tr!("Auto (fits data to screen)")).checked(facts.scale_auto)
+}
+
 fn price_axis(facts: &Facts) -> Vec<Entry> {
-    // TradingView's order: what the range fits, then the modes.
+    let option = |key: AxisOption| {
+        Item::new(Command::ToggleAxis(key), key.label()).checked(key.value(&facts.canvas))
+    };
+    let ratio = match facts.price_bar_ratio {
+        Some(value) => {
+            let ratio = if !(0.0001..1e6).contains(&value) {
+                format!("{value:.4e}")
+            } else {
+                format!("{value:.4}")
+            };
+            tr!("Lock price to bar ratio ({ratio})", ratio = ratio)
+        }
+        None => tr!("Lock price to bar ratio").into(),
+    };
+    let mut labels: Vec<_> = AxisOption::LABELS.into_iter().map(option).collect();
+    labels.insert(
+        1,
+        Item::new(Command::ToggleLastPriceLabel, tr!("Last price label"))
+            .checked(facts.canvas.last_price_label),
+    );
+    labels.insert(
+        labels.len() - 1,
+        Item::new(Command::ToggleBarCountdown, tr!("Countdown to bar close"))
+            .checked(facts.canvas.bar_countdown)
+            .disabled_unless(facts.bar_countdown_eligible, no_bar_countdown()),
+    );
+    let mut lines = vec![
+        Item::new(Command::ToggleLastPriceLine, tr!("Last price line"))
+            .checked(facts.canvas.last_price_line),
+    ];
+    lines.extend(AxisOption::LINES.into_iter().map(option));
+    let panning = grouped(vec![
+        vec![
+            Item::new(
+                Command::SetFreePan(false),
+                tr!("Horizontal while Auto is on"),
+            )
+            .checked(!facts.canvas.always_free_pan),
+            Item::new(Command::SetFreePan(true), AxisOption::FreePan.label())
+                .checked(facts.canvas.always_free_pan),
+        ],
+        facts
+            .has_other_charts
+            .then(|| Item::new(Command::ApplyPanning, tr!("Apply to charts…")))
+            .into_iter()
+            .collect(),
+    ]);
     grouped(vec![
         vec![
-            Item::new(Command::ToggleAutoScale, tr!("Auto (fits data to screen)"))
-                .checked(facts.scale_auto),
+            auto_scale(facts),
+            Item::submenu(tr!("Panning"), panning),
+            Item::new(Command::ToggleRatio, ratio)
+                .checked(facts.ratio_locked)
+                .disabled_unless(
+                    facts.ratio_locked || facts.price_bar_ratio.is_some(),
+                    tr!("Use a regular price scale and equal-width bars to lock this ratio."),
+                ),
             Item::new(Command::ToggleScaleChartOnly, tr!("Scale price chart only"))
                 .checked(facts.canvas.scale_chart_only),
             Item::new(Command::ToggleInvertedScale, tr!("Invert scale"))
@@ -1162,30 +1439,21 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
                     .checked(facts.scale_mode == mode)
             })
             .collect(),
-        // TradingView files the price's parts under these two.
+        vec![Item::new(
+            Command::ToggleAxis(AxisOption::ScaleLeft),
+            if facts.canvas.scale_left {
+                tr!("Move scale to right")
+            } else {
+                tr!("Move scale to left")
+            },
+        )],
         vec![
-            Item::submenu(
-                tr!("Labels"),
-                vec![
-                    Entry::Item(
-                        Item::new(Command::ToggleLastPriceLabel, tr!("Last price label"))
-                            .checked(facts.canvas.last_price_label),
-                    ),
-                    Entry::Item(
-                        Item::new(Command::ToggleBarCountdown, tr!("Countdown to bar close"))
-                            .checked(facts.canvas.bar_countdown)
-                            .disabled_unless(facts.bar_countdown_eligible, no_bar_countdown()),
-                    ),
-                ],
-            ),
-            Item::submenu(
-                tr!("Lines"),
-                vec![Entry::Item(
-                    Item::new(Command::ToggleLastPriceLine, tr!("Last price line"))
-                        .checked(facts.canvas.last_price_line),
-                )],
-            ),
+            Item::submenu(tr!("Labels"), grouped(vec![labels])),
+            Item::submenu(tr!("Lines"), grouped(vec![lines])),
+            option(AxisOption::Plus),
         ],
+        session_submenu(facts).into_iter().collect(),
+        vec![Item::new(Command::OpenAxisSettings, tr!("More settings…"))],
     ])
 }
 
@@ -1261,6 +1529,9 @@ fn pane(instance: u64, facts: &Facts) -> Vec<Entry> {
         Item::new(Command::PineLogs(instance), tr!("Pine logs")),
         Item::new(Command::OpenPineStudio, tr!("Open Pine Studio")),
     ];
+    if let Some(below) = pane.tables_below {
+        script.insert(2, table_destination(instance, below));
+    }
     if let Some(reset) = reset {
         script.insert(1, reset);
     }
@@ -1366,7 +1637,12 @@ pub fn check(context: &ChartContext, live: &Live) -> Result<(), Stale> {
         return Err(Stale::ChartChanged);
     }
     let present = match &context.target {
-        Target::Background | Target::PriceAxis | Target::TimeAxis | Target::StatusLine => true,
+        Target::Background
+        | Target::PriceAxis
+        | Target::TimeAxis
+        | Target::StatusLine
+        | Target::SymbolActions
+        | Target::Legends => true,
         Target::Pane { instance } => live.instances.contains(instance),
         Target::Indicator { key } => match key {
             IndicatorKey::BuiltIn(kind) => live.built_ins.contains(kind),

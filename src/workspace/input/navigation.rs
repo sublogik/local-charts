@@ -130,7 +130,7 @@ impl ChartWorkspace {
             }) {continue;}
             let chart = &mut self.charts[index];
             let cut = self.replay.cut_for(chart, self.shared_timeframe);
-            let bars = crate::workspace::chart::displayed_candles(&chart.candles, cut);
+            let bars = chart.adjustment.display(&chart.candles, cut);
             chart.chart.navigate_by_key(movement, bars);
             return true;
         }

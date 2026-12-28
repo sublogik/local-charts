@@ -237,6 +237,9 @@ impl Panel {
                     self.previous_scans.remove(&oldest);
                 }
                 self.previous_scans.insert(key, (self.scan_clock, current));
+                if self.prefs.flash_changes {
+                    self.view.completed_scan(ctx, key, &self.progress.rows);
+                }
             }
         }
         let previous = self.prefs.clone();
@@ -281,6 +284,13 @@ impl Panel {
         );
         if !self.prefs.same_request(&previous) {
             self.reset();
+        } else if !previous.flash_changes
+            && self.prefs.flash_changes
+            && self.daily.is_none()
+            && self.progress.completed
+        {
+            self.view
+                .completed_scan(ctx, scan_key(&self.prefs), &self.progress.rows);
         }
         result
     }
@@ -482,11 +492,13 @@ impl ChartWorkspace {
                 Ok((latest, ok)) => {
                     self.screener.prefs.saved = latest;
                     if !ok {
+                        self.screener.prefs.pinned_screens = before_prefs.pinned_screens;
                         self.screener.error=Some(tr!("Another window changed this screen. Save your edits under a new name.").to_owned());
                     }
                 }
                 Err(e) => {
                     self.screener.prefs.saved = before;
+                    self.screener.prefs.pinned_screens = before_prefs.pinned_screens;
                     self.screener.error = Some(tr!("Could not save it: {error}", error = e));
                 }
             }

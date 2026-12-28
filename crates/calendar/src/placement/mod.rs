@@ -54,6 +54,16 @@ fn still_ahead(release: &EconomicEvent, now_ms: i64) -> bool {
     }
 }
 
+/// What the chart or calendar can disclose at this instant. A date-only release has
+/// no verifiable publication time. In replay, use the same end of day as the marker
+/// filter. Live views may show an actual as soon as the provider supplies it.
+pub fn actual_at(release: &EconomicEvent, now_ms: i64, replay: bool) -> Option<f64> {
+    if replay && !release.exact_time && still_ahead(release, now_ms) {
+        return None;
+    }
+    release.actual.filter(|_| release.at_ms <= now_ms)
+}
+
 fn start_of_date(at_ms: i64) -> i64 {
     at_ms.div_euclid(DAY_MS) * DAY_MS
 }

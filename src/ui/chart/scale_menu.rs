@@ -1,21 +1,12 @@
-//! The price-scale button in the corner where a chart's price axis meets its time axis, and the
-//! menu it opens: Regular, Percent, Indexed to 100 and Logarithmic, one of them checked.
-//!
-//! The button belongs to one chart card and reports the mode picked. The workspace sets it
-//! (`ChartWorkspace::set_scale_mode`), the same way the shortcuts and the price-axis menu do, so
-//! there is one path and no state in the menu itself. The corner is already a dead zone for the
-//! chart's gestures, so the button takes no drag from the axes.
-
-use crate::i18n::tr;
-use crate::model::chart::price_scale::{PriceScaleMode, ScalePick};
+//! The Auto toggle and price-scale menu where the axes meet. Both read the live
+//! price viewport, including changes from gestures and the right-click menu.
+use crate::i18n::{tr, tr_c};
+use crate::model::chart::price_scale::PriceScaleMode;
 use crate::ui::icons::{self, Icon};
-use crate::ui::{accessibility, kit, shortcut, theme};
+use crate::ui::{accessibility, theme};
 use eframe::egui::{
-    self, Color32, CursorIcon, Id, Key, Modifiers, Pos2, Rect, RectAlign, Sense, Ui, Vec2,
+    Align2, Color32, CursorIcon, FontId, Id, Painter, Pos2, Rect, Role, Sense, Ui, Vec2,
 };
-
-/// The rows of the menu: the modes, then the switch that turns the scale over.
-const ROWS: usize = PriceScaleMode::ALL.len() + 1;
 
 const BUTTON: f32 = 20.0;
 /// Space kept between the button and the axes' lines.
@@ -28,30 +19,9 @@ pub fn id(chart_id: u64) -> Id {
     Id::unique(("scale-menu", chart_id))
 }
 
-/// The menu's own id: what egui derives from the button's response (`Popup::default_response_id`).
-fn popup_id(button: Id) -> Id {
-    button.with("popup")
-}
-
-/// Whether the menu of chart `chart_id` is open.
-pub fn is_open(ctx: &egui::Context, chart_id: u64) -> bool {
-    egui::Popup::is_id_open(ctx, popup_id(id(chart_id)))
-}
-
-/// Closes the open menu on Escape and spends the key, so that it does not also deselect a
-/// drawing, disarm a tool or end a draft behind the menu. egui's popup closes on any Escape
-/// without taking it.
-pub fn close_on_escape(ctx: &egui::Context, chart_id: u64) {
-    if is_open(ctx, chart_id)
-        && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
-    {
-        egui::Popup::close_id(ctx, popup_id(id(chart_id)));
-    }
-}
-
-/// The corner cell: right of the plot and under it, `main` being the chart above its panes.
+/// The corner cell under the price scale, above the script panes.
 pub fn corner(plot: Rect, main: Rect) -> Option<Rect> {
-    let cell = Rect::from_min_max(Pos2::new(plot.right(), plot.bottom()), main.max);
+    let cell = super::price_text::PriceAxis::new(plot, main).band(plot.bottom(), main.bottom());
     (cell.width() >= MIN_CELL && cell.height() >= MIN_CELL && plot.width() > 0.0).then_some(cell)
 }
 
@@ -61,6 +31,106 @@ fn button_rect(cell: Rect) -> Rect {
         .min(cell.width() - 2.0 * MARGIN)
         .min(cell.height() - 2.0 * MARGIN);
     Rect::from_center_size(cell.center(), Vec2::splat(side.max(0.0)))
+}
+
+pub enum Pick {
+    Menu(Pos2),
+    ToggleAuto,
+}
+
+const AUTO_FONT: f32 = 10.5;
+
+fn auto_label() -> &'static str {
+    tr_c!("price scale button", "Auto")
+}
+
+/// Reserve both hit areas when laying out the price labels. Sessions keep
+/// their own width next to the plot. Neither button covers a time label.
+pub fn width(painter: &Painter) -> f32 {
+    let label = painter.layout_no_wrap(
+        auto_label().to_owned(),
+        FontId::proportional(AUTO_FONT),
+        Color32::WHITE,
+    );
+    label.size().x.ceil() + 8.0 + BUTTON + 2.0 * MARGIN
+}
+
+/// The menu always stays on the outside edge. If space runs out during a
+/// resize, leave the complete menu accessible even without its shortcut.
+pub(super) fn split(cell: Rect, left: bool) -> (Option<Rect>, Rect) {
+    let inner = cell.shrink(MARGIN);
+    if inner.width() < BUTTON + 16.0 {
+        return (None, button_rect(cell));
+    }
+    let mut auto = inner;
+    let x = if left {
+        auto.set_left(inner.left() + BUTTON);
+        inner.left() + BUTTON * 0.5
+    } else {
+        auto.set_right(inner.right() - BUTTON);
+        inner.right() - BUTTON * 0.5
+    };
+    let h = BUTTON.min(inner.height());
+    let auto = Rect::from_center_size(auto.center(), Vec2::new(auto.width(), h));
+    let gear = Rect::from_center_size(Pos2::new(x, inner.center().y), Vec2::new(BUTTON, h));
+    (Some(auto), gear)
+}
+
+fn auto_help(on: bool, free: bool) -> &'static str {
+    if !on {
+        tr!(
+            "Auto is off. Drag in any direction. Click Auto or double-click the price scale to fit the visible bars again."
+        )
+    } else if free {
+        tr!(
+            "Auto is on. Prices fit the visible bars. Free panning is enabled, so dragging vertically switches to manual scaling."
+        )
+    } else {
+        tr!(
+            "Auto is on. Prices fit the visible bars as you pan horizontally. Drag the price scale or click Auto to pan freely."
+        )
+    }
+}
+
+fn auto_button(ui: &mut Ui, id: Id, rect: Rect, on: bool, free: bool) -> bool {
+    let help = auto_help(on, free);
+    let response = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_ui(|ui| {
+            ui.set_max_width(254.0);
+            ui.label(help);
+        });
+    let response = accessibility::selected_as(response, Role::CheckBox, help, on);
+    let hover = response.hovered() || response.has_focus();
+    let fill = if response.is_pointer_button_down_on() || (hover && on) {
+        theme::ink(40)
+    } else if on || hover {
+        theme::ink(22)
+    } else {
+        Color32::TRANSPARENT
+    };
+    ui.painter().rect_filled(rect, 4.0, fill);
+    let ink = if on || hover {
+        theme::text_primary()
+    } else {
+        theme::text_secondary()
+    };
+    let font = FontId::proportional(AUTO_FONT);
+    let label = if ui
+        .painter()
+        .layout_no_wrap(auto_label().to_owned(), font.clone(), ink)
+        .size()
+        .x
+        <= rect.width()
+    {
+        auto_label()
+    } else {
+        tr_c!("short price scale button", "A")
+    };
+    ui.painter()
+        .text(rect.center(), Align2::CENTER_CENTER, label, font, ink);
+    response.clicked()
 }
 
 /// What the button says about the scale it is for.
@@ -89,9 +159,17 @@ impl ScaleButton {
     }
 }
 
-/// The button in `cell`. Returns what was picked this frame.
-pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<ScalePick> {
-    let rect = button_rect(cell);
+pub fn show(
+    ui: &mut Ui,
+    id: Id,
+    cell: Rect,
+    state: &ScaleButton,
+    left: bool,
+    auto: bool,
+    free: bool,
+) -> Option<Pick> {
+    let (toggle, rect) = split(cell, left);
+    let toggled = toggle.is_some_and(|r| auto_button(ui, id.with("auto"), r, auto, free));
     if rect.width() < 12.0 {
         return None;
     }
@@ -100,13 +178,7 @@ pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Scal
         .on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text(state.tooltip());
     let response = accessibility::label(response, state.tooltip());
-    let popup_id = egui::Popup::default_response_id(&response);
-    let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
-    let focus_id = id.with("focus");
-    if !open {
-        ui.data_mut(|data| data.remove_temp::<Option<usize>>(focus_id));
-    }
-    let fill = if open || response.is_pointer_button_down_on() {
+    let fill = if response.has_focus() || response.is_pointer_button_down_on() {
         theme::ink(26)
     } else if response.hovered() {
         theme::ink(14)
@@ -128,108 +200,10 @@ pub fn show(ui: &mut Ui, id: Id, cell: Rect, state: &ScaleButton) -> Option<Scal
         ink,
     );
 
-    let mut picked = None;
-    // Sized to the rows and their shortcuts, and only worked out while the menu is open.
-    if open || response.clicked() {
-        let hints: Vec<Option<String>> = PriceScaleMode::ALL
-            .into_iter()
-            .map(|mode| shortcut::scale_mode(mode).map(|shortcut| shortcut.label()))
-            .collect();
-        let invert_hint = shortcut::SCALE_INVERT.label();
-        let mut rows: Vec<(&str, Option<&str>)> = PriceScaleMode::ALL
-            .into_iter()
-            .zip(&hints)
-            .map(|(mode, hint)| (mode.label(), hint.as_deref()))
-            .collect();
-        rows.push((tr!("Invert scale"), Some(&invert_hint)));
-        let width = kit::menu_width_for_rows(ui, &rows, 0.0);
-        kit::menu_popup(&response)
-            .align(RectAlign::TOP_END)
-            .gap(4.0)
-            .width(width)
-            .show(|ui| picked = menu(ui, focus_id, state, width));
-    }
-    picked
-}
-
-/// The rows, with the keyboard's highlight: none until the arrows or the pointer set it, then the
-/// arrows move it (the first Down lands on the first row, the first Up on the last, and both
-/// wrap), Enter or Space picks it, and the pointer moves it as it moves.
-fn menu(ui: &mut Ui, focus_id: Id, state: &ScaleButton, width: f32) -> Option<ScalePick> {
-    kit::menu_scope(ui, 0.0);
-    ui.set_width(width - kit::MENU_FRAME_MARGIN);
-    let mut focus = ui
-        .data(|data| data.get_temp::<Option<usize>>(focus_id))
-        .flatten();
-    let (down, up, confirm) = ui.input_mut(|input| {
-        (
-            input.consume_key(Modifiers::NONE, Key::ArrowDown),
-            input.consume_key(Modifiers::NONE, Key::ArrowUp),
-            input.consume_key(Modifiers::NONE, Key::Enter)
-                || input.consume_key(Modifiers::NONE, Key::Space),
-        )
-    });
-    if down || up {
-        focus = Some(step(focus, ROWS, down, up));
-    }
-    let pointer_moved = ui.input(|input| input.pointer.delta() != Vec2::ZERO);
-
-    let mut picked = None;
-    for (index, mode) in PriceScaleMode::ALL.into_iter().enumerate() {
-        let label = shortcut::scale_mode(mode).map(|shortcut| shortcut.label());
-        let row = kit::menu_row(
-            ui,
-            kit::MenuRow {
-                checked: state.mode == mode,
-                shortcut: label.as_deref(),
-                focused: focus == Some(index),
-                ..kit::MenuRow::new(mode.label())
-            },
-        );
-        if row.hovered() && pointer_moved {
-            focus = Some(index);
-        }
-        let row = if mode.is_logarithmic() && state.waiting_for_prices() {
-            row.on_hover_text(tr!("Needs prices above zero; drawn linear until then."))
-        } else {
-            row
-        };
-        if row.clicked() || (confirm && focus == Some(index)) {
-            picked = Some(ScalePick::Mode(mode));
-            ui.close();
-        }
-    }
-    kit::menu_separator(ui);
-    let invert = ROWS - 1;
-    let label = shortcut::SCALE_INVERT.label();
-    let row = kit::menu_row(
-        ui,
-        kit::MenuRow {
-            checked: state.inverted,
-            shortcut: Some(&label),
-            focused: focus == Some(invert),
-            ..kit::MenuRow::new(tr!("Invert scale"))
-        },
-    );
-    if row.hovered() && pointer_moved {
-        focus = Some(invert);
-    }
-    if row.clicked() || (confirm && focus == Some(invert)) {
-        picked = Some(ScalePick::ToggleInverted);
-        ui.close();
-    }
-    ui.data_mut(|data| data.insert_temp(focus_id, focus));
-    picked
-}
-
-/// Where the highlight goes from `from` on Down or Up (Down wins if both): the next row, or the
-/// first for Down and the last for Up when there is none yet, wrapping at both ends.
-fn step(from: Option<usize>, count: usize, down: bool, up: bool) -> usize {
-    let by = i32::from(down) - i32::from(up);
-    match from {
-        Some(index) => (index as i32 + by).rem_euclid(count as i32) as usize,
-        None if down => 0,
-        None => count - 1,
+    if toggled {
+        Some(Pick::ToggleAuto)
+    } else {
+        response.clicked().then_some(Pick::Menu(rect.center()))
     }
 }
 
@@ -262,17 +236,6 @@ mod tests {
     }
 
     #[test]
-    fn the_keyboard_highlight_wraps_both_ways() {
-        assert_eq!(step(Some(0), 4, false, true), 3);
-        assert_eq!(step(Some(3), 4, true, false), 0);
-        assert_eq!(step(Some(1), 4, true, false), 2);
-        // With nothing highlighted yet, Down starts at the top and Up at the bottom.
-        assert_eq!(step(None, 4, true, false), 0);
-        assert_eq!(step(None, 4, false, true), 3);
-        assert_eq!(ROWS, 5, "four modes and the switch");
-    }
-
-    #[test]
     fn a_logarithmic_choice_that_cannot_be_drawn_says_so() {
         let ok = ScaleButton {
             mode: PriceScaleMode::Logarithmic,
@@ -294,145 +257,5 @@ mod tests {
             logarithmic_drawn: false,
         };
         assert!(!percent.waiting_for_prices());
-    }
-
-    const SCREEN: Vec2 = vec2(900.0, 700.0);
-
-    struct Frames {
-        ctx: egui::Context,
-        time: f64,
-    }
-
-    impl Frames {
-        fn new() -> Self {
-            Self {
-                ctx: egui::Context::default(),
-                time: 0.0,
-            }
-        }
-
-        fn run(&mut self, events: Vec<egui::Event>, state: &ScaleButton) -> Option<ScalePick> {
-            self.time += 0.2;
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)),
-                time: Some(self.time),
-                events,
-                ..Default::default()
-            };
-            let mut picked = None;
-            let cell = corner(plot(), main()).unwrap();
-            let mut output = self.ctx.run_ui(input, |ui| {
-                picked = picked.or(show(ui, Id::unique("scale"), cell, state));
-            });
-            output.textures_delta.clear();
-            picked
-        }
-
-        fn click(&mut self, at: Pos2, state: &ScaleButton) {
-            let button = |pressed| egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
-            self.run(vec![egui::Event::PointerMoved(at)], state);
-            self.run(Vec::new(), state);
-            self.run(vec![button(true)], state);
-            self.run(vec![button(false)], state);
-            self.run(Vec::new(), state);
-        }
-
-        fn key(&mut self, key: Key, state: &ScaleButton) -> Option<ScalePick> {
-            let event = |pressed| egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed,
-                repeat: false,
-                modifiers: Modifiers::NONE,
-            };
-            let first = self.run(vec![event(true), event(false)], state);
-            first.or(self.run(Vec::new(), state))
-        }
-
-        fn menu_open(&self) -> bool {
-            egui::Popup::is_any_open(&self.ctx)
-        }
-    }
-
-    fn button_center() -> Pos2 {
-        button_rect(corner(plot(), main()).unwrap()).center()
-    }
-
-    #[test]
-    fn a_click_opens_the_menu_and_the_keys_pick_a_row() {
-        let state = ScaleButton {
-            mode: PriceScaleMode::Regular,
-            inverted: false,
-            logarithmic_drawn: false,
-        };
-        let mut frames = Frames::new();
-        assert!(!frames.menu_open());
-        frames.click(button_center(), &state);
-        assert!(frames.menu_open(), "a click on the button opens the menu");
-
-        // Nothing is highlighted until a key says so, so Enter alone picks nothing; then three
-        // steps down from the top is Indexed to 100.
-        assert_eq!(frames.key(Key::Enter, &state), None);
-        assert!(frames.menu_open());
-        for _ in 0..3 {
-            assert_eq!(frames.key(Key::ArrowDown, &state), None);
-        }
-        assert_eq!(
-            frames.key(Key::Enter, &state),
-            Some(ScalePick::Mode(PriceScaleMode::IndexedTo100))
-        );
-        frames.run(Vec::new(), &state);
-        assert!(!frames.menu_open(), "choosing a row closes the menu");
-    }
-
-    #[test]
-    fn the_last_row_turns_the_scale_over_and_shows_whether_it_is() {
-        let state = ScaleButton {
-            mode: PriceScaleMode::Regular,
-            inverted: true,
-            logarithmic_drawn: false,
-        };
-        let mut frames = Frames::new();
-        frames.click(button_center(), &state);
-        // From nothing highlighted, Up lands on the last row: the switch below the modes.
-        assert_eq!(frames.key(Key::ArrowUp, &state), None);
-        assert_eq!(
-            frames.key(Key::Enter, &state),
-            Some(ScalePick::ToggleInverted)
-        );
-    }
-
-    #[test]
-    fn escape_closes_the_menu_without_choosing() {
-        let state = ScaleButton {
-            mode: PriceScaleMode::Percent,
-            inverted: false,
-            logarithmic_drawn: true,
-        };
-        let mut frames = Frames::new();
-        frames.click(button_center(), &state);
-        assert!(frames.menu_open());
-        assert_eq!(frames.key(Key::Escape, &state), None);
-        frames.run(Vec::new(), &state);
-        assert!(!frames.menu_open());
-    }
-
-    #[test]
-    fn a_click_outside_closes_the_menu() {
-        let state = ScaleButton {
-            mode: PriceScaleMode::Regular,
-            inverted: false,
-            logarithmic_drawn: true,
-        };
-        let mut frames = Frames::new();
-        frames.click(button_center(), &state);
-        assert!(frames.menu_open());
-        frames.click(Pos2::new(40.0, 40.0), &state);
-        assert!(!frames.menu_open());
     }
 }

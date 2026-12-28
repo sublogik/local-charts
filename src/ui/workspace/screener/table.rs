@@ -277,7 +277,7 @@ impl Column {
     }
 }
 
-fn compact(value: f64) -> String {
+pub(super) fn compact(value: f64) -> String {
     for (scale, suffix) in [(1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")] {
         if value >= scale {
             let v = value / scale;
@@ -553,7 +553,7 @@ fn ticker(ui: &Ui, r: Rect, row: &Row) {
     }
 }
 
-fn dollar_gap(d: Distance) -> String {
+pub(super) fn dollar_gap(d: Distance) -> String {
     let mut gap = ma::gap(d, true);
     gap.insert(usize::from(gap.starts_with(['+', '-'])), '$');
     gap
@@ -795,7 +795,24 @@ pub(super) struct Selection {
 }
 
 impl Selection {
-    fn keys(&mut self, ui: &Ui, displayed: &[&Row]) -> (Option<super::Action>, Option<usize>) {
+    pub(super) fn contains(&self, ticker: &String) -> bool {
+        self.group.contains(self.cursor.as_ref(), ticker)
+    }
+
+    pub(super) fn click(&mut self, ticker: &String, command: bool) -> Option<super::Action> {
+        if command {
+            self.group.toggle(&mut self.cursor, ticker.clone());
+            None
+        } else {
+            Some(super::Action::Chart(ticker.clone()))
+        }
+    }
+
+    pub(super) fn keys(
+        &mut self,
+        ui: &Ui,
+        displayed: &[&Row],
+    ) -> (Option<super::Action>, Option<usize>) {
         use kit::row_keys::Intent;
         if !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
             return (None, None);
@@ -830,6 +847,80 @@ impl Selection {
     }
 }
 
+/// Only two complete batches, keyed by request and then ticker. File scans can
+/// hold 50k rows so never retain copies for this short animation.
+#[derive(Default)]
+pub(super) struct Flashes {
+    latest: Option<(u64, Vec<Row>)>,
+    previous: std::collections::HashMap<String, Row>,
+    started: f64,
+}
+
+impl Flashes {
+    pub(super) fn complete(&mut self, key: u64, rows: &[Row], now: f64) {
+        self.cancel();
+        if rows.len() > crate::service::screener::LIMIT {
+            self.latest = None;
+            return;
+        }
+        if let Some((old_key, old_rows)) = self.latest.replace((key, rows.to_vec()))
+            && key == old_key
+        {
+            self.previous.extend(
+                old_rows
+                    .into_iter()
+                    .map(|row| (row.stock.ticker.clone(), row)),
+            );
+            self.started = now;
+        }
+    }
+    pub(super) fn cancel(&mut self) {
+        self.previous.clear();
+    }
+
+    fn opacity(&mut self, now: f64) -> f32 {
+        let weight = 1.0 - ((now - self.started).max(0.) / 0.9) as f32;
+        if weight <= 0. {
+            self.cancel();
+        }
+        if self.previous.is_empty() { 0. } else { weight }
+    }
+
+    fn movement(col: Column, row: &Row, prev: &Row, sort: &Sort) -> Option<f64> {
+        match col {
+            Ticker
+            | Closest
+            | Day
+            | Trend
+            | MatchingMas
+            | Study(Field {
+                metric: Metric::Candle | Metric::CrossEma | Metric::CrossSma,
+                ..
+            }) => return None,
+            Level | Percent | Dollars if Closest.value(row, sort) != Closest.value(prev, sort) => {
+                return None;
+            }
+            Cap if !matches!(
+                (row.stock.cap, prev.stock.cap),
+                (MarketCap::Millions(_), MarketCap::Millions(_))
+            ) =>
+            {
+                return None;
+            }
+            _ => (),
+        }
+        let delta = col.value(row, sort)? - col.value(prev, sort)?;
+        if delta == 0. || !delta.is_finite() {
+            return None;
+        }
+        // Never suggest the number changed when it rounds to the same label.
+        if !matches!(col, Sma(_)) && col.text(row, sort).0 == col.text(prev, sort).0 {
+            return None;
+        }
+        Some(delta)
+    }
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     displayed: Vec<&Row>,
@@ -840,6 +931,8 @@ pub(super) fn show(
     let section = view.section;
     let sort = &mut view.sort;
     let selection = &mut view.selection;
+    let flashes = &mut view.flashes;
+    let opacity = flashes.opacity(ui.input(|i| i.time));
     let (mut pick, scroll_to) = selection.keys(ui, &displayed);
     let viewport = ui.available_width();
     let filters = prefs.filters();
@@ -995,9 +1088,8 @@ pub(super) fn show(
                             egui::WidgetInfo::labeled(egui::Role::Button, true, &row.stock.ticker)
                         });
                         let ticker_id = &row.stock.ticker;
-                        let selected = selection
-                            .group
-                            .contains(selection.cursor.as_ref(), ticker_id);
+                        let selected = selection.contains(ticker_id);
+                        let prior = flashes.previous.get(ticker_id);
                         if selected || hit.hovered() || hit.has_focus() {
                             ui.painter().rect_filled(
                                 rect,
@@ -1006,13 +1098,7 @@ pub(super) fn show(
                             );
                         }
                         if hit.clicked() {
-                            if ui.input(|i| i.modifiers.command) {
-                                selection
-                                    .group
-                                    .toggle(&mut selection.cursor, ticker_id.clone());
-                            } else {
-                                pick = Some(super::Action::Chart(ticker_id.clone()));
-                            }
+                            pick = selection.click(ticker_id, ui.input(|i| i.modifiers.command));
                         }
                         ui.painter().hline(rect.x_range(), rect.bottom(), line);
                         let old = ui.clip_rect();
@@ -1024,6 +1110,18 @@ pub(super) fn show(
                         for (c, w, _) in &columns[1..] {
                             let r = cell(rect, x, *w);
                             if ui.is_rect_visible(r) {
+                                if let Some(prev) = prior
+                                    && let Some(change) = Flashes::movement(*c, row, prev, sort)
+                                {
+                                    ui.painter().rect_filled(
+                                        r.shrink(1.),
+                                        2.,
+                                        ma::ink(change).gamma_multiply(opacity * 0.29),
+                                    );
+                                    ui.ctx().request_repaint_after(
+                                        std::time::Duration::from_millis(33),
+                                    );
+                                }
                                 values(ui, r, *c, row, sort, hits);
                                 if hits != 0
                                     && *c == MatchingMas
@@ -1207,5 +1305,31 @@ mod tests {
         sort.group = Some((group, 0.25));
         assert_eq!(column.value(&row, &sort), None);
         assert_eq!(Closest.value(&row, &sort), Some(0.0));
+    }
+
+    #[test]
+    fn flashes_only_compare_available_values_for_matching_symbols_and_requests() {
+        let mut rows = super::super::tests::sample_rows();
+        let mut flashes = Flashes::default();
+        flashes.complete(1, &rows, 0.);
+        assert_eq!(flashes.opacity(0.), 0.);
+        rows.reverse();
+        rows[0].data.price += 1.;
+        rows[0].extended.pre_change = Some(4.);
+        flashes.complete(1, &rows, 2.);
+        let sort = Sort::default();
+        assert!(flashes.opacity(2.1) > 0.);
+        let prior = &flashes.previous["ABC"];
+        assert_eq!(prior.stock.ticker, "ABC");
+        assert_eq!(Flashes::movement(Price, &rows[0], prior, &sort), Some(1.));
+        assert_eq!(Flashes::movement(PreChange, &rows[0], prior, &sort), None);
+        assert_eq!(
+            Flashes::movement(Price, &rows[1], &flashes.previous["XYZ"], &sort),
+            None
+        );
+        assert_eq!(flashes.opacity(3.), 0.);
+        assert!(flashes.previous.is_empty());
+        flashes.complete(2, &rows, 4.);
+        assert_eq!(flashes.opacity(4.), 0.);
     }
 }

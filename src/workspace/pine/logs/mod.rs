@@ -237,7 +237,7 @@ impl ChartWorkspace {
         self.focus_chart(chart_id);
         let chart = &mut self.charts[index];
         let replay_ms = self.replay.cut_for(chart, self.shared_timeframe);
-        let candles = displayed_candles(&chart.candles, replay_ms);
+        let candles = chart.adjustment.display(&chart.candles, replay_ms);
         match chart.chart.scroll_to_time(time_ms, candles) {
             Scrolled::Done => {}
             Scrolled::BeforeHistory => self.say(

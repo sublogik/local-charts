@@ -25,6 +25,55 @@ pub(super) fn fitting(widths: &[f32], gap: f32, max_width: f32) -> usize {
 }
 
 impl ChartCard {
+    /// Reserve a status row for independently selected fields, even with OHLC off.
+    /// The volume study already carries its own value while its legend is visible.
+    pub(super) fn has_values_line(
+        &self,
+        data: &frame::FrameData<'_>,
+        layout: &frame::FrameLayout<'_>,
+    ) -> bool {
+        let status = self.appearance.canvas.status_line;
+        let volume_in_legend = data.indicators.show_volume
+            && !data.indicators.hide_volume
+            && status.values
+            && !self.legend_collapsed
+            && !data.line;
+        layout.main_visible
+            && !data.bars.is_empty()
+            && (layout.style.ohlc_readout
+                || status.day_change
+                || (self.appearance.canvas.volume_readout()
+                    && self.has_volume(data.source)
+                    && !volume_in_legend))
+    }
+
+    /// The latest market candle, even when the pointer is reading an older bar.
+    /// Only use a full previous trading-day close from the candles themselves.
+    /// This never subscribes for an extra quote or uses today's feed on a replay.
+    pub(super) fn latest_day_change(
+        &self,
+        data: &frame::FrameData<'_>,
+        grid: Grid,
+    ) -> Option<BarChange> {
+        if !self.appearance.canvas.status_line.day_change
+            || self.series_cutoff.is_some()
+            || data.source.is_prediction_market()
+        {
+            return None;
+        }
+        let last = data.candles.last()?;
+        let previous = super::levels::previous_bar_close(
+            data.candles,
+            self.timeframe?,
+            grid,
+            data.source.is_us_stock(data.symbol),
+        )?;
+        let color = self
+            .bar_colors(data.chart_type)
+            .segment(previous, last.close);
+        BarChange::new(last, Some(previous), color)
+    }
+
     /// Paints the line for the bar `bar` names (its index among `info`'s, the bar and the close
     /// before it) at the top of `area`, the plot under the header. Returns where it ends, or
     /// `area`'s top when there is no room for it.
@@ -35,7 +84,7 @@ impl ChartCard {
         style: &CanvasStyle,
         info: &CrosshairBars,
         (index, candle, previous_close): (usize, &Kline, Option<f64>),
-        show_volume: bool,
+        (show_volume, daily): (bool, Option<BarChange>),
     ) -> f32 {
         if area.height() < LINE_HEIGHT {
             return area.top();
@@ -45,7 +94,20 @@ impl ChartCard {
         let galleys: Vec<_> = self
             .line_items(info, index, candle, show_volume)
             .into_iter()
-            .map(|(label, value)| {
+            .map(|(label, value)| (label, value, color))
+            .chain(self.appearance.canvas.status_line.day_change.then(|| {
+                let (value, ink) = daily.map_or_else(
+                    || {
+                        (
+                            crate::model::watchlist::quote::MISSING.to_owned(),
+                            style.text_color,
+                        )
+                    },
+                    |change| (change.text(Some(self.price_format())), change.color),
+                );
+                (Timeframe::DAY_1.label(), value, ink)
+            }))
+            .map(|(label, value, color)| {
                 let mut job = egui::text::LayoutJob::default();
                 job.append(
                     &format!("{label} "),

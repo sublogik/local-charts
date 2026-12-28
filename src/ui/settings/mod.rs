@@ -10,6 +10,8 @@ pub mod art;
 pub mod broker_words;
 pub mod brokers;
 pub mod card;
+mod clock;
+pub(crate) use clock::{chart_clock, fixed_zone, label as timezone_label};
 pub mod connection_test;
 pub mod data_sources;
 pub(crate) mod desktop_preferences;

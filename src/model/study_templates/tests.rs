@@ -97,7 +97,34 @@ fn copying_an_indicator_to_every_template_does_not_replace_the_other_indicators(
     source.scripts[0]
         .inputs
         .insert("length".into(), StoredInput::Int(8));
-    book.copy_to_all(&source, Study::Script(0));
+    let ids = book
+        .entries
+        .iter()
+        .map(|entry| entry.id)
+        .collect::<Vec<_>>();
+    let study = Study::Script(0);
+    assert_eq!(
+        book.entries[0].studies.copy_effect(&source, study),
+        Some(CopyEffect::Update)
+    );
+    assert_eq!(
+        book.entries[2].studies.copy_effect(&source, study),
+        Some(CopyEffect::Add)
+    );
+    book.preferred = Some(Choice::Saved(ids[1]));
+    let before = book.clone();
+    assert_eq!(book.copy_to(&source, study, &[]), 0);
+    assert_eq!(book.copy_to(&source, Study::Script(99), &ids), 0);
+    assert_eq!(book, before);
+    assert_eq!(
+        book.copy_to(&source, study, &[ids[0], ids[2], ids[0], 99]),
+        2
+    );
+    assert_eq!(book.entries[1], before.entries[1]);
+    assert_eq!(book.preferred, before.preferred);
+    assert_eq!(book.entries[0].studies.copy_effect(&source, study), None);
+    assert_eq!(book.copy_to(&source, study, &ids), 1);
+    assert_eq!(book.copy_to(&source, study, &ids), 0);
     assert_eq!(
         book.entries
             .iter()
@@ -109,11 +136,60 @@ fn copying_an_indicator_to_every_template_does_not_replace_the_other_indicators(
         assert_eq!(t.studies.scripts[0].inputs, source.scripts[0].inputs);
     }
     source.native.visible_volume_profile = true;
+    source.native.hide_volume_profile = true;
     source.native.profile.rows = 42;
-    book.copy_to_all(&source, Study::Profile);
+    assert_eq!(book.copy_to(&source, Study::Profile, &ids), 3);
+    assert_eq!(book.copy_to(&source, Study::Profile, &ids), 0);
     assert!(
         book.entries
             .iter()
-            .all(|t| t.studies.native.profile.rows == 42)
+            .all(|t| t.studies.native.profile.rows == 42
+                && t.studies.native.hide_volume_profile
+                && t.studies.native.visible_volume_profile)
     );
+    assert_eq!(
+        book.entries
+            .iter()
+            .map(|t| t.studies.count())
+            .collect::<Vec<_>>(),
+        [4, 3, 2]
+    );
+}
+
+#[test]
+fn copying_the_second_rsi_updates_the_right_instance_and_can_be_repeated() {
+    let mut source = Starter::Momentum.studies(Timeframe::DAY_1);
+    source.add(source.scripts[0].clone());
+    let mut book = Book::default();
+    let populated = book.save(None, "Two copies", source.clone()).unwrap();
+    let blank = book.save(None, "None yet", Studies::default()).unwrap();
+    let first = source.scripts[0].clone();
+    let pane = &mut book.entries[0].studies.scripts[2].pane;
+    pane.collapsed = true;
+    pane.share = Some(0.16);
+    let recipient = *pane;
+    assert_eq!(
+        book.entries[0]
+            .studies
+            .copy_effect(&source, Study::Script(2)),
+        None
+    );
+    source.scripts[2]
+        .inputs
+        .insert("length".into(), StoredInput::Int(29));
+    assert_eq!(
+        book.copy_to(&source, Study::Script(2), &[populated, blank]),
+        2
+    );
+    let saved = &book.entries[0].studies.scripts;
+    assert_eq!(saved[0], first);
+    assert_eq!(saved[2].pane, recipient);
+    assert_eq!(saved[2].inputs, source.scripts[2].inputs);
+    assert_eq!(saved[2].id, source.scripts[2].id);
+    assert_eq!(book.entries[1].studies.scripts[0].id, 1);
+    assert_eq!(
+        book.copy_to(&source, Study::Script(2), &[populated, blank]),
+        0
+    );
+    assert_eq!(book.entries[1].studies.count(), 1);
 }

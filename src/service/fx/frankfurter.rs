@@ -10,6 +10,7 @@ pub(super) const QUOTES: &str = "EUR,GBP,JPY,CHF,CAD,VND";
 pub(super) fn parse_frankfurter(body: &str) -> Result<Vec<(Option<String>, String, f64)>, FxError> {
     #[derive(Deserialize)]
     struct Item {
+        base: Option<String>,
         date: Option<String>,
         quote: String,
         rate: f64,
@@ -18,6 +19,7 @@ pub(super) fn parse_frankfurter(body: &str) -> Result<Vec<(Option<String>, Strin
         .map_err(|_| FxError::InvalidResponse("Frankfurter".to_owned()))?;
     Ok(items
         .into_iter()
+        .filter(|item| item.base.as_deref().is_none_or(|code| code == "USD"))
         .map(|item| (item.date, item.quote, item.rate))
         .collect())
 }

@@ -58,9 +58,8 @@ The formulas are TradingView's published ones ("How to use long and short positi
 
 - Risk size: the risk percentage of the account, or the amount typed.
 - Quantity (in lots): the smaller of the **risk quantity** `risk size / (stop distance x point value) / lot`
-  and the **leverage quantity** `account x leverage / (entry x point value) / lot`, rounded to the
-  quantity precision. TradingView words the second as "divided by entry price, times point value, divided by
-  lot size"; with a lot of one the readings agree, and this one keeps a quantity's unit. The
+  and the **leverage quantity** `account x leverage / (entry x point value) / lot`, rounded down
+  to the selected number of decimal places so the displayed quantity stays within both limits. The
   point value is the market's, in money (`DataSource::money_point_value`): a future's contract
   size, an option's hundred, else one. A price in US cents is sized in dollars.
 - Profit at the target is `distance x quantity x point value x lot`, the loss at the stop the same with
@@ -108,6 +107,11 @@ The formulas are TradingView's published ones ("How to use long and short positi
   Levels do not cross: target and stop stop a tick from the entry, and the entry a tick inside them
   (measured the same day). The left and right edges may cross.
 
+Choose **Reverse** from an unlocked position's floating toolbar or right-click menu to switch
+between long and short. The target and stop exchange roles. The entry, time span, account
+inputs, group and style stay in place. A single undo restores the original drawing. This
+feature acts only on a hypothetical drawing.
+
 Stats show while the position is selected (**doc**: "always show stats" off means so); "Always show
 stats" and "Compact stats" are settings, and so are the account (default 1,000), lot (1), risk (25 %
 of the account or an amount), leverage (1) and quantity precision (**lib** defaults). The tags are
@@ -115,7 +119,9 @@ of the account or an amount), leverage (1) and quantity precision (**lib** defau
 `Long (hypothetical)`, the P&L, the quantity and the reward over risk.
 
 **Position forecast** is the source, the target and what happens between. It shows the source's price
-and the target's price change, percentage, bars and time; once the bars have reached the target it
+and the target price, change, percentage, bars and time. The percentage is omitted for a zero
+starting price. An earlier target or a missing start in the loaded history is called out. Once
+the bars have reached the target it
 says Success, and once the time has run out without that, Failure (**inferred**: TradingView says the forecast "will
 automatically be deemed a success or a failure" and not how). The bars judged are those that opened after the
 source's time and no later than the target's; none, or a source before the first loaded bar, and it says neither.
@@ -170,9 +176,11 @@ Price range, Date range and Date and price range read two anchors. The label pri
   of the chart's last printed price place (see Ticks above).
 - **Bars** counts both ends (`5 bars`) from the bars the chart draws; **time** is the elapsed time
   between the anchors, which is not the bars (a market that is shut at weekends has no bars there).
-- **Volume** is the volume of those bars, only when the market has any.
+- **Volume** includes only loaded bars inside the range. A range falling wholly outside the
+loaded bars, missing data or an unavailable total reads **No volume data**.
 
-A price range is a box over the width of the drag, a date range a box over the plot's full height, and a
+Use **Style → Extend left** or **Extend right** to carry a price range to either chart
+edge without changing its anchors or measurements. A date range spans the plot's full height, and a
 date and price range the rectangle between the anchors. The label hangs beyond the box on the side the
 price went (a date range's sits in the middle); a note of the user's sits above it.
 
@@ -262,10 +270,10 @@ move a position's stop and draw another ghost run (each uploads one record), and
   opens the alert editor without saving).
 - **Few contract specifications**: a position takes the market's point value, but no lot size, and its amounts carry
   no currency.
-- **Not offered**: a position's reverse action, its alerts, "Open P&L" for a position whose entry no bar
+- **Not offered**: alerts on position drawings, "Open P&L" for a position whose entry no bar
   has traded, one drawn in the future included (TradingView shows one; here `P&L: —`), the volume
-  profile's developing lines and value labels, anchored VWAP's other band modes, a measurer's extend
-  flags, creating or editing these over MCP.
+  profile's developing lines and value labels, anchored VWAP's other band modes, vertical extension controls
+  on date ranges, creating or editing these over MCP.
 
 ## Tests
 

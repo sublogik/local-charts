@@ -7,10 +7,10 @@ use crate::model::pine::command::{NewScript, ScriptCommand};
 use crate::model::pine::instance::{PineInstance, VisualOrder};
 use crate::model::pine::script::{LocalScript, ScriptType};
 use crate::pine_studio::drawer;
+use crate::ui::chart::settings::rows as card;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::pine::script_catalog;
-use crate::ui::settings::card;
 use crate::ui::theme;
 use eframe::egui::{
     self, Align, Color32, FontId, Id, Layout, Margin, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2,

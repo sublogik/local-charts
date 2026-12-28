@@ -356,7 +356,7 @@ mod placement {
         let band = TagBand {
             top: 100.0,
             bottom: 131.0,
-            left: 0.0,
+            inner: 0.0,
         };
         let placed = place(&[95.0, 105.0, 118.0, 130.0, 140.0], plot(400.0), Some(band));
         clear_of(&placed, band);
@@ -372,7 +372,7 @@ mod placement {
         let band = TagBand {
             top: 150.0,
             bottom: 181.0,
-            left: 0.0,
+            inner: 0.0,
         };
         for ys in [&[185.0][..], &[185.0, 190.0, 195.0][..]] {
             let placed = place(ys, plot, Some(band));
@@ -389,7 +389,7 @@ mod placement {
         let band = TagBand {
             top: 10.0,
             bottom: 41.0,
-            left: 0.0,
+            inner: 0.0,
         };
         let placed = place(&[5.0, 12.0, 30.0], plot, Some(band));
         clear_of(&placed, band);
@@ -403,7 +403,7 @@ mod placement {
         let band = TagBand {
             top: 20.0,
             bottom: 50.0,
-            left: 0.0,
+            inner: 0.0,
         };
         let placed = place(&[10.0, 30.0, 55.0], plot, Some(band));
         assert_eq!(placed.len(), 3);

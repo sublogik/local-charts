@@ -115,7 +115,7 @@ pub fn chips(step: StepKey) -> Vec<&'static str> {
 pub fn why(step: StepKey) -> &'static str {
     match step {
         StepKey::Alpaca => tr!(
-            "US stock data comes from Alpaca. A free account is enough: connect it here. Without one, stock charts use Yahoo Finance."
+            "Alpaca provides US stock prices, dividends and splits. It also verifies companies for SEC filings, even when another feed supplies prices."
         ),
         StepKey::Oanda => {
             tr!("Oanda's markets need an account ID and an access token. A practice account works.")
@@ -134,9 +134,7 @@ pub fn why(step: StepKey) -> &'static str {
         StepKey::MetaTrader => tr!(
             "MetaTrader 5 is running on this computer. Local Charts can chart your broker's symbols from it. It only reads: it never signs in or places orders."
         ),
-        StepKey::SecEdgar => tr!(
-            "Use a valid contact email for SEC filings. Local Charts sends it directly to the SEC with EDGAR requests. You can skip this step."
-        ),
+        StepKey::SecEdgar => crate::ui::settings::sec_edgar::why(),
         StepKey::Sync => tr!(
             "iCloud Sync uses your Apple Account and your own iCloud storage, so there is nothing else to sign up for."
         ),

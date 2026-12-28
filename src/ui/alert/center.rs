@@ -6,6 +6,7 @@
 use super::alert_icon;
 use crate::i18n::{tr, tr_n};
 use crate::model::alert::AlertNotificationPermission;
+use crate::model::alert::batch::{SelectedRule, SelectionChange};
 use crate::model::alert::feed::day_sections;
 use crate::model::alert::pine::PineAlertState;
 use crate::model::alert::{
@@ -91,7 +92,7 @@ pub enum AlertCenterAction {
     /// Watch an alert on this Mac, or stop. A choice about this Mac only; it never syncs.
     SetEvaluateHere(AlertId, bool),
     Duplicate(AlertId),
-    Delete(AlertId),
+    Selected(SelectionChange, Vec<SelectedRule>),
     ClearHistory,
     OpenNotificationSettings,
     CreateScript,
@@ -100,7 +101,6 @@ pub enum AlertCenterAction {
     DuplicateScript(u64),
     UpdateScript(u64),
     OpenScriptChart(u64),
-    DeleteScript(u64, Option<u64>),
     DismissError,
 }
 
@@ -129,17 +129,11 @@ pub struct AlertCenterInput<'a> {
 pub struct AlertCenterState {
     pub tab: AlertTab,
     pub search: String,
-    pending_delete: Option<AlertToDelete>,
+    pending_delete: Vec<SelectedRule>,
     confirming_clear: bool,
     cursor: Option<Id>,
     selection: kit::row_keys::Selection<Id>,
     scroll_to: Option<Id>,
-}
-
-#[derive(Clone, Copy)]
-enum AlertToDelete {
-    Price(AlertId),
-    Script(u64),
 }
 
 impl AlertCenterState {
@@ -159,7 +153,7 @@ impl AlertCenterState {
         self.selection.retain(order.iter());
         if order.is_empty()
             || self.confirming_clear
-            || self.pending_delete.is_some()
+            || !self.pending_delete.is_empty()
             || !kit::focus::chords_reach(ui)
             || kit::focus::any_menu_open(ui.ctx())
             || kit::popover::is_open(ui.ctx())
@@ -203,8 +197,8 @@ impl AlertCenterState {
         }
     }
 
-    pub(super) fn confirm_script_delete(&mut self, id: u64) {
-        self.pending_delete = Some(AlertToDelete::Script(id));
+    pub(super) fn confirm_script_delete(&mut self, row: &ScriptAlertRow) {
+        self.pending_delete = vec![Row::Script(row).selected()];
     }
 }
 
@@ -590,7 +584,7 @@ pub fn show(
         tab => rules_view(ui, state, input, tab, &mut actions),
     }
 
-    delete_dialog(ui.ctx(), state, input, &mut actions);
+    delete_dialog(ui.ctx(), state, &mut actions);
     clear_dialog(ui.ctx(), state, &mut actions);
     actions
 }
@@ -947,6 +941,64 @@ fn condition_chip_parts(chip: &(&'static str, String, Option<bool>)) -> (Icon, C
     (icon, tint)
 }
 
+/// Only explicit actions capture whole rule definitions. Keeping the selection
+/// visible on a busy chart should not clone every selected price alert per frame.
+#[derive(Clone, Copy)]
+enum Row<'a> {
+    Price(&'a PriceAlert),
+    Script(&'a ScriptAlertRow),
+}
+
+impl Row<'_> {
+    fn selected(self) -> SelectedRule {
+        match self {
+            Self::Price(rule) => SelectedRule::Price(Box::new(rule.clone())),
+            Self::Script(rule) => SelectedRule::Script {
+                id: rule.id,
+                revision: rule.revision,
+                state: rule.state,
+                name: rule.name.clone(),
+            },
+        }
+    }
+
+    fn allows(self, change: SelectionChange, now: i64) -> bool {
+        match self {
+            Self::Price(rule) => change.price(rule.state),
+            Self::Script(rule) => change.script(rule.state, rule.revision, rule.expires_at_ms, now),
+        }
+    }
+}
+
+fn selection_bar(ui: &mut egui::Ui, rows: &[Row<'_>], now: i64) -> Option<SelectionChange> {
+    let mut action = None;
+    ui.add_space(8.);
+    padded(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.;
+            ui.label(kit::text(
+                tr!("{count} selected", count = rows.len()),
+                kit::size::CALLOUT,
+                kit::MEDIUM,
+                theme::text_secondary(),
+            ));
+            for (label, change) in [
+                (tr!("Pause"), SelectionChange::Pause),
+                (tr!("Resume"), SelectionChange::Resume),
+                (tr!("Delete…"), SelectionChange::Delete),
+            ] {
+                let count = rows.iter().filter(|row| row.allows(change, now)).count();
+                let title = format!("{label} ({count})");
+                if kit::sheet_button(ui, &title, false, count != 0).clicked() {
+                    action = Some(change);
+                }
+            }
+        });
+    });
+    ui.add_space(4.);
+    action
+}
+
 fn rules_view(
     ui: &mut egui::Ui,
     state: &mut AlertCenterState,
@@ -954,10 +1006,6 @@ fn rules_view(
     tab: AlertTab,
     actions: &mut Vec<AlertCenterAction>,
 ) {
-    enum Row<'a> {
-        Price(&'a PriceAlert),
-        Script(&'a ScriptAlertRow),
-    }
     let prices = rules_for(input.alerts, tab, &state.search)
         .into_iter()
         .map(Row::Price);
@@ -987,17 +1035,39 @@ fn rules_view(
             Row::Script(row) => Id::unique(("script-alert-card", row.id)),
         })
         .collect();
-    if state.row_keys(ui, &order) {
-        for (row, id) in rows.iter().zip(&order) {
-            if state.selection.contains(state.cursor.as_ref(), id) {
-                actions.push(match row {
-                    Row::Price(alert) => AlertCenterAction::Delete(alert.id),
-                    Row::Script(alert) => AlertCenterAction::DeleteScript(alert.id, alert.revision),
-                });
+    let delete = state.row_keys(ui, &order);
+    if delete || state.selection.multiple() {
+        let selected: Vec<_> = rows
+            .iter()
+            .copied()
+            .zip(&order)
+            .filter_map(|(row, id)| {
+                state
+                    .selection
+                    .contains(state.cursor.as_ref(), id)
+                    .then_some(row)
+            })
+            .collect();
+        let change = if delete {
+            Some(SelectionChange::Delete)
+        } else {
+            selection_bar(ui, &selected, input.now_ms)
+        };
+        if let Some(change) = change {
+            let targets: Vec<_> = selected
+                .into_iter()
+                .filter(|row| row.allows(change, input.now_ms))
+                .map(Row::selected)
+                .collect();
+            if change == SelectionChange::Delete {
+                state.pending_delete = targets;
+            } else if !targets.is_empty() {
+                actions.push(AlertCenterAction::Selected(change, targets));
+                state.clear_rows();
             }
         }
-        state.clear_rows();
     }
+    let height = ui.available_height();
     let fired = last_fired_by_rule(input.history);
     let mut script_fired = HashMap::new();
     for event in input.script_history {
@@ -1080,7 +1150,7 @@ fn rule_menu(
     }
     kit::menu_separator(ui);
     if kit::menu_item(ui, Icon::Trash, tr!("Delete…"), true, true) {
-        state.pending_delete = Some(AlertToDelete::Price(alert.id));
+        state.pending_delete = vec![Row::Price(alert).selected()];
         ui.close();
     }
 }
@@ -1444,7 +1514,15 @@ fn history_row(
         )
         .left();
     }
-    if event.delivery.state == AlertDeliveryState::Failed {
+    if !event.may_notify(event.timestamp_ms) {
+        left -= mark(
+            ui,
+            Pos2::new(left - 14., center_y),
+            Icon::BellSlash,
+            Id::unique(("alert-event-quiet", event.id)),
+            tr!("Outside notification hours"),
+        );
+    } else if event.delivery.state == AlertDeliveryState::Failed {
         let warning = Rect::from_min_size(
             Pos2::new(left - 8.0 - 14.0, center_y - 7.0),
             Vec2::splat(14.0),
@@ -1560,6 +1638,9 @@ fn script_history_row(
     let (icon_status, status_help) = match event.desktop_delivery {
         AlertDeliveryState::Pending => (Icon::Bell, tr!("Desktop notification pending")),
         AlertDeliveryState::Delivered => (Icon::BellFill, tr!("Desktop notification delivered")),
+        AlertDeliveryState::Suppressed if !event.may_notify(event.timestamp_ms) => {
+            (Icon::BellSlash, tr!("Outside notification hours"))
+        }
         AlertDeliveryState::Suppressed => (Icon::BellSlash, tr!("Desktop notification not sent")),
         AlertDeliveryState::Failed => (
             Icon::TriangleFill,
@@ -1601,53 +1682,40 @@ fn script_history_row(
 fn delete_dialog(
     ctx: &egui::Context,
     state: &mut AlertCenterState,
-    input: &AlertCenterInput,
     actions: &mut Vec<AlertCenterAction>,
 ) {
-    let Some(target) = state.pending_delete else {
-        return;
+    let (title, message) = match state.pending_delete.as_slice() {
+        [] => return,
+        [rule] => (
+            tr!("Delete this alert?").to_owned(),
+            tr!(
+                "The {symbol} alert is removed. Its trigger history is kept.",
+                symbol = rule.label()
+            ),
+        ),
+        rows => (
+            tr!("Delete selected alerts? ({count})", count = rows.len()),
+            tr!("Only the selected alerts are removed. Trigger history is kept.").to_owned(),
+        ),
     };
-    let target =
-        match target {
-            AlertToDelete::Price(id) => input
-                .alerts
-                .iter()
-                .find(|alert| alert.id == id)
-                .map(|alert| (alert.asset.symbol.as_str(), AlertCenterAction::Delete(id))),
-            AlertToDelete::Script(id) => input
-                .script_alerts
-                .iter()
-                .find(|alert| alert.id == id)
-                .map(|alert| {
-                    (
-                        alert.name.as_str(),
-                        AlertCenterAction::DeleteScript(id, alert.revision),
-                    )
-                }),
-        };
-    let Some((label, action)) = target else {
-        state.pending_delete = None;
-        return;
-    };
-    let message = tr!(
-        "The {symbol} alert is removed. Its trigger history is kept.",
-        symbol = label
-    );
     match kit::confirm(
         ctx,
         Id::unique("alert-delete"),
         &kit::Confirm {
             icon: Icon::Trash,
-            title: tr!("Delete this alert?"),
+            title: &title,
             message: &message,
             destructive: tr!("Delete"),
         },
     ) {
         Some(kit::ConfirmOutcome::Confirmed) => {
-            actions.push(action);
-            state.pending_delete = None;
+            actions.push(AlertCenterAction::Selected(
+                SelectionChange::Delete,
+                std::mem::take(&mut state.pending_delete),
+            ));
+            state.clear_rows();
         }
-        Some(kit::ConfirmOutcome::Cancelled) => state.pending_delete = None,
+        Some(kit::ConfirmOutcome::Cancelled) => state.pending_delete.clear(),
         None => {}
     }
 }
@@ -1774,6 +1842,13 @@ mod tests {
             let _ = screen.run(events, |ui| {
                 commands.extend(show(ui, state, &input));
             });
+            // On dismissal the modal layer still owns that frame. Let a clean
+            // frame remove it before sending a shortcut to the rules below.
+            if key == Key::Escape {
+                let _ = screen.run(vec![], |ui| {
+                    commands.extend(show(ui, state, &input));
+                });
+            }
             commands
         };
         let primary = M::COMMAND
@@ -1786,15 +1861,27 @@ mod tests {
         assert!(press(&mut state, Key::ArrowDown, M::NONE).is_empty());
         assert_eq!(state.cursor, Some(Id::unique(("alert-card", alerts[2].id))));
         assert!(press(&mut state, Key::ArrowDown, M::SHIFT).is_empty());
-        let commands = press(&mut state, Key::Delete, M::SHIFT);
-        assert!(
-            matches!(&commands[..],[AlertCenterAction::Delete(a),AlertCenterAction::Delete(b)] if *a==alerts[2].id && *b==alerts[1].id)
+        assert!(press(&mut state, Key::Delete, M::SHIFT).is_empty());
+        assert_eq!(
+            state.pending_delete,
+            vec![
+                Row::Price(&alerts[2]).selected(),
+                Row::Price(&alerts[1]).selected()
+            ]
         );
         assert!(press(&mut state, Key::Delete, M::SHIFT).is_empty());
+        assert!(press(&mut state, Key::Escape, M::NONE).is_empty());
+        assert!(state.pending_delete.is_empty());
         state.search = "AAA".to_owned();
         press(&mut state, Key::A, primary);
-        let commands = press(&mut state, Key::Backspace, M::SHIFT);
-        assert!(matches!(commands.as_slice(),[AlertCenterAction::Delete(id)] if *id==alerts[0].id));
+        assert_eq!(state.cursor, Some(Id::unique(("alert-card", alerts[0].id))));
+        assert!(press(&mut state, Key::Backspace, M::SHIFT).is_empty());
+        assert_eq!(
+            state.pending_delete,
+            vec![Row::Price(&alerts[0]).selected()]
+        );
+        assert!(press(&mut state, Key::Escape, M::NONE).is_empty());
+        assert!(state.pending_delete.is_empty());
         state.search.clear();
         state.tab = AlertTab::History;
         press(&mut state, Key::Space, M::NONE);
@@ -1942,6 +2029,7 @@ mod tests {
             confirmed: true,
             realtime: true,
             desktop_delivery: AlertDeliveryState::Delivered,
+            schedule: None,
             webhook_endpoint_ids: vec![],
             webhook_deliveries: vec![],
         }];
@@ -1964,6 +2052,42 @@ mod tests {
             assert!(words.contains(phrase), "missing {phrase} in {words}");
         }
 
+        // A mixed selection respects review-only scripts, and neither the keyboard
+        // nor the selection bar can destroy a rule before explicit confirmation.
+        let all = [
+            Id::unique(("script-alert-card", scripts[0].id)),
+            Id::unique(("script-alert-card", scripts[1].id)),
+            Id::unique(("alert-card", prices[0].id)),
+        ];
+        for change in [SelectionChange::Pause, SelectionChange::Delete] {
+            let mut clicker = crate::ui::render_tests::Clicker::new(egui::vec2(880., 600.));
+            state
+                .selection
+                .apply(kit::row_keys::Intent::All, &mut state.cursor, &all);
+            let mut commands = vec![];
+            {
+                let mut body = |ui: &mut egui::Ui| commands.extend(show(ui, &mut state, &input));
+                for _ in 0..3 {
+                    clicker.frame(vec![], &mut body);
+                }
+                if change == SelectionChange::Pause {
+                    clicker.save("alert-selection", &mut body);
+                    // No paused or resumable rows. This leaves the selection and actions intact.
+                    clicker.click_text("Resume (0)", &mut body);
+                    clicker.click_text("Pause (2)", &mut body);
+                } else {
+                    clicker.click_text("Delete… (3)", &mut body);
+                    clicker.save("alert-delete", &mut body);
+                    clicker.click_text("Delete", &mut body);
+                }
+            }
+            let mut targets = vec![Row::Script(&scripts[0]).selected()];
+            if change == SelectionChange::Delete {
+                targets.push(Row::Script(&scripts[1]).selected());
+            }
+            targets.push(Row::Price(&prices[0]).selected());
+            assert_eq!(commands, vec![AlertCenterAction::Selected(change, targets)]);
+        }
         state.tab = AlertTab::History;
         state.search = "Signal fired".into();
         let frame = screen.run(Vec::new(), |ui| {

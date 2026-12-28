@@ -15,7 +15,7 @@ use crate::model::chart::canvas::{PaneSpec, Window};
 use crate::model::chart::countdown::Countdown;
 use crate::model::chart::kind::{ChartStyle, ChartType, DataClass};
 use crate::model::chart::moment_format;
-use crate::model::chart::price_scale::{PriceScaleMode, ScalePick};
+use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::sync::BarPeriod;
 use crate::model::chart::synthetic::{BarShape, Construction, SyntheticBar, SyntheticSeries};
 use crate::model::chart::viewport::{BarAxis, BarWidths, ChartViewport, PriceRange, SavedViewport};
@@ -47,7 +47,7 @@ use eframe::egui::{
 use local_charts_market::error::ProviderError;
 use local_charts_market::venue::search::StockListing;
 use local_charts_market_core::market::bucket::Grid;
-use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::quote::{BrokerLevels, ExtendedQuote};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, PmSeries, Timeframe};
 use local_charts_pine::compiler::program::ChartTheme;
@@ -121,6 +121,12 @@ pub struct ChartCardAction {
     pub live_trade: Option<degenview_brokers::Side>,
     pub toggle_favorite: bool,
     pub watchlist_change: Option<(u64, bool)>,
+    pub display_currency: Option<crate::model::chart::currency::DisplayCurrency>,
+    pub apply_currency: Option<crate::model::chart::currency::DisplayCurrency>,
+    /// A secondary click on the title or logo belongs to the status settings.
+    pub status_menu: Option<Pos2>,
+    /// The heading's overflow button opens actions directly on the clicked listing.
+    pub symbol_menu: Option<Pos2>,
 }
 
 pub struct WatchlistMembership {
@@ -384,6 +390,8 @@ pub enum ReplayGap {
 }
 
 pub struct ChartCard {
+    display_rates: crate::model::chart::currency::DisplayRates,
+    currency: currency::AxisCurrency,
     /// The places the market last drawn is quoted in (`DataSource::quoted_decimals`).
     quoted_decimals: Option<u8>,
     /// Whether the market last drawn is written in units (`DataSource::quoted_in_units`).
@@ -493,6 +501,8 @@ pub struct ChartCard {
     preview_inputs: HashMap<String, InputValue>,
     /// The instances' runs: the latest output, failure and logs of each, run in the background.
     pine: ChartRuns,
+    adjusted_history: Option<crate::model::chart::adjusted::AdjustedHistory>,
+    adjustment_failed: bool,
     /// The last output each script pane drew while its script was shown, by instance id. A hidden
     /// script does not run, but its pane keeps the scale its drawings are laid on, so they stay
     /// where they were drawn (TradingView keeps drawing them).
@@ -517,6 +527,7 @@ pub struct ChartCard {
     /// The built-in indicators of the bars last painted. Behind a lock for painting, which only
     /// reads the card.
     indicator_cache: std::sync::Mutex<IndicatorCache>,
+    profile_cache: std::sync::Mutex<crate::model::indicators::profile::Cache>,
     /// The time the forming bar has left, which the workspace works out each frame from the
     /// chart's data and the clock. The card draws it and never looks at either.
     countdown: Option<Countdown>,
@@ -526,6 +537,8 @@ pub struct ChartCard {
     /// The extended-hours price of a stock, which the workspace reads from the quote book.
     /// Drawn as a second price tag; not part of a replayed chart.
     extended: Option<ExtendedQuote>,
+    /// The current Gateway snapshot, never persisted with the card.
+    broker_levels: Option<BrokerLevels>,
     /// What a stock is listed as (company, exchange), which the workspace reads from its listing
     /// book. Names the market in the header, as TradingView does.
     listing: Option<StockListing>,
@@ -599,8 +612,10 @@ pub struct ChartCard {
     legend_press: PressClaim,
     #[cfg(test)]
     legend_toggle: Option<Rect>,
-    /// The menu a row asked for: an indicator's, or the status line's.
-    indicator_menu: Option<(Option<IndicatorKey>, Pos2)>,
+    #[cfg(test)]
+    legend_controls: Vec<Rect>,
+    /// A menu requested by a legend row or the controls beneath it.
+    indicator_menu: Option<(crate::model::chart::context::Target, Pos2)>,
     /// This frame's click that no drawing was under: it selects or removes the indicator there.
     indicator_click: Option<(Pos2, Click)>,
     /// Whether the pointer lifts a source to the front this frame, and the one lifted last.
@@ -620,10 +635,8 @@ pub struct ChartCard {
     /// their pill since the workspace last took them. Never saved.
     alert_open: std::collections::HashSet<crate::model::alert::AlertId>,
     alert_deletes: Vec<crate::model::alert::AlertId>,
-    /// Whether the corner carries the price-scale menu (a script preview has none), and the mode
-    /// picked from it since the workspace last took it.
+    /// Script previews have no scale menu.
     scale_menu: bool,
-    scale_request: Option<ScalePick>,
     /// The hours the candles drawn cover, which the workspace sets with each fetch, and the ones
     /// picked from the corner menu since it last took them.
     session: SessionMode,
@@ -645,6 +658,8 @@ pub const PREVIEW_INSTANCE: u64 = 0;
 impl Default for ChartCard {
     fn default() -> Self {
         Self {
+            display_rates: Default::default(),
+            currency: Default::default(),
             quoted_decimals: None,
             quoted_in_units: false,
             money_point_value: 1.0,
@@ -695,6 +710,8 @@ impl Default for ChartCard {
             instances: Vec::new(),
             preview_inputs: HashMap::new(),
             pine: ChartRuns::default(),
+            adjusted_history: None,
+            adjustment_failed: false,
             pane_scales: HashMap::new(),
             pick_kind: overlay::PickKind::default(),
             constructed: None,
@@ -704,9 +721,11 @@ impl Default for ChartCard {
             time_axis: Default::default(),
             width_cache: Default::default(),
             indicator_cache: Default::default(),
+            profile_cache: Default::default(),
             countdown: None,
             scale_inverted: false,
             extended: None,
+            broker_levels: None,
             listing: None,
             pane_focus: PaneFocus::Normal,
             pane_ids: Vec::new(),
@@ -743,6 +762,8 @@ impl Default for ChartCard {
             legend_press: PressClaim::default(),
             #[cfg(test)]
             legend_toggle: None,
+            #[cfg(test)]
+            legend_controls: Vec::new(),
             indicator_menu: None,
             indicator_click: None,
             raising: Raising::default(),
@@ -757,7 +778,6 @@ impl Default for ChartCard {
             alert_open: std::collections::HashSet::new(),
             alert_deletes: Vec::new(),
             scale_menu: true,
-            scale_request: None,
             session: SessionMode::Regular,
             session_request: None,
         }
@@ -786,6 +806,9 @@ impl ChartCard {
     }
 
     pub fn set_appearance(&mut self, appearance: ChartAppearance) {
+        if appearance.style.chart_type == ChartType::VolumeCandles {
+            self.set_price_bar_ratio(PriceScaleMode::Regular, None);
+        }
         // A saved row may hold values the builders cannot use: heal them rather than draw nothing.
         self.appearance = ChartAppearance {
             style: appearance.style.sanitized(),
@@ -882,6 +905,28 @@ impl ChartCard {
         self.extended = extended;
     }
 
+    pub fn wants_extended_quote(&self) -> bool {
+        let canvas = &self.appearance.canvas;
+        canvas.extended_price_label || canvas.extended_price_line
+    }
+
+    pub fn wants_broker_levels(&self) -> bool {
+        let canvas = &self.appearance.canvas;
+        canvas.bid_ask_label
+            || canvas.bid_ask_line
+            || canvas.previous_close_label
+            || canvas.previous_close_line
+    }
+
+    pub fn set_broker_levels(&mut self, levels: Option<BrokerLevels>) {
+        self.broker_levels = levels;
+    }
+
+    pub fn shown_broker_levels(&self) -> Option<BrokerLevels> {
+        self.broker_levels
+            .filter(|_| self.series_cutoff.is_none() && self.wants_broker_levels())
+    }
+
     /// What the chart's stock is listed as, once the workspace knows.
     pub fn set_listing(&mut self, listing: Option<StockListing>) {
         self.listing = listing;
@@ -890,28 +935,28 @@ impl ChartCard {
     /// The market's name in the header: an explicit title, else a stock's company, else the
     /// market's own symbol.
     fn header_name(&self, symbol: &str, source: DataSource) -> String {
-        match (&self.title, &self.listing) {
-            (None, Some(listing)) if source.is_named_by_listing(symbol) => listing.company.clone(),
-            _ => self.display_title(symbol, source),
-        }
+        self.title_text(symbol, source)
     }
 
     /// What may follow the name in the header, as on TradingView, longest first: the timeframe and
     /// the exchange where the provider names one (`1D · NASDAQ`), then the timeframe alone. A
     /// prediction market's title is a question and an index has no timeframe, so neither has any.
-    fn header_contexts(&self, source: DataSource) -> Vec<String> {
+    fn header_contexts(&self, symbol: &str, source: DataSource) -> Vec<String> {
         if source.is_prediction_market() || source == DataSource::CoinMarketCap {
             return Vec::new();
         }
-        let Some(timeframe) = self.timeframe.map(Timeframe::label) else {
-            return Vec::new();
+        let status = self.appearance.canvas.status_line;
+        let timeframe = self
+            .timeframe
+            .filter(|_| status.interval)
+            .map(Timeframe::label);
+        let exchange = status
+            .exchange
+            .then(|| self.symbol_exchange(symbol, source))
+            .flatten();
+        let Some(timeframe) = timeframe else {
+            return exchange.into_iter().collect();
         };
-        let exchange = self
-            .listing
-            .as_ref()
-            .and_then(|listing| listing.exchange.as_deref())
-            // Only a share has a listing; Twelve Data's pairs and coins have none.
-            .filter(|_| source.trades_us_session() || source == DataSource::TwelveData);
         let mut contexts = Vec::new();
         if let Some(exchange) = exchange {
             contexts.push(tr!(
@@ -943,7 +988,8 @@ impl ChartCard {
 
     /// What of the extended price this chart shows: nothing while a replay cuts the series.
     pub fn shown_extended_quote(&self) -> Option<ExtendedQuote> {
-        self.extended.filter(|_| self.series_cutoff.is_none())
+        self.extended
+            .filter(|_| self.series_cutoff.is_none() && self.wants_extended_quote())
     }
 
     /// The change across the candles on screen as (price, percent), by the same window the plot
@@ -980,6 +1026,9 @@ impl ChartCard {
 
     /// Switches the chart type; each type keeps the settings it had.
     pub fn set_chart_type(&mut self, chart_type: ChartType) {
+        if chart_type == ChartType::VolumeCandles {
+            self.set_price_bar_ratio(PriceScaleMode::Regular, None);
+        }
         let before = self.appearance.style.chart_type;
         self.appearance.style.chart_type = chart_type;
         // A price-based type has its own number of bars: the scroll position of the old series
@@ -1279,9 +1328,11 @@ pub(in crate::ui) mod header_buttons;
 mod indicator_hit;
 mod legend;
 mod legend_change;
+mod levels;
 mod live_overlays;
-mod market_hours;
+pub(super) mod market_hours;
 mod navigation;
+mod title;
 pub use navigation::KeyNavigation;
 mod overlay_card;
 mod overlays;
@@ -1289,11 +1340,13 @@ mod paint;
 mod pane_divider;
 mod pane_focus;
 use pane_focus::PaneFocus;
+mod currency;
 mod plot_map;
 mod plus_button;
 mod points;
 mod press_claim;
 mod price_scale;
+mod ratio;
 mod scripts;
 mod session_shade;
 mod snapshot;

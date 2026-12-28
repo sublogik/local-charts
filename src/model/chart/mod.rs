@@ -1,10 +1,12 @@
 //! What one chart is made of: its look, canvas, viewport, price scale, layout, templates, snapshots and the bars it draws.
 
+pub(crate) mod adjusted;
 pub(in crate::model) mod appearance;
 pub mod canvas;
 pub mod clipboard;
 pub mod context;
 pub mod countdown;
+pub mod currency;
 pub mod date_format;
 pub mod events;
 pub mod ib_desk;
@@ -15,6 +17,7 @@ pub mod look;
 pub mod moment_format;
 pub mod object_tree;
 pub(in crate::model) mod persisted;
+pub(crate) mod preferences;
 pub mod price_format;
 pub mod price_scale;
 pub(in crate::model) mod replay;

@@ -92,7 +92,7 @@ impl AlertBannerState {
         settings: &AlertNotificationSettings,
         now_ms: i64,
     ) -> bool {
-        if !banners_enabled(settings) {
+        if !banners_enabled(settings) || !event.may_notify(now_ms) {
             return false;
         }
         self.price = Some(Banner {

@@ -477,6 +477,7 @@ fn a_manual_range_does_not_follow_the_data() {
 fn a_saved_range_a_log_scale_cannot_draw_falls_back_to_autoscale() {
     let vertical = VerticalViewport {
         zoom: 1.0,
+        price_bar_ratio: None,
         manual: Some(range(-5.0, 10.0)),
     };
     let auto = range(1.0, 2.0);
@@ -508,6 +509,7 @@ fn the_axis_drag_is_limited() {
 fn the_axis_drag_scales_a_manual_range_where_it_stands() {
     let origin = VerticalViewport {
         zoom: 1.0,
+        price_bar_ratio: None,
         manual: Some(range(100.0, 200.0)),
     };
     let mut vertical = origin;
@@ -549,11 +551,17 @@ fn a_saved_view_comes_back_as_it_was() {
     let mut view = ChartViewport::default();
     view.horizontal.right_offset = -7.25;
     view.vertical.manual = Some(range(60_000.0, 70_000.0));
+    let original = serde_json::to_string(&view.saved()).unwrap();
+    assert!(!original.contains("price_bar_ratio"));
+    view.vertical.price_bar_ratio = Some(0.125);
     let json = serde_json::to_string(&view.saved()).unwrap();
     let mut restored = ChartViewport::default();
     restored.restore(serde_json::from_str(&json).unwrap());
     assert_eq!(restored.horizontal.right_offset, -7.25);
     assert_eq!(restored.vertical.manual, view.vertical.manual);
+    assert_eq!(restored.vertical.price_bar_ratio, Some(0.125));
+    restored.restore(serde_json::from_str(&original).unwrap());
+    assert_eq!(restored.vertical.price_bar_ratio, None);
 }
 
 #[test]
@@ -570,9 +578,35 @@ fn a_corrupt_saved_view_is_not_restored() {
     let mut view = ChartViewport::default();
     view.restore(SavedViewport {
         right_offset: f64::NAN,
+        price_bar_ratio: Some(0.125),
         price_range: Some(range(5.0, 1.0)),
     });
     assert!(view.horizontal.follows_latest() && view.vertical.is_auto());
+    assert!(view.vertical.price_bar_ratio.is_none());
+    for invalid in [f64::NAN, f64::INFINITY, -1.0, 0.0] {
+        view.restore(SavedViewport {
+            right_offset: 0.0,
+            price_range: Some(range(1.0, 5.0)),
+            price_bar_ratio: Some(invalid),
+        });
+        assert_eq!(view.vertical.manual, Some(range(1.0, 5.0)));
+        assert!(view.vertical.price_bar_ratio.is_none());
+    }
+}
+
+#[test]
+fn a_price_bar_ratio_keeps_the_centre_over_slot_and_height_changes() {
+    let bounds = range(50.0, 150.0);
+    assert_eq!(bounds.price_bar_ratio(8.0, 400.0), Some(2.0));
+    let locked = bounds.at_price_bar_ratio(2.0, 16.0, 400.0).unwrap();
+    assert_eq!(locked, range(75.0, 125.0));
+    assert_eq!(locked.at_price_bar_ratio(2.0, 16.0, 800.0), Some(bounds));
+    for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::MAX] {
+        assert!(bounds.at_price_bar_ratio(invalid, 8.0, 400.0).is_none());
+    }
+    for (width, height) in [(0.0, 400.0), (8.0, 0.0), (f32::INFINITY, 400.0)] {
+        assert!(bounds.price_bar_ratio(width, height).is_none());
+    }
 }
 
 // MARK: Pan gesture

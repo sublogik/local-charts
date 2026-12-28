@@ -5,6 +5,7 @@ use super::{ChartWorkspace, WorkspaceAction};
 use crate::clock::now_ms;
 use crate::model::alert::draft::Direction;
 use crate::model::alert::{AlertAsset, AlertCurrency, PriceAlert, PriceUnit};
+use crate::model::chart::currency::DisplayRates;
 use crate::ui::alert::editor::{self, PriceAlertEditorOutcome, PriceAlertEditorState};
 use crate::ui::alert::pine_editor::{
     self, PineAlertEditorOutcome, PineAlertEditorState, PineAlertMarket,
@@ -96,6 +97,29 @@ impl ChartWorkspace {
         }
     }
 
+    /// Only a displayed, absolute price scale can request fiat rates. Resolve from the
+    /// current market on every change so a prior symbol's rate cannot follow a switch.
+    pub fn update_chart_currencies(&mut self, fetch: impl FnOnce() -> DisplayRates) {
+        let rates = std::cell::LazyCell::new(fetch);
+        let focused = self
+            .solo_chart
+            .then(|| self.resolved_focused_id())
+            .flatten();
+        for chart in &mut self.charts {
+            let requested = chart.chart.display_currency();
+            if !requested.is_native()
+                && chart.is_market()
+                && focused.is_none_or(|id| chart.id == id)
+                && !chart.scale_mode.is_relative()
+                && requested.request(chart.source, &chart.symbol).is_some()
+            {
+                chart.chart.set_display_rates(*rates);
+            } else {
+                chart.chart.set_display_rates(DisplayRates::Loading);
+            }
+        }
+    }
+
     /// The open price-alert sheet is in a currency that needs FX rates.
     pub fn alert_editor_needs_fx_rates(&self) -> bool {
         self.alerts
@@ -138,7 +162,7 @@ impl ChartWorkspace {
             .unwrap_or_default();
         let mut actions = Vec::new();
         let mut finished = false;
-        match editor::show(ctx, state, &endpoints, now_ms()) {
+        match editor::show(ctx, state, &endpoints, &self.store, now_ms()) {
             Some(PriceAlertEditorOutcome::Save(alert)) => {
                 actions.push(WorkspaceAction::SavePriceAlert {
                     alert,

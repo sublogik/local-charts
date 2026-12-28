@@ -4,9 +4,11 @@
 //! without importing `service`. The system offset provider is registered once at startup from
 //! `lib.rs`, matching the pattern used by `model::pine::bundled`.
 
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_pine::time::timezone::{Zone, resolve};
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, OnceLock};
 
 /// Time zone shown on chart scales, tooltips, and bar tables.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -29,11 +31,62 @@ pub enum ChartTimezone {
     Singapore,
     Tokyo,
     Sydney,
+    Exchange,
+    City(City),
+}
+
+/// The position is private to this build. Settings and exported preferences hold the
+/// full IANA identifier, so a database update cannot silently shift a saved choice.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct City(u16);
+
+static CITIES: LazyLock<Vec<String>> = LazyLock::new(|| {
+    let mut names: Vec<_> = jiff::tz::TimeZoneDatabase::bundled()
+        .available()
+        .filter(|name| {
+            name.as_str().split_once('/').is_some_and(|(region, _)| {
+                matches!(
+                    region,
+                    "Africa"
+                        | "America"
+                        | "Antarctica"
+                        | "Arctic"
+                        | "Asia"
+                        | "Atlantic"
+                        | "Australia"
+                        | "Europe"
+                        | "Indian"
+                        | "Pacific"
+                )
+            })
+        })
+        .map(|name| name.to_string())
+        .collect();
+    names.sort_unstable();
+    names
+});
+
+impl TryFrom<String> for City {
+    type Error = &'static str;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        CITIES
+            .binary_search(&name)
+            .map(|index| Self(index as u16))
+            .map_err(|_| "unknown IANA city")
+    }
+}
+
+impl From<City> for String {
+    fn from(city: City) -> Self {
+        CITIES[usize::from(city.0)].clone()
+    }
 }
 
 impl ChartTimezone {
-    /// Every selectable time zone in display order.
-    pub const ALL: [Self; 16] = [
+    /// Stable in-memory indices for the original presets and exchange mode.
+    const PRESETS: [Self; 17] = [
         Self::System,
         Self::Utc,
         Self::LosAngeles,
@@ -50,34 +103,24 @@ impl ChartTimezone {
         Self::Singapore,
         Self::Tokyo,
         Self::Sydney,
+        Self::Exchange,
     ];
 
-    /// Human-readable label shown in Settings.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::System => crate::i18n::tr!("Same as system"),
-            Self::Utc => crate::i18n::tr!("(UTC+0) UTC"),
-            Self::LosAngeles => crate::i18n::tr!("(UTC-8) Los Angeles"),
-            Self::Chicago => crate::i18n::tr!("(UTC-6) Chicago"),
-            Self::NewYork => crate::i18n::tr!("(UTC-5) New York"),
-            Self::SaoPaulo => crate::i18n::tr!("(UTC-3) São Paulo"),
-            Self::London => crate::i18n::tr!("(UTC+0) London"),
-            Self::Frankfurt => crate::i18n::tr!("(UTC+1) Frankfurt"),
-            Self::Athens => crate::i18n::tr!("(UTC+2) Athens"),
-            Self::Moscow => crate::i18n::tr!("(UTC+3) Moscow"),
-            Self::Dubai => crate::i18n::tr!("(UTC+4) Dubai"),
-            Self::Mumbai => crate::i18n::tr!("(UTC+5:30) Mumbai"),
-            Self::Bangkok => crate::i18n::tr!("(UTC+7) Bangkok"),
-            Self::Singapore => crate::i18n::tr!("(UTC+8) Singapore"),
-            Self::Tokyo => crate::i18n::tr!("(UTC+9) Tokyo"),
-            Self::Sydney => crate::i18n::tr!("(UTC+10) Sydney"),
-        }
+    /// A legacy city remains the same choice when selected in the larger list.
+    pub fn cities() -> impl Iterator<Item = Self> {
+        CITIES.iter().enumerate().map(|(index, name)| {
+            Self::PRESETS
+                .into_iter()
+                .find(|zone| zone.iana_name() == Some(name.as_str()))
+                .unwrap_or(Self::City(City(index as u16)))
+        })
     }
 
     /// The IANA time zone identifier for city choices, or `"UTC"` for UTC.
-    pub const fn iana_name(self) -> Option<&'static str> {
+    pub fn iana_name(self) -> Option<&'static str> {
         match self {
-            Self::System => None,
+            Self::System | Self::Exchange => None,
+            Self::City(city) => Some(CITIES[usize::from(city.0)].as_str()),
             Self::Utc => Some("UTC"),
             Self::LosAngeles => Some("America/Los_Angeles"),
             Self::Chicago => Some("America/Chicago"),
@@ -97,17 +140,43 @@ impl ChartTimezone {
     }
 
     /// Resolves the zone using IANA rules from [`local_charts_pine::time::timezone`].
-    pub fn zone(self) -> Option<local_charts_pine::time::timezone::Zone> {
-        self.iana_name()
-            .and_then(local_charts_pine::time::timezone::resolve)
+    pub fn zone(self) -> Option<Zone> {
+        self.iana_name().and_then(resolve)
     }
 
-    /// Seconds east of UTC at `epoch_ms`, or `None` when following the system time zone.
+    /// Resolve once per axis. Exchange follows each chart's trading grid. Unknown UTC
+    /// grids stay in UTC and custom grids keep the provider's own offset history.
+    pub fn chart_zone(self, grid: Grid) -> Option<Zone> {
+        if self != Self::Exchange {
+            return self.zone();
+        }
+        match grid {
+            Grid::Utc | Grid::WeekdayUtc => Some(Zone::Fixed(0)),
+            Grid::Zoned(rules) => Some(Zone::Broker(rules)),
+            Grid::Globex | Grid::Grains => Self::Chicago.zone(),
+            Grid::Toronto => resolve("America/Toronto"),
+            Grid::UsEquities
+            | Grid::UsExtended
+            | Grid::Us23h
+            | Grid::Us24h
+            | Grid::CboeFull
+            | Grid::Forex => Self::NewYork.zone(),
+        }
+    }
+
+    pub fn chart_offset_secs(self, grid: Grid, epoch_ms: i64) -> i64 {
+        self.chart_zone(grid).map_or_else(
+            || system_offset_secs(epoch_ms),
+            |zone| zone.offset_at(epoch_ms),
+        )
+    }
+
+    /// Seconds east of UTC, or `None` when the system or a chart grid supplies the offset.
     pub fn offset_at(self, epoch_ms: i64) -> Option<i64> {
         self.zone().map(|z| z.offset_at(epoch_ms))
     }
 
-    pub const fn index(self) -> u8 {
+    const fn index(self) -> u16 {
         match self {
             Self::System => 0,
             Self::Utc => 1,
@@ -125,24 +194,30 @@ impl ChartTimezone {
             Self::Singapore => 13,
             Self::Tokyo => 14,
             Self::Sydney => 15,
+            Self::Exchange => 16,
+            Self::City(city) => Self::PRESETS.len() as u16 + city.0,
         }
     }
 
-    pub const fn from_index(index: u8) -> Self {
-        let index = index as usize;
-        if index < Self::ALL.len() {
-            Self::ALL[index]
+    fn from_index(index: u16) -> Self {
+        if let Some(choice) = Self::PRESETS.get(usize::from(index)) {
+            *choice
         } else {
-            Self::System
+            let id = index - Self::PRESETS.len() as u16;
+            if usize::from(id) < CITIES.len() {
+                Self::City(City(id))
+            } else {
+                Self::System
+            }
         }
     }
 }
 
 /// Active chart time zone and its change revision packed into one atomic word:
-/// bits 0-7 hold the `ChartTimezone` index, bits 16-63 hold the revision counter.
+/// bits 0-15 hold the `ChartTimezone` index, bits 16-63 hold the revision counter.
 struct Active(AtomicU64);
 
-const TZ_MASK: u64 = 0xff;
+const TZ_MASK: u64 = 0xffff;
 const REVISION_SHIFT: u32 = 16;
 
 impl Active {
@@ -151,7 +226,7 @@ impl Active {
     }
 
     fn timezone(&self) -> ChartTimezone {
-        ChartTimezone::from_index((self.0.load(Ordering::Acquire) & TZ_MASK) as u8)
+        ChartTimezone::from_index((self.0.load(Ordering::Acquire) & TZ_MASK) as u16)
     }
 
     fn revision(&self) -> u64 {
@@ -219,22 +294,19 @@ pub fn revision() -> u64 {
     ACTIVE.revision()
 }
 
-/// Seconds east of UTC at `epoch_ms` for the active chart time zone, falling back to
-/// `system_offset_fn(epoch_ms)` when `ChartTimezone::System` is selected.
-pub fn active_offset_secs(epoch_ms: i64, system_offset_fn: impl FnOnce(i64) -> i64) -> i64 {
-    active_timezone()
-        .offset_at(epoch_ms)
-        .unwrap_or_else(|| system_offset_fn(epoch_ms))
+/// The computer's offset. Tests without a registered provider use UTC.
+pub fn system_offset_secs(epoch_ms: i64) -> i64 {
+    SYSTEM_OFFSET_PROVIDER
+        .get()
+        .map_or(0, |provider| provider(epoch_ms))
 }
 
-/// Seconds east of UTC at `epoch_ms` using the registered system offset provider when
-/// `ChartTimezone::System` is active (or `0` if none has been registered, as in unit tests).
+/// Screens with no exchange, such as the economic calendar, use the computer's clock
+/// for both local and exchange mode. Chart consumers pass their actual grid.
 pub fn effective_offset_secs(epoch_ms: i64) -> i64 {
-    active_offset_secs(epoch_ms, |ms| {
-        SYSTEM_OFFSET_PROVIDER
-            .get()
-            .map_or(0, |provider| provider(ms))
-    })
+    active_timezone()
+        .offset_at(epoch_ms)
+        .unwrap_or_else(|| system_offset_secs(epoch_ms))
 }
 
 #[cfg(test)]
@@ -243,27 +315,76 @@ mod tests {
 
     #[test]
     fn every_city_names_a_zone() {
-        for tz in ChartTimezone::ALL {
-            assert_eq!(
-                tz.zone().is_some(),
-                tz != ChartTimezone::System,
-                "{:?}",
-                tz.iana_name()
-            );
+        for tz in ChartTimezone::cities() {
+            assert!(tz.zone().is_some(), "{:?}", tz.iana_name());
         }
+        assert!(ChartTimezone::cities().any(|tz| tz == ChartTimezone::NewYork));
+        let kathmandu = ChartTimezone::cities()
+            .find(|tz| tz.iana_name() == Some("Asia/Kathmandu"))
+            .unwrap();
+        assert_eq!(
+            kathmandu.offset_at(1_782_912_600_000),
+            Some(5 * 3600 + 45 * 60)
+        );
+        assert!(
+            serde_json::to_string(&kathmandu)
+                .unwrap()
+                .contains("Asia/Kathmandu")
+        );
+        assert!(serde_json::from_str::<ChartTimezone>(r#"{"city":"Mars/Olympus"}"#).is_err());
     }
 
     #[test]
     fn all_timezones_round_trip_index_and_serde() {
-        assert_eq!(ChartTimezone::ALL.len(), 16);
-        for (expected_idx, tz) in ChartTimezone::ALL.iter().copied().enumerate() {
-            assert_eq!(tz.index() as usize, expected_idx);
-            assert_eq!(ChartTimezone::from_index(tz.index()), tz);
+        let active = Active::new();
+        for tz in ChartTimezone::PRESETS
+            .into_iter()
+            .chain(ChartTimezone::cities())
+        {
+            active.set(tz);
+            assert_eq!(active.timezone(), tz);
             let json = serde_json::to_string(&tz).expect("serialize");
             let decoded: ChartTimezone = serde_json::from_str(&json).expect("deserialize");
             assert_eq!(decoded, tz);
         }
-        assert_eq!(ChartTimezone::from_index(255), ChartTimezone::System);
+        assert_eq!(ChartTimezone::from_index(u16::MAX), ChartTimezone::System);
+        assert_eq!(
+            serde_json::from_str::<ChartTimezone>(r#""new_york""#).unwrap(),
+            ChartTimezone::NewYork
+        );
+    }
+
+    #[test]
+    fn exchange_uses_each_grid_and_its_offset_at_the_bar() {
+        let zone = ChartTimezone::Exchange;
+        let before = 1_772_953_140_000;
+        let after = 1_772_953_200_000;
+        for grid in [
+            Grid::UsEquities,
+            Grid::UsExtended,
+            Grid::Us23h,
+            Grid::Us24h,
+            Grid::Toronto,
+            Grid::Forex,
+        ] {
+            assert_eq!(zone.chart_offset_secs(grid, before), -5 * 3600);
+            assert_eq!(zone.chart_offset_secs(grid, after), -4 * 3600);
+        }
+        assert_eq!(zone.chart_offset_secs(Grid::Utc, after), 0);
+        assert_eq!(zone.chart_offset_secs(Grid::Globex, after), -6 * 3600);
+        assert_eq!(
+            zone.chart_offset_secs(Grid::Grains, after + 3_600_000),
+            -5 * 3600
+        );
+        static RULES: local_charts_market_core::market::bucket::ZoneRules =
+            local_charts_market_core::market::bucket::ZoneRules {
+                name: "Custom/Exchange",
+                first_offset_ms: 19_800_000,
+                changes: &[(1_772_953_200_000, 20_700_000)],
+                week_starts_sunday: false,
+            };
+        assert_eq!(zone.chart_offset_secs(Grid::Zoned(&RULES), before), 19_800);
+        assert_eq!(zone.chart_offset_secs(Grid::Zoned(&RULES), after), 20_700);
     }
 
     #[test]

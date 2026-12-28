@@ -13,7 +13,6 @@ use crate::model::pine::script::{CompileStatus, ScriptType};
 use crate::pine_studio::PineStudio;
 use crate::pine_studio::commands::Cmd;
 use crate::store::scripts::registry::LibraryRegistry;
-use crate::ui::shortcut;
 use local_charts_pine::profile::ProfileConfig;
 
 impl From<Action> for Cmd {
@@ -57,12 +56,6 @@ impl PineStudio {
         }
         if let Some(wait) = self.profiler.wants_frames() {
             ctx.request_repaint_after(wait);
-        }
-    }
-
-    pub(in crate::pine_studio) fn profiler_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.open.is_some() && ctx.input(|input| shortcut::PROFILER_TOGGLE.peek(input)) {
-            self.cmds.push(Cmd::ProfilerToggle);
         }
     }
 

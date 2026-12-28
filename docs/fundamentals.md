@@ -7,12 +7,31 @@ verified to return.
 
 ## Today
 
-For US stocks:
+The chart’s price feed can be any supported US stock source. Company events have
+separate requirements, even on an IBKR, Schwab, Massive or Yahoo chart.
 
-- dividends and splits (Alpaca's corporate actions, with the Alpaca sign-in while one is saved, else the saved keys),
-- earnings: the days results became public (SEC EDGAR), once an address is saved under
-  Settings ▸ Market Data ▸ SEC EDGAR (`sec.contact`, this computer only; `DEGENVIEW_SEC_CONTACT` while none is
-  saved). Without it nothing is asked of the SEC.
+| Marker | Data and setup |
+| --- | --- |
+| E · Earnings | Published SEC filings. Save a contact email in Settings ▸ Market Data ▸ SEC EDGAR, then connect Alpaca to verify the company. No projected dates. |
+| D · Dividend | Ex-dividend dates from Alpaca, using a saved sign-in or API keys. |
+| S · Split | Effective dates from the same Alpaca corporate actions response. |
+
+An SEC contact stays in the computer’s local setting (`sec.contact`, with
+`DEGENVIEW_SEC_CONTACT` as a development fallback). The app sends the contact only
+to the SEC. The pinned fundamentals library checks the SEC ticker list against the
+company name on Alpaca before using a new issuer identity. A cached identity can
+still work until that check is due again. A missing or mismatched issuer can leave
+earnings unavailable while dividends and splits work.
+
+Chart Settings ▸ Events reads the selected chart’s existing snapshots. Each enabled
+marker reports its own availability. A successful empty history, an outstanding load,
+a failed refresh with cached events, a missing local store and a missing login have
+different states. Shared errors appear once, with a direct link to the relevant
+Settings page when the cause is a missing or rejected login or SEC contact.
+Turning all company markers off stops requests made for markers. A visible
+[script reading company figures](pine-financials.md) can independently use
+that company's data.
+The economic calendar uses its own provider and filters.
 
 ## Parts in the app
 
@@ -20,6 +39,7 @@ For US stocks:
 | --- | --- |
 | `service/fundamentals/` | The one running service: its transport over `service::net` (so the proxy setting applies), the saved keys, clearing |
 | `host/fundamentals/` | `FundamentalsHost`, shared by every window: `view` asks for a security and returns what is known now |
+| `host/pine/financial.rs` | An in-memory index of company figures by publication time for Pine |
 | `model/chart/events/` | Which bar an event belongs to, and how close markers share a place. Pure |
 | `workspace/events.rs` | Hands each stock chart's card its actions and company every frame, asking only for what the chart marks |
 | `mcp/fundamentals/` | `degenview_get_fundamentals`: the same figures for an MCP client, asked through `FundamentalsHost::ask` and read with `peek` (no window to repaint), a `markets.read` tool ([MCP](agent-guides/mcp.md)) |
@@ -104,8 +124,8 @@ seasonals, technicals, analyst ratings, bonds and options.
 ## Rules
 
 - **Asking is the only trigger.** A view calls `FundamentalsHost::view` each frame it shows
-  something. Nothing is scheduled, so a hidden tab downloads nothing. An MCP client asking
-  for company data is the one other trigger (`FundamentalsHost::ask`, on that call only).
+  something. A host can also request a US company's figures for an active script.
+  An MCP client asking for company data uses `FundamentalsHost::ask` on that call only.
 - **Only US stock markets are securities** (`host::fundamentals::security`, via `DataSource::is_us_stock`). Never match another
   source's symbol to a company.
 - **Markers never touch prices or the scale.** Alpaca's candles are already
@@ -119,7 +139,10 @@ seasonals, technicals, analyst ratings, bonds and options.
   one whose period holds it. Past the newest bar, the slot comes from
   `degenview_market_core::market::bucket::Calendar` (weekends and holidays skipped).
 - **A replay shows nothing past its newest bar**: Alpaca states no announcement date, so an
-  upcoming action cannot be shown as known then.
+  upcoming action cannot be shown as known then. A partial week or month can have an
+  open slot for a later action, so check the effective date as well as the slot. Cap
+  disclosure at the earlier of the session close and the replay clock. The settings
+  sheet avoids reporting whether a current dataset contains future events in replay.
 - **Earnings**: an `E` is dated by the 8-K item 2.02 that announced the results, else by the
   periodic report and then called "Results filed", never an announcement. The square is grey:
   there are no analyst estimates, so no surprise to colour it by, and there are no upcoming dates.

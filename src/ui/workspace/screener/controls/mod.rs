@@ -4,6 +4,7 @@ use super::*;
 use crate::ui::icons::{self, Icon};
 use egui::{Color32, Rect, Response, Sense, Stroke, pos2};
 use local_charts_market_core::screener::ALL_MAS;
+pub(super) mod pins;
 pub(super) mod snapshot;
 
 pub(super) fn strip(ui: &mut Ui, height: f32) -> Rect {
@@ -515,7 +516,7 @@ pub(super) fn header(
         .current
         .as_deref()
         .unwrap_or_else(|| preset_name(prefs.preset));
-    let available = (csv.left() - x - 36.0).clamp(1.0, 284.0);
+    let available = (csv.left() - x - 62.0).clamp(1.0, 284.0);
     let caption = kit::galley(ui, name, 20.0, kit::SEMIBOLD, fg, available);
     let end = x + caption.size().x + 21.;
     let trigger = hit(
@@ -547,6 +548,17 @@ pub(super) fn header(
         action = Some(menu_action);
     }
     let mut after_title = end;
+    if end + 26. <= csv.left() {
+        use crate::model::screener::PinnedScreen;
+        let pin = view
+            .screens
+            .current
+            .clone()
+            .map(PinnedScreen::Saved)
+            .unwrap_or(PinnedScreen::Preset(prefs.preset));
+        pins::star(ui, prefs, pin, at(end + 2., y, 25., 28.), true, false);
+        after_title += 27.;
+    }
     if !data.daily
         && let Some(diff) = data.scan_diff
     {
@@ -776,6 +788,93 @@ fn selection(ui: &Ui, r: Rect, mask: &mut u16) {
     });
 }
 
+fn map_options(ui: &Ui, rect: Rect, prefs: &mut Preferences) {
+    use crate::model::screener::{TileColor, TileSize};
+    let sizes = [
+        TileSize::Equal,
+        TileSize::Volume,
+        TileSize::Turnover,
+        TileSize::MarketCap,
+    ];
+    let size_names = sizes.map(|s| s.title());
+    let colors = [
+        TileColor::Change,
+        TileColor::Performance,
+        TileColor::RelativeVolume,
+        TileColor::Gap,
+        TileColor::ClosestMa,
+        TileColor::PreMarket,
+    ];
+    let color_names = colors.map(|c| c.title(prefs));
+    let color_names = color_names.each_ref().map(String::as_str);
+    let n = if prefs.extended || prefs.heatmap.color == TileColor::PreMarket {
+        6
+    } else {
+        5
+    };
+    let by_size = sizes
+        .iter()
+        .position(|s| *s == prefs.heatmap.size)
+        .unwrap_or(0);
+    let by_color = colors
+        .iter()
+        .position(|c| *c == prefs.heatmap.color)
+        .unwrap_or(0);
+    let room = (rect.width() - 36.) * 0.5;
+    let mut x = rect.left();
+    for (id, label, items, selected) in [
+        ("map-size", tr!("Size"), size_names.as_slice(), by_size),
+        ("map-hue", tr!("Color"), &color_names[..n], by_color),
+    ] {
+        let start = x;
+        let w = size(ui, label, 12.0, kit::MEDIUM) + 5.;
+        if room >= w + 112. {
+            ma::label(
+                ui,
+                at(x, rect.center().y, w, 28.),
+                label,
+                false,
+                theme::text_secondary(),
+                12.,
+                kit::MEDIUM,
+            );
+            x += w;
+        }
+        let needed = size(ui, items[selected], 13., kit::MEDIUM) + 38.;
+        let width = (room - (x - start)).min(needed);
+        let r = at(x, rect.center().y, width, 30.);
+        if let Some(i) = select(ui, r, id, items, selected, false, None) {
+            if id == "map-size" {
+                prefs.heatmap.size = sizes[i];
+            } else {
+                prefs.heatmap.color = colors[i];
+            }
+        }
+        x += width + 4.;
+    }
+    let r = at(x, rect.center().y, 28., 28.);
+    let caption = if prefs.heatmap.alternative_palette {
+        tr!("Red and green")
+    } else {
+        tr!("Purple and gold")
+    };
+    let button = hit(ui, r, "alternate-map-palette", caption).on_hover_text(caption);
+    hover(ui, &button);
+    if button.clicked() {
+        prefs.heatmap.alternative_palette = !prefs.heatmap.alternative_palette;
+    }
+    for (i, color) in super::heatmap::palette(prefs.heatmap.alternative_palette)
+        .into_iter()
+        .enumerate()
+    {
+        ui.painter().rect_filled(
+            at(x + 6. + i as f32 * 9., r.center().y, 7., 13.),
+            1.0,
+            color,
+        );
+    }
+}
+
 pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) {
     use table::Section;
     if !prefs.extended && view.section == Section::Hours {
@@ -785,19 +884,78 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
     let tab_width = Section::all(prefs.extended)
         .map(|s| size(ui, s.name(), 13.0, kit::SEMIBOLD) + 25.0)
         .sum::<f32>();
-    let narrow = width < tab_width + 420.0;
+    let mode = if prefs.heatmap.visible {
+        tr!("Table")
+    } else {
+        tr!("Heatmap")
+    };
+    let toggle_width = (size(ui, mode, 13., kit::MEDIUM) + 39.).min(width * 0.46);
+    let narrow = width < tab_width + 420.0 + toggle_width;
     let row = strip(ui, 44.0);
     let y = row.center().y;
-    if narrow {
+    let toggle = at(row.left() + 9., y, toggle_width, 30.);
+    let response = hit(ui, toggle, "screener-mode", mode);
+    hover(ui, &response);
+    let icon_rect = at(toggle.left() + 7., y, 14., 14.);
+    if prefs.heatmap.visible {
+        icon(
+            ui,
+            icon_rect.center().x,
+            y,
+            15.,
+            Icon::TableTool,
+            theme::text_secondary(),
+        );
+    } else {
+        let (left, right) = icon_rect.split_left_right_at_fraction(0.51);
+        let (top, bottom) = right.split_top_bottom_at_fraction(0.55);
+        for rect in [left, top, bottom] {
+            ui.painter()
+                .rect_filled(rect.shrink(0.6), 1., theme::text_secondary());
+        }
+    }
+    ma::label(
+        ui,
+        toggle.with_min_x(toggle.left() + 28.),
+        mode,
+        false,
+        theme::text_primary(),
+        13.,
+        kit::MEDIUM,
+    );
+    if response.clicked() {
+        prefs.heatmap.visible = !prefs.heatmap.visible;
+    }
+    divider(ui, toggle.right() + 4., y);
+    let tab_space = row.with_min_x(toggle.right() + 8.);
+    let row_tools = prefs.heatmap.visible;
+    if row_tools {
+        if width >= 840. {
+            map_options(
+                ui,
+                tab_space.with_max_x(row.right() - (width * 0.17).clamp(146., 244.) - 196.),
+                prefs,
+            );
+        } else {
+            let opts = strip(ui, 36.);
+            map_options(ui, opts.shrink2(vec2(8., 0.)), prefs);
+        }
+    }
+    let separate_tools = width < 430. + toggle_width;
+    if !row_tools && narrow {
         let items = Section::all(prefs.extended).collect::<Vec<_>>();
         let names = items.iter().map(|s| s.name()).collect::<Vec<_>>();
         let i = items.iter().position(|s| *s == view.section).unwrap_or(0);
         if let Some(n) = select(
             ui,
             at(
-                row.left() + 10.0,
+                tab_space.left(),
                 y,
-                (width - 250.0).clamp(88.0, 178.0),
+                if separate_tools {
+                    (tab_space.width() - 10.).min(178.)
+                } else {
+                    (tab_space.width() - 323.).clamp(88.0, 178.0)
+                },
                 30.0,
             ),
             "column-set",
@@ -809,8 +967,8 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
             view.section = items[n];
             view.sort.reset(view.section);
         }
-    } else {
-        let mut x = row.left() + 20.0;
+    } else if !row_tools {
+        let mut x = tab_space.left() + 12.0;
         for tab in Section::all(prefs.extended) {
             let name = tab.name();
             let w = size(ui, name, 13.0, kit::SEMIBOLD);
@@ -842,7 +1000,7 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
             x += w + 25.0;
         }
     }
-    let tools = if width < 533.0 { strip(ui, 36.0) } else { row };
+    let tools = if separate_tools { strip(ui, 36.0) } else { row };
     let tools = tools.with_max_x(tools.right() - 34.0);
     let plus = at(tools.right() - 12., tools.center().y, 30., 30.);
     let add = hit(ui, plus, "column-menu", tr!("Add column")).on_hover_text(tr!("Add column"));
@@ -855,8 +1013,13 @@ pub(super) fn navigation(ui: &mut Ui, view: &mut View, prefs: &mut Preferences) 
         Icon::Plus,
         theme::text_secondary(),
     );
+    if add.clicked() || view.screens.opening_columns() {
+        prefs.heatmap.visible = false;
+    }
     view.screens.column_menu(ui, &add, prefs, view.section);
-    let search_width = (width * 0.17).clamp(146.0, 244.0).min(width - 140.0);
+    let search_width = (width * 0.17)
+        .clamp(146.0, 244.0)
+        .min((width - 171.0).max(60.));
     let field = at(
         tools.right() - 20.0 - search_width,
         tools.center().y,

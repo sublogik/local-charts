@@ -71,9 +71,11 @@ fn editing_an_alert_definition_changes_the_projection() {
 }
 
 #[test]
-fn an_alerts_sound_is_part_of_its_definition() {
+fn an_alerts_sound_and_schedule_are_part_of_its_definition() {
     let mut changed = alert("Active", true, 1.0, 1);
     changed["sound_choice"] = json!({"sound": "Bell", "repeat": "Twice"});
+    let schedule = json!(crate::model::alert::schedule::NotificationSchedule::default());
+    changed["schedule"] = schedule.clone();
     let before = project_row("price_alert", "5", &row(alert("Active", true, 1.0, 1)));
     let after = project_row("price_alert", "5", &row(changed));
     assert_ne!(before[0].hash, after[0].hash);
@@ -82,6 +84,7 @@ fn an_alerts_sound_is_part_of_its_definition() {
         body["sound_choice"],
         json!({"sound": "Bell", "repeat": "Twice"})
     );
+    assert_eq!(body["schedule"], schedule);
 }
 
 #[test]

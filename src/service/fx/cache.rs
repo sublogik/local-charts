@@ -13,6 +13,9 @@ pub(super) const BITCOIN_FILE: &str = "bitcoin_power_law_history.json";
 pub(super) struct CurrentCache {
     pub(super) fetched_at: i64,
     pub(super) rates: HashMap<String, f64>,
+    /// Source observation day by quote. Older caches have no reliable dates.
+    #[serde(default)]
+    pub(super) observed: HashMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

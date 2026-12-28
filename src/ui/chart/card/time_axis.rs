@@ -289,21 +289,29 @@ fn cadence_of(timeframe: Option<Timeframe>, bars: &[Kline]) -> Cadence {
 
 /// The slots' open times (ms) in seconds, moved into the chart's time zone: what a calendar reads
 /// them by. Daily and longer candles are read as the date they trade on, at midnight UTC (a
-/// currency pair's opens the evening before it). The offset is asked once an hour, not once a bar:
-/// it only changes between hours.
+/// currency pair's opens the evening before it). Resolve a named zone once for the whole axis.
+/// Its offset can change inside a UTC hour, for instance at 05:30 UTC in Newfoundland.
 fn local_seconds(opens: impl Iterator<Item = i64>, by_the_day: bool, grid: Grid) -> Vec<i64> {
+    if by_the_day {
+        return opens
+            .map(|open| grid.dated_ms(open).div_euclid(1_000))
+            .collect();
+    }
+    if let Some(zone) = timezone::active_timezone().chart_zone(grid) {
+        return opens
+            .map(|open| open.div_euclid(1_000) + zone.offset_at(open))
+            .collect();
+    }
+    // Bound calls into the OS while retaining quarter-hour boundaries.
     let mut offset = 0;
     let mut asked_in = i64::MIN;
     opens
         .map(|open| {
-            if by_the_day {
-                return grid.dated_ms(open).div_euclid(1_000);
-            }
             let seconds = open.div_euclid(1_000);
-            let hour = open.div_euclid(3_600_000);
-            if hour != asked_in {
-                asked_in = hour;
-                offset = timezone::effective_offset_secs(open);
+            let quarter = open.div_euclid(900_000);
+            if quarter != asked_in {
+                asked_in = quarter;
+                offset = timezone::system_offset_secs(open);
             }
             seconds + offset
         })
@@ -314,6 +322,24 @@ fn local_seconds(opens: impl Iterator<Item = i64>, by_the_day: bool, grid: Grid)
 mod tests {
     use super::*;
     use local_charts_market_core::market::bucket::Grid;
+
+    #[test]
+    fn exchange_axes_follow_their_grid_and_half_hour_transitions_are_preserved() {
+        use timezone::{ChartTimezone, with_timezone};
+        let opens = [1_772_947_740_000, 1_772_947_800_000];
+        with_timezone(ChartTimezone::Exchange, || {
+            let utc = local_seconds(opens.into_iter(), false, Grid::Utc);
+            let ny = local_seconds(opens.into_iter(), false, Grid::Us23h);
+            assert_eq!(utc[0] - ny[0], 5 * 3_600);
+        });
+        let st_johns = ChartTimezone::cities()
+            .find(|tz| tz.iana_name() == Some("America/St_Johns"))
+            .unwrap();
+        with_timezone(st_johns, || {
+            let local = local_seconds(opens.into_iter(), false, Grid::Utc);
+            assert_eq!(local[1] - local[0], 3_660);
+        });
+    }
 
     #[test]
     fn the_times_to_come_are_kept_until_the_newest_bar_or_the_calendar_changes() {

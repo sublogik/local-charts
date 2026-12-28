@@ -113,7 +113,16 @@ fn a_search_keeps_multiple_venues_with_their_names_and_kinds() {
     assert_eq!(found[0].name, "APPLE INC");
     assert!(!found[0].fund);
 
+    // A partial directory hit must not suppress a later server search.
+    let (prefix, complete) = gateway.cached_search("aa").expect("suggestions");
+    assert!(!complete);
+    assert_eq!(prefix, found);
+    let apple = found;
     let found = gateway.search("SPY").expect("search");
+    assert_eq!(gateway.search("aapl").unwrap(), apple);
+    assert_eq!(gateway.cached_search("aapl"), Some((apple, true)));
+    assert_eq!(fake.requests_of("search").len(), 2);
+    assert_eq!(gateway.activity().quotes, 0);
     assert_eq!(found.len(), 1);
     assert!(found[0].fund, "stockType ETF");
     // Names are asked for once per share.
@@ -274,6 +283,52 @@ fn multi_asset_search_bars_and_quotes_work_across_futures_indices_forex_and_cryp
     let eur_quote = quotes.iter().find(|p| p.ticker == eur_id).unwrap();
     assert_eq!(eur_quote.basis, PriceBasis::Trade);
     assert!(eur_quote.last > 0.5 && eur_quote.last < 2.0);
+}
+
+#[test]
+fn adjusted_daily_history_and_trades_cannot_share_a_page_or_open_an_adjusted_stream() {
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || MIDSESSION * 1000;
+    let adjusted = BarsRequest {
+        feed: BarFeed::AdjustedLast,
+        ..newest("AAPL", Timeframe::DAY_1, 40)
+    };
+    let bars = gateway.bars(&adjusted).unwrap();
+    assert_eq!(bars.len(), 40);
+    let earlier = gateway
+        .bars(&BarsRequest {
+            before_ms: Some(start_ms(&bars[30])),
+            count: 4,
+            ..adjusted
+        })
+        .unwrap();
+    assert_eq!(earlier, bars[26..30]);
+    assert_eq!(gateway.bars(&adjusted).unwrap(), bars);
+    let history = fake.requests_of("historical");
+    assert_eq!(history.len(), 1);
+    assert!(
+        history[0]
+            .detail
+            .contains("end=\"\" keep=false what=ADJUSTED_LAST via=SMART rth=true"),
+        "{}",
+        history[0].detail
+    );
+    gateway
+        .bars(&BarsRequest {
+            feed: BarFeed::Regular,
+            before_ms: Some(MIDSESSION * 1000),
+            ..adjusted
+        })
+        .unwrap();
+    let history = fake.requests_of("historical");
+    assert_eq!(history.len(), 2);
+    assert!(
+        history[1]
+            .detail
+            .contains("keep=false what=TRADES via=SMART rth=true")
+    );
+    assert_eq!(gateway.activity().active_live, 0);
+    assert_eq!(gateway.activity().quotes, 0);
 }
 
 #[test]
@@ -878,24 +933,99 @@ fn history_requests_are_spaced_apart() {
     }
 }
 
+fn wait_for_recovery(gateway: &TwsGateway, after: Instant) -> Instant {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        let (link, probe) = gateway.chart_link(Instant::now());
+        if probe {
+            // No symbol search, explicit check or chart fetch triggers this.
+            assert!(
+                !gateway.chart_link(Instant::now()).1,
+                "one probe for the whole grid"
+            );
+            gateway.probe_link();
+        } else if !link.offline
+            && let Some(at) = link.restored
+            && at >= after
+        {
+            return at;
+        }
+        assert!(Instant::now() < deadline, "never recovered: {link:?}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
 #[test]
 fn a_lost_connection_is_made_again() {
     let (fake, gateway) = rig();
-    gateway
-        .bars(&newest("AAPL", Timeframe::MINUTE_5, 10))
-        .expect("bars");
+    let request = newest("AAPL", Timeframe::MINUTE_5, 10);
+    let before = gateway.bars(&request).unwrap();
+    let since = Instant::now();
     fake.disconnect_all();
-    // The client may reconnect itself or the gateway may on the next ask; either way asks answer
-    // again within a while and the program has seen a second connection.
-    let deadline = Instant::now() + Duration::from_secs(25);
-    loop {
-        if gateway.search("AAPL").is_ok() {
-            break;
-        }
-        assert!(Instant::now() < deadline, "never answered again");
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    fake.set_now(MIDSESSION + 600);
+    let restored = wait_for_recovery(&gateway, since);
+    let after = gateway.bars(&request).unwrap();
+    assert!(start_ms(after.last().unwrap()) > start_ms(before.last().unwrap()));
+    assert_eq!(fake.requests_of("historical").len(), 2);
+    assert!(gateway.search("AAPL").is_ok());
+    assert_eq!(
+        gateway.chart_link(Instant::now()).0.restored,
+        Some(restored)
+    );
     assert!(fake.client_ids().len() >= 2, "{:?}", fake.client_ids());
+}
+
+#[test]
+fn a_gateway_that_stays_open_restarts_lost_data_but_keeps_maintained_lines() {
+    let (fake, gateway) = rig();
+    let request = newest("AAPL", Timeframe::DAY_1, 10);
+    gateway.bars(&request).unwrap();
+    let original = gateway.generation();
+    let since = Instant::now();
+    fake.signal(1100);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while gateway.connected_generation().is_some() {
+        assert!(Instant::now() < deadline, "1100 never reached the client");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(matches!(
+        gateway.bars(&request),
+        Err(super::Error::Disconnected)
+    ));
+    fake.signal(1102);
+    wait_for_recovery(&gateway, since);
+    gateway.bars(&request).unwrap();
+    assert_eq!(gateway.generation(), original);
+    assert_eq!(fake.requests_of("historical").len(), 1);
+    // A fast loss and restore can both precede the next UI frame.
+    let since = Instant::now();
+    fake.signal(1100);
+    fake.signal(1101);
+    wait_for_recovery(&gateway, since);
+    assert!(gateway.generation() > original);
+    gateway.bars(&request).unwrap();
+    gateway.bars(&request).unwrap();
+    assert_eq!(fake.requests_of("historical").len(), 2);
+    assert_eq!(fake.client_ids().len(), 1);
+}
+
+#[test]
+fn manual_reload_reopens_only_the_requested_ticker_and_interval_once() {
+    let (fake, gateway) = rig();
+    let apple = newest("AAPL", Timeframe::DAY_1, 10);
+    let other = newest("AAPL", Timeframe::MINUTE_5, 10);
+    let msft = newest("MSFT", Timeframe::DAY_1, 10);
+    for req in [&apple, &other, &msft] {
+        gateway.bars(req).unwrap();
+    }
+    let since = Instant::now();
+    for _ in 0..2 {
+        gateway.expire_bars("AAPL", Timeframe::DAY_1, since);
+        for req in [&apple, &other, &msft] {
+            gateway.bars(req).unwrap();
+        }
+    }
+    assert_eq!(fake.requests_of("historical").len(), 4);
 }
 
 #[test]
@@ -1251,6 +1381,7 @@ fn weekly_desk_over_simulated_gateway() {
         assert!(bars.len() >= 200);
         let chart = ChartFrame {
             series: Series {
+                adjusted_history: None,
                 symbol: SymbolInfo::of_market(DataSource::Ibkr, "SPY", market.session()),
                 timeframe: Some(tf),
                 construction: None,

@@ -96,6 +96,22 @@ impl PriceRange {
         Self::from_scale_space(low + delta, high + delta, logarithmic)
     }
 
+    /// Native price units covered by the height of one ordinary bar slot.
+    pub fn price_bar_ratio(self, slot_width: f32, height: f32) -> Option<f64> {
+        if !self.is_valid(false) || slot_width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let ratio = (self.maximum - self.minimum) * f64::from(slot_width) / f64::from(height);
+        (ratio.is_finite() && ratio > 0.0).then_some(ratio)
+    }
+
+    /// Preserve the panned centre, matching the actual slot width and usable plot height.
+    /// The ratio itself never accumulates a rounded result from a previous frame.
+    pub fn at_price_bar_ratio(self, ratio: f64, slot_width: f32, height: f32) -> Option<Self> {
+        let current = self.price_bar_ratio(slot_width, height)?;
+        self.scaled(ratio / current, false)
+    }
+
     /// The range stretched by `factor` about its centre (above 1 shows more), in the scale's space.
     pub fn scaled(&self, factor: f64, logarithmic: bool) -> Option<Self> {
         if !self.is_valid(logarithmic) || !factor.is_finite() || factor <= 0.0 {
@@ -120,6 +136,9 @@ pub struct VerticalViewport {
     /// The range the user placed by dragging the chart. While set, the visible bars no longer
     /// decide the range (autoscale is off) until it is cleared.
     pub manual: Option<PriceRange>,
+    /// In a locked manual view the centre is fixed, and the range follows the
+    /// point width of the bars. Independent of screen DPI and axis inversion.
+    pub price_bar_ratio: Option<f64>,
 }
 
 impl Default for VerticalViewport {
@@ -127,6 +146,7 @@ impl Default for VerticalViewport {
         Self {
             zoom: 1.0,
             manual: None,
+            price_bar_ratio: None,
         }
     }
 }
@@ -176,6 +196,10 @@ impl VerticalViewport {
     /// autoscale it stretches the automatic range; on a manual range it stretches that range about
     /// its centre.
     pub fn stretch(&mut self, origin: &VerticalViewport, factor: f64, logarithmic: bool) {
+        // In a locked view an axis gesture changes bar spacing instead.
+        if origin.price_bar_ratio.is_some() {
+            return;
+        }
         match origin.manual {
             Some(manual) => {
                 if let Some(range) = manual.scaled(factor, logarithmic) {
@@ -401,6 +425,7 @@ impl ChartViewport {
         SavedViewport {
             right_offset: self.horizontal.right_offset,
             price_range: self.vertical.manual,
+            price_bar_ratio: self.vertical.price_bar_ratio,
         }
     }
 
@@ -412,6 +437,9 @@ impl ChartViewport {
             0.0
         };
         self.vertical.manual = saved.price_range.filter(|range| range.is_valid(false));
+        self.vertical.price_bar_ratio = saved
+            .price_bar_ratio
+            .filter(|ratio| self.vertical.manual.is_some() && ratio.is_finite() && *ratio > 0.0);
     }
 }
 
@@ -424,6 +452,9 @@ pub struct SavedViewport {
     /// A price range the user placed, when autoscale was off.
     #[serde(default)]
     pub price_range: Option<PriceRange>,
+    /// Saved only for a locked price scale. Old layouts remain unlocked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price_bar_ratio: Option<f64>,
 }
 
 pub mod zoom;

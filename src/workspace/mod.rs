@@ -68,6 +68,7 @@ mod replay;
 mod screener;
 mod studies;
 pub(crate) use studies::preferred_studies;
+mod quick_access;
 mod tab_link;
 #[cfg(test)]
 mod test_support;
@@ -268,10 +269,12 @@ pub struct ChartWorkspace {
     /// A viewing mode. The grid, its ratios and subscriptions survive maximizing a chart.
     solo_chart: bool,
     data_window: bool,
+    quick: quick_access::State,
     layout_key: bool,
     symbol_note: Option<input::note::Note>,
     next_id: u64,
     indicator_picker: IndicatorPicker,
+    indicator_destinations: Option<Box<indicator_host::Destinations>>,
     symbol_picker: SymbolPicker,
     /// The "Change interval" box a typed digit opens; `None` while closed.
     interval_jump: Option<IntervalJump>,
@@ -442,9 +445,11 @@ impl ChartWorkspace {
             focused: None,
             solo_chart: false,
             data_window: false,
+            quick: Default::default(),
             layout_key: false,
             symbol_note: None,
             next_id: 1,
+            indicator_destinations: None,
             indicator_picker: IndicatorPicker::new(
                 store.clone(),
                 PickerPlace::Chart,
@@ -776,6 +781,7 @@ impl ChartWorkspace {
             .show(ui, |ui| self.show_tool_rail(ui))
             .inner;
         actions.extend(rail_actions);
+        self.show_quick_access(ui, &mut actions);
 
         let before_right_panels = ui.available_rect_before_wrap();
         self.show_watchlist_panel(ui, &ctx);
@@ -838,8 +844,11 @@ impl ChartWorkspace {
                 )
                 .show(ui, |ui| self.show_data_window(ui));
         }
+        self.show_profile_dock(ui);
         self.show_script_dock(ui);
         self.remember_sidebar(before_right_panels, ui.available_rect_before_wrap());
+        self.show_chart_status(ui, &mut actions);
+        self.show_pine_tables(ui);
         if self.context.table_chart.is_some() {
             egui::Panel::bottom(egui::Id::unique(("chart_table", self.id)))
                 .resizable(true)
@@ -862,19 +871,8 @@ impl ChartWorkspace {
         actions.extend(self.show_symbol_picker(&ctx));
         self.show_interval_jump(&ctx);
         self.show_tradingview_import(&ctx, &mut actions);
-        if self.indicator_picker.is_open() {
-            let target = self.indicator_target();
-            match indicator_host::show(&mut self.indicator_picker, &ctx, target.as_ref()) {
-                Some(indicator_host::Output::Apply { action, .. }) => {
-                    if let Some(chart_id) = self.resolved_focused_id() {
-                        self.apply_indicator_action(chart_id, &action);
-                    }
-                }
-                Some(indicator_host::Output::OpenPineStudio) => {
-                    actions.push(WorkspaceAction::OpenPineScripts);
-                }
-                None => {}
-            }
+        if let Some(action) = self.show_indicator_picker(&ctx) {
+            actions.push(action);
         }
         // Before the sheet, so the popover takes an Esc the sheet would otherwise act on.
         self.show_script_popover(&ctx);
@@ -1541,6 +1539,7 @@ mod tests {
                     card: None,
                     overlays: Default::default(),
                     legend_collapsed: false,
+                    dividend_adjusted: false,
                 },
                 PersistedChart {
                     session: Default::default(),
@@ -1557,6 +1556,7 @@ mod tests {
                         ..IndicatorConfig::default()
                     },
                     appearance: crate::model::ChartAppearance {
+                        display_currency: Default::default(),
                         bullish: Some([12, 34, 56]),
                         bearish: Some([210, 87, 65]),
                         axis_decimals: Some(3),
@@ -1589,6 +1589,7 @@ mod tests {
                     card: None,
                     overlays: Default::default(),
                     legend_collapsed: false,
+                    dividend_adjusted: false,
                 },
             ],
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],
@@ -1898,6 +1899,7 @@ mod tests {
                 .chart
                 .restore_viewport(crate::model::chart::viewport::SavedViewport {
                     right_offset: 12.0,
+                    price_bar_ratio: None,
                     price_range: None,
                 });
         }

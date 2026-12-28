@@ -63,6 +63,10 @@ fn worded(error: &ProviderError, pause_left: impl Fn(Listing) -> Option<Duration
                 provider = provider
             ),
         },
+        ErrorKind::OvernightUnavailable => tr!(
+            "{provider} declined the extra overnight feed. The 23-hour session uses exchange data from 9 PM to 8 PM New York time.",
+            provider = provider
+        ),
         ErrorKind::NotInPlan => match error.venue.source {
             DataSource::Alpaca => tr!("Your Alpaca plan does not include this data").to_owned(),
             DataSource::Ibkr => tr!(

@@ -20,7 +20,7 @@ use crate::ui::chart::snapshot_scene::Images;
 use crate::ui::kit;
 use eframe::egui::{self, ColorImage, Rect, Vec2, load::ImagePoll, load::SizeHint};
 use local_charts_market_core::market::emblem::{self, Emblem, Mark};
-use local_charts_market_core::market::quote::ExtendedQuote;
+use local_charts_market_core::market::quote::{BrokerLevels, ExtendedQuote};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe};
 use std::sync::Arc;
@@ -51,6 +51,8 @@ pub struct ChartParts {
     pub countdown: Option<Countdown>,
     /// The extended-hours price when the capture began.
     pub extended: Option<ExtendedQuote>,
+    /// A single snapshot from the same instant as the candles, absent during replay.
+    pub broker_levels: Option<BrokerLevels>,
     /// Draw the paper-trading orders and positions, if the chart shows them.
     pub include_trading: bool,
     pub scale_mode: PriceScaleMode,
@@ -77,6 +79,7 @@ impl ChartParts {
             replay_active: self.replay_active,
             countdown: self.countdown,
             extended: self.extended,
+            broker_levels: self.broker_levels,
             include_trading: self.include_trading,
             frame,
         }

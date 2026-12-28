@@ -69,6 +69,7 @@ pub(super) enum TableOp {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Action {
+    ReversePosition,
     Table(TableOp),
     Image(ImageOp),
     Link(super::LinkRequest),
@@ -285,6 +286,18 @@ impl DrawingLayer {
                                     .clicked()
                                 {
                                     action = Some(Action::EditText);
+                                }
+                                if matches!(drawing.geometry(), Some(Geometry::Position { .. }))
+                                    && icons::button(
+                                        ui,
+                                        Icon::Switch,
+                                        26.,
+                                        theme::text_primary(),
+                                        tr!("Reverse"),
+                                    )
+                                    .clicked()
+                                {
+                                    action = Some(Action::ReversePosition);
                                 }
                                 if let Some(op) = self.table_controls(ui, drawing) {
                                     action = Some(Action::Table(op));
@@ -625,6 +638,19 @@ impl DrawingLayer {
                 false,
                 Action::Settings,
             );
+            if single
+                && first.is_some_and(|d| matches!(d.geometry(), Some(Geometry::Position { .. })))
+            {
+                item(
+                    ui,
+                    Icon::Switch,
+                    tr!("Reverse"),
+                    None,
+                    properties,
+                    false,
+                    Action::ReversePosition,
+                );
+            }
             if let Some(drawing) = first.filter(|d| single && is_price_line(d)) {
                 item(
                     ui,
@@ -976,6 +1002,19 @@ impl DrawingLayer {
             });
         };
         match action {
+            Action::ReversePosition => {
+                if let [drawing] = &targets[..]
+                    && !drawing.locked()
+                {
+                    let mut changed = drawing.clone();
+                    if changed
+                        .geometry_mut()
+                        .is_some_and(Geometry::reverse_position)
+                    {
+                        replace(frame, changed);
+                    }
+                }
+            }
             Action::Settings => {
                 if let [drawing] = &targets[..] {
                     frame.open_properties = Some(drawing.id());

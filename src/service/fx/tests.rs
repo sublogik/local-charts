@@ -184,6 +184,37 @@ fn the_same_currency_needs_no_lookup() {
 }
 
 #[test]
+fn chart_rates_reuse_dated_quotes_and_refuse_stale_or_mixed_data() {
+    let f = fixture(None);
+    f.transport.ok(
+        "quotes=EUR",
+        r#"[
+        {"base":"USD","date":"2024-03-04","quote":"EUR","rate":0.9},
+        {"base":"USD","date":"2024-03-04","quote":"GBP","rate":0.75},
+        {"base":"USD","date":"2024-03-03","quote":"JPY","rate":150},
+        {"base":"USD","date":"2024-02-31","quote":"CHF","rate":0.8},
+        {"base":"EUR","date":"2024-03-04","quote":"CAD","rate":1.5}
+    ]"#,
+    );
+    assert_eq!(f.service.rate(Usd, Eur), Some(0.9));
+    let rates = f.service.chart_rates().unwrap();
+    let euro = rates.conversion(Usd, Eur, T0).unwrap();
+    assert_eq!(euro.day_ms, DAY - DAY_MS);
+    assert_eq!(euro.factor, 0.9);
+    assert_eq!(rates.conversion(Gbp, Eur, T0).unwrap().factor, 1.2);
+    assert!(rates.conversion(PortfolioCurrency::Jpy, Eur, T0).is_none());
+    assert!(rates.conversion(Usd, PortfolioCurrency::Chf, T0).is_none());
+    assert!(rates.conversion(Usd, Cad, T0).is_none());
+    assert_eq!(f.transport.calls().len(), 1);
+    f.clock.fetch_add(2 * DAY_MS, Ordering::SeqCst);
+    f.transport.replies.lock().unwrap().clear();
+    assert!(f.service.chart_rates().is_none());
+    assert!(rates.conversion(Usd, Eur, T0 + DAY_MS).is_none());
+    // The portfolio still makes its own decision about a cached rate after a failed refresh.
+    assert_eq!(f.service.rate(Usd, Eur), Some(0.9));
+}
+
+#[test]
 fn current_rates_fetch_once_then_serve_from_cache() {
     let f = fixture(None);
     f.transport.ok("quotes=EUR", &current_body());

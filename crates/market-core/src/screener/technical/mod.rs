@@ -6,7 +6,7 @@ use crate::calendar::{civil_from_days, days_from_civil};
 use crate::market::session::bar_day;
 use Metric::*;
 mod candles;
-pub use candles::PATTERNS;
+pub use candles::{PATTERNS, candle_example};
 fn tail<T>(v: &[T], n: usize) -> Option<&[T]> {
     v.get(v.len().checked_sub(n)?..)
 }

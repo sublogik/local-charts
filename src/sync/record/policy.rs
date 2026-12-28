@@ -290,8 +290,12 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         | "chart.defaultTemplate" => SettingPolicy::Portable(Merge::LastWriterWins),
         "watchlist.flags" | "watchlist.symbolDisplay" => SettingPolicy::Portable(Merge::ThreeWay),
         "symbolPicker.feeds"
+        | "workspace.quickAccess"
+        | "drawing.matchUsStocks"
+        | "pine.indicatorPresets.v1"
         | "localCharts.stockScreens"
         | "calendar.filters"
+        | "alerts.deliveryPresets"
         | "equity_screener.v1" => SettingPolicy::Local,
         key if key.starts_with("localCharts.symbolNote.") => SettingPolicy::Local,
         _ => SettingPolicy::Local,
@@ -375,6 +379,7 @@ mod tests {
             "session.windows.v1",
             "stock.candles.v1",
             "stock.studyTemplates.v1",
+            "pine.indicatorPresets.v1",
             // Which Setup Assistant steps were shown here. Keys and accounts are per computer, so
             // a step shown on one Mac says nothing about another.
             "setup.seen",
@@ -436,6 +441,7 @@ mod tests {
             "language",
             // Where the favorite drawing tools' bar sits suits this screen, not another Mac's.
             "drawing.favoritesBar",
+            "drawing.matchUsStocks",
             // Present mode and GPU backend are this machine's GPU and display, not another Mac's.
             "graphics.prefs",
             // Update consent, timing, downloads and keyboard layout belong to this device.

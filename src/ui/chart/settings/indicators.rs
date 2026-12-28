@@ -3,17 +3,19 @@
 use super::ChartSettingsContext;
 use super::style::{color_sub_row, switch_row};
 use crate::i18n::tr;
-use crate::model::{
-    BOLLINGER_MULTIPLIER, BOLLINGER_PERIOD, EMA_PERIODS, SUPERTREND_MULTIPLIER, SUPERTREND_PERIOD,
-    VOLUME_FOLLOW_ALPHA,
-};
+use crate::model::{EMA_PERIODS, VOLUME_FOLLOW_ALPHA};
+use crate::ui::chart::settings::rows as card;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::settings::card;
 use crate::ui::theme;
 use eframe::egui::Ui;
 
-pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
+pub(super) fn indicators_page(
+    ui: &mut Ui,
+    c: &mut ChartSettingsContext,
+) -> Option<super::ChartSettingsAction> {
+    use crate::model::BuiltIn;
+    let mut action = None;
     card::section_title(
         ui,
         tr!("Indicators"),
@@ -21,7 +23,7 @@ pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
             "Add context to the chart without changing its underlying data."
         )),
     );
-    ui.spacing_mut().item_spacing.y = 8.0;
+    ui.spacing_mut().item_spacing.y = card::SPACING;
     let source = c.source;
     let has_volume = c.card.has_volume(source);
     let appearance = c.card.appearance();
@@ -69,20 +71,33 @@ pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
             },
             colours,
         );
-        config.show_volume = show_volume;
+        if show_volume != config.show_volume {
+            BuiltIn::Volume.set_applied(config, show_volume);
+        }
+        if !has_volume {
+            card::note(ui, &hint);
+        }
         if has_volume {
-            switch_row(
+            card::card(
                 ui,
                 Icon::BarChart,
                 tr!("Visible range volume profile"),
-                tr!("Estimate up and down volume by price from the visible bars."),
-                &mut config.visible_volume_profile,
+                Some(tr!(
+                    "Estimate up and down volume by price from the visible bars."
+                )),
+                |ui| {
+                    let mut on = config.visible_volume_profile;
+                    if card::switch(ui, &mut on) {
+                        BuiltIn::Vrvp.set_applied(config, on);
+                    }
+                    if config.visible_volume_profile
+                        && kit::push_button(ui, Some(Icon::Sliders), tr!("Settings…"), true)
+                            .clicked()
+                    {
+                        action = Some(super::ChartSettingsAction::ConfigureVolumeProfile);
+                    }
+                },
             );
-            if config.visible_volume_profile {
-                ui.scope(|ui| {
-                    crate::ui::workspace::studies::profile_controls(ui, &mut config.profile);
-                });
-            }
             switch_row(
                 ui,
                 Icon::BarChart,
@@ -102,7 +117,10 @@ pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
             "Exponential moving average over the closes, drawn on the price scale."
         )),
         |ui| {
-            card::switch(ui, &mut config.show_ema);
+            let mut on = config.show_ema;
+            if card::switch(ui, &mut on) {
+                BuiltIn::Ema.set_applied(config, on);
+            }
             ui.add_space(4.0);
             let labels: Vec<String> = EMA_PERIODS.iter().map(usize::to_string).collect();
             let selected = EMA_PERIODS
@@ -122,11 +140,14 @@ pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
         tr!("Bollinger Bands"),
         Some(&tr!(
             "{period}-period average with bands {multiplier} standard deviations either side — wide when volatile, tight when calm.",
-            period = BOLLINGER_PERIOD,
-            multiplier = BOLLINGER_MULTIPLIER as i64
+            period = config.bands.length(),
+            multiplier = config.bands.factor()
         )),
         |ui| {
-            card::switch(ui, &mut config.show_bollinger);
+            let mut on = config.show_bollinger;
+            if card::switch(ui, &mut on) {
+                BuiltIn::Bollinger.set_applied(config, on);
+            }
         },
     );
     card::card(
@@ -135,11 +156,15 @@ pub(super) fn indicators_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
         tr!("Trend Flips"),
         Some(&tr!(
             "Bullish and bearish markers from {period}-period ATR × {multiplier}. Signals appear after the candle closes and can whipsaw in sideways markets.",
-            period = SUPERTREND_PERIOD,
-            multiplier = SUPERTREND_MULTIPLIER as i64
+            period = config.trend.length(),
+            multiplier = config.trend.factor()
         )),
         |ui| {
-            card::switch(ui, &mut config.show_trend_flips);
+            let mut on = config.show_trend_flips;
+            if card::switch(ui, &mut on) {
+                BuiltIn::TrendFlips.set_applied(config, on);
+            }
         },
     );
+    action
 }

@@ -59,8 +59,8 @@ fn paint_importance(ui: &Ui, rect: Rect, importance: Importance) -> Option<&'sta
 /// Actual, forecast and prior in three columns. Nothing for a speech or a meeting, which has
 /// none, and no actual before `now_ms` has reached the release: a replay has none for what came
 /// out later.
-fn figures(ui: &mut Ui, release: &EconomicEvent, now_ms: i64) {
-    let actual = release.actual.filter(|_| release.at_ms <= now_ms);
+fn figures(ui: &mut Ui, release: &EconomicEvent, now_ms: i64, replay: bool) {
+    let actual = local_charts_calendar::placement::actual_at(release, now_ms, replay);
     if actual.is_none() && release.forecast.is_none() && release.prior.is_none() {
         return;
     }

@@ -115,7 +115,7 @@ script does with the candles afterwards is timed like anything else.
 ## In the window
 
 * **Editor rail** (right edge of the code, between the assistant's sparkles and the debugger's bug): the stopwatch
-  turns the profiler on and off (⌥⌘R, Ctrl+Alt+R elsewhere). It is the primary text colour while the
+  turns the profiler on and off. The same action is in the View menu. It is the primary text colour while the
   profiler is on (never blue) and the secondary one while off, amber when the profile is partial or
   out of date, red when it failed, and its tooltip says which.
   Turning it on opens the drawer's **Profile** tab.

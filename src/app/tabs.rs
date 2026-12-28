@@ -14,10 +14,11 @@ use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordin
 use crate::ui::icons::Icon;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
-use crate::workspace::{ChartWorkspace, WorkspaceAction};
+use crate::workspace::{ChartWorkspace, PersistedWorkspace, WorkspaceAction};
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::Timeframe;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -77,6 +78,10 @@ type TabRegistry = Arc<Mutex<std::collections::HashMap<u64, Arc<Mutex<TabContent
 /// use, the portfolio cards (`1 << 61`), the alert sheet (`1 << 62`) and the alert runtime.
 const TAB_QUOTE_OWNER: u64 = 1 << 60;
 
+/// Session snapshots contain no bar caches, running scripts or subscriptions.
+/// Closed charts stay in memory only and never become part of the saved session.
+const CLOSED_CHART_LIMIT: usize = 8;
+
 /// The tab showing in a window: its content, and the app actions that content asks for.
 pub(super) fn show_tab(
     ui: &mut egui::Ui,
@@ -96,6 +101,7 @@ pub(super) fn show_tab(
             }
             env.alert_fx
                 .with(|rates| workspace.set_alert_fx_rates(rates));
+            workspace.update_chart_currencies(|| env.alert_fx.display(ui.ctx()));
             workspace.set_card_env(&env.card_env);
             workspace.set_trading_hub(&env.trading_hub);
             workspace.set_snapshots(&env.snapshots);
@@ -154,6 +160,12 @@ pub(super) fn show_tab(
         TabContent::Portfolio(portfolio) => {
             if let Ok(mut host) = env.portfolio_host.lock() {
                 portfolio.ui(ui, &mut host);
+            }
+            if let Some(item) = portfolio.take_chart()
+                && let Ok(mut pending) = env.app_actions.lock()
+            {
+                pending.push(AppAction::OpenWatchlistInNewTab(item));
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
             }
         }
         TabContent::Pine(pine) => {
@@ -222,6 +234,7 @@ pub(super) struct SharedTabs {
     /// Which tabs share a window; each window shows one tab strip over its active tab.
     windows: TabWindowHost,
     registry: TabRegistry,
+    closed: Arc<Mutex<VecDeque<PersistedWorkspace>>>,
     /// The id of the tab whose window last had keyboard focus, for Save and other app-level
     /// commands.
     focused: Arc<AtomicU64>,
@@ -234,6 +247,10 @@ pub(super) struct SharedTabs {
 impl SharedTabs {
     pub(super) fn windows(&self) -> &TabWindowHost {
         &self.windows
+    }
+
+    pub(super) fn can_reopen(&self) -> bool {
+        self.closed.lock().is_ok_and(|closed| !closed.is_empty())
     }
 
     pub(super) fn titles(&self) -> &TabTitleHost {
@@ -359,6 +376,7 @@ impl TabState {
             shared: SharedTabs {
                 windows,
                 registry,
+                closed: Arc::default(),
                 focused: Arc::new(AtomicU64::new(focused)),
                 titles,
                 links,
@@ -442,19 +460,44 @@ impl TabState {
         })
     }
 
-    /// Opens `slot` in `window`, or in the window in front, and shows it.
-    pub(super) fn register(&mut self, slot: TabSlot, window: Option<WindowId>) {
+    fn track(&mut self, slot: TabSlot) -> u64 {
         let id = slot.id();
         if let Ok(mut registry) = self.shared.registry.lock() {
             registry.insert(id, Arc::clone(&slot.content));
         }
+        self.slots.push(slot);
+        id
+    }
+
+    /// Opens `slot` in `window`, or in the window in front, and shows it.
+    pub(super) fn register(&mut self, slot: TabSlot, window: Option<WindowId>) {
+        let id = self.track(slot);
         match window {
             Some(window) => self.shared.windows.add_tab_to(window, id),
             None => {
                 self.shared.windows.add_tab(id);
             }
         }
-        self.slots.push(slot);
+    }
+
+    /// A duplicate gets a fresh workspace id. Pane ids are local to the workspace.
+    pub(super) fn duplicate_chart(&mut self, tab: u64) -> Option<PersistedWorkspace> {
+        let content = self.content(tab)?;
+        let mut content = content.lock().ok()?;
+        let TabContent::Chart(workspace) = &mut *content else {
+            return None;
+        };
+        workspace.tab_chart()?;
+        let mut saved = workspace.duplicate_snapshot();
+        saved.id = self.allocate_id();
+        Some(saved)
+    }
+
+    /// A reopened chart can keep its original id and alert bindings. The session's
+    /// id allocator is monotonic, so a new tab cannot claim an earlier id.
+    pub(super) fn reopen_chart(&self) -> Option<PersistedWorkspace> {
+        let saved = self.shared.closed.lock().ok()?.pop_back()?;
+        self.content(saved.id).is_none().then_some(saved)
     }
 
     /// Closes `tab`, unless it is a Pine Studio with unsaved edits: that one comes to the front
@@ -483,6 +526,21 @@ impl TabState {
         let closed = self.shared.windows.take_closed();
         if closed.is_empty() {
             return;
+        }
+        // Remember only completed closures, in close order. Empty launchers,
+        // Portfolio and Pine Studio never displace a chart from this history.
+        for &id in &closed {
+            if let Some(content) = self.content(id)
+                && let Ok(content) = content.lock()
+                && let TabContent::Chart(workspace) = &*content
+                && workspace.chart_count() > 0
+                && let Ok(mut history) = self.shared.closed.lock()
+            {
+                if history.len() == CLOSED_CHART_LIMIT {
+                    history.pop_front();
+                }
+                history.push_back(workspace.persisted());
+            }
         }
         self.slots.retain(|slot| !closed.contains(&slot.id()));
         if let Ok(mut registry) = self.shared.registry.lock() {
@@ -628,20 +686,53 @@ impl TabState {
 }
 
 impl LocalChartsApp {
-    /// A tab with no chart: it opens on the empty page, as a new Swift tab does.
-    /// Adds an empty chart tab and returns its id.
-    pub(super) fn add_tab(&mut self, window: Option<WindowId>) -> u64 {
+    fn blank_tab(&mut self) -> TabSlot {
         let id = self.tabs.allocate_id();
-        let slot = TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::empty(
+        TabSlot::new(TabContent::Chart(Box::new(ChartWorkspace::empty(
             id,
             Timeframe::DAY_1,
             Arc::clone(&self.watchlist),
             self.quote_book.clone(),
             self.quote_coordinator.clone(),
             self.store.clone(),
-        ))));
+        ))))
+    }
+
+    /// Adds an empty chart tab and returns its id.
+    pub(super) fn add_tab(&mut self, window: Option<WindowId>) -> u64 {
+        let slot = self.blank_tab();
+        let id = slot.id();
         self.tabs.register(slot, window);
         id
+    }
+
+    pub(super) fn new_window(&mut self, source: WindowId, ctx: &egui::Context) {
+        let slot = self.blank_tab();
+        let id = self.tabs.track(slot);
+        self.tabs.windows().new_window(source, id);
+        self.tabs.show(ctx, id);
+    }
+
+    pub(super) fn restore_chart_tab(
+        &mut self,
+        window: WindowId,
+        saved: PersistedWorkspace,
+        ctx: &egui::Context,
+    ) {
+        let workspace = ChartWorkspace::restored(
+            saved,
+            Arc::clone(&self.watchlist),
+            self.quote_book.clone(),
+            self.quote_coordinator.clone(),
+            self.store.clone(),
+            ctx,
+        );
+        let id = workspace.id();
+        self.tabs.register(
+            TabSlot::new(TabContent::Chart(Box::new(workspace))),
+            Some(window),
+        );
+        self.tabs.show(ctx, id);
     }
 
     /// File ▸ Import from TradingView, and the Setup Assistant's import step: over the focused

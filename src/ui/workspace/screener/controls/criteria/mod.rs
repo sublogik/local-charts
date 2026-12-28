@@ -27,7 +27,7 @@ struct Catalog {
     query: String,
     revision: u64,
     preset: local_charts_market_core::screener::Preset,
-    ids: std::sync::Arc<[Metric]>,
+    ids: std::sync::Arc<[(Metric, Option<Field>)]>,
 }
 pub(in crate::ui::workspace::screener) struct Draft {
     id: Metric,
@@ -300,6 +300,98 @@ fn apply_with_proximity(
 fn apply(prefs: &mut Preferences, id: Metric, old: Option<Field>, rule: Option<Rule>) {
     apply_with_proximity(prefs, id, old, rule, None);
 }
+fn catalog_entries(search: &str, preset: Preset) -> Vec<(Metric, Option<Field>)> {
+    use crate::ui::workspace::screener::query::Query;
+    let query = Query::new(search);
+    let mut ranked = Vec::new();
+    for id in Metric::ALL.into_iter().chain(financial::all()) {
+        let label = name(id);
+        let score = if query.empty() {
+            Some(0)
+        } else {
+            let alias = match id {
+                Adr => tr!("Average daily range"),
+                Atr => tr!("Average true range"),
+                Rsi => tr!("Relative strength index"),
+                MaSelected | MaDistance => tr!("Moving averages"),
+                Relative => "rvol",
+                RelativeAtTime => "rvol at time",
+                MarketCap => "mkt cap",
+                Turnover => "turnover",
+                _ => "",
+            };
+            let title = title(id, id.suggested(preset));
+            let growth = matches!(id, Growth(_)).then(|| format!("{label} growth"));
+            let sma = matches!(id, MaSelected | MaDistance).then_some("sma");
+            [
+                label,
+                alias,
+                financial::alias(id),
+                &title,
+                growth.as_deref().unwrap_or(""),
+                sma.unwrap_or(""),
+            ]
+            .into_iter()
+            .filter_map(|s| query.score(s))
+            .min()
+        };
+        if let Some(score) = score {
+            ranked.push((score, label.to_lowercase(), id, None));
+        }
+    }
+    if !query.empty() {
+        let mut offer = |id: Metric, rule: Rule, alias: &str| {
+            let label = title(id, rule);
+            if let Some(score) = query
+                .score(alias)
+                .into_iter()
+                .chain(query.score(&label))
+                .min()
+            {
+                ranked.push((score, label.to_lowercase(), id, Some(rule.field(id))));
+            }
+        };
+        for (i, label) in local_charts_market_core::screener::PATTERNS
+            .iter()
+            .enumerate()
+        {
+            offer(
+                Candle,
+                Rule {
+                    period: i as u16,
+                    ..Candle.suggested(preset)
+                },
+                label,
+            );
+        }
+        if search.chars().any(|c| c.is_ascii_digit()) {
+            for i in 0..12 {
+                offer(
+                    MaDistance,
+                    Rule {
+                        period: i as u16,
+                        ..MaDistance.suggested(preset)
+                    },
+                    &format!("SMA {}", ma::name(i)),
+                );
+            }
+            for (period, label) in Performance::MONTHS.into_iter().zip(Performance::LABELS) {
+                let mut rule = Return.suggested(preset);
+                rule.period = period.max(1);
+                if period == 0 {
+                    rule.interval = local_charts_market_core::screener::Interval::Week;
+                }
+                offer(Return, rule, label);
+            }
+        }
+    }
+    ranked.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    ranked
+        .into_iter()
+        .map(|(_, _, id, field)| (id, field))
+        .collect()
+}
+
 impl Desk {
     pub fn cancel(&mut self) -> bool {
         if self.quick.take().is_some() || self.draft.take().is_some() {
@@ -401,32 +493,7 @@ impl Desk {
             last.query != self.search || last.revision != revision || last.preset != prefs.preset
         });
         if refresh {
-            let q = self.search.trim().to_lowercase();
-            let mut ids = Metric::ALL
-                .into_iter()
-                .chain(financial::all())
-                .filter(|id| {
-                    q.is_empty()
-                        || name(*id).to_lowercase().contains(&q)
-                        || (match id {
-                            Adr => tr!("Average daily range"),
-                            Atr => tr!("Average true range"),
-                            Rsi => tr!("Relative strength index"),
-                            MaDistance | MaSelected => tr!("Moving averages"),
-                            _ => "",
-                        })
-                        .to_lowercase()
-                        .contains(&q)
-                        || (matches!(id, MaSelected | MaDistance) && "sma".contains(&q))
-                        || financial::alias(*id).contains(&q)
-                        || (matches!(id, Growth(_))
-                            && format!("{} growth", name(*id).to_lowercase()).contains(&q))
-                        || title(*id, id.suggested(prefs.preset))
-                            .to_lowercase()
-                            .contains(&q)
-                })
-                .collect::<Vec<_>>();
-            ids.sort_by_cached_key(|id| name(*id).to_lowercase());
+            let ids = catalog_entries(&self.search, prefs.preset);
             self.matches = Some(Catalog {
                 query: self.search.clone(),
                 revision,
@@ -449,15 +516,21 @@ impl Desk {
                 ma::label(ui, r, tr!("No matches"), false, gray, 13., kit::MEDIUM);
                 return;
             }
-            for &id in &ids[visible] {
+            for &(id, field) in &ids[visible] {
                 let r = strip(ui, 33.).shrink2(vec2(10., 1.));
                 if !ui.is_rect_visible(r) {
                     continue;
                 }
                 let y = r.center().y;
-                let item = hit(ui, r, ("catalog", id), name(id));
-                let selected = self.draft.as_ref().is_some_and(|d| d.id == id);
-                let active = filters.rule(prefs.preset, id).is_some();
+                let item = hit(ui, r, ("catalog", id, field), name(id));
+                let selected = self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|d| d.id == id && field.is_none_or(|k| k == d.rule.field(id)));
+                let active = match field {
+                    Some(key) => filters.contains(prefs.preset, key),
+                    None => filters.rule(prefs.preset, id).is_some(),
+                };
                 if selected {
                     ui.painter().rect_filled(r, 4., theme::ink(20));
                 } else {
@@ -474,9 +547,27 @@ impl Desk {
                     icon(ui, r.right() - 14., y, 12., Icon::ChevronRight, gray);
                 }
                 if item.clicked() {
-                    self.open(prefs, id);
+                    if let Some(field) = field {
+                        let existing = filters
+                            .active(prefs.preset)
+                            .find(|(metric, r)| r.field(*metric) == field);
+                        self.open_rule(
+                            prefs,
+                            id,
+                            Some(existing.map_or_else(|| field.rule(prefs.preset), |(_, r)| r)),
+                        );
+                        if existing.is_none()
+                            && let Some(draft) = self.draft.as_mut()
+                        {
+                            draft.original = None;
+                        }
+                    } else {
+                        self.open(prefs, id);
+                    }
                 }
-                let label = if matches!(id, Growth(_)) {
+                let label = if let Some(field) = field {
+                    title(id, field.rule(prefs.preset))
+                } else if matches!(id, Growth(_)) {
                     format!("{} YoY", name(id))
                 } else {
                     name(id).to_owned()

@@ -15,31 +15,35 @@ struct Rig {
     watchlists: Vec<crate::model::watchlist::Watchlist>,
 }
 
+pub(super) fn sample_rows() -> Vec<Row> {
+    let bars = (1..=210)
+        .map(|i| Kline {
+            open_time: i * 86_400_000,
+            close_time: (i + 1) * 86_400_000 - 1,
+            open: 30.0,
+            close: 32.0,
+            high: 34.0,
+            low: 28.0,
+            volume: 200_000.0,
+        })
+        .collect::<Vec<_>>();
+    ["XYZ", "ABC"]
+        .into_iter()
+        .map(|symbol| Row {
+            stock: Candidate {
+                ticker: symbol.into(),
+                name: format!("{symbol} Inc."),
+                cap: Cap::AtLeast(300.0),
+            },
+            data: Metrics::calculate(&bars, 6).unwrap(),
+            extended: Default::default(),
+        })
+        .collect()
+}
+
 impl Rig {
     fn new(w: f32, h: f32) -> Self {
-        let bars = (1..=210)
-            .map(|i| Kline {
-                open_time: i * 86_400_000,
-                close_time: (i + 1) * 86_400_000 - 1,
-                open: 30.0,
-                close: 32.0,
-                high: 34.0,
-                low: 28.0,
-                volume: 200_000.0,
-            })
-            .collect::<Vec<_>>();
-        let rows = ["XYZ", "ABC"]
-            .into_iter()
-            .map(|symbol| Row {
-                stock: Candidate {
-                    ticker: symbol.into(),
-                    name: format!("{symbol} Inc."),
-                    cap: Cap::AtLeast(300.0),
-                },
-                data: Metrics::calculate(&bars, 6).unwrap(),
-                extended: Default::default(),
-            })
-            .collect();
+        let rows = sample_rows();
         Self {
             ctx: egui::Context::default(),
             prefs: Preferences::default(),
@@ -381,6 +385,18 @@ fn the_filter_search_starts_ready_for_typing_and_refreshes_when_cleared() {
     rig.view.desk.search.clear();
     rig.settle();
     rig.word("ATR");
+    let original = rig.prefs.clone();
+    rig.view.desk.search = "sma 200d".into();
+    rig.settle();
+    rig.click(rig.word("Δ 200D SMA"));
+    rig.settle();
+    assert!(rig.view.desk.draft.is_some());
+    assert!(rig.prefs.same_request(&original));
+    rig.click(rig.word("Apply"));
+    let active = rig.prefs.filters();
+    assert!(active.active(rig.prefs.preset).any(|(metric, r)| metric
+        == local_charts_market_core::screener::Metric::MaDistance
+        && r.period == 3));
 }
 
 #[test]
@@ -726,6 +742,13 @@ fn screen_library_restores_columns_and_rules_without_forwarding_a_list_or_launch
             .iter()
             .any(|(w, _)| w.eq_ignore_ascii_case("add column"))
     );
+    rig.frame(vec![Event::Text("sma 200w".into())]);
+    rig.settle();
+    rig.click(rig.word("200W SMA"));
+    assert!(rig.prefs.columns.contains(&Column::Sma(7)));
+    rig.settle();
+    rig.click(rig.word("Flash changes"));
+    assert!(rig.prefs.flash_changes);
 }
 
 #[test]
@@ -1184,4 +1207,170 @@ fn selected_mas_saved_screen_gallery() {
         screen.frame(vec![], &mut draw);
     }
     screen.save("screen-ma-matches", &mut draw);
+}
+
+#[test]
+fn a_pinned_screen_opens_locally_and_heatmap_follows_filter_selection_and_order() {
+    use crate::model::screener::{PinnedScreen, Screen};
+    use egui::{Key, Modifiers as M};
+    let mut rig = Rig::new(1420., 860.);
+    let mut saved = Screen::capture(&rig.prefs, table::Section::Overview);
+    saved.heatmap.visible = true;
+    let name = "Opening range";
+    std::sync::Arc::make_mut(&mut rig.prefs.saved).insert(name.to_string(), saved);
+    rig.prefs
+        .toggle_screen_pin(PinnedScreen::Saved(name.to_string()));
+    rig.settle();
+    let before = rig.prefs.clone();
+    assert_eq!(rig.click(rig.word(name)), None);
+    rig.settle();
+    assert!(rig.prefs.heatmap.visible);
+    assert!(rig.prefs.same_request(&before));
+    assert_eq!(rig.view.current_screen_name(), Some(name));
+    rig.frame(hotkey(Key::A, primary()));
+    let selection = rig.frame(hotkey(Key::Enter, M::ALT));
+    assert!(matches!(&selection,Some(Action::Flag(ids)) if ids.len()==2));
+    rig.click(rig.word("Table"));
+    rig.settle();
+    assert!(!rig.prefs.heatmap.visible);
+    assert_eq!(rig.frame(hotkey(Key::Enter, M::ALT)), selection);
+    rig.click(rig.word("Heatmap"));
+    // Distinguish the text in the search box from the ticker on the tile.
+    rig.view.query = "BC".into();
+    rig.settle();
+    assert!(!rig.words.iter().any(|(s, _)| s == "XYZ"));
+    rig.frame(hotkey(Key::ArrowDown, M::NONE));
+    assert_eq!(
+        rig.frame(hotkey(Key::Enter, M::NONE)),
+        Some(Action::Chart("ABC".into()))
+    );
+    assert_eq!(
+        rig.click(rig.word("ABC")),
+        Some(Action::Chart("ABC".into()))
+    );
+    assert!(rig.prefs.same_request(&before));
+}
+
+#[test]
+fn screener_heatmap_gallery() {
+    use crate::model::screener::{PinnedScreen, Screen, TileSize};
+    use crate::ui::render_tests::{Clicker, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut rig = Rig::new(1450., 846.);
+    let seed = rig.rows[0].clone();
+    rig.rows = [
+        "AAA", "BRT", "DEL", "FDH", "GLN", "HFX", "VXL", "KLP", "MJN", "NVR", "PNN", "RAD", "SYC",
+        "TUV", "VLT", "XTA", "ABC", "ZED", "LRS", "EDN", "CSM", "GDN", "NTQ", "TME",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, ticker)| {
+        let mut row = seed.clone();
+        row.stock.ticker = ticker.to_owned();
+        row.stock.name = format!("{ticker} Inc.");
+        row.stock.cap = Cap::Millions(350. + (i * i % 59) as f64 * 80.);
+        row.data.change = (i != 9).then_some(((i * 7 % 25) as f64 - 10.) * 0.32);
+        row.data.volume = 125000. + ((i * 23) % 29) as f64 * 157000.;
+        row.data.price = 11.2 + i as f64 * 4.99;
+        row.data.gain = Some(220. - i as f64 * 4.9);
+        row
+    })
+    .collect();
+    rig.prefs.heatmap.visible = true;
+    rig.prefs.heatmap.size = TileSize::Volume;
+    let saved = Screen::capture(&rig.prefs, table::Section::Overview);
+    let name = "Opening range";
+    std::sync::Arc::make_mut(&mut rig.prefs.saved).insert(name.to_string(), saved);
+    for preset in [Preset::Breakout, Preset::ThreeMonths, Preset::SixMonths] {
+        rig.prefs.toggle_screen_pin(PinnedScreen::Preset(preset));
+    }
+    rig.prefs
+        .toggle_screen_pin(PinnedScreen::Saved(name.to_owned()));
+    let mut screen = Clicker::new(rig.size);
+    screen.context().set_pixels_per_point(1.);
+    egui_extras::install_image_loaders(&screen.context());
+    let mut draw = |ui: &mut Ui| {
+        rig.view.show(
+            ui.ctx(),
+            &mut rig.prefs,
+            Input {
+                rows: &rig.rows,
+                checked: rig.rows.len(),
+                total: rig.rows.len(),
+                stamp: 1_765_393_200_000,
+                ..Default::default()
+            },
+        );
+    };
+    for _ in 0..6 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("screener-heatmap", &mut draw);
+    screen.click_text("Volume", &mut draw);
+    screen.save("screener-map-options", &mut draw);
+    screen.frame(hotkey(egui::Key::Escape, egui::Modifiers::NONE), &mut draw);
+    screen.frame(vec![], &mut draw);
+    screen.click_text("Table", &mut draw);
+    screen.frame(hotkey(egui::Key::C, egui::Modifiers::SHIFT), &mut draw);
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.frame(vec![Event::Text("200".into())], &mut draw);
+    for _ in 0..3 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("screener-column-search", &mut draw);
+}
+
+#[test]
+fn candlestick_examples_follow_the_draft_until_apply() {
+    use crate::ui::render_tests::{Clicker, gallery_dir};
+    use local_charts_market_core::screener::{Interval, Metric, PATTERNS, Rule};
+    let mut rig = Rig::new(1320., 780.);
+    let preset = rig.prefs.preset;
+    let id = Metric::Candle;
+    let mut original = rig.prefs.filters();
+    let hammer = PATTERNS.iter().position(|&name| name == "Hammer").unwrap();
+    let weekly = Rule {
+        period: hammer as u16,
+        interval: Interval::Week,
+        ..id.suggested(preset)
+    };
+    assert!(original.set(preset, id, Some(weekly)));
+    rig.prefs.set_filters(original.clone());
+    rig.settle();
+    rig.view.desk.open(&rig.prefs, id);
+    rig.settle();
+    rig.word("5 × 1W");
+    assert_eq!(rig.click(rig.word("Hammer")), None);
+    rig.settle();
+    assert_eq!(rig.click(rig.word("Doji")), None);
+    rig.settle();
+    rig.word("1 × 1W");
+    assert_eq!(rig.prefs.filters(), original);
+    assert_eq!(rig.click(rig.word("Apply")), None);
+    let saved = rig.prefs.filters().rule(preset, id).unwrap();
+    assert_eq!(PATTERNS[usize::from(saved.period)], "Doji");
+    assert_eq!(saved.interval, Interval::Week);
+
+    if gallery_dir().is_none() {
+        return;
+    }
+    rig.prefs.set_filters(original);
+    rig.view.desk.open(&rig.prefs, id);
+    let mut screen = Clicker::new(rig.size);
+    screen.context().set_pixels_per_point(1.);
+    egui_extras::install_image_loaders(&screen.context());
+    let mut draw = |ui: &mut Ui| {
+        rig.view.show(ui.ctx(), &mut rig.prefs, Input::default());
+    };
+    for _ in 0..5 {
+        screen.frame(vec![], &mut draw);
+    }
+    screen.save("screen-candle-example", &mut draw);
+    screen.click_text("Hammer", &mut draw);
+    screen.frame(vec![Event::PointerGone], &mut draw);
+    screen.save("screen-candle-picker", &mut draw);
 }

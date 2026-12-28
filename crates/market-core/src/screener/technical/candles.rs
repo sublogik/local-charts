@@ -36,6 +36,73 @@ pub const PATTERNS: &[&str] = &[
     "Bullish kicker",
     "Bearish kicker",
 ];
+
+/// Minimum matching shapes for the scanner's pattern picker, oldest first.
+/// Each `[OPEN, HIGH, LOW, CLOSE]` is in drawing units. No timestamps, volume
+/// or tradable prices exist here, so an example cannot become market data.
+pub fn candle_example(index: usize) -> Option<&'static [[u8; 4]]> {
+    const EXAMPLES: [&[[u8; 4]]; PATTERNS.len()] = [
+        &[[13, 16, 4, 13]], // Doji
+        &[[15, 16, 4, 15]], // Dragonfly doji
+        &[[5, 16, 4, 5]],   // Gravestone doji
+        &[[10, 20, 1, 10]], // Long-legged doji
+        &[[9, 16, 4, 11]],  // Spinning top
+        &[
+            [19, 20, 15, 16],
+            [16, 17, 12, 13],
+            [13, 14, 9, 10],
+            [10, 11, 7, 8],
+            [7, 10, 1, 10],
+        ], // Hammer
+        &[
+            [3, 7, 2, 6],
+            [6, 10, 5, 9],
+            [9, 13, 8, 12],
+            [12, 17, 11, 16],
+            [17, 18, 8, 15],
+        ], // Hanging man
+        &[
+            [19, 20, 15, 16],
+            [16, 17, 12, 13],
+            [13, 14, 9, 10],
+            [10, 11, 7, 8],
+            [6, 15, 5, 8],
+        ], // Inverted hammer
+        &[
+            [3, 7, 2, 6],
+            [6, 10, 5, 9],
+            [9, 13, 8, 12],
+            [12, 17, 11, 16],
+            [15, 21, 11, 12],
+        ], // Shooting star
+        &[[13, 15, 6, 8], [5, 19, 4, 17]], // Bullish engulfing
+        &[[9, 16, 7, 14], [17, 18, 3, 5]], // Bearish engulfing
+        &[[17, 19, 2, 4], [8, 14, 6, 12]], // Bullish harami
+        &[[5, 20, 3, 18], [14, 16, 8, 10]], // Bearish harami
+        &[[3, 19, 2, 16], [13, 15, 6, 8]], // Inside bar
+        &[[6, 14, 4, 12], [17, 19, 2, 4]], // Outside bar
+        &[[3, 20, 2, 19]],  // Bullish marubozu
+        &[[19, 20, 2, 3]],  // Bearish marubozu
+        &[[18, 20, 6, 8], [3, 7, 1, 5], [6, 18, 5, 16]], // Morning star
+        &[[4, 16, 2, 14], [19, 21, 15, 17], [16, 17, 4, 6]], // Evening star
+        &[[3, 9, 2, 8], [6, 13, 5, 12], [11, 18, 10, 17]], // Three white soldiers
+        &[[19, 20, 13, 14], [16, 17, 9, 10], [11, 12, 4, 5]], // Three black crows
+        &[[16, 17, 6, 7], [4, 16, 3, 13]], // Piercing line
+        &[[6, 16, 5, 15], [18, 19, 6, 9]], // Dark cloud cover
+        &[[5, 18, 3, 15], [14, 18, 5, 7]], // Tweezer top
+        &[[17, 19, 4, 7], [8, 17, 4, 15]], // Tweezer bottom
+        &[[8, 10, 2, 3], [12, 20, 11, 17]], // Gap up
+        &[[14, 20, 12, 19], [10, 11, 2, 5]], // Gap down
+        &[[17, 19, 2, 4], [10, 14, 6, 10]], // Bullish harami cross
+        &[[5, 20, 3, 18], [12, 16, 8, 12]], // Bearish harami cross
+        &[[18, 20, 6, 8], [4, 7, 1, 4], [6, 18, 5, 16]], // Morning doji star
+        &[[4, 16, 2, 14], [18, 21, 15, 18], [16, 17, 4, 6]], // Evening doji star
+        &[[10, 11, 2, 3], [13, 21, 12, 20]], // Bullish kicker
+        &[[12, 20, 11, 19], [9, 10, 1, 2]], // Bearish kicker
+    ];
+    EXAMPLES.get(index).copied()
+}
+
 #[derive(Clone, Copy)]
 struct Shape {
     h: f64,

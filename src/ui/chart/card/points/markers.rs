@@ -73,7 +73,7 @@ impl ChartCard {
             && rect.y_range().contains(y)
         {
             let label = surface.scale.tag_label(self.price_format(), price);
-            let axis = (layout.plot.right(), layout.rect.right());
+            let axis = price_text::PriceAxis::new(layout.plot, layout.rect);
             paint_value_tag(painter, axis, y, &label, &layout.style);
         }
     }

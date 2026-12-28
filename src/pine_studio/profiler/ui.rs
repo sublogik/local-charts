@@ -23,7 +23,6 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::kit::bar;
 use crate::ui::pine::logs_view::{centered, intro, step};
-use crate::ui::shortcut;
 use crate::ui::theme;
 use local_charts_pine::profile::RegionKind;
 
@@ -138,15 +137,9 @@ pub fn toolbar_button<A, M>(status: &Status, on_click: A) -> bar::Button<A, M> {
     let on = *status != Status::Off;
     let description = describe(status);
     let tip = if on {
-        format!(
-            "{}\n{}",
-            shortcut::PROFILER_TOGGLE.hint(tr!("Turn the profiler off")),
-            description.label
-        )
+        format!("{}\n{}", tr!("Turn the profiler off"), description.label)
     } else {
-        shortcut::PROFILER_TOGGLE.hint(tr!(
-            "Turn the profiler on: see which lines of the script take the time"
-        ))
+        tr!("Turn the profiler on: see which lines of the script take the time").to_owned()
     };
     let mut button = bar::Button::new("profiler", tip)
         .icon(Icon::Gauge)

@@ -25,18 +25,34 @@ struct Page {
     count: usize,
     rows: Result<Vec<Bar>, Error>,
 }
-#[derive(Default)]
 struct Slot {
+    opened: Instant,
     // A request that is waiting for the broker's pacing window can still
     // grow to serve a longer study. Never hold the slots map while waiting.
     wanted: AtomicUsize,
     answer: Mutex<Option<Page>>,
 }
+impl Default for Slot {
+    fn default() -> Self {
+        Self {
+            opened: Instant::now(),
+            wanted: AtomicUsize::new(0),
+            answer: Mutex::default(),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Pages {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
 }
 impl Pages {
+    pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
+        lock(&self.slots).retain(|(id, frame, ..), (_, slot)| {
+            id != ticker || *frame != length || slot.opened >= since
+        });
+    }
+
     pub(super) fn clear(&self) {
         lock(&self.slots).clear();
     }

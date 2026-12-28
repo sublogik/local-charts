@@ -13,7 +13,7 @@ use crate::error::{ErrorKind, ProviderError};
 use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
-use crate::venue::candles::{CandleRequest, CandleSource};
+use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
@@ -98,6 +98,8 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         };
         let bars = match self.venue.gateway.bars(&request) {
             Ok(bars) => bars,
+            // A quiet SMART page does not rule out prints on the separate venue.
+            Err(error) if hours == SessionMode::Hours24 && is_no_data(&error) => Vec::new(),
             // Nothing before what was held: the start of the history, not a failure.
             Err(error) if before.is_some() && is_no_data(&error) => return Ok(Vec::new()),
             Err(error) => return Err(provider_error(error)),
@@ -111,8 +113,21 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
                 ..request
             }) {
                 Ok(bars) => bars,
-                Err(error) if is_no_data(&error) => Vec::new(),
-                Err(error) => return Err(provider_error(error)),
+                Err(error) => {
+                    let error = provider_error(error);
+                    match error.kind {
+                        ErrorKind::NoData => Vec::new(),
+                        // The same ticker was accepted on SMART. The separate route
+                        // may lack coverage for it or reject the account's entitlement.
+                        ErrorKind::NotInPlan | ErrorKind::UnknownSymbol => {
+                            return Err(ProviderError::new(
+                                DataSource::Ibkr,
+                                ErrorKind::OvernightUnavailable,
+                            ));
+                        }
+                        _ => return Err(error),
+                    }
+                }
             }
         } else {
             Vec::new()
@@ -130,6 +145,8 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         );
         if let Some(before) = before {
             candles.retain(|candle| candle.open_time < before);
+        } else if hours == SessionMode::Hours24 && candles.is_empty() {
+            return Err(ProviderError::new(DataSource::Ibkr, ErrorKind::NoData));
         }
         candles.drain(..candles.len().saturating_sub(limit));
         Ok(candles)
@@ -169,6 +186,39 @@ fn kline(bar: Bar, length: Timeframe, grid: Grid) -> Option<Kline> {
 }
 
 impl CandleSource for Ibkr {
+    fn fetch_dividend_adjusted_daily(
+        &self,
+        request: &CandleRequest<'_>,
+    ) -> Result<Vec<Kline>, ProviderError> {
+        adjusted_daily(DataSource::Ibkr, request, |id, span| {
+            // ADJUSTED_LAST has no dated pages. One blank-ended window must reach the
+            // entire history requested. Its results never enter a TRADES subscription.
+            let bars = self
+                .gateway
+                .bars(&BarsRequest {
+                    feed: BarFeed::AdjustedLast,
+                    ticker: &wire::ticker(id),
+                    length: Timeframe::DAY_1,
+                    count: span.count().min(PAGING.max_candles),
+                    before_ms: match span {
+                        Span::Latest(_) => None,
+                        Span::Between { end_ms, .. } => Some(end_ms),
+                    },
+                })
+                .map_err(provider_error)?;
+            bars.into_iter()
+                .map(|bar| {
+                    let malformed =
+                        || ProviderError::malformed(DataSource::Ibkr, "invalid adjusted day");
+                    if !matches!(bar.stamp, Stamp::Day(_)) {
+                        return Err(malformed());
+                    }
+                    kline(bar, Timeframe::DAY_1, Grid::UsEquities).ok_or_else(malformed)
+                })
+                .collect()
+        })
+    }
+
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         let symbol = request.symbol.clone().for_timeframe(request.timeframe);
         let hours = symbol.session();
@@ -202,6 +252,100 @@ mod tests {
             close: price,
             volume,
         }
+    }
+
+    #[test]
+    fn adjusted_daily_uses_a_single_history_request_for_a_long_lookback() {
+        use crate::ports::fakes::GatewayAsked;
+        let rig = Rig::new();
+        let day = 86_400_000;
+        let start = days_from_civil(2000, 1, 3);
+        let end = start + 10_000;
+        let raw: Vec<_> = (start..end)
+            .filter(|d| is_trading_day(*d))
+            .map(|d| daily_bar(d, 100., Some(50.)))
+            .collect();
+        let count = raw.len();
+        assert!(count > 6_000);
+        rig.gateway.answer_bars(raw);
+        let bars = Ibkr::new(&rig.context())
+            .fetch_dividend_adjusted_daily(&CandleRequest::between(
+                &VenueSymbol::new(DataSource::Ibkr, "BRK.B").in_session(SessionMode::Hours24),
+                Timeframe::DAY_1,
+                (start + 1) * day,
+                end * day,
+                10_000,
+            ))
+            .unwrap();
+        assert_eq!(bars.len(), count - 1);
+        assert_eq!(bars[0].open_time, (start + 1) * day);
+        assert_eq!(bars[0].close, 100.);
+        assert_eq!(bars[0].volume, 50.);
+        assert_eq!(
+            rig.gateway.asked(),
+            [GatewayAsked::Bars {
+                feed: BarFeed::AdjustedLast,
+                ticker: "BRK B".into(),
+                length: Timeframe::DAY_1,
+                count: 10_000,
+                before_ms: Some(end * day),
+            }]
+        );
+    }
+
+    #[test]
+    fn adjusted_daily_refuses_other_assets_bad_prices_and_denied_history_without_fallback() {
+        let rig = Rig::new();
+        let venue = Ibkr::new(&rig.context());
+        for (source, symbol, tf) in [
+            (DataSource::Ibkr, "AAPL", Timeframe::MINUTE_1),
+            (
+                DataSource::Ibkr,
+                "MES@CME.USD.CONTFUT.711280073",
+                Timeframe::DAY_1,
+            ),
+            (DataSource::Ibkr, "000660@KSE.KRW.12345", Timeframe::DAY_1),
+            (DataSource::Yahoo, "AAPL", Timeframe::DAY_1),
+        ] {
+            assert!(
+                venue
+                    .fetch_dividend_adjusted_daily(&CandleRequest::latest(
+                        &VenueSymbol::new(source, symbol),
+                        tf,
+                        10
+                    ))
+                    .is_err()
+            );
+        }
+        assert!(rig.gateway.asked().is_empty());
+        let market = VenueSymbol::new(DataSource::Ibkr, "AAPL");
+        let request = CandleRequest::latest(&market, Timeframe::DAY_1, 10);
+        for price in [0.0, f64::NAN, f64::INFINITY] {
+            rig.gateway.answer_bars(vec![
+                daily_bar(20_800, 90., Some(100.)),
+                daily_bar(20_801, price, None),
+            ]);
+            assert!(matches!(
+                venue
+                    .fetch_dividend_adjusted_daily(&request)
+                    .unwrap_err()
+                    .kind,
+                ErrorKind::Malformed(_)
+            ));
+        }
+        rig.gateway
+            .fail_bars(crate::ports::gateway::Error::Refused {
+                code: 162,
+                message: "No market data permissions".into(),
+            });
+        assert_eq!(
+            venue
+                .fetch_dividend_adjusted_daily(&request)
+                .unwrap_err()
+                .kind,
+            ErrorKind::NotInPlan
+        );
+        assert_eq!(rig.gateway.asked().len(), 4);
     }
 
     #[test]

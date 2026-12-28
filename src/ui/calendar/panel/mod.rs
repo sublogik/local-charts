@@ -81,6 +81,7 @@ pub struct Input<'a> {
     pub reminders: &'a Reminders,
     /// The moment the charts stand at: a replay has no figure for what came out later.
     pub now_ms: i64,
+    pub replay: bool,
     /// The Monday of the week [`Self::releases`] were asked for.
     pub monday: i64,
     /// The tab the panel is in: popovers of two windows must not share an id.
@@ -168,7 +169,7 @@ pub fn show(ui: &mut Ui, state: &mut PanelState, input: &Input) -> Option<Action
                 match listed.next_if(|(of, _)| *of == day) {
                     Some((_, releases)) => {
                         for release in releases {
-                            row(ui, release, input.now_ms, time_width);
+                            row(ui, release, input, time_width);
                             kit::divider(ui);
                         }
                     }
@@ -424,7 +425,7 @@ fn time_width(ui: &Ui) -> f32 {
         .fold(TIME_WIDTH, f32::max)
 }
 
-fn row(ui: &mut Ui, release: &EconomicEvent, now_ms: i64, time_width: f32) {
+fn row(ui: &mut Ui, release: &EconomicEvent, input: &Input, time_width: f32) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(MARGIN as i8, 8))
         .show(ui, |ui| {
@@ -438,7 +439,13 @@ fn row(ui: &mut Ui, release: &EconomicEvent, now_ms: i64, time_width: f32) {
                         kit::MEDIUM,
                         theme::text_primary(),
                     ))
-                    .on_hover_text(crate::model::timezone::active_timezone().label());
+                    .on_hover_text({
+                        use crate::model::timezone::{self, ChartTimezone};
+                        crate::ui::settings::timezone_label(match timezone::active_timezone() {
+                            ChartTimezone::Exchange => ChartTimezone::System,
+                            other => other,
+                        })
+                    });
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 5.0;
@@ -462,7 +469,7 @@ fn row(ui: &mut Ui, release: &EconomicEvent, now_ms: i64, time_width: f32) {
                         ))
                         .wrap(),
                     );
-                    super::figures(ui, release, now_ms);
+                    super::figures(ui, release, input.now_ms, input.replay);
                 });
             });
         });
@@ -540,6 +547,7 @@ mod tests {
             filters: &filters,
             reminders: &reminders,
             now_ms: MONDAY * 86_400_000,
+            replay: false,
             monday,
             tab: 1,
         };
@@ -670,6 +678,7 @@ mod tests {
                         filters: &filters,
                         reminders: &reminders,
                         now_ms: MONDAY * 86_400_000 + 60_000_000,
+                        replay: true,
                         monday: state.monday,
                         tab: 5,
                     };

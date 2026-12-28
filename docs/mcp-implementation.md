@@ -92,7 +92,7 @@ crates/pine/src/outputs/mod.rs
 crates/pine/src/strategy/broker.rs
 src/pine_studio/
 src/ui/pine/report.rs
-src/ui/pine/settings_popover.rs
+src/ui/pine/settings_popover/mod.rs
 src/ui/pine/style_view.rs
 ```
 

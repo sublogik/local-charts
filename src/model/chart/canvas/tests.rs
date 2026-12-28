@@ -50,6 +50,15 @@ fn the_canvas_round_trips_through_json() {
     canvas.bar_countdown = false;
     canvas.last_price_label = false;
     canvas.last_price_line = false;
+    canvas.scale_left = true;
+    canvas.bid_ask_label = true;
+    canvas.bid_ask_line = true;
+    canvas.previous_close_label = true;
+    canvas.previous_close_line = true;
+    canvas.high_low_label = true;
+    canvas.high_low_line = true;
+    canvas.extended_price_label = false;
+    canvas.extended_price_line = false;
     let encoded = serde_json::to_string(&canvas).expect("serialize");
     let decoded: ChartCanvas = serde_json::from_str(&encoded).expect("deserialize");
     assert_eq!(decoded, canvas);
@@ -115,6 +124,11 @@ fn the_last_price_is_written_only_when_a_part_of_it_is_hidden() {
     let row = serde_json::to_value(canvas).expect("serialize");
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
     assert!(restored.last_price_label && restored.last_price_line);
+    assert!(restored.extended_price_label && restored.extended_price_line);
+    assert!(!restored.scale_left);
+    assert!(!restored.bid_ask_label && !restored.bid_ask_line);
+    assert!(!restored.previous_close_label && !restored.previous_close_line);
+    assert!(!restored.high_low_label && !restored.high_low_line);
 
     canvas.last_price_line = false;
     assert_eq!(keys(canvas), [None, off.clone()]);
@@ -139,6 +153,11 @@ fn scaling_the_price_chart_only_is_off_by_default_and_written_only_when_set() {
     let row = serde_json::to_value(only).expect("serialize");
     let restored: ChartCanvas = serde_json::from_value(row).expect("decode");
     assert!(restored.scale_chart_only);
+    assert!(!restored.always_free_pan);
+    let mut free = restored;
+    free.always_free_pan = true;
+    let loaded: ChartCanvas = serde_json::from_value(serde_json::to_value(free).unwrap()).unwrap();
+    assert!(loaded.always_free_pan && loaded.scale_chart_only);
 }
 
 #[test]
@@ -791,21 +810,45 @@ fn status_line_switches_are_written_only_when_changed() {
     let legacy: StatusLine = serde_json::from_str(r#"{"bar_change":false}"#).unwrap();
     assert!(legacy.market_session);
     assert!(!legacy.bar_change);
-    for item in [
-        StatusItem::ChartValues,
-        StatusItem::BarChange,
-        StatusItem::MarketSession,
-        StatusItem::Titles,
-        StatusItem::Inputs,
-        StatusItem::Values,
-    ] {
-        assert!(canvas.shows(item), "{item:?} is on from the start");
+    assert!(legacy.symbol_title && legacy.trade_buttons);
+    assert_eq!(legacy.title_format, TitleFormat::Name);
+    canvas.status_line.title_format = TitleFormat::SymbolAndName;
+    assert!(!legacy.day_change);
+    for item in StatusItem::ALL {
+        let was_on = item != StatusItem::DayChange;
+        assert_eq!(canvas.shows(item), was_on, "{item:?}");
         canvas.toggle(item);
-        assert!(!canvas.shows(item));
+        assert_eq!(canvas.shows(item), !was_on, "{item:?}");
     }
     let saved = serde_json::to_value(canvas).expect("serializes");
     let read: ChartCanvas = serde_json::from_value(saved).expect("reads back");
     assert_eq!(read, canvas);
+    let mut other = ChartCanvas::default();
+    other.bar_countdown = !canvas.bar_countdown;
+    MenuPreference::status(&canvas).swap(&mut other);
+    assert_eq!(other.status_line.title_format, TitleFormat::SymbolAndName);
+    assert_ne!(other.bar_countdown, canvas.bar_countdown);
+    for item in StatusItem::ALL {
+        assert_eq!(other.shows(item), canvas.shows(item));
+    }
+}
+
+#[test]
+fn layouts_with_chart_values_off_keep_volume_hidden_until_it_is_enabled() {
+    let mut restored: ChartCanvas =
+        serde_json::from_str(r#"{"ohlc_readout":false,"status_line":{"bar_change":false}}"#)
+            .unwrap();
+    assert!(!restored.shows(StatusItem::Volume));
+    restored.toggle(StatusItem::ChartValues);
+    assert!(restored.shows(StatusItem::ChartValues));
+    assert!(!restored.shows(StatusItem::Volume));
+    restored.toggle(StatusItem::Volume);
+    restored.toggle(StatusItem::ChartValues);
+    let restored: ChartCanvas =
+        serde_json::from_value(serde_json::to_value(restored).unwrap()).unwrap();
+    assert!(!restored.shows(StatusItem::ChartValues));
+    assert!(restored.shows(StatusItem::Volume));
+    assert!(!restored.shows(StatusItem::BarChange));
 }
 
 #[test]

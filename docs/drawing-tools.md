@@ -619,21 +619,43 @@ modes these are:
 | Sync in layout | every chart of the market in the layout | `Layout` |
 | Sync globally | every chart of the market: other layouts and Macs too | `Global` |
 
-The market includes the exchange, so spot and perpetual stay apart.
+Click the globe on the left drawing toolbar to see all three options. The check marks the current
+default. Opening the menu leaves your drawings and the default unchanged. Pick a row to change
+the default for **new** drawings in all tabs (`DrawingPrefs::sync`, initially **Sync in layout**).
+To change an existing drawing, use its menu on the chart or in the Object tree.
 
-* **Choosing.** The tool strip's globe sets the mode new drawings take (`DrawingPrefs::sync`,
-  synced between Macs; Sync in layout unless chosen otherwise). A drawing's own mode is changed
-  from its menu on the chart or in the Object tree, which marks shared drawings.
+**Match US stocks across feeds** is a separate switch in this menu. It starts off and applies to
+all tabs and windows on this device. Turn it on to show shared price-chart drawings for the same
+verified US listing on other feeds. For example, a global AMD drawing made on Yahoo Finance appears
+on IBKR's US AMD chart with its original timestamps, prices and ID. Editing the line on either
+chart changes the same drawing. Turning the switch off hides other feeds' drawings and keeps the
+originals on their source charts. A drawing with **No sync** stays local to its chart.
+
+* **Which listings match.** IBKR US SMART stocks, Yahoo Finance, Alpaca, Schwab and Massive use an
+  exact plain US ticker. The app requires a built-in US listing or exchange information already
+  received from chart and watchlist lookups this session. Conflicting exchange information prevents
+  a match. Unknown tickers, qualified contracts, non-US listings, punctuated share classes, options,
+  futures, crypto, custom sources and drawings in indicator panes stay separate. No lookup or quote
+  subscription starts when the switch changes.
+* **What is saved.** `drawing.matchUsStocks` is a local preference. Turning it on and off changes
+  which rows `follow_shared_drawings` shows. Quote sources, original drawing keys, chart IDs, layout
+  scope and saved rows stay unchanged. A chart's own drawings are still keyed by its exact market.
+* **Across feeds.** Changing another feed's drawing sync or deleting it explicitly asks for
+  confirmation. If the underlying drawings change before confirmation, select them again. Turning
+  matching off can hide an edit from Undo. Turn matching back on to undo the edit.
+
 * **One set of options.** The default mode, the magnet and the strip's other options are the
   app's, not a tab's: every tab takes up a change when it next draws
   (`ChartWorkspace::sync_drawing_prefs`) and writes only what it changed itself.
 * **Moving between own and shared** gives the drawing a new id (`DrawingCommand::Share`): the two
   are numbered apart. Taking a drawing out of sync leaves it on the chart it was changed on.
-* **A group has one mode.** Changing a member changes the group; grouping drawings of different
-  modes shares them all as far as the furthest, so none leaves a chart.
+* **A group has one mode.** Changing a member changes the group. On the original feed, grouping
+  drawings with different modes shares them all as far as the furthest. A group cannot combine
+  different source feeds or implicitly widen the scope of a drawing shown from another feed.
 * **Copies** (duplicate, paste) are shared as the original is.
-* **Remove all drawings** removes shared ones from every chart; its question says how many.
-  Hide all is a view setting and Lock all locks what the tab shows.
+* **Remove all drawings** clears this feed's drawings only. It counts how many will disappear from
+  other synced charts. Drawings shown from other feeds stay until you explicitly select and delete
+  them. Hide all is a view setting and Lock all locks what the tab shows.
 
 * **In memory** a shared drawing says how far in `Filing::reach`, which is not written: its row's
   scope is. So a copy, a menu or an undo need nothing else.

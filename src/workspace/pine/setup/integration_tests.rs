@@ -201,7 +201,11 @@ impl Window {
 #[test]
 fn a_click_that_only_shuts_a_menu_keeps_the_selection() {
     let mut window = Window::new();
-    let plain = "//@version=6\nindicator(\"Plain\", overlay = true)\nplot(close)";
+    // The second click must hit bare plot. A close line can pass under that
+    // point and legitimately select the script again once its async run lands.
+    // A background has a legend and menu but no selectable foreground path.
+    let plain =
+        "//@version=6\nindicator(\"Plain\", overlay = true)\nbgcolor(color.new(color.red, 95))";
     window
         .workspace
         .add_script(window.chart, NewScript::new(None, "Plain", plain));

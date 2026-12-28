@@ -2,7 +2,7 @@
 
 use crate::i18n::tr;
 use crate::ui::fundamentals::date;
-use degenview_fundamentals::{CompanyFacts, CompanyFilings, Error, NoCompany};
+use degenview_fundamentals::{CompanyFacts, CompanyFilings, Error, NoCompany, Provider};
 
 /// That the figures shown stop short of the company's newest report: how far they reach, when
 /// any period is known, and which report they lack.
@@ -35,6 +35,9 @@ pub fn error(error: &Error) -> String {
         )
         .to_owned(),
         Error::NoCompany(reason) => no_company(*reason).to_owned(),
+        Error::Unauthorized(Provider::Sec) | Error::Forbidden(Provider::Sec) => {
+            tr!("SEC EDGAR declined the request. Check your contact email.").to_owned()
+        }
         Error::Unauthorized(provider) => tr!(
             "{provider} did not accept the saved login.",
             provider = provider
@@ -60,7 +63,7 @@ pub fn error(error: &Error) -> String {
             "{provider} sent an answer Local Charts cannot read.",
             provider = provider
         ),
-        Error::Cache(detail) => tr!("Could not use the local cache: {detail}", detail = detail),
+        Error::Cache(_) => tr!("Local storage for company data is unavailable.").to_owned(),
     }
 }
 

@@ -144,8 +144,8 @@ impl TableFeed {
                 if is_calendar {
                     format::timestamp(self.grid.dated_ms(kline.open_time))
                 } else {
-                    let offset_secs =
-                        crate::model::timezone::effective_offset_secs(kline.open_time);
+                    let offset_secs = crate::model::timezone::active_timezone()
+                        .chart_offset_secs(self.grid, kline.open_time);
                     if self.seconds {
                         format::timestamp_seconds_with_offset(kline.open_time, offset_secs)
                     } else {
@@ -370,6 +370,15 @@ mod tests {
 
             // Daily (calendar bar): preserves session date (July 1), formatted as UTC.
             feed.timeframe = Some(Timeframe::DAY_1);
+            assert_eq!(feed.cell(0, Column::Time, price), "2026-07-01 00:00");
+        });
+        with_timezone(ChartTimezone::Exchange, || {
+            // 20:00 Eastern opens the next trading day on the overnight grid.
+            feed.grid = Grid::Us24h;
+            assert_eq!(feed.cell(0, Column::Time, price), "2026-07-01 00:00");
+            feed.timeframe = Some(Timeframe::MINUTE_5);
+            assert_eq!(feed.cell(0, Column::Time, price), "2026-06-30 20:00");
+            feed.grid = Grid::Utc;
             assert_eq!(feed.cell(0, Column::Time, price), "2026-07-01 00:00");
         });
     }

@@ -50,6 +50,7 @@ impl OverlayBackend for Fake {
         market: &local_charts_market_core::VenueSymbol,
         _: Timeframe,
         _: u32,
+        _: Option<crate::service::chart_series::Reload>,
     ) -> Result<LiveCandles, ProviderError> {
         let symbol = market.as_str();
         self.calls.lock().unwrap().push(format!("klines {symbol}"));
@@ -116,8 +117,16 @@ fn one_market_on_two_charts_is_fetched_once() {
     frame(&mut hub, 2, &list, now);
     assert_eq!(hub.series_count(), 1);
     assert_eq!(fake.pending(), 1);
+    hub.reload(Reload::Restored(now));
+    assert!(!hub.shows_ibkr());
     fake.run_jobs();
     assert_eq!(fake.calls(), ["klines ETHUSDT"]);
+    hub.reload(Reload::Manual(now));
+    frame(&mut hub, 1, &list, now);
+    frame(&mut hub, 2, &list, now);
+    assert_eq!(fake.pending(), 1);
+    fake.run_jobs();
+    assert_eq!(fake.calls(), ["klines ETHUSDT", "klines ETHUSDT"]);
 }
 
 #[test]

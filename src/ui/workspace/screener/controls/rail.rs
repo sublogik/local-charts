@@ -156,7 +156,8 @@ pub(in super::super) fn layout(
                         let r =
                             strip(ui, if compact { 28.0 } else { 32.0 }).shrink2(vec2(9.0, 1.0));
                         let name = preset_name(p);
-                        let response = hit(ui, r, ("preset-row", p), name);
+                        let star = at(r.right() - 27., r.center().y, 26., r.height());
+                        let response = hit(ui, r.with_max_x(star.left()), ("preset-row", p), name);
                         let active = p == prefs.preset;
                         if response.clicked() {
                             prefs.preset = p;
@@ -197,7 +198,7 @@ pub(in super::super) fn layout(
                         );
                         let label = r
                             .with_min_x(r.left() + 36.0)
-                            .with_max_x(r.right() - if active { 26.0 } else { 6.0 });
+                            .with_max_x(r.right() - if active { 46.0 } else { 27.0 });
                         let text = kit::galley(
                             ui,
                             name,
@@ -207,7 +208,7 @@ pub(in super::super) fn layout(
                             label.width(),
                         );
                         if text.elided {
-                            response.on_hover_text(name);
+                            response.clone().on_hover_text(name);
                         }
                         ui.painter().galley(
                             pos2(label.left(), y - text.size().y / 2.0),
@@ -215,8 +216,16 @@ pub(in super::super) fn layout(
                             color,
                         );
                         if active {
-                            icon(ui, r.right() - 17.0, y, 13.0, Icon::Check, fg);
+                            icon(ui, r.right() - 37.0, y, 13.0, Icon::Check, fg);
                         }
+                        pins::star(
+                            ui,
+                            prefs,
+                            crate::model::screener::PinnedScreen::Preset(p),
+                            star,
+                            response.hovered(),
+                            true,
+                        );
                     }
                     ui.add_space(13.0);
                 }

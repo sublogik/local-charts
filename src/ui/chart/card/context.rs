@@ -9,7 +9,6 @@ use super::navigation::{Region, Regions};
 use super::plus_button::PlusButton;
 use super::{ChartCard, PriceScale};
 use crate::model::chart::context::Target;
-use crate::model::chart::price_scale::ScalePick;
 use crate::model::{Anchor, MagnetMode, Tool};
 use crate::ui::alert::lines;
 use crate::ui::drawing::layer::DrawingFrame;
@@ -27,6 +26,19 @@ pub struct ContextRequest {
     pub target: Target,
     /// The plus button that asked, when it was one.
     pub button: Option<PlusButton>,
+}
+
+impl ContextRequest {
+    /// A status-line click has no price or time. It never targets a bar underneath.
+    pub fn status_line(at: Pos2) -> Self {
+        Self {
+            at,
+            target: Target::StatusLine,
+            price: None,
+            time_ms: None,
+            button: None,
+        }
+    }
 }
 
 /// What a classified click is, before time and price are read: which pane, if any.
@@ -114,12 +126,12 @@ impl ChartCard {
                 button: None,
             });
         }
-        if let Some((key, at)) = indicator {
+        if let Some((target, at)) = indicator {
             return Some(ContextRequest {
                 at,
                 time_ms: None,
                 price: None,
-                target: key.map_or(Target::StatusLine, |key| Target::Indicator { key }),
+                target,
                 button: None,
             });
         }
@@ -201,11 +213,6 @@ impl ChartCard {
     /// Shows or hides the price-scale menu in the corner of the chart.
     pub fn set_scale_menu(&mut self, shown: bool) {
         self.scale_menu = shown;
-    }
-
-    /// What was picked from the corner menu since the last call.
-    pub fn take_scale_request(&mut self) -> Option<ScalePick> {
-        self.scale_request.take()
     }
 
     /// The session picked from the corner menu since the last call.

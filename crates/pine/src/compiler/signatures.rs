@@ -251,6 +251,11 @@ const SIGNATURES: &[(&str, &str, &str)] = &[
     ("log.warning", "formatString, arg0, …", ""),
     ("log.error", "formatString, arg0, …", ""),
     (
+        "request.financial",
+        "symbol, financial_id, period, gaps, ignore_invalid_symbol, currency",
+        "series float",
+    ),
+    (
         "request.currency_rate",
         "from, to, ignore_invalid_currency",
         "series float",

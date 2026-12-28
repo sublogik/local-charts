@@ -3,6 +3,7 @@
 pub mod art;
 pub mod banner;
 pub mod center;
+mod delivery;
 pub mod editor;
 pub(in crate::ui) mod lines;
 pub mod pine_editor;

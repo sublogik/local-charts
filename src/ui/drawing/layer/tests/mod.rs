@@ -2244,6 +2244,33 @@ impl Rig {
 }
 
 #[test]
+fn reversing_a_position_exchanges_target_and_stop_in_a_single_edit_and_respects_locks() {
+    let mut rig = Rig::new();
+    rig.place(Tool::LongPosition);
+    let before = rig.last().clone();
+    let id = before.id();
+    let start = rig.undo_steps;
+    rig.run(Action::ReversePosition, &[id]);
+    assert_eq!(rig.undo_steps, start + 1);
+    assert_eq!(rig.last().tool(), Some(Tool::ShortPosition));
+    assert_eq!(rig.last().id(), id);
+    let mut anchors = before.anchors();
+    anchors.swap(1, 2);
+    assert_eq!(rig.last().anchors(), anchors);
+    rig.run(Action::ReversePosition, &[id]);
+    assert_eq!(rig.last(), &before);
+    rig.run(Action::ToggleLock, &[id]);
+    let locked = rig.last().clone();
+    rig.run(Action::ReversePosition, &[id]);
+    assert_eq!(rig.last(), &locked);
+    let rect = rig.rect_with(10.);
+    let unchanged = rig.drawings.clone();
+    rig.run(Action::ReversePosition, &[rect]);
+    rig.run(Action::ReversePosition, &[id, rect]);
+    assert_eq!(rig.drawings, unchanged);
+}
+
+#[test]
 fn duplicating_copies_each_selected_drawing_offset_and_selects_the_copies_in_one_step() {
     let mut rig = Rig::new();
     let a = rig.rect_with(0.0);

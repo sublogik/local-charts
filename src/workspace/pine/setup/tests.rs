@@ -502,3 +502,78 @@ fn reset_points_from_a_chip_or_a_list_menu_asks_again() {
     workspace.reset_points(chart, id);
     assert_eq!(workspace.script_setups.asking_chart(), Some(chart));
 }
+
+#[test]
+fn preferred_inputs_on_add_are_one_undo_step_and_never_answer_a_chart_click() {
+    use crate::model::pine::instance::StoredInput;
+    use crate::model::pine::presets::IndicatorPresets;
+    use crate::workspace::pine::presets;
+    use local_charts_market_core::lock::lock;
+    let (mut workspace, chart, ctx) = workspace();
+    let plain = r#"//@version=6
+indicator("Fast")
+period = input.int(14, "Length")
+plot(close)"#;
+    let interactive = r#"//@version=6
+indicator("Interactive")
+period = input.int(14, "Length")
+level = input.price(0, "Price", confirm = true)
+plot(close)"#;
+    let mut book = IndicatorPresets::default();
+    for source in [plain, interactive] {
+        let mut example = PineInstance::new(9, None, "My indicator", source);
+        example.inputs.insert("period".into(), StoredInput::Int(55));
+        example
+            .inputs
+            .insert("level".into(), StoredInput::Float(23.));
+        example
+            .style_overrides
+            .insert("plot.0.color".into(), "#abc".into());
+        let id = book
+            .create(&example, "Swing", &ScriptDeclaration::of(source).schema)
+            .unwrap();
+        assert!(book.prefer(&example, Some(id)));
+    }
+    presets::write(&lock(&workspace.store), &IndicatorPresets::default(), &book).unwrap();
+    let steps = workspace.history.steps();
+    assert!(matches!(
+        workspace.add_script(chart, NewScript::new(None, "First", plain)),
+        AddOutcome::Added(_)
+    ));
+    assert_eq!(
+        scripts(&workspace)[0].inputs["period"],
+        StoredInput::Int(55)
+    );
+    assert_eq!(
+        scripts(&workspace)[0].style_overrides["plot.0.color"],
+        "#abc"
+    );
+    assert_eq!(workspace.history.steps(), steps + 1);
+    workspace.undo(&ctx);
+    assert!(scripts(&workspace).is_empty());
+    add(&mut workspace, chart, interactive);
+    assert!(scripts(&workspace).is_empty());
+    assert!(workspace.cancel_setup());
+    assert!(scripts(&workspace).is_empty());
+    add(&mut workspace, chart, interactive);
+    pick(&mut workspace, 1000, 100.25);
+    assert_eq!(
+        scripts(&workspace)[0].inputs["level"],
+        StoredInput::Float(100.25)
+    );
+    assert_eq!(
+        scripts(&workspace)[0].inputs["period"],
+        StoredInput::Int(55)
+    );
+
+    let mut explicit = NewScript::new(None, "With a length", plain);
+    explicit.inputs.insert("period".into(), InputValue::Int(29));
+    workspace.add_script(chart, explicit);
+    assert_eq!(
+        scripts(&workspace)[1].inputs["period"],
+        StoredInput::Int(29)
+    );
+    workspace.insert_script(chart, NewScript::new(None, "Agent", plain));
+    assert!(scripts(&workspace)[2].inputs.is_empty());
+    assert!(scripts(&workspace)[2].style_overrides.is_empty());
+}

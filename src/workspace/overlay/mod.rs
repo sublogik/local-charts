@@ -21,6 +21,7 @@ use super::chart::{CANDLE_LIMIT, is_rationed, rationed_poll};
 use crate::i18n::tr;
 use crate::model::overlay::feed::{OverlayFeed, OverlayStatus};
 use crate::model::overlay::{OverlayId, OverlayList};
+use crate::service::chart_series::Reload;
 use crate::service::custom::changes::Version;
 use crate::service::provider_message;
 use crate::service::{self, LiveCandles};
@@ -67,6 +68,7 @@ pub(super) trait OverlayBackend: Send + Sync + 'static {
         market: &VenueSymbol,
         timeframe: Timeframe,
         limit: u32,
+        reload: Option<Reload>,
     ) -> Result<LiveCandles, ProviderError>;
     /// A page of candles ending before `end_ms`.
     fn page(
@@ -93,8 +95,9 @@ impl OverlayBackend for ServiceBackend {
         market: &VenueSymbol,
         timeframe: Timeframe,
         limit: u32,
+        reload: Option<Reload>,
     ) -> Result<LiveCandles, ProviderError> {
-        service::fetch_klines_live(market, timeframe, limit)
+        service::fetch_klines_since(market, timeframe, limit, reload)
     }
 
     fn page(
@@ -184,6 +187,7 @@ struct Series {
     generation: Arc<AtomicU64>,
     inbox: Option<Receiver<Result<LiveCandles, ProviderError>>>,
     last_fetch: Option<Instant>,
+    reload: Option<Reload>,
     retry_at: Option<Instant>,
     older: OlderHistory,
     older_inbox: Option<Receiver<Result<Vec<Kline>, ProviderError>>>,
@@ -223,6 +227,7 @@ impl Series {
             generation: Arc::new(AtomicU64::new(0)),
             inbox: None,
             last_fetch: None,
+            reload: None,
             data_version: Version::default(),
             candles_restated: 0,
             retry_at: None,
@@ -335,6 +340,30 @@ pub(super) struct OverlayHub {
 }
 
 impl OverlayHub {
+    pub(super) fn shows_ibkr(&self) -> bool {
+        self.series
+            .values()
+            .any(|s| s.instrument.source == DataSource::Ibkr && s.shown())
+    }
+
+    pub(super) fn reload(&mut self, reload: Reload) {
+        for series in self.series.values_mut().filter(|s| s.shown()) {
+            if let Reload::Restored(since) = reload
+                && (series.instrument.source != DataSource::Ibkr
+                    || series.last_fetch.is_none_or(|last| last >= since))
+            {
+                continue;
+            }
+            series.generation.fetch_add(1, Ordering::AcqRel);
+            series.inbox = None;
+            series.older_inbox = None;
+            series.retry_at = None;
+            series.last_fetch = None;
+            series.status = OverlayStatus::Queued;
+            series.reload = Some(reload);
+        }
+    }
+
     pub(super) fn new() -> Self {
         Self::with_backend(Arc::new(ServiceBackend))
     }
@@ -708,6 +737,7 @@ fn request_newest(
     now: Instant,
 ) {
     let (sender, receiver) = mpsc::channel();
+    let reload = series.reload.take();
     let instrument = series.instrument.clone();
     let market = series.venue_symbol();
     let count = market::history::refresh_count(
@@ -731,7 +761,7 @@ fn request_newest(
             {
                 return;
             }
-            let result = worker.klines(&market, timeframe, count);
+            let result = worker.klines(&market, timeframe, count, reload);
             let _ = sender.send(result);
             repaint.request_repaint();
         }),

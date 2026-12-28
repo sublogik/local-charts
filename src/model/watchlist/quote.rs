@@ -9,7 +9,7 @@ use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::market::crypto_cap;
 use local_charts_market_core::market::custom;
 use local_charts_market_core::market::quote::{
-    ExtendedQuote, MarketDataKind, OwnReading, QuoteDelivery, SourceQuote, VolumeKind,
+    BrokerLevels, ExtendedQuote, MarketDataKind, OwnReading, QuoteDelivery, SourceQuote, VolumeKind,
 };
 use local_charts_market_core::market::session::{self, SessionMode, forex};
 
@@ -131,6 +131,7 @@ pub struct WatchlistQuote {
     pub freshness: Freshness,
     /// The original broker response, never refreshed by painting the chart.
     pub delivery: Option<QuoteDelivery>,
+    pub broker_levels: Option<std::sync::Arc<BrokerLevels>>,
     /// Whether this quote came from a delayed feed (for example IBKR delayed market data).
     pub delayed: bool,
     /// Whether `last` is only the previous session's close (no trade has arrived).
@@ -165,6 +166,7 @@ impl Default for WatchlistQuote {
             timestamp_ms: None,
             freshness: Freshness::Unavailable,
             delivery: None,
+            broker_levels: None,
             delayed: false,
             previous_close_only: false,
             note: None,
@@ -175,6 +177,17 @@ impl Default for WatchlistQuote {
 }
 
 impl WatchlistQuote {
+    /// Only the sides supplied with this snapshot can be shown. A chart repaint
+    /// cannot renew an expired quote, change its delay status or revive a refusal.
+    pub fn broker_levels_at(&self, now_ms: i64) -> Option<BrokerLevels> {
+        let levels = self.broker_levels.as_deref()?;
+        (self.freshness.is_current()
+            && self.delivery == Some(levels.delivery)
+            && self.delayed == levels.delivery.kind.is_delayed()
+            && levels.current_at(now_ms))
+        .then_some(*levels)
+    }
+
     /// Whether this is a timed, current trade suitable for a live-only check. The
     /// regular price-alert engine separately supports markets with published delays.
     pub fn verified_live(&self, source: DataSource, now_ms: i64) -> bool {
@@ -344,6 +357,7 @@ impl WatchlistQuote {
             volume_kind: quote.volume_kind,
             timestamp_ms,
             delivery: quote.delivery,
+            broker_levels: quote.broker_levels.clone(),
             freshness: match evaluate_freshness(
                 (symbol, source),
                 confirmed_ms(source, quote.timestamp_ms, received),
@@ -539,9 +553,9 @@ pub fn maximum_age_secs(source: DataSource) -> i64 {
         DataSource::DexScreener
         | DataSource::Hyperliquid
         | DataSource::Formula
-        | DataSource::Ibkr
         | DataSource::Schwab
         | DataSource::DxFeed => 60,
+        DataSource::Ibkr => BrokerLevels::MAX_AGE_MS / 1_000,
         // Three rounds, which a plan's budget may spread over more than one minute.
         DataSource::TwelveData | DataSource::Massive => 180,
         // Coinbase is refreshed from REST every 30 seconds when the socket has been quiet, and
@@ -1645,6 +1659,51 @@ mod tests {
         assert_eq!(row.freshness, Freshness::MarketClosed);
         assert!(row.delayed);
         assert_eq!(row.timestamp_ms, None);
+    }
+
+    #[test]
+    fn quote_level_delivery_does_not_refresh_on_read_or_survive_a_refusal() {
+        let now = 1_797_435_090_000; // 10:31:30 New York
+        for kind in [MarketDataKind::Realtime, MarketDataKind::Delayed] {
+            let delivery = QuoteDelivery {
+                kind,
+                received_at_ms: now,
+            };
+            let snapshot = BrokerLevels::new(Some(196.0), Some(196.5), None, delivery).unwrap();
+            let source = SourceQuote {
+                price: 196.2,
+                timestamp_ms: Some(if kind.is_delayed() {
+                    now - 900_000
+                } else {
+                    now
+                }),
+                delivery: Some(delivery),
+                broker_levels: Some(std::sync::Arc::new(snapshot)),
+                ..SourceQuote::default()
+            };
+            let mut row = WatchlistQuote::from_source(("AAPL", DataSource::Ibkr), &source, now);
+            assert_eq!(row.broker_levels_at(now + 1_000), Some(snapshot));
+            assert!(row.broker_levels_at(now - 1).is_none());
+            assert!(row.broker_levels_at(now + 60_001).is_none());
+            assert!(
+                row.with_freshness(Freshness::Stale)
+                    .broker_levels_at(now)
+                    .is_none()
+            );
+            assert!(
+                row.with_freshness(Freshness::Unavailable)
+                    .broker_levels_at(now)
+                    .is_none()
+            );
+            row.delivery = Some(QuoteDelivery {
+                received_at_ms: now + 1,
+                ..delivery
+            });
+            assert!(
+                row.broker_levels_at(now + 1).is_none(),
+                "not from this response"
+            );
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@
 //! drawn.
 
 use super::super::*;
+use crate::service::discovery::names;
 use crate::service::keychain::key_standing::KeyStamp;
 use crate::service::notify::Notify;
 use crate::service::work_queue::{self, PendingMap};
@@ -41,6 +42,9 @@ pub(crate) struct StockListings {
     /// How the Alpaca key stood when the book last looked; a change forgets the failures.
     key: Option<KeyStamp>,
     rows_checked: Option<Instant>,
+    // Existing chart/header results only. Drawing sync never requests data.
+    observed: Vec<(String, String)>,
+    ibkr_recents_loaded: bool,
 }
 
 impl Default for StockListings {
@@ -57,6 +61,8 @@ impl StockListings {
             fetch,
             key: None,
             rows_checked: None,
+            observed: Vec::new(),
+            ibkr_recents_loaded: false,
         }
     }
 
@@ -106,6 +112,16 @@ impl StockListings {
         ticker: &str,
         notify: Option<Notify>,
     ) -> Option<StockListing> {
+        // TWS supplied this description when it matched the contract. There
+        // is no second listing endpoint. A newer pick in any tab also wins.
+        if source == DataSource::Ibkr {
+            return names::stock_company(source, ticker).map(|company| StockListing {
+                company,
+                // The card reads an actual venue from a full contract id.
+                // A bare US SMART ticker carries no primary listing.
+                exchange: None,
+            });
+        }
         self.settle();
         // One entry per source: Alpaca's needs its keys, Yahoo's does not.
         let key = format!("{}:{}", source.watchlist_slug(), ticker.to_uppercase());
@@ -129,6 +145,11 @@ impl StockListings {
                 Some(Ok(listing)) => Held::Listed(listing),
                 Some(Err(_)) | None => Held::Failed(Instant::now()),
             };
+            if let Held::Listed(Some(listing)) = &held
+                && let Some(exchange) = &listing.exchange
+            {
+                self.observed.push((ticker.clone(), exchange.clone()));
+            }
             self.held.insert(ticker, held);
         }
     }
@@ -156,6 +177,18 @@ impl StockListings {
 impl ChartWorkspace {
     /// Gives every stock chart what its market is listed as, once known.
     pub(in crate::workspace) fn sync_stock_listings(&mut self, ctx: &egui::Context) {
+        if !self.listings.ibkr_recents_loaded
+            && self
+                .charts
+                .iter()
+                .any(|chart| chart.source == DataSource::Ibkr)
+        {
+            self.listings.ibkr_recents_loaded = true;
+            let recent = crate::ui::chart::picker_kit::recents::load_recents(&lock(&self.store));
+            for pick in recent.iter().filter(|pick| pick.source == DataSource::Ibkr) {
+                names::restore_ibkr_company(&pick.result());
+            }
+        }
         self.listings
             .follow_key(crate::service::keychain::api_keys::key_stamp(
                 DataSource::Alpaca,
@@ -170,6 +203,12 @@ impl ChartWorkspace {
                 })
                 .flatten();
             chart.chart.set_listing(listing);
+        }
+        if !self.listings.observed.is_empty() {
+            let mut store = lock(&self.store);
+            for (key, exchange) in self.listings.observed.drain(..) {
+                store.note_drawing_listing(&key, &exchange);
+            }
         }
     }
 }
@@ -226,6 +265,49 @@ mod tests {
             "held, not asked again"
         );
         assert!(!book.pending.contains(&"ALPACA:AAPL".to_owned()));
+    }
+
+    #[test]
+    fn a_restored_ibkr_chart_reads_the_exact_saved_pick_without_another_request() {
+        use crate::ui::chart::picker_kit::recents::{record_recent, store_recents};
+        use crate::workspace::test_support::empty_workspace;
+        use local_charts_market::venue::search::SearchResult;
+
+        let mut workspace = empty_workspace(1);
+        workspace.listings = StockListings::fetching(apple);
+        let ctx = egui::Context::default();
+        let source = DataSource::Ibkr;
+        let id = "000660@KSE.KRW.71234562";
+        let hit = SearchResult::new(source, "000660 — SK hynix · KSE · KRW", id);
+        let mut recent = Vec::new();
+        assert!(record_recent(&mut recent, &hit));
+        store_recents(&lock(&workspace.store), &recent);
+        workspace
+            .charts
+            .push(super::super::Chart::blank(1, id, source));
+        workspace.sync_stock_listings(&ctx);
+        let card = &workspace.charts[0].chart;
+        assert_eq!(card.symbol_name(id, source).as_deref(), Some("SK hynix"));
+        assert_eq!(card.symbol_exchange(id, source).as_deref(), Some("KSE"));
+        assert!(
+            workspace
+                .listings
+                .get(source, "000660@KSE.KRW.71234563", None)
+                .is_none()
+        );
+        assert!(!workspace.listings.pending.contains(&format!("IBKR:{id}")));
+        // A watchlist click or undo can switch markets after headers were
+        // synced for this frame. Even then the previous issuer must be gone.
+        let chart = &mut workspace.charts[0];
+        let before = chart.market_state();
+        let other = "000660@KSE.KRW.71234563";
+        chart.replace_market(&crate::model::watchlist::WatchlistInstrument::from_market(
+            source, "000660", other,
+        ));
+        assert!(chart.chart.symbol_name(other, source).is_none());
+        chart.chart.set_listing(apple(source, other).unwrap());
+        chart.swap_market(before);
+        assert!(chart.chart.symbol_name(id, source).is_none());
     }
 
     #[test]

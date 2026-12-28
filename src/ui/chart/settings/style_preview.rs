@@ -91,20 +91,17 @@ pub fn preview_bars(
 
 /// Draws the preview card for `chart_type`.
 pub fn show(ui: &mut Ui, appearance: &ChartAppearance, chart_type: ChartType) {
-    let width = ui.available_width();
-    kit::card_frame(false).show(ui, |ui| {
-        ui.set_width(width - 28.0 - 2.0);
-        ui.spacing_mut().item_spacing.y = 8.0;
-        ui.label(kit::text(
-            tr!("Preview"),
-            kit::size::SUBHEADLINE + 1.0,
-            kit::SEMIBOLD,
-            theme::text_primary(),
-        ));
-        let (well, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
-        kit::paint_well(ui, well, 10.0);
-        paint(ui, well.shrink(10.0), appearance, chart_type);
-    });
+    ui.add_space(5.);
+    ui.label(kit::text(
+        tr!("Preview"),
+        kit::size::BODY,
+        kit::MEDIUM,
+        theme::text_secondary(),
+    ));
+    let (well, _) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::hover());
+    kit::paint_well(ui, well, 6.);
+    paint(ui, well.shrink(9.), appearance, chart_type);
+    ui.add_space(5.);
 }
 
 fn paint(ui: &Ui, plot: Rect, appearance: &ChartAppearance, chart_type: ChartType) {

@@ -88,6 +88,7 @@ pub struct PineAlertEditorState {
     custom_timeframe: Option<String>,
     market_picker: SymbolPicker,
     sends_to_webhooks: bool,
+    delivery: super::delivery::Editor,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -237,6 +238,7 @@ impl PineAlertEditorState {
             library_error: None,
             choosing_script: false,
             sends_to_webhooks,
+            delivery: Default::default(),
         }
     }
 
@@ -602,6 +604,7 @@ pub fn show_sheet(
     state.poll(ctx);
     let market_was_open = state.market_picker.is_open();
     let save_key = !market_was_open
+        && !state.delivery.typing
         && !kit::focus::any_menu_open(&ctx)
         && !kit::popover::is_open(&ctx)
         && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
@@ -658,6 +661,7 @@ pub fn show_window(
     state.poll(&ctx);
     let market_was_open = state.market_picker.is_open();
     let save_key = !market_was_open
+        && !state.delivery.typing
         && !kit::focus::any_menu_open(&ctx)
         && !kit::popover::is_open(&ctx)
         && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
@@ -1456,6 +1460,8 @@ fn form(
     signal_fields(ui, state);
     details(ui, state);
     delivery(ui, state, endpoints, outcome, ring);
+    ui.add_space(GAP);
+    state.delivery.script(ui, &state.store, &mut state.snapshot);
 }
 
 /// The script's own settings in a card of their own, its top level with the market card beside

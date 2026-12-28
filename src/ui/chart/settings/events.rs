@@ -1,10 +1,8 @@
-//! The Events page: what the chart marks along its foot, and why there is nothing to mark. A US
-//! share's chart offers its company's events; any market of an economy its releases, off by
-//! default on shares and cash indices.
+//! Which markers are enabled on this chart, and what each source could actually supply.
 
-use super::ChartSettingsContext;
 use super::canvas::dash_picker;
 use super::style::color_control;
+use super::{ChartSettingsAction, ChartSettingsContext};
 use crate::i18n::tr;
 use crate::model::chart::events::EventMarkers;
 use crate::ui::fundamentals::message;
@@ -12,10 +10,92 @@ use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::card;
 use crate::ui::theme;
-use eframe::egui::Ui;
+use degenview_fundamentals::{Error, Provider};
+use eframe::egui::{self, Ui};
 use local_charts_calendar::concern::{self, Offer};
 
-pub(super) fn events_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
+/// Per-marker availability. An empty split history says nothing about dividends, even
+/// though one Alpaca response supplies both of them.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct EventData {
+    pub earnings: EventStatus,
+    pub dividends: EventStatus,
+    pub splits: EventStatus,
+    pub economic: EventStatus,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) enum EventStatus {
+    #[default]
+    Waiting,
+    Loading,
+    Empty,
+    Available,
+    Replay,
+    Unavailable,
+    Unsupported,
+    Failed {
+        reason: Error,
+        cached: bool,
+    },
+    CalendarFailed {
+        cached: bool,
+    },
+}
+
+impl EventStatus {
+    fn setup(&self) -> Option<Provider> {
+        let Self::Failed { reason, .. } = self else {
+            return None;
+        };
+        match reason {
+            Error::MissingContact | Error::Forbidden(Provider::Sec) => Some(Provider::Sec),
+            Error::MissingCredentials(provider) | Error::Unauthorized(provider) => Some(*provider),
+            _ => None,
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Waiting => tr!("Waiting to load"),
+            Self::Loading => tr!("Loading…"),
+            Self::Empty => tr!("No events"),
+            Self::Available => tr!("Available"),
+            Self::Replay => tr!("Replay"),
+            Self::Failed { cached: true, .. } | Self::CalendarFailed { cached: true } => {
+                tr!("Cached")
+            }
+            _ if self.setup().is_some() => tr!("Setup needed"),
+            _ => tr!("Unavailable"),
+        }
+    }
+
+    fn explanation(&self) -> Option<String> {
+        match self {
+            Self::Unavailable => {
+                Some(tr!("Local storage for company events is unavailable.").to_owned())
+            }
+            Self::Unsupported => {
+                Some(tr!("Company events are unavailable for this symbol.").to_owned())
+            }
+            Self::Failed { reason, .. } => Some(match reason {
+                Error::MissingContact | Error::MissingCredentials(Provider::Sec) => {
+                    tr!("Enter a contact email for SEC filing requests.").to_owned()
+                }
+                Error::MissingCredentials(Provider::Alpaca) => {
+                    tr!("Sign in to Alpaca or add your API keys.").to_owned()
+                }
+                _ => message::error(reason),
+            }),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn events_page(
+    ui: &mut Ui,
+    c: &mut ChartSettingsContext,
+) -> Option<ChartSettingsAction> {
     card::section_title(
         ui,
         tr!("Events"),
@@ -24,58 +104,156 @@ pub(super) fn events_page(ui: &mut Ui, c: &mut ChartSettingsContext) {
         )),
     );
     ui.spacing_mut().item_spacing.y = 8.0;
-    // A US stock has its company's events; any market of an economy has its releases.
-    let company = c.source.is_us_stock(c.symbol);
     let offer = concern::offered(c.source, c.symbol);
     let events = &mut c.card.appearance_mut().canvas.events;
-    if company {
-        company_cards(ui, events);
-        for error in c.events_errors {
-            note(ui, message::error(error));
-        }
+    let data = &c.event_data;
+    let mut action = None;
+    if c.source.is_us_stock(c.symbol) {
+        company_cards(ui, events, data);
+        action = company_notes(ui, events, data);
     }
     if let Some(offer) = offer {
-        release_card(ui, events, offer);
-        if events.resolved(Some(offer)).economic && c.calendar_failed {
-            note(ui, tr!("The economic calendar could not be loaded."));
+        release_card(ui, events, offer, &data.economic);
+        if events.resolved(Some(offer)).economic {
+            match data.economic {
+                EventStatus::CalendarFailed { cached: true } => note(
+                    ui,
+                    tr!("Calendar refresh failed. Previously loaded releases may be out of date."),
+                ),
+                EventStatus::CalendarFailed { .. } | EventStatus::Unavailable => {
+                    note(ui, tr!("The economic calendar could not be loaded."))
+                }
+                EventStatus::Unsupported => note(
+                    ui,
+                    tr!("No economic calendar is available for this symbol."),
+                ),
+                _ => {}
+            }
         }
+    }
+    action
+}
+
+fn company_cards(ui: &mut Ui, events: &mut EventMarkers, data: &EventData) {
+    for (title, hint, switch, status) in [
+        (
+            tr!("Earnings"),
+            tr!(
+                "E · Reported earnings only. SEC EDGAR needs a contact email and Alpaca verifies the company."
+            ),
+            &mut events.earnings,
+            &data.earnings,
+        ),
+        (
+            tr!("Dividends"),
+            tr!("D · Ex-dividend dates from Alpaca."),
+            &mut events.dividends,
+            &data.dividends,
+        ),
+        (
+            tr!("Splits"),
+            tr!("S · Effective split dates from Alpaca."),
+            &mut events.splits,
+            &data.splits,
+        ),
+    ] {
+        card::card_reserving(
+            ui,
+            Icon::Calendar,
+            title,
+            Some(hint),
+            reserve(ui, status),
+            |ui| status_switch(ui, switch, status),
+        );
     }
 }
 
-fn company_cards(ui: &mut Ui, events: &mut EventMarkers) {
-    card::card(
+/// Leave space for the actual localized state and the switch, including longer translations.
+fn reserve(ui: &Ui, status: &EventStatus) -> f32 {
+    let width = kit::galley(
         ui,
-        Icon::Calendar,
-        tr!("Earnings"),
-        Some(tr!("An E on each day a company's results became public.")),
-        |ui| {
-            card::switch(ui, &mut events.earnings);
-        },
-    );
-    card::card(
-        ui,
-        Icon::Calendar,
-        tr!("Dividends"),
-        Some(tr!(
-            "A D on each day the shares first trade without a dividend."
-        )),
-        |ui| {
-            card::switch(ui, &mut events.dividends);
-        },
-    );
-    card::card(
-        ui,
-        Icon::Calendar,
-        tr!("Splits"),
-        Some(tr!("An S on each day the shares first trade split.")),
-        |ui| {
-            card::switch(ui, &mut events.splits);
-        },
-    );
+        status.label(),
+        kit::size::CAPTION,
+        kit::REGULAR,
+        theme::text_secondary(),
+        f32::INFINITY,
+    )
+    .size()
+    .x;
+    card::CONTROL_RESERVE.max(width + 36.0 + 14.0)
+}
+
+fn status_switch(ui: &mut Ui, on: &mut bool, status: &EventStatus) {
+    card::switch(ui, on);
+    if *on {
+        ui.label(kit::text(
+            status.label(),
+            kit::size::CAPTION,
+            kit::REGULAR,
+            theme::text_secondary(),
+        ));
+    }
+}
+
+/// Show shared failures once, even when all three controls depend on the same login.
+/// Only a source that actually rejected or needs setup gets a link.
+fn company_notes(
+    ui: &mut Ui,
+    events: &EventMarkers,
+    data: &EventData,
+) -> Option<ChartSettingsAction> {
+    let mut action = None;
+    let mut seen = Vec::new();
+    for (on, status) in [
+        (events.earnings, &data.earnings),
+        (events.dividends, &data.dividends),
+        (events.splits, &data.splits),
+    ] {
+        if !on {
+            continue;
+        }
+        let Some(text) = status.explanation() else {
+            continue;
+        };
+        if seen.contains(&text) {
+            continue;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if let Some(provider) = status.setup() {
+                let (title, next) = match provider {
+                    Provider::Alpaca => (
+                        tr!("Set up Alpaca"),
+                        ChartSettingsAction::OpenAlpacaSettings,
+                    ),
+                    Provider::Sec => (
+                        tr!("Set up SEC EDGAR"),
+                        ChartSettingsAction::OpenSecSettings,
+                    ),
+                };
+                let link = kit::text(
+                    title,
+                    kit::size::CALLOUT,
+                    kit::MEDIUM,
+                    theme::text_secondary(),
+                )
+                .underline();
+                if ui
+                    .add(egui::Label::new(link).sense(egui::Sense::click()))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    action = Some(next);
+                }
+            }
+            note(ui, &text);
+        });
+        seen.push(text);
+    }
+    action
 }
 
 /// The releases of the market's economies, and under them what only matters while they are on.
-fn release_card(ui: &mut Ui, events: &mut EventMarkers, offer: Offer) {
+fn release_card(ui: &mut Ui, events: &mut EventMarkers, offer: Offer, status: &EventStatus) {
     let on = events.resolved(Some(offer)).economic;
     let EventMarkers {
         economic,
@@ -107,18 +285,15 @@ fn release_card(ui: &mut Ui, events: &mut EventMarkers, offer: Offer) {
         Icon::Calendar,
         tr!("Economic events"),
         Some(tr!(
-            "A flag at each important release of the economies behind the market's currencies."
+            "High-impact releases from biquote for this market’s currencies. No account needed."
         )),
-        card::CONTROL_RESERVE,
-        |ui| {
-            card::switch(ui, switch);
-        },
+        reserve(ui, status),
+        |ui| status_switch(ui, switch, status),
         below,
     );
 }
 
 fn note(ui: &mut Ui, text: impl Into<String>) {
-    ui.add_space(6.0);
     ui.add(
         eframe::egui::Label::new(kit::text(
             text,

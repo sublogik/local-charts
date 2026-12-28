@@ -30,6 +30,8 @@ struct App {
     time: f64,
     /// Every labelled widget of the last frame: what it says, and its middle.
     labels: Vec<(String, Pos2)>,
+    // Capture egui's output without reading or writing a system clipboard.
+    copied: Option<String>,
 }
 
 impl App {
@@ -66,6 +68,7 @@ impl App {
             chart,
             time: 0.0,
             labels: Vec::new(),
+            copied: None,
         };
         app.workspace.focused = Some(chart);
         app.rest();
@@ -102,6 +105,11 @@ impl App {
             workspace.ui(ui, paper);
         });
         output.textures_delta.clear();
+        for command in &output.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                self.copied = Some(text.clone());
+            }
+        }
         if let Some(update) = &output.platform_output.accesskit_update {
             self.labels = update
                 .nodes
@@ -487,4 +495,113 @@ fn a_selection_made_elsewhere_is_of_drawings() {
     }
     app.click(app.find("Create a group of drawings", None));
     assert_eq!(app.tree(), "Gamma Beta Group 1[Group 2[Alpha]]");
+}
+
+fn nested_drawings() -> App {
+    use groups::Item::{Drawing as Leaf, Group};
+    let mut app = App::new();
+    let inner = groups::create(app.drawings(), &[Leaf(1), Leaf(2)], 81, "Inside").unwrap();
+    let mut outer = groups::create(&inner, &[Group(81), Leaf(3)], 82, "Outside").unwrap();
+    for drawing in &mut outer {
+        if drawing.id() == 1 {
+            drawing.set_hidden(true);
+        }
+        if drawing.id() == 2 {
+            drawing.set_locked(true);
+        }
+    }
+    *app.workspace.charts[0].drawings.shown_mut() = outer;
+    app.rest();
+    app
+}
+
+#[test]
+fn select_all_copy_and_paste_keep_complete_folders_and_drawings_with_or_without_the_tree() {
+    use crate::model::chart::clipboard::DrawingClip;
+    for tree in [true, false] {
+        let mut app = nested_drawings();
+        if !tree {
+            app.press(Key::O, Modifiers::ALT);
+        }
+        let steps = app.workspace.history.steps();
+        app.press(Key::A, primary());
+        assert_eq!(app.selected(), [1, 2, 3]);
+        assert_eq!(app.workspace.history.steps(), steps);
+        if tree {
+            app.click(app.find("Clear selection", None));
+            assert!(app.selected().is_empty());
+            app.click(app.find("Select all", None));
+            assert_eq!(app.selected(), [1, 2, 3]);
+        }
+        app.frame(vec![Event::Copy]);
+        let text = app.copied.take().expect("copy issued");
+        assert_eq!(DrawingClip::decode(&text).unwrap().count(), 3);
+        app.frame(vec![Event::Paste(text)]);
+        app.rest();
+        assert_eq!(app.drawings().len(), 6);
+        assert_eq!(app.workspace.history.steps(), steps + 1);
+        assert_eq!(app.tree().matches("Outside[").count(), 2);
+        assert_eq!(app.tree().matches("Inside[").count(), 2);
+        assert_eq!(app.drawings().iter().filter(|d| d.hidden()).count(), 2);
+        assert_eq!(app.drawings().iter().filter(|d| d.locked()).count(), 2);
+
+        // Paste leaves the fresh copies selected. Copying again must carry
+        // those new groups, even when there is no Object tree on screen.
+        let pasted = app.selected();
+        assert_eq!(pasted.len(), 3);
+        assert!(pasted.iter().all(|id| *id > 3));
+        app.frame(vec![Event::Copy]);
+        let again = app.copied.take().expect("fresh selection copied");
+        assert_eq!(DrawingClip::decode(&again).unwrap().count(), 3);
+        app.frame(vec![Event::Paste(again)]);
+        app.rest();
+        assert_eq!(app.tree().matches("Outside[").count(), 3);
+        assert_eq!(app.tree().matches("Inside[").count(), 3);
+        assert_eq!(app.workspace.history.steps(), steps + 2);
+        app.press(Key::Z, primary());
+        assert_eq!(app.drawings().len(), 6);
+        app.press(Key::Z, primary());
+        assert_eq!(app.drawings().len(), 3);
+    }
+}
+
+#[test]
+fn select_all_in_a_field_edits_text_and_filtered_selection_leaves_out_unmatched_siblings() {
+    use crate::model::chart::clipboard::DrawingClip;
+    let mut app = nested_drawings();
+    app.click(app.find("Filter objects", None));
+    app.frame(vec![Event::Text("Alpha".to_owned())]);
+    app.rest();
+    app.press(Key::A, primary());
+    assert!(app.selected().is_empty());
+    app.frame(vec![Event::Copy]);
+    assert_eq!(app.copied.as_deref(), Some("Alpha"));
+    app.frame(vec![Event::Paste("Beta".to_owned())]);
+    app.rest();
+    assert!(app.listed("Beta") && !app.listed("Alpha"));
+    assert_eq!(app.drawings().len(), 3, "typing never pastes a chart note");
+    app.click(app.find("Select matches", None));
+    assert_eq!(app.selected(), [2]);
+    app.click(app.find("Copy selected drawings", None));
+    let text = app.copied.take().expect("row selection copied");
+    assert_eq!(DrawingClip::decode(&text).unwrap().count(), 1);
+    app.click(app.find("Clear selection", None));
+    app.press(Key::A, primary());
+    assert_eq!(app.selected(), [2]);
+}
+
+#[test]
+fn selecting_on_an_empty_chart_cannot_copy_a_different_market() {
+    let mut app = App::new();
+    let empty = chart_with_drawings_on(
+        &mut app.workspace,
+        &InstrumentId::new(DataSource::Custom, "EMPTYTREE"),
+        &[],
+    );
+    app.workspace.select_all_drawings(app.chart);
+    assert_eq!(app.selected(), [1, 2, 3]);
+    app.workspace.select_all_drawings(empty);
+    assert!(app.workspace.tools.selection().is_none());
+    app.frame(vec![Event::Copy]);
+    assert!(app.copied.is_none());
 }

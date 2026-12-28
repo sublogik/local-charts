@@ -103,13 +103,17 @@ pub(in crate::ui) fn contact_section(
     None
 }
 
-/// Where earnings dates and filings come from, and that no account is needed.
+/// Both the setup assistant and Settings explain the two independent requirements.
+pub(in crate::ui) fn why() -> &'static str {
+    tr!(
+        "EDGAR needs no SEC account. Local Charts sends your contact email only to the SEC with each filing request. Connect Alpaca to verify the company."
+    )
+}
+
 pub(in crate::ui) fn about_line(ui: &mut egui::Ui) {
     ui.add(
         egui::Label::new(kit::text(
-            tr!(
-                "EDGAR provides company filings without an account or key. Use a valid email address. The app sends it directly to the SEC with each EDGAR request."
-            ),
+            why(),
             kit::size::CALLOUT,
             kit::REGULAR,
             theme::text_secondary(),

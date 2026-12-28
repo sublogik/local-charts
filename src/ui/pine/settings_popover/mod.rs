@@ -5,6 +5,8 @@
 //! at once. Ported from `PineInstanceSettingsPopover`; the chart legend's chips and the chart
 //! settings sheet's script rows both open it, pointing at themselves.
 
+pub(crate) mod presets;
+
 use super::style_view;
 use crate::i18n::{tr, tr_c};
 use crate::model::pine::instance::PineInstance;
@@ -90,6 +92,7 @@ pub struct PineSettingsPopover {
     /// `style` as the popover opened.
     opened_style: HashMap<String, String>,
     page: Page,
+    presets: Option<Box<presets::Editor>>,
     /// Inputs as slim rows without descriptions: the user's choice, which the opener saves.
     compact: bool,
     /// Edits reach the chart as they are made: the user's choice, which the opener saves.
@@ -132,6 +135,7 @@ impl PineSettingsPopover {
             style: instance.style_overrides.clone(),
             opened_style: instance.style_overrides.clone(),
             page: Page::Inputs,
+            presets: None,
             compact: false,
             auto_apply: false,
             docked: false,
@@ -188,6 +192,7 @@ impl PineSettingsPopover {
     pub fn follow(&mut self, instance: &PineInstance) {
         let mut saved = instance.input_values();
         self.schema.type_values(&mut saved);
+        self.follow_baseline(instance, &saved);
         rebase(&mut self.inputs, &mut self.opened, saved);
         rebase(
             &mut self.style,
@@ -261,7 +266,7 @@ impl PineSettingsPopover {
 
     /// Whether edits go to the chart as they are made: chosen, or a docked panel, which has no
     /// Apply.
-    fn is_live(&self) -> bool {
+    pub(crate) fn is_live(&self) -> bool {
         self.auto_apply || self.docked
     }
 
@@ -290,6 +295,15 @@ impl PineSettingsPopover {
             outcome = Outcome::Cancel;
         }
         ui.add_space(12.0);
+        if let Some(page) = self.preset_page(ui, content_width, page_height) {
+            return if outcome == Outcome::Cancel {
+                outcome
+            } else {
+                page
+            };
+        }
+        let bar = self.preset_bar(ui);
+        let page_height = page_height.map(|h| (h - bar).max(MIN_PAGE_HEIGHT));
         // Only a script with both kinds of setting gets the page switcher.
         self.page = self.visible_page();
         if self.switcher() {
@@ -485,6 +499,11 @@ impl PineSettingsPopover {
             return outcome;
         }
         ui.add_space(12.0);
+        self.apply_buttons(ui, &mut outcome);
+        outcome
+    }
+
+    fn apply_buttons(&self, ui: &mut Ui, outcome: &mut Outcome) {
         // In a row: a right-to-left layout straight in this column would take all the height left.
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -492,19 +511,18 @@ impl PineSettingsPopover {
                 if self.auto_apply {
                     // Everything is on the chart already: only the edit of this frame is left.
                     if kit::sheet_button(ui, tr!("Close"), true, true).clicked() {
-                        outcome = self.applied();
+                        *outcome = self.applied();
                     }
                 } else {
                     if kit::sheet_button(ui, tr!("Apply"), true, true).clicked() {
-                        outcome = self.applied();
+                        *outcome = self.applied();
                     }
                     if kit::sheet_button(ui, tr!("Cancel"), false, true).clicked() {
-                        outcome = Outcome::Cancel;
+                        *outcome = Outcome::Cancel;
                     }
                 }
             });
         });
-        outcome
     }
 
     /// What Apply asks for. Values nobody touched stay as they were saved: handing them back

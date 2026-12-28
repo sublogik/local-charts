@@ -4,6 +4,39 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.7.0 (2026-12-28)
+
+### New
+
+- Choose a primary search feed and up to two backups. Enter waits for an exact ticker in that order. Preload recent and popular IBKR stocks while connected.
+- Apply indicator edits to one chart, a selection or the whole layout. Save multiple presets per indicator and choose which one follows you across templates.
+- With Auto on, drag horizontally while prices fit the visible bars. Drag the price scale to pan freely. Double-click the scale to restore Auto, or choose free panning for any charts.
+- Change the price scale currency on selected charts when a conversion is available. Restore the original currencies together.
+- Pin frequently used tools to the right-hand bar. Open All tools to change the pins or hide the bar.
+- Ctrl+R reloads the charts and comparisons in this tab. Ctrl+Alt+R saves your workspace and restarts Local Charts.
+- Select drawings with Ctrl+A, then copy and paste them at their original dates and prices. The drawing sync menu can share a verified US listing across data feeds.
+- Right-click the chart heading to customize the logo, ticker, name, values and indicator details. Apply your choices to selected charts.
+- You can adjust US stock charts and indicators for dividends on daily and longer intervals with Interactive Brokers, Yahoo Finance or Alpaca. Each chart remembers your choice.
+- Set notification hours by weekday and time zone for price and Pine alerts. Save reusable presets locally. Outside those hours, history and configured webhooks continue.
+- Use the price scale menu to control labels, price lines, the scale side and the price to bar ratio.
+- Save and share screener filters, columns and heatmaps. Select the moving averages to use when measuring distance to a price level.
+- Use the menu beside the legend arrow to collapse or expand legends and clear indicators on one, some or all charts in the layout. Undo restores your selection in one step.
+- Pine charts can read published SEC company figures for supported US stocks, including revenue, earnings and outstanding shares. Historical bars respect filing times and restatements.
+- Search for VRVP in Indicators to add Visible Range Volume Profile. Hide or remove it from the legend, or open Settings to configure it on one or more charts.
+- Reopen recently closed chart tabs with Ctrl+Shift+T. Duplicate a tab or open a separate window from the tab menu.
+- Choose the time zone below the chart. The clock and time labels follow the selected city’s daylight saving rules.
+- Open a chart directly from a portfolio holding. Use the Object tree to filter, sort, select and copy drawings together.
+- Review equity, cumulative profit and loss, and drawdown in strategy reports. Move Pine tables without editing their scripts.
+- Chart Settings → Events now shows which earnings, dividend and split data are available and links to the setup each marker needs.
+- Open Symbol info from a chart to see the listing exchange, data feed, contract details and today's trading hours. Copy available identifiers and review company filings already on this device.
+- Pause or resume selected alerts together. Deleting alerts with a keyboard shortcut now asks for confirmation and keeps trigger history.
+
+### Fixed
+
+- Charts refresh automatically after IB Gateway or Trader Workstation reconnects. Open tabs keep their drawings, indicators and zoom.
+- Open the market badge to check which session your chart shows. Massive charts keep the 23 exchange hours. If Interactive Brokers or Alpaca declines the extra overnight feed, you can switch to 23 hours on the same provider.
+- Replay hides later dividends and splits in a partial week or month. Economic figures with no publication time stay hidden until the date ends.
+
 ## 1.6.1 (2026-12-27)
 
 ### Fixed

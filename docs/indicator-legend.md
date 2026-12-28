@@ -13,7 +13,31 @@ TradingView. Rows replaced the header's indicator chips
 | Layout, painting, pointer and keyboard | `ui/chart/legend/` |
 | The values line above the rows | `ui/chart/card/values_line.rs` |
 | The `…` menu's entries | `model/chart/context` (`Target::Indicator`) |
+| Menu beside the fold arrow | `model/chart/context` (`Target::Legends`), `workspace/chart/context/legends.rs` |
+| Chart and script destinations | `ui/chart/scope/`, `workspace/chart/scope.rs` |
 | What controls ask the workspace | `ui/chart/indicator_action.rs`, `apply_indicator_action` |
+
+## One chart, a subset or the whole layout
+
+Click the arrow below the indicator rows to fold or unfold just this chart. Studies keep
+running and their plots keep showing. The arrow works for a separate pane such as RSI even
+when nothing is overlaid on the price chart. A folded legend counts the rows it hides when
+there is more than one. A pane minimized to its title strip still has its label.
+
+Click **…** beside that arrow, right-click the arrow, or right-click the plot and choose
+**Indicators**. **Collapse legends…**, **Expand legends…** and **Clear indicators…** each
+open a chooser. This works while folded. Only applicable charts in this layout are listed.
+The number follows the grid's navigation order even with one chart maximized. The symbol,
+provider and interval help distinguish copies. Click individual rows or use **Current only**,
+**All** and **None**. If the current chart is ineligible, make a selection before applying.
+
+**Clear** removes built-in indicators (including VRVP), Pine indicators and strategies, including hidden ones,
+only after confirmation. Drawings, alerts, compared symbols, saved scripts, templates and
+other tabs stay untouched. A compared symbol moved to a script pane remains a comparison.
+The separate **Remove indicators and comparisons…** command also
+removes the clicked chart's comparisons. Each selection is a single Undo or Redo step.
+The chooser uses stable chart and script IDs. A changed legend destination list requires
+a fresh choice. Pine Studio's preview has no layout menu and snapshots omit both buttons.
 
 ## TradingView, as measured (web app, 2026-12-04)
 
@@ -22,10 +46,10 @@ TradingView. Rows replaced the header's indicator chips
   else the last; no value reads `∅`.
 - Under the pointer the values give way to a bordered pill: eye, gear, `{}`, bin, `…`, 28x22 each.
 - A hidden indicator keeps its pane, a dimmed name and its crossed eye.
-- The toggle under the price chart's rows folds the rows of every pane. Folded it shows how many
+- On TradingView the toggle under the price chart's rows folds the rows of every pane. Folded it shows how many
   rows the price chart has, only when more than one; with no price row there is no toggle and nothing
-  stays folded. TradingView also gives another pane a toggle for two or more rows, which this app,
-  one script to a pane, never has. Read from TradingView's `visibleDataSourceCount`,
+  stays folded. TradingView also gives another pane a toggle for two or more rows.
+  Local Charts uses the layout controls described above. Read from TradingView's `visibleDataSourceCount`,
   `showCollapserWithOneIndicator` and `onlyOneSourceShown` (2026-12-04).
 
 ## What a row does
@@ -33,13 +57,26 @@ TradingView. Rows replaced the header's indicator chips
 - Click selects (a script then shows its [points](interactive-inputs.md)), as a click on one of the
   indicator's lines does, and a selected indicator is drawn over the candles
   ([draw order](chart-canvas.md#the-price-charts-sources)); double click opens the
-  settings (scripts, EMA). Tab reaches rows and buttons.
-- Buttons: Hide/Show, Settings (scripts, EMA), Source code (saved scripts only), Remove, More.
+  settings (scripts, EMA, VRVP). Tab reaches rows and buttons.
+- Buttons: Hide/Show, Settings (scripts, EMA, VRVP), Source code (saved scripts only), Remove, More.
   Where the row has no room, source, bin and gear go in that order (the menu offers them all), then
   the name is cut: nothing reaches past the plot.
-- A right-click: Chart values, Bar change values, Indicator titles, Indicator inputs, Indicator
-  values, Settings… (the chart settings' Status line page). The switches are the chart's own
-  (`ChartCanvas::ohlc_readout` and `status_line`), so templates and layouts carry them.
+- Right-click the title, the values row or an indicator row to open **Status line**. The menu
+  includes Symbol title, Chart values, Bar change values, Volume, Last day change values, Market
+  session, Show Buy/Sell buttons, Indicator titles, Indicator inputs and Indicator values.
+  **Title format** offers Name, Symbol, or Symbol and name. A missing name falls back to the
+  ticker. A symbol with an internal ID keeps its readable label. Logo, Interval, and Exchange
+  are independent. A brokerage routing code such as SMART is never shown as a listing exchange.
+  IBKR names come from the selected market, the existing recent picks or a known US ticker.
+  Matching uses the complete broker contract ID. Restoring a title needs no quote subscription or
+  extra Gateway lookup. If the feed gives only a US ticker, Exchange stays blank.
+  **Settings…** opens the same switches in chart settings. A blank title strip still works when
+  every optional item has been hidden. Data delay, stale data, continuous-contract and replay
+  warnings stay independent of the title. Show Buy/Sell buttons controls only the existing
+  ticket shortcuts, with the same broker and paper permissions as before.
+  The switches are the chart's own (`ChartCanvas::ohlc_readout` and `status_line`), so templates
+  and layouts carry them. With multiple charts, **Apply status line to charts…** copies just
+  these settings to the chosen charts in the current layout. The fold state stays independent.
   Inputs are nested under titles (`StatusItem::parent`): while titles are off, the inputs switch
   is greyed out in the menu and on the settings page, keeping its choice.
 - `…`: Visual order (overlay scripts), EMA period, Source code, Reset points…, Pine
@@ -50,6 +87,18 @@ TradingView. Rows replaced the header's indicator chips
   point: that point can be placed on a row. A press belongs to what it was made on until it is let go
   (`PressClaim`).
 - Rows that do not fit their pane are left out. A folded pane keeps one compact row, with its values, as TradingView does.
+
+## Visible range volume profile
+
+Hover over **VRVP** to show its eye, settings, remove and more buttons. The settings
+button, double-click, **… → Settings** and the Object tree’s settings action all open the
+same editor. Hidden profiles keep their row, style and position on the price scale.
+
+The three values are up, down and total volume in the price row under the crosshair.
+When the crosshair is away from the price plot, the last visible close supplies the price.
+Outside the profile’s range the readout is blank. With no usable volume, hover over its
+information icon to see **No volume data**. The profile estimates volume at each price
+by spreading each visible bar’s volume over its high–low range.
 
 ## Values
 
@@ -64,8 +113,12 @@ without `precision` takes the chart's precision, which here is always two. The f
 the price chart's own scale. The title is `shorttitle`, else the
 `indicator()` title. Inputs follow `input(display=…)`; bools and colours are listed only when asked.
 
-The values line above the rows leaves out what a row says: the volume while the Volume row shows
-its value, and scripts' own candles.
+Chart values, Volume and Last day change values work independently. The values line leaves
+volume to the Volume row when it already shows the reading. The **1D** field compares the
+latest actual market bar with the previous trading day's close. It ignores pointer movement.
+Daily candles and intraday U.S. equity candles that capture the previous regular close can
+supply the reference. A dash indicates an unavailable close, including during replay. This
+switch never requests an extra quote. Scripts' own candles stay in their indicator rows.
 
 The built-in daily, weekly and monthly SMA groups and ADR show a small information icon when a visible plot has no value at the selected bar. Hover over the name to see the configured lookbacks for just those missing values. Each length uses its requested timeframe. A monthly SMA of 200 needs 200 monthly bars even on a one-minute chart. The chart does not infer how much history a provider holds from the number of candles on screen.
 
@@ -78,13 +131,25 @@ script's declaration, with no run: alerts and MCP are as before. A snapshot has 
 without the toggle or the run's marks; frozen outputs freeze the scripts with them, so what is
 hidden or changed afterwards does not reach the picture.
 
+## Tables below the chart
+
+A script that has produced a nonempty table offers **Move tables below chart** on its legend menu and
+its pane menu. All of that script's tables move together. The workspace shows one resizable panel for
+all visible, docked scripts across its charts. Its header selects the chart and script, then the table.
+**Move tables to chart** is available even when the script has stopped producing values. A hidden
+indicator keeps its setting. The separate candle **Table view** takes precedence while open.
+
+**Copy table** copies tab-separated cell text, with quotes around fields containing a tab, quote or
+line break. Empty positions stay empty. Spreadsheet formatting and merged-cell styling stay in the app.
+The clipboard limit is 4 MiB. Tables on the chart and in the panel support at most 4,096 rows, 4,096
+columns and 65,536 grid positions. Larger grids show a message before layout.
+
 ## Not done
 
 - No click on a plotted line, no name or value tags on the price scale.
 - No move-to-pane, merged panes or pin-to-scale.
 - The menu has no add-alert, indicator-on-indicator, favorite, "About", visibility on intervals or
   copy entries.
-- TradingView's per-indicator "Values/Inputs in status line" switches, the legend background opacity and
-  the "Symbol title" and "Last day change values" switches are not there.
+- The legend background opacity and per-indicator "Values/Inputs in status line" switches are not available.
 - Not probed on TradingView: script tables against the legend, whether `plotshape`/`plotchar` list
   values (they do not here), pane precision for low-priced markets, long rows on a narrow chart.

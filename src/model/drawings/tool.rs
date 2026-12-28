@@ -650,7 +650,7 @@ impl Tool {
             Self::AnchoredVwap => spec(VolumeBased, Single, Caps::LINE.with(Caps::VWAP)),
             Self::FixedRangeVolumeProfile => spec(VolumeBased, Points(2), Caps::PROFILE),
             Self::AnchoredVolumeProfile => spec(VolumeBased, Single, Caps::PROFILE),
-            Self::PriceRange => spec(Measurers, Points(2), measure),
+            Self::PriceRange => spec(Measurers, Points(2), measure.with(Caps::EXTEND)),
             Self::DateRange => spec(Measurers, Points(2), measure),
             Self::DateAndPriceRange => spec(Measurers, Points(2), measure),
         }

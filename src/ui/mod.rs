@@ -25,6 +25,7 @@ pub mod snapshot_studio;
 pub mod theme;
 pub mod trade;
 pub mod tradingview;
+mod volume_profile;
 pub mod watchlist;
 pub mod webhook;
 pub mod window;

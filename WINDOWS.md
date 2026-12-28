@@ -48,6 +48,9 @@ In Local Charts 1.1, use **Settings → Keyboard shortcuts** to search, reassign
 | Alt+H · Alt+V | Horizontal line · vertical line |
 | Alt+C · Alt+J | Crossline · horizontal ray |
 | Alt+T · Alt+F · Alt+Shift+R | Trend line · Fibonacci retracement · rectangle. Click two points. |
+| Ctrl+R | Reload the current tab's charts and comparisons |
+| Ctrl+Alt+R | Save and restart the app |
+| Ctrl+A · Ctrl+C · Ctrl+V | Select all drawings, copy and paste when the chart is focused |
 | Ctrl+Alt+H | Hide or show drawings |
 | Ctrl+Z · Ctrl+Y | Undo · redo |
 | Ctrl+K · / | Search symbols · open indicators |
@@ -82,6 +85,10 @@ For a single PowerShell reading with Help closed, run `.\Measure-LocalCharts.ps1
 
 Use the provider button beside the ticker to switch a US stock between **Interactive Brokers**, **Charles Schwab**, **Massive (Polygon)**, **Alpaca** and **Yahoo Finance**. Click **Market Data** for setup. The [provider guide](docs/stock-data-sources.md) covers personal credentials, coverage and refresh limits. Schwab and Massive use REST polling. Each user connects their own data locally.
 
+In **Search → Feeds**, select a **Primary feed** and up to two backups. An explicitly selected feed wins over the automatic choice. **Best match** restores normal ranking. With Interactive Brokers as primary, typing **NVDA** and pressing **Enter** waits for IBKR, even if another provider replies first. If none of your priority feeds finds the exact ticker, select a result yourself. Clicking a row, using the arrow keys or typing a provider prefix always gives you control.
+
+**Preload IBKR tickers** looks up a short list of recent and common symbols while Gateway is already connected and idle. Other lookups are cached in memory for up to 15 minutes. New symbols can still take a moment. These lookups use no quote subscriptions.
+
 ## Connect your own Gateway
 
 1. Sign in to your local IB Gateway or Trader Workstation. Enable socket API access on localhost and use the read-only API setting. Do not forward the port.
@@ -90,12 +97,22 @@ Use the provider button beside the ticker to switch a US stock between **Interac
 
 On a US stock intraday chart, the session control by the time axis selects regular, extended, 23h or 24h. Extended covers 04:00–20:00 Eastern on a full trading day. The 24h view starts at 20:00 the preceding evening. Weekend trading is excluded. The exchange calendar handles holidays and short days. The 24h view requires overnight data for the extra hour. See [feed details](docs/interactive-brokers.md).
 
+If Gateway disconnects, sign back in to Gateway if needed. Local Charts checks for recovery while an IBKR chart or comparison is active, then refreshes affected charts. A background tab catches up when you return to it. **Ctrl+R** forces a fresh read for the current tab. **Ctrl+Alt+R** requests a clean restart and lets you handle unsaved scripts. A fully frozen process cannot handle keystrokes.
+
 ## Work with charts
+
+- The nine dots on the right open **All tools**. Click stars to pin or unpin several tools without reopening the menu. Hide the **Quick access bar** to move its launcher to the bottom.
+- Click the ticker to open chart settings. Right-click the title or the values line to choose the logo, title format, interval, exchange, prices, volume and study details. **Apply status line to charts…** lets you choose the destinations. **Symbol info** shows verified listing and session details. The **Symbol actions** menu has shortcuts for the selected instrument.
+- **Auto** fits prices as you pan through time. Drag the price axis or turn Auto off to pan in both directions. Double-click the price axis to refit prices without changing the time range. Right-click the axis for **Panning**, **Labels** and **Lines**. For free movement even in Auto, choose **Always allow free panning**. Choose **Apply to charts…** to share this preference.
+- Use the currency label above the price scale to change display units where a conversion is available. Check the rate and destination charts. Trade and alert prices stay in the market's original units.
+- Click the legend arrow to collapse one chart. Click the adjacent **…** to choose one, some or all charts for collapsing, expanding or clearing indicators. Review the count before confirming a removal. Undo restores the affected charts together.
+- Click the globe to choose how new drawings sync. **Match US stocks across feeds** lets verified copies of a US listing share price drawings. It starts off. To copy drawings between charts, select them on the chart or in **Object tree** and press **Ctrl+C**. Focus the destination and paste with **Ctrl+V**. Between charts for the same verified listing, the copy uses the original dates and prices. On unrelated tickers it follows the original screen position. **Paste drawings at** overrides this choice.
+- Open **Chart settings → Events** to see which company markers are available. **E** marks reported earnings, **D** an ex-dividend date and **S** a split. SEC filing data needs a contact email and an Alpaca connection to identify the company. Dividend and split history requires Alpaca credentials.
 
 - Use the grid icon beside the layout name for the 55 arrangements from one to sixteen charts. The count picks the default shape. Each miniature picks that exact arrangement. Adding panes copies the focused market. Drag seams to resize.
 - Switch **Sync symbol** off to change one chart independently. Switch it on to follow one ticker. **Sync timeframe**, **Crosshair**, time position and zoom are independent controls. The initial layout links only ticker and crosshair.
 - 8, 12 and 21 EMAs use the current interval. Simple averages use 20 (purple), 50 (yellow), 100 (white) and 200 (green) closes on each fixed daily, weekly and monthly interval. A monthly 200 needs at least 200 monthly bars. Insufficient history leaves a missing value. A distant average may be outside the zoomed price range. Turn off **Scale price chart only** to fit all overlays.
-- Session VWAP uses HLC3 and a 20:00 New York trading-day boundary. The visible profile spreads each bar's volume across the price levels in its range, split by candle direction. Its 24 rows are an estimate from bars, not tick-by-tick trade classification. Toggle it in chart settings under Indicators.
+- Session VWAP uses HLC3 and a 20:00 New York trading-day boundary. The visible profile spreads each bar's volume across the price levels in its range, split by candle direction. Its 24 rows are an estimate from bars, not tick-by-tick trade classification. Find **VRVP** in **Indicators**. Use the settings button on its legend row to adjust it.
 
 ## Screen stocks
 

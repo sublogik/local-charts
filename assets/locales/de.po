@@ -1976,10 +1976,6 @@ msgstr "Erscheinungsbild und Zeichenfläche anwenden"
 msgid "Apply colors and canvas only"
 msgstr "Nur Farben und Zeichenfläche anwenden"
 
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply current settings to all charts…"
-msgstr "Aktuelle Einstellungen auf alle Charts anwenden …"
-
 #: src/ui/drawing/properties/templates.rs
 msgid "Apply template {name}"
 msgstr "Vorlage {name} anwenden"
@@ -1991,10 +1987,6 @@ msgstr "Auf alle Charts anwenden"
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Apply to all charts in this workspace?"
 msgstr "Auf alle Charts in diesem Arbeitsbereich anwenden?"
-
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply to this chart"
-msgstr "Auf diesen Chart anwenden"
 
 #: src/pine_studio/ai/review_view.rs
 msgid "Apply {selected} of {total}"
@@ -7325,18 +7317,6 @@ msgid "Add indicators"
 msgstr "Indikatoren hinzufügen"
 
 #: src/ui/workspace/studies/view.rs
-msgid "Add this indicator to every saved template and update matching copies? Other indicators will stay as they are."
-msgstr "Diesen Indikator allen gespeicherten Vorlagen hinzufügen und vorhandene Kopien aktualisieren? Andere Indikatoren bleiben unverändert."
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all charts"
-msgstr "Auf alle Charts anwenden"
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all templates"
-msgstr "Auf alle Vorlagen anwenden"
-
-#: src/ui/workspace/studies/view.rs
 msgid "Delete this saved template? Open charts will stay as they are."
 msgstr "Gespeicherte Vorlage löschen? Offene Charts bleiben unverändert."
 
@@ -7435,10 +7415,6 @@ msgstr "Keine Versuche erfasst."
 #: src/ui/workspace/help/topics.rs
 msgid "How do I save my indicators?"
 msgstr "Wie speichere ich meine Indikatoren?"
-
-#: src/ui/workspace/help/topics.rs
-msgid "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. Apply to all charts updates the open layout. Apply to all templates copies just the selected indicator to your saved sets."
-msgstr "Wähle Anpassen auf der Startseite oder Vorlagen im Chart. Beginne mit Nur Preis, einer Vorgabe oder deinem aktuellen Chart. Füge Indikatoren hinzu, ändere Eingaben und Farben und speichere jede Auswahl unter einem Namen.\nFür neue Charts legt den Standard fest. Auf alle Charts anwenden ändert das offene Layout. Auf alle Vorlagen anwenden kopiert nur den gewählten Indikator in die gespeicherten Vorlagen."
 
 #: src/ui/drawing/content/reader.rs
 msgid "No post text. Load a public preview or paste your own copy."
@@ -10934,10 +10910,6 @@ msgstr "Freigabe unter Anmeldeobjekten nötig"
 #: src/ui/settings/brokers.rs
 msgid "Needs attention"
 msgstr "Eingriff nötig"
-
-#: src/ui/chart/scale_menu.rs
-msgid "Needs prices above zero; drawn linear until then."
-msgstr "Braucht Preise über null; bis dahin linear dargestellt."
 
 #: src/ui/settings/sync.rs
 msgid "Needs your attention"
@@ -15145,10 +15117,6 @@ msgstr "Skala von {name}"
 msgid "Scale text"
 msgstr "Skalentext"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "Scales"
-msgstr "Skalen"
-
 #: src/model/drawings/mod.rs
 msgid "Schiff"
 msgstr "Schiff"
@@ -17843,10 +17811,6 @@ msgstr "Die Vorschau ist nicht verfügbar: Der Link ist möglicherweise gelösch
 #: src/service/update/install/portable_binary.rs
 msgid "The previous Local Charts is still running. Close it, then open Local Charts again."
 msgstr "Das vorherige Local Charts läuft noch. Schließe es und öffne Local Charts dann erneut."
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The price and time axes."
-msgstr "Preis- und Zeitachse."
 
 #: src/ui/drawing/properties/style.rs
 msgid "The price at each end."
@@ -24046,66 +24010,6 @@ msgstr "Zeitzone der Daten"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "Zeitzone, die auf Chart-Skalen und Tooltips angezeigt wird."
 
-msgid "Same as system"
-msgstr "Wie im System"
-
-msgid "(UTC+0) UTC"
-msgstr "(UTC+0) UTC"
-
-msgid "(UTC-8) Los Angeles"
-msgstr "(UTC-8) Los Angeles"
-
-msgid "(UTC-6) Chicago"
-msgstr "(UTC-6) Chicago"
-
-msgid "(UTC-5) New York"
-msgstr "(UTC-5) New York"
-
-msgid "(UTC-3) São Paulo"
-msgstr "(UTC-3) São Paulo"
-
-msgid "(UTC+0) London"
-msgstr "(UTC+0) London"
-
-msgid "(UTC+1) Frankfurt"
-msgstr "(UTC+1) Frankfurt"
-
-msgid "(UTC+2) Athens"
-msgstr "(UTC+2) Athen"
-
-msgid "(UTC+3) Moscow"
-msgstr "(UTC+3) Moskau"
-
-msgid "(UTC+4) Dubai"
-msgstr "(UTC+4) Dubai"
-
-msgid "(UTC+5:30) Mumbai"
-msgstr "(UTC+5:30) Mumbai"
-
-msgid "(UTC+7) Bangkok"
-msgstr "(UTC+7) Bangkok"
-
-msgid "(UTC+8) Singapore"
-msgstr "(UTC+8) Singapur"
-
-msgid "(UTC+9) Tokyo"
-msgstr "(UTC+9) Tokio"
-
-msgid "(UTC+10) Sydney"
-msgstr "(UTC+10) Sydney"
-
-#: src/ui/chart/settings/events.rs
-msgid "A D on each day the shares first trade without a dividend."
-msgstr "Ein D an jedem Tag, an dem die Aktie erstmals ohne Dividende gehandelt wird."
-
-#: src/ui/chart/settings/events.rs
-msgid "An S on each day the shares first trade split."
-msgstr "Ein S an jedem Tag, an dem die Aktie erstmals nach dem Split gehandelt wird."
-
-#: src/ui/fundamentals/message.rs
-msgid "Could not use the local cache: {detail}"
-msgstr "Der lokale Zwischenspeicher konnte nicht verwendet werden: {detail}"
-
 #: src/ui/chart/settings/events.rs
 msgid "Dividends"
 msgstr "Dividenden"
@@ -24118,10 +24022,6 @@ msgstr "Ereignisse"
 #: src/ui/chart/settings/events.rs
 msgid "Splits"
 msgstr "Aktiensplits"
-
-#: src/ui/chart/settings/events.rs
-msgid "A flag at each important release of the economies behind the market's currencies."
-msgstr "Eine Flagge bei jeder wichtigen Veröffentlichung der Volkswirtschaften hinter den Währungen des Markts."
 
 #: src/ui/calendar/release_popover.rs
 msgid "Actual"
@@ -24294,10 +24194,6 @@ msgstr "Adresse gespeichert"
 #: src/ui/fundamentals/event_popover.rs
 msgid "After market close"
 msgstr "Nach Börsenschluss"
-
-#: src/ui/chart/settings/events.rs
-msgid "An E on each day a company's results became public."
-msgstr "Ein E an jedem Tag, an dem die Geschäftszahlen eines Unternehmens veröffentlicht wurden."
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Annual report"
@@ -25314,17 +25210,9 @@ msgstr "Symbol synchronisieren"
 msgid "Changing the market of one chart changes the others."
 msgstr "Den Markt eines Charts zu wechseln, wechselt auch die anderen."
 
-#: src/ui/setup/words.rs
-msgid "Use a valid contact email for SEC filings. Local Charts sends it directly to the SEC with EDGAR requests. You can skip this step."
-msgstr "Gib für SEC-Meldungen eine gültige E-Mail-Adresse an. Local Charts sendet sie mit EDGAR-Anfragen direkt an die SEC. Dieser Schritt ist optional."
-
 #: src/ui/settings/sec_edgar.rs
 msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
 msgstr "Local Charts sendet sie mit jeder Anfrage an sec.gov und nirgendwo sonst hin."
-
-#: src/ui/settings/sec_edgar.rs
-msgid "EDGAR provides company filings without an account or key. Use a valid email address. The app sends it directly to the SEC with each EDGAR request."
-msgstr "EDGAR bietet Unternehmensmeldungen ohne Konto oder Schlüssel. Gib eine gültige E-Mail-Adresse an. Die App sendet sie bei jeder EDGAR-Anfrage direkt an die SEC."
 
 #: src/ui/settings/api_keys.rs
 msgid "Copy both values here."
@@ -26053,12 +25941,6 @@ msgstr "Aktien funktionieren bereits über Yahoo Finance. Ein kostenloses Alpaca
 #: src/ui/chart/session_menu.rs
 msgid "Switches this chart to Alpaca, which needs a free account."
 msgstr "Wechselt dieses Chart zu Alpaca, das ein kostenloses Konto braucht."
-
-#: src/ui/setup/words.rs
-msgid ""
-"US stock data comes from Alpaca. A free account is enough: connect it here. "
-"Without one, stock charts use Yahoo Finance."
-msgstr "US-Aktiendaten kommen von Alpaca. Ein kostenloses Konto genügt: Verbinde es hier. Ohne eines verwenden Aktiencharts Yahoo Finance."
 
 #: src/ui/fundamentals/message.rs
 msgid "{provider} did not accept the saved login."
@@ -29234,10 +29116,6 @@ msgstr "Screen exportiert."
 msgid "How do I set up SEC EDGAR?"
 msgstr "Wie richte ich SEC EDGAR ein?"
 
-#: src/ui/workspace/help/topics.rs
-msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
-msgstr "SEC EDGAR ist kostenlos und benötigt weder ein Konto noch einen API-Schlüssel. Öffne Marktdaten → SEC EDGAR und gib deine E-Mail-Adresse ein. Sie wird bei jeder Anfrage nur an sec.gov gesendet.\nNach dem Speichern zeigen US-Aktiencharts Quartalszahlen-Termine, das Fenster „Finanzdaten“ lädt Berichte und Kennzahlen, und der Screener kann Fundamentalfilter für US-Aktienquellen ausführen."
-
 #: src/ui/calendar/panel/mod.rs
 msgid "Event reminders"
 msgstr "Ereigniserinnerungen"
@@ -29642,3 +29520,1436 @@ msgid ""
 "The current candle refreshes periodically. For streaming quotes, choose a "
 "dated contract."
 msgstr "Die aktuelle Kerze wird regelmäßig aktualisiert. Wähle für Streaming-Kurse einen Kontrakt mit Verfallsdatum."
+
+#: src/ui/chart/card/error_state.rs
+msgid "24-hour data unavailable"
+msgstr "24-Stunden-Daten nicht verfügbar"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"A chart or exchange rate changed. No currencies were applied. Open the "
+"currency menu to try again."
+msgstr "Ein Chart oder Wechselkurs hat sich geändert. Die Währungen wurden nicht geändert. Öffne das Währungsmenü und versuche es erneut."
+
+#: src/ui/workspace/screener/screens.rs
+msgid "A screen with this name already exists."
+msgstr "Ein Scan mit diesem Namen ist bereits vorhanden."
+
+#: src/workspace/quick_access.rs
+msgid "ADJ"
+msgstr "ADJ"
+
+#: src/model/chart/context/mod.rs
+msgid "Add indicator…"
+msgstr "Indikator hinzufügen…"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add missing"
+msgstr "Fehlende ergänzen"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to charts"
+msgstr "Zu Charts hinzufügen"
+
+#: src/workspace/quick_access.rs
+msgid ""
+"Adjust past prices for known cash dividends. Orders and alerts keep their "
+"original prices."
+msgstr "Frühere Kurse um bekannte Bardividenden bereinigen. Kurse für Orders und Alarme bleiben unverändert."
+
+#: src/workspace/quick_access.rs
+msgid "Adjusted for dividends"
+msgstr "Dividendenbereinigt"
+
+#: src/ui/alert/delivery.rs
+msgid "Alert presets"
+msgstr "Alarmvorlagen"
+
+#: src/ui/alert/delivery.rs
+msgid "All days muted"
+msgstr "Alle Tage stumm"
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are collapsed."
+msgstr "Alle Legenden sind eingeklappt."
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are expanded."
+msgstr "Alle Legenden sind ausgeklappt."
+
+#: src/ui/workspace/studies/copy.rs
+msgid "All saved templates already have these settings."
+msgstr "Alle gespeicherten Vorlagen haben bereits diese Einstellungen."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "All settings"
+msgstr "Alle Einstellungen"
+
+#: src/ui/workspace/quick_access.rs
+msgid "All tools"
+msgstr "Alle Werkzeuge"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Allow free panning even in Auto on the selected charts."
+msgstr "Auf ausgewählten Charts auch bei automatischer Skalierung frei verschieben."
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"Allow vertical drags even in Auto. Otherwise, drag the price scale first. "
+"Double-click the scale to restore Auto."
+msgstr "Auch bei automatischer Skalierung vertikal verschieben. Andernfalls zuerst die Preisskala ziehen. Doppelklick auf die Skala stellt die Automatik wieder her."
+
+#: src/ui/setup/words.rs
+msgid ""
+"Alpaca provides US stock prices, dividends and splits. It also verifies "
+"companies for SEC filings, even when another feed supplies prices."
+msgstr "Alpaca liefert US-Aktienkurse, Dividenden und Aktiensplits. Außerdem bestätigt Alpaca die Identität der Unternehmen für SEC-Meldungen, auch wenn du Kurse von einem anderen Anbieter beziehst."
+
+#: src/model/chart/canvas/axis.rs
+msgid "Always allow free panning"
+msgstr "Immer frei verschieben"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply panning"
+msgstr "Verschiebemodus übernehmen"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Apply saves your preset changes. Cancel discards them."
+msgstr "Mit „Anwenden“ speicherst du deine Änderungen an den Voreinstellungen. Mit „Abbrechen“ verwirfst du sie."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply selection"
+msgstr "Auswahl anwenden"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply status line"
+msgstr "Statuszeile anwenden"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply status line to charts…"
+msgstr "Statuszeile auf Charts anwenden…"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply to charts…"
+msgstr "Auf Charts anwenden…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply to…"
+msgstr "Anwenden auf…"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Apply {currency} to charts…"
+msgstr "{currency} für Charts übernehmen…"
+
+#: src/workspace/quick_access.rs
+msgid "As traded"
+msgstr "Originalkurse"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Athens"
+msgstr "Athen"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is off. Drag in any direction. Click Auto or double-click the price scale"
+" to fit the visible bars again."
+msgstr "Automatik aus. Frei verschieben. Auf Auto klicken oder doppelt auf die Preisskala klicken, um sie wieder an die sichtbaren Balken anzupassen."
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars as you pan horizontally. Drag the "
+"price scale or click Auto to pan freely."
+msgstr "Automatik an. Beim horizontalen Verschieben passt sich die Skala an die sichtbaren Balken an. Für freies Verschieben die Preisskala ziehen oder auf Auto klicken."
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars. Free panning is enabled, so dragging "
+"vertically switches to manual scaling."
+msgstr "Automatik an. Die Skala passt zu den sichtbaren Balken. Freies Verschieben ist aktiv. Vertikales Ziehen wechselt zur manuellen Skalierung."
+
+#: src/ui/settings/clock/mod.rs
+msgid "Bangkok"
+msgstr "Bangkok"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Bar Replay"
+msgstr "Balkenwiedergabe"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Best match"
+msgstr "Beste Übereinstimmung"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask labels"
+msgstr "Geld- und Briefkursmarken"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask lines"
+msgstr "Geld- und Briefkurslinien"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Bond"
+msgstr "Anleihe"
+
+#: src/ui/chart/settings/events.rs
+msgid "Cached"
+msgstr "Im Cache"
+
+#: src/ui/chart/settings/events.rs
+msgid "Calendar refresh failed. Previously loaded releases may be out of date."
+msgstr "Der Kalender konnte nicht aktualisiert werden. Bereits geladene Termine sind möglicherweise veraltet."
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync"
+msgstr "Synchronisierung ändern"
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync on another feed?"
+msgstr "Synchronisierung für einen anderen Datenfeed ändern?"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Changes already apply to this chart."
+msgstr "Die Änderungen gelten bereits für diesen Chart."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Changes only"
+msgstr "Nur Änderungen"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Chart session"
+msgstr "Handelszeit im Chart"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Charts ({count})"
+msgstr "Charts ({count})"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Charts ({selected}/{total})"
+msgstr "Charts ({selected}/{total})"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Chicago"
+msgstr "Chicago"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Choose Customize on the start page or Templates on a chart. Start with Price "
+"only, a preset or your current chart. Add indicators, adjust inputs and "
+"colors, then name and save each set.\n"
+"Use for new charts sets your default. To replace indicators on open charts, "
+"choose the charts and select Apply.\n"
+"To copy just one indicator, open its settings and choose Copy to templates… "
+"Select saved templates, review the changes, then choose Copy."
+msgstr "Wähle auf der Startseite „Anpassen“ oder im Chart „Vorlagen“. Beginne mit „Nur Kurs“, einer Vorgabe oder deinem aktuellen Chart. Füge Indikatoren hinzu, ändere Eingaben und Farben und speichere jeden Satz unter einem eigenen Namen.\n„Für neue Charts nutzen“ legt deinen Standard fest. Um die Indikatoren in offenen Charts zu ersetzen, wähle die Charts aus und klicke auf „Anwenden“.\nUm einen einzelnen Indikator zu kopieren, öffne seine Einstellungen und wähle „In Vorlagen kopieren…“. Wähle gespeicherte Vorlagen aus, prüfe die Änderungen und klicke auf „Kopieren“."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Choose a chart to add indicators."
+msgstr "Wähle einen Chart aus, um Indikatoren hinzuzufügen."
+
+#: src/ui/alert/delivery.rs
+msgid "Choose a different preset name."
+msgstr "Wähle einen anderen Vorlagennamen."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid ""
+"Choose charts for this picker session. Adding an indicator skips unsupported "
+"charts and fills missing copies first."
+msgstr "Wähle die Charts für diese Sitzung aus. Ein Indikator wird zuerst auf kompatiblen Charts ergänzt, auf denen er noch fehlt."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use these status line settings."
+msgstr "Wähle die Charts in diesem Layout, die diese Einstellungen für die Statuszeile übernehmen sollen."
+
+#: src/ui/chart/settings/mod.rs
+msgid "Choose charts to edit"
+msgstr "Zu bearbeitende Charts auswählen"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose destination charts"
+msgstr "Zielcharts auswählen"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Choose matching indicators in this layout. Each keeps its symbol, points and "
+"confirmed inputs."
+msgstr "Wähle passende Indikatoren in diesem Layout aus. Jeder behält sein Symbol, seine Punkte und seine bestätigten Eingaben."
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Choose saved templates to change. Templates with matching settings are hidden."
+msgstr "Wähle die gespeicherten Vorlagen aus, die du ändern möchtest. Vorlagen mit denselben Einstellungen sind ausgeblendet."
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Choose where to apply this template. Applying replaces indicators on the "
+"chosen charts and keeps symbols, intervals and drawings."
+msgstr "Wähle aus, auf welche Charts die Vorlage angewendet wird. Sie ersetzt deren Indikatoren. Symbole, Intervalle und Zeichnungen bleiben erhalten."
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which collapsed legends to show again."
+msgstr "Wähle die eingeklappten Legenden aus, die du wieder anzeigen möchtest."
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which legends to collapse. Indicator plots stay visible."
+msgstr "Wähle die Legenden aus, die du einklappen möchtest. Die Indikatoren bleiben im Chart sichtbar."
+
+#: src/workspace/chart/context/legends.rs
+msgid "Clear indicators?"
+msgstr "Indikatoren entfernen?"
+
+#: src/model/chart/context/mod.rs
+msgid "Clear indicators…"
+msgstr "Indikatoren entfernen…"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/object_tree/mod.rs
+msgid "Clear selection"
+msgstr "Auswahl aufheben"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Collapse legends"
+msgstr "Legenden einklappen"
+
+#: src/model/chart/context/mod.rs
+msgid "Collapse legends…"
+msgstr "Legenden einklappen…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Commodity"
+msgstr "Rohstoff"
+
+#: src/ui/chart/settings/events.rs
+msgid "Company events are unavailable for this symbol."
+msgstr "Für dieses Symbol sind keine Unternehmensereignisse verfügbar."
+
+#: src/ui/chart/symbol_info.rs
+msgid "Company filings"
+msgstr "Unternehmensberichte"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Compare the latest price with the previous trading day's close. A dash means "
+"the close is unavailable."
+msgstr "Letzten Kurs mit dem Schlusskurs des vorigen Handelstags vergleichen. Ein Strich bedeutet, dass der Schlusskurs fehlt."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Compatible only"
+msgstr "Nur kompatible"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Continuous future"
+msgstr "Endlos-Future"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Copy all settings"
+msgstr "Alle Einstellungen kopieren"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy chart settings"
+msgstr "Charteinstellungen kopieren"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy colors and canvas only. Each chart keeps its chart type."
+msgstr "Nur Farben und Zeichenfläche übernehmen. Jeder Chart behält seinen Typ."
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Copy selected drawings"
+msgstr "Ausgewählte Zeichnungen kopieren"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy settings to other charts…"
+msgstr "Einstellungen auf andere Charts übertragen…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy symbol"
+msgstr "Symbol kopieren"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Copy table"
+msgstr "Tabelle kopieren"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid ""
+"Copy the chart type, colors and canvas. Each chart keeps its symbol, interval,"
+" indicators and drawings."
+msgstr "Charttyp, Farben und Zeichenfläche übernehmen. Jeder Chart behält sein Symbol, sein Intervall, seine Indikatoren und seine Zeichnungen."
+
+#: src/ui/workspace/studies/details.rs
+msgid "Copy to templates…"
+msgstr "In Vorlagen kopieren…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy {identifier}"
+msgstr "{identifier} kopieren"
+
+#: src/ui/workspace/studies/copy.rs
+msgid "Copy “{name}”"
+msgstr "„{name}“ kopieren"
+
+#: src/workspace/pine/presets.rs
+msgid "Could not read indicator presets on this device."
+msgstr "Die Indikatorvorlagen konnten auf diesem Gerät nicht gelesen werden."
+
+#: src/ui/alert/delivery.rs
+msgid "Could not read saved alert presets."
+msgstr "Gespeicherte Alarmvorlagen konnten nicht gelesen werden."
+
+#: src/workspace/pine/presets.rs
+msgid "Could not save indicator presets on this device."
+msgstr "Die Indikatorvorlagen konnten auf diesem Gerät nicht gespeichert werden."
+
+#: src/workspace/quick_access.rs
+msgid "Could not save your quick access bar."
+msgstr "Die Schnellzugriffsleiste konnte nicht gespeichert werden."
+
+#: src/ui/alert/delivery.rs
+msgid "Could not update saved alert presets."
+msgstr "Gespeicherte Alarmvorlagen konnten nicht aktualisiert werden."
+
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing sync preference."
+msgstr "Die Einstellung zur Synchronisierung von Zeichnungen konnte nicht gespeichert werden."
+
+#: src/ui/pine/performance.rs
+msgid "Cumulative P&L"
+msgstr "Kumulierter Gewinn/Verlust"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Current only"
+msgstr "Nur aktueller"
+
+#: src/ui/alert/delivery.rs
+msgid "Custom hours · {zone}"
+msgstr "Eigene Zeiten · {zone}"
+
+#: src/ui/chart/settings/events.rs
+msgid "D · Ex-dividend dates from Alpaca."
+msgstr "D · Ex-Dividenden-Tage von Alpaca."
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Daily reference rates from Frankfurter"
+msgstr "Tägliche Referenzkurse von Frankfurter"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Data feed"
+msgstr "Datenfeed"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Delete preset"
+msgstr "Voreinstellung löschen"
+
+#: src/ui/alert/center.rs
+msgid "Delete selected alerts? ({count})"
+msgstr "Ausgewählte Alarme löschen? ({count})"
+
+#: src/ui/alert/delivery.rs
+msgid "Delete this preset?"
+msgstr "Diese Vorlage löschen?"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Delete “{name}”? Indicators already on charts will stay as they are."
+msgstr "“{name}” löschen? Bereits angezeigte Indikatoren bleiben unverändert."
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing POC"
+msgstr "Laufender POC"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing VA"
+msgstr "Laufende Value Area"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Display only. Orders and alerts keep their original units."
+msgstr "Nur die Anzeige ändert sich. Orders und Alarme behalten ihre ursprünglichen Einheiten."
+
+#: src/ui/chart/card/body.rs
+msgid "Dividend-adjusted history unavailable"
+msgstr "Keine um Dividenden bereinigten Kursdaten verfügbar"
+
+#: src/ui/pine/performance.rs
+msgid "Drawdown"
+msgstr "Drawdown"
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"Drawings from other feeds will stay. Select them directly to remove them."
+msgstr "Zeichnungen aus anderen Datenfeeds bleiben erhalten. Zum Entfernen wähle sie direkt aus."
+
+#: src/ui/settings/clock/mod.rs
+msgid "Dubai"
+msgstr "Dubai"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Duplicate Tab"
+msgstr "Tab duplizieren"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"E · Reported earnings only. SEC EDGAR needs a contact email and Alpaca "
+"verifies the company."
+msgstr "E · Nur veröffentlichte Quartalszahlen. SEC EDGAR benötigt eine Kontakt-E-Mail-Adresse. Alpaca bestätigt die Identität des Unternehmens."
+
+#: src/ui/settings/sec_edgar.rs
+msgid ""
+"EDGAR needs no SEC account. Local Charts sends your contact email only to the "
+"SEC with each filing request. Connect Alpaca to verify the company."
+msgstr "Für EDGAR brauchst du kein SEC-Konto. Local Charts sendet deine Kontakt-E-Mail-Adresse bei Dokumentanfragen nur an die SEC. Verbinde Alpaca zur Überprüfung des Unternehmens."
+
+#: src/ui/chart/settings/mod.rs
+msgid ""
+"Each change updates only that setting on compatible charts. Scripts and "
+"comparisons stay on this chart."
+msgstr "Auf kompatiblen Charts wird nur die geänderte Einstellung aktualisiert. Skripte und Vergleiche bleiben auf diesem Chart."
+
+#: src/ui/chart/settings/mod.rs
+msgid "Edit charts ({selected}/{total})"
+msgstr "Charts bearbeiten ({selected}/{total})"
+
+#: src/ui/chart/settings/events.rs
+msgid "Enter a contact email for SEC filing requests."
+msgstr "Gib für Anfragen zu SEC-Meldungen eine Kontakt-E-Mail-Adresse ein."
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Enter uses the first exact match in this order. Click any result to override "
+"it."
+msgstr "Die Eingabetaste wählt den ersten exakten Treffer in dieser Reihenfolge. Per Klick kannst du ein anderes Ergebnis wählen."
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Equal"
+msgstr "Gleich groß"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Expand legends"
+msgstr "Legenden ausklappen"
+
+#: src/model/chart/context/mod.rs
+msgid "Expand legends…"
+msgstr "Legenden ausklappen…"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 1"
+msgstr "Ersatz 1"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 2"
+msgstr "Ersatz 2"
+
+#: src/ui/chart/context_menu.rs
+msgid ""
+"Fit prices to the visible bars without changing the time range. Turn Auto off "
+"to pan freely."
+msgstr "Die Preise an die sichtbaren Balken anpassen, ohne den Zeitraum zu ändern. Für freies Verschieben Auto ausschalten."
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Flash changes"
+msgstr "Änderungen hervorheben"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Frankfurt"
+msgstr "Frankfurt"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Fund"
+msgstr "Fonds"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Heatmap"
+msgstr "Heatmap"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe"
+msgstr "In diesem Intervall ausgeblendet"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low lines"
+msgstr "Hoch- und Tieflinien"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low price labels"
+msgstr "Hoch- und Tiefmarken"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"High-impact releases from biquote for this market’s currencies. No account "
+"needed."
+msgstr "Wichtige Wirtschaftstermine von biquote für die Währungen dieses Markts. Kein Konto erforderlich."
+
+#: src/model/chart/context/mod.rs
+msgid "Horizontal while Auto is on"
+msgstr "Bei Auto nur horizontal"
+
+#: src/ui/chart/session_menu.rs
+msgid ""
+"Includes overnight bars from IBKR when available. The trading day starts at 8 "
+"PM New York time."
+msgstr "Enthält Nachtkurse von IBKR, sofern verfügbar. Der Handelstag beginnt um 20 Uhr New Yorker Zeit."
+
+#: src/ui/chart/legend/mod.rs
+msgid "Indicator actions"
+msgstr "Indikatoraktionen"
+
+#: src/ui/workspace/studies/view.rs
+msgid "Indicator copied"
+msgstr "Indikator kopiert"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator name labels"
+msgstr "Marken für Indikatornamen"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Indicator presets"
+msgstr "Indikator-Voreinstellungen"
+
+#: src/workspace/pine/presets.rs
+msgid ""
+"Indicator presets changed in another tab. Reopen the indicator settings and "
+"try again."
+msgstr "Die Indikatorvorlagen wurden in einem anderen Tab geändert. Öffne die Indikatoreinstellungen erneut und versuche es noch einmal."
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator value labels"
+msgstr "Marken für Indikatorwerte"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Industry"
+msgstr "Branche"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Inputs in status line"
+msgstr "Eingaben in der Statuszeile"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Instrument"
+msgstr "Instrument"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Issuer"
+msgstr "Emittent"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Keep drags horizontal while Auto is on for the selected charts."
+msgstr "Bei automatischer Skalierung ausgewählte Charts nur horizontal verschieben."
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep drawings only on this chart?"
+msgstr "Zeichnungen nur in diesem Chart behalten?"
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep here only"
+msgstr "Nur hier behalten"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Keep new drawings on this chart."
+msgstr "Neue Zeichnungen nur in diesem Chart behalten."
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Labels on price scale"
+msgstr "Marken an der Preisskala"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Last day change values"
+msgstr "Tagesveränderung"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Listing exchange"
+msgstr "Notierungsbörse"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Loading {target} rates. Showing {native}."
+msgstr "Kurse für {target} werden geladen. Angezeigt wird {native}."
+
+#: src/ui/settings/clock/mod.rs
+msgid "Local"
+msgstr "Ortszeit"
+
+#: src/ui/fundamentals/message.rs
+msgid "Local storage for company data is unavailable."
+msgstr "Lokaler Speicher für Unternehmensdaten ist nicht verfügbar."
+
+#: src/ui/chart/settings/events.rs
+msgid "Local storage for company events is unavailable."
+msgstr "Der lokale Speicher für Unternehmensereignisse ist nicht verfügbar."
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio"
+msgstr "Preis-Balken-Verhältnis sperren"
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio ({ratio})"
+msgstr "Preis-Balken-Verhältnis sperren ({ratio})"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Logo"
+msgstr "Logo"
+
+#: src/ui/settings/clock/mod.rs
+msgid "London"
+msgstr "London"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Look up recent and popular stocks while connected and idle. This uses no quote"
+" subscriptions."
+msgstr "Bei bestehender Verbindung und im Leerlauf zuletzt genutzte und beliebte Aktien nachschlagen. Keine Kursabos nötig."
+
+#: src/ui/settings/clock/mod.rs
+msgid "Los Angeles"
+msgstr "Los Angeles"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Market Flow"
+msgstr "Marktfluss"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Match US stocks across feeds"
+msgstr "US-Aktien über Datenfeeds hinweg abgleichen"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Missing history"
+msgstr "Verlauf fehlt"
+
+#: src/model/chart/context/mod.rs
+msgid "More settings…"
+msgstr "Weitere Einstellungen…"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Moscow"
+msgstr "Moskau"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to left"
+msgstr "Skala nach links"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to right"
+msgstr "Skala nach rechts"
+
+#: src/model/chart/context/mod.rs
+msgid "Move tables below chart"
+msgstr "Tabellen unter den Chart verschieben"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid "Move tables to chart"
+msgstr "Tabellen in den Chart verschieben"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Multiplier"
+msgstr "Multiplikator"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Mumbai"
+msgstr "Mumbai"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name A–Z"
+msgstr "Name A–Z"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name Z–A"
+msgstr "Name Z–A"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "New Window"
+msgstr "Neues Fenster"
+
+#: src/ui/settings/clock/mod.rs
+msgid "New York"
+msgstr "New York"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Newest edits in history"
+msgstr "Neueste Änderungen zuerst"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No currency conversion for this market."
+msgstr "Für diesen Markt ist keine Währungsumrechnung verfügbar."
+
+#: src/ui/chart/settings/events.rs
+msgid "No economic calendar is available for this symbol."
+msgstr "Für dieses Symbol ist kein Wirtschaftskalender verfügbar."
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid ""
+"No exact match from your selected feeds. Use the arrows or click a result to "
+"choose another listing."
+msgstr "Kein exakter Treffer bei den ausgewählten Kursquellen. Mit den Pfeiltasten oder per Klick einen anderen Eintrag wählen."
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"No other chart can use this currency. Check the price units, scale modes and "
+"exchange rates."
+msgstr "Kein anderer Chart kann diese Währung verwenden. Prüfe Preiseinheiten, Skalenmodi und Wechselkurse."
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No recent {target} rate. Showing {native}."
+msgstr "Kein aktueller Kurs für {target}. Angezeigt wird {native}."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"No reusable changes yet. Choose All settings to copy the current inputs and "
+"style."
+msgstr "Noch keine übertragbaren Änderungen. Wähle „Alle Einstellungen“, um die aktuellen Eingaben und den Stil zu kopieren."
+
+#: src/ui/alert/delivery.rs
+msgid "Notification schedule"
+msgstr "Benachrichtigungszeiten"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Oldest edits in history"
+msgstr "Älteste Änderungen zuerst"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On all charts"
+msgstr "Auf allen Charts"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On some charts"
+msgstr "Auf einigen Charts"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Only edited fields change on existing indicators. New copies get all settings."
+msgstr "Bei vorhandenen Indikatoren ändern sich nur bearbeitete Felder. Neue Kopien erhalten alle Einstellungen."
+
+#: src/ui/alert/center.rs
+msgid "Only the selected alerts are removed. Trigger history is kept."
+msgstr "Nur die ausgewählten Alarme werden gelöscht. Der Auslösungsverlauf bleibt erhalten."
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Only this indicator will change in the listed templates. Open charts stay "
+"unchanged."
+msgstr "In den aufgeführten Vorlagen ändert sich nur dieser Indikator. Offene Charts bleiben unverändert."
+
+#: src/ui/chart/symbol_info.rs
+msgid "Option"
+msgstr "Option"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Original currency"
+msgstr "Originalwährung"
+
+#: src/model/chart/context/mod.rs
+msgid "Original dates and prices"
+msgstr "Ursprüngliche Daten und Preise"
+
+#: src/ui/alert/center.rs
+msgid "Outside notification hours"
+msgstr "Außerhalb der Benachrichtigungszeiten"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Outside these hours, sounds, banners and desktop notifications are muted. "
+"Alerts still trigger, including one-time alerts. History and webhooks "
+"continue."
+msgstr "Außerhalb dieser Zeiten bleiben Töne, Banner und Desktop-Benachrichtigungen aus. Auch einmalige Alarme werden weiter ausgelöst. Verlauf und Webhooks bleiben aktiv."
+
+#: src/model/chart/context/mod.rs
+msgid "Panning"
+msgstr "Verschieben"
+
+#: src/model/chart/context/mod.rs
+msgid "Paste drawings at"
+msgstr "Zeichnungen einfügen bei"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Pasted {count}. Skipped {skipped} without a matching indicator pane."
+msgstr "{count} eingefügt. {skipped} ohne passendes Indikatorfenster übersprungen."
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Pin screen"
+msgstr "Scan anheften"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Pin {tool}"
+msgstr "{tool} anheften"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Plus button"
+msgstr "Plus-Schaltfläche"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Point value"
+msgstr "Punktwert"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price label"
+msgstr "Preismarke für Vor-, Nach- und Nachthandel"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price line"
+msgstr "Preislinie für Vor-, Nach- und Nachthandel"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Preload IBKR tickers"
+msgstr "IBKR-Symbole vorladen"
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Preset name"
+msgstr "Name der Voreinstellung"
+
+#: src/ui/alert/delivery.rs
+msgid "Preset saved."
+msgstr "Vorlage gespeichert."
+
+#: src/model/chart/canvas/axis.rs
+msgid "Prevent overlapping labels"
+msgstr "Überlappende Marken vermeiden"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close label"
+msgstr "Marke des vorherigen Schlusskurses"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close line"
+msgstr "Linie des vorherigen Schlusskurses"
+
+#: src/ui/chart/card/currency/mod.rs
+#: src/workspace/chart/context/currency.rs
+msgid "Price scale currency"
+msgstr "Währung der Preisskala"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Price scale on the left"
+msgstr "Preisskala links"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Price × volume"
+msgstr "Kurs × Volumen"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Primary feed"
+msgstr "Primäre Kursquelle"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Purple and gold"
+msgstr "Violett und Gold"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Quick access bar"
+msgstr "Schnellzugriffsleiste"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Red and green"
+msgstr "Rot und Grün"
+
+#: src/ui/shortcut/custom.rs
+msgid "Reload charts in this tab"
+msgstr "Charts in diesem Tab neu laden"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Reload presets"
+msgstr "Voreinstellungen neu laden"
+
+#: src/workspace/chart/live.rs
+msgid "Reloading charts in this tab…"
+msgstr "Charts in diesem Tab werden neu geladen…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Reloading discards unsaved preset changes. Your indicator edits stay here."
+msgstr "Beim Neuladen gehen ungespeicherte Änderungen an den Voreinstellungen verloren. Deine Änderungen am Indikator bleiben erhalten."
+
+#: src/workspace/drawing/guard.rs
+msgid "Remove drawings from other feeds?"
+msgstr "Zeichnungen aus anderen Datenfeeds entfernen?"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Remove from charts"
+msgstr "Von Charts entfernen"
+
+#: src/model/chart/context/mod.rs
+msgid "Remove indicators and comparisons…"
+msgstr "Indikatoren und Vergleiche entfernen…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Rename preset"
+msgstr "Voreinstellung umbenennen"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Rename screen"
+msgstr "Scan umbenennen"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Reopen Closed Chart"
+msgstr "Geschlossenen Chart erneut öffnen"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators and cancel unfinished setups on the selected charts? Undo "
+"can restore applied indicators only."
+msgstr "Indikatoren auf den gewählten Charts ersetzen und laufende Einrichtungen abbrechen? Rückgängig stellt nur bereits angewendete Indikatoren wieder her."
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators on the selected charts? You can undo the changes together."
+msgstr "Indikatoren auf den ausgewählten Charts ersetzen? Alle Änderungen lassen sich zusammen rückgängig machen."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Replace “{name}” with the current inputs and style?"
+msgstr "“{name}” durch die aktuellen Eingaben und den Stil ersetzen?"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset labels"
+msgstr "Marken zurücksetzen"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset lines"
+msgstr "Linien zurücksetzen"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Reset to defaults"
+msgstr "Auf Standard zurücksetzen"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Restart Local Charts"
+msgstr "Local Charts neu starten"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Restore each selected chart’s original price currency. Orders and alerts "
+"stay unchanged."
+msgstr "Die ursprüngliche Preiswährung jedes ausgewählten Charts wiederherstellen. Aufträge und Alarme bleiben unverändert."
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Restore original currencies…"
+msgstr "Ursprüngliche Währungen wiederherstellen…"
+
+#: src/model/indicators/profile.rs
+msgid "Rows {size} · {volume}"
+msgstr "Zeilen {size} · {volume}"
+
+#: src/ui/chart/settings/events.rs
+msgid "S · Effective split dates from Alpaca."
+msgstr "S · Stichtage für Aktiensplits von Alpaca."
+
+#: src/ui/fundamentals/message.rs
+msgid "SEC EDGAR declined the request. Check your contact email."
+msgstr "SEC EDGAR hat die Anfrage abgelehnt. Prüfe deine Kontakt-E-Mail-Adresse."
+
+#: src/model/chart/context/mod.rs
+msgid "Same position on screen"
+msgstr "Gleiche Bildschirmposition"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save as…"
+msgstr "Speichern als…"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save desktop notifications, sound and schedule locally. The script, inputs, "
+"message and webhooks stay with the alert."
+msgstr "Desktop-Benachrichtigungen, Ton und Zeitplan lokal speichern. Skript, Eingaben, Nachricht und Webhooks bleiben beim Alarm."
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save preset"
+msgstr "Voreinstellung speichern"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save the condition, percentage, frequency, sound and schedule locally. Enter a"
+" fresh price for each symbol. Notes and webhooks stay with the alert."
+msgstr "Bedingung, Prozentsatz, Häufigkeit, Ton und Zeitplan lokal speichern. Gib für jedes Symbol einen neuen Kurs ein. Notizen und Webhooks bleiben beim Alarm."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save the current inputs and style to reuse them on this indicator."
+msgstr "Speichere die aktuellen Eingaben und den Stil für die nächste Verwendung dieses Indikators."
+
+#: src/ui/chart/settings/mod.rs
+msgid "Scales and lines"
+msgstr "Skalen und Linien"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Search columns"
+msgstr "Spalten suchen"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Search time zones"
+msgstr "Zeitzonen suchen"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Select a preset to load it. Star one for new copies of this indicator."
+msgstr "Wähle eine Voreinstellung, um sie zu laden. Markiere sie mit einem Stern, um sie für neue Kopien dieses Indikators zu verwenden."
+
+#: src/model/chart/context/mod.rs
+msgid "Select all drawings"
+msgstr "Alle Zeichnungen auswählen"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Select matches"
+msgstr "Treffer auswählen"
+
+#: src/ui/chart/settings/events.rs
+msgid "Set up Alpaca"
+msgstr "Alpaca einrichten"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Show Buy/Sell buttons"
+msgstr "Kauf- und Verkaufsschaltflächen anzeigen"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show bar volume unless the Volume indicator already displays it."
+msgstr "Volumen des Balkens anzeigen, sofern der Volumenindikator es nicht schon zeigt."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in every layout."
+msgstr "Neue Zeichnungen in passenden Charts aller Layouts anzeigen."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in this layout."
+msgstr "Neue Zeichnungen in passenden Charts dieses Layouts anzeigen."
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Show prices in {currency} on the selected scales. Only compatible charts with "
+"current rates are listed. Orders and alerts stay unchanged."
+msgstr "Preise auf den ausgewählten Skalen in {currency} anzeigen. Die Liste enthält nur kompatible Charts mit aktuellen Kursen. Aufträge und Alarme bleiben unverändert."
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show shortcuts to the order ticket when trading is available. Opening a ticket"
+" never places an order."
+msgstr "Bei verfügbarem Handel Verknüpfungen zum Orderformular zeigen. Beim Öffnen wird keine Order aufgegeben."
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid ""
+"Show synced drawings on other feeds for the same verified US listing. Edits "
+"affect the original. Turn this off to hide those drawings."
+msgstr "Synchronisierte Zeichnungen für dieselbe bestätigte US-Notierung auch in anderen Datenfeeds anzeigen. Änderungen wirken sich auf das Original aus. Zum Ausblenden deaktiviere diese Option."
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show the title and watchlist star. Data warnings stay visible."
+msgstr "Titel und Stern für die Watchlist einblenden. Datenwarnungen bleiben sichtbar."
+
+#: src/ui/chart/settings/events.rs
+msgid "Sign in to Alpaca or add your API keys."
+msgstr "Melde dich bei Alpaca an oder gib deine API-Schlüssel ein."
+
+#: src/ui/settings/clock/mod.rs
+msgid "Singapore"
+msgstr "Singapur"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Some sizes are unavailable. Tiles on this page use equal areas."
+msgstr "Einige Größenangaben fehlen. Alle Kacheln auf dieser Seite sind gleich groß."
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Sort drawings"
+msgstr "Zeichnungen sortieren"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Stacking order"
+msgstr "Ebenenreihenfolge"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Stop using for new indicators"
+msgstr "Nicht mehr für neue Indikatoren verwenden"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Sydney"
+msgstr "Sydney"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/card/header.rs
+msgid "Symbol actions"
+msgstr "Symbolaktionen"
+
+#: src/model/chart/canvas/mod.rs
+msgid "Symbol and name"
+msgstr "Symbol und Name"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Symbol info"
+msgstr "Symbolinformationen"
+
+#: src/model/chart/context/mod.rs
+msgid "Symbol info…"
+msgstr "Symbolinfo…"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Symbol name label"
+msgstr "Marke für Symbolnamen"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Symbol title"
+msgstr "Symboltitel"
+
+#: src/ui/settings/clock/mod.rs
+msgid "São Paulo"
+msgstr "São Paulo"
+
+#: src/workspace/quick_access.rs
+msgid "TRD"
+msgstr "TRD"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Table {number}"
+msgstr "Tabelle {number}"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Target must follow the start"
+msgstr "Das Ziel muss nach dem Start liegen"
+
+#: src/ui/alert/delivery.rs
+msgid "That preset changed. Review the latest version."
+msgstr "Diese Vorlage wurde geändert. Prüfe die aktuelle Version."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "The available indicators changed. Check your selection again."
+msgstr "Die verfügbaren Indikatoren haben sich geändert. Prüfe deine Auswahl erneut."
+
+#: src/workspace/chart/context/legends.rs
+#: src/workspace/chart/context/mod.rs
+#: src/workspace/chart/context/profile.rs
+msgid "The chart list changed. Choose the charts again."
+msgstr "Die Chartliste wurde geändert. Wähle die Charts erneut aus."
+
+#: src/workspace/drawing/guard.rs
+msgid "The drawings changed while you were deciding. Select them again."
+msgstr "Die Zeichnungen wurden inzwischen geändert. Wähle sie erneut aus."
+
+#: src/ui/chart/card/body.rs
+msgid ""
+"The feed did not return complete adjusted prices. Turn off dividend adjustment"
+" to see the original bars."
+msgstr "Der Datenanbieter hat nur unvollständige bereinigte Kurse geliefert. Deaktiviere die Dividendenbereinigung, um die ursprünglichen Balken zu sehen."
+
+#: src/ui/chart/card/market_hours.rs
+msgid "The market is active outside this chart’s selected hours."
+msgstr "Der Handel läuft außerhalb der für diesen Chart gewählten Zeiten."
+
+#: src/workspace/drawing/guard.rs
+msgid "The new sync mode will also apply to the originals on the other feed."
+msgstr "Der neue Synchronisierungsmodus gilt auch für die Originale im anderen Datenfeed."
+
+#: src/model/indicators/catalog.rs
+msgid ""
+"The profile follows the visible bars as you pan or zoom. Each bar’s volume "
+"is spread across its price range. The point of control marks the busiest row. "
+"Price-level totals are estimates."
+msgstr "Das Profil folgt beim Verschieben und Zoomen den sichtbaren Balken. Das Volumen jedes Balkens verteilt sich über seine Preisspanne. Der Point of Control markiert die Zeile mit dem höchsten Volumen. Die Summen je Preisniveau sind Schätzwerte."
+
+#: src/workspace/chart/context/legends.rs
+msgid ""
+"This clears indicators and strategies on the selected charts. Drawings, "
+"alerts, comparisons and saved scripts stay. You can undo it in one step."
+msgstr "Damit entfernst du Indikatoren und Strategien aus den ausgewählten Charts. Zeichnungen, Alarme, Vergleiche und gespeicherte Skripte bleiben erhalten. Du kannst alles in einem Schritt rückgängig machen."
+
+#: src/workspace/undo.rs
+msgid ""
+"This edit includes a drawing hidden on another feed. Check your drawing sync "
+"settings."
+msgstr "Diese Bearbeitung betrifft eine ausgeblendete Zeichnung in einem anderen Datenfeed. Prüfe die Synchronisierungseinstellungen für Zeichnungen."
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "This indicator needs a chart with volume."
+msgstr "Dieser Indikator braucht einen Chart mit Volumendaten."
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"This removes the originals from their other feed and keeps the drawings only "
+"on this chart."
+msgstr "Die Originale werden aus dem anderen Datenfeed entfernt. Die Zeichnungen bleiben nur in diesem Chart erhalten."
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "This table exceeds the 4 MB copy limit."
+msgstr "Diese Tabelle überschreitet die Kopiergrenze von 4 MB."
+
+#: src/ui/pine/chart_render.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid ""
+"This table is too large to display. Reduce the number of rows or columns."
+msgstr "Diese Tabelle ist zu groß für die Anzeige. Verringern Sie die Anzahl der Zeilen oder Spalten."
+
+#: src/ui/chart/symbol_info.rs
+msgid "Tick size"
+msgstr "Tickgröße"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Tile sizes use a compressed scale within each page."
+msgstr "Die Kachelgrößen werden für jede Seite auf einer komprimierten Skala dargestellt."
+
+#: src/model/chart/context/mod.rs
+msgid "Title format"
+msgstr "Titelformat"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Tokyo"
+msgstr "Tokio"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Tool type"
+msgstr "Werkzeugtyp"
+
+#: src/ui/pine/performance.rs
+msgid "Trade {trade}"
+msgstr "Trade {trade}"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Under Market Data → SEC EDGAR, enter a contact email. It goes only to "
+"sec.gov with filing requests. SEC EDGAR is free and needs no account or API "
+"key.\n"
+"Connect Alpaca to verify companies and load dividends and splits. Keep your "
+"preferred price feed. Chart Settings → Events shows the status of each "
+"marker. Earnings dates come from published filings."
+msgstr "Gib unter Marktdaten → SEC EDGAR eine Kontakt-E-Mail-Adresse an. Sie wird bei Dokumentanfragen nur an sec.gov gesendet. SEC EDGAR ist kostenlos und erfordert weder Konto noch API-Schlüssel.\nVerbinde Alpaca, um Unternehmen zu überprüfen sowie Dividenden und Aktiensplits abzurufen. Deine Kursquelle kannst du beibehalten. Unter Chart-Einstellungen → Ereignisse siehst du den Status jeder Markierung. Die Termine der Quartalszahlen stammen aus veröffentlichten Meldungen."
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Unpin screen"
+msgstr "Scan lösen"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Unpin {tool}"
+msgstr "{tool} lösen"
+
+#: src/model/indicators/catalog.rs
+msgid "Up and down volume by price for the bars in view."
+msgstr "Volumen steigender und fallender Balken nach Preis im sichtbaren Bereich."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Update preset"
+msgstr "Voreinstellung aktualisieren"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Use 23-hour session"
+msgstr "23-Stunden-Handel nutzen"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Use 24-hour time. An earlier end continues overnight. Equal times allow the "
+"whole day."
+msgstr "Verwende das 24-Stunden-Format. Eine frühere Endzeit gilt für den Folgetag. Gleiche Zeiten erlauben den ganzen Tag."
+
+#: src/model/chart/context/mod.rs
+msgid "Use a regular price scale and equal-width bars to lock this ratio."
+msgstr "Zum Sperren des Verhältnisses eine reguläre Preisskala und gleich breite Balken verwenden."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use a unique name of 1 to 80 characters without control characters."
+msgstr "Verwende einen eindeutigen Namen mit 1 bis 80 Zeichen ohne Steuerzeichen."
+
+#: src/workspace/drawing/guard.rs
+msgid "Use drawings from the same feed and sync mode for this group."
+msgstr "Verwende für diese Gruppe Zeichnungen mit demselben Datenfeed und Synchronisierungsmodus."
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Use for new indicators"
+msgstr "Für neue Indikatoren verwenden"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use preferred preset with saved templates"
+msgstr "Bevorzugte Vorgabe für gespeicherte Vorlagen verwenden"
+
+#: src/workspace/quick_access.rs
+msgid "Use the prices from your feed without a dividend adjustment."
+msgstr "Kurse der Quelle ohne Dividendenbereinigung verwenden."
+
+#: src/ui/alert/delivery.rs
+msgid "Use up to 64 characters."
+msgstr "Verwende bis zu 64 Zeichen."
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Uses the feed’s price step when available. Rows expand to keep the profile "
+"within {count} rows."
+msgstr "Nutzt nach Möglichkeit die Tickgröße der Quelle. Die Zeilen werden für höchstens {count} Zeilen vergrößert."
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area"
+msgstr "Value Area"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area down"
+msgstr "Value Area abwärts"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area high"
+msgstr "Obergrenze der Value Area"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area low"
+msgstr "Untergrenze der Value Area"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area up"
+msgstr "Value Area aufwärts"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area volume (%)"
+msgstr "Volumen der Value Area (%)"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values"
+msgstr "Werte"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values in status line"
+msgstr "Werte in der Statuszeile"
+
+#: src/ui/workspace/studies/details.rs
+msgid "Visible"
+msgstr "Sichtbar"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Volume profile"
+msgstr "Volumenprofil"
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid "Waiting for {feed}…"
+msgstr "Warten auf {feed}…"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Width (%)"
+msgstr "Breite (%)"
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"Your selection includes drawings from another feed. Removing them also deletes"
+" the originals on every synced chart."
+msgstr "Deine Auswahl enthält Zeichnungen aus einem anderen Datenfeed. Beim Entfernen werden auch die Originale aus allen synchronisierten Charts gelöscht."
+
+#: src/ui/alert/delivery.rs
+msgid "{days} · {start}–{end} · {zone}"
+msgstr "{days} · {start}–{end} · {zone}"
+
+#: src/service/provider_message.rs
+msgid ""
+"{provider} declined the extra overnight feed. The 23-hour session uses "
+"exchange data from 9 PM to 8 PM New York time."
+msgstr "{provider} hat den Zugriff auf die zusätzlichen Nachtdaten abgelehnt. Die 23-Stunden-Sitzung nutzt Börsendaten von 21 bis 20 Uhr New Yorker Zeit."
+
+#: src/model/indicators/profile.rs
+msgid "{size} ticks per row · {volume}"
+msgstr "{size} Ticks pro Zeile · {volume}"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "price scale button"
+msgid "Auto"
+msgstr "Auto"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "short price scale button"
+msgid "A"
+msgstr "A"

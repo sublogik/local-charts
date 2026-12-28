@@ -1431,6 +1431,22 @@ impl PineLayer<'_> {
     /// never value-anchored, so callers draw them outside the series clip. Returns the rect each
     /// table took, for the chart's own controls to keep clear of.
     pub fn draw_tables(&self, painter: &Painter) -> Vec<Rect> {
+        if self
+            .pine
+            .tables
+            .iter()
+            .any(|table| !table.cells.is_empty() && !table_supported(table))
+        {
+            painter.text(
+                self.plot.center(),
+                Align2::CENTER_CENTER,
+                crate::i18n::tr!(
+                    "This table is too large to display. Reduce the number of rows or columns."
+                ),
+                FontId::proportional(12.),
+                crate::ui::theme::text_secondary(),
+            );
+        }
         self.table_placements(painter)
             .into_iter()
             .map(|(table, layout, origin)| {
@@ -1449,11 +1465,9 @@ impl PineLayer<'_> {
         self.pine
             .tables
             .iter()
-            .filter(|t| t.columns > 0 && t.rows > 0 && !t.cells.is_empty())
+            .filter(|t| table_supported(t) && !t.cells.is_empty())
             .map(|table| {
-                let layout = geometry::measure_table(table, area.size(), &|text, size, family| {
-                    measure(painter, text, font_id(size, family))
-                });
+                let layout = table_layout(painter, table, area.size());
                 let origin = geometry::table_origin(layout.size(), table.position, area);
                 (table, layout, origin)
             })
@@ -1841,7 +1855,25 @@ fn draw_glyph(painter: &Painter, glyph: LabelGlyph, b: Rect, fill: Color32) {
     }
 }
 
-fn draw_table(
+/// Scripts can declare arbitrarily sparse grids. Bound the layout vectors and the
+/// number of border segments before either renderer or the clipboard allocates them.
+pub(super) fn table_supported(table: &TableOutput) -> bool {
+    (1..=4096).contains(&table.columns)
+        && (1..=4096).contains(&table.rows)
+        && table.rows * table.columns <= 65_536
+}
+
+pub(super) fn table_layout(
+    painter: &Painter,
+    table: &TableOutput,
+    area: Vec2,
+) -> geometry::TableLayout {
+    geometry::measure_table(table, area, &|text, size, family| {
+        measure(painter, text, font_id(size, family))
+    })
+}
+
+pub(super) fn draw_table(
     painter: &Painter,
     table: &TableOutput,
     layout: &geometry::TableLayout,
@@ -1856,6 +1888,9 @@ fn draw_table(
             continue;
         }
         let rect = layout.rect_of(cell, origin);
+        if !painter.clip_rect().intersects(rect) {
+            continue;
+        }
         if let Some(background) = cell.background_color {
             painter.rect_filled(rect, 0.0, rgba(background));
         }

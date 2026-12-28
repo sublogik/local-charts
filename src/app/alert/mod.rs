@@ -194,7 +194,8 @@ impl AlertCoordinator {
                 for (id, event) in rows {
                     self.script_cursor = Some((event.timestamp_ms, id));
                     host.receive_script(&db, event.id, event.timestamp_ms);
-                    if now.saturating_sub(event.timestamp_ms) < banner::AUTO_DISMISS_MS
+                    if event.may_notify(now)
+                        && now.saturating_sub(event.timestamp_ms) < banner::AUTO_DISMISS_MS
                         && crate::model::alert::notification::banners_enabled(host.settings())
                     {
                         self.banner.show_script(

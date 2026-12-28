@@ -32,7 +32,10 @@ does not change which releases appear as markers.
 - A release is placed by its instant, on the bar that holds it; one made while the market is shut
   goes to the next bar to trade, never the one before. Yahoo stamps currency days by trading date,
   which is looked up as such. A release whose time is unknown is placed at noon UTC of its date and
-  counts as future until the date ends.
+  counts as future until the UTC date ends. During replay, the chart popover and panel
+  both hold back its actual figure through that date. A release with an exact time
+  can show its actual from that instant. The live view can show a reported result
+  as it arrives. A replay without a source grid uses its cut time in the panel.
 - It needs no bar clock. Past the newest bar of a market
   that shuts at weekends (`DataSource::bar_clock` is `None`), slots are counted on the forex week.
 - One release in a marker wears its economy's flag; several show their number. A click opens the

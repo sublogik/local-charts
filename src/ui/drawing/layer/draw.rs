@@ -1353,7 +1353,7 @@ pub(super) fn paint_tag(
             let label = proj.scale.tag_label(proj.format, price);
             let area = price_text::axis_tag(
                 painter,
-                (plot.right(), rect.right()),
+                price_text::PriceAxis::new(plot, rect),
                 (y - half, y + half),
                 &[&label],
                 &style.price_font(),

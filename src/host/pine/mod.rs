@@ -10,11 +10,13 @@ pub mod chart;
 #[cfg(test)]
 mod custom_tests;
 pub mod declaration;
+pub(crate) mod financial;
 mod security_cache;
 mod stock_history;
 pub mod subscription;
 
 use crate::clock::now_ms;
+use crate::model::chart::adjusted::AdjustedHistory;
 use crate::model::chart::session_choice;
 use crate::model::chart::synthetic::ticker;
 use crate::service::keychain::api_keys;
@@ -46,9 +48,12 @@ use std::time::Duration;
 /// the cache as long as its [`SeriesHold`] lives.
 #[derive(Default)]
 pub struct KlineSecurityDataProvider {
+    company: Option<local_charts_pine::runtime::financial::Financials>,
     hold: SeriesHold,
     backs_off: bool,
     stock_period: Option<usize>,
+    /// The chart's own price snapshot, never installed on alert or background readers.
+    adjusted_history: Option<AdjustedHistory>,
     /// The series whose last ask got nothing because their provider refused for asking too often,
     /// each with the refusal.
     unserved: Mutex<HashMap<SecurityKey, ProviderError>>,
@@ -91,12 +96,30 @@ impl KlineSecurityDataProvider {
         }
     }
 
-    fn for_study(hold: SeriesHold, source: &str, inputs: &HashMap<String, InputValue>) -> Self {
+    fn for_study(
+        hold: SeriesHold,
+        source: &str,
+        inputs: &HashMap<String, InputValue>,
+        adjusted_history: Option<AdjustedHistory>,
+    ) -> Self {
         Self {
             hold,
             stock_period: stock_history::lookback(source, inputs),
+            adjusted_history,
             ..Self::default()
         }
+    }
+
+    /// A bare reference to this ticker belongs to the chart's provider while an explicit
+    /// different venue remains independent. Preserve that distinction for clocks as well.
+    fn market(&self, plain: &str) -> Option<VenueSymbol> {
+        let (name, session) = session_choice::split(plain);
+        if let Some(history) = &self.adjusted_history
+            && name.eq_ignore_ascii_case(history.market.as_str())
+        {
+            return Some(history.market.clone().in_session(session));
+        }
+        resolve_symbol(plain)
     }
 
     pub(super) fn for_alert(hold: SeriesHold) -> Self {
@@ -136,7 +159,34 @@ impl KlineSecurityDataProvider {
     fn fetched(&self, key: &SecurityKey, chart: Option<ChartSpan>) -> Option<Vec<Kline>> {
         let (plain, _) = ticker::split(&key.symbol);
         let timeframe = timeframe_of(key.interval)?;
-        let market = resolve_symbol(plain)?.for_timeframe(timeframe);
+        let market = self.market(plain)?.for_timeframe(timeframe);
+        if let Some(history) = &self.adjusted_history
+            && market.source() == history.market.source()
+            && market.as_str() == history.market.as_str()
+        {
+            // A cached split-only answer would make the overlays disagree with their
+            // own chart. Use its daily snapshot for every supported interval, never a
+            // second read that could straddle a provider's ex-date revision.
+            let end = chart.map_or(i64::MAX, |span| span.end_ms);
+            let Some(mut bars) = history.candles(timeframe, end) else {
+                REFUSED.set(Some(ProviderError::unsupported(
+                    market.listing(),
+                    timeframe,
+                )));
+                return None;
+            };
+            if let SeriesDepth::Newest(count) = key.depth {
+                bars.drain(..bars.len().saturating_sub(count));
+            }
+            if bars.is_empty() {
+                REFUSED.set(Some(ProviderError::new(
+                    market.listing(),
+                    ErrorKind::NoData,
+                )));
+                return None;
+            }
+            return Some(construct(&key.symbol, bars, now_ms()));
+        }
         if market.source().reads_own_data(market.as_str()) {
             self.hold.note_own_data();
         }
@@ -492,20 +542,25 @@ fn ranged_or_newest(
 }
 
 impl SecurityDataProvider for KlineSecurityDataProvider {
+    fn financials(&self) -> Option<&local_charts_pine::runtime::financial::Financials> {
+        self.company.as_ref()
+    }
+
     fn grid(&self, symbol: &str) -> Grid {
         let (plain, _) = ticker::split(symbol);
-        resolve_symbol(plain).map_or(Grid::Utc, |venue_symbol| venue_symbol.grid())
+        self.market(plain)
+            .map_or(Grid::Utc, |venue_symbol| venue_symbol.grid())
     }
 
     fn point_in_time(&self, symbol: &str) -> bool {
         let (plain, _) = ticker::split(symbol);
-        resolve_symbol(plain)
+        self.market(plain)
             .is_some_and(|market| market.source().is_point_in_time(market.as_str()))
     }
 
     fn data_delay_ms(&self, symbol: &str) -> i64 {
         let (plain, _) = ticker::split(symbol);
-        resolve_symbol(plain)
+        self.market(plain)
             .and_then(|market| {
                 market
                     .source()
@@ -1093,6 +1148,52 @@ mod tests {
             interval: seconds,
             depth,
         }
+    }
+
+    #[test]
+    fn adjusted_security_reads_share_the_chart_snapshot_without_reaching_the_native_cache() {
+        const DAY: i64 = 86_400_000;
+        let monday = 20_801 * DAY;
+        let mut rows = held(monday, DAY, 5);
+        for (index, row) in rows.iter_mut().enumerate() {
+            row.close = 80. + index as f64;
+        }
+        let market = VenueSymbol::new(DataSource::Ibkr, "AAPL");
+        let history = AdjustedHistory::new(market, rows, 100);
+        let provider = KlineSecurityDataProvider::for_study(
+            SeriesHold::default(),
+            "",
+            &HashMap::new(),
+            Some(history),
+        );
+        let mut key = SecurityKey {
+            symbol: "IBKR:AAPL".to_owned(),
+            interval: 86_400.,
+            depth: SeriesDepth::Newest(2),
+        };
+        let bars = provider.candles(&key).unwrap();
+        assert_eq!((bars[0].close, bars[1].close), (83., 84.));
+        key.symbol = "AAPL".into();
+        key.interval = 7. * 86_400.;
+        let weekly = provider
+            .candles_over(
+                &key,
+                ChartSpan {
+                    start_ms: monday,
+                    end_ms: monday + 2 * DAY,
+                    spacing_ms: DAY,
+                },
+            )
+            .unwrap();
+        assert_eq!(weekly[0].close, 81.);
+        key.interval = 60.;
+        assert!(provider.candles(&key).is_none());
+        assert!(provider.unserved_reason(&key).is_some());
+        assert!(
+            KlineSecurityDataProvider::for_alert(SeriesHold::default())
+                .adjusted_history
+                .is_none()
+        );
     }
 
     /// `count` candles of `length` ms, the first opening at `start`.

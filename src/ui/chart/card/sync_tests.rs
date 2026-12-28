@@ -476,6 +476,11 @@ fn charts_of_different_timeframes_show_the_same_calendar_period() {
 #[test]
 fn vertical_dragging_stays_on_its_own_chart() {
     let mut linked = Linked::pair(BOTH);
+    linked.members[0]
+        .card
+        .appearance_mut()
+        .canvas
+        .always_free_pan = true;
     linked.drag(linked.in_plot(0), Vec2::new(0.0, 80.0));
     assert!(!linked.vertical_is_default(0));
     assert!(linked.vertical_is_default(1));
@@ -485,6 +490,11 @@ fn vertical_dragging_stays_on_its_own_chart() {
 #[test]
 fn a_diagonal_drag_carries_only_its_horizontal_part() {
     let mut linked = Linked::pair(BOTH);
+    linked.members[0]
+        .card
+        .appearance_mut()
+        .canvas
+        .always_free_pan = true;
     linked.drag(linked.in_plot(0), Vec2::new(120.0, 70.0));
     assert!(
         linked.view(1).right_offset > 0.0,

@@ -26,7 +26,7 @@ pub enum Action {
     ConfigureScript(u64, Rect),
     /// Select an indicator: a script then shows its points on the chart.
     Select(IndicatorKey),
-    OpenIndicatorSettings,
+    NativeSettings(BuiltIn),
     /// Open (or put away) a compared market's settings popover, pointing at its row `Rect` on
     /// the chart's overlay card.
     ConfigureOverlay(OverlayId, Rect),
@@ -43,6 +43,7 @@ impl BuiltIn {
             Self::Ema => Icon::ChartUptrend,
             Self::Bollinger => Icon::Bands,
             Self::TrendFlips => Icon::Cycle,
+            Self::Vrvp => Icon::ProfileFixed,
         }
     }
 }

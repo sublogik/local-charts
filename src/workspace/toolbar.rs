@@ -10,6 +10,7 @@ use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::menu::{GridMenu, Linking};
 use crate::ui::workspace::layout_prompts::NamePrompt;
+use crate::ui::workspace::quick_access::Tool;
 use crate::ui::workspace::toolbar::{self, ToolbarAction};
 use eframe::egui;
 use local_charts_market_core::{DataSource, InstrumentId, Listing};
@@ -164,27 +165,19 @@ impl ChartWorkspace {
                     self.open_tradingview_import(Start::Welcome, ctx)
                 }
                 ToolbarAction::DeleteLayout(id) => delete_id = Some(id),
-                ToolbarAction::ToggleWatchlist => {
-                    self.watchlist_pane.toggle();
-                }
-                ToolbarAction::ToggleMarketFlow => self.market_flow.toggle(),
-                ToolbarAction::ToggleDoji => {
-                    if let Some(mut doji) = self.doji.as_ref().and_then(|doji| doji.lock().ok()) {
-                        doji.toggle();
-                    }
-                }
-                ToolbarAction::ToggleObjectTree => self.toggle_object_tree(),
-                ToolbarAction::OpenPortfolio => actions.push(WorkspaceAction::OpenPortfolio),
-                ToolbarAction::OpenPineStudio => {
-                    actions.push(WorkspaceAction::OpenPineScripts);
-                }
+                ToolbarAction::ToggleWatchlist => self.launch_tool(Tool::Watchlist, &mut actions),
+                ToolbarAction::ToggleMarketFlow => self.launch_tool(Tool::Flow, &mut actions),
+                ToolbarAction::ToggleDoji => self.launch_tool(Tool::Assistant, &mut actions),
+                ToolbarAction::ToggleObjectTree => self.launch_tool(Tool::Tree, &mut actions),
+                ToolbarAction::OpenPortfolio => self.launch_tool(Tool::Portfolio, &mut actions),
+                ToolbarAction::OpenPineStudio => self.launch_tool(Tool::Scripts, &mut actions),
                 ToolbarAction::SetChartType(chart_type) => {
                     self.set_focused_chart_type(chart_type);
                 }
                 ToolbarAction::ApplyPreset(preset) => self.pick_preset(preset, ctx),
                 ToolbarAction::SetSync(sync) => self.set_sync(sync, ctx),
-                ToolbarAction::OpenChartSettings => self.open_focused_chart_settings(),
-                ToolbarAction::ToggleReplay => self.toggle_replay(),
+                ToolbarAction::OpenChartSettings => self.launch_tool(Tool::Settings, &mut actions),
+                ToolbarAction::ToggleReplay => self.launch_tool(Tool::Replay, &mut actions),
                 ToolbarAction::CreateAlert => self.create_alert_for_focused_chart(),
                 ToolbarAction::Snapshot(action) => {
                     if let Some(chart_id) = self.focused_market_chart().map(|chart| chart.id) {
@@ -199,13 +192,15 @@ impl ChartWorkspace {
                 ToolbarAction::SnapshotSettings => self.snapshot.settings_requested = true,
                 ToolbarAction::Undo => self.undo(ctx),
                 ToolbarAction::Redo => self.redo(ctx),
-                ToolbarAction::OpenIndicators => self.indicator_picker.open(),
-                ToolbarAction::OpenStudyTemplates => self.open_study_templates(),
-                ToolbarAction::OpenScreener => self.open_screener(),
-                ToolbarAction::ToggleCalendar => self.toggle_calendar(),
-                ToolbarAction::OpenHelp => self.help.open(),
+                ToolbarAction::OpenIndicators => self.launch_tool(Tool::Indicators, &mut actions),
+                ToolbarAction::OpenStudyTemplates => {
+                    self.launch_tool(Tool::Templates, &mut actions)
+                }
+                ToolbarAction::OpenScreener => self.launch_tool(Tool::Screener, &mut actions),
+                ToolbarAction::ToggleCalendar => self.launch_tool(Tool::Calendar, &mut actions),
+                ToolbarAction::OpenHelp => self.launch_tool(Tool::Help, &mut actions),
                 ToolbarAction::StockHelp(source) => self.help.for_provider(source),
-                ToolbarAction::CompareSymbol => self.open_compare_picker(),
+                ToolbarAction::CompareSymbol => self.launch_tool(Tool::Compare, &mut actions),
             }
         }
 

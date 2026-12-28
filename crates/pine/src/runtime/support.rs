@@ -70,6 +70,12 @@ impl std::hash::Hash for SecurityKey {
 /// Supplies the candles `request.security` reads from a series the chart does not carry. The engine
 /// never fetches anything; whoever runs it decides what exists.
 pub trait SecurityDataProvider: Send {
+    /// A local, immutable company snapshot for this chart instrument alone.
+    /// Never fetch from this callback. Hosts without a verified match return None.
+    fn financials(&self) -> Option<&crate::runtime::financial::Financials> {
+        None
+    }
+
     /// Closed candles of `key`, oldest first, or None when the provider has nothing for it.
     fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>>;
 

@@ -165,8 +165,20 @@ impl AlertEngine {
     /// Why `command` must not be applied to the alerts as they are now, if it must not.
     fn broken_precondition(&self, command: &AlertRuntimeCommand) -> Option<AlertRejectReason> {
         let precondition = command.precondition.as_ref()?;
-        let AlertRuntimeCommandPayload::Save { alert, .. } = &command.payload else {
-            return None;
+        let alert = match &command.payload {
+            AlertRuntimeCommandPayload::Save { alert, .. } => alert,
+            AlertRuntimeCommandPayload::Delete(id)
+            | AlertRuntimeCommandPayload::SetState { id, .. } => {
+                let AlertPrecondition::Unchanged(planned) = precondition else {
+                    return Some(AlertRejectReason::Changed);
+                };
+                return match self.snapshot.alerts.iter().find(|a| a.id == *id) {
+                    Some(current) if current.same_definition(planned) => None,
+                    Some(_) => Some(AlertRejectReason::Changed),
+                    None => Some(AlertRejectReason::Missing),
+                };
+            }
+            _ => return None,
         };
         let current = self.snapshot.alerts.iter().find(|a| a.id == alert.id);
         match precondition {
@@ -292,6 +304,7 @@ impl AlertEngine {
                 && alert.condition == candidate.condition
                 && alert.unit == candidate.unit
                 && alert.frequency == candidate.frequency
+                && alert.schedule == candidate.schedule
         })
     }
 
@@ -353,6 +366,17 @@ impl AlertEngine {
                         alert.armed = true;
                     }
                     if alert.armed && crossed {
+                        let mut delivery = AlertDeliveryRecord {
+                            schedule: alert.schedule,
+                            ..Default::default()
+                        };
+                        let allowed = alert
+                            .schedule
+                            .as_ref()
+                            .is_none_or(|schedule| schedule.allows(quote.received_at_ms));
+                        if !allowed {
+                            delivery.state = super::AlertDeliveryState::Suppressed;
+                        }
                         let event = AlertTriggerEvent {
                             id: new_id(),
                             alert_id: alert.id,
@@ -363,10 +387,10 @@ impl AlertEngine {
                             timestamp_ms: quote.received_at_ms,
                             quote_fingerprint: quote.fingerprint.clone(),
                             origin: AlertEventOrigin::Live,
-                            delivery: AlertDeliveryRecord::default(),
+                            delivery,
                             sound: alert
                                 .sound_choice
-                                .filter(|_| self.snapshot.settings.sound_enabled),
+                                .filter(|_| allowed && self.snapshot.settings.sound_enabled),
                         };
                         self.snapshot.history.push(event.clone());
                         events.push(event);
@@ -466,6 +490,46 @@ mod tests {
                 (!events.is_empty()).then_some(index)
             })
             .collect()
+    }
+
+    #[test]
+    fn out_of_window_trigger_spends_the_rule_but_schedules_no_chime_or_retry() {
+        use crate::model::alert::schedule::NotificationSchedule;
+        use crate::model::alert::{AlertDeliveryState, AlertSoundChoice};
+        let mut engine = AlertEngine::new(None);
+        let mut alert = PriceAlert::new(
+            asset("BTCUSDT"),
+            AlertCondition::CrossesAbove { target: 10.0 },
+            T0,
+        );
+        alert.sound_choice = Some(AlertSoundChoice::default());
+        let before = alert.clone();
+        let mut quiet = NotificationSchedule::default();
+        quiet.days.iter_mut().for_each(|day| day.enabled = false);
+        alert.schedule = Some(quiet);
+        assert!(!alert.same_definition(&before));
+        assert_eq!(alert.duplicate(T0 + 1).schedule, Some(quiet));
+        engine.save_alert(alert, None, T0);
+        assert_eq!(feed(&mut engine, &[9., 11., 9., 11.]), [1]);
+        let snapshot = engine.snapshot();
+        assert_eq!(snapshot.alerts[0].state, AlertState::Triggered);
+        assert_eq!(snapshot.history.len(), 1);
+        let event = &snapshot.history[0];
+        assert_eq!(event.delivery.state, AlertDeliveryState::Suppressed);
+        assert!(!event.may_notify(T0 + 24 * 3_600_000));
+        assert!(event.sound.is_none());
+        assert!(
+            crate::model::alert::notification::pending_deliveries(
+                &snapshot.history,
+                T0 + 24 * 3_600_000
+            )
+            .is_empty()
+        );
+        let stored = serde_json::to_string(event).unwrap();
+        assert_eq!(
+            *event,
+            serde_json::from_str::<AlertTriggerEvent>(&stored).unwrap()
+        );
     }
 
     #[test]
@@ -952,6 +1016,24 @@ mod tests {
             "the stale full object did not land"
         );
         assert_eq!(engine.rejection(two.id), Some(AlertRejectReason::Changed));
+        // A confirmation sheet or multi-selection still refers to the old rule.
+        for payload in [
+            AlertRuntimeCommandPayload::Delete(original.id),
+            AlertRuntimeCommandPayload::SetState {
+                id: original.id,
+                state: AlertState::Paused,
+                baseline: None,
+            },
+        ] {
+            let command = AlertRuntimeCommand::new(payload, T0)
+                .with_precondition(AlertPrecondition::Unchanged(Box::new(original.clone())));
+            engine.apply(&command, T0);
+            assert_eq!(
+                engine.rejection(command.id),
+                Some(AlertRejectReason::Changed)
+            );
+            assert_eq!(engine.snapshot().alerts[0].state, AlertState::Active);
+        }
     }
 
     #[test]

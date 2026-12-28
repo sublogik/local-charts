@@ -1069,10 +1069,8 @@ fn portfolio_gallery_row_menus() {
         let id = egui::Id::unique("gallery-row-menu");
         egui::Popup::open_id(ui.ctx(), id.with("popup"));
         grid::row_menu_button(ui, cell, id, "Actions", |ui| {
-            grid::fit_menu(ui, &["View Transactions", "Remap Asset\u{2026}"]);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            crate::ui::kit::menu_item(ui, Icon::List, "View Transactions", true, false);
-            crate::ui::kit::menu_item(ui, Icon::ArrowLeftRight, "Remap Asset\u{2026}", true, false);
+            let holding = holding("BTC", "Bitcoin", 600., 500., 0.6);
+            holdings::row_menu(ui, &holding.asset, &mut Vec::new());
         });
     });
 }

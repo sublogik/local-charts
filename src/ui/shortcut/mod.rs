@@ -7,6 +7,7 @@
 //! and the key the UI names can never drift apart.
 
 pub mod custom;
+pub(crate) mod desktop;
 use crate::i18n::tr;
 use eframe::egui::{Event, InputState, Key, Modifiers};
 
@@ -486,9 +487,9 @@ pub const DEBUG_RESTART: Shortcut = Shortcut::new(
     &[Chord::new(Key::R).primary().shift()],
     &[Chord::new(Key::F5).primary().shift()],
 );
-/// Turns the Pine Studio's profiler on or off.
-pub const PROFILER_TOGGLE: Shortcut = Shortcut::new(
-    &[Chord::new(Key::R).alt().primary()],
+/// Restart the running app through its normal unsaved-work and exit path.
+pub const RESTART_APP: Shortcut = Shortcut::new(
+    &[Chord::new(Key::R).alt().primary().shift()],
     &[Chord::new(Key::R).alt().primary()],
 );
 /// Sets or clears a breakpoint on the caret's line.
@@ -729,6 +730,13 @@ pub fn snapshot(action: crate::model::chart::snapshot::SnapshotAction) -> Option
     }
 }
 
+/// Refresh all market charts in the active tab without changing the viewport.
+pub const RELOAD_CHARTS: Shortcut = Shortcut::new(
+    &[Chord::new(Key::R).primary()],
+    &[Chord::new(Key::R).primary()],
+)
+.named("RELOAD_CHARTS");
+
 /// Resets the focused chart's view: the newest bars at the default spacing, autoscale on.
 /// TradingView's Alt+R.
 pub const RESET_VIEW: Shortcut =
@@ -794,6 +802,8 @@ mod tests {
         ("sell limit", SELL_LIMIT),
         ("add order", ADD_ORDER),
         ("object tree", OBJECT_TREE),
+        ("reload charts", RELOAD_CHARTS),
+        ("restart app", RESTART_APP),
         ("reset view", RESET_VIEW),
         ("scroll to latest", SCROLL_TO_LATEST),
         ("debug continue", DEBUG_CONTINUE),
@@ -805,7 +815,6 @@ mod tests {
         ("debug stop", DEBUG_STOP),
         ("debug restart", DEBUG_RESTART),
         ("debug breakpoint", DEBUG_TOGGLE_BREAKPOINT),
-        ("profiler", PROFILER_TOGGLE),
         ("save", SAVE),
         ("new tab", NEW_TAB),
         ("settings", OPEN_SETTINGS),

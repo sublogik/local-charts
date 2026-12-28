@@ -14,6 +14,7 @@ use crate::model::chart::template::{
 use crate::store::SharedStore;
 use crate::store::chart::template::ChartTemplateStore;
 use crate::ui::chart::card::ChartCard;
+use crate::ui::chart::scope::Selection;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::dialog;
 use crate::ui::kit::sheet;
@@ -77,6 +78,12 @@ pub struct TemplateState {
     pub scope: ApplyScope,
     dialog: Option<Dialog>,
     notice: Option<Notice>,
+    /// Explicit whole-look copies have their own destination list, without
+    /// the source. Choosing destinations here never changes live edit scope.
+    pub(super) copy_targets: Option<Selection>,
+    /// A named template or reset replaces its scope even when the source
+    /// already has that look and no ordinary field change would be detected.
+    pub(super) applied: Option<ApplyScope>,
 }
 
 impl Default for TemplateState {
@@ -86,6 +93,8 @@ impl Default for TemplateState {
             scope: ApplyScope::AppearanceAndCanvas,
             dialog: None,
             notice: None,
+            copy_targets: None,
+            applied: None,
         }
     }
 }
@@ -202,17 +211,37 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
     let response = crate::ui::accessibility::label(response, tr!("Templates"))
         .on_hover_text(tr!("Save this chart's look, or give it another."));
     let scope = state.scope;
-    // Read before the menu opens: the list is the sheet's, not each frame's.
+    if !response.clicked()
+        && !egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response))
+    {
+        return;
+    }
     let entries: Vec<TemplateEntry> = state.templates(store).book().entries();
     let load_error = state.templates(store).load_error().map(str::to_owned);
     let mut next_dialog = None;
     let mut next_scope = None;
     let mut applied: Option<TemplateEntry> = None;
-    let popup = egui::Popup::menu(&response)
-        .frame(kit::menu_frame())
-        .width(290.0);
-    kit::show_popup(&response, popup, |ui| {
-        ui.set_min_width(280.0);
+    let copy = tr!("Copy settings to other charts…");
+    let can_copy = state
+        .copy_targets
+        .as_ref()
+        .is_some_and(|s| !s.choices().is_empty());
+    let mut labels = vec![
+        tr!("Save current settings as template…"),
+        tr!("Manage Templates…"),
+        tr!("Reset chart appearance to defaults…"),
+    ];
+    labels.extend(ApplyScope::ALL.map(|scope| scope.label()));
+    labels.extend(entries.iter().map(|entry| entry.name.as_str()));
+    if can_copy {
+        labels.push(copy);
+    }
+    if load_error.is_some() {
+        labels.push(tr!("Saved templates could not be read"));
+    } else if entries.iter().all(|entry| entry.built_in) {
+        labels.push(tr!("None saved yet"));
+    }
+    kit::fitted_menu(ui, &response, egui::RectAlign::BOTTOM_END, &labels, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
         if kit::menu_item(
             ui,
@@ -264,13 +293,7 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
             ui.close();
         }
         kit::menu_separator(ui);
-        if kit::menu_item(
-            ui,
-            Icon::CopyDoc,
-            tr!("Apply current settings to all charts…"),
-            true,
-            false,
-        ) {
+        if can_copy && kit::menu_item(ui, Icon::CopyDoc, copy, true, false) {
             next_dialog = Some(Dialog::ApplyToAll);
             ui.close();
         }
@@ -290,6 +313,7 @@ pub fn menu(ui: &mut Ui, state: &mut TemplateState, store: &SharedStore, card: &
     }
     if let Some(entry) = applied {
         card.apply_template(&entry.appearance, state.scope);
+        state.applied = Some(state.scope);
         state.say(if state.scope == ApplyScope::ColorsAndCanvas {
             tr!(
                 "Applied “{name}” (colors and canvas only).",
@@ -453,6 +477,30 @@ pub fn dialogs(
                 }
             }
         }
+        Dialog::ApplyToAll if state.copy_targets.is_some() => {
+            let scope = state.scope;
+            let message = match scope {
+                ApplyScope::AppearanceAndCanvas => tr!(
+                    "Copy the chart type, colors and canvas. Each chart keeps its symbol, interval, indicators and drawings."
+                ),
+                ApplyScope::ColorsAndCanvas => {
+                    tr!("Copy colors and canvas only. Each chart keeps its chart type.")
+                }
+            };
+            let targets = state.copy_targets.as_mut().expect("destinations checked");
+            match targets.dialog(
+                ctx,
+                Id::unique("copy-chart-appearance"),
+                tr!("Copy chart settings"),
+                message,
+                tr!("Copy"),
+                false,
+            ) {
+                Some(true) => action = Some(TemplateAction::ApplyToAll(scope)),
+                Some(false) => {}
+                None => keep = Some(Dialog::ApplyToAll),
+            }
+        }
         Dialog::ApplyToAll => {
             let scope = state.scope;
             let message = match scope {
@@ -494,6 +542,7 @@ pub fn dialogs(
         ) {
             Some(Outcome::Confirm) => {
                 card.apply_template(&ChartAppearance::default(), ApplyScope::AppearanceAndCanvas);
+                state.applied = Some(ApplyScope::AppearanceAndCanvas);
                 state.say(tr!("Reset the chart's appearance to the defaults."));
             }
             Some(Outcome::Cancel) => {}
@@ -760,6 +809,7 @@ fn manage_dialog(
     );
     if let Some(entry) = actions.apply.take() {
         card.apply_template(&entry.appearance, scope);
+        state.applied = Some(scope);
         state.say(tr!("Applied “{name}”.", name = entry.name));
     }
     if let Some(choice) = actions.new_charts {
@@ -927,7 +977,7 @@ fn template_row(
                     if icon_button(ui, Icon::CopyDoc, tr!("Duplicate template"), true) {
                         actions.duplicate = Some(entry.id);
                     }
-                    if icon_button(ui, Icon::Check, tr!("Apply to this chart"), true) {
+                    if icon_button(ui, Icon::Check, tr!("Apply"), true) {
                         actions.apply = Some(entry.clone());
                     }
                     let (icon, tooltip) = if for_new_charts {

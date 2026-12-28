@@ -77,10 +77,16 @@ fn intervals_of(view: &crate::model::SavedView) -> String {
 }
 
 impl ChartWorkspace {
+    /// Both the shared desktop and personal desktop display the stock-launch choice.
+    /// Only the private profile auto-opens a broker workspace on a first launch.
+    pub(super) fn stock_start_page(&self) -> bool {
+        crate::paths::PERSONAL && !self.studies.start.classic
+    }
+
     /// An empty tab: a search launcher and, in tabs, shortcuts back into recent markets,
     /// favorites and saved layouts, or starting points.
     pub(super) fn show_empty_state(&mut self, ui: &mut egui::Ui) {
-        if crate::paths::PERSONAL && !self.studies.start.classic {
+        if self.stock_start_page() {
             self.show_stock_start(ui);
             return;
         }

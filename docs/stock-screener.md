@@ -6,11 +6,21 @@ Click a column heading to sort. Enter a company name or symbol in the search fie
 
 ## Keep several screens
 
-Press **Ctrl+S** in the screener and name your screen. **Replace** updates an existing name. Press **.** to reopen one or **Shift+N** to start a new one. Each screen stores filters, columns and moving-average choices on this computer. Your source and ticker list stay separate. Run the scan again to get current values.
+Press **Ctrl+S** in the screener and name your screen. **Replace** updates an existing name. Press **.** to reopen one or **Shift+N** to start a new one. Each screen stores filters, columns, moving-average choices and the table or heatmap view on this computer. Your source and ticker list stay separate. Run the scan again to get current values.
+
+Select the star beside a screen name or hover over a preset and select its star to pin it under the screener header. Click a pin to reopen the screen. Hover over its star and click the **×** to unpin it. **Rename screen** follows the saved screen's pin. Deleting a saved screen also removes its pin. Pins stay on this computer.
+
+Search **Add filter** by name, abbreviation or period. For example, **SMA 200D**, **Doji** and **Return 1W** open a filter with that setting ready to edit. Use **Apply** to confirm. Search **Add column** for another field from the existing results.
+
+For **Candlestick pattern**, choose a daily, weekly or monthly interval. The menu shows a small example of each pattern. Hover to enlarge it. The example below the field shows how many bars the detector needs, including any preceding trend. These illustrations use no quote data. If the security has too little history, the scanner leaves that reading unavailable.
 
 Use **Shift+C** to add a column and **Shift+M** to switch between the normal and maximized views. **Ctrl+Z** and **Ctrl+Y** step through editing changes. To flag several rows, select them with **Ctrl+click** or **Shift+↑ / ↓**, then press **Alt+Enter**. See [Windows list shortcuts](windows-shortcuts.md#lists-screens-and-alerts).
 
-Use **Export screen** and **Import screens** in the saved screens menu to share a JSON template. A single imported screen opens in its saved section with its columns, sort and moving averages. If a different screen already has the same name, the import gets a numbered name. Reimporting the same template reuses its entry. The chosen feed, watchlist, ticker lists and credentials stay on this computer. Importing a template makes no requests.
+**Flash changes** in the column menu briefly highlights increases and decreases after two completed runs of the same provider scan. This optional comparison works by ticker. It skips missing values, partial runs and local files. Enabling it never starts another scan.
+
+Choose **Heatmap** for a map of the filtered results. Size tiles equally or by volume, price times volume or market cap. Each page uses a compressed scale so a large company cannot crowd out smaller ones. If any weight on a page is missing or only a lower bound, all tiles on that page use equal areas. Choose the color metric and switch between red/green and purple/gold. Color indicates the sign, or the side of 1× for relative volume. Missing readings show a dash. Hover for details. **Closest MA** shows the distance in percent and includes the level and dollar gap on hover. Larger tiles also show the average’s name and dollar gap. Selection, flagging and chart shortcuts work the same as in **Table**. Use the table heading to change the sort.
+
+Use **Export screen** and **Import screens** in the saved screens menu to share a JSON template. A single imported screen opens in its saved section with its columns, sort, moving averages and view settings. If a different screen already has the same name, the import gets a numbered name. Reimporting the same template reuses its entry. The chosen feed, watchlist, ticker lists and credentials stay on this computer. Importing a template makes no requests.
 
 ## Scan a watchlist
 

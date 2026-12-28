@@ -38,7 +38,6 @@ pub(super) fn entries(state: &ViewState) -> Vec<Entry> {
                 panels.profiler != Status::Off,
                 Cmd::ProfilerToggle,
             )
-            .shortcut(&shortcut::PROFILER_TOGGLE)
             .into(),
             toggle(tr!("Debugger"), panels.debugger_open, Cmd::ToggleDebugPanel).into(),
         ],

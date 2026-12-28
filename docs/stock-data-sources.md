@@ -12,11 +12,63 @@ In symbol search, use the venue selector or an explicit prefix such as `IBKR:NVD
 | --- | --- | --- | --- |
 | Interactive Brokers | Signed-in IB Gateway or TWS, API access enabled | Regular, extended, 23h, 24h | Gateway history and live updates where supported |
 | Charles Schwab | Approved developer app, OAuth sign-in | Regular, extended | Periodic REST requests, 10-second bar cache |
-| Massive (Polygon.io) | API key | Regular, extended, 23h, 24h if covered | Periodic REST requests, 60-second bar cache |
+| Massive (Polygon.io) | API key | Regular, extended, 23h | Periodic REST requests, 60-second bar cache |
 | Alpaca | API key ID and secret | Regular, extended, 23h, 24h if covered | Existing Alpaca adapter |
 | Yahoo Finance | No key | Regular and extended on Yahoo | Existing Yahoo adapter |
 
-The cache durations are minimum reuse periods. They do not guarantee update intervals. Entitlement, exchange coverage, free plan restrictions, throttling and market hours determine what arrives. A session selection only filters available trades. No trades are invented to fill gaps. Daily and longer periods use regular sessions. An unsupported intraday setting falls back to the available hours and the preferred setting is retained. On Yahoo the extra session choices can offer a switch to Alpaca.
+The cache durations are minimum reuse periods. They do not guarantee update intervals. Entitlement, exchange coverage, free plan restrictions, throttling and market hours determine what arrives. No trades are invented to fill gaps. Daily and longer periods use regular sessions. An unsupported intraday setting falls back to the available hours and the preferred setting is retained. On Yahoo and Massive, extra session choices labelled **Alpaca** switch the chart to that provider when you select one.
+
+## Which overnight session to choose
+
+The market badge shows the broader US trading schedule. Open it to see which
+session this chart shows. A market can be active while the chart is outside
+its selected hours. Actual bars also depend on your feed and eligible trades.
+
+All times below are in New York. On full trading days **Regular** covers 9:30 AM
+to 4 PM and **Extended** covers 4 AM to 8 PM. Holidays and early closes apply.
+
+- **23 hours** runs from 9 PM the previous evening to 8 PM. The US exchanges
+  pause from 8 to 9 PM. [NYSE Arca](https://www.nyse.com/trade/equities/extended-hours-trading)
+  and [Massive](https://massive.com/knowledge-base/article/market-data-outside-of-normal-hours)
+  document the new exchange night from December 6, 2026. A saved 24-hour preference
+  on Massive shows the available 23 hours and keeps the same provider.
+- **24 hours** starts at 8 PM the previous evening. Interactive Brokers supplements
+  SMART with its [early session](https://www.interactivebrokers.com/support/faq/content/early-trading-session-455082053).
+  [Alpaca](https://docs.alpaca.markets/us/docs/245-trading-for-trading-api) supplements
+  SIP with Blue Ocean ATS. The Basic plan delays historical SIP and BOATS data by
+  15 minutes. The two [overnight feeds](https://alpaca.markets/blog/alpaca-enables-23-5-trading/)
+  are separate. At the same timestamp Local Charts keeps one complete bar, including
+  its volume. SMART takes precedence for IBKR and Blue Ocean for Alpaca.
+
+If the extra overnight feed refuses access, choose **Use 23-hour session** on the
+chart. This keeps the same provider and uses its exchange data. A period without
+trades can legitimately contain no bars. The app never buys extra data.
+
+## Dividend-adjusted charts
+
+On a US stock or ETF chart from Interactive Brokers, Yahoo Finance or Alpaca, choose
+**ADJ** for dividend-adjusted prices. The choice belongs to that chart. The original
+prices remain the default. Intraday views and replay use the original bars. Returning to
+a daily, weekly, monthly or longer supported interval restores your choice.
+
+The chart and its same-symbol indicators share one set of adjusted daily prices. A week
+or month is built from those days so a distribution in the middle of a period is handled
+on its date. Volume receives no dividend multiplier. These are the provider's adjustments
+as of today. They can change historical prices, including those in a strategy report.
+Watchlist quotes, order execution and alert evaluation keep their original data.
+
+The first adjusted view requests additional daily history from the same provider.
+It does not need an account with a second provider or an event-marker subscription.
+Insufficient history, gaps in the adjusted series or missing permissions may prevent an
+adjusted view. Turn off adjustment to see the original bars. The dividend marker in
+Chart Settings is independent and has its own data requirements.
+
+- Interactive Brokers supplies [ADJUSTED_LAST](https://www.interactivebrokers.com/docs/tws-api/doc/md/historical-bars).
+- Yahoo Finance pairs the [adjusted close](https://in.help.yahoo.com/kb/adjusted-close-sln28256.html)
+  with its split-adjusted daily close on the same date. Missing adjusted prices are never
+  filled in from another provider.
+- Alpaca uses its [daily SIP bars](https://docs.alpaca.markets/us/reference/stockbarsingle-1)
+  with `adjustment=split,dividend`. The usual feed delay and permissions still apply.
 
 ## Find a listing
 

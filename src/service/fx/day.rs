@@ -15,13 +15,19 @@ pub fn start_of_day(epoch_ms: i64) -> i64 {
 }
 
 /// The day `day_key` names, as its first millisecond.
-#[cfg(test)]
 pub(super) fn parse_day(key: &str) -> Option<i64> {
+    if key.len() != 10 || !key.is_ascii() {
+        return None;
+    }
     let mut parts = key.split('-');
     let (year, month, day) = (
         parts.next()?.parse().ok()?,
         parts.next()?.parse().ok()?,
         parts.next()?.parse().ok()?,
     );
-    Some(local_charts_market_core::calendar::days_from_civil(year, month, day) * DAY_MS)
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let value = local_charts_market_core::calendar::days_from_civil(year, month, day) * DAY_MS;
+    (day_key(value) == key).then_some(value)
 }

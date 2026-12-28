@@ -18,6 +18,8 @@ use std::sync::Arc;
 pub enum ErrorAction {
     /// Ask for the candles again.
     Retry,
+    /// Use this source's exchange hours, leaving the separate overnight feed out.
+    UseExchangeHours,
     /// Open the Settings page of the provider that failed.
     OpenSettings(DataSource),
 }
@@ -35,6 +37,7 @@ pub(super) struct Notice {
     pub detail: String,
     /// The provider whose Settings page fixes this, when the app has one for it.
     pub settings: Option<DataSource>,
+    pub exchange_hours: bool,
     /// A new attempt can succeed without anything changing in the app.
     pub retry: bool,
 }
@@ -49,6 +52,7 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
         title,
         detail,
         settings: page,
+        exchange_hours: false,
         retry,
     };
     let gap = |title: &str| Notice {
@@ -56,6 +60,7 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
         title: title.to_owned(),
         detail: said(),
         settings: None,
+        exchange_hours: false,
         retry: false,
     };
     let failure = |icon: Icon, title: String, detail: String| Notice {
@@ -63,6 +68,7 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
         title,
         detail,
         settings: None,
+        exchange_hours: false,
         retry: true,
     };
     match &error.kind {
@@ -76,6 +82,10 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
             tr!("Check them in Settings, then try again.").to_owned(),
             true,
         ),
+        ErrorKind::OvernightUnavailable => Notice {
+            exchange_hours: true,
+            ..gap(tr!("24-hour data unavailable"))
+        },
         ErrorKind::NotInPlan => {
             credentials(tr!("Not included in your plan").to_owned(), said(), false)
         }
@@ -113,6 +123,7 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
             title: tr!("{provider} isn't set up", provider = provider),
             detail: said(),
             settings: None,
+            exchange_hours: false,
             retry: false,
         },
         ErrorKind::TerminalClosed => failure(
@@ -248,7 +259,7 @@ impl ChartCard {
                     }
                     let icon = match action {
                         ErrorAction::OpenSettings(_) => Some(Icon::Gear),
-                        ErrorAction::Retry => None,
+                        ErrorAction::Retry | ErrorAction::UseExchangeHours => None,
                     };
                     if kit::push_button(ui, icon, label, true).clicked() {
                         chosen = Some(*action);
@@ -262,6 +273,11 @@ impl ChartCard {
     /// The buttons a notice offers, each with its label and width.
     fn error_buttons(ui: &egui::Ui, notice: &Notice) -> Vec<(ErrorAction, &'static str, f32)> {
         let mut buttons = Vec::new();
+        if notice.exchange_hours {
+            let label = tr!("Use 23-hour session");
+            let width = kit::push_button_width(ui, None, label);
+            buttons.push((ErrorAction::UseExchangeHours, label, width));
+        }
         if let Some(source) = notice.settings {
             let label = tr!("Open Settings");
             let width = kit::push_button_width(ui, Some(Icon::Gear), label);
@@ -283,6 +299,17 @@ mod tests {
 
     fn of(source: DataSource, kind: ErrorKind) -> Notice {
         notice(&ProviderError::new(source, kind))
+    }
+
+    #[test]
+    fn only_the_supplemental_feed_refusal_offers_the_same_providers_exchange_session() {
+        for source in [DataSource::Ibkr, DataSource::Alpaca] {
+            let notice = of(source, ErrorKind::OvernightUnavailable);
+            assert!(notice.exchange_hours);
+            assert!(!notice.retry);
+            assert!(notice.settings.is_none());
+            assert!(!of(source, ErrorKind::NotInPlan).exchange_hours);
+        }
     }
 
     #[test]

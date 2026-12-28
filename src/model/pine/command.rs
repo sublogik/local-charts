@@ -49,6 +49,7 @@ pub struct ScriptChange {
     pub style: Option<HashMap<String, String>>,
     pub visible: Option<bool>,
     pub order: Option<VisualOrder>,
+    pub tables_below: Option<bool>,
 }
 
 impl ScriptCommand {
@@ -57,6 +58,16 @@ impl ScriptCommand {
             id,
             ScriptChange {
                 visible: Some(visible),
+                ..ScriptChange::default()
+            },
+        )
+    }
+
+    pub fn tables_below(id: u64, below: bool) -> Self {
+        Self::Change(
+            id,
+            ScriptChange {
+                tables_below: Some(below),
                 ..ScriptChange::default()
             },
         )

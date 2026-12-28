@@ -237,3 +237,137 @@ fn a_write_failure_never_pairs_new_tabs_with_previous_windows() {
     assert_eq!(read(&db), after);
     assert!(state.error().visible_message().is_none());
 }
+
+#[test]
+fn desktop_actions_are_routed_to_the_requesting_window_without_moving_tabs() {
+    let store = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let tabs = open(&store, session());
+    let host = tabs.windows();
+    let source = host.focused_window().unwrap();
+    host.select_tab(2);
+    let before = host.window(source).unwrap();
+    host.apply(
+        source,
+        vec![
+            TabBarEvent::NewWindow,
+            TabBarEvent::Duplicate(3),
+            TabBarEvent::ReopenChart,
+        ],
+    );
+    assert_eq!(
+        host.take_requests(),
+        [
+            TabRequest::NewWindow(source),
+            TabRequest::Duplicate(source, 3),
+            TabRequest::ReopenChart(source),
+        ]
+    );
+    let new_window = host.new_window(source, 7);
+    assert_ne!(new_window, source);
+    assert_eq!(host.window(source).unwrap(), before);
+    assert_eq!(host.tabs_of(new_window), vec![7]);
+}
+
+#[test]
+fn duplicate_is_independent_and_close_undo_is_local_last_first_and_bounded() {
+    use crate::model::tab::link::LinkColor;
+    let ctx = egui::Context::default();
+    let db = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+    let mut saved = session();
+    for id in 5..=11 {
+        saved.tabs.push(chart(id, DataSource::Alpaca, "SPY"));
+    }
+    saved.next_id = 12;
+    let mut tabs = open(&db, saved);
+    tabs.shared().set_link(2, Some(LinkColor::Orange));
+    let duplicate = tabs.duplicate_chart(2).unwrap();
+    assert_eq!(duplicate.id, 12);
+    assert_eq!(tabs.next_id(), 13);
+    assert!(duplicate.active_view.is_none() && duplicate.link.is_none());
+    assert_eq!(duplicate.focused, Some(2));
+    assert_eq!(duplicate.charts[0].symbol, "AMD");
+    assert_eq!(duplicate.charts[1].symbol, "TSLA");
+    assert!(!duplicate.sync.symbol);
+    assert_eq!(tabs.shared().view(2).unwrap().link, Some(LinkColor::Orange));
+    assert!(tabs.duplicate_chart(999).is_none());
+    assert_eq!(tabs.next_id(), 13, "no id spent on a missing tab");
+    assert!(!tabs.shared().can_reopen());
+
+    for id in (2..=11).rev() {
+        tabs.request_close(&ctx, id);
+    }
+    tabs.drop_closed(&ctx);
+    assert!(tabs.shared().can_reopen());
+    let session = persisted_session(&tabs).unwrap();
+    assert_eq!(session.tabs.len(), 1);
+    assert!(
+        !open(&db, session).shared().can_reopen(),
+        "no history on disk"
+    );
+    let reopened = tabs.reopen_chart().unwrap();
+    assert_eq!(reopened.id, 2);
+    assert_eq!(reopened.charts[1].symbol, "TSLA");
+    assert_eq!(reopened.link, Some(LinkColor::Orange));
+    for id in 3..=9 {
+        assert_eq!(tabs.reopen_chart().unwrap().id, id);
+    }
+    assert!(tabs.reopen_chart().is_none());
+    assert!(!tabs.shared().can_reopen());
+}
+
+#[test]
+fn restart_chord_reaches_the_normal_restart_action_once_and_respects_input_capture() {
+    use crate::app::{AppAction, commands};
+    use crate::ui::shortcut::{self, RESTART_APP};
+    let ctx = egui::Context::default();
+    let actions = Arc::new(Mutex::new(Vec::new()));
+    ctx.add_plugin(commands::RestartShortcut(Arc::clone(&actions)));
+    let modifiers = egui::Modifiers {
+        ctrl: !shortcut::is_mac(),
+        command: true,
+        mac_cmd: shortcut::is_mac(),
+        alt: true,
+        shift: shortcut::is_mac(),
+        ..Default::default()
+    };
+    let key = |repeat: bool, captured: bool, typing: bool| {
+        let mut input = egui::RawInput::default();
+        input.events.push(egui::Event::Key {
+            key: egui::Key::R,
+            physical_key: Some(egui::Key::R),
+            pressed: true,
+            repeat,
+            modifiers,
+        });
+        if typing {
+            input.events.push(egui::Event::Text("®".into()));
+        }
+        // egui derives repeats from the current set of held keys.
+        if captured || typing {
+            input.events.push(egui::Event::Key {
+                key: egui::Key::R,
+                physical_key: Some(egui::Key::R),
+                pressed: false,
+                repeat: false,
+                modifiers,
+            });
+        }
+        ctx.run_ui(input, |ui| {
+            if captured {
+                ui.input_mut(|input| {
+                    RESTART_APP.consume(input);
+                });
+            }
+        })
+        .textures_delta
+        .clear();
+    };
+    key(false, true, false);
+    key(false, false, true);
+    assert!(actions.lock().unwrap().is_empty());
+    key(false, false, false);
+    assert_eq!(*actions.lock().unwrap(), [AppAction::Restart]);
+    actions.lock().unwrap().clear();
+    key(true, false, false);
+    assert!(actions.lock().unwrap().is_empty());
+}

@@ -62,6 +62,18 @@ pub(super) fn item(ui: &mut Ui, text: &str, selected: bool, suffix: &str, scroll
 
 impl Editor {
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Action> {
+        if self.copying.is_some() {
+            return self.copy_dialog(ctx);
+        }
+        if let Some(destinations) = &mut self.destinations
+            && destinations.choosing(
+                ctx,
+                egui::Id::unique("study-destinations"),
+                tr!("Choose where to apply this template. Applying replaces indicators on the chosen charts and keeps symbols, intervals and drawings."),
+            )
+        {
+            return None;
+        }
         let room = ctx.content_rect().size();
         let width = (room.x - 26.0).clamp(285.0, 1070.0);
         let height = (room.y - 34.0).clamp(284.0, 685.0);
@@ -85,10 +97,15 @@ impl Editor {
                         theme::text_primary(),
                     ));
                     if self.saved && self.error.is_none() {
-                        ui.label(kit::text(tr!("Saved"), 13.0, kit::MEDIUM, kit::GREEN));
+                        let status = if self.copied {
+                            tr!("Indicator copied")
+                        } else {
+                            tr!("Saved")
+                        };
+                        ui.label(kit::text(status, 13.0, kit::MEDIUM, kit::GREEN));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let close = if self.current.is_none() {
+                        let close = if self.destinations.is_none() {
                             tr!("Skip")
                         } else {
                             tr!("Close")
@@ -119,7 +136,12 @@ impl Editor {
                     );
                 }
                 let space = ui.available_rect_before_wrap();
-                let bottom = if compact && self.current.is_some() && self.multiple {
+                let bottom = if compact
+                    && self
+                        .destinations
+                        .as_ref()
+                        .is_some_and(Destinations::multiple)
+                {
                     84.0
                 } else {
                     46.0
@@ -161,37 +183,24 @@ impl Editor {
                         .id_salt("footer")
                         .max_rect(space.with_min_y(body.bottom() + 7.0)),
                 );
-                if self.multiple && self.current.is_some() && compact {
-                    kit::switch_row(&mut footer, tr!("Apply to all charts"), &mut self.all);
+                if compact && let Some(destinations) = &mut self.destinations {
+                    destinations.button(&mut footer);
                 }
                 footer.horizontal_wrapped(|ui| {
-                    if self.multiple && self.current.is_some() && !compact {
-                        kit::switch(ui, &mut self.all, tr!("Apply to all charts"));
-                        if ui
-                            .add(
-                                egui::Label::new(kit::text(
-                                    tr!("Apply to all charts"),
-                                    14.0,
-                                    kit::MEDIUM,
-                                    theme::text_secondary(),
-                                ))
-                                .sense(egui::Sense::click()),
-                            )
-                            .clicked()
-                        {
-                            self.all = !self.all
-                        }
+                    if !compact && let Some(destinations) = &mut self.destinations {
+                        destinations.button(ui);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if self.current.is_some()
-                            && kit::sheet_button(ui, tr!("Apply"), true, true).clicked()
+                        if let Some(destinations) = &self.destinations
+                            && kit::sheet_button(ui, tr!("Apply"), true, !destinations.is_empty())
+                                .clicked()
                         {
-                            out = Some(self.apply())
+                            out = self.request_apply()
                         }
                         if kit::sheet_button(
                             ui,
                             tr!("Use for new charts"),
-                            self.current.is_none(),
+                            self.destinations.is_none(),
                             !self.read_only,
                         )
                         .clicked()
@@ -377,7 +386,8 @@ impl Editor {
             });
         }
         for study in BuiltIn::ALL {
-            if study.applied(&self.draft.native)
+            if study != BuiltIn::Vrvp
+                && study.applied(&self.draft.native)
                 && item(ui, study.display_title(), false, tr!("Remove"), false)
             {
                 study.set_applied(&mut self.draft.native, false);
@@ -387,9 +397,13 @@ impl Editor {
         if self.draft.native.visible_volume_profile
             && item(
                 ui,
-                tr!("Visible range volume profile"),
+                BuiltIn::Vrvp.display_title(),
                 self.active == Some(Study::Profile),
-                "›",
+                if self.draft.native.hide_volume_profile {
+                    "—"
+                } else {
+                    "›"
+                },
                 false,
             )
         {
@@ -415,27 +429,24 @@ impl Editor {
                 tr!("Delete this saved template? Open charts will stay as they are."),
                 tr!("Delete"),
             ),
-            Confirm::Copy(_) => (
-                tr!(
-                    "Add this indicator to every saved template and update matching copies? Other indicators will stay as they are."
-                ),
+            Confirm::Replace { pending } => (
+                if pending {
+                    tr!(
+                        "Replace indicators and cancel unfinished setups on the selected charts? Undo can restore applied indicators only."
+                    )
+                } else {
+                    tr!(
+                        "Replace indicators on the selected charts? You can undo the changes together."
+                    )
+                },
                 tr!("Apply"),
             ),
         };
         let mut event = None;
-        let name = match confirm {
-            Confirm::Copy(Study::Script(i)) => self
-                .draft
-                .scripts
-                .get(i)
-                .map(|s| s.name.as_str())
-                .unwrap_or(""),
-            Confirm::Copy(Study::Profile) => tr!("Visible range volume profile"),
-            _ => self
-                .selected
-                .and_then(|key| self.book.name(key))
-                .unwrap_or(tr!("On this chart")),
-        };
+        let name = self
+            .selected
+            .and_then(|key| self.book.name(key))
+            .unwrap_or(tr!("On this chart"));
         ui.add_space((ui.available_height() * 0.33).max(2.0));
         ui.label(kit::text(name, 18.0, kit::SEMIBOLD, theme::text_primary()));
         subtle(ui, question);

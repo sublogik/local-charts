@@ -13,7 +13,7 @@ pub mod columns;
 pub mod dashboards;
 mod describe;
 mod detail;
-pub(in crate::ui) mod feeds;
+pub(crate) mod feeds;
 mod footer;
 mod futures;
 mod list;
@@ -23,6 +23,7 @@ mod notice;
 mod offer;
 pub mod options;
 pub mod predictions;
+mod preferred;
 mod quotes;
 mod results;
 mod script;
@@ -257,7 +258,11 @@ pub struct SymbolPicker {
     search: SymbolSearch,
     feeds: feeds::Feeds,
     expanded_futures: std::collections::HashSet<futures::Key>,
+    /// A chart's shortcut starts on its own exchange and currency. An ordinary
+    /// root search can list several venues, independently of this constraint.
+    contract_target: Option<futures::Key>,
     pending_future: Option<Keys>,
+    selection_intent: preferred::Selection,
     caches: Caches,
     /// The prediction events listed, and which show their choices.
     events: predictions::Events,
@@ -350,7 +355,9 @@ impl SymbolPicker {
             search: SymbolSearch::new(backend),
             feeds: feeds::Feeds::default(),
             expanded_futures: Default::default(),
+            contract_target: None,
             pending_future: None,
+            selection_intent: preferred::Selection::default(),
             caches,
             events: predictions::Events::default(),
             ticked: None,
@@ -439,6 +446,7 @@ impl SymbolPicker {
         } else {
             self.query = current.to_owned();
             if crate::paths::PERSONAL
+                && self.feeds.preferred().is_none()
                 && let Some(source) = current_source
                 && self.feeds.contains(source)
                 && crate::model::screener::SOURCES.contains(&source)
@@ -463,7 +471,23 @@ impl SymbolPicker {
     /// Typing begins a new cross-provider lookup. Keep the caret after the complete seed,
     /// including leading zeros and several characters received on a single frame.
     pub fn open_typed(&mut self, seed: &str) {
-        self.open_for(seed, None, PickMode::Chart);
+        self.open_seed(seed, PickMode::Chart);
+    }
+
+    /// Hand off a completed query from a launcher that has already consumed Enter.
+    /// Keep the same exact-match and provider priority rules as the search box.
+    pub fn open_submitted(&mut self, seed: &str) {
+        self.open_typed(seed);
+        if !seed.trim().is_empty() {
+            self.selection_intent.after_edit = Some(Keys {
+                pick: true,
+                ..Default::default()
+            });
+        }
+    }
+
+    fn open_seed(&mut self, seed: &str, mode: PickMode) {
+        self.open_for(seed, None, mode);
         self.selection = Some(CCursorRange::one(CCursor::new(seed.chars().count())));
     }
 
@@ -514,6 +538,7 @@ impl SymbolPicker {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.cancel_selection();
         self.search.forget();
         self.highlighted = None;
     }
@@ -532,6 +557,7 @@ impl SymbolPicker {
         if !self.open {
             return None;
         }
+        feeds::pause_preload();
         let search_id = Id::unique("symbol_picker_search");
         if self.feeds.changed_elsewhere(&self.store) {
             self.feeds_changed();
@@ -539,7 +565,9 @@ impl SymbolPicker {
         let managing = self.feeds.editing;
         // Editing visibility never starts fresh searches or forwards Enter to a hidden result.
         let (mut keys, listing, rows) = if managing {
-            if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            if !egui::Popup::is_any_open(ctx)
+                && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+            {
                 self.feeds.editing = false;
             }
             (Keys::default(), Listing::default(), Rows::default())
@@ -553,6 +581,38 @@ impl SymbolPicker {
             (keys, listing, rows)
         };
         self.aim(&rows);
+        self.restore_highlight(&rows);
+        if let Some(saved) = self.selection_intent.after_edit.take()
+            && !keys.close
+            && !keys.up
+            && !keys.down
+            && !keys.scope
+            && !managing
+        {
+            keys = saved;
+        }
+        // TextEdit runs in layout. A final character and Enter can arrive
+        // in the same input packet, especially with paste or fast typing.
+        let after_edit = if keys.pick
+            && ctx.input(|input| {
+                input.events.iter().any(|event| {
+                    matches!(
+                        event,
+                        egui::Event::Text(_)
+                            | egui::Event::Paste(_)
+                            | egui::Event::Cut
+                            | egui::Event::Key {
+                                key: Key::Backspace | Key::Delete,
+                                pressed: true,
+                                ..
+                            }
+                    )
+                })
+            }) {
+            Some(std::mem::take(&mut keys))
+        } else {
+            None
+        };
         let mut output = None;
         if keys.scope {
             self.set_scope(self.scope.next(self.mode));
@@ -563,6 +623,7 @@ impl SymbolPicker {
         self.highlight = self.highlight.min(rows.items.len().saturating_sub(1));
         self.highlighted = rows.items.get(self.highlight).cloned();
         if !managing {
+            self.prefer_on_enter(ctx, &mut keys, listing.searching);
             self.future_keys(ctx, &rows, &mut keys);
         }
         if keys.pick
@@ -629,14 +690,29 @@ impl SymbolPicker {
         let clicked_outside = modal.backdrop_response.clicked();
 
         if let Some((pick, kind)) = picked {
-            self.pending_future = None;
+            self.cancel_selection();
             output = output.or_else(|| self.commit(pick, kind, env));
+        } else if let Some(saved) = after_edit
+            && !clicked_outside
+            && !self.feeds.editing
+        {
+            self.selection_intent.after_edit = Some(saved);
+            self.search.ask_now();
+            ctx.request_repaint();
         } else if !clicked_outside
             && !managing
+            && !keys.close
             && output.is_none()
-            && let Some((item, waiting)) = self.take_future_selection()
+            && let Some((item, waiting)) = self
+                .take_future_selection()
+                .or_else(|| self.take_preferred(&rows, listing.searching))
         {
             output = self.use_item(&item, &waiting, env);
+            ctx.request_repaint();
+        }
+        if self.selection_intent.missing.is_some() && !managing && !self.selection_intent.announced
+        {
+            self.selection_intent.announced = true;
             ctx.request_repaint();
         }
         if let Some(page) = std::mem::take(&mut self.settings_request) {
@@ -720,6 +796,10 @@ impl SymbolPicker {
             return nothing(false);
         }
         let mut listing = self.search.listing(ctx, &lookup, self.scope);
+        self.rank_preferred(&lookup, &mut listing.results);
+        if let Some(key) = &self.contract_target {
+            listing.results.retain(|result| key.matches(result));
+        }
         if self.mode == PickMode::Watchlist {
             listing.results.retain(|result| self.mode.accepts(result));
         }
@@ -1051,7 +1131,9 @@ impl SymbolPicker {
             self.query.clear();
         }
         self.scope = scope;
-        self.pending_future = None;
+        self.search.cancel_queued_broker_search();
+        self.contract_target = None;
+        self.cancel_selection();
         // A venue of another scope no longer applies, nor do ticks made in another list.
         if self.venue.is_some_and(|venue| !scope.includes(venue)) {
             self.venue = None;
@@ -1064,7 +1146,9 @@ impl SymbolPicker {
     fn set_venue(&mut self, venue: Option<DataSource>) {
         if self.venue != venue {
             self.venue = venue;
-            self.pending_future = None;
+            self.search.cancel_queued_broker_search();
+            self.contract_target = None;
+            self.cancel_selection();
             self.highlight = 0;
             self.search.ask_now();
         }
@@ -1236,7 +1320,12 @@ impl SymbolPicker {
                 }
             }
             Pick::Market(result) => {
-                if !self.mode.accepts(&result) {
+                if !self.mode.accepts(&result)
+                    || self
+                        .contract_target
+                        .as_ref()
+                        .is_some_and(|key| !key.matches(&result))
+                {
                     return None;
                 }
                 if let Some(page) = SettingsPage::for_source(result.source)
@@ -1316,7 +1405,7 @@ impl SymbolPicker {
         let mut side = ui.new_child(egui::UiBuilder::new().max_rect(slot));
         if kit::neutral_button(&mut side, &label, false, true, false, 0.).clicked() {
             self.feeds.editing = true;
-            self.pending_future = None;
+            self.cancel_selection();
             self.highlighted = None;
             ui.memory_mut(|memory| memory.surrender_focus(search_id));
             ui.ctx().request_repaint();
@@ -1362,8 +1451,9 @@ impl SymbolPicker {
             if self.in_chain() && self.query.chars().any(char::is_alphabetic) {
                 self.options.close();
             }
-            self.pending_future = None;
+            self.cancel_selection();
             self.expanded_futures.clear();
+            self.retain_contract_target();
             self.search.edited();
             self.highlight = 0;
             self.pick_needs_credentials = None;
@@ -1387,7 +1477,7 @@ impl SymbolPicker {
         if let Some(filter) = filter {
             self.set_filter(filter);
         }
-        let body_top = tabs.bottom();
+        let body_top = self.preferred_status(ui, full, tabs.bottom());
         ui.painter().hline(
             full.x_range(),
             body_top,

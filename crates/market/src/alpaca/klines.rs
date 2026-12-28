@@ -13,7 +13,7 @@ use crate::candles::market_plan;
 use crate::error::{ErrorKind, ProviderError, Statuses};
 use crate::ports::http::{Pace, Request};
 use crate::url::encode_component;
-use crate::venue::candles::{CandleRequest, CandleSource, Span};
+use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::calendar::parse_iso8601;
 use local_charts_market_core::market::bucket;
 use local_charts_market_core::market::feed::AlpacaFeed;
@@ -22,10 +22,6 @@ use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe, VenueSymbol};
 use serde_json::Value;
 use std::collections::BTreeMap;
-
-/// Prices are adjusted for splits only, as TradingView shows a stock unless told otherwise.
-/// `all` also takes dividends out, which moves every bar before an ex-date.
-const ADJUSTMENT: &str = "split";
 
 const DAY_MS: i64 = 86_400_000;
 const OPTION_BARS_URL: &str = "https://data.alpaca.markets/v1beta1/options/bars";
@@ -94,6 +90,7 @@ fn close_ms(timeframe: Timeframe, open_ms: i64) -> i64 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Series {
     Share(AlpacaFeed),
+    AdjustedDaily(AlpacaFeed),
     Contract,
 }
 
@@ -109,14 +106,14 @@ impl Series {
     /// Whether the free plan serves these [`SIP_DELAY_MS`] late.
     fn is_delayed(self) -> bool {
         match self {
-            Self::Share(feed) => feed.is_delayed(),
+            Self::Share(feed) | Self::AdjustedDaily(feed) => feed.is_delayed(),
             Self::Contract => true,
         }
     }
 
     fn statuses(self) -> Statuses {
         match self {
-            Self::Share(feed) => bars_statuses(feed),
+            Self::Share(feed) | Self::AdjustedDaily(feed) => bars_statuses(feed),
             // As SIP's: a 403 is data the plan does not include, not the keys.
             Self::Contract => bars_statuses(AlpacaFeed::Sip),
         }
@@ -125,7 +122,7 @@ impl Series {
     /// Where its data begins: an earlier start only costs Alpaca a refusal.
     fn earliest_ms(self) -> i64 {
         match self {
-            Self::Share(_) => EARLIEST_MS,
+            Self::Share(_) | Self::AdjustedDaily(_) => EARLIEST_MS,
             Self::Contract => OPTIONS_EARLIEST_MS,
         }
     }
@@ -135,11 +132,19 @@ impl Series {
         let start = local_charts_market_core::calendar::iso8601(start_ms);
         let (timeframe, limit) = (token(bar), limit.clamp(1, MAX_BARS));
         match self {
-            Self::Share(feed) => format!(
-                "{BARS_URL}/{symbol}/bars?timeframe={timeframe}&start={start}&limit={limit}\
-                 &adjustment={ADJUSTMENT}&feed={}&sort=desc",
-                feed.query()
-            ),
+            Self::Share(feed) | Self::AdjustedDaily(feed) => {
+                // `all` would also adjust for spin-offs. The normal history stays split-only.
+                let adjustment = if matches!(self, Self::AdjustedDaily(_)) {
+                    "split,dividend"
+                } else {
+                    "split"
+                };
+                format!(
+                    "{BARS_URL}/{symbol}/bars?timeframe={timeframe}&start={start}&limit={limit}\
+                     &adjustment={adjustment}&feed={}&sort=desc",
+                    feed.query()
+                )
+            }
             Self::Contract => format!(
                 "{OPTION_BARS_URL}?symbols={symbol}&timeframe={timeframe}&start={start}\
                  &limit={limit}&sort=desc"
@@ -161,6 +166,50 @@ fn lookback_start_ms(series: Series, timeframe: Timeframe, requested: i64, now_m
 }
 
 impl CandleSource for Alpaca {
+    fn fetch_dividend_adjusted_daily(
+        &self,
+        request: &CandleRequest<'_>,
+    ) -> Result<Vec<Kline>, ProviderError> {
+        adjusted_daily(DataSource::Alpaca, request, |symbol, span| {
+            let bar = Timeframe::DAY_1;
+            let feed = AlpacaFeed::for_bars(bar, SessionMode::Regular);
+            let series = Series::AdjustedDaily(feed);
+            let now = self.clock.now_ms();
+            let count = span.count().min(50_000);
+            let (start, end) = match span {
+                Span::Latest(_) => (
+                    lookback_start_ms(series, bar, count.max(4) as i64, now),
+                    None,
+                ),
+                Span::Between {
+                    start_ms, end_ms, ..
+                } => {
+                    // Alpaca stamps daily rows at New York midnight. Select whole UTC
+                    // date labels on the wire, then trim using canonical stamps below.
+                    let start = start_ms.max(EARLIEST_MS);
+                    let start = start.div_euclid(DAY_MS) * DAY_MS;
+                    let end = end_ms.min(now.saturating_add(1));
+                    if end <= start {
+                        return Ok(Vec::new());
+                    }
+                    let end = ((end - 1).div_euclid(DAY_MS) + 1) * DAY_MS;
+                    (start, Some(end))
+                }
+            };
+            let bars = self.fetch_bars(symbol, bar, series, start, end, count)?;
+            if bars.is_empty() && end.is_none() {
+                return Err(ProviderError::new(
+                    DataSource::Alpaca,
+                    ErrorKind::NotOnFeed {
+                        symbol: symbol.to_owned(),
+                        feed: feed.query().to_uppercase(),
+                    },
+                ));
+            }
+            Ok(bars)
+        })
+    }
+
     fn request_reach(&self) -> Option<usize> {
         Some(MAX_BARS)
     }
@@ -251,11 +300,16 @@ impl Alpaca {
             && bar.is_intraday()
             && symbol.session() == SessionMode::Hours24
         {
-            // A plan without Blue Ocean's feed still has the exchanges' bars, night included.
-            // Any other failure is the request's: a series with a hole must not be kept.
+            // A plan refusal is not an empty night. Keep the partial series out of the
+            // 24h cache. The chart can switch to the same provider's 23h exchange grid.
             let boats = Series::Share(AlpacaFeed::Boats);
             let night = match self.fetch_bars(name, bar, boats, start_ms, end_ms, limit) {
-                Err(error) if error.kind == ErrorKind::NotInPlan => Vec::new(),
+                Err(error) if error.kind == ErrorKind::NotInPlan => {
+                    return Err(ProviderError::new(
+                        DataSource::Alpaca,
+                        ErrorKind::OvernightUnavailable,
+                    ));
+                }
                 answer => answer?,
             };
             bars = merged(bars, night);
@@ -266,7 +320,7 @@ impl Alpaca {
         // the start of its history.
         if bars.is_empty() && end_ms.is_none() {
             let kind = match series {
-                Series::Share(feed) => ErrorKind::NotOnFeed {
+                Series::Share(feed) | Series::AdjustedDaily(feed) => ErrorKind::NotOnFeed {
                     symbol: name.to_owned(),
                     feed: feed.query().to_uppercase(),
                 },
@@ -309,6 +363,7 @@ impl Alpaca {
         // first never does: a refresh is one page, and some are asked on the UI thread.
         let mut bars = Vec::new();
         let mut next: Option<String> = None;
+        let mut tokens = std::collections::HashSet::new();
         loop {
             let page_url = match &next {
                 Some(token) => format!("{url}&page_token={}", encode_component(token)),
@@ -324,6 +379,14 @@ impl Alpaca {
                     }),
             )?;
             let page = parse_bars(&body, series, symbol, bar)?;
+            if let Some(token) = page.next_page_token.as_ref()
+                && !tokens.insert(token.clone())
+            {
+                return Err(ProviderError::malformed(
+                    DataSource::Alpaca,
+                    "repeated bars page",
+                ));
+            }
             bars.extend(page.bars);
             next = page.next_page_token;
             if next.is_none() || bars.len() >= limit {
@@ -367,9 +430,22 @@ fn parse_bars(
         .map_err(|error| ProviderError::malformed(DataSource::Alpaca, error))?;
     let held = value.get("bars");
     let bars = match series {
-        Series::Share(_) => held,
+        Series::Share(_) | Series::AdjustedDaily(_) => held,
         Series::Contract => held.and_then(|bars| bars.get(symbol)),
     };
+    let adjusted = matches!(series, Series::AdjustedDaily(_));
+    let malformed = || ProviderError::malformed(DataSource::Alpaca, "incomplete adjusted series");
+    if adjusted
+        && (value
+            .get("symbol")
+            .is_some_and(|s| s.as_str() != Some(symbol))
+            || bars.is_none_or(|b| !b.is_array() && !b.is_null())
+            || value
+                .get("next_page_token")
+                .is_some_and(|t| !t.is_null() && !t.is_string()))
+    {
+        return Err(malformed());
+    }
     let bars = bars
         .and_then(Value::as_array)
         .map(Vec::as_slice)
@@ -383,9 +459,25 @@ fn parse_bars(
             bar.get("l").and_then(Value::as_f64),
             bar.get("c").and_then(Value::as_f64),
         ) else {
+            if adjusted {
+                return Err(malformed());
+            }
             continue;
         };
-        let volume = bar.get("v").and_then(Value::as_f64).unwrap_or(0.0);
+        let t = if adjusted {
+            // The daily date survives both US clock changes. Reject intraday data sent
+            // in place of the requested native daily series.
+            if t < EARLIEST_MS || !matches!(t.rem_euclid(DAY_MS), 14_400_000 | 18_000_000) {
+                return Err(malformed());
+            }
+            t.div_euclid(DAY_MS) * DAY_MS
+        } else {
+            t
+        };
+        let volume =
+            bar.get("v")
+                .and_then(Value::as_f64)
+                .unwrap_or(if adjusted { f64::NAN } else { 0.0 });
         out.push(Kline {
             open_time: t,
             close_time: close_ms(length, t),
@@ -467,6 +559,64 @@ mod tests {
         bars.iter()
             .map(|bar| (bar.open_time - day_ms(2026, 11, 1)) / DAY_MS + 1)
             .collect()
+    }
+
+    #[test]
+    fn adjusted_daily_uses_the_normal_feed_and_all_pages_without_changing_volume() {
+        let rig = Rig::new();
+        let summer = page_of(&[13], None)
+            .replace("2026-11-13T05", "2026-07-13T04")
+            .replace(r#""v":1"#, r#""v":null"#);
+        rig.http
+            .on("page_token=older", &summer)
+            .on("/AAPL/bars?", &page_of(&[13, 12], Some("older")));
+        let rows = venue(&rig)
+            .fetch_dividend_adjusted_daily(&CandleRequest::between(
+                &symbol("AAPL"),
+                Timeframe::DAY_1,
+                0,
+                day_ms(2026, 11, 14),
+                12_000,
+            ))
+            .unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].open_time, day_ms(2026, 7, 13));
+        assert_eq!(rows[2].open_time, day_ms(2026, 11, 13));
+        assert!(rows[0].volume.is_nan());
+        assert_eq!((rows[2].open, rows[2].close, rows[2].volume), (1., 2., 1.));
+        let sent = rig.http.sent();
+        assert_eq!(sent.len(), 2);
+        assert!(sent.iter().all(|s| {
+            s.url
+                .contains("limit=10000&adjustment=split,dividend&feed=sip")
+        }));
+        assert_eq!(sent[1].pace, Some(http::Pace::Alpaca { waits: true }));
+    }
+
+    #[test]
+    fn adjusted_daily_does_not_accept_partial_pages_or_unrecognized_timestamps() {
+        for bad in [
+            page_of(&[12], None).replace(r#""c":2"#, r#""c":0"#),
+            page_of(&[12], None).replace(r#""o":1"#, r#""o":null"#),
+            page_of(&[12], None).replace("T05:", "T14:"),
+            page_of(&[13], None),
+            page_of(&[12], Some("repeated")),
+        ] {
+            let rig = Rig::new();
+            rig.http
+                .on("page_token=repeated", &bad)
+                .on("/AAPL/bars?", &page_of(&[13], Some("repeated")));
+            assert!(
+                venue(&rig)
+                    .fetch_dividend_adjusted_daily(&CandleRequest::latest(
+                        &symbol("AAPL"),
+                        Timeframe::DAY_1,
+                        10
+                    ))
+                    .is_err()
+            );
+            assert_eq!(rig.http.sent().len(), 2);
+        }
     }
 
     #[test]
@@ -1088,16 +1238,43 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_without_blue_ocean_still_shows_the_exchanges_day() {
+    fn a_refused_blue_ocean_feed_is_distinct_from_a_quiet_night_or_exchange_failure() {
         let rig = Rig::new();
         rig.http
             .on("feed=sip", &hours_of_the_16th(&[(11, 11.0, 5.0)]));
         rig.http.fail("feed=boats", http::Error::Status(403));
         let around = symbol("AAPL").in_session(SessionMode::Hours24);
-        let bars = venue(&rig)
+        let denied = venue(&rig)
             .fetch_candles(&CandleRequest::latest(&around, Timeframe::HOUR_1, 10))
-            .expect("the exchanges' bars");
+            .expect_err("a 24h chart must not silently lose an hour");
+        assert_eq!(denied.kind, ErrorKind::OvernightUnavailable);
+        let exchanges = symbol("AAPL").in_session(SessionMode::Hours23);
+        rig.http
+            .on("feed=sip", &hours_of_the_16th(&[(11, 11.0, 5.0)]));
+        let bars = venue(&rig)
+            .fetch_candles(&CandleRequest::latest(&exchanges, Timeframe::HOUR_1, 10))
+            .expect("the 23h exchange view still works");
         assert_eq!(bars.len(), 1);
+
+        let rig = Rig::new();
+        rig.http
+            .on("feed=sip", &hours_of_the_16th(&[(11, 11.0, 5.0)]));
+        rig.http.on("feed=boats", &hours_of_the_16th(&[]));
+        assert_eq!(
+            venue(&rig)
+                .fetch_candles(&CandleRequest::latest(&around, Timeframe::HOUR_1, 10))
+                .unwrap(),
+            bars
+        );
+        let rig = Rig::new();
+        rig.http.fail("feed=sip", http::Error::Status(403));
+        assert_eq!(
+            venue(&rig)
+                .fetch_candles(&CandleRequest::latest(&around, Timeframe::HOUR_1, 10))
+                .unwrap_err()
+                .kind,
+            ErrorKind::NotInPlan
+        );
 
         let rig = Rig::new();
         rig.http

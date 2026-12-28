@@ -20,6 +20,26 @@ impl TabBar<'_> {
             events.push(TabBarEvent::New);
             ui.close();
         }
+        if kit::menu_item(ui, Icon::MacWindow, tr!("New Window"), true, false) {
+            events.push(TabBarEvent::NewWindow);
+            ui.close();
+        }
+        if tab.chart.is_some()
+            && kit::menu_item(ui, Icon::CopyDoc, tr!("Duplicate Tab"), true, false)
+        {
+            events.push(TabBarEvent::Duplicate(tab.id));
+            ui.close();
+        }
+        if kit::menu_item(
+            ui,
+            Icon::ClockArrow,
+            tr!("Reopen Closed Chart"),
+            self.can_reopen,
+            false,
+        ) {
+            events.push(TabBarEvent::ReopenChart);
+            ui.close();
+        }
         kit::menu_separator(ui);
         if kit::menu_item(ui, Icon::Xmark, tr!("Close Tab"), true, false) {
             events.push(TabBarEvent::Close(tab.id));
@@ -145,9 +165,12 @@ impl TabBar<'_> {
 }
 
 /// Every row the tab menu can show, for sizing it.
-pub(super) fn menu_rows() -> [&'static str; 11] {
+pub(super) fn menu_rows() -> [&'static str; 14] {
     [
         tr!("New Tab"),
+        tr!("New Window"),
+        tr!("Duplicate Tab"),
+        tr!("Reopen Closed Chart"),
         tr!("Close Tab"),
         tr!("Close Other Tabs"),
         tr!("Close Tabs to the Right"),

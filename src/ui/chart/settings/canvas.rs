@@ -16,9 +16,9 @@ use crate::model::chart::canvas::{
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::ui::chart::canvas::{self, CanvasStyle, Fill};
 use crate::ui::chart::card::ChartCard;
+use crate::ui::chart::settings::rows as card;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
-use crate::ui::settings::card;
 use eframe::egui::{self, Id, Sense, Stroke, StrokeKind, Ui, vec2};
 
 /// The width of a switch: the column rows without one keep free (or put a preview in), so the
@@ -29,7 +29,7 @@ const SWITCH_COLUMN: f32 = 36.0;
 const WIDE: f32 = 330.0;
 
 /// The vertical rhythm used by the Appearance page between its setting cards.
-const CARD_SPACING: f32 = 8.0;
+const CARD_SPACING: f32 = card::SPACING;
 
 /// A theme default as the `Rgba` a swatch shows.
 fn swatch(color: egui::Color32) -> Rgba {
@@ -51,8 +51,9 @@ pub fn show(
     ui: &mut Ui,
     card: &mut ChartCard,
     id: Id,
+    multiple: bool,
     beside_reset: impl FnOnce(&mut Ui, &mut ChartCard),
-) {
+) -> bool {
     let has_panes = card.pane_count() > 0;
     ui.spacing_mut().item_spacing.y = CARD_SPACING;
     let defaults = CanvasStyle::resolve(&ChartCanvas::default());
@@ -109,11 +110,7 @@ pub fn show(
     );
     watermark_row(ui, canvas, swatch(defaults.watermark));
 
-    ui.add_space(16.0);
-    section_title(ui, tr!("Scales"), Some(tr!("The price and time axes.")));
-    scales_rows(ui, canvas, &defaults);
-
-    ui.add_space(16.0);
+    ui.add_space(8.0);
     section_title(
         ui,
         tr!("Buttons"),
@@ -123,7 +120,7 @@ pub fn show(
     );
     button_rows(ui, canvas);
 
-    ui.add_space(16.0);
+    ui.add_space(8.0);
     section_title(
         ui,
         tr!("Margins"),
@@ -132,18 +129,16 @@ pub fn show(
     margin_rows(ui, id, &mut canvas.margins);
 
     ui.add_space(12.0);
-    let changed = *canvas != ChartCanvas::default();
+    let changed = multiple || *canvas != canvas.canvas_defaults();
     ui.horizontal(|ui| {
-        if kit::push_button(ui, Some(Icon::Undo), tr!("Reset Canvas to Defaults"), changed)
+        let reset = kit::push_button(ui, Some(Icon::Undo), tr!("Reset Canvas to Defaults"), changed)
             .on_hover_text(tr!(
                 "Puts every setting on this page back. Candle colors and the chart type are not touched."
             ))
-            .clicked()
-        {
-            card.appearance_mut().canvas = ChartCanvas::default();
-        }
+            .clicked();
         beside_reset(ui, card);
-    });
+        reset
+    }).inner
 }
 
 // MARK: Background
@@ -390,7 +385,8 @@ fn watermark_row(ui: &mut Ui, canvas: &mut ChartCanvas, default: Rgba) {
 
 // MARK: Scales
 
-fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas, defaults: &CanvasStyle) {
+pub(super) fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas) {
+    let defaults = CanvasStyle::resolve(&ChartCanvas::default());
     let scales = &mut canvas.scales;
     let sizes: Vec<String> = ScaleTextSize::ALL.iter().map(|size| size.label()).collect();
     let selected = ScaleTextSize::ALL
@@ -430,8 +426,28 @@ fn scales_rows(ui: &mut Ui, canvas: &mut ChartCanvas, defaults: &CanvasStyle) {
         },
     );
     scale_chart_only_row(ui, &mut canvas.scale_chart_only);
-    last_price_rows(ui, canvas);
-    countdown_row(ui, &mut canvas.bar_countdown);
+    use crate::model::chart::canvas::axis::AxisOption;
+    for option in AxisOption::CONTROLS {
+        let row = kit::switch_row(ui, option.label(), option.edit(canvas));
+        if option == AxisOption::FreePan {
+            row.on_hover_text(tr!("Allow vertical drags even in Auto. Otherwise, drag the price scale first. Double-click the scale to restore Auto."));
+        }
+    }
+}
+
+pub(super) fn decoration_rows(ui: &mut Ui, canvas: &mut ChartCanvas, labels: bool) {
+    use crate::model::chart::canvas::axis::AxisOption;
+    let group = if labels {
+        last_price_row(ui, canvas, true);
+        countdown_row(ui, &mut canvas.bar_countdown);
+        AxisOption::LABELS.as_slice()
+    } else {
+        last_price_row(ui, canvas, false);
+        AxisOption::LINES.as_slice()
+    };
+    for option in group {
+        kit::switch_row(ui, option.label(), option.edit(canvas));
+    }
 }
 
 /// What the automatic price range fits. Off, it takes in every indicator and script that is
@@ -459,25 +475,28 @@ fn scale_chart_only_row(ui: &mut Ui, on: &mut bool) {
 }
 
 /// The last price's tag on the axis and its line across the plot, each with a switch.
-fn last_price_rows(ui: &mut Ui, canvas: &mut ChartCanvas) {
-    card::card(
-        ui,
-        Icon::Tag,
-        tr!("Last price label"),
-        Some(tr!("The last price's tag on the price axis.")),
-        |ui| {
-            card::switch(ui, &mut canvas.last_price_label);
-        },
-    );
-    card::card(
-        ui,
-        Icon::LineDiagonal,
-        tr!("Last price line"),
-        Some(tr!("The dotted line across the chart at the last price.")),
-        |ui| {
-            card::switch(ui, &mut canvas.last_price_line);
-        },
-    );
+fn last_price_row(ui: &mut Ui, canvas: &mut ChartCanvas, labels: bool) {
+    if labels {
+        card::card(
+            ui,
+            Icon::Tag,
+            tr!("Last price label"),
+            Some(tr!("The last price's tag on the price axis.")),
+            |ui| {
+                card::switch(ui, &mut canvas.last_price_label);
+            },
+        );
+    } else {
+        card::card(
+            ui,
+            Icon::LineDiagonal,
+            tr!("Last price line"),
+            Some(tr!("The dotted line across the chart at the last price.")),
+            |ui| {
+                card::switch(ui, &mut canvas.last_price_line);
+            },
+        );
+    }
 }
 
 /// The time the forming bar has left, under the last price's tag on the axis. Set per chart, and
@@ -599,25 +618,26 @@ mod tests {
     use super::*;
     use crate::ui::render_tests::Clicker;
 
-    fn draw(card: &mut ChartCard) -> f32 {
+    fn draw(card: &mut ChartCard) {
         let ctx = egui::Context::default();
-        let mut height = 0.0;
+        let expected = card.appearance().canvas;
         for _ in 0..2 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let start = ui.cursor().top();
-                show(ui, card, Id::unique("test-canvas"), |_, _| {});
-                height = ui.cursor().top() - start;
+                assert!(!show(ui, card, Id::unique("test-canvas"), false, |_, _| {}));
             });
             output.textures_delta.clear();
         }
-        height
+        assert_eq!(
+            card.appearance().canvas,
+            expected,
+            "displaying geometry and defaults must not change the saved canvas"
+        );
     }
 
     #[test]
     fn the_page_draws_with_every_option_in_every_state() {
         let mut card = ChartCard::default();
-        let plain = draw(&mut card);
-        assert!(plain > 600.0, "{plain}");
+        draw(&mut card);
         {
             let canvas = &mut card.appearance_mut().canvas;
             canvas.background.mode = BackgroundMode::Gradient;
@@ -629,7 +649,7 @@ mod tests {
             canvas.last_price_label = false;
             canvas.last_price_line = false;
         }
-        assert!(draw(&mut card) > 600.0);
+        draw(&mut card);
         assert!(
             !card.appearance().canvas.ohlc_readout && !card.appearance().canvas.bar_countdown,
             "drawing keeps them off"

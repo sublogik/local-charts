@@ -130,6 +130,7 @@ impl ViewGeometry {
             inverted: self.inverted,
             mode: PriceScaleMode::Regular,
             reference: None,
+            display_factor: 1.,
         }
     }
 
@@ -467,7 +468,7 @@ impl ChartCard {
                 );
                 (window.start < window.end).then_some((eased, window))
             });
-        let (window, slot_width, PriceRange { minimum, maximum }, reference) = match eased {
+        let (window, slot_width, prices, reference) = match eased {
             Some((eased, window)) => (
                 window,
                 plot.width() / eased.span as f32,
@@ -479,6 +480,15 @@ impl ChartCard {
             ),
             None => (fit, slot_width, fitted, reference),
         };
+        // The area below the header and the actual slot width, including
+        // fractional transition frames, are what the user sees on screen.
+        let PriceRange { minimum, maximum } = framing
+            .viewport
+            .vertical
+            .price_bar_ratio
+            .filter(|_| mode == PriceScaleMode::Regular && chart_type != ChartType::VolumeCandles)
+            .and_then(|ratio| prices.at_price_bar_ratio(ratio, slot_width, height))
+            .unwrap_or(prices);
         Some(View {
             start: window.start,
             end: window.end,
@@ -494,6 +504,7 @@ impl ChartCard {
                 // Percent and Indexed measure from the first bar shown, so a pan moves the
                 // reference and the axis follows; the map itself does not change.
                 reference,
+                display_factor: self.currency.factor(mode),
             },
             slot_width,
             lead: window.lead,

@@ -21,6 +21,7 @@ pub(crate) struct Desk {
     symbol: &'static str,
     venues: Venues,
     fake: FakeTws,
+    gateway: Arc<TwsGateway>,
     asks: Mutex<Vec<(Timeframe, usize)>>,
 }
 
@@ -43,11 +44,13 @@ impl Desk {
             reserved_lines: 0,
         });
         gateway.patience.now_ms = || END;
-        context.gateway = Arc::new(gateway);
+        let gateway = Arc::new(gateway);
+        context.gateway = gateway.clone();
         let desk = Arc::new(Self {
             symbol,
             venues: Venues::new(&context),
             fake,
+            gateway,
             asks: Mutex::default(),
         });
         *active = Arc::downgrade(&desk);
@@ -90,6 +93,18 @@ impl Desk {
             symbol: &contract,
             ..*request
         })
+    }
+
+    pub(crate) fn restart(&self) {
+        self.fake.disconnect_all();
+    }
+
+    pub(crate) fn link(&self) -> super::ChartLink {
+        let (status, probe) = self.gateway.chart_link(std::time::Instant::now());
+        if probe {
+            self.gateway.probe_link();
+        }
+        status
     }
 
     pub(crate) fn wire_count(&self) -> usize {

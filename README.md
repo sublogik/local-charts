@@ -31,8 +31,19 @@ No Local Charts account is required. Market data availability, delays and fees d
 
 - **Compare intervals or symbols.** Use up to 16 charts in a tab. Link symbols to follow a single stock across intervals, or unlink them to compare tickers. Drag tabs into separate windows. Exit with **Ctrl+Q** to reopen the same windows, tabs and symbols next time.
 - **See the sessions you trade.** Switch between regular, extended and overnight hours where your provider has coverage. [Check each feed’s coverage](docs/stock-data-sources.md).
-- **Keep studies consistent.** Save multiple [indicator templates](docs/indicator-templates.md), change colors and periods, and apply a set to one chart or the entire grid. Daily, weekly and monthly averages can stay on an intraday chart.
+- **Keep studies consistent.** Save multiple [indicator templates](docs/indicator-templates.md), change colors and periods, and apply a set to one chart, selected charts or the entire grid. Daily, weekly and monthly averages can stay on an intraday chart.
 - **Annotate the chart.** Paste a [screenshot, text, spreadsheet range or X link](docs/chart-paste.md) with **Ctrl+V**. Fold long posts down to their timestamp and expand them when needed.
+
+## Work across charts
+
+- **Choose a feed once.** In symbol search, open **Feeds**, choose **Primary feed** and optionally set two fallbacks. Type **NVDA** and press **Enter**. Local Charts waits for the first exact ticker in that order. Click a row or use the arrow keys to override the order. Type **IBKR:NVDA** for one search on Interactive Brokers.
+- **Organize the right edge.** Open **All tools** (the nine dots). Star the tools to keep handy. Uncheck **Quick access bar** to give the charts more space. The nine dots stay on the bottom bar.
+- **Inspect a listing.** Right-click the chart heading or its values to open **Symbol info** and customize the status line. Hover over a wide heading and click **…** for symbol actions. Click the currency above the price scale for available conversions.
+- **Pan and zoom.** With **Auto** on, drag horizontally. Drag the price scale to pan freely. Double-click it or click **Auto** to fit the visible bars again. For the former behavior, right-click the price scale and choose **Panning → Always allow free panning**. Use **Apply to charts…** for any selection.
+- **Edit indicators together.** In **Indicators**, search for **VRVP** to add Visible Range Volume Profile. Open its settings from the legend, select the destination charts and apply your changes. Use the menu beside the legend arrow to collapse, expand or clear indicators. Clearing asks for confirmation.
+- **Copy drawings.** Focus a chart, press **Ctrl+A** then **Ctrl+C**. Click another chart and press **Ctrl+V**. For precise control, right-click the destination and choose **Paste drawings at → Original dates and prices**. The globe on the drawing toolbar controls synchronization.
+
+[Windows walkthrough](WINDOWS.md#work-with-charts) · [Indicator presets and templates](docs/indicator-templates.md) · [Drawing sync](docs/drawing-tools.md)
 
 ## Find stocks
 
@@ -110,6 +121,8 @@ Use the camera menu to copy the **selected chart**, **all charts** in the layout
 | **Numpad digits** · **,** | Change the interval on Windows |
 | **Ctrl+K** · **/** | Search symbols or open indicators |
 | **Ctrl+Shift+S** · **Ctrl+Alt+S** | Copy or save the selected chart |
+| **Ctrl+R** | Reload charts and comparisons in this tab |
+| **Ctrl+Alt+R** | Save the workspace and restart Local Charts |
 | **Ctrl+,** | Open Settings |
 | **Ctrl+T** · **Ctrl+W** | Open or close a tab |
 | **F1** | Open Help & FAQ |

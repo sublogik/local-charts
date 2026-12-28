@@ -23,12 +23,19 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 #[serde(default)]
 struct Preferences {
     all: Option<bool>,
+    /// Absent means use a configured broker. An empty slug explicitly
+    /// chooses the ordinary ranking even after a broker has connected.
+    preferred: Option<String>,
+    fallbacks: Vec<String>,
+    preload_ibkr: Option<bool>,
     overrides: BTreeMap<String, bool>,
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum Change {
     Set(DataSource, bool),
+    Priority(usize, Option<DataSource>),
+    Preload(bool),
     All(bool),
     Restore,
 }
@@ -37,10 +44,28 @@ pub(super) enum Change {
 pub(in crate::ui) struct Feeds {
     preferences: Preferences,
     recommended: Vec<DataSource>,
+    default_broker: Option<DataSource>,
     pub(in crate::ui) visible: Arc<[DataSource]>,
     pub(in crate::ui) editing: bool,
     revision: u64,
     failed: bool,
+}
+
+impl Preferences {
+    fn order(&self, default: Option<DataSource>) -> impl Iterator<Item = &str> {
+        self.preferred
+            .as_deref()
+            .or_else(|| default.map(|s| s.watchlist_slug()))
+            .filter(|slug| !slug.is_empty())
+            .into_iter()
+            .chain(self.fallbacks.iter().map(String::as_str))
+            .take(3)
+    }
+
+    fn set_order(&mut self, mut order: Vec<String>) {
+        self.fallbacks = order.split_off(order.len().min(1));
+        self.preferred = Some(order.pop().unwrap_or_default());
+    }
 }
 
 impl Feeds {
@@ -72,6 +97,8 @@ impl Feeds {
             .collect();
         let mut feeds = Self {
             recommended,
+            default_broker: (saved_gateway || ibkr::activity().connections > 0)
+                .then_some(DataSource::Ibkr),
             revision,
             ..Self::default()
         };
@@ -103,6 +130,34 @@ impl Feeds {
             .collect();
     }
 
+    fn preload_enabled(&self) -> bool {
+        !self.failed
+            && self.contains(DataSource::Ibkr)
+            && self
+                .preferences
+                .preload_ibkr
+                .unwrap_or_else(|| self.preferred() == Some(DataSource::Ibkr))
+    }
+
+    pub(in crate::ui) fn preferred(&self) -> Option<DataSource> {
+        self.order()[0]
+    }
+
+    pub(super) fn order(&self) -> [Option<DataSource>; 3] {
+        let mut result = [None; 3];
+        let mut index = 0;
+        for slug in self.preferences.order(self.default_broker) {
+            if let Some(&source) = self.visible.iter().find(|s| s.watchlist_slug() == slug)
+                && !result.contains(&Some(source))
+                && index < result.len()
+            {
+                result[index] = Some(source);
+                index += 1;
+            }
+        }
+        result
+    }
+
     pub(in crate::ui) fn contains(&self, source: DataSource) -> bool {
         // Locally created series and typed formulas are not external providers.
         matches!(source, DataSource::Custom | DataSource::Formula) || self.visible.contains(&source)
@@ -117,9 +172,10 @@ impl Feeds {
             return false;
         };
         let before = self.visible.clone();
+        let old_preference = self.order();
         self.read(&store);
         self.revision = revision;
-        self.visible != before
+        self.visible != before || self.order() != old_preference
     }
 
     pub(super) fn save(&mut self, shared: &SharedStore, change: Change) -> bool {
@@ -133,14 +189,68 @@ impl Feeds {
                     store.remove_setting(KEY)?;
                     return Ok(Preferences::default());
                 }
-                Change::All(all) => Preferences {
-                    all: Some(all),
-                    ..Preferences::default()
-                },
+                Change::All(all) => {
+                    let mut edited = store
+                        .setting_strict::<Preferences>(KEY)?
+                        .unwrap_or_default();
+                    edited.all = Some(all);
+                    edited.overrides.clear();
+                    if !all {
+                        edited.set_order(Vec::new());
+                    }
+                    edited
+                }
+                Change::Preload(on) => {
+                    let mut edited = store
+                        .setting_strict::<Preferences>(KEY)?
+                        .unwrap_or_default();
+                    edited.preload_ibkr = Some(on);
+                    edited
+                }
+                Change::Priority(index, source) => {
+                    let mut edited = store
+                        .setting_strict::<Preferences>(KEY)?
+                        .unwrap_or_default();
+                    let mut order: Vec<_> = edited
+                        .order(self.default_broker)
+                        .map(str::to_owned)
+                        .collect();
+                    if let Some(source) = source {
+                        let slug = source.watchlist_slug().to_owned();
+                        edited.overrides.insert(slug.clone(), true);
+                        if let Some(previous) = order.iter().position(|name| *name == slug) {
+                            if index < order.len() {
+                                order.swap(index, previous);
+                            }
+                        } else if let Some(slot) = order.get_mut(index) {
+                            *slot = slug;
+                        } else if index == order.len() {
+                            order.push(slug);
+                        }
+                    } else if index == 0 {
+                        order.clear();
+                    } else if index < order.len() {
+                        order.remove(index);
+                    }
+                    edited.set_order(order);
+                    edited
+                }
                 Change::Set(source, shown) => {
                     let mut edited = store
                         .setting_strict::<Preferences>(KEY)?
                         .unwrap_or_default();
+                    if !shown
+                        && edited
+                            .order(self.default_broker)
+                            .any(|s| s == source.watchlist_slug())
+                    {
+                        let kept = edited
+                            .order(self.default_broker)
+                            .filter(|s| *s != source.watchlist_slug())
+                            .map(str::to_owned)
+                            .collect();
+                        edited.set_order(kept);
+                    }
                     edited
                         .overrides
                         .insert(source.watchlist_slug().to_owned(), shown);
@@ -169,7 +279,7 @@ fn candidates() -> impl Iterator<Item = DataSource> {
 impl SymbolPicker {
     /// Drop transient choices, never the chart, recents, or the query being edited.
     pub(super) fn feeds_changed(&mut self) {
-        self.pending_future = None;
+        self.cancel_selection();
         if self.venue.is_some_and(|venue| !self.feeds.contains(venue)) {
             self.venue = None;
         }
@@ -223,6 +333,59 @@ impl Feeds {
             tr!("Choose which feeds to search. Type a prefix like IBKR:NVDA to use a hidden feed once. Your charts and watchlists stay unchanged."),
             kit::size::BODY, kit::REGULAR, theme::text_secondary(),
         ));
+        let order = self.order();
+        let providers: Vec<_> = sources
+            .iter()
+            .copied()
+            .filter(|s| !search::PREDICTION_PROVIDERS.contains(s))
+            .collect();
+        let labels = [tr!("Primary feed"), tr!("Fallback 1"), tr!("Fallback 2")];
+        ui.columns(3, |columns| {
+            for (index, (&selected, label)) in order.iter().zip(labels).enumerate() {
+                let enabled = index == 0 || order[index - 1].is_some();
+                let mut names = vec![
+                    if index == 0 {
+                        tr!("Best match")
+                    } else {
+                        tr!("None")
+                    }
+                    .to_owned(),
+                ];
+                names.extend(providers.iter().map(|s| s.display_name().to_owned()));
+                let current = providers
+                    .iter()
+                    .position(|&s| Some(s) == selected)
+                    .map_or(0, |i| i + 1);
+                columns[index].push_id(("priority", index), |ui| {
+                    ui.vertical(|ui| {
+                        let color = if enabled {
+                            theme::text_primary()
+                        } else {
+                            theme::text_secondary()
+                        };
+                        ui.label(kit::text(label, kit::size::BODY, kit::MEDIUM, color));
+                        if let Some(choice) = kit::menu_picker_field(
+                            ui,
+                            ui.available_width(),
+                            &names,
+                            current,
+                            enabled,
+                        ) {
+                            change = Some(Change::Priority(
+                                index,
+                                choice.checked_sub(1).map(|i| providers[i]),
+                            ));
+                        }
+                    });
+                });
+            }
+        });
+        ui.label(kit::text(
+            tr!("Enter uses the first exact match in this order. Click any result to override it."),
+            kit::size::BODY,
+            kit::REGULAR,
+            theme::text_secondary(),
+        ));
         ui.horizontal_wrapped(|ui| {
             if kit::push_button(
                 ui,
@@ -247,6 +410,17 @@ impl Feeds {
             {
                 change = Some(Change::Restore);
             }
+            if self.contains(DataSource::Ibkr) {
+                ui.add_space(10.);
+                ui.label(kit::text(tr!("Preload IBKR tickers"), kit::size::BODY, kit::MEDIUM, theme::text_primary()));
+                let mut on = self.preload_enabled();
+                if kit::switch(ui, &mut on, tr!("Preload IBKR tickers"))
+                    .on_hover_text(tr!("Look up recent and popular stocks while connected and idle. This uses no quote subscriptions."))
+                    .clicked()
+                {
+                    change = Some(Change::Preload(on));
+                }
+            }
         });
         if self.failed {
             ui.label(kit::text(
@@ -263,12 +437,11 @@ impl Feeds {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let count = if ui.available_width() >= 782. { 3 } else { 2 };
-                let rows = sources.len().div_ceil(count);
                 ui.spacing_mut().item_spacing.x = 24.0;
                 ui.columns(count, |columns| {
-                    for (col, group) in columns.iter_mut().zip(sources.chunks(rows)) {
+                    for (i, col) in columns.iter_mut().enumerate() {
                         col.spacing_mut().item_spacing.y = 0.;
-                        for &source in group {
+                        for &source in sources.iter().skip(i).step_by(count) {
                             let enabled = self.contains(source);
                             if feed_row(col, source, enabled) {
                                 change = Some(Change::Set(source, !enabled));
@@ -287,7 +460,7 @@ impl Feeds {
 
 fn feed_row(ui: &mut Ui, source: DataSource, enabled: bool) -> bool {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 39.), egui::Sense::click());
+        ui.allocate_exact_size(vec2(ui.available_width(), 35.), egui::Sense::click());
     let response = crate::ui::accessibility::label(response, source.display_name())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.hovered() || response.has_focus() {
@@ -317,4 +490,119 @@ fn feed_row(ui: &mut Ui, source: DataSource, enabled: bool) -> bool {
     ui.painter()
         .galley(pos2(x, middle - label.size().y / 2.), label, color);
     response.clicked()
+}
+
+// A single process-wide pause covers open pickers in secondary windows.
+// The app tick polls at most once a second while no provider is connected.
+static PAUSE_UNTIL: AtomicU64 = AtomicU64::new(0);
+
+fn elapsed_ms() -> u64 {
+    static START: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
+    START.elapsed().as_millis() as u64
+}
+
+pub(super) fn pause_preload() {
+    PAUSE_UNTIL.store(elapsed_ms() + 1800, Ordering::Release);
+}
+
+fn idle() -> bool {
+    elapsed_ms() >= PAUSE_UNTIL.load(Ordering::Acquire)
+}
+
+/// Warm just a short list once per live connection. No credentials,
+/// portfolios, search history or prices are acquired by this worker.
+#[derive(Default)]
+pub(crate) struct Preload {
+    due: u64,
+    connection: Option<(u64, u64)>,
+    queue: std::collections::VecDeque<String>,
+    running: Option<crate::service::work_queue::Pending<bool>>,
+}
+
+fn warm_list(recents: &[super::RecentMarket]) -> std::collections::VecDeque<String> {
+    use local_charts_market_core::market::well_known;
+    let mut tickers = std::collections::VecDeque::new();
+    for ticker in recents
+        .iter()
+        .filter(|recent| {
+            recent.source == DataSource::Ibkr && recent.source.is_us_stock(&recent.full_symbol)
+        })
+        .map(|r| r.full_symbol.as_str())
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 10
+                && s.bytes().all(|b| b.is_ascii_alphabetic() || b == b'.')
+        })
+        .take(6)
+        .chain(
+            well_known::STOCKS
+                .iter()
+                .take(6)
+                .chain(well_known::ETFS.iter().take(2))
+                .map(|s| s.ticker),
+        )
+    {
+        let ticker = ticker.to_ascii_uppercase();
+        if !tickers.contains(&ticker) {
+            tickers.push_back(ticker);
+        }
+    }
+    tickers
+}
+
+impl Preload {
+    pub(crate) fn tick(&mut self, shared: &SharedStore) {
+        let now = elapsed_ms();
+        if now < self.due || !idle() {
+            return;
+        }
+        self.due = now + 1100;
+        let Some(connection) = ibkr::connected_generation() else {
+            return;
+        };
+        let revision = REVISION.load(Ordering::Acquire);
+        if self.connection != Some((connection, revision)) {
+            let Ok(store) = shared.try_lock() else {
+                return;
+            };
+            let feeds = Feeds::load(&store, None);
+            self.connection = Some((connection, revision));
+            self.queue.clear();
+            self.running = None;
+            if feeds.preload_enabled() {
+                self.queue = warm_list(&super::recents::load_recents(&store));
+            }
+        }
+        if let Some(active) = &mut self.running {
+            let Some(completed) = active.poll_or(|| true) else {
+                return;
+            };
+            self.running = None;
+            if completed {
+                self.queue.pop_front();
+            }
+        }
+        if self.queue.is_empty() || !ibkr::search_state().1.is_zero() {
+            return;
+        }
+        let ticker = self.queue.front().unwrap().clone();
+        self.running = Some(crate::service::work_queue::start_search(
+            DataSource::Ibkr,
+            None,
+            move || {
+                if !idle()
+                    || revision != REVISION.load(Ordering::Acquire)
+                    || ibkr::connected_generation() != Some(connection)
+                    || !ibkr::search_state().1.is_zero()
+                {
+                    return false;
+                }
+                if !matches!(ibkr::cached_symbols(&ticker), Some((_, true))) {
+                    let _ = crate::service::search(DataSource::Ibkr, &ticker);
+                }
+                true
+            },
+        ));
+    }
 }

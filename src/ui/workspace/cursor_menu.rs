@@ -71,8 +71,24 @@ pub fn width(ui: &Ui) -> f32 {
         .fold(0.0, f32::max)
         + LABEL_X
         + STAR_ROOM;
-    let toggle = text(toggle_label()) + TOGGLE_X + SWITCH_GAP + SWITCH.x + END_PAD / 2.0;
-    (rows.max(toggle) + kit::MENU_FRAME_MARGIN).ceil()
+    (rows.max(toggle_width(ui, toggle_label())) + kit::MENU_FRAME_MARGIN).ceil()
+}
+
+/// The cursor and drawing-sync flyouts have the same full-row switch.
+pub(super) fn toggle_width(ui: &Ui, label: &str) -> f32 {
+    kit::galley(
+        ui,
+        label,
+        kit::size::BODY,
+        kit::REGULAR,
+        Color32::PLACEHOLDER,
+        f32::INFINITY,
+    )
+    .size()
+    .x + TOGGLE_X
+        + SWITCH_GAP
+        + SWITCH.x
+        + END_PAD / 2.0
 }
 
 /// The menu body. `cursor` is the one in force, `values_tooltip` the switch's state and
@@ -106,7 +122,14 @@ pub fn show(
         }
     }
     kit::menu_separator(ui);
-    if toggle_row(ui, values_tooltip).clicked() {
+    if toggle_row(
+        ui,
+        Id::unique("cursor-menu-switch"),
+        toggle_label(),
+        values_tooltip,
+    )
+    .clicked()
+    {
         actions.push(CursorMenuAction::ToggleValuesTooltip);
     }
     if !ui.ctx().memory(|memory| memory.focused().is_some()) {
@@ -183,17 +206,17 @@ fn row(
     (response, star)
 }
 
-fn toggle_row(ui: &mut Ui, on: bool) -> egui::Response {
+pub(super) fn toggle_row(ui: &mut Ui, id: Id, label: &str, on: bool) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
-    let response = accessibility::selected_as(response, egui::Role::CheckBox, toggle_label(), on);
+    let response = accessibility::selected_as(response, egui::Role::CheckBox, label, on);
     if response.hovered() || response.has_focus() {
         ui.painter()
             .rect_filled(rect, 6.0, theme::selected_tint(true));
     }
     let galley = kit::galley(
         ui,
-        toggle_label(),
+        label,
         kit::size::BODY,
         kit::REGULAR,
         theme::text_primary(),
@@ -207,7 +230,7 @@ fn toggle_row(ui: &mut Ui, on: bool) -> egui::Response {
         galley,
         theme::text_primary(),
     );
-    let progress = ui.ctx().animate_bool(Id::unique("cursor-menu-switch"), on);
+    let progress = ui.ctx().animate_bool(id, on);
     let switch = egui::Rect::from_center_size(
         pos2(
             rect.right() - END_PAD / 2.0 - SWITCH.x / 2.0,

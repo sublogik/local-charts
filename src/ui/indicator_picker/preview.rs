@@ -44,6 +44,7 @@ pub struct Preview {
     pub lines: Vec<Line>,
     pub levels: Vec<f64>,
     pub marks: Vec<Mark>,
+    pub profile: Option<crate::model::forecast::volume_profile::Profile>,
 }
 
 /// The series every preview is drawn over: a rise, a pull-back and a second leg with wicks and
@@ -138,6 +139,11 @@ pub fn native(kind: BuiltIn) -> Preview {
                 color: theme::up().gamma_multiply(0.6),
                 columns: true,
             }],
+            ..Preview::default()
+        },
+        BuiltIn::Vrvp => Preview {
+            overlay: true,
+            profile: crate::model::indicators::VisibleProfile::default().calculate(bars),
             ..Preview::default()
         },
     }
@@ -289,6 +295,15 @@ pub fn paint(painter: &Painter, rect: Rect, preview: Option<&Preview>) {
         inset.bottom() - inset.height() * ((value - low) / (high - low).max(1e-9)) as f32
     };
     let step = inset.width() / bars.len() as f32;
+    if let Some(profile) = preview.and_then(|preview| preview.profile.as_ref()) {
+        crate::ui::volume_profile::paint(
+            &painter,
+            inset,
+            y_of,
+            profile,
+            &crate::model::indicators::VisibleProfile::default(),
+        );
+    }
     for (i, bar) in bars.iter().enumerate() {
         let color = if bar.close >= bar.open {
             theme::up()
@@ -422,7 +437,7 @@ mod tests {
         for kind in BuiltIn::ALL {
             let preview = native(kind);
             assert!(
-                !preview.lines.is_empty() || !preview.marks.is_empty(),
+                !preview.lines.is_empty() || !preview.marks.is_empty() || preview.profile.is_some(),
                 "{}",
                 kind.menu_title()
             );

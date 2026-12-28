@@ -125,21 +125,11 @@ pub fn language(ui: &mut egui::Ui, current: Preference) -> Option<Preference> {
     picked.filter(|choice| *choice != current)
 }
 
-/// Width of the chart time-zone pull-down: the longest zone label and its chevrons.
-const TIMEZONE_PICKER_WIDTH: f32 = 220.0;
-
-/// The chart time-zone card: "Same as system" and fixed UTC offsets. Returns the choice made this
-/// frame.
+/// The same searchable zones as the clock in the workspace.
 pub fn timezone(ui: &mut egui::Ui, current: ChartTimezone) -> Option<ChartTimezone> {
     ui.add_space(22.0);
-    let labels: Vec<String> = ChartTimezone::ALL
-        .iter()
-        .map(|tz| tz.label().to_owned())
-        .collect();
-    let selected = ChartTimezone::ALL
-        .iter()
-        .position(|tz| *tz == current)
-        .unwrap_or(0);
+    let label = super::clock::label(current);
+    let width = kit::fitted_picker_width(ui, 0.0, std::slice::from_ref(&label));
     let mut picked = None;
     super::window::section(ui, tr!("Time zone"), None, |ui| {
         super::card::card_reserving(
@@ -147,13 +137,11 @@ pub fn timezone(ui: &mut egui::Ui, current: ChartTimezone) -> Option<ChartTimezo
             Icon::Clock,
             tr!("Chart time zone"),
             Some(tr!("Time zone shown on chart scales and tooltips.")),
-            TIMEZONE_PICKER_WIDTH,
+            width,
             |ui| {
-                if let Some(index) =
-                    kit::menu_picker(ui, TIMEZONE_PICKER_WIDTH, &labels, selected, true)
-                {
-                    picked = Some(ChartTimezone::ALL[index]);
-                }
+                let trigger =
+                    kit::picker_trigger(ui, width, kit::outline::HEIGHT, Some(&label), "", true);
+                picked = super::clock::popup(ui, &trigger, current, None, crate::clock::now_ms());
             },
         );
     });

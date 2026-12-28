@@ -40,6 +40,13 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
+/// Both the status bar and Appearance change the shared clock immediately. A read-only
+/// settings store still permits a temporary choice for the current launch.
+pub(crate) fn apply_chart_timezone(store: &Store, zone: crate::model::timezone::ChartTimezone) {
+    crate::model::timezone::set_active_timezone(zone);
+    let _ = store.set_chart_timezone(zone);
+}
+
 /// Something the Settings window asked for that only the caller can do.
 pub enum SettingsHostAction {
     UpdateNotifications(AlertNotificationSettings),
@@ -423,11 +430,7 @@ impl SettingsHost {
                     self.language = Some(preference);
                     let _ = crate::host::language::save(store, preference);
                 }
-                SettingsAction::SetChartTimezone(tz) => {
-                    // Applied in memory even when the save fails, like the theme and language.
-                    crate::model::timezone::set_active_timezone(tz);
-                    let _ = store.set_chart_timezone(tz);
-                }
+                SettingsAction::SetChartTimezone(tz) => apply_chart_timezone(store, tz),
                 SettingsAction::SetDailyChange(choice) => {
                     // Applied in memory even when the save fails, like the time zone.
                     crate::model::watchlist::daily_change::set_active(choice);

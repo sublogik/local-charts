@@ -6,6 +6,7 @@ use crate::i18n::{tr, tr_n};
 use crate::model::drawings::favorites::Favorite;
 use crate::model::drawings::synced::Reach;
 use crate::model::{CursorMode, MagnetMode, Tool, ToolGroup};
+use crate::ui::drawing::sync;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{kit, shortcut, theme};
 use eframe::egui::{
@@ -50,6 +51,8 @@ pub struct ToolSidebarInput {
     pub keep_drawing: bool,
     /// How far a new drawing is shared.
     pub drawing_sync: Option<Reach>,
+    /// Also show shared drawings of a verified US listing on its other stock feeds.
+    pub match_us_stocks: bool,
     pub hide_all: bool,
     /// Every drawing on the tab is locked (and there is at least one).
     pub all_locked: bool,
@@ -76,6 +79,7 @@ pub enum ToolSidebarAction {
     ToggleKeepDrawing,
     /// How far new drawings are shared from now on.
     SetDrawingSync(Option<Reach>),
+    SetMatchUsStocks(bool),
     ToggleLockAll,
     ToggleHideAll,
     TogglePaper,
@@ -493,30 +497,23 @@ pub fn show(ui: &mut Ui, input: &ToolSidebarInput) -> Vec<ToolSidebarAction> {
             ),
             ToolSidebarAction::ToggleKeepDrawing,
         ),
-        (
-            toggle(
-                Icon::Globe,
-                tr!("Sync new drawings"),
-                match input.drawing_sync {
-                    None => tr!("New drawings: no sync"),
-                    Some(Reach::Layout) => tr!("New drawings: sync in layout"),
-                    Some(Reach::Global) => tr!("New drawings: sync globally"),
-                },
-                "sync",
-                input.drawing_sync.is_some(),
-                true,
-                match input.drawing_sync {
-                    None => None,
-                    Some(Reach::Layout) => Some("L"),
-                    Some(Reach::Global) => Some("G"),
-                },
-            ),
-            ToolSidebarAction::SetDrawingSync(match input.drawing_sync {
-                None => Some(Reach::Layout),
-                Some(Reach::Layout) => Some(Reach::Global),
-                Some(Reach::Global) => None,
-            }),
-        ),
+    ];
+    for (tile, action) in options {
+        if y + BUTTON > limit {
+            break;
+        }
+        let rect = Rect::from_min_size(pos2(x, y), Vec2::splat(BUTTON));
+        if tile_button(ui, rect, &tile, strip.right()).clicked() {
+            actions.push(action);
+        }
+        y += BUTTON + SPACING;
+    }
+    if y + BUTTON <= limit {
+        let rect = Rect::from_min_size(pos2(x, y), Vec2::splat(BUTTON));
+        sync_tile(ui, rect, input, strip.right(), &mut actions);
+        y += BUTTON + SPACING;
+    }
+    let options = [
         (
             toggle(
                 if input.all_locked {
@@ -656,13 +653,15 @@ fn tile_id(key: &str) -> Id {
     Id::unique(("tool-sidebar", key))
 }
 
-/// The key of the cursor tile, the one tile with a menu that is not a `Menu`.
+/// The two flyouts outside the grouped drawing-tool menus.
 const CURSOR_KEY: &str = "cursor";
+const SYNC_KEY: &str = "sync";
 
 /// The popups the strip's own tiles open: the cursor menu and each grouped tile's menu.
 /// A popup anywhere else (a toolbar menu, another window's) is not the strip's business.
 fn strip_popups() -> impl Iterator<Item = Id> {
-    std::iter::once(CURSOR_KEY)
+    [CURSOR_KEY, SYNC_KEY]
+        .into_iter()
         .chain(Menu::ALL.iter().map(|menu| menu.key()))
         .map(|key| tile_id(key).with("popup"))
 }
@@ -809,6 +808,105 @@ fn cursor_tile(
     if picked {
         actions.push(ToolSidebarAction::SetCursor(input.cursor));
     }
+}
+
+/// The globe always opens its menu. Merely looking at the available modes must
+/// never change how far a drawing is shared.
+fn sync_tile(
+    ui: &mut Ui,
+    rect: Rect,
+    input: &ToolSidebarInput,
+    strip_right: f32,
+    actions: &mut Vec<ToolSidebarAction>,
+) {
+    let title = tr!("Sync new drawings");
+    let toggle = tr!("Match US stocks across feeds");
+    let tip = match input.drawing_sync {
+        None => tr!("New drawings: no sync"),
+        Some(Reach::Layout) => tr!("New drawings: sync in layout"),
+        Some(Reach::Global) => tr!("New drawings: sync globally"),
+    };
+    let tile = Tile {
+        icon: Icon::Globe,
+        label: title,
+        tooltip: tip,
+        active: if input.drawing_sync.is_some() {
+            Active::Tinted
+        } else {
+            Active::Off
+        },
+        tint: None,
+        enabled: true,
+        badge: 0,
+        key: SYNC_KEY,
+        mark: match input.drawing_sync {
+            None => None,
+            Some(Reach::Layout) => Some("L"),
+            Some(Reach::Global) => Some("G"),
+        },
+    };
+    let labels = sync::REACHES.map(sync::label);
+    let switch = cursor_menu::toggle_width(ui, toggle);
+    // Allow room for both the leading glyph and trailing check, even when
+    // a translation makes a mode longer than the switch label.
+    let rows = kit::menu_width_for(ui, &labels, 0.0) + 18.0;
+    let width = rows.max(switch + kit::MENU_FRAME_MARGIN).ceil();
+    flyout_tile(
+        ui,
+        rect,
+        &tile,
+        strip_right,
+        &Flyout {
+            arrow_label: title,
+            held: true,
+            width,
+        },
+        |ui| {
+            kit::menu_scope(ui, 0.);
+            kit::menu_heading(ui, title);
+            for reach in sync::REACHES {
+                let current = input.drawing_sync == reach;
+                let row = kit::menu_row(
+                    ui,
+                    kit::MenuRow {
+                        icon: Some(sync::icon(reach)),
+                        current,
+                        ..kit::MenuRow::new(sync::label(reach))
+                    },
+                );
+                let row = crate::ui::accessibility::selected_as(
+                    row,
+                    egui::Role::RadioButton,
+                    sync::label(reach),
+                    current,
+                );
+                let help = match reach {
+                    None => tr!("Keep new drawings on this chart."),
+                    Some(Reach::Layout) => {
+                        tr!("Show new drawings on matching charts in this layout.")
+                    }
+                    Some(Reach::Global) => {
+                        tr!("Show new drawings on matching charts in every layout.")
+                    }
+                };
+                if row.on_hover_text(help).clicked() {
+                    actions.push(ToolSidebarAction::SetDrawingSync(reach));
+                    ui.close();
+                }
+            }
+            kit::menu_separator(ui);
+            if cursor_menu::toggle_row(
+                ui,
+                Id::unique("sync-menu-switch"),
+                toggle,
+                input.match_us_stocks,
+            )
+            .on_hover_text(tr!("Show synced drawings on other feeds for the same verified US listing. Edits affect the original. Turn this off to hide those drawings."))
+            .clicked() {
+                actions.push(ToolSidebarAction::SetMatchUsStocks(!input.match_us_stocks));
+            }
+        },
+    );
 }
 
 fn menu_tile(
@@ -1135,8 +1233,16 @@ fn tile_button(ui: &mut Ui, rect: Rect, tile: &Tile, strip_right: f32) -> egui::
     );
     if let Some(mark) = tile.mark {
         painter.text(
-            shape.right_bottom() - vec2(5.0, 4.0),
-            egui::Align2::RIGHT_BOTTOM,
+            if tile.key == SYNC_KEY {
+                shape.right_top() + vec2(-3.0, 2.0)
+            } else {
+                shape.right_bottom() - vec2(5.0, 4.0)
+            },
+            if tile.key == SYNC_KEY {
+                egui::Align2::RIGHT_TOP
+            } else {
+                egui::Align2::RIGHT_BOTTOM
+            },
             mark,
             egui::FontId::proportional(9.0),
             glyph,
@@ -1272,6 +1378,7 @@ mod tests {
                 magnet: MagnetMode::Weak,
                 keep_drawing: true,
                 drawing_sync: None,
+                match_us_stocks: false,
                 hide_all: false,
                 all_locked: false,
                 has_drawings: true,
@@ -1284,6 +1391,67 @@ mod tests {
                 assert!(show(ui, &state).is_empty(), "nothing was clicked");
             });
             output.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn globe_opens_every_mode_without_changing_reach_and_feed_matching_is_separate() {
+        use crate::ui::render_tests::Clicker;
+        for (i, reach) in sync::REACHES.iter().copied().enumerate() {
+            let mut input = ToolSidebarInput {
+                drawing_sync: reach,
+                ..state()
+            };
+            let mut screen = Clicker::new(vec2(406.0, 730.0));
+            let mut actions = Vec::new();
+            let mut body = |ui: &mut Ui| {
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(Rect::from_min_size(Pos2::ZERO, vec2(WIDTH, 730.0))),
+                    |ui| {
+                        for action in show(ui, &input) {
+                            if let ToolSidebarAction::SetMatchUsStocks(enabled) = action {
+                                input.match_us_stocks = enabled;
+                            }
+                            actions.push(action);
+                        }
+                    },
+                );
+            };
+            for _ in 0..3 {
+                screen.frame(Vec::new(), &mut body);
+            }
+            let globe = screen
+                .context()
+                .read_response(tile_id(SYNC_KEY))
+                .unwrap()
+                .rect
+                .center();
+            screen.click_at(globe, &mut body);
+            assert!(screen.popup_open());
+            for label in sync::REACHES.map(sync::label) {
+                assert!(screen.words().iter().any(|text| text == label));
+            }
+            screen.click_text("Match US stocks across feeds", &mut body);
+            assert!(
+                screen.popup_open(),
+                "the switch leaves the scope choices open"
+            );
+            screen.frame(vec![egui::Event::PointerMoved(pos2(380., 120.))], &mut body);
+            for _ in 0..4 {
+                screen.frame(Vec::new(), &mut body);
+            }
+            screen.save(&format!("drawing-sync-{i}"), &mut body);
+            let next = sync::REACHES[(i + 1) % sync::REACHES.len()];
+            screen.click_text(sync::label(next), &mut body);
+            assert!(!screen.popup_open());
+            assert_eq!(
+                actions,
+                [
+                    ToolSidebarAction::SetMatchUsStocks(true),
+                    ToolSidebarAction::SetDrawingSync(next)
+                ]
+            );
         }
     }
 
@@ -1308,6 +1476,7 @@ mod tests {
             magnet: MagnetMode::Off,
             keep_drawing: true,
             drawing_sync: None,
+            match_us_stocks: false,
             hide_all: false,
             all_locked: false,
             has_drawings: true,

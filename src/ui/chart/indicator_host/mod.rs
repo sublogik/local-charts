@@ -1,5 +1,11 @@
 //! The indicator picker as the chart toolbar's **Indicators** button shows it: choosing an entry
-//! adds it to the focused chart. A pick is reported as an [`Output`]; the workspace applies it.
+//! adds it to compatible selected charts, starting with just the focused one.
+mod destinations;
+#[cfg(test)]
+mod tests;
+
+use crate::model::BuiltIn;
+pub(crate) use destinations::Destinations;
 
 use super::indicator_action::Action;
 use crate::i18n::tr;
@@ -31,7 +37,7 @@ impl Target {
             EntryKey::Bundled(id) => self
                 .on_chart
                 .iter()
-                .any(|script| script == &format!("{}{id}", bundled::SCRIPT_ID_PREFIX)),
+                .any(|script| script.strip_prefix(bundled::SCRIPT_ID_PREFIX) == Some(*id)),
             EntryKey::Script(id) => self.on_chart.contains(id),
         }
     }
@@ -58,6 +64,9 @@ pub fn availability(entry: &CatalogEntry, target: Option<&Target>) -> Availabili
     }
     match &entry.key {
         EntryKey::Native(kind) if kind.applied(&target.config) => Availability::Remove,
+        EntryKey::Native(kind) if !supported(*kind, target.source.reports_volume()) => {
+            Availability::Blocked(tr!("This indicator needs a chart with volume."))
+        }
         _ if target.has(entry) => Availability::AddAnother,
         _ => Availability::Add,
     }
@@ -74,11 +83,87 @@ pub fn action_for(entry: &CatalogEntry, availability: Availability) -> Option<Ac
     }
 }
 
+/// Each selected card is checked independently. An unavailable volume study
+/// can still be removed from an old layout.
+pub(crate) struct Candidate {
+    pub id: u64,
+    pub chart: Target,
+    pub volume: bool,
+}
+
+pub(crate) fn supported(kind: BuiltIn, volume: bool) -> bool {
+    volume || !matches!(kind, BuiltIn::Volume | BuiltIn::Vrvp)
+}
+
+impl Candidate {
+    fn available(&self, entry: &CatalogEntry) -> bool {
+        self.chart.source.takes_indicators()
+            && match &entry.key {
+                EntryKey::Native(kind) => supported(*kind, self.volume) || self.chart.has(entry),
+                _ => true,
+            }
+    }
+}
+
+struct Scoped<'a> {
+    destinations: &'a mut Destinations,
+    charts: &'a [Candidate],
+}
+
+struct Plan {
+    status: Availability,
+    applied: usize,
+    available: usize,
+}
+
+impl Scoped<'_> {
+    fn plan(&self, entry: &CatalogEntry) -> Plan {
+        let mut available = 0;
+        let mut applied = 0;
+        for chart in self.charts.iter().filter(|chart| chart.available(entry)) {
+            available += 1;
+            applied += usize::from(chart.chart.has(entry));
+        }
+        let status = if self.charts.is_empty() {
+            Availability::Blocked(tr!("Choose a chart to add indicators."))
+        } else if available == 0 {
+            Availability::Blocked(tr!("This indicator needs a chart with volume."))
+        } else if applied < available {
+            Availability::Add
+        } else if matches!(&entry.key, EntryKey::Native(_)) {
+            Availability::Remove
+        } else {
+            Availability::AddAnother
+        };
+        Plan {
+            status,
+            applied,
+            available,
+        }
+    }
+
+    fn recipients(&self, entry: &CatalogEntry, status: Availability) -> Vec<u64> {
+        self.charts
+            .iter()
+            .filter(|chart| chart.available(entry))
+            .filter(|chart| match status {
+                Availability::Add => !chart.chart.has(entry),
+                Availability::Remove => chart.chart.has(entry),
+                Availability::AddAnother => true,
+                Availability::Blocked(_) => false,
+            })
+            .map(|chart| chart.id)
+            .collect()
+    }
+}
+
 /// What the picker asks the workspace to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Output {
     /// Apply to the focused chart; `keep_open` leaves the picker up for the next one.
     Apply { action: Action, keep_open: bool },
+    /// A command on a chosen set, already narrowed to compatible charts that need it.
+    ApplyTo { action: Action, charts: Vec<u64> },
     /// "Open Pine Studio" in the sidebar.
     OpenPineStudio,
 }
@@ -88,6 +173,36 @@ pub fn show(
     picker: &mut IndicatorPicker,
     ctx: &egui::Context,
     target: Option<&Target>,
+) -> Option<Output> {
+    show_for(picker, ctx, target, None)
+}
+
+pub(crate) fn show_selected(
+    picker: &mut IndicatorPicker,
+    ctx: &egui::Context,
+    destinations: &mut Destinations,
+    charts: &[Candidate],
+) -> Option<Output> {
+    if destinations.choosing(ctx, egui::Id::unique("indicator-destinations"),
+        tr!("Choose charts for this picker session. Adding an indicator skips unsupported charts and fills missing copies first.")) {
+        return None;
+    }
+    show_for(
+        picker,
+        ctx,
+        charts.first().map(|chart| &chart.chart),
+        Some(Scoped {
+            destinations,
+            charts,
+        }),
+    )
+}
+
+fn show_for<'a>(
+    picker: &mut IndicatorPicker,
+    ctx: &egui::Context,
+    target: Option<&'a Target>,
+    scoped: Option<Scoped<'a>>,
 ) -> Option<Output> {
     if !picker.is_open() {
         return None;
@@ -101,6 +216,7 @@ pub fn show(
     let entries = catalog::all(scripts);
     let mut host = ChartHost {
         target,
+        scoped,
         output: None,
     };
     let listing = Listing {
@@ -112,6 +228,7 @@ pub fn show(
 }
 
 struct ChartHost<'a> {
+    scoped: Option<Scoped<'a>>,
     target: Option<&'a Target>,
     output: Option<Output>,
 }
@@ -149,7 +266,47 @@ impl Host for ChartHost<'_> {
         tr!("No indicators match “{query}”.", query = query)
     }
 
+    fn footer(&mut self, ui: &mut egui::Ui) -> Then {
+        if let Some(scoped) = &mut self.scoped {
+            scoped.destinations.button(ui);
+        }
+        Then::Stay
+    }
+
     fn look(&self, entry: &CatalogEntry) -> Look {
+        if let Some(scoped) = &self.scoped {
+            let Plan {
+                status,
+                applied,
+                available,
+            } = scoped.plan(entry);
+            let badge = if available > 0 && available < scoped.charts.len() {
+                Some(tr!("Compatible only"))
+            } else if applied == 0 {
+                None
+            } else if applied < available {
+                Some(tr!("On some charts"))
+            } else if available == 1 {
+                Some(tr!("On chart"))
+            } else {
+                Some(tr!("On all charts"))
+            };
+            return Look {
+                badge,
+                blocked: match status {
+                    Availability::Blocked(reason) => Some(reason),
+                    _ => None,
+                },
+                button: match status {
+                    Availability::Remove if available > 1 => tr!("Remove from charts"),
+                    Availability::Remove => tr!("Remove from chart"),
+                    Availability::AddAnother => tr!("Add another copy"),
+                    Availability::Add if applied > 0 => tr!("Add missing"),
+                    _ if available > 1 => tr!("Add to charts"),
+                    _ => tr!("Add to chart"),
+                },
+            };
+        }
         let status = availability(entry, self.target);
         Look {
             badge: self
@@ -169,7 +326,10 @@ impl Host for ChartHost<'_> {
     }
 
     fn activate(&mut self, entry: &CatalogEntry, how: Activation) -> Then {
-        let status = availability(entry, self.target);
+        let status = self.scoped.as_ref().map_or_else(
+            || availability(entry, self.target),
+            |scope| scope.plan(entry).status,
+        );
         // Only the button takes an indicator off.
         if status == Availability::Remove && how != Activation::Button {
             return Then::Stay;
@@ -178,7 +338,14 @@ impl Host for ChartHost<'_> {
             return Then::Stay;
         };
         let keep_open = how == Activation::ShiftReturn;
-        self.output = Some(Output::Apply { action, keep_open });
+        self.output = Some(if let Some(scope) = &self.scoped {
+            Output::ApplyTo {
+                action,
+                charts: scope.recipients(entry, status),
+            }
+        } else {
+            Output::Apply { action, keep_open }
+        });
         if keep_open { Then::Stay } else { Then::Close }
     }
 

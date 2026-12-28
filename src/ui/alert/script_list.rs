@@ -33,6 +33,7 @@ pub struct ScriptAlertRow {
     tone: Tone,
     pub state: PineAlertState,
     pub revision: Option<u64>,
+    pub(super) expires_at_ms: Option<i64>,
     has_saved_script: bool,
     pub created_at_ms: i64,
 }
@@ -166,6 +167,7 @@ impl ScriptAlertRow {
                 .snapshot
                 .as_ref()
                 .map(|snapshot| snapshot.revision),
+            expires_at_ms: subscription.snapshot.as_ref().and_then(|s| s.expires_at_ms),
             has_saved_script: subscription.script_id.is_some(),
             created_at_ms: subscription.created_at_ms,
         }
@@ -284,7 +286,7 @@ fn menu(
     }
     kit::menu_separator(ui);
     if kit::menu_item(ui, Icon::Trash, tr!("Delete…"), true, true) {
-        state.confirm_script_delete(row.id);
+        state.confirm_script_delete(row);
         ui.close();
     }
 }

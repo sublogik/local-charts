@@ -6,6 +6,7 @@ pub(crate) mod call_routes;
 pub mod containers;
 pub mod execution;
 pub mod fast_hash;
+pub mod financial;
 pub mod library_call;
 pub mod operators;
 pub(crate) mod reclaim;

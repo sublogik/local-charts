@@ -56,7 +56,14 @@ pub(crate) struct Freshness {
     pub gap: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Reload {
+    Manual(Instant),
+    Restored(Instant),
+}
+
 struct Fetched {
+    reload: Option<Reload>,
     limit: u32,
     version: changes::Version,
     at: Instant,
@@ -196,6 +203,7 @@ pub(super) fn fetch(
     market: &VenueSymbol,
     timeframe: Timeframe,
     limit: u32,
+    reload: Option<Reload>,
     make: impl FnOnce() -> FetchResult,
 ) -> FetchResult {
     let shared = find(market, timeframe);
@@ -203,6 +211,7 @@ pub(super) fn fetch(
     let version = changes::version_of(market.source(), market.as_str());
     if let Some(answer) = &*fetched
         && answer.limit == limit
+        && (reload.is_none() || reload == answer.reload)
         && answer.version == version
         && answer.at.elapsed() < SHARED_FETCH
     {
@@ -210,6 +219,7 @@ pub(super) fn fetch(
     }
     let result = make();
     *fetched = Some(Fetched {
+        reload,
         limit,
         version,
         at: Instant::now(),
@@ -248,4 +258,38 @@ pub(crate) fn page(
         result: result.clone(),
     });
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use local_charts_market_core::DataSource;
+
+    #[test]
+    fn a_reload_skips_a_recent_error_but_coalesces_identical_panes() {
+        let market = VenueSymbol::new(DataSource::Ibkr, "RELOAD-SHARING");
+        let tf = Timeframe::DAY_1;
+        let _chart = ChartPublisher::new(market.clone(), tf, Instant::now());
+        assert!(
+            fetch(&market, tf, 20, None, || Err(ProviderError::interrupted(
+                DataSource::Ibkr
+            )))
+            .is_err()
+        );
+        for reload in [
+            Reload::Manual(Instant::now()),
+            Reload::Restored(Instant::now()),
+        ] {
+            let result = fetch(&market, tf, 20, Some(reload), || {
+                Ok(Vec::<Kline>::new().into())
+            });
+            assert!(result.is_ok());
+            assert!(
+                fetch(&market, tf, 20, Some(reload), || panic!(
+                    "sibling refetched"
+                ))
+                .is_ok()
+            );
+        }
+    }
 }

@@ -204,6 +204,8 @@ fn stub_related(asset: &str) -> Vec<SearchResult> {
 }
 
 const STUB: Backend = Backend {
+    ibkr_cached: |_| None,
+    ibkr_state: || (0, std::time::Duration::ZERO),
     search: stub_search,
     known: |_, _| Vec::new(),
     related: |asset, _| stub_related(asset),
@@ -3079,6 +3081,36 @@ fn futures_watchlist_asks_for_dated_contracts_and_retains_their_ids() {
         matches!(output, Some(Output::Watchlist(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1")
     );
     assert!(rig.picker.is_open());
+
+    // A shortcut for a different venue with the same root must not silently offer CME.
+    let ctx = rig.screen.ctx.clone();
+    for other in ["MES@EUREX.USD.CONTFUT.1", "MES@CME.EUR.CONTFUT.1"] {
+        rig.picker.open_watchlist_contracts(&ctx, "Indices", other);
+        rig.settle();
+        assert!(rig.names().is_empty(), "{other}");
+        assert!(rig.key(Key::Enter, Modifiers::NONE).is_none());
+    }
+
+    // An Enter on the opener itself must not fold or select the new sheet's first row.
+    rig.screen
+        .run(vec![press(Key::Enter, Modifiers::NONE)], |ui| {
+            rig.picker
+                .open_watchlist_contracts(ui.ctx(), "Indices", "MES@CME.USD.CONTFUT.1");
+            assert!(!Keys::read(ui.ctx(), ChainKeys::None).pick);
+        });
+    rig.settle();
+    assert_eq!(rig.names().len(), 8);
+    assert_eq!(rig.picker.list_name, "Indices");
+    assert!(rig.picker.highlighted().is_none());
+    rig.in_list = vec![InstrumentId::new(DataSource::Ibkr, "MESH7@CME.USD.FUT.1")];
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    assert!(rig.key(Key::Enter, Modifiers::NONE).is_none());
+    rig.key(Key::ArrowDown, Modifiers::NONE);
+    assert!(matches!(rig.key(Key::Enter, Modifiers::SHIFT),
+        Some(Output::Watchlist(hit)) if hit.full_symbol == "MESM7@CME.USD.FUT.2"));
+    assert!(rig.picker.is_open());
+    rig.key(Key::Escape, Modifiers::NONE);
+    assert!(!rig.picker.is_open());
 }
 
 #[test]
@@ -3125,6 +3157,281 @@ impl SymbolPicker {
         rig.settle();
         rig.picker
     }
+}
+
+/// A paced broker, with a faster feed already on screen. No wall-clock
+/// sleeps or actual connection, even when running in parallel.
+fn waiting_for_nvda() -> Rig {
+    let mut rig = Rig::new(1140., "");
+    rig.picker.backend.ibkr_state = || (0, Duration::from_secs(30));
+    assert!(rig.picker.feeds.save(&rig.store, feeds::Change::All(false)));
+    assert!(
+        rig.picker
+            .feeds
+            .save(&rig.store, feeds::Change::Set(DataSource::Yahoo, true))
+    );
+    assert!(rig.picker.feeds.save(
+        &rig.store,
+        feeds::Change::Priority(0, Some(DataSource::Ibkr))
+    ));
+    rig.picker.open_typed("nvda");
+    rig.picker.search.receive(
+        DataSource::Yahoo,
+        "nvda",
+        Ok(vec![SearchResult::new(
+            DataSource::Yahoo,
+            "NVDA — NVIDIA",
+            "NVDA",
+        )]),
+    );
+    rig.frame(vec![]);
+    assert_eq!(rig.picker.highlighted().unwrap().source, DataSource::Yahoo);
+    rig
+}
+
+fn broker_nvda() -> SearchResult {
+    SearchResult::new(DataSource::Ibkr, "NVDA — NVIDIA", "NVDA")
+}
+
+#[test]
+fn fast_enter_waits_for_the_preferred_feed_retains_modifiers_and_ignores_partial_hits() {
+    for modifiers in [Modifiers::NONE, Modifiers::SHIFT, Modifiers::ALT] {
+        let mut rig = waiting_for_nvda();
+        rig.can_overlay = true;
+        assert!(rig.frame(vec![press(Key::Enter, modifiers)]).is_none());
+        assert!(rig.frame(vec![]).is_none());
+        rig.picker.search.receive(
+            DataSource::Ibkr,
+            "nvda",
+            Ok(vec![
+                SearchResult::new(DataSource::Ibkr, "NVDAX", "NVDAX"),
+                broker_nvda(),
+            ]),
+        );
+        let out = rig.frame(vec![]);
+        match out {
+            Some(Output::Replace(hit)) if modifiers == Modifiers::NONE => {
+                assert_eq!(hit, broker_nvda())
+            }
+            Some(Output::Add(hit)) if modifiers == Modifiers::SHIFT => {
+                assert_eq!(hit, broker_nvda())
+            }
+            Some(Output::Overlay(hit)) if modifiers == Modifiers::ALT => {
+                assert_eq!(hit, broker_nvda())
+            }
+            _ => panic!("wrong action for {modifiers:?}"),
+        }
+    }
+}
+
+#[test]
+fn missing_broker_match_needs_a_choice_and_late_replies_cannot_steal_it() {
+    let mut rig = waiting_for_nvda();
+    assert!(
+        rig.frame(vec![press(Key::Enter, Modifiers::NONE)])
+            .is_none()
+    );
+    rig.picker
+        .search
+        .receive(DataSource::Ibkr, "nvda", Ok(vec![]));
+    assert!(rig.frame(vec![]).is_none());
+    assert_eq!(rig.picker.selection_intent.missing, Some(DataSource::Ibkr));
+    assert!(
+        rig.frame(vec![press(Key::ArrowDown, Modifiers::NONE)])
+            .is_none()
+    );
+    rig.picker
+        .search
+        .receive(DataSource::Ibkr, "nvda", Ok(vec![broker_nvda()]));
+    rig.frame(vec![]);
+    assert!(
+        matches!(rig.frame(vec![press(Key::Enter, Modifiers::NONE)]),
+        Some(Output::Replace(hit)) if hit.source == DataSource::Yahoo)
+    );
+    let mut rig = waiting_for_nvda();
+    assert!(
+        rig.frame(vec![press(Key::Enter, Modifiers::NONE)])
+            .is_none()
+    );
+    rig.picker
+        .search
+        .receive(DataSource::Ibkr, "nvda", Ok(vec![broker_nvda()]));
+    assert!(rig.frame(vec![egui::Event::Text("X".into())]).is_none());
+    assert!(rig.frame(vec![]).is_none());
+    assert!(rig.picker.is_open());
+    assert!(rig.picker.query().to_ascii_lowercase().ends_with('x'));
+}
+
+#[test]
+fn ibkr_directory_answers_before_debounce_and_the_last_character_wins_over_enter() {
+    let mut rig = waiting_for_nvda();
+    rig.picker.backend.ibkr_cached = |query| (query == "nvda").then(|| (vec![broker_nvda()], true));
+    rig.picker.open_typed("nvd");
+    rig.frame(vec![]);
+    rig.frame(vec![]);
+    assert!(
+        rig.frame(vec![
+            egui::Event::Text("A".into()),
+            press(Key::Enter, Modifiers::NONE)
+        ])
+        .is_none()
+    );
+    assert!(matches!(rig.frame(vec![]), Some(Output::Replace(hit)) if hit == broker_nvda()));
+    rig.picker.open_typed("NVDA");
+    rig.picker.search.edited();
+    assert!(
+        matches!(rig.frame(vec![press(Key::Enter, Modifiers::NONE)]), Some(Output::Replace(hit)) if hit == broker_nvda())
+    );
+}
+
+#[test]
+fn a_completed_futures_lookup_never_substitutes_a_stock_or_another_month() {
+    let mut rig = Rig::new(1080., "");
+    for query in ["MES", "MESH7", "IBKR:MESH7"] {
+        rig.picker.open_submitted(query);
+        let slot = rig
+            .picker
+            .lookup()
+            .search_key(DataSource::Ibkr, rig.picker.scope);
+        rig.picker.search.receive(
+            DataSource::Ibkr,
+            &slot,
+            Ok(vec![SearchResult::new(DataSource::Ibkr, "MES", "MES")]),
+        );
+        assert!(rig.frame(vec![]).is_none());
+        assert_eq!(rig.picker.selection_intent.missing, Some(DataSource::Ibkr));
+        assert!(rig.picker.is_open());
+    }
+}
+
+#[test]
+fn two_fallbacks_respect_order_errors_and_do_not_race_the_broker() {
+    use DataSource::{Ibkr, Vci, Yahoo};
+    use feeds::Change;
+    for (broker, first, expected) in [
+        (
+            Ok(vec![broker_nvda()]),
+            Ok(vec![SearchResult::new(Vci, "NVDA", "NVDA")]),
+            Ibkr,
+        ),
+        (
+            Ok(vec![]),
+            Ok(vec![SearchResult::new(Vci, "NVDA", "NVDA")]),
+            Vci,
+        ),
+        (
+            Err(ProviderError::interrupted(Ibkr)),
+            Ok(vec![SearchResult::new(Vci, "NVDAA", "NVDAA")]),
+            Yahoo,
+        ),
+    ] {
+        let mut rig = waiting_for_nvda();
+        for (index, feed) in [(1, Vci), (2, Yahoo)] {
+            assert!(
+                rig.picker
+                    .feeds
+                    .save(&rig.store, Change::Priority(index, Some(feed)))
+            );
+        }
+        rig.picker.open_typed("NVDA");
+        assert_eq!(
+            rig.picker.feeds.order(),
+            [Some(Ibkr), Some(Vci), Some(Yahoo)]
+        );
+        rig.picker.search.receive(
+            Yahoo,
+            "nvda",
+            Ok(vec![SearchResult::new(Yahoo, "NVDA", "NVDA")]),
+        );
+        rig.picker.search.receive(Vci, "nvda", first);
+        assert!(
+            rig.frame(vec![press(Key::Enter, Modifiers::NONE)])
+                .is_none()
+        );
+        assert!(rig.frame(vec![]).is_none());
+        rig.picker.search.receive(Ibkr, "nvda", broker);
+        let Some(Output::Replace(hit)) = rig.frame(vec![]) else {
+            panic!("expected {expected:?} after the primary replied");
+        };
+        assert_eq!(hit.source, expected);
+        assert_eq!(hit.full_symbol, "NVDA");
+        // Reordering is a swap, never a duplicate. Hiding a prioritized
+        // provider promotes the remaining feeds; Reset clears both slots.
+        assert!(
+            rig.picker
+                .feeds
+                .save(&rig.store, Change::Priority(0, Some(Yahoo)))
+        );
+        assert_eq!(
+            rig.picker.feeds.order(),
+            [Some(Yahoo), Some(Vci), Some(Ibkr)]
+        );
+        assert!(rig.picker.feeds.save(&rig.store, Change::Set(Vci, false)));
+        assert_eq!(rig.picker.feeds.order(), [Some(Yahoo), Some(Ibkr), None]);
+        assert!(rig.picker.feeds.save(&rig.store, Change::Priority(1, None)));
+        assert_eq!(rig.picker.feeds.order(), [Some(Yahoo), None, None]);
+        assert!(rig.picker.feeds.save(&rig.store, Change::Restore));
+        assert_eq!(rig.picker.feeds.order(), [None; 3]);
+    }
+}
+
+#[test]
+fn a_catalogue_result_that_requires_setup_yields_to_a_usable_fallback() {
+    let mut rig = waiting_for_nvda();
+    use DataSource::{Alpaca, Ibkr, Yahoo};
+    for (index, source) in [(1, Alpaca), (2, Yahoo)] {
+        assert!(
+            rig.picker
+                .feeds
+                .save(&rig.store, feeds::Change::Priority(index, Some(source)))
+        );
+    }
+    rig.picker.open_submitted("NVDA");
+    for source in [Alpaca, Yahoo] {
+        rig.picker.search.receive(
+            source,
+            "nvda",
+            Ok(vec![SearchResult::new(source, "NVDA", "NVDA")]),
+        );
+    }
+    rig.picker.search.receive(Ibkr, "nvda", Ok(vec![]));
+    assert!(matches!(rig.frame(vec![]),Some(Output::Replace(hit)) if hit.source==Yahoo));
+}
+#[test]
+fn a_preference_follows_visibility_and_explicit_venue_wins() {
+    use feeds::Change;
+    let mut rig = waiting_for_nvda();
+    assert_eq!(rig.picker.feeds.preferred(), Some(DataSource::Ibkr));
+    rig.picker.set_venue(Some(DataSource::Yahoo));
+    assert!(
+        matches!(rig.frame(vec![press(Key::Enter, Modifiers::NONE)]),
+        Some(Output::Replace(hit)) if hit.source == DataSource::Yahoo)
+    );
+    assert!(rig.picker.feeds.save(&rig.store, Change::Preload(false)));
+    assert!(
+        rig.picker
+            .feeds
+            .save(&rig.store, Change::Set(DataSource::Ibkr, false))
+    );
+    assert!(rig.picker.feeds.save(&rig.store, Change::All(true)));
+    rig.picker.open_add();
+    assert_eq!(rig.picker.feeds.preferred(), None);
+    assert!(
+        rig.picker
+            .feeds
+            .save(&rig.store, Change::Priority(0, Some(DataSource::Yahoo)))
+    );
+    rig.picker.open_typed("IBKR:NVDA");
+    rig.picker
+        .search
+        .receive(DataSource::Ibkr, "nvda", Ok(vec![broker_nvda()]));
+    assert!(
+        matches!(rig.frame(vec![press(Key::Enter, Modifiers::NONE)]),
+        Some(Output::Replace(hit)) if hit.source == DataSource::Ibkr)
+    );
+    assert!(rig.picker.feeds.save(&rig.store, Change::Restore));
+    rig.picker.open_add();
+    assert_eq!(rig.picker.feeds.preferred(), None);
 }
 
 #[test]
@@ -3221,13 +3528,23 @@ fn feed_defaults_restore_a_saved_gateway_and_an_explicit_prefix_can_reach_it_onc
     );
     assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
     // The chart's shortcut goes straight to this venue's expiries even with IBKR hidden.
-    rig.picker.open_contracts("MES@CME.USD.CONTFUT.1");
+    rig.picker
+        .open_contracts(&rig.screen.ctx, "MES@CME.USD.CONTFUT.1");
     rig.settle();
     assert_eq!(rig.picker.scope, Scope::Futures);
     assert_eq!(rig.names().len(), 8);
     rig.key(Key::ArrowDown, Modifiers::NONE);
     let pick = rig.key(Key::Enter, Modifiers::NONE);
     assert!(matches!(pick, Some(Output::Replace(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1"));
+    assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
+    rig.picker
+        .open_watchlist_contracts(&rig.screen.ctx, "Active", "MES@CME.USD.CONTFUT.1");
+    rig.settle();
+    rig.type_text("H2027");
+    let pick = rig.key(Key::Enter, Modifiers::NONE);
+    assert!(
+        matches!(pick, Some(Output::Watchlist(hit)) if hit.full_symbol == "MESH7@CME.USD.FUT.1")
+    );
     assert!(!rig.picker.feeds.contains(DataSource::Ibkr));
     rig.picker.open_typed("MES");
     rig.settle();
@@ -3317,6 +3634,17 @@ fn gallery_of_search_feeds() {
     for (name, width, height) in [("desktop", 1140., 730.), ("compact", 608., 460.)] {
         let mut rig = Rig::sized(width, height, "btc");
         assert!(rig.picker.feeds.save(&rig.store, feeds::Change::Restore));
+        assert!(rig.picker.feeds.save(
+            &rig.store,
+            feeds::Change::Priority(0, Some(DataSource::Ibkr))
+        ));
+        for (index, source) in [(1, DataSource::Yahoo), (2, DataSource::Coinbase)] {
+            assert!(
+                rig.picker
+                    .feeds
+                    .save(&rig.store, feeds::Change::Priority(index, Some(source)))
+            );
+        }
         rig.picker.open("btc", Some(DataSource::Ibkr));
         rig.settle();
         let (_, out) = rig.frame_with_output(vec![]);
@@ -3325,6 +3653,12 @@ fn gallery_of_search_feeds() {
         rig.settle();
         let (_, out) = rig.frame_with_output(vec![]);
         rig.screen.save(&format!("feeds-{name}"), out);
+        let at = rig.at_text("Interactive Brokers");
+        rig.frame(vec![egui::Event::PointerMoved(at)]);
+        rig.frame(click_at(at));
+        rig.settle();
+        let (_, out) = rig.frame_with_output(vec![]);
+        rig.screen.save(&format!("feeds-{name}-preferred"), out);
     }
 }
 

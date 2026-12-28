@@ -7,9 +7,13 @@ use super::wire::{self, provider_error};
 use crate::error::ProviderError;
 use crate::ports::gateway::PriceBasis;
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
+use local_charts_market_core::DataSource;
 use local_charts_market_core::exchange::Market;
-use local_charts_market_core::market::quote::{QuoteDelivery, SourceQuote};
+use local_charts_market_core::market::quote::{
+    BrokerLevels, ExtendedQuote, QuoteDelivery, SourceQuote,
+};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The most shares priced in one round: the program lets a connection hold some 100 prices.
 const BATCH: usize = 50;
@@ -31,7 +35,7 @@ impl QuoteSource for Ibkr {
         let asked: Vec<&str> = tickers
             .iter()
             .map(String::as_str)
-            .filter(|id| !local_charts_market_core::DataSource::Ibkr.is_continuous_future(id))
+            .filter(|id| !DataSource::Ibkr.is_continuous_future(id))
             .collect();
         if asked.is_empty() {
             return Ok(Fetched::from_quotes(HashMap::new()));
@@ -50,8 +54,34 @@ impl QuoteSource for Ibkr {
                 let trade_at_ms = (!previous_close_only)
                     .then_some(price.trade_at_ms)
                     .flatten();
+                let delivery = QuoteDelivery {
+                    kind: price.data_kind,
+                    received_at_ms: price.received_at_ms,
+                };
+                let symbol = request.symbol.as_str();
+                let us_stock = DataSource::Ibkr.has_extended_hours(symbol);
+                let close = if previous_close_only {
+                    Some(price.last)
+                } else {
+                    price.previous_close
+                };
+                let broker_levels = if us_stock {
+                    BrokerLevels::new(price.bid, price.ask, close, delivery).map(Arc::new)
+                } else {
+                    None
+                };
+                let extended = trade_at_ms.filter(|_| us_stock).and_then(|at| {
+                    ExtendedQuote::ibkr_trade(
+                        price.last,
+                        at,
+                        delivery,
+                        close,
+                        None,
+                        price.received_at_ms,
+                    )
+                });
                 Some((
-                    request.symbol.as_str().to_owned(),
+                    symbol.to_owned(),
                     SourceQuote {
                         price: price.last,
                         previous_day_price: if previous_close_only {
@@ -60,10 +90,9 @@ impl QuoteSource for Ibkr {
                             price.previous_close
                         },
                         timestamp_ms: trade_at_ms,
-                        delivery: Some(QuoteDelivery {
-                            kind: price.data_kind,
-                            received_at_ms: price.received_at_ms,
-                        }),
+                        delivery: Some(delivery),
+                        broker_levels,
+                        extended,
                         trade_time_unknown: previous_close_only || trade_at_ms.is_none(),
                         market_closed: price.closed,
                         delayed: price.data_kind.is_delayed(),

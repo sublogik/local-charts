@@ -89,6 +89,7 @@ fn a_long_name_never_pushes_a_rows_buttons_past_the_plot() {
             selected: selected.then_some(key),
             open: None,
             interactive: true,
+            preview: false,
         };
         let mut covered = Vec::new();
         let mut output = ctx.run_ui(Default::default(), |ui| {

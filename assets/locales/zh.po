@@ -1961,10 +1961,6 @@ msgstr "应用外观和画布"
 msgid "Apply colors and canvas only"
 msgstr "仅应用颜色和画布"
 
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply current settings to all charts…"
-msgstr "将当前设置应用到所有图表…"
-
 #: src/ui/drawing/properties/templates.rs
 msgid "Apply template {name}"
 msgstr "应用模板 {name}"
@@ -1976,10 +1972,6 @@ msgstr "应用到所有图表"
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Apply to all charts in this workspace?"
 msgstr "应用到此工作区中的所有图表？"
-
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply to this chart"
-msgstr "应用到此图表"
 
 #: src/pine_studio/ai/review_view.rs
 msgid "Apply {selected} of {total}"
@@ -7291,18 +7283,6 @@ msgid "Add indicators"
 msgstr "添加指标"
 
 #: src/ui/workspace/studies/view.rs
-msgid "Add this indicator to every saved template and update matching copies? Other indicators will stay as they are."
-msgstr "将此指标添加到所有已保存模板，并更新已有的相同指标？其他指标保持不变。"
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all charts"
-msgstr "应用到所有图表"
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all templates"
-msgstr "应用到所有模板"
-
-#: src/ui/workspace/studies/view.rs
 msgid "Delete this saved template? Open charts will stay as they are."
 msgstr "要删除此模板吗？已打开的图表保持不变。"
 
@@ -7401,10 +7381,6 @@ msgstr "尚无连接尝试。"
 #: src/ui/workspace/help/topics.rs
 msgid "How do I save my indicators?"
 msgstr "如何保存我的指标？"
-
-#: src/ui/workspace/help/topics.rs
-msgid "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. Apply to all charts updates the open layout. Apply to all templates copies just the selected indicator to your saved sets."
-msgstr "在首页选择自定义，或在图表选择模板。可从仅价格、预设组合或当前图表开始。添加指标、调整参数和颜色，再为每组命名并保存。\n用于新图表会设为默认值。应用到所有图表会更新当前布局。应用到所有模板只会将选中的指标复制到已保存的组合。"
 
 #: src/ui/drawing/content/reader.rs
 msgid "No post text. Load a public preview or paste your own copy."
@@ -10898,10 +10874,6 @@ msgstr "需要在登录项中批准"
 #: src/ui/settings/brokers.rs
 msgid "Needs attention"
 msgstr "需要处理"
-
-#: src/ui/chart/scale_menu.rs
-msgid "Needs prices above zero; drawn linear until then."
-msgstr "需要价格大于零，在此之前按线性绘制。"
 
 #: src/ui/settings/sync.rs
 msgid "Needs your attention"
@@ -15096,10 +15068,6 @@ msgstr "{name} 的刻度"
 msgid "Scale text"
 msgstr "刻度文字"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "Scales"
-msgstr "刻度"
-
 #: src/model/drawings/mod.rs
 msgid "Schiff"
 msgstr "谢夫"
@@ -17790,10 +17758,6 @@ msgstr "预览不可用：链接可能已被删除或设为私密。"
 #: src/service/update/install/portable_binary.rs
 msgid "The previous Local Charts is still running. Close it, then open Local Charts again."
 msgstr "上一个 Local Charts 仍在运行。关闭它，然后重新打开 Local Charts。"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The price and time axes."
-msgstr "价格轴和时间轴。"
 
 #: src/ui/drawing/properties/style.rs
 msgid "The price at each end."
@@ -23772,66 +23736,6 @@ msgstr "数据的时区"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "图表刻度和提示信息中显示的时区。"
 
-msgid "Same as system"
-msgstr "与系统相同"
-
-msgid "(UTC+0) UTC"
-msgstr "(UTC+0) UTC"
-
-msgid "(UTC-8) Los Angeles"
-msgstr "(UTC-8) 洛杉矶"
-
-msgid "(UTC-6) Chicago"
-msgstr "(UTC-6) 芝加哥"
-
-msgid "(UTC-5) New York"
-msgstr "(UTC-5) 纽约"
-
-msgid "(UTC-3) São Paulo"
-msgstr "(UTC-3) 圣保罗"
-
-msgid "(UTC+0) London"
-msgstr "(UTC+0) 伦敦"
-
-msgid "(UTC+1) Frankfurt"
-msgstr "(UTC+1) 法兰克福"
-
-msgid "(UTC+2) Athens"
-msgstr "(UTC+2) 雅典"
-
-msgid "(UTC+3) Moscow"
-msgstr "(UTC+3) 莫斯科"
-
-msgid "(UTC+4) Dubai"
-msgstr "(UTC+4) 迪拜"
-
-msgid "(UTC+5:30) Mumbai"
-msgstr "(UTC+5:30) 孟买"
-
-msgid "(UTC+7) Bangkok"
-msgstr "(UTC+7) 曼谷"
-
-msgid "(UTC+8) Singapore"
-msgstr "(UTC+8) 新加坡"
-
-msgid "(UTC+9) Tokyo"
-msgstr "(UTC+9) 东京"
-
-msgid "(UTC+10) Sydney"
-msgstr "(UTC+10) 悉尼"
-
-#: src/ui/chart/settings/events.rs
-msgid "A D on each day the shares first trade without a dividend."
-msgstr "在股票首个除息交易日标注 D。"
-
-#: src/ui/chart/settings/events.rs
-msgid "An S on each day the shares first trade split."
-msgstr "在拆股后的首个交易日标注 S。"
-
-#: src/ui/fundamentals/message.rs
-msgid "Could not use the local cache: {detail}"
-msgstr "无法使用本地缓存：{detail}"
-
 #: src/ui/chart/settings/events.rs
 msgid "Dividends"
 msgstr "股息"
@@ -23844,10 +23748,6 @@ msgstr "事件"
 #: src/ui/chart/settings/events.rs
 msgid "Splits"
 msgstr "拆股"
-
-#: src/ui/chart/settings/events.rs
-msgid "A flag at each important release of the economies behind the market's currencies."
-msgstr "在市场所涉货币的经济体发布每项重要数据时显示一面旗帜。"
 
 #: src/ui/calendar/release_popover.rs
 msgid "Actual"
@@ -24019,10 +23919,6 @@ msgstr "已保存邮箱"
 #: src/ui/fundamentals/event_popover.rs
 msgid "After market close"
 msgstr "盘后"
-
-#: src/ui/chart/settings/events.rs
-msgid "An E on each day a company's results became public."
-msgstr "在公司业绩公开当日标注 E。"
 
 #: src/ui/fundamentals/event_popover.rs
 msgid "Annual report"
@@ -25035,17 +24931,9 @@ msgstr "同步标的"
 msgid "Changing the market of one chart changes the others."
 msgstr "更改一个图表的市场时，其他图表一起更改。"
 
-#: src/ui/setup/words.rs
-msgid "Use a valid contact email for SEC filings. Local Charts sends it directly to the SEC with EDGAR requests. You can skip this step."
-msgstr "请提供有效的联系邮箱以获取 SEC 披露信息。Local Charts 会随 EDGAR 请求将邮箱直接发送给 SEC。可跳过此步骤。"
-
 #: src/ui/settings/sec_edgar.rs
 msgid "Local Charts sends this to sec.gov with each request, and nowhere else."
 msgstr "Local Charts 仅在向 sec.gov 发送请求时附带此邮箱，不发往别处。"
-
-#: src/ui/settings/sec_edgar.rs
-msgid "EDGAR provides company filings without an account or key. Use a valid email address. The app sends it directly to the SEC with each EDGAR request."
-msgstr "EDGAR 提供公司披露信息，无需账号或密钥。请使用有效邮箱，应用会随每个 EDGAR 请求直接发送给 SEC。"
 
 #: src/ui/settings/api_keys.rs
 msgid "Copy both values here."
@@ -25770,12 +25658,6 @@ msgstr "股票已可通过 Yahoo Finance 使用。免费的 Alpaca 账户可增�
 #: src/ui/chart/session_menu.rs
 msgid "Switches this chart to Alpaca, which needs a free account."
 msgstr "将此图表切换到 Alpaca，需要免费账户。"
-
-#: src/ui/setup/words.rs
-msgid ""
-"US stock data comes from Alpaca. A free account is enough: connect it here. "
-"Without one, stock charts use Yahoo Finance."
-msgstr "美股数据来自 Alpaca。免费账户即可：在此连接。没有的话，股票图表会使用 Yahoo Finance。"
 
 #: src/ui/fundamentals/message.rs
 msgid "{provider} did not accept the saved login."
@@ -28940,10 +28822,6 @@ msgstr "筛选已导出。"
 msgid "How do I set up SEC EDGAR?"
 msgstr "如何设置 SEC EDGAR？"
 
-#: src/ui/workspace/help/topics.rs
-msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
-msgstr "SEC EDGAR 免费且无需账户或 API 密钥。打开“市场数据”→ SEC EDGAR 并输入你的邮箱地址。它仅会在每次请求时发送给 sec.gov。\n保存后，美股图表会显示财报日期，财务窗口会加载报表和比率，筛选器也可在美股数据源上运行基本面筛选。"
-
 #: src/ui/calendar/panel/mod.rs
 msgid "Event reminders"
 msgstr "事件提醒"
@@ -29348,3 +29226,1436 @@ msgid ""
 "The current candle refreshes periodically. For streaming quotes, choose a "
 "dated contract."
 msgstr "当前 K 线会定期更新。如需流式报价，请选择有到期日的合约。"
+
+#: src/ui/chart/card/error_state.rs
+msgid "24-hour data unavailable"
+msgstr "无法获取 24 小时行情"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"A chart or exchange rate changed. No currencies were applied. Open the "
+"currency menu to try again."
+msgstr "图表或汇率已发生变化。未更改任何货币。请打开货币菜单重试。"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "A screen with this name already exists."
+msgstr "已存在同名筛选器。"
+
+#: src/workspace/quick_access.rs
+msgid "ADJ"
+msgstr "ADJ"
+
+#: src/model/chart/context/mod.rs
+msgid "Add indicator…"
+msgstr "添加指标…"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add missing"
+msgstr "补充缺失项"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to charts"
+msgstr "添加到图表"
+
+#: src/workspace/quick_access.rs
+msgid ""
+"Adjust past prices for known cash dividends. Orders and alerts keep their "
+"original prices."
+msgstr "根据已知现金股息调整历史价格。订单和提醒仍使用原价。"
+
+#: src/workspace/quick_access.rs
+msgid "Adjusted for dividends"
+msgstr "已按股息调整"
+
+#: src/ui/alert/delivery.rs
+msgid "Alert presets"
+msgstr "提醒预设"
+
+#: src/ui/alert/delivery.rs
+msgid "All days muted"
+msgstr "每天均静音"
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are collapsed."
+msgstr "所有图例均已收起。"
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are expanded."
+msgstr "所有图例均已展开。"
+
+#: src/ui/workspace/studies/copy.rs
+msgid "All saved templates already have these settings."
+msgstr "所有已保存的模板都已使用这些设置。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "All settings"
+msgstr "全部设置"
+
+#: src/ui/workspace/quick_access.rs
+msgid "All tools"
+msgstr "所有工具"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Allow free panning even in Auto on the selected charts."
+msgstr "所选图表开启自动缩放时也可自由平移。"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"Allow vertical drags even in Auto. Otherwise, drag the price scale first. "
+"Double-click the scale to restore Auto."
+msgstr "自动缩放时也可上下拖动。否则需先拖动价格轴。双击价格轴恢复自动缩放。"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Alpaca provides US stock prices, dividends and splits. It also verifies "
+"companies for SEC filings, even when another feed supplies prices."
+msgstr "Alpaca 提供美股价格、股息和拆股信息。即使用其他行情源，它也会在请求 SEC 申报文件时核实公司身份。"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Always allow free panning"
+msgstr "始终允许自由平移"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply panning"
+msgstr "应用平移设置"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Apply saves your preset changes. Cancel discards them."
+msgstr "选择“应用”保存对预设的更改，选择“取消”将其丢弃。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply selection"
+msgstr "应用所选项"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply status line"
+msgstr "应用状态行"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply status line to charts…"
+msgstr "将状态行应用到图表…"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply to charts…"
+msgstr "应用到图表…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply to…"
+msgstr "应用到…"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Apply {currency} to charts…"
+msgstr "将 {currency} 应用于图表…"
+
+#: src/workspace/quick_access.rs
+msgid "As traded"
+msgstr "原始成交价"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Athens"
+msgstr "雅典"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is off. Drag in any direction. Click Auto or double-click the price scale"
+" to fit the visible bars again."
+msgstr "自动缩放已关闭。可以向任意方向拖动。点击“自动”或双击价格轴即可再次适应可见 K 线。"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars as you pan horizontally. Drag the "
+"price scale or click Auto to pan freely."
+msgstr "自动缩放已开启。左右平移时价格轴会适应可见 K 线。拖动价格轴或点击“自动”即可自由平移。"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars. Free panning is enabled, so dragging "
+"vertically switches to manual scaling."
+msgstr "自动缩放已开启。价格轴会适应可见 K 线。已允许自由平移，上下拖动将切换到手动缩放。"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Bangkok"
+msgstr "曼谷"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Bar Replay"
+msgstr "K 线回放"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Best match"
+msgstr "最佳匹配"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask labels"
+msgstr "买卖价标签"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask lines"
+msgstr "买卖价线"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Bond"
+msgstr "债券"
+
+#: src/ui/chart/settings/events.rs
+msgid "Cached"
+msgstr "已缓存"
+
+#: src/ui/chart/settings/events.rs
+msgid "Calendar refresh failed. Previously loaded releases may be out of date."
+msgstr "日历刷新失败。之前加载的发布信息可能已过时。"
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync"
+msgstr "更改同步模式"
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync on another feed?"
+msgstr "更改其他数据源的同步模式？"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Changes already apply to this chart."
+msgstr "更改已应用于此图表。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Changes only"
+msgstr "仅更改项"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Chart session"
+msgstr "图表时段"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Charts ({count})"
+msgstr "图表 ({count})"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Charts ({selected}/{total})"
+msgstr "图表（{selected}/{total}）"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Chicago"
+msgstr "芝加哥"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Choose Customize on the start page or Templates on a chart. Start with Price "
+"only, a preset or your current chart. Add indicators, adjust inputs and "
+"colors, then name and save each set.\n"
+"Use for new charts sets your default. To replace indicators on open charts, "
+"choose the charts and select Apply.\n"
+"To copy just one indicator, open its settings and choose Copy to templates… "
+"Select saved templates, review the changes, then choose Copy."
+msgstr "在首页选择“自定义”，或在图表中选择“模板”。可从“仅价格”、预设组合或当前图表开始。添加指标、调整参数和颜色，再为每组命名并保存。\n选择“用于新图表”即可设为默认值。要替换已打开图表上的指标，请选择图表，然后选择“应用”。\n要复制单个指标，请打开其设置，选择“复制到模板…”。选择已保存的模板，检查更改，然后选择“复制”。"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Choose a chart to add indicators."
+msgstr "请选择要添加指标的图表。"
+
+#: src/ui/alert/delivery.rs
+msgid "Choose a different preset name."
+msgstr "请选择其他预设名称。"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid ""
+"Choose charts for this picker session. Adding an indicator skips unsupported "
+"charts and fills missing copies first."
+msgstr "选择本次使用选择器时要操作的图表。添加指标时会跳过不支持的图表，优先添加到缺少该指标的图表上。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use these status line settings."
+msgstr "选择在此布局中使用这些状态行设置的图表。"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Choose charts to edit"
+msgstr "选择要编辑的图表"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose destination charts"
+msgstr "选择目标图表"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Choose matching indicators in this layout. Each keeps its symbol, points and "
+"confirmed inputs."
+msgstr "选择此布局中的匹配指标。每个指标都会保留各自的品种、标记点和已确认的输入。"
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Choose saved templates to change. Templates with matching settings are hidden."
+msgstr "选择要更改的已保存模板。设置相同的模板已隐藏。"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Choose where to apply this template. Applying replaces indicators on the "
+"chosen charts and keeps symbols, intervals and drawings."
+msgstr "选择要应用此模板的图表。应用后会替换所选图表上的指标，并保留代码、周期和绘图。"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which collapsed legends to show again."
+msgstr "选择要重新显示的已收起图例。"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which legends to collapse. Indicator plots stay visible."
+msgstr "选择要收起的图例。图表上的指标仍会显示。"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Clear indicators?"
+msgstr "清除指标？"
+
+#: src/model/chart/context/mod.rs
+msgid "Clear indicators…"
+msgstr "清除指标…"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/object_tree/mod.rs
+msgid "Clear selection"
+msgstr "清除选择"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Collapse legends"
+msgstr "收起图例"
+
+#: src/model/chart/context/mod.rs
+msgid "Collapse legends…"
+msgstr "收起图例…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Commodity"
+msgstr "商品"
+
+#: src/ui/chart/settings/events.rs
+msgid "Company events are unavailable for this symbol."
+msgstr "此代码没有可用的公司事件数据。"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Company filings"
+msgstr "公司申报文件"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Compare the latest price with the previous trading day's close. A dash means "
+"the close is unavailable."
+msgstr "比较最新价格和上一交易日的收盘价。短横线表示收盘价不可用。"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Compatible only"
+msgstr "仅兼容图表"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Continuous future"
+msgstr "连续期货"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Copy all settings"
+msgstr "复制所有设置"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy chart settings"
+msgstr "复制图表设置"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy colors and canvas only. Each chart keeps its chart type."
+msgstr "仅复制颜色和画布。每张图表都将保留原有的图表类型。"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Copy selected drawings"
+msgstr "复制选中的绘图"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy settings to other charts…"
+msgstr "将设置复制到其他图表…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy symbol"
+msgstr "复制代码"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Copy table"
+msgstr "复制表格"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid ""
+"Copy the chart type, colors and canvas. Each chart keeps its symbol, interval,"
+" indicators and drawings."
+msgstr "复制图表类型、颜色和画布。每张图表都将保留原有的代码、周期、指标和绘图。"
+
+#: src/ui/workspace/studies/details.rs
+msgid "Copy to templates…"
+msgstr "复制到模板…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy {identifier}"
+msgstr "复制 {identifier}"
+
+#: src/ui/workspace/studies/copy.rs
+msgid "Copy “{name}”"
+msgstr "复制“{name}”"
+
+#: src/workspace/pine/presets.rs
+msgid "Could not read indicator presets on this device."
+msgstr "无法读取此设备上的指标预设。"
+
+#: src/ui/alert/delivery.rs
+msgid "Could not read saved alert presets."
+msgstr "无法读取已保存的提醒预设。"
+
+#: src/workspace/pine/presets.rs
+msgid "Could not save indicator presets on this device."
+msgstr "无法在此设备上保存指标预设。"
+
+#: src/workspace/quick_access.rs
+msgid "Could not save your quick access bar."
+msgstr "无法保存快捷工具栏。"
+
+#: src/ui/alert/delivery.rs
+msgid "Could not update saved alert presets."
+msgstr "无法更新已保存的提醒预设。"
+
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing sync preference."
+msgstr "无法保存绘图同步偏好设置。"
+
+#: src/ui/pine/performance.rs
+msgid "Cumulative P&L"
+msgstr "累计盈亏"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Current only"
+msgstr "仅当前"
+
+#: src/ui/alert/delivery.rs
+msgid "Custom hours · {zone}"
+msgstr "自定义时段 · {zone}"
+
+#: src/ui/chart/settings/events.rs
+msgid "D · Ex-dividend dates from Alpaca."
+msgstr "D · Alpaca 提供的除息日。"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Daily reference rates from Frankfurter"
+msgstr "Frankfurter 每日参考汇率"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Data feed"
+msgstr "数据源"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Delete preset"
+msgstr "删除预设"
+
+#: src/ui/alert/center.rs
+msgid "Delete selected alerts? ({count})"
+msgstr "删除已选提醒？（{count}）"
+
+#: src/ui/alert/delivery.rs
+msgid "Delete this preset?"
+msgstr "删除此预设？"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Delete “{name}”? Indicators already on charts will stay as they are."
+msgstr "删除“{name}”？图表上已有的指标将保持不变。"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing POC"
+msgstr "动态 POC"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing VA"
+msgstr "动态价值区"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Display only. Orders and alerts keep their original units."
+msgstr "仅更改显示方式。订单和提醒仍使用原始单位。"
+
+#: src/ui/chart/card/body.rs
+msgid "Dividend-adjusted history unavailable"
+msgstr "暂无股息调整后的历史行情"
+
+#: src/ui/pine/performance.rs
+msgid "Drawdown"
+msgstr "回撤"
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"Drawings from other feeds will stay. Select them directly to remove them."
+msgstr "其他数据源的绘图会保留。如需删除，请直接选中这些绘图。"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Dubai"
+msgstr "迪拜"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Duplicate Tab"
+msgstr "复制标签页"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"E · Reported earnings only. SEC EDGAR needs a contact email and Alpaca "
+"verifies the company."
+msgstr "E · 仅显示已公布的业绩。SEC EDGAR 需要联系邮箱，Alpaca 用于核实公司身份。"
+
+#: src/ui/settings/sec_edgar.rs
+msgid ""
+"EDGAR needs no SEC account. Local Charts sends your contact email only to the "
+"SEC with each filing request. Connect Alpaca to verify the company."
+msgstr "EDGAR 无需 SEC 账户。每次请求申报文件时，Local Charts 仅将你的联系邮箱发送给 SEC。请连接 Alpaca 以核实公司身份。"
+
+#: src/ui/chart/settings/mod.rs
+msgid ""
+"Each change updates only that setting on compatible charts. Scripts and "
+"comparisons stay on this chart."
+msgstr "每次只会在兼容的图表上更新所修改的设置。脚本和对比仅保留在当前图表上。"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Edit charts ({selected}/{total})"
+msgstr "编辑图表（{selected}/{total}）"
+
+#: src/ui/chart/settings/events.rs
+msgid "Enter a contact email for SEC filing requests."
+msgstr "请输入联系邮箱，用于向 SEC 请求申报文件。"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Enter uses the first exact match in this order. Click any result to override "
+"it."
+msgstr "按 Enter 按此顺序选择首个完全匹配项。也可直接点击其他结果。"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Equal"
+msgstr "等面积"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Expand legends"
+msgstr "展开图例"
+
+#: src/model/chart/context/mod.rs
+msgid "Expand legends…"
+msgstr "展开图例…"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 1"
+msgstr "备用 1"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 2"
+msgstr "备用 2"
+
+#: src/ui/chart/context_menu.rs
+msgid ""
+"Fit prices to the visible bars without changing the time range. Turn Auto off "
+"to pan freely."
+msgstr "根据可见 K 线调整价格轴，保持时间范围不变。关闭自动缩放即可自由平移。"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Flash changes"
+msgstr "高亮变动"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Frankfurt"
+msgstr "法兰克福"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Fund"
+msgstr "基金"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Heatmap"
+msgstr "热力图"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe"
+msgstr "在此周期隐藏"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low lines"
+msgstr "最高价和最低价线"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low price labels"
+msgstr "最高价和最低价标签"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"High-impact releases from biquote for this market’s currencies. No account "
+"needed."
+msgstr "biquote 提供的、对该市场货币影响重大的经济数据发布。无需账户。"
+
+#: src/model/chart/context/mod.rs
+msgid "Horizontal while Auto is on"
+msgstr "自动缩放时仅水平平移"
+
+#: src/ui/chart/session_menu.rs
+msgid ""
+"Includes overnight bars from IBKR when available. The trading day starts at 8 "
+"PM New York time."
+msgstr "包含 IBKR 提供的隔夜 K 线（如有）。交易日从纽约时间晚上 8 点开始。"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Indicator actions"
+msgstr "指标操作"
+
+#: src/ui/workspace/studies/view.rs
+msgid "Indicator copied"
+msgstr "已复制指标"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator name labels"
+msgstr "指标名称标签"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Indicator presets"
+msgstr "指标预设"
+
+#: src/workspace/pine/presets.rs
+msgid ""
+"Indicator presets changed in another tab. Reopen the indicator settings and "
+"try again."
+msgstr "另一标签页中的指标预设已更改。请重新打开指标设置后重试。"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator value labels"
+msgstr "指标数值标签"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Industry"
+msgstr "行业"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Inputs in status line"
+msgstr "状态栏显示参数"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Instrument"
+msgstr "交易品种"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Issuer"
+msgstr "发行人"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Keep drags horizontal while Auto is on for the selected charts."
+msgstr "所选图表开启自动缩放时仅可水平拖动。"
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep drawings only on this chart?"
+msgstr "仅在此图表上保留绘图？"
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep here only"
+msgstr "仅在此处保留"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Keep new drawings on this chart."
+msgstr "在此图表上保留新绘图。"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Labels on price scale"
+msgstr "价格轴标签"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Last day change values"
+msgstr "当日涨跌"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Listing exchange"
+msgstr "上市交易所"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Loading {target} rates. Showing {native}."
+msgstr "正在加载 {target} 汇率。当前显示 {native}。"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Local"
+msgstr "本地时间"
+
+#: src/ui/fundamentals/message.rs
+msgid "Local storage for company data is unavailable."
+msgstr "公司数据的本地存储不可用。"
+
+#: src/ui/chart/settings/events.rs
+msgid "Local storage for company events is unavailable."
+msgstr "公司事件的本地存储不可用。"
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio"
+msgstr "锁定价格与 K 线比例"
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio ({ratio})"
+msgstr "锁定价格与 K 线比例 ({ratio})"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Logo"
+msgstr "标志"
+
+#: src/ui/settings/clock/mod.rs
+msgid "London"
+msgstr "伦敦"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Look up recent and popular stocks while connected and idle. This uses no quote"
+" subscriptions."
+msgstr "连接空闲时查找近期和热门股票，不占用行情订阅。"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Los Angeles"
+msgstr "洛杉矶"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Market Flow"
+msgstr "市场资金流"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Match US stocks across feeds"
+msgstr "跨数据源匹配美股"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Missing history"
+msgstr "缺少历史数据"
+
+#: src/model/chart/context/mod.rs
+msgid "More settings…"
+msgstr "更多设置…"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Moscow"
+msgstr "莫斯科"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to left"
+msgstr "将价格轴移到左侧"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to right"
+msgstr "将价格轴移到右侧"
+
+#: src/model/chart/context/mod.rs
+msgid "Move tables below chart"
+msgstr "将表格移到图表下方"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid "Move tables to chart"
+msgstr "将表格移到图表上"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Multiplier"
+msgstr "乘数"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Mumbai"
+msgstr "孟买"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name A–Z"
+msgstr "按名称 A–Z"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name Z–A"
+msgstr "按名称 Z–A"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "New Window"
+msgstr "新建窗口"
+
+#: src/ui/settings/clock/mod.rs
+msgid "New York"
+msgstr "纽约"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Newest edits in history"
+msgstr "最近编辑优先"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No currency conversion for this market."
+msgstr "此市场不支持货币换算。"
+
+#: src/ui/chart/settings/events.rs
+msgid "No economic calendar is available for this symbol."
+msgstr "此代码没有可用的经济日历。"
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid ""
+"No exact match from your selected feeds. Use the arrows or click a result to "
+"choose another listing."
+msgstr "所选数据源中没有完全匹配项。请使用方向键或点击其他结果。"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"No other chart can use this currency. Check the price units, scale modes and "
+"exchange rates."
+msgstr "其他图表均无法使用此货币。请检查价格单位、刻度模式和汇率。"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No recent {target} rate. Showing {native}."
+msgstr "暂无近期的 {target} 汇率。当前显示 {native}。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"No reusable changes yet. Choose All settings to copy the current inputs and "
+"style."
+msgstr "还没有可复用的更改。选择“全部设置”可复制当前输入和样式。"
+
+#: src/ui/alert/delivery.rs
+msgid "Notification schedule"
+msgstr "通知时段"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Oldest edits in history"
+msgstr "最早编辑优先"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On all charts"
+msgstr "已在所有图表上"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On some charts"
+msgstr "已在部分图表上"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Only edited fields change on existing indicators. New copies get all settings."
+msgstr "现有指标仅更改编辑过的字段。新副本使用全部设置。"
+
+#: src/ui/alert/center.rs
+msgid "Only the selected alerts are removed. Trigger history is kept."
+msgstr "只会删除选中的提醒，触发历史记录将保留。"
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Only this indicator will change in the listed templates. Open charts stay "
+"unchanged."
+msgstr "仅更改所列模板中的此指标。已打开的图表保持不变。"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Option"
+msgstr "期权"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Original currency"
+msgstr "原始货币"
+
+#: src/model/chart/context/mod.rs
+msgid "Original dates and prices"
+msgstr "原始日期和价格"
+
+#: src/ui/alert/center.rs
+msgid "Outside notification hours"
+msgstr "不在通知时段内"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Outside these hours, sounds, banners and desktop notifications are muted. "
+"Alerts still trigger, including one-time alerts. History and webhooks "
+"continue."
+msgstr "在这些时段以外，声音、横幅和桌面通知将关闭。提醒仍会触发，包括一次性提醒。历史记录和 Webhook 仍然有效。"
+
+#: src/model/chart/context/mod.rs
+msgid "Panning"
+msgstr "平移"
+
+#: src/model/chart/context/mod.rs
+msgid "Paste drawings at"
+msgstr "粘贴绘图位置"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Pasted {count}. Skipped {skipped} without a matching indicator pane."
+msgstr "已粘贴 {count} 个。因没有对应指标窗格，跳过了 {skipped} 个。"
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Pin screen"
+msgstr "固定筛选器"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Pin {tool}"
+msgstr "固定{tool}"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Plus button"
+msgstr "加号按钮"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Point value"
+msgstr "每点价值"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price label"
+msgstr "盘前、盘后和隔夜价格标签"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price line"
+msgstr "盘前、盘后和隔夜价格线"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Preload IBKR tickers"
+msgstr "预加载 IBKR 代码"
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Preset name"
+msgstr "预设名称"
+
+#: src/ui/alert/delivery.rs
+msgid "Preset saved."
+msgstr "预设已保存。"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Prevent overlapping labels"
+msgstr "避免标签重叠"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close label"
+msgstr "前收盘价标签"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close line"
+msgstr "前收盘价线"
+
+#: src/ui/chart/card/currency/mod.rs
+#: src/workspace/chart/context/currency.rs
+msgid "Price scale currency"
+msgstr "价格刻度货币"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Price scale on the left"
+msgstr "价格轴在左侧"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Price × volume"
+msgstr "价格 × 成交量"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Primary feed"
+msgstr "首选数据源"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Purple and gold"
+msgstr "紫色和金色"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Quick access bar"
+msgstr "快捷工具栏"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Red and green"
+msgstr "红色和绿色"
+
+#: src/ui/shortcut/custom.rs
+msgid "Reload charts in this tab"
+msgstr "重新加载此标签页中的图表"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Reload presets"
+msgstr "重新加载预设"
+
+#: src/workspace/chart/live.rs
+msgid "Reloading charts in this tab…"
+msgstr "正在重新加载此标签页中的图表…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Reloading discards unsaved preset changes. Your indicator edits stay here."
+msgstr "重新加载会丢弃未保存的预设更改。对指标的修改会保留。"
+
+#: src/workspace/drawing/guard.rs
+msgid "Remove drawings from other feeds?"
+msgstr "删除其他数据源的绘图？"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Remove from charts"
+msgstr "从图表移除"
+
+#: src/model/chart/context/mod.rs
+msgid "Remove indicators and comparisons…"
+msgstr "移除指标和对比品种…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Rename preset"
+msgstr "重命名预设"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Rename screen"
+msgstr "重命名筛选器"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Reopen Closed Chart"
+msgstr "重新打开已关闭的图表"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators and cancel unfinished setups on the selected charts? Undo "
+"can restore applied indicators only."
+msgstr "替换所选图表上的指标并取消未完成的设置？撤销操作只能恢复已应用的指标。"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators on the selected charts? You can undo the changes together."
+msgstr "替换所选图表上的指标？可以一次撤销所有更改。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Replace “{name}” with the current inputs and style?"
+msgstr "用当前输入和样式替换“{name}”？"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset labels"
+msgstr "重置标签"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset lines"
+msgstr "重置线条"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Reset to defaults"
+msgstr "恢复默认值"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Restart Local Charts"
+msgstr "重启 Local Charts"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Restore each selected chart’s original price currency. Orders and alerts "
+"stay unchanged."
+msgstr "恢复每个所选图表的原始计价货币。订单和提醒保持不变。"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Restore original currencies…"
+msgstr "恢复原始货币…"
+
+#: src/model/indicators/profile.rs
+msgid "Rows {size} · {volume}"
+msgstr "行数 {size} · {volume}"
+
+#: src/ui/chart/settings/events.rs
+msgid "S · Effective split dates from Alpaca."
+msgstr "S · Alpaca 提供的拆股生效日。"
+
+#: src/ui/fundamentals/message.rs
+msgid "SEC EDGAR declined the request. Check your contact email."
+msgstr "SEC EDGAR 拒绝了请求。请检查联系邮箱。"
+
+#: src/model/chart/context/mod.rs
+msgid "Same position on screen"
+msgstr "屏幕上的相同位置"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save as…"
+msgstr "另存为…"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save desktop notifications, sound and schedule locally. The script, inputs, "
+"message and webhooks stay with the alert."
+msgstr "将桌面通知、声音和时段保存在本机。脚本、输入参数、消息和 Webhook 仍与原提醒关联。"
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save preset"
+msgstr "保存预设"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save the condition, percentage, frequency, sound and schedule locally. Enter a"
+" fresh price for each symbol. Notes and webhooks stay with the alert."
+msgstr "将条件、百分比、频率、声音和时段保存在本机。请为每个品种重新输入价格。备注和 Webhook 仍与原提醒关联。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save the current inputs and style to reuse them on this indicator."
+msgstr "保存当前输入和样式，以便在此指标上重复使用。"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Scales and lines"
+msgstr "坐标轴和线条"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Search columns"
+msgstr "搜索列"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Search time zones"
+msgstr "搜索时区"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Select a preset to load it. Star one for new copies of this indicator."
+msgstr "选择一个预设即可加载。将其标星，今后添加此指标时会自动使用该预设。"
+
+#: src/model/chart/context/mod.rs
+msgid "Select all drawings"
+msgstr "全选绘图"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Select matches"
+msgstr "选择匹配项"
+
+#: src/ui/chart/settings/events.rs
+msgid "Set up Alpaca"
+msgstr "设置 Alpaca"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Show Buy/Sell buttons"
+msgstr "显示买入和卖出按钮"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show bar volume unless the Volume indicator already displays it."
+msgstr "仅在成交量指标未显示时显示该柱的成交量。"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in every layout."
+msgstr "在所有布局的匹配图表上显示新绘图。"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in this layout."
+msgstr "在此布局的匹配图表上显示新绘图。"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Show prices in {currency} on the selected scales. Only compatible charts with "
+"current rates are listed. Orders and alerts stay unchanged."
+msgstr "在所选刻度上以 {currency} 显示价格。列表中仅包含汇率有效的兼容图表。订单和提醒保持不变。"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show shortcuts to the order ticket when trading is available. Opening a ticket"
+" never places an order."
+msgstr "交易可用时显示订单面板快捷按钮。打开面板不会提交订单。"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid ""
+"Show synced drawings on other feeds for the same verified US listing. Edits "
+"affect the original. Turn this off to hide those drawings."
+msgstr "在其他数据源上显示同一已验证美股的同步绘图。编辑也会更改原始绘图。关闭此选项可隐藏这些绘图。"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show the title and watchlist star. Data warnings stay visible."
+msgstr "显示标题和自选列表星标。数据警告始终可见。"
+
+#: src/ui/chart/settings/events.rs
+msgid "Sign in to Alpaca or add your API keys."
+msgstr "登录 Alpaca 或添加你的 API 密钥。"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Singapore"
+msgstr "新加坡"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Some sizes are unavailable. Tiles on this page use equal areas."
+msgstr "缺少部分面积计算数据，本页各区块面积相同。"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Sort drawings"
+msgstr "绘图排序"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Stacking order"
+msgstr "图层顺序"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Stop using for new indicators"
+msgstr "不再用于新指标"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Sydney"
+msgstr "悉尼"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/card/header.rs
+msgid "Symbol actions"
+msgstr "品种操作"
+
+#: src/model/chart/canvas/mod.rs
+msgid "Symbol and name"
+msgstr "代码和名称"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Symbol info"
+msgstr "品种信息"
+
+#: src/model/chart/context/mod.rs
+msgid "Symbol info…"
+msgstr "品种信息…"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Symbol name label"
+msgstr "品种名称标签"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Symbol title"
+msgstr "商品名称"
+
+#: src/ui/settings/clock/mod.rs
+msgid "São Paulo"
+msgstr "圣保罗"
+
+#: src/workspace/quick_access.rs
+msgid "TRD"
+msgstr "TRD"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Table {number}"
+msgstr "表格 {number}"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Target must follow the start"
+msgstr "目标时间必须晚于开始时间"
+
+#: src/ui/alert/delivery.rs
+msgid "That preset changed. Review the latest version."
+msgstr "此预设已更改。请查看最新版本。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "The available indicators changed. Check your selection again."
+msgstr "可用指标已更改。请重新检查所选项。"
+
+#: src/workspace/chart/context/legends.rs
+#: src/workspace/chart/context/mod.rs
+#: src/workspace/chart/context/profile.rs
+msgid "The chart list changed. Choose the charts again."
+msgstr "图表列表已更改。请重新选择图表。"
+
+#: src/workspace/drawing/guard.rs
+msgid "The drawings changed while you were deciding. Select them again."
+msgstr "绘图已发生变化。请重新选择。"
+
+#: src/ui/chart/card/body.rs
+msgid ""
+"The feed did not return complete adjusted prices. Turn off dividend adjustment"
+" to see the original bars."
+msgstr "数据源返回的调整后价格不完整。请关闭股息调整以查看原始 K 线。"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "The market is active outside this chart’s selected hours."
+msgstr "市场正在交易，当前时间不在此图表选定的时段内。"
+
+#: src/workspace/drawing/guard.rs
+msgid "The new sync mode will also apply to the originals on the other feed."
+msgstr "新的同步模式也会应用到其他数据源上的原始绘图。"
+
+#: src/model/indicators/catalog.rs
+msgid ""
+"The profile follows the visible bars as you pan or zoom. Each bar’s volume "
+"is spread across its price range. The point of control marks the busiest row. "
+"Price-level totals are estimates."
+msgstr "平移或缩放图表时，成交量分布会根据可见 K 线更新。每根 K 线的成交量分摊到其价格区间内。控制点标记成交量最大的行。各价位的总成交量为估算值。"
+
+#: src/workspace/chart/context/legends.rs
+msgid ""
+"This clears indicators and strategies on the selected charts. Drawings, "
+"alerts, comparisons and saved scripts stay. You can undo it in one step."
+msgstr "将清除所选图表上的指标和策略。绘图、提醒、对比品种和已保存的脚本都会保留。一次撤销即可恢复。"
+
+#: src/workspace/undo.rs
+msgid ""
+"This edit includes a drawing hidden on another feed. Check your drawing sync "
+"settings."
+msgstr "此次编辑涉及其他数据源中已隐藏的绘图。请检查绘图同步设置。"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "This indicator needs a chart with volume."
+msgstr "此指标需要带有成交量数据的图表。"
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"This removes the originals from their other feed and keeps the drawings only "
+"on this chart."
+msgstr "这将删除其他数据源上的原始绘图，仅在此图表上保留这些绘图。"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "This table exceeds the 4 MB copy limit."
+msgstr "此表格超出了 4 MB 的复制限制。"
+
+#: src/ui/pine/chart_render.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid ""
+"This table is too large to display. Reduce the number of rows or columns."
+msgstr "此表格过大，无法显示。请减少行数或列数。"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Tick size"
+msgstr "最小变动价位"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Tile sizes use a compressed scale within each page."
+msgstr "每页均使用压缩比例显示区块面积。"
+
+#: src/model/chart/context/mod.rs
+msgid "Title format"
+msgstr "标题格式"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Tokyo"
+msgstr "东京"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Tool type"
+msgstr "工具类型"
+
+#: src/ui/pine/performance.rs
+msgid "Trade {trade}"
+msgstr "第 {trade} 笔交易"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Under Market Data → SEC EDGAR, enter a contact email. It goes only to "
+"sec.gov with filing requests. SEC EDGAR is free and needs no account or API "
+"key.\n"
+"Connect Alpaca to verify companies and load dividends and splits. Keep your "
+"preferred price feed. Chart Settings → Events shows the status of each "
+"marker. Earnings dates come from published filings."
+msgstr "在“行情数据 → SEC EDGAR”中输入联系邮箱。请求申报文件时，该邮箱仅发送至 sec.gov。SEC EDGAR 免费，无需账户或 API 密钥。\n连接 Alpaca 可核实公司身份并加载股息和拆股信息。你可以继续使用首选行情源。“图表设置 → 事件”显示各标记的状态。财报日期来自已公布的申报文件。"
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Unpin screen"
+msgstr "取消固定筛选器"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Unpin {tool}"
+msgstr "取消固定{tool}"
+
+#: src/model/indicators/catalog.rs
+msgid "Up and down volume by price for the bars in view."
+msgstr "按价格显示可见 K 线的上涨和下跌成交量。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Update preset"
+msgstr "更新预设"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Use 23-hour session"
+msgstr "使用 23 小时交易时段"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Use 24-hour time. An earlier end continues overnight. Equal times allow the "
+"whole day."
+msgstr "请使用 24 小时制。若结束时间早于开始时间，则延续到次日。起止时间相同表示全天。"
+
+#: src/model/chart/context/mod.rs
+msgid "Use a regular price scale and equal-width bars to lock this ratio."
+msgstr "使用常规价格轴和等宽 K 线即可锁定此比例。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use a unique name of 1 to 80 characters without control characters."
+msgstr "请使用 1 到 80 个字符的唯一名称，不能包含控制字符。"
+
+#: src/workspace/drawing/guard.rs
+msgid "Use drawings from the same feed and sync mode for this group."
+msgstr "请使用数据源和同步模式都相同的绘图创建此组。"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Use for new indicators"
+msgstr "用于新指标"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use preferred preset with saved templates"
+msgstr "对已保存模板使用首选预设"
+
+#: src/workspace/quick_access.rs
+msgid "Use the prices from your feed without a dividend adjustment."
+msgstr "使用数据源价格，不进行股息调整。"
+
+#: src/ui/alert/delivery.rs
+msgid "Use up to 64 characters."
+msgstr "最多可输入 64 个字符。"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Uses the feed’s price step when available. Rows expand to keep the profile "
+"within {count} rows."
+msgstr "优先使用数据源的最小价格变动单位。必要时会增大行高，将分布限制在 {count} 行内。"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area"
+msgstr "价值区"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area down"
+msgstr "价值区下跌量"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area high"
+msgstr "价值区上沿"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area low"
+msgstr "价值区下沿"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area up"
+msgstr "价值区上涨量"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area volume (%)"
+msgstr "价值区成交量 (%)"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values"
+msgstr "数值"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values in status line"
+msgstr "状态栏显示数值"
+
+#: src/ui/workspace/studies/details.rs
+msgid "Visible"
+msgstr "可见"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Volume profile"
+msgstr "成交量分布"
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid "Waiting for {feed}…"
+msgstr "正在等待{feed}…"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Width (%)"
+msgstr "宽度 (%)"
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"Your selection includes drawings from another feed. Removing them also deletes"
+" the originals on every synced chart."
+msgstr "您选择的绘图中有些来自其他数据源。删除后，所有同步图表上的原始绘图也会一并删除。"
+
+#: src/ui/alert/delivery.rs
+msgid "{days} · {start}–{end} · {zone}"
+msgstr "{days} · {start}–{end} · {zone}"
+
+#: src/service/provider_message.rs
+msgid ""
+"{provider} declined the extra overnight feed. The 23-hour session uses "
+"exchange data from 9 PM to 8 PM New York time."
+msgstr "{provider} 拒绝提供额外的夜盘行情。23 小时交易时段使用纽约时间晚上 9 点至次日晚上 8 点的交易所行情。"
+
+#: src/model/indicators/profile.rs
+msgid "{size} ticks per row · {volume}"
+msgstr "每行 {size} 跳 · {volume}"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "price scale button"
+msgid "Auto"
+msgstr "自动"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "short price scale button"
+msgid "A"
+msgstr "自"

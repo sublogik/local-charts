@@ -177,6 +177,98 @@ fn the_snapshot_keeps_the_chart_the_price_and_the_time_of_the_click() {
 }
 
 #[test]
+fn status_menu_edits_the_clicked_chart_then_copies_only_to_selected_markets() {
+    use crate::model::chart::canvas::{StatusItem, TitleFormat};
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.);
+    let second = rig.chart("ETHUSDT", 50.);
+    let third = rig.another_chart("BTCUSDT", 100.);
+    rig.workspace
+        .open_context_menu(first, ContextRequest::status_line(pos2(10., 10.)));
+    let context = rig.workspace.context.menu.take().unwrap().context;
+    assert_eq!(context.target, Target::StatusLine);
+    // Symbol actions use this chart's last displayed close. A header
+    // click still has no chart coordinate or candle time.
+    assert_eq!((context.price, context.time_ms), (Some(100.), None));
+    rig.run(
+        context.clone(),
+        Command::SetTitleFormat(TitleFormat::SymbolAndName),
+    );
+    rig.run(
+        context.clone(),
+        Command::ToggleStatus(StatusItem::SymbolTitle),
+    );
+    assert!(
+        !rig.chart_mut(first)
+            .chart
+            .appearance()
+            .canvas
+            .status_line
+            .symbol_title
+    );
+    assert!(
+        rig.chart_mut(second)
+            .chart
+            .appearance()
+            .canvas
+            .status_line
+            .symbol_title
+    );
+    rig.chart_mut(second).chart.appearance_mut().axis_decimals = Some(7);
+    rig.run(context.clone(), Command::ApplyStatusLine);
+    let (origin, setting, initial) = rig.workspace.context.apply_targets.take().unwrap();
+    assert_eq!(initial.selected(), [first]);
+    let mut subset = rig
+        .workspace
+        .chart_selection(first, |chart| chart.id != third);
+    subset.select_all();
+    rig.workspace
+        .apply_preference(origin, setting, &subset.selected());
+    let other = rig.chart_mut(second).chart.appearance();
+    assert!(!other.canvas.status_line.symbol_title);
+    assert_eq!(
+        other.canvas.status_line.title_format,
+        TitleFormat::SymbolAndName
+    );
+    assert_eq!(
+        rig.chart_mut(third)
+            .chart
+            .appearance()
+            .canvas
+            .status_line
+            .title_format,
+        TitleFormat::Name
+    );
+    assert_eq!(other.axis_decimals, Some(7));
+    assert!(
+        rig.chart_mut(third)
+            .chart
+            .appearance()
+            .canvas
+            .status_line
+            .symbol_title
+    );
+    let mut all = initial;
+    all.select_all();
+    rig.workspace
+        .finish_preference_targets(origin, setting, &all);
+    assert!(
+        !rig.chart_mut(third)
+            .chart
+            .appearance()
+            .canvas
+            .status_line
+            .symbol_title
+    );
+    rig.run(context, Command::OpenStatusSettings);
+    assert_eq!(rig.workspace.settings_chart, Some(first));
+    assert_eq!(
+        rig.workspace.settings_state.tab,
+        chart_settings::Tab::StatusLine
+    );
+}
+
+#[test]
 fn a_new_right_click_replaces_the_open_menu() {
     let mut rig = Rig::new();
     let first = rig.chart("BTCUSDT", 100.0);
@@ -456,6 +548,60 @@ fn the_last_prices_label_and_line_toggle_apart_on_the_clicked_chart_only() {
     assert_eq!(shown(&mut rig, second), (true, true));
     rig.run(context, Command::ToggleLastPriceLabel);
     assert_eq!(shown(&mut rig, first), (true, false));
+}
+
+#[test]
+fn panning_targets_only_the_selected_charts_and_undo_keeps_their_scales() {
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.);
+    let second = rig.chart("ETHUSDT", 50.);
+    let third = rig.another_chart("BTCUSDT", 80.);
+    let mut context = rig.open(first, 100.);
+    context.target = Target::PriceAxis;
+    let free = |rig: &mut Rig, id| rig.chart_mut(id).chart.appearance().canvas.always_free_pan;
+    rig.run(context.clone(), Command::SetFreePan(true));
+    assert!(free(&mut rig, first) && !free(&mut rig, second) && !free(&mut rig, third));
+    rig.run(context.clone(), Command::ApplyPanning);
+    let (origin, change, mut selection) = rig.workspace.context.apply_targets.take().unwrap();
+    assert_eq!(selection.len(), 3);
+    let steps = rig.workspace.history.steps();
+    selection.set_selected(third, false);
+    rig.workspace
+        .finish_preference_targets(origin, change, &selection);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert!(free(&mut rig, first) && free(&mut rig, second) && !free(&mut rig, third));
+    let saved = rig.chart_mut(second).persisted();
+    assert!(
+        Chart::from_session(saved, Timeframe::DAY_1)
+            .chart
+            .appearance()
+            .canvas
+            .always_free_pan
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert!(free(&mut rig, first) && !free(&mut rig, second) && !free(&mut rig, third));
+    rig.chart_mut(second)
+        .chart
+        .appearance_mut()
+        .canvas
+        .scale_left = true;
+    selection.select_all();
+    rig.workspace
+        .finish_preference_targets(origin, change, &selection);
+    assert!(free(&mut rig, first) && free(&mut rig, second) && free(&mut rig, third));
+    assert!(rig.chart_mut(second).chart.appearance().canvas.scale_left);
+    rig.run(context.clone(), Command::ToggleAxis(AxisOption::ScaleLeft));
+    rig.run(
+        context.clone(),
+        Command::ToggleAxis(AxisOption::HighLowLine),
+    );
+    assert!(rig.chart_mut(first).chart.appearance().canvas.high_low_line);
+    rig.run(context, Command::OpenAxisSettings);
+    assert_eq!(rig.workspace.settings_chart, Some(first));
+    assert_eq!(
+        rig.workspace.settings_state.tab,
+        chart_settings::Tab::Scales
+    );
 }
 
 #[test]
@@ -785,6 +931,72 @@ fn pasting_on_the_chart_it_came_from_keeps_the_times_and_lands_a_little_higher()
 }
 
 #[test]
+fn cross_feed_paste_keeps_amd_anchors_and_both_placements_can_be_chosen() {
+    let mut rig = Rig::new();
+    let source = rig.chart("BTCUSDT", 100.);
+    let target = rig.chart("ETHUSDT", 100.);
+    for (id, feed) in [(source, DataSource::Yahoo), (target, DataSource::Ibkr)] {
+        let chart = rig.chart_mut(id);
+        chart.source = feed;
+        chart.symbol = "AMD".to_owned();
+    }
+    draw_plot(&mut rig, source, (0., 300.));
+    draw_plot(&mut rig, target, (1000., 1600.));
+    *rig.chart_mut(source).drawings.shown_mut() = vec![rectangle(1, 3 * DAY)];
+    let original = rectangle(1, 3 * DAY).anchors().to_vec();
+    copy_and_paste(&mut rig, source, target);
+    assert_eq!(anchors_of(&mut rig, target), original);
+    let context = rig.open(target, 1200.);
+    rig.run(context, Command::PasteScreen);
+    assert!((anchors_of(&mut rig, target)[0].price - 1200.).abs() < 0.01);
+    rig.chart_mut(target).symbol = "TSLA".to_owned();
+    let context = rig.open(target, 1200.);
+    rig.run(context, Command::PasteOriginal);
+    assert_eq!(anchors_of(&mut rig, target), original);
+}
+
+#[test]
+fn pane_drawings_follow_matching_studies_without_leaking_their_source_on_copy() {
+    let mut rig = Rig::new();
+    let a = rig.chart("AAPL", 100.);
+    let b = rig.chart("AMD", 100.);
+    let private_source = "//@version=6\nindicator('Private calculation')\nplot(close)";
+    let src = rig
+        .chart_mut(a)
+        .chart
+        .add_pine_instance(None, "Test", private_source);
+    rig.chart_mut(b).chart.add_pine_instance(
+        None,
+        "Other",
+        "//@version=6\nindicator('other')\nplot(1)",
+    );
+    let mut tagged = rectangle(1, 3 * DAY);
+    tagged.set_pane(Some(src));
+    let main = rectangle(2, 4 * DAY);
+    let clip = DrawingClip::copy("AAPL", [&tagged, &main])
+        .unwrap()
+        .with_panes(rig.chart_mut(a).chart.pine_instances());
+    let text = clip.encode().unwrap();
+    assert!(!text.contains("Private calculation"));
+    let decoded = DrawingClip::decode(&text).unwrap();
+    let (partial, missing) = decoded
+        .match_panes(rig.chart_mut(b).chart.pine_instances(), false)
+        .unwrap();
+    assert_eq!((partial.count(), missing), (1, 1));
+    let dest = rig
+        .chart_mut(b)
+        .chart
+        .add_pine_instance(None, "Different title", private_source);
+    let (mapped, missing) = decoded
+        .match_panes(rig.chart_mut(b).chart.pine_instances(), false)
+        .unwrap();
+    assert_eq!(missing, 0);
+    let drawings = mapped.placed(false, 3, &[dest], |_, a| a).unwrap();
+    assert_eq!(drawings[0].pane(), Some(dest));
+    assert_eq!(drawings[1].pane(), None);
+}
+
+#[test]
 fn pasting_on_another_market_keeps_the_place_on_screen() {
     let mut rig = Rig::new();
     let source = rig.chart("BTCUSDT", 100.0);
@@ -797,9 +1009,9 @@ fn pasting_on_another_market_keeps_the_place_on_screen() {
     copy_and_paste(&mut rig, source, target);
 
     let pasted = anchors_of(&mut rig, target);
-    // A third of 600 above 1000, and 40 points (80 on this scale) higher.
-    assert!((pasted[0].price - 1_280.0).abs() < 0.01, "{pasted:?}");
-    assert!((pasted[1].price - 1_300.0).abs() < 0.01, "{pasted:?}");
+    // A third of 600 above 1000. Only duplicating in place uses a lift.
+    assert!((pasted[0].price - 1_200.0).abs() < 0.01, "{pasted:?}");
+    assert!((pasted[1].price - 1_220.0).abs() < 0.01, "{pasted:?}");
     assert!((pasted[0].time_ms - 3 * DAY).abs() <= 100, "{pasted:?}");
 }
 
@@ -817,16 +1029,27 @@ fn removing_indicators_asks_first_and_undo_brings_them_back() {
         assert_eq!(id, 1);
     }
     let context = rig.open(chart, 100.0);
-    rig.run(context, Command::RemoveIndicators);
-    assert_eq!(rig.workspace.context.confirm_remove_indicators, Some(chart));
+    rig.run(
+        context,
+        Command::Legends(chart::context::LegendAction::Clear),
+    );
+    assert_eq!(
+        rig.workspace
+            .context
+            .legend_action
+            .as_ref()
+            .unwrap()
+            .selection
+            .selected(),
+        [chart]
+    );
     assert_eq!(
         rig.chart_mut(chart).chart.pine_instances().len(),
         1,
         "nothing yet"
     );
 
-    // What the confirmation does on Remove All.
-    rig.workspace.remove_all_indicators(chart);
+    rig.workspace.finish_legend_action(true);
     assert!(rig.chart_mut(chart).chart.pine_instances().is_empty());
     rig.workspace.undo(&rig.ctx);
     let restored = rig.chart_mut(chart);
@@ -836,6 +1059,494 @@ fn removing_indicators_asks_first_and_undo_brings_them_back() {
     assert_eq!(restored.chart.pine_instances()[0].name, "My script");
     rig.workspace.redo(&rig.ctx);
     assert!(rig.chart_mut(chart).chart.pine_instances().is_empty());
+}
+
+#[test]
+fn legend_actions_follow_the_grid_not_the_solo_view_and_undo_in_one_step() {
+    use chart::context::LegendAction;
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.);
+    let second = rig.another_chart("BTCUSDT", 100.);
+    let third = rig.chart("ETHUSDT", 70.);
+    rig.chart_mut(first).own_timeframe = Some(Timeframe::MINUTE_1);
+    rig.chart_mut(second).own_timeframe = Some(Timeframe::MINUTE_15);
+    rig.chart_mut(third).chart.set_legend_collapsed(true);
+    for chart in &mut rig.workspace.charts {
+        chart.indicators.show_volume = true;
+    }
+    let mut other = Rig::new();
+    let other_chart = other.chart("BTCUSDT", 100.);
+    rig.workspace.solo_chart = true;
+    let mut request = rig.open(first, 100.);
+    request.target = Target::Legends;
+    let steps = rig.workspace.history.steps();
+    rig.run(request, Command::Legends(LegendAction::Collapse));
+    let selection = &mut rig
+        .workspace
+        .context
+        .legend_action
+        .as_mut()
+        .unwrap()
+        .selection;
+    assert_eq!(selection.selected(), [first]);
+    let rows = selection.choices();
+    assert_eq!(rows.len(), 2);
+    assert_ne!(rows[0].interval, rows[1].interval);
+    assert_ne!(rows[0].index, rows[1].index);
+    selection.select_all();
+    rig.workspace.finish_legend_action(true);
+    assert!(
+        rig.workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.legend_collapsed() && c.indicators.show_volume)
+    );
+    assert!(!other.chart_mut(other_chart).chart.legend_collapsed());
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    let saved = rig.chart_mut(second).persisted();
+    assert!(
+        Chart::from_session(saved, Timeframe::DAY_1)
+            .chart
+            .legend_collapsed()
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert!(!rig.chart_mut(first).chart.legend_collapsed());
+    assert!(!rig.chart_mut(second).chart.legend_collapsed());
+    assert!(rig.chart_mut(third).chart.legend_collapsed());
+    rig.workspace.redo(&rig.ctx);
+    rig.workspace
+        .start_legend_action(first, LegendAction::Expand);
+    let selection = &mut rig
+        .workspace
+        .context
+        .legend_action
+        .as_mut()
+        .unwrap()
+        .selection;
+    selection.set_selected(third, true);
+    rig.workspace.finish_legend_action(true);
+    assert!(!rig.chart_mut(first).chart.legend_collapsed());
+    assert!(rig.chart_mut(second).chart.legend_collapsed());
+    assert!(!rig.chart_mut(third).chart.legend_collapsed());
+}
+
+#[test]
+fn legend_clear_keeps_a_compared_symbol_moved_into_a_script_pane() {
+    use chart::context::LegendAction;
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.);
+    let Some(crate::model::overlay::AddOutcome::Added(id)) = rig.workspace.add_overlay(
+        chart,
+        InstrumentId::new(DataSource::Binance, "ETHUSDT"),
+        None,
+    ) else {
+        panic!("expected an overlay")
+    };
+    assert!(rig.workspace.move_overlay_to_pane(chart, id));
+    let symbol = rig.chart_mut(chart).chart.pine_instances().to_vec();
+    assert_eq!(legends::comparisons(rig.chart_mut(chart)), 1);
+    assert_eq!(legends::studies(rig.chart_mut(chart)), 0);
+    rig.chart_mut(chart)
+        .chart
+        .add_pine_instance(None, "Extra", "plot(close)");
+    rig.workspace
+        .start_legend_action(chart, LegendAction::Clear);
+    rig.workspace.finish_legend_action(true);
+    assert_eq!(
+        rig.chart_mut(chart).chart.pine_instances(),
+        symbol.as_slice()
+    );
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(chart).chart.pine_instances().len(), 2);
+    rig.workspace.redo(&rig.ctx);
+    assert_eq!(
+        rig.chart_mut(chart).chart.pine_instances(),
+        symbol.as_slice()
+    );
+    rig.workspace.remove_all_indicators(chart);
+    assert!(rig.chart_mut(chart).chart.pine_instances().is_empty());
+}
+
+#[test]
+fn legend_clear_counts_a_standalone_visible_range_profile_and_restores_its_custom_style() {
+    use chart::context::LegendAction;
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.);
+    let config = &mut rig.chart_mut(chart).indicators;
+    config.visible_volume_profile = true;
+    config.profile.rows = 37;
+    let before = *config;
+    assert_eq!(legends::studies(rig.chart_mut(chart)), 1);
+    rig.workspace
+        .start_legend_action(chart, LegendAction::Clear);
+    rig.workspace.finish_legend_action(true);
+    assert_eq!(legends::studies(rig.chart_mut(chart)), 0);
+    assert_eq!(rig.chart_mut(chart).indicators.profile.rows, 37);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(chart).indicators, before);
+}
+
+#[test]
+fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.);
+    let second = rig.chart("ETHUSDT", 50.);
+    let third = rig.chart("SOLUSDT", 38.);
+    let key = IndicatorKey::BuiltIn(BuiltIn::Vrvp);
+    let item = TreeKey::Indicator(key);
+    rig.workspace
+        .apply_indicator_action(first, &Action::Add(BuiltIn::Vrvp));
+    rig.workspace
+        .apply_indicator_action(second, &Action::Add(BuiltIn::Ema));
+    rig.workspace
+        .apply_tree_action(&rig.ctx, first, TreeAction::ToggleShown(item));
+    let config = rig.chart_mut(first).indicators;
+    assert!(config.hide_volume_profile && config.visible_volume_profile);
+    let facts = rig.workspace.indicator_facts(first, key).unwrap();
+    assert!(facts.has_settings && !facts.visible);
+    let mut menu = rig.open(first, 100.);
+    menu.target = Target::Indicator { key };
+    rig.run(menu, Command::IndicatorSettings(key));
+    let draft = rig.workspace.context.profile_editor.as_mut().unwrap();
+    assert_eq!(draft.targets.selected(), [first]);
+    draft.draft.profile.rows = 35;
+    rig.workspace.finish_profile_settings(false);
+    assert_eq!(rig.chart_mut(first).indicators, config);
+    rig.workspace
+        .apply_tree_action(&rig.ctx, first, TreeAction::Settings(item));
+    let steps = rig.workspace.history.steps();
+    let draft = rig.workspace.context.profile_editor.as_mut().unwrap();
+    draft.targets.set_selected(second, true);
+    draft.draft.profile.rows = 47;
+    draft.draft.profile.right = true;
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert!(rig.chart_mut(first).indicators.hide_volume_profile);
+    assert_eq!(rig.chart_mut(first).indicators.profile.rows, 47);
+    let other = rig.chart_mut(second).indicators;
+    assert!(other.show_ema && other.drawn().visible_volume_profile);
+    assert!(other.profile.right && other.profile.rows == 47);
+    assert!(!rig.chart_mut(third).indicators.visible_volume_profile);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(first).indicators, config);
+    assert!(!rig.chart_mut(second).indicators.visible_volume_profile);
+    rig.workspace.redo(&rig.ctx);
+    assert_eq!(rig.chart_mut(second).indicators, other);
+    rig.workspace
+        .apply_tree_action(&rig.ctx, first, TreeAction::Delete(item));
+    assert!(!rig.chart_mut(first).indicators.visible_volume_profile);
+    rig.workspace.undo(&rig.ctx);
+    assert!(rig.chart_mut(first).indicators.hide_volume_profile);
+}
+
+#[test]
+fn vrvp_applies_reset_to_all_eligible_charts_and_rejects_a_changed_grid() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("SOLUSDT", 30.);
+    let c = rig.chart("ETHUSDT", 50.);
+    rig.chart_mut(c).chart.set_market_volume(false);
+    rig.chart_mut(a).indicators.profile.rows = 30;
+    rig.workspace.open_profile_settings(a);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.targets.select_all();
+    assert_eq!(editor.targets.len(), 2);
+    editor.draft = Default::default();
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.chart_mut(a).indicators.profile, Default::default());
+    assert!(rig.chart_mut(b).indicators.visible_volume_profile);
+    assert!(!rig.chart_mut(c).indicators.visible_volume_profile);
+    rig.workspace.open_profile_settings(a);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.targets.select_all();
+    editor.draft.profile.rows = 71;
+    rig.chart_mut(c).chart.set_market_volume(true);
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.chart_mut(a).indicators.profile, Default::default());
+    assert_eq!(rig.chart_mut(b).indicators.profile, Default::default());
+}
+
+#[test]
+fn native_settings_apply_only_changed_fields_to_selected_charts_and_undo_once() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("ETHUSDT", 90.);
+    let c = rig.chart("SOLUSDT", 60.);
+    for id in [a, b, c] {
+        rig.workspace
+            .apply_indicator_action(id, &Action::Add(BuiltIn::Bollinger));
+    }
+    rig.chart_mut(b).indicators.bands.period = 50;
+    rig.chart_mut(b).indicators.hide_bollinger = true;
+    let steps = rig.workspace.history.steps();
+    rig.workspace.open_native_settings(a, BuiltIn::Bollinger);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.targets.set_selected(b, true);
+    editor.draft.bands.multiplier = 350;
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    assert_eq!(rig.chart_mut(a).indicators.bands.factor(), 3.5);
+    assert_eq!(rig.chart_mut(b).indicators.bands.factor(), 3.5);
+    assert_eq!(rig.chart_mut(b).indicators.bands.period, 50);
+    assert!(rig.chart_mut(b).indicators.hide_bollinger);
+    assert_eq!(rig.chart_mut(c).indicators.bands.factor(), 2.);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(rig.chart_mut(b).indicators.bands.factor(), 2.);
+    assert_eq!(rig.chart_mut(a).indicators.bands.factor(), 2.);
+    rig.workspace.open_native_settings(a, BuiltIn::Bollinger);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.targets.select_all();
+    editor.panel.copy_all = true;
+    rig.workspace.finish_profile_settings(true);
+    assert_eq!(rig.chart_mut(b).indicators.bands.period, 20);
+}
+
+#[test]
+fn vrvp_reset_side_and_chart_selection_work_through_the_rendered_editor() {
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 85.);
+    let second = rig.chart("ETHUSDT", 50.);
+    rig.chart_mut(first).indicators.profile.rows = 39;
+    rig.workspace.open_profile_settings(first);
+    let mut clicker = crate::ui::render_tests::Clicker::new(vec2(780., 605.));
+    let mut show = |ui: &mut egui::Ui| rig.workspace.show_profile_settings(ui.ctx());
+    for _ in 0..4 {
+        clicker.frame(Vec::new(), &mut show);
+    }
+    clicker.click_text("Presets", &mut show);
+    clicker.click_text("Reset to defaults", &mut show);
+    clicker.click_text("Style", &mut show);
+    clicker.click_text("Right", &mut show);
+    clicker.click_text("Charts (1)", &mut show);
+    clicker.click_text("All", &mut show);
+    clicker.click_text("Apply", &mut show);
+    assert!(rig.workspace.context.profile_editor.is_none());
+    for id in [first, second] {
+        let config = rig.chart_mut(id).indicators;
+        assert!(config.drawn().visible_volume_profile);
+        assert_eq!(config.profile.rows, IndicatorConfig::default().profile.rows);
+        assert!(config.profile.right);
+    }
+}
+
+#[test]
+fn legend_clear_is_scoped_confirmed_and_reversible_with_hidden_studies_and_drawings() {
+    use chart::context::LegendAction;
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.);
+    let second = rig.chart("ETHUSDT", 70.);
+    let third = rig.chart("SOLUSDT", 30.);
+    let _ = rig.workspace.add_overlay(
+        first,
+        InstrumentId::new(DataSource::Binance, "ADAUSDT"),
+        None,
+    );
+    rig.workspace.set_price_alerts(&[alert_at(
+        4,
+        "BTCUSDT",
+        AlertCondition::CrossesAbove { target: 120. },
+    )]);
+    for chart in &mut rig.workspace.charts {
+        BuiltIn::Ema.set_applied(&mut chart.indicators, true);
+        BuiltIn::Ema.toggle_visible(&mut chart.indicators);
+        *chart.drawings.shown_mut() = vec![rectangle(3, 0)];
+        let id = chart
+            .chart
+            .add_pine_instance(Some("saved".into()), "Saved", "plot(close)");
+        chart.chart.set_pine_visible(id, false);
+    }
+    rig.chart_mut(second).chart.set_legend_collapsed(true);
+    let scripts = rig.chart_mut(second).chart.pine_instances().to_vec();
+    let scale = rig.chart_mut(first).scale_mode;
+    let steps = rig.workspace.history.steps();
+    rig.workspace
+        .start_legend_action(first, LegendAction::Clear);
+    rig.workspace.finish_legend_action(false);
+    assert_eq!(rig.workspace.history.steps(), steps);
+    assert_eq!(legends::studies(rig.chart_mut(first)), 2);
+    rig.workspace
+        .start_legend_action(first, LegendAction::Clear);
+    rig.workspace
+        .context
+        .legend_action
+        .as_mut()
+        .unwrap()
+        .selection
+        .set_selected(second, true);
+    rig.workspace.finish_legend_action(true);
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    for id in [first, second] {
+        assert_eq!(legends::studies(rig.chart_mut(id)), 0);
+        assert_eq!(rig.drawing_ids(id), [3]);
+    }
+    assert_eq!(legends::studies(rig.chart_mut(third)), 2);
+    assert_eq!(rig.chart_mut(first).overlays.len(), 1);
+    assert_eq!(rig.chart_mut(first).scale_mode, scale);
+    assert_eq!(rig.workspace.context.alerts[0].id, 4);
+    rig.workspace.undo(&rig.ctx);
+    assert_eq!(
+        rig.chart_mut(second).chart.pine_instances(),
+        scripts.as_slice()
+    );
+    assert!(rig.chart_mut(second).chart.legend_collapsed());
+    assert!(BuiltIn::Ema.hidden(&rig.chart_mut(first).indicators));
+    rig.workspace.redo(&rig.ctx);
+    assert_eq!(legends::studies(rig.chart_mut(first)), 0);
+    assert_eq!(legends::studies(rig.chart_mut(second)), 0);
+    assert_eq!(legends::studies(rig.chart_mut(third)), 2);
+    rig.workspace
+        .start_legend_action(third, LegendAction::Clear);
+    rig.chart_mut(third).symbol = "XRPUSDT".into();
+    rig.workspace.finish_legend_action(true);
+    assert_eq!(
+        legends::studies(rig.chart_mut(third)),
+        2,
+        "the selected market changed"
+    );
+}
+
+#[test]
+#[ignore = "Render the real legend menu and chart chooser with synthetic candles"]
+fn gallery_of_legend_actions() {
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme;
+    use chart::context::LegendAction;
+    if gallery_dir().is_none() {
+        return;
+    }
+    let _restore = theme::RestoreDefaultTheme;
+    for (name, light, size, action) in [
+        ("menu", false, vec2(1040., 600.), None),
+        ("vrvp", false, vec2(1040., 600.), None),
+        ("vrvp-style", false, vec2(950., 760.), None),
+        ("vrvp-visibility", false, vec2(880., 540.), None),
+        ("vrvp-dock", false, vec2(1120., 660.), None),
+        ("vrvp-targets", true, vec2(800., 540.), None),
+        ("vrvp-menu", false, vec2(1040., 600.), None),
+        ("clear", false, vec2(1040., 600.), Some(LegendAction::Clear)),
+        ("expand", true, vec2(800., 540.), Some(LegendAction::Expand)),
+    ] {
+        let Rig {
+            mut workspace,
+            mut host,
+            ..
+        } = Rig::new();
+        let mut screen = Screen::new(size);
+        if light {
+            theme::apply(&screen.ctx, theme::AppTheme::Light);
+        }
+        screen
+            .ctx
+            .data_mut(|data| data.insert_temp(Id::unique("windows-edition-preview"), true));
+        for (id, tf, dt) in [
+            (1, Timeframe::MINUTE_1, 60_000),
+            (2, Timeframe::MINUTE_15, 900_000),
+            (3, Timeframe::DAY_1, 86_400_000),
+        ] {
+            let mut chart = Chart::blank(id, "DEMO", DataSource::Ibkr);
+            chart.own_timeframe = Some(tf);
+            chart.chart.set_market(chart.source, &chart.symbol, tf);
+            chart.chart.set_visible_candles(74);
+            chart.indicators.show_volume = true;
+            chart.indicators.show_ema = true;
+            let vrvp = name.starts_with("vrvp");
+            chart.indicators.visible_volume_profile = vrvp;
+            chart
+                .chart
+                .set_legend_collapsed(!vrvp && (id != 2 || light));
+            let mut last = 110.;
+            chart.candles = (0..160)
+                .map(|i| {
+                    let n = (i + id as i64 * 19) as f64;
+                    let open = last;
+                    last += 0.04 + (n / 2.75).sin() * 0.32 + (n * 9.1).cos() * 0.54;
+                    let open_time = 1_782_777_600_000 + i * dt;
+                    Kline {
+                        open_time,
+                        close_time: open_time + dt - 1,
+                        open,
+                        close: last,
+                        high: open.max(last) + 0.16,
+                        low: open.min(last) - 0.18,
+                        volume: 3_000. + 8_500. * (n * 7.2).cos().abs(),
+                    }
+                })
+                .collect();
+            workspace.charts.push(chart);
+        }
+        workspace.focused = Some(1);
+        workspace.columns = vec![
+            ChartColumn::new(11, vec![1, 2]),
+            ChartColumn::new(12, vec![3]),
+        ];
+        let frame = |workspace: &mut ChartWorkspace, paper: &mut PaperHost, screen: &mut Screen| {
+            screen.run(vec![], |ui| {
+                let window = ui.max_rect();
+                let ctx = ui.ctx().clone();
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().fill(theme::background()))
+                    .show(ui, |ui| {
+                        workspace.show_profile_dock(ui);
+                        workspace.render_grid(ui, paper, window);
+                    });
+                let _ = workspace.show_context_ui(&ctx, paper);
+            })
+        };
+        for _ in 0..3 {
+            frame(&mut workspace, &mut host, &mut screen);
+        }
+        if matches!(
+            name,
+            "vrvp" | "vrvp-targets" | "vrvp-style" | "vrvp-visibility" | "vrvp-dock"
+        ) {
+            workspace.open_profile_settings(1);
+            let editor = workspace.context.profile_editor.as_mut().unwrap();
+            use crate::ui::workspace::studies::ProfilePage;
+            editor.panel.page = match name {
+                "vrvp-targets" => ProfilePage::Charts,
+                "vrvp-style" | "vrvp-dock" => ProfilePage::Style,
+                "vrvp-visibility" => ProfilePage::Visibility,
+                _ => ProfilePage::Inputs,
+            };
+            editor.panel.docked = name == "vrvp-dock";
+            editor.targets.set_selected(3, true);
+        } else if let Some(action) = action {
+            workspace.start_legend_action(1, action);
+            workspace
+                .context
+                .legend_action
+                .as_mut()
+                .unwrap()
+                .selection
+                .set_selected(3, true);
+        } else {
+            let at = workspace.charts[0]
+                .chart
+                .legend_rects()
+                .last()
+                .unwrap()
+                .left_bottom();
+            workspace.open_context_menu(
+                1,
+                ContextRequest {
+                    at,
+                    target: if name == "vrvp-menu" {
+                        Target::Indicator {
+                            key: IndicatorKey::BuiltIn(BuiltIn::Vrvp),
+                        }
+                    } else {
+                        Target::Legends
+                    },
+                    ..Rig::request(None, None)
+                },
+            );
+        }
+        for _ in 0..7 {
+            frame(&mut workspace, &mut host, &mut screen);
+        }
+        let output = frame(&mut workspace, &mut host, &mut screen);
+        screen.save(&format!("legend-{name}"), output);
+    }
 }
 
 #[test]
@@ -861,7 +1572,8 @@ fn remove_indicators_counts_and_takes_the_compared_markets_in_one_undo_step() {
         .context_facts(&rig.ctx, &open.context, &[])
         .expect("facts");
     assert_eq!(facts.indicators, 2);
-    let _ = context;
+    rig.run(context, Command::RemoveIndicators);
+    assert_eq!(rig.workspace.context.confirm_remove_indicators, Some(chart));
 
     let steps = rig.workspace.history.steps();
     rig.workspace.remove_all_indicators(chart);
@@ -1285,7 +1997,8 @@ fn the_menu_built_for_a_snapshot_matches_its_chart() {
         })
         .collect();
     assert_eq!(labels[0], "Reset chart view");
-    assert_eq!(labels[1], "Copy price 120.00");
+    assert_eq!(labels[1], "Auto (fits data to screen)");
+    assert_eq!(labels[2], "Copy price 120.00");
     assert!(
         labels
             .iter()

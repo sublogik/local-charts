@@ -72,6 +72,15 @@ impl DrawingPatch {
         (!patch.changes.is_empty() || patch.reordered()).then_some(patch)
     }
 
+    /// Only ids this step edits. The stack order also contains untouched
+    /// neighbours, which must not block undo when they leave the chart.
+    pub(crate) fn affected(&self) -> impl Iterator<Item = u64> + '_ {
+        self.changes
+            .iter()
+            .map(|change| change.id)
+            .chain(self.moved.iter().copied())
+    }
+
     /// The step with the drawings its edit moved.
     pub fn moving(mut self, moved: HashSet<u64>) -> Self {
         self.moved = moved;
@@ -87,6 +96,15 @@ impl DrawingPatch {
     /// The stacking numbers the edit changed.
     pub fn renumbered(&self) -> &Renumbered {
         &self.renumbered
+    }
+
+    /// Drawings the edit wrote or moved. A recent-edit list need not copy geometry
+    /// or inspect every unchanged item in the stacking order.
+    pub(crate) fn edited_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.changes
+            .iter()
+            .filter_map(|change| change.after.as_ref().map(|_| change.id))
+            .chain(self.moved.iter().copied())
     }
 
     /// The drawings the edit moved.

@@ -1,0 +1,56 @@
+//! Destinations are the current tab's actual charts, in grid order, even in solo view.
+
+use super::Chart;
+use crate::ui::chart::scope::{Choice, Selection};
+use crate::workspace::ChartWorkspace;
+
+impl ChartWorkspace {
+    /// The index identifies a chart visually. The key identifies the actual object
+    /// to edit, including two different copies of the same script or market.
+    pub(in crate::workspace) fn chart_choice<K>(
+        &self,
+        index: usize,
+        chart: &Chart,
+        id: K,
+        detail: String,
+    ) -> Choice<K> {
+        Choice {
+            id,
+            index,
+            symbol: chart.source.display_symbol(&chart.symbol),
+            interval: chart.timeframe_in(self.shared_timeframe).label().to_owned(),
+            detail,
+        }
+    }
+
+    /// 1-based indices match the order used to navigate the layout. Count the
+    /// entire grid before filtering to keep the same indices in every chooser.
+    pub(in crate::workspace) fn charts_in_grid(&self) -> impl Iterator<Item = (usize, &Chart)> {
+        self.columns
+            .iter()
+            .flat_map(|column| column.chart_ids())
+            .enumerate()
+            .filter_map(move |(index, id)| {
+                self.charts
+                    .iter()
+                    .find(|chart| chart.id == *id)
+                    .map(|chart| (index + 1, chart))
+            })
+    }
+
+    pub(in crate::workspace) fn chart_selection(
+        &self,
+        current: u64,
+        eligible: impl Fn(&Chart) -> bool,
+    ) -> Selection {
+        let choices = self
+            .charts_in_grid()
+            .filter(|(_, chart)| eligible(chart))
+            .map(|(index, chart)| {
+                let venue = chart.source.name_beside(&chart.symbol);
+                self.chart_choice(index, chart, chart.id, venue.to_owned())
+            })
+            .collect();
+        Selection::new(choices, current)
+    }
+}

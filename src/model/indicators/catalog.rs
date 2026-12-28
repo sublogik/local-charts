@@ -147,6 +147,20 @@ impl CatalogEntry {
                 ),
                 &["vol"],
             ),
+            BuiltIn::Vrvp => (
+                Family::VolumeFlow,
+                tr!("Up and down volume by price for the bars in view."),
+                tr!(
+                    "The profile follows the visible bars as you pan or zoom. Each bar’s volume is spread across its price range. The point of control marks the busiest row. Price-level totals are estimates."
+                ),
+                &[
+                    "VRVP",
+                    "VPVR",
+                    "visible range volume profile",
+                    "volume profile visible range",
+                    "volume by price",
+                ],
+            ),
             BuiltIn::Ema => (
                 Family::Trend,
                 tr!("Exponential moving average of the close."),
@@ -336,6 +350,14 @@ mod tests {
         };
         // "macd" is a prefix of a title; "supertrend" is only an alias of Trend Flips.
         assert_eq!(titles("macd"), ["MACD"]);
+        for query in [
+            "vrvp",
+            " VPVR ",
+            "Visible Range Volume Profile",
+            "volume profile visible range",
+        ] {
+            assert_eq!(titles(query), ["Visible range volume profile"]);
+        }
         assert!(titles("supertrend").contains(&"Trend Flips".to_owned()));
         assert!(titles("zzzz").is_empty());
         let rsi = titles("rsi");

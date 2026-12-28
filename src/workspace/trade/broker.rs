@@ -93,6 +93,7 @@ impl ChartWorkspace {
             let lines = market
                 .as_ref()
                 .and_then(|market| backend.chart_lines(market));
+            let show_buttons = chart.chart.appearance().canvas.status_line.trade_buttons;
             let live = &mut chart.chart.live;
             live.broker_name.clone_from(&broker_name);
             // Pills appear on the broker's own markets, greyed with the reason when orders are not
@@ -118,7 +119,7 @@ impl ChartWorkspace {
                     |increment| rules::price_at(price, increment),
                 )
             };
-            if live.order_entry.is_some() {
+            if show_buttons && live.order_entry.is_some() {
                 let quote = backend.quote(market);
                 live.bid = quote.as_ref().and_then(|q| q.bid).map(format);
                 live.ask = quote.as_ref().and_then(|q| q.ask).map(format);

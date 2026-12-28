@@ -82,9 +82,16 @@ pub fn volume_over(bars: &[Kline], first: f64, second: f64) -> Option<f64> {
         return None;
     }
     let last = bars.len() - 1;
+    // Intersect the measured interval with the loaded bars before summing it.
+    // Clamping both endpoints independently counts a phantom boundary candle.
+    if first.max(second).round() < 0. || first.min(second).round() > last as f64 {
+        return None;
+    }
     let clamp = |index: f64| index.round().clamp(0.0, last as f64) as usize;
     let (low, high) = (clamp(first.min(second)), clamp(first.max(second)));
-    let total: f64 = bars[low..=high].iter().map(|bar| bar.volume).sum();
+    let total: f64 = bars[low..=high].iter().try_fold(0., |sum, bar| {
+        (bar.volume >= 0. && bar.volume.is_finite()).then_some(sum + bar.volume)
+    })?;
     (total.is_finite() && total > 0.0).then_some(total)
 }
 
@@ -162,8 +169,12 @@ mod tests {
         let bars = [bar(1.0), bar(2.0), bar(4.0)];
         // Anchors in the past and the future of the chart: all three bars.
         assert_eq!(volume_over(&bars, -50.0, 90.0), Some(7.0));
-        // Wholly in the future: the last bar (the index is clamped, as the drawing is).
-        assert_eq!(volume_over(&bars, 10.0, 12.0), Some(4.0));
+        // A range entirely outside the data never borrows an unrelated bar.
+        assert_eq!(volume_over(&bars, 10.0, 12.0), None);
+        assert_eq!(volume_over(&bars, -1.0, -2.0), None);
+        assert_eq!(volume_over(&bars, 12.0, 1.0), Some(6.));
+        assert_eq!(volume_over(&bars, -4.0, 0.0), Some(1.));
+        assert_eq!(volume_over(&[bar(20.), bar(-1.)], 0., 1.), None);
     }
 
     #[test]

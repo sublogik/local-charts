@@ -1,7 +1,7 @@
 //! Views over the fundamentals service's data.
 
 pub mod event_popover;
-mod figures;
+pub(crate) mod figures;
 pub mod financials;
 pub mod labels;
 #[cfg(test)]
@@ -18,7 +18,7 @@ use degenview_fundamentals::Day;
 use eframe::egui::{self, Sense, Ui};
 
 /// A calendar date as written in the interface language.
-fn date(day: Day) -> String {
+pub(crate) fn date(day: Day) -> String {
     let (year, month, day) = day.ymd();
     datetime::date(i64::from(year), i64::from(month), i64::from(day))
 }
@@ -34,7 +34,7 @@ fn dates_width(ui: &Ui) -> f32 {
 }
 
 /// A gray, underlined link that opens `url`.
-fn link(ui: &mut Ui, label: &str, url: &str) {
+pub(crate) fn link(ui: &mut Ui, label: &str, url: &str) {
     let response = ui
         .add(
             egui::Label::new(

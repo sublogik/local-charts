@@ -48,26 +48,33 @@ impl Studies {
     }
 
     pub fn count(&self) -> usize {
-        let n = self.native;
-        self.scripts.len()
-            + [
-                n.show_volume,
-                n.show_ema,
-                n.show_bollinger,
-                n.show_trend_flips,
-                n.visible_volume_profile,
-            ]
-            .into_iter()
-            .filter(|b| *b)
-            .count()
+        self.scripts.len() + self.native.study_count()
     }
 
     /// Copy just one study, preserving the recipient's other studies. Multiple copies
     /// are matched by occurrence so two differently tuned RSIs stay independent.
-    pub fn copy_one(&mut self, from: &Self, pick: Study) {
+    fn with_indicator(&self, from: &Self, pick: Study) -> Option<Self> {
+        let mut next = self.clone();
+        next.copy_one(from, pick);
+        (next != *self).then_some(next)
+    }
+
+    /// Preview and commit use the same transformation, including duplicate
+    /// occurrences, visibility and the recipient's own instance IDs.
+    pub fn copy_effect(&self, from: &Self, pick: Study) -> Option<CopyEffect> {
+        let next = self.with_indicator(from, pick)?;
+        Some(if next.count() > self.count() {
+            CopyEffect::Add
+        } else {
+            CopyEffect::Update
+        })
+    }
+
+    fn copy_one(&mut self, from: &Self, pick: Study) {
         match pick {
             Study::Profile => {
                 self.native.visible_volume_profile = from.native.visible_volume_profile;
+                self.native.hide_volume_profile = from.native.hide_volume_profile;
                 self.native.profile = from.native.profile;
             }
             Study::Script(index) => {
@@ -76,11 +83,27 @@ impl Studies {
                 };
                 let same = |other: &PineInstance| Self::same_study(source, other);
                 let nth = from.scripts[..index].iter().filter(|s| same(s)).count();
+                // A saved pane's size and collapsed state belong to the
+                // recipient's layout, independent of the study's settings.
+                let updated = |target: &PineInstance| PineInstance {
+                    id: target.id,
+                    pane: target.pane,
+                    ..source.clone()
+                };
                 if let Some(target) = self.scripts.iter_mut().filter(|s| same(s)).nth(nth) {
-                    let id = target.id;
-                    *target = source.clone();
-                    target.id = id;
+                    *target = updated(target);
                 } else {
+                    // A recipient with no earlier copies may already have
+                    // received this occurrence at a lower index.
+                    if nth > 0
+                        && self
+                            .scripts
+                            .iter()
+                            .filter(|s| same(s))
+                            .any(|other| updated(other) == *other)
+                    {
+                        return;
+                    }
                     self.add(source.clone());
                 }
             }
@@ -94,6 +117,12 @@ impl Studies {
             _ => false,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CopyEffect {
+    Add,
+    Update,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,9 +267,18 @@ impl Book {
         }
     }
 
-    pub fn copy_to_all(&mut self, source: &Studies, which: Study) {
+    /// Apply to the reviewed saved templates only. An empty selection never
+    /// means "all", and neither ordering nor duplicate keys can broaden it.
+    pub fn copy_to(&mut self, source: &Studies, which: Study, ids: &[u64]) -> usize {
+        let mut changed = 0;
         for entry in &mut self.entries {
-            entry.studies.copy_one(source, which);
+            if ids.contains(&entry.id)
+                && let Some(next) = entry.studies.with_indicator(source, which)
+            {
+                entry.studies = next;
+                changed += 1;
+            }
         }
+        changed
     }
 }

@@ -82,14 +82,24 @@ impl SymbolSearch for Ibkr {
             .gateway
             .search(&wire::ticker(&pattern))
             .map_err(provider_error)?;
-        let hits: Vec<_> = shares.iter().filter_map(hit).collect();
-        if hits.iter().any(|hit| hit.future.is_some()) {
-            return Ok(Found::answered(hits));
+        Ok(results(&pattern, &shares))
+    }
+
+    fn cached_tickers(&self, query: &str) -> Option<(Found, bool)> {
+        let pattern = wire::typed(query);
+        if pattern.is_empty() || option::parse(&pattern).is_some() {
+            return None;
         }
-        Ok(Found::ranked(
-            hits,
-            pattern.to_uppercase(),
-            Cut::First(WIDE_HITS),
-        ))
+        let (shares, complete) = self.gateway.cached_search(&wire::ticker(&pattern))?;
+        Some((results(&pattern, &shares), complete))
+    }
+}
+
+fn results(pattern: &str, shares: &[Share]) -> Found {
+    let hits: Vec<_> = shares.iter().filter_map(hit).collect();
+    if hits.iter().any(|hit| hit.future.is_some()) {
+        Found::answered(hits)
+    } else {
+        Found::ranked(hits, pattern.to_uppercase(), Cut::First(WIDE_HITS))
     }
 }

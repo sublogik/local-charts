@@ -126,13 +126,17 @@ fn the_background_menu_carries_the_clicked_price_and_symbol() {
         find(&menu, &Command::ResetChartView).unwrap().hint,
         Some(Hint::ResetView)
     );
-    assert_eq!(labels[1], "Copy price 118,151");
-    assert_eq!(labels[2], "Copy chart image");
+    assert_eq!(
+        find(&menu, &Command::ToggleAutoScale).unwrap().checked,
+        facts().scale_auto
+    );
+    assert_eq!(labels[2], "Copy price 118,151");
+    assert_eq!(labels[3], "Copy chart image");
     assert_eq!(
         find(&menu, &Command::CopyChartImage).unwrap().hint,
         Some(Hint::CopyImage)
     );
-    assert_eq!(labels[3], "Paste");
+    assert_eq!(labels[4], "Paste");
     assert_eq!(
         find(&menu, &Command::SymbolNote).unwrap().hint,
         Some(Hint::SymbolNote)
@@ -323,7 +327,38 @@ fn cleanup_entries_disable_when_there_is_nothing_to_remove() {
     let drawings = find(&menu, &Command::RemoveDrawings).unwrap();
     assert!(!drawings.is_enabled());
     assert_eq!(drawings.label, "Remove drawings");
-    assert!(find(&menu, &Command::RemoveIndicators).unwrap().destructive);
+    let clear = find(&menu, &Command::Legends(LegendAction::Clear)).unwrap();
+    assert!(clear.destructive && !clear.is_enabled());
+}
+
+#[test]
+fn legend_actions_remain_available_after_folding_and_separate_comparisons_from_studies() {
+    let mut facts = facts();
+    facts.legends = LegendFacts {
+        expanded: 0,
+        collapsed: 3,
+        studies: 0,
+        has_comparisons: true,
+    };
+    let mut ask = context(None);
+    let background = menu(&ask, &facts);
+    assert_eq!(
+        find(&background, &Command::RemoveIndicators).unwrap().label,
+        "Remove indicators and comparisons…"
+    );
+    let expand = Command::Legends(LegendAction::Expand);
+    let collapse = Command::Legends(LegendAction::Collapse);
+    let clear = Command::Legends(LegendAction::Clear);
+    assert!(find_nested(&background, &expand).unwrap().is_enabled());
+    ask.target = Target::Legends;
+    let direct = menu(&ask, &facts);
+    assert!(find(&direct, &expand).unwrap().is_enabled());
+    assert!(!find(&direct, &collapse).unwrap().is_enabled());
+    assert!(!find(&direct, &clear).unwrap().is_enabled());
+    facts.legends.studies = 1;
+    let available = menu(&ask, &facts);
+    let item = find(&available, &clear).unwrap();
+    assert!(item.is_enabled() && item.destructive);
 }
 
 #[test]
@@ -459,32 +494,58 @@ fn axes_get_their_own_menus_not_the_background_one() {
     let mut facts = facts();
     facts.scale_mode = PriceScaleMode::Percent;
     let menu_price = menu(&price, &facts);
-    assert_eq!(
-        labels(&menu_price),
-        [
-            "Auto (fits data to screen)",
-            "Scale price chart only",
-            "Invert scale",
-            "Regular",
-            "Percent",
-            "Indexed to 100",
-            "Logarithmic",
-            "Labels",
-            "Lines"
-        ]
+    for command in [
+        Command::ToggleAutoScale,
+        Command::ToggleScaleChartOnly,
+        Command::ToggleInvertedScale,
+        Command::ToggleRatio,
+        Command::OpenAxisSettings,
+        Command::ToggleAxis(AxisOption::ScaleLeft),
+        Command::ToggleAxis(AxisOption::Plus),
+    ] {
+        assert!(find(&menu_price, &command).is_some(), "{command:?}");
+    }
+    assert!(
+        !find(&menu_price, &Command::ToggleRatio)
+            .unwrap()
+            .is_enabled()
     );
-    let inside: Vec<_> = items(&menu_price)
-        .into_iter()
-        .flat_map(|item| labels(&item.children))
-        .collect();
-    assert_eq!(
-        inside,
-        [
-            "Last price label",
-            "Countdown to bar close",
-            "Last price line"
-        ]
+    assert!(
+        find_nested(&menu_price, &Command::SetFreePan(false))
+            .unwrap()
+            .checked
     );
+    assert!(find_nested(&menu_price, &Command::ApplyPanning).is_none());
+    for option in AxisOption::LABELS.into_iter().chain(AxisOption::LINES) {
+        assert_eq!(
+            find_nested(&menu_price, &Command::ToggleAxis(option))
+                .unwrap()
+                .checked,
+            option.value(&facts.canvas)
+        );
+    }
+    for command in [
+        Command::ToggleLastPriceLabel,
+        Command::ToggleBarCountdown,
+        Command::ToggleLastPriceLine,
+    ] {
+        assert!(find_nested(&menu_price, &command).is_some(), "{command:?}");
+    }
+    facts.has_other_charts = true;
+    facts.canvas.always_free_pan = true;
+    facts.scale_mode = PriceScaleMode::Regular;
+    facts.ratio_locked = true;
+    facts.price_bar_ratio = Some(1.25);
+    let locked = menu(&price, &facts);
+    assert!(
+        find_nested(&locked, &Command::SetFreePan(true))
+            .unwrap()
+            .checked
+    );
+    assert!(find_nested(&locked, &Command::ApplyPanning).is_some());
+    let lock = find(&locked, &Command::ToggleRatio).unwrap();
+    assert!(lock.checked && lock.is_enabled());
+    assert!(lock.label.contains("1.2500"));
     // One mode is marked, the active one, and each row sets exactly its own.
     let marked: Vec<_> = PriceScaleMode::ALL
         .into_iter()
@@ -578,12 +639,14 @@ fn a_script_pane_menu_acts_on_its_instance() {
     let mut facts = facts();
     facts.pane = Some(PaneFacts {
         has_points: false,
+        tables_below: Some(false),
         name: "RSI".to_owned(),
         visible: true,
         order: VisualOrder::Front,
     });
     let menu = menu(&pane, &facts);
     assert!(find(&menu, &Command::PaneSettings(4)).is_some());
+    assert!(find(&menu, &Command::SetTablesBelow(4, true)).is_some());
     assert_eq!(
         find(&menu, &Command::PineLogs(4)).unwrap().label,
         "Pine logs"
@@ -899,6 +962,7 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         ema_period: Some(20),
         order: None,
         has_points: false,
+        tables_below: None,
         has_source: false,
     };
     assert_eq!(
@@ -914,7 +978,7 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         ..ema.clone()
     };
     assert_eq!(
-        labels(IndicatorKey::Script(4), script),
+        labels(IndicatorKey::Script(4), script.clone()),
         [
             "Visual order",
             "Source code",
@@ -926,6 +990,17 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
             "Object tree",
             "Settings…"
         ]
+    );
+    assert!(
+        labels(
+            IndicatorKey::Script(4),
+            IndicatorFacts {
+                tables_below: Some(true),
+                ..script
+            }
+        )
+        .iter()
+        .any(|label| label == "Move tables to chart")
     );
     let waiting = IndicatorFacts {
         pending: true,
@@ -956,9 +1031,16 @@ fn the_status_line_menu_checks_what_is_on() {
     assert_eq!(
         rows,
         [
+            ("Symbol info…", false),
+            ("Symbol actions", false),
+            ("Symbol title", true),
+            ("Title format", false),
             ("Chart values", true),
             ("Bar change values", true),
+            ("Volume", true),
+            ("Last day change values", false),
             ("Market session", true),
+            ("Show Buy/Sell buttons", true),
             ("Indicator titles", true),
             ("Indicator inputs", false),
             ("Indicator values", true),

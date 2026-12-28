@@ -59,13 +59,15 @@ impl ChartWorkspace {
         // Both digit rows arrive as egui::Key::Num*. The Windows event loop preserves the
         // row for us. Comma stays an interval shortcut even on laptops with no keypad.
         if chart_keys
-            && self.market_charts() > 0
+            && (self.charts.is_empty() || self.market_charts() > 0)
             && crate::ui::kit::focus::keys_reach(ui)
             && !crate::ui::table_cell_selected(ui.ctx())
             && !crate::ui::window::digits::keypad(ui.ctx())
             && let Some(seed) = ui.input_mut(symbol_seed)
         {
-            self.symbol_picker.open_typed(&seed);
+            let enter =
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            self.open_typed_picker(&seed, enter);
             return;
         }
         self.open_interval_jump_on_typing(ui);
@@ -82,6 +84,10 @@ impl ChartWorkspace {
         }
         if chart_keys && ui.input_mut(|input| shortcut::HIDE_DRAWINGS.consume_once(input)) {
             self.tools.toggle_hide_all();
+        }
+        if reach && ui.input_mut(|input| shortcut::RELOAD_CHARTS.consume_once(input)) {
+            self.reload_charts(ui.ctx());
+            return;
         }
         if reach && ui.input_mut(|input| shortcut::OBJECT_TREE.consume(input)) {
             self.toggle_object_tree();

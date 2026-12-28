@@ -2,6 +2,7 @@
 
 pub(in crate::workspace) mod content;
 pub(in crate::workspace) mod favorites;
+mod guard;
 pub(in crate::workspace) mod links;
 pub(in crate::workspace) mod tool_rail;
 pub(in crate::workspace) mod tools;
@@ -14,7 +15,6 @@ use crate::model::drawings::own;
 use crate::model::{Drawing, DrawingCommand};
 use crate::store::drawing_template::{DrawingPrefs, DrawingTemplateStore};
 use crate::ui::drawing::properties::{self, DrawingProperties};
-use crate::workspace::chart::drawing_sets::is_shared;
 use eframe::egui;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
@@ -330,22 +330,23 @@ impl ChartWorkspace {
 
     /// The alert behind "Remove all drawings".
     pub(super) fn confirm_drawings_removal(&mut self, ctx: &egui::Context) {
+        if self.tools.pending_change.is_some() {
+            self.confirm_feed_change(ctx);
+            return;
+        }
         let Some(chart_id) = self.tools.confirm_remove else {
             return;
         };
-        let (count, shared) = self
-            .charts
-            .iter()
-            .find(|chart| chart.id == chart_id)
-            .map_or((0, 0), |chart| {
-                let removed = || chart.drawings.iter().filter(|d| is_lockable(d));
-                (
-                    removed().count(),
-                    removed().filter(|d| is_shared(d)).count(),
-                )
-            });
+        // A blanket clear must never remove work that came from another feed.
+        let (removed, shared, peers) = self.clearable_drawings(chart_id);
+        let count = removed.len();
+        let peer_note =
+            tr!("Drawings from other feeds will stay. Select them directly to remove them.");
         if count == 0 {
             self.tools.confirm_remove = None;
+            if peers {
+                self.layout.report(peer_note.to_owned());
+            }
             return;
         }
         let mut message = tr_n!(
@@ -362,6 +363,10 @@ impl ChartWorkspace {
                 "{count} of them are synced and go from other charts too."
             ));
         }
+        if peers {
+            message.push_str("\n\n");
+            message.push_str(peer_note);
+        }
         let result = crate::ui::kit::confirm(
             ctx,
             egui::Id::unique("remove-drawings"),
@@ -375,19 +380,7 @@ impl ChartWorkspace {
         match result {
             Some(crate::ui::kit::ConfirmOutcome::Confirmed) => {
                 self.tools.confirm_remove = None;
-                let commands: Vec<DrawingCommand> = self
-                    .charts
-                    .iter()
-                    .find(|chart| chart.id == chart_id)
-                    .map(|chart| {
-                        chart
-                            .drawings
-                            .iter()
-                            .filter(|d| is_lockable(d))
-                            .map(|d| DrawingCommand::Remove(d.id()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let commands = removed.into_iter().map(DrawingCommand::Remove).collect();
                 self.apply_drawing_commands(chart_id, commands);
                 self.tools.selected = None;
             }

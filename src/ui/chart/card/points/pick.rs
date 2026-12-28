@@ -37,7 +37,7 @@ fn paint_pane_hint(painter: &egui::Painter, layout: &frame::FrameLayout, pick: &
         0.0
     };
     let area = Rect::from_min_max(
-        pos2(pane.left(), pane.top() + TITLE),
+        pos2(layout.plot.left(), pane.top() + TITLE),
         pos2(layout.plot.right(), pane.bottom() - under_prompt),
     );
     let color = layout.style.text_color;

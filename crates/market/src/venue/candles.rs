@@ -1,7 +1,7 @@
 //! A venue's candles: one call, for the newest ones or for a span of time.
 
 use crate::error::{ErrorKind, ProviderError};
-use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 
 /// Candles a refresh asks for when it only needs the end of a held series. Four is at least two
 /// whole buckets of a folded interval, so the oldest (cut by the request) can be dropped. A venue
@@ -73,10 +73,87 @@ impl<'a> CandleRequest<'a> {
     }
 }
 
+/// Whether the venue has a separate split- and dividend-adjusted daily series for this
+/// market. An eligible symbol may still have no usable history or no permission to read it.
+pub fn supports_dividend_adjusted_daily(symbol: &VenueSymbol) -> bool {
+    matches!(
+        symbol.source(),
+        DataSource::Ibkr | DataSource::Yahoo | DataSource::Alpaca
+    ) && !symbol.as_str().is_empty()
+        && symbol.source().is_us_stock(symbol.as_str())
+}
+
+/// The provider's *current* adjusted history. Historical bounds select rows, not a vintage of
+/// the adjustment factors. Never fill a missing row with a quote or a split-only candle.
+/// A US daily candle is labelled by the UTC midnight of its exchange trading date.
+pub(crate) fn adjusted_daily(
+    source: DataSource,
+    request: &CandleRequest<'_>,
+    read: impl FnOnce(&str, Span) -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
+    if request.symbol.source() != source
+        || request.timeframe != Timeframe::DAY_1
+        || !supports_dividend_adjusted_daily(request.symbol)
+    {
+        return Err(ProviderError::unsupported(source, request.timeframe));
+    }
+    let span = request.span;
+    if span.count() == 0
+        || matches!(span, Span::Between { start_ms, end_ms, .. } if start_ms >= end_ms)
+    {
+        return Ok(Vec::new());
+    }
+    let mut rows = read(request.symbol.as_str(), span)?;
+    let day = Timeframe::DAY_1.nominal_ms();
+    let mut previous = None;
+    for row in &mut rows {
+        if previous.is_some_and(|prior| prior >= row.open_time)
+            || row.open_time.rem_euclid(day) != 0
+            || row.open_time.checked_add(day - 1) != Some(row.close_time)
+            || ![row.open, row.high, row.low, row.close]
+                .into_iter()
+                .all(|price| price.is_finite() && price > 0.0)
+            || row.high < row.open.max(row.close)
+            || row.low > row.open.min(row.close)
+        {
+            return Err(ProviderError::malformed(
+                source,
+                "invalid adjusted daily bar",
+            ));
+        }
+        previous = Some(row.open_time);
+        if !row.volume.is_finite() || row.volume < 0.0 {
+            row.volume = f64::NAN;
+        }
+    }
+    if let Span::Between {
+        start_ms, end_ms, ..
+    } = span
+    {
+        rows.retain(|row| row.open_time >= start_ms && row.open_time < end_ms);
+    } else if rows.is_empty() {
+        return Err(ProviderError::new(source, ErrorKind::NoData));
+    }
+    rows.drain(..rows.len().saturating_sub(span.count()));
+    Ok(rows)
+}
+
 /// A venue that serves any span: the newest candles, older pages and a time range.
 pub trait CandleSource: Send + Sync {
     /// The candles `request` names, oldest first.
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError>;
+
+    /// Regular-session daily OHLC with the venue's split and dividend adjustments applied
+    /// exactly once. Fetching normal history is never a fallback for this request.
+    fn fetch_dividend_adjusted_daily(
+        &self,
+        request: &CandleRequest<'_>,
+    ) -> Result<Vec<Kline>, ProviderError> {
+        Err(ProviderError::unsupported(
+            request.symbol.listing(),
+            request.timeframe,
+        ))
+    }
 
     /// The most candles of one of the venue's own lengths one request reaches back to, however
     /// many it asks for: `usize::MAX` where it pages to any count. None where that is not one

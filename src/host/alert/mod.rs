@@ -33,8 +33,12 @@ use std::sync::Arc;
 /// Plays the sound each trigger carries (`AlertTriggerEvent::sound`, decided when it fired), so
 /// an alert sounds the same whether this app or the login-item agent evaluates it. A trigger with
 /// no sound, which includes every one fired while the master sound switch was off, plays nothing.
-pub fn play_alert_sounds(events: &[AlertTriggerEvent], sounder: &dyn Sounder) {
-    for choice in events.iter().filter_map(|event| event.sound) {
+pub fn play_alert_sounds(events: &[AlertTriggerEvent], sounder: &dyn Sounder, now_ms: i64) {
+    for choice in events
+        .iter()
+        .filter(|event| event.may_notify(now_ms))
+        .filter_map(|event| event.sound)
+    {
         sounder.play_alert(choice);
     }
 }
@@ -372,6 +376,10 @@ impl AlertHost {
             let pending = pending_deliveries(&self.engine.snapshot().history, now_ms);
             let mut updates = Vec::new();
             for event in pending {
+                if !event.may_notify(now_ms) {
+                    updates.push((event.id, suppressed(&event.delivery)));
+                    continue;
+                }
                 let content = price_alert_content(event, self.settings());
                 let attempted = begin_attempt(&event.delivery, now_ms);
                 let record = match notifier.deliver(&content) {
@@ -657,6 +665,8 @@ mod tests {
             rig.gateway.answer_prices(vec![Price {
                 ticker: "AAPL".into(),
                 last: 205.0,
+                bid: None,
+                ask: None,
                 previous_close: Some(195.0),
                 trade_at_ms: timed.then_some(now_ms - 5_000),
                 received_at_ms: now_ms,
@@ -834,7 +844,7 @@ mod tests {
             let (mut host, events, _store) =
                 fire(true, AlertNotificationSettings::default(), 1_000);
             host.dispatch_notifications(&recorded, 2_000);
-            play_alert_sounds(&events, &recorded);
+            play_alert_sounds(&events, &recorded, 2_000);
             assert_eq!(recorded.chimes(), vec![false]);
             assert_eq!(recorded.played(), vec![BELL_TWICE]);
 
@@ -843,7 +853,7 @@ mod tests {
             let (mut host, events, _store) =
                 fire(false, AlertNotificationSettings::default(), 1_000);
             host.dispatch_notifications(&recorded, 2_000);
-            play_alert_sounds(&events, &recorded);
+            play_alert_sounds(&events, &recorded, 2_000);
             assert_eq!(recorded.chimes(), vec![true]);
             assert_eq!(recorded.played(), Vec::new());
 
@@ -855,7 +865,7 @@ mod tests {
             };
             let (mut host, events, _store) = fire(true, settings, 1_000);
             host.dispatch_notifications(&recorded, 2_000);
-            play_alert_sounds(&events, &recorded);
+            play_alert_sounds(&events, &recorded, 2_000);
             assert_eq!(recorded.chimes(), vec![false]);
             assert_eq!(
                 recorded.played(),
@@ -870,7 +880,7 @@ mod tests {
         fn a_deleted_alert_does_not_bring_the_chime_back() {
             let recorded = Recording::default();
             let (mut host, events, store) = fire(true, AlertNotificationSettings::default(), 1_000);
-            play_alert_sounds(&events, &recorded);
+            play_alert_sounds(&events, &recorded, 2_000);
             store
                 .enqueue_alert_command(&AlertRuntimeCommand::new(
                     AlertRuntimeCommandPayload::Delete(events[0].alert_id),

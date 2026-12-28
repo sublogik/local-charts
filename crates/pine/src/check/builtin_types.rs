@@ -9,6 +9,7 @@ use crate::syntax::ast::{Argument, Qualifier};
 // MARK: Identifiers
 
 const FLOAT_SERIES: &[&str] = &[
+    "syminfo.shares_outstanding_total",
     "open",
     "high",
     "low",
@@ -155,6 +156,9 @@ pub fn identifier(name: &str) -> Inferred {
     if INT_SERIES.contains(&name) {
         return Inferred::Known(ValueType::Int, Some(Qualifier::Series));
     }
+    if name == "syminfo.industry" {
+        return Inferred::Known(ValueType::String, Some(Qualifier::Series));
+    }
     if SIMPLE_STRINGS.contains(&name) {
         return Inferred::Known(ValueType::String, Some(Qualifier::Simple));
     }
@@ -212,6 +216,7 @@ pub fn input_result(name: &str) -> Option<ValueType> {
 
 fn series_result(name: &str) -> Option<ValueType> {
     match name {
+        "request.financial" => Some(ValueType::Float),
         "line.new" => Some(ValueType::Line),
         "label.new" => Some(ValueType::Label),
         "box.new" => Some(ValueType::Box),

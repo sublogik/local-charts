@@ -181,3 +181,32 @@ fn no_candles_name_nothing() {
     harness.candles = Vec::new();
     harness.draw();
 }
+
+#[test]
+fn daily_change_is_independent_of_the_cursor_and_requires_a_previous_close() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    let canvas = &mut harness.card.appearance_mut().canvas;
+    canvas.ohlc_readout = false;
+    canvas.status_line.day_change = true;
+    let n = harness.candles.len();
+    harness.candles[n - 2].close = 100.;
+    harness.candles[n - 1].close = 110.;
+    harness.card.set_timeframe(Timeframe::DAY_1);
+    let (items, _) = line(&mut harness);
+    let day = |items: &[(String, Rect)]| {
+        words(items)
+            .into_iter()
+            .find(|text| text.starts_with("1D "))
+            .expect("one-day change")
+    };
+    assert!(day(&items).contains("+10.00%"));
+    hover(&mut harness, 0.3);
+    let (hovered, _) = line(&mut harness);
+    assert_eq!(day(&hovered), day(&items));
+    harness.card.set_timeframe(Timeframe::WEEK_1);
+    let (no_daily_reference, _) = line(&mut harness);
+    assert_eq!(
+        day(&no_daily_reference),
+        format!("1D {}", crate::model::watchlist::quote::MISSING)
+    );
+}

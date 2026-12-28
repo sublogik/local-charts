@@ -54,14 +54,23 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// How many indicators the price chart's legend lists: what its toggle stands for, as on
-    /// TradingView, where each pane counts its own.
-    pub fn price_count(&self) -> usize {
+    /// Count what the toggle folds. A minimized pane always keeps its label.
+    fn count(&self) -> usize {
         self.stacks
             .iter()
-            .filter(|stack| stack.pane.is_none())
+            .filter(|stack| !stack.strip)
             .map(|stack| stack.rows.len())
             .sum()
+    }
+
+    /// Price chart first, including a chart with only a separate RSI or MACD
+    /// pane. When a script pane is maximized the main plot has no height.
+    fn control_stack(&self) -> Option<&Stack> {
+        self.stacks.iter().find(|stack| {
+            !stack.strip
+                && stack.area.height() >= TOGGLE.y + 2.
+                && stack.area.width() >= TOGGLE.x + LEFT
+        })
     }
 }
 
@@ -79,6 +88,7 @@ impl Look {
     fn ink(&self, ink: Ink) -> Color32 {
         match ink {
             Ink::Plot(color) => crate::ui::pine::geometry::rgba(color),
+            Ink::Text => self.text,
             Ink::Ema => theme::EMA,
             Ink::Bollinger => theme::BOLLINGER,
             Ink::Up => self.up,
@@ -223,7 +233,7 @@ fn paint_name(ui: Option<&Ui>, painter: &egui::Painter, row: &Row, set: &Set, pl
         write(inputs, x);
     }
     match row.mark {
-        Some(Mark::HistoryNeeded(..)) => icons::paint(
+        Some(Mark::HistoryNeeded(..) | Mark::NoVolume | Mark::HiddenOnTimeframe) => icons::paint(
             painter,
             mark_at(set, place),
             Icon::InfoCircle,
@@ -404,7 +414,7 @@ fn tip(button: Button, row: &Row) -> &'static str {
 fn settings_action(row: &Row, anchor: Rect) -> Action {
     match row.key {
         IndicatorKey::Script(id) => Action::ConfigureScript(id, anchor),
-        IndicatorKey::BuiltIn(_) => Action::OpenIndicatorSettings,
+        IndicatorKey::BuiltIn(kind) => Action::NativeSettings(kind),
     }
 }
 
@@ -419,6 +429,8 @@ fn remove_action(row: &Row) -> Action {
 #[derive(Clone, Copy, Default)]
 pub struct Live {
     pub selected: Option<IndicatorKey>,
+    /// Pine Studio has a preview, never a chart layout to edit.
+    pub preview: bool,
     /// The script whose settings popover is up: its row keeps its buttons meanwhile.
     pub open: Option<u64>,
     /// Rows answer the pointer. Off while a click on the chart means something else, or a drag
@@ -434,6 +446,8 @@ pub struct Outcome {
     pub menu: Option<(IndicatorKey, Pos2)>,
     /// A row was right-clicked: open the status line's menu here.
     pub status_menu: Option<Pos2>,
+    /// The menu beside the legend's fold toggle.
+    pub legend_menu: Option<Pos2>,
     /// Open this script's source.
     pub source: Option<u64>,
     /// The folding toggle was clicked.
@@ -441,6 +455,9 @@ pub struct Outcome {
     /// Where the toggle was drawn, which a still picture does not have.
     #[cfg(test)]
     pub toggle: Option<Rect>,
+    /// Interactive controls only. A snapshot omits both the fold buttons and the eye of a hidden indicator.
+    #[cfg(test)]
+    pub controls: Vec<Rect>,
     /// Where rows, pills and the toggle stand: the chart under them sees no pointer.
     pub covered: Vec<Rect>,
 }
@@ -455,8 +472,9 @@ pub fn show(
     live: Live,
 ) -> Outcome {
     let mut outcome = Outcome::default();
+    let controls = plan.control_stack();
     for stack in shown(plan) {
-        let toggle = stack.pane.is_none();
+        let toggle = controls.is_some_and(|target| std::ptr::eq(target, stack));
         for (row, place) in stack.rows.iter().zip(places(stack, toggle)) {
             show_row(ui, painter, chart_id, row, place, look, live, &mut outcome);
         }
@@ -564,6 +582,8 @@ fn show_row(
             }
             Some(Mark::LoadingHistory { .. }) => tr!("Loading…").to_owned(),
             Some(Mark::HistoryUnavailable) => tr!("Could not calculate this indicator.").to_owned(),
+            Some(Mark::NoVolume) => tr!("No volume data").to_owned(),
+            Some(Mark::HiddenOnTimeframe) => tr!("Hidden on this timeframe").to_owned(),
             _ => return,
         };
         ui.label(kit::text(
@@ -583,6 +603,8 @@ fn show_row(
                 BUTTON,
             );
             outcome.covered.push(slot);
+            #[cfg(test)]
+            outcome.controls.push(slot);
             show_button(ui, painter, id, row, Button::Eye, slot, look, outcome);
         }
         return;
@@ -655,8 +677,7 @@ fn show_button(
     }
 }
 
-/// The toggle under the price chart's rows: folds every row on every pane away, and brings them
-/// back. Folded it also says how many rows the price chart has, where that is more than one.
+/// A split control keeps one-click folding and a separate menu available in both states.
 fn show_toggle(
     ui: &mut Ui,
     painter: &egui::Painter,
@@ -666,8 +687,8 @@ fn show_toggle(
     live: Live,
     outcome: &mut Outcome,
 ) {
-    let count = plan.price_count();
-    let Some(price) = plan.stacks.iter().find(|stack| stack.pane.is_none()) else {
+    let count = plan.count();
+    let Some(stack) = plan.control_stack() else {
         return;
     };
     if count == 0 {
@@ -676,24 +697,29 @@ fn show_toggle(
     let above = if plan.collapsed {
         0
     } else {
-        places(price, true).len()
+        places(stack, true).len()
     };
-    let number = (plan.collapsed && count > 1).then(|| {
-        painter.layout_no_wrap(
-            count.to_string(),
-            FontId::proportional(TEXT_SIZE - 1.0),
-            look.text,
-        )
-    });
+    let available = stack.area.width() - LEFT;
+    let has_menu = !live.preview && 2. * TOGGLE.x <= available;
+    let buttons = if has_menu { 2. * TOGGLE.x } else { TOGGLE.x };
+    let number = (plan.collapsed && count > 1)
+        .then(|| {
+            painter.layout_no_wrap(
+                count.to_string(),
+                FontId::proportional(TEXT_SIZE - 1.0),
+                look.text,
+            )
+        })
+        .filter(|text| buttons + text.size().x <= available);
     let width = TOGGLE.x + number.as_ref().map_or(0.0, |g| g.size().x);
     let rect = Rect::from_min_size(
         pos2(
-            price.area.left() + LEFT - PAD,
-            price.area.top() + above as f32 * ROW_HEIGHT + 2.0,
+            stack.area.left() + LEFT - PAD,
+            stack.area.top() + above as f32 * ROW_HEIGHT + 2.0,
         ),
         vec2(width, TOGGLE.y),
     );
-    if rect.bottom() > price.area.bottom() {
+    if rect.bottom() > stack.area.bottom() {
         return;
     }
     let label = if plan.collapsed {
@@ -701,11 +727,15 @@ fn show_toggle(
     } else {
         tr!("Hide indicators legend")
     };
+    let more = Rect::from_min_size(rect.right_top(), TOGGLE);
+    let controls = if has_menu { rect.union(more) } else { rect };
     #[cfg(test)]
     {
         outcome.toggle = Some(rect);
+        outcome.controls.push(controls);
     }
     let mut hovered = false;
+    let mut menu_hovered = false;
     if live.interactive {
         outcome.covered.push(rect);
         let response = ui
@@ -718,16 +748,56 @@ fn show_toggle(
         let response = crate::ui::accessibility::label(response, label).on_hover_text(label);
         hovered = response.hovered() || response.has_focus();
         outcome.toggled = response.clicked();
+        if !live.preview && response.secondary_clicked() {
+            outcome.legend_menu = Some(rect.left_bottom());
+        }
+        if has_menu {
+            outcome.covered.push(more);
+            let label = tr!("Indicator actions");
+            let response = ui
+                .interact(
+                    more,
+                    Id::unique(("legend-actions", chart_id)),
+                    Sense::click(),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let response = crate::ui::accessibility::label(response, label).on_hover_text(label);
+            menu_hovered = response.hovered() || response.has_focus();
+            if response.clicked() || response.secondary_clicked() {
+                outcome.legend_menu = Some(more.left_bottom());
+            }
+        }
     }
     painter.rect(
-        rect,
+        controls,
         CornerRadius::same(3),
-        look.fill.gamma_multiply(if hovered { 1.0 } else { 0.5 }),
+        look.fill
+            .gamma_multiply(if hovered || menu_hovered { 1.0 } else { 0.5 }),
         Stroke::new(1.0, theme::border()),
         StrokeKind::Inside,
     );
+    if has_menu {
+        painter.vline(
+            more.left(),
+            more.y_range().shrink(4.),
+            Stroke::new(1., theme::border()),
+        );
+        icons::paint(
+            painter,
+            Rect::from_center_size(more.center(), Vec2::splat(GLYPH)),
+            Icon::Ellipsis,
+            look.text,
+        );
+    }
+    if hovered || menu_hovered {
+        let active = if menu_hovered { more } else { rect };
+        painter.rect_filled(active.shrink(1.), 3., kit::primary(0.10));
+    }
     let chevron = Rect::from_center_size(
-        pos2(rect.left() + TOGGLE.x / 2.0 - 2.0, rect.center().y),
+        pos2(
+            rect.left() + TOGGLE.x / 2.0 - if number.is_some() { 2. } else { 0. },
+            rect.center().y,
+        ),
         Vec2::splat(11.0),
     );
     let icon = if plan.collapsed {

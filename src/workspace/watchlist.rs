@@ -32,6 +32,21 @@ fn report_watchlist(slot: &mut Option<WatchlistNotice>, result: Result<(), Watch
     }
 }
 
+/// A new list seeded from a continuous chart is created with its first dated contract.
+/// Dismissing the picker can therefore leave both existing and new lists untouched.
+enum PickerTarget {
+    Existing(EntryId),
+    New(String),
+}
+
+fn continuous_symbol(item: &WatchlistInstrument) -> Option<&str> {
+    let market = &item.instrument;
+    market
+        .source
+        .is_continuous_future(&market.symbol)
+        .then_some(market.symbol.as_str())
+}
+
 /// Asks for a file of watchlist symbols and reads it, on the workers that wait on the user. The
 /// answer is `None` when the user cancels.
 fn read_import_file(ctx: &egui::Context) -> Pending<Result<Option<String>, String>> {
@@ -73,8 +88,8 @@ pub(super) struct WatchlistPane {
     notice: Option<WatchlistNotice>,
     /// The export being written.
     file_result: Option<Pending<Result<(), String>>>,
-    /// The list a list's plus opened the symbol picker for; a pick is added to it.
-    picker_target: Option<EntryId>,
+    /// Which list receives a picker result, independent of the visible sidebar or linked charts.
+    picker_target: Option<PickerTarget>,
     /// A row asked to open in a new tab; the app opens it after the frame.
     open_in_new_tab: Option<WatchlistInstrument>,
     /// A button under the detail card asked for the Financials window.
@@ -336,7 +351,10 @@ impl WatchlistPane {
 
     /// The list the open symbol picker adds to, if it was opened for one.
     pub(super) fn picker_target(&self) -> Option<EntryId> {
-        self.picker_target
+        match &self.picker_target {
+            Some(PickerTarget::Existing(id)) => Some(*id),
+            _ => None,
+        }
     }
 
     /// The picker closed: a list is only its target while it is open.
@@ -346,7 +364,7 @@ impl WatchlistPane {
 
     #[cfg(test)]
     pub(super) fn set_picker_target(&mut self, list: Option<EntryId>) {
-        self.picker_target = list;
+        self.picker_target = list.map(PickerTarget::Existing);
     }
 
     /// The stock and place the detail card asked the Financials window for, once.
@@ -395,11 +413,14 @@ impl ChartWorkspace {
             sidebar.show_lists = true;
             sidebar.add_to = if choose { item } else { None };
         } else if let Some(item) = item {
-            let mut store = lock(&self.watchlist);
-            if let Some(list) = sidebar.shown_list(store.lists()) {
-                let id = list.id;
-                let result = store.add_to_list(id, item).map(|_| ());
-                self.watchlist_pane.report(result);
+            let list = sidebar
+                .shown_list(lock(&self.watchlist).lists())
+                .map(|list| list.id);
+            if let Some(list) = list {
+                self.apply_watchlist_actions(
+                    vec![WatchlistAction::AddToList { list, item }],
+                    ui.ctx(),
+                );
             } else {
                 sidebar.prompt_new_list_with(item);
             }
@@ -580,8 +601,14 @@ impl ChartWorkspace {
         self.quote_coordinator.set_sidebar_focus(self.id, None);
     }
 
-    fn apply_watchlist_actions(&mut self, actions: Vec<WatchlistAction>, ctx: &egui::Context) {
+    /// The chart star, its list menu, the keyboard and the sidebar all use the same add path.
+    pub(super) fn apply_watchlist_actions(
+        &mut self,
+        actions: Vec<WatchlistAction>,
+        ctx: &egui::Context,
+    ) {
         let mut opens: Vec<(bool, WatchlistInstrument)> = Vec::new();
+        let mut picker = None;
         {
             let mut store = lock(&self.watchlist);
             for action in actions {
@@ -593,15 +620,8 @@ impl ChartWorkspace {
                         self.watchlist_pane.open_in_new_tab = Some(item);
                     }
                     WatchlistAction::AddSymbol { list } => {
-                        if let Some(list_id) = list
-                            && let Some(name) = store
-                                .lists()
-                                .iter()
-                                .find(|candidate| candidate.id == list_id)
-                                .map(|candidate| candidate.name.clone())
-                        {
-                            self.watchlist_pane.picker_target = Some(list_id);
-                            self.symbol_picker.open_for_watchlist(&name);
+                        if let Some(list_id) = list {
+                            picker = Some((PickerTarget::Existing(list_id), None));
                         }
                     }
                     WatchlistAction::OpenFinancials { instrument, place } => {
@@ -619,6 +639,10 @@ impl ChartWorkspace {
                         )));
                     }
                     WatchlistAction::CreateList { name, with } => {
+                        if let Some(root) = with.as_ref().and_then(continuous_symbol) {
+                            picker = Some((PickerTarget::New(name), Some(root.to_owned())));
+                            continue;
+                        }
                         let result = store.create_list(&name, with).map(|_| ());
                         report_watchlist(&mut self.watchlist_pane.notice, result);
                     }
@@ -635,12 +659,20 @@ impl ChartWorkspace {
                         report_watchlist(&mut self.watchlist_pane.notice, result);
                     }
                     WatchlistAction::AddToList { list, item } => {
+                        if let Some(root) = continuous_symbol(&item) {
+                            picker = Some((PickerTarget::Existing(list), Some(root.to_owned())));
+                            continue;
+                        }
                         let result = store.add_to_list(list, item).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
+                        if !matches!(result, Err(WatchlistError::Duplicate(_))) {
+                            report_watchlist(&mut self.watchlist_pane.notice, result);
+                        }
                     }
                     WatchlistAction::RemoveFromList { list, instrument } => {
                         let result = store.remove_from_list(list, &instrument).map(|_| ());
-                        report_watchlist(&mut self.watchlist_pane.notice, result);
+                        if !matches!(result, Err(WatchlistError::NotFound)) {
+                            report_watchlist(&mut self.watchlist_pane.notice, result);
+                        }
                     }
                     WatchlistAction::RemoveEntry { list, entry } => {
                         let result = store.remove_entry(list, entry).map(|_| ());
@@ -756,6 +788,26 @@ impl ChartWorkspace {
                 }
             }
         }
+        // Opening the picker reads settings. Release the watchlist lock first.
+        if let Some((target, contract)) = picker {
+            let name = match &target {
+                PickerTarget::Existing(id) => lock(&self.watchlist)
+                    .lists()
+                    .iter()
+                    .find(|list| list.id == *id)
+                    .map(|list| list.name.clone()),
+                PickerTarget::New(name) => Some(name.clone()),
+            };
+            if let Some(name) = name {
+                self.watchlist_pane.picker_target = Some(target);
+                if let Some(contract) = contract {
+                    self.symbol_picker
+                        .open_watchlist_contracts(ctx, &name, &contract);
+                } else {
+                    self.symbol_picker.open_for_watchlist(&name);
+                }
+            }
+        }
         for (open, item) in opens {
             if open {
                 self.open_watchlist_instrument(&item, ctx);
@@ -763,6 +815,23 @@ impl ChartWorkspace {
                 self.add_chart_from_instrument(&item, ctx);
             }
         }
+    }
+
+    pub(super) fn add_to_picker_watchlist(&mut self, item: WatchlistInstrument) {
+        let mut store = lock(&self.watchlist);
+        let result = match &self.watchlist_pane.picker_target {
+            Some(PickerTarget::Existing(id)) => store.add_to_list(*id, item).map(|_| ()),
+            Some(PickerTarget::New(name)) => store.create_list(name, Some(item)).map(|id| {
+                self.watchlist_pane.picker_target = Some(PickerTarget::Existing(id));
+            }),
+            None => return,
+        };
+        if result.is_err() {
+            // Do not leave an "Added" acknowledgement over a refused write.
+            self.symbol_picker.close();
+            self.watchlist_pane.set_visible(true);
+        }
+        self.watchlist_pane.report(result);
     }
 
     pub(super) fn open_watchlist_instrument(

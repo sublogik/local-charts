@@ -78,6 +78,53 @@ fn a_built_in_reads_the_bar_it_is_asked_for() {
 }
 
 #[test]
+fn vrvp_reads_price_rows_from_visible_bars_only_and_reports_missing_volume() {
+    let mut config = IndicatorConfig::default();
+    BuiltIn::Vrvp.set_applied(&mut config, true);
+    config.profile.rows = 2;
+    let mut row = built_in_row(
+        BuiltIn::Vrvp,
+        &config,
+        &IndicatorSeries::default(),
+        None,
+        None,
+        PriceFormat::AUTO,
+    );
+    assert!(row.has_settings && row.visible && row.removable);
+    let bars = [candle(101., 100.), candle(99., 60.), candle(101., 600.)];
+    let profile = config.profile.calculate(&bars[..2]).unwrap();
+    row.read_profile(Some((&profile, 110.)), &config.profile);
+    assert_eq!(
+        row.values
+            .iter()
+            .map(|value| value.text.as_str())
+            .collect::<Vec<_>>(),
+        ["50", "30", "80"]
+    );
+    assert_eq!(
+        row.values[0].ink,
+        Ink::Plot(u32::from_be_bytes(config.profile.up))
+    );
+    use crate::model::forecast::style::ProfileVolume;
+    config.profile.volume = ProfileVolume::Delta;
+    row.read_profile(Some((&profile, 110.)), &config.profile);
+    assert_eq!(row.values[0].text, "20");
+    assert_eq!(row.values.len(), 1);
+    config.profile.volume = ProfileVolume::Total;
+    row.read_profile(Some((&profile, 110.)), &config.profile);
+    assert_eq!(row.values[0].text, "80");
+    config.profile.status_values = false;
+    config.profile.status_inputs = false;
+    row.read_profile(Some((&profile, 110.)), &config.profile);
+    assert!(row.values.is_empty() && BuiltIn::Vrvp.legend_inputs(&config).is_empty());
+    row.read_profile(Some((&profile, 200.)), &config.profile);
+    assert!(row.values.is_empty() && row.mark.is_none());
+    assert!(config.profile.calculate(&[candle(95., 0.)]).is_none());
+    row.read_profile(None, &config.profile);
+    assert_eq!(row.mark, Some(Mark::NoVolume));
+}
+
+#[test]
 fn a_hidden_built_in_keeps_its_row_without_values() {
     let mut config = IndicatorConfig {
         show_ema: true,

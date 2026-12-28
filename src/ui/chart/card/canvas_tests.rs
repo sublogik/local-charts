@@ -338,6 +338,11 @@ pub(super) fn axis_texts(drawn: &Drawn) -> Vec<String> {
     }
     lines
         .into_iter()
+        // The corner also has controls. Only price lines contain numbers.
+        .filter(|line| {
+            line.iter()
+                .any(|(_, text, _)| text.chars().any(|c| c.is_ascii_digit()))
+        })
         .map(|mut line| {
             line.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
             let largest = line.iter().map(|piece| piece.2).fold(0.0, f32::max);
@@ -3589,35 +3594,45 @@ fn control_alt_offers_the_plus_menu_at_the_pointer_without_moving_the_price() {
 
 #[test]
 fn a_click_on_the_plus_button_asks_for_its_menu_at_the_crosshairs_price() {
-    let mut harness = Harness::new(ChartCanvas::default());
-    harness.draw();
-    let plot = harness.card.probe.as_ref().expect("plot").plot;
-    let y = plot.center().y;
-    // The pointer is just left of the price axis, where the button stands.
-    let at = Pos2::new(plot.right() - 6.0, y);
-    harness.pointer = Some(at);
-    let (_, pointer) = harness.draw();
-    harness.crosshair = pointer.crosshair(1);
-    harness.draw();
-    let price = harness.card.plus_spot().expect("a button").value;
-    harness.tap = true;
-    let (_, pointer) = harness.frame();
-    let request = pointer.context.expect("the menu");
-    assert_eq!(request.target, Target::PriceAdd { pane: None });
-    assert_eq!(request.price, Some(price));
+    for scale_left in [false, true] {
+        let mut harness = Harness::new(ChartCanvas::default());
+        harness.card.appearance_mut().canvas.scale_left = scale_left;
+        harness.draw();
+        let plot = harness.card.probe.as_ref().expect("plot").plot;
+        let y = plot.center().y;
+        // A press just inside the plot beside the active price axis.
+        let at = Pos2::new(
+            if scale_left {
+                plot.left() + 6.0
+            } else {
+                plot.right() - 6.0
+            },
+            y,
+        );
+        harness.pointer = Some(at);
+        let (_, pointer) = harness.draw();
+        harness.crosshair = pointer.crosshair(1);
+        harness.draw();
+        let price = harness.card.plus_spot().expect("a button").value;
+        harness.tap = true;
+        let (_, pointer) = harness.frame();
+        let request = pointer.context.expect("the menu");
+        assert_eq!(request.target, Target::PriceAdd { pane: None });
+        assert_eq!(request.price, Some(price));
 
-    // A chart with nothing plotted keeps no level for a shortcut to act at.
-    let candles = std::mem::take(&mut harness.candles);
-    harness.draw();
-    assert!(harness.card.plus_spot().is_none());
-    harness.candles = candles;
-    harness.draw();
-    assert!(harness.card.plus_spot().is_some());
+        // A chart with nothing plotted keeps no level for a shortcut to act at.
+        let candles = std::mem::take(&mut harness.candles);
+        harness.draw();
+        assert!(harness.card.plus_spot().is_none());
+        harness.candles = candles;
+        harness.draw();
+        assert!(harness.card.plus_spot().is_some());
 
-    // With a tool in hand there is no button.
-    harness.tool = crate::model::Tool::TrendLine;
-    harness.draw();
-    assert!(harness.card.plus_spot().is_none());
+        // With a tool in hand there is no button.
+        harness.tool = crate::model::Tool::TrendLine;
+        harness.draw();
+        assert!(harness.card.plus_spot().is_none());
+    }
 }
 
 /// A frame with the crosshair fed back to the chart, as the workspace does: the plus button

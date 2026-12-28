@@ -371,8 +371,11 @@ struct Lanes {
     /// requests, and a call waits as long as the program takes to answer or to be found: no chart
     /// of another provider waits behind it.
     ibkr: WorkQueue,
+    /// Symbol discovery has its own pacing budget. Neither bars nor chart
+    /// openings should keep an interactive ticker search queued.
+    ibkr_search: WorkQueue,
     /// Background Interactive Brokers work (older pages, screener scans): one worker so
-    /// interactive searches and chart switches on [`Self::ibkr`] never stall behind it.
+    /// interactive chart switches on [`Self::ibkr`] never stall behind it.
     ibkr_background: WorkQueue,
     schwab: WorkQueue,
     massive: WorkQueue,
@@ -408,6 +411,7 @@ impl Lanes {
             deriv_older: WorkQueue::new(1),
             metatrader: WorkQueue::set_aside(2),
             ibkr: WorkQueue::set_aside(2),
+            ibkr_search: WorkQueue::set_aside(1),
             ibkr_background: WorkQueue::set_aside(1),
             schwab: WorkQueue::set_aside(2),
             massive: WorkQueue::set_aside(1),
@@ -487,10 +491,12 @@ impl Lanes {
     /// Twelve Data's first search downloads its lists, seven requests of a budget of a few a
     /// minute, which only its own lane's workers wait for.
     fn of_search(&self, source: DataSource) -> &WorkQueue {
+        if source == DataSource::Ibkr {
+            return &self.ibkr_search;
+        }
         if crate::service::is_paced(source)
             || source == DataSource::TwelveData
             || source == DataSource::MetaTrader
-            || source == DataSource::Ibkr
         {
             self.of(source)
         } else {
@@ -600,6 +606,9 @@ mod tests {
             newest
         ));
         let ibkr_interactive = lanes.of_market(DataSource::Ibkr, "AAPL");
+        let search = lanes.of_search(DataSource::Ibkr);
+        assert!(!std::ptr::eq(search, ibkr_interactive));
+        assert!(!std::ptr::eq(search, lanes.of_background(DataSource::Ibkr)));
         let ibkr_older = lanes.of_older(DataSource::Ibkr, "AAPL");
         let ibkr_background = lanes.of_background(DataSource::Ibkr);
         assert!(!std::ptr::eq(ibkr_older, ibkr_interactive));

@@ -451,7 +451,6 @@ impl PineStudio {
         self.shortcuts(&ctx);
         if !self.under_picker() {
             self.debug_shortcuts(&ctx);
-            self.profiler_shortcuts(&ctx);
         }
         self.debug_frame(&ctx);
         self.profiler_frame(&ctx);

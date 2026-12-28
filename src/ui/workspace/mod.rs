@@ -9,6 +9,7 @@ pub mod interval_jump;
 pub mod layout_prompts;
 pub mod link_charts;
 pub mod portion_overlay;
+pub(crate) mod quick_access;
 pub mod screener;
 pub mod snapshot_menu;
 pub mod stock_start;

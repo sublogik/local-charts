@@ -12,6 +12,7 @@ use crate::model::alert::{
 use crate::model::webhook::WebhookEndpoint;
 use crate::service::sound::{Sounder, SystemSounder};
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
+use crate::store::SharedStore;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, SEMIBOLD, size};
 use crate::ui::{theme, webhook::picker};
@@ -28,6 +29,7 @@ pub struct PriceAlertEditorState {
     focus_value: bool,
     /// Whether the sound card shows its options.
     sound_open: bool,
+    delivery: super::delivery::Editor,
 }
 
 impl PriceAlertEditorState {
@@ -37,6 +39,7 @@ impl PriceAlertEditorState {
             identical: false,
             focus_value: true,
             sound_open: false,
+            delivery: Default::default(),
         }
     }
 
@@ -84,11 +87,13 @@ pub fn show(
     ctx: &egui::Context,
     state: &mut PriceAlertEditorState,
     endpoints: &[WebhookEndpoint],
+    store: &SharedStore,
     now_ms: i64,
 ) -> Option<PriceAlertEditorOutcome> {
     let mut outcome = None;
     let modal_id = kit::sheet::window_id(ctx, Id::unique("price-alert-editor"));
-    let blocked = kit::focus::any_menu_open(ctx) || kit::popover::is_open(ctx);
+    let blocked =
+        state.delivery.typing || kit::focus::any_menu_open(ctx) || kit::popover::is_open(ctx);
     let submit = !blocked && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
     let shown = egui::Modal::new(modal_id)
         .backdrop_color(Color32::from_black_alpha(110))
@@ -116,7 +121,7 @@ pub fn show(
                         .inner_margin(egui::Margin::same(INSET as i8))
                         .show(ui, |ui| {
                             ui.set_width(WIDTH - INSET * 2.0);
-                            if form(ui, state, endpoints, now_ms) {
+                            if form(ui, state, endpoints, store, now_ms) {
                                 outcome = Some(PriceAlertEditorOutcome::OpenWebhookSettings);
                             }
                         });
@@ -187,6 +192,7 @@ fn form(
     ui: &mut egui::Ui,
     state: &mut PriceAlertEditorState,
     endpoints: &[WebhookEndpoint],
+    store: &SharedStore,
     now_ms: i64,
 ) -> bool {
     header(ui, state);
@@ -277,6 +283,8 @@ fn form(
     sound_section(ui, &mut state.draft, &mut state.sound_open);
     ui.add_space(18.0);
 
+    state.delivery.price(ui, store, &mut state.draft);
+    ui.add_space(18.0);
     let context = state.draft.example_context(now_ms);
     let mut message = std::mem::take(&mut state.draft.webhook_message);
     let open_settings = picker::send_section(
@@ -735,6 +743,12 @@ mod tests {
     use crate::ui::render_tests::Screen;
     use local_charts_market_core::{DataSource, InstrumentId};
 
+    fn test_store() -> SharedStore {
+        std::sync::Arc::new(std::sync::Mutex::new(
+            crate::store::Store::open_in_memory().unwrap(),
+        ))
+    }
+
     /// The sound card is one place: a click on its header turns it on and opens it, the next folds
     /// it down to what is chosen, and the one after opens it again.
     #[test]
@@ -813,6 +827,7 @@ mod tests {
 
     #[test]
     fn primary_enter_submits_only_a_valid_alert() {
+        let store = test_store();
         use egui::{Event, Key, Modifiers as M};
         let mut screen = Screen::new(egui::vec2(920., 780.));
         let modifiers = M::COMMAND
@@ -834,7 +849,7 @@ mod tests {
                 })
                 .collect();
             let _ = screen.run(keys, |ui| {
-                result = show(ui.ctx(), state, &[], 5000).or(result.take());
+                result = show(ui.ctx(), state, &[], &store, 5000).or(result.take());
             });
             result
         };
@@ -879,13 +894,14 @@ mod tests {
     /// Draws the sheet in `locale` and checks its condition row: every type on screen, the last
     /// segment inside the sheet, and the titles whole where the language has a real length.
     fn the_row_fits(locale: Locale, cuts: Cuts) {
+        let store = test_store();
         crate::i18n::with_locale(locale, || {
             let mut screen = Screen::new(egui::vec2(560.0, 1000.0));
             let mut state = PriceAlertEditorState::new(asset(), None);
             let mut output = None;
             for _ in 0..4 {
                 output = Some(screen.run(Vec::new(), |ui| {
-                    show(ui.ctx(), &mut state, &[], 0);
+                    show(ui.ctx(), &mut state, &[], &store, 0);
                 }));
             }
             let output = output.expect("the sheet drew");
@@ -959,6 +975,7 @@ mod tests {
         );
         for (name, theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
             for case in ["off", "folded", "open"] {
+                let store = test_store();
                 let mut state = PriceAlertEditorState::new(asset.clone(), None);
                 state.draft.sound_enabled = case != "off";
                 state.sound_open = case == "open";
@@ -973,7 +990,7 @@ mod tests {
                 for _ in 0..9 {
                     crate::ui::theme::sync(&screen.ctx);
                     last = Some(screen.run(Vec::new(), |ui| {
-                        let _ = show(ui.ctx(), &mut state, &[], 1_000);
+                        let _ = show(ui.ctx(), &mut state, &[], &store, 1_000);
                     }));
                 }
                 screen.save(&format!("price-alert-sound-{case}-{name}"), last.unwrap());

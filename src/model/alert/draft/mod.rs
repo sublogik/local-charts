@@ -15,7 +15,7 @@ use crate::model::webhook::EndpointId;
 use local_charts_market_core::DataSource;
 use local_charts_market_core::market::custom;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Direction {
     Crossing,
     Above,
@@ -110,6 +110,7 @@ pub struct PriceAlertDraft {
     /// switch back on finds what was picked.
     pub sound_enabled: bool,
     pub picked_sound: AlertSoundChoice,
+    pub schedule: Option<super::schedule::NotificationSchedule>,
     /// The price a percentage alert counts from; fixed when the sheet opens (or kept from
     /// the saved alert).
     reference: Option<f64>,
@@ -133,6 +134,7 @@ impl PriceAlertDraft {
             webhook_message: String::new(),
             sound_enabled: false,
             picked_sound: AlertSoundChoice::default(),
+            schedule: None,
             reference: None,
             current_price: None,
             existing: None,
@@ -140,6 +142,7 @@ impl PriceAlertDraft {
         if let Some(alert) = existing {
             state.unit = alert.unit;
             state.frequency = alert.frequency;
+            state.schedule = alert.schedule;
             state.note = alert.note.clone();
             state.sends_to_webhooks = !alert.webhook_endpoint_ids.is_empty();
             state.webhook_ids = alert.webhook_endpoint_ids.clone();
@@ -196,6 +199,15 @@ impl PriceAlertDraft {
 
     pub fn current_price(&self) -> Option<f64> {
         self.current_price
+    }
+
+    /// A preset's percentage is relative to this market's current quote. A previously
+    /// edited absolute target or an old percentage reference must not carry across.
+    pub(super) fn bind_level(&mut self, percent: Option<f64>) {
+        self.target.clear();
+        self.percent = percent.map_or_else(String::new, |value| value.to_string());
+        self.reference = None;
+        self.set_current_price(self.current_price);
     }
 
     /// Picks the unit. The price and the percentage reference were in the old one, so both
@@ -450,6 +462,7 @@ impl PriceAlertDraft {
         alert.condition = condition;
         alert.unit = self.unit;
         alert.frequency = self.frequency;
+        alert.schedule = self.schedule;
         alert.note = self.note.clone();
         alert.webhook_endpoint_ids = if self.sends_to_webhooks {
             self.webhook_ids.clone()

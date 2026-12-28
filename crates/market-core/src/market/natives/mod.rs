@@ -1004,7 +1004,10 @@ impl DataSource {
             return &[];
         }
         match self {
-            Self::Alpaca | Self::Ibkr | Self::Massive => &[Regular, Extended, Hours24, Hours23],
+            Self::Alpaca | Self::Ibkr => &[Regular, Extended, Hours24, Hours23],
+            // The US stocks aggregates cover the exchanges' 21:00–20:00 day.
+            // Massive does not supply an ATS feed for the 20:00–21:00 break.
+            Self::Massive => &[Regular, Extended, Hours23],
             Self::Yahoo | Self::Schwab => &[Regular, Extended],
             _ => &[],
         }
@@ -1052,12 +1055,14 @@ impl DataSource {
         }
     }
 
-    /// The most of `wanted` that `symbol`'s provider has: those hours; else, for a night asked
-    /// of one that has none, its pre-market and after-hours; else the regular session.
+    /// The most of `wanted` that `symbol`'s provider has. Keep the exchange night for
+    /// a saved 24h preference when the provider lacks the supplemental ATS hour.
     pub fn session_held(self, symbol: &str, wanted: SessionMode) -> SessionMode {
         let held = self.sessions(symbol);
         if held.contains(&wanted) {
             wanted
+        } else if wanted == SessionMode::Hours24 && held.contains(&SessionMode::Hours23) {
+            SessionMode::Hours23
         } else if !wanted.is_regular() && held.contains(&SessionMode::Extended) {
             SessionMode::Extended
         } else {

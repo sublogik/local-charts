@@ -3,6 +3,7 @@
 //! the store. Prices are `f64` (the Swift app used `Decimal`); crossings compare the
 //! quote's own digits, so rounding at the display edge never moves a trigger.
 
+pub mod batch;
 pub mod draft;
 pub mod engine;
 pub mod feed;
@@ -10,6 +11,8 @@ pub mod line;
 pub mod message;
 pub mod notification;
 pub mod pine;
+pub mod preset;
+pub mod schedule;
 pub mod unit;
 
 pub use unit::{FxRates, PriceUnit};
@@ -527,6 +530,9 @@ pub struct PriceAlert {
     /// `sound_repeat` still opens, silent, instead of failing to decode.
     #[serde(default)]
     pub sound_choice: Option<AlertSoundChoice>,
+    /// None keeps the previous unrestricted notification behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<schedule::NotificationSchedule>,
 }
 
 fn yes() -> bool {
@@ -553,6 +559,7 @@ impl PriceAlert {
             webhook_endpoint_ids: Vec::new(),
             webhook_message: None,
             sound_choice: None,
+            schedule: None,
         }
     }
 
@@ -567,6 +574,7 @@ impl PriceAlert {
         copy.webhook_endpoint_ids = self.webhook_endpoint_ids.clone();
         copy.webhook_message = self.webhook_message.clone();
         copy.sound_choice = self.sound_choice;
+        copy.schedule = self.schedule;
         copy
     }
 
@@ -590,6 +598,7 @@ impl PriceAlert {
             && self.webhook_endpoint_ids == other.webhook_endpoint_ids
             && self.webhook_message == other.webhook_message
             && self.sound_choice == other.sound_choice
+            && self.schedule == other.schedule
     }
 }
 
@@ -614,6 +623,9 @@ pub enum AlertDeliveryState {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct AlertDeliveryRecord {
     pub state: AlertDeliveryState,
+    /// Fixed at the trigger. Never consult a subsequently edited or deleted alert on retry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<schedule::NotificationSchedule>,
     #[serde(default)]
     pub attempt_count: u32,
     #[serde(default)]
@@ -647,6 +659,10 @@ pub struct AlertTriggerEvent {
 }
 
 impl AlertTriggerEvent {
+    pub fn may_notify(&self, now_ms: i64) -> bool {
+        schedule::may_notify(self.delivery.schedule.as_ref(), self.timestamp_ms, now_ms)
+    }
+
     /// `value` as the alert that fired stated a price.
     pub fn format_price(&self, value: f64) -> String {
         self.unit.format_price(&self.asset, value)
@@ -812,7 +828,7 @@ pub enum AlertPrecondition {
     /// A `Save` that adds a new alert: its id is unused, there are fewer than `max_alerts`, and
     /// no other alert has the same market, condition, currency and frequency.
     Create { max_alerts: usize },
-    /// A `Save` that edits an alert: it still exists and still has the definition the edit was
+    /// A change to an existing alert: it still exists and still has the definition the edit was
     /// planned from ([`PriceAlert::same_definition`]). Prevents lost updates and bringing a
     /// deleted alert back.
     Unchanged(Box<PriceAlert>),
@@ -875,7 +891,6 @@ impl AlertRuntimeCommand {
         }
     }
 
-    #[cfg(test)]
     pub fn with_precondition(mut self, precondition: AlertPrecondition) -> Self {
         self.precondition = Some(precondition);
         self

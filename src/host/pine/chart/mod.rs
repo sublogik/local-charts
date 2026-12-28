@@ -142,6 +142,9 @@ fn is_slow(since: Option<Instant>, now: Instant) -> bool {
 /// computed for the old ones means nothing on them and is never shown.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Series {
+    /// The same adjusted revision that supplied the displayed bars. A change invalidates
+    /// same-symbol request.security reads even when the newest chart price was unchanged.
+    pub(crate) adjusted_history: Option<crate::model::chart::adjusted::AdjustedHistory>,
     /// The market and the kind of chart: what `syminfo.*` and `chart.is_*` read.
     pub symbol: SymbolInfo,
     /// The timeframe of the market's candles, when the chart knows it.
@@ -190,6 +193,7 @@ struct Computed {
 /// among the chart's.
 struct Styling {
     overrides: HashMap<String, String>,
+    tables_below: bool,
     /// The chart's bars `map` was read from: while they are these, it holds.
     bars: Arc<Vec<Kline>>,
     map: Option<BarMap>,
@@ -300,18 +304,20 @@ impl Run {
 
     /// `output` with the style choices applied and laid on the chart's bars as `map` says, or
     /// only where the script draws without one.
-    fn drawing(
-        &self,
-        overrides: &HashMap<String, String>,
-        map: Option<&BarMap>,
-    ) -> Arc<VisualOutput> {
+    fn drawing(&self, instance: &PineInstance, map: Option<&BarMap>) -> Arc<VisualOutput> {
         match (self.output.as_ref().or(self.preview.as_ref()), map) {
-            (Some(computed), Some(map)) => Arc::new(
-                StyleOverrides::new(overrides.clone())
+            (Some(computed), Some(map)) => {
+                let mut visual = StyleOverrides::new(instance.style_overrides.clone())
                     .apply(&computed.output)
                     .on_bars(map)
-                    .index_fill_gaps(),
-            ),
+                    .index_fill_gaps();
+                // Drop tables only in the styled chart view. The dock reads the original
+                // run. This also removes on-chart table hit regions and frozen overlays.
+                if instance.tables_below {
+                    visual.tables.clear();
+                }
+                Arc::new(visual)
+            }
             _ => self
                 .declared
                 .as_ref()
@@ -319,34 +325,41 @@ impl Run {
         }
     }
 
-    /// The last drawing made, if it is the one `overrides` and `map` ask for.
+    /// The last drawing made, if the instance's style and bar map still apply.
     fn styled_as(
         &self,
-        overrides: &HashMap<String, String>,
+        instance: &PineInstance,
         map: Option<&BarMap>,
     ) -> Option<&Arc<VisualOutput>> {
         let made = self.styled_with.as_ref()?;
-        (made.overrides == *overrides && made.map.as_ref() == map).then_some(&self.styled)
+        (made.matches(instance) && made.map.as_ref() == map).then_some(&self.styled)
     }
 
-    /// Makes `styled` again if the style choices, the output or where its bars lie changed.
-    fn restyle(&mut self, overrides: &HashMap<String, String>, bars: &Arc<Vec<Kline>>) {
+    /// Makes the styled view again if the style, output or placement changed.
+    fn restyle(&mut self, instance: &PineInstance, bars: &Arc<Vec<Kline>>) {
         if self
             .styled_with
             .as_ref()
-            .is_some_and(|made| Arc::ptr_eq(&made.bars, bars) && made.overrides == *overrides)
+            .is_some_and(|made| Arc::ptr_eq(&made.bars, bars) && made.matches(instance))
         {
             return;
         }
         let map = self.bar_map(bars);
-        if self.styled_as(overrides, map.as_ref()).is_none() {
-            self.styled = self.drawing(overrides, map.as_ref());
+        if self.styled_as(instance, map.as_ref()).is_none() {
+            self.styled = self.drawing(instance, map.as_ref());
         }
         self.styled_with = Some(Styling {
-            overrides: overrides.clone(),
+            overrides: instance.style_overrides.clone(),
+            tables_below: instance.tables_below,
             bars: Arc::clone(bars),
             map,
         });
+    }
+}
+
+impl Styling {
+    fn matches(&self, instance: &PineInstance) -> bool {
+        self.tables_below == instance.tables_below && self.overrides == instance.style_overrides
     }
 }
 
@@ -361,6 +374,7 @@ struct HandedBars {
 #[derive(Default)]
 pub struct ChartRuns {
     runs: HashMap<u64, Run>,
+    company: Option<(String, Arc<degenview_fundamentals::Snapshot>)>,
     /// Counts the runs this chart started, so each gets an epoch of its own: an instance id is
     /// reused once its script is removed, a run is never.
     epochs: u64,
@@ -371,6 +385,48 @@ pub struct ChartRuns {
 }
 
 impl ChartRuns {
+    /// Data is provided by the chart's verified instrument. No script can
+    /// choose another issuer or initiate a filing request from a worker.
+    pub(crate) fn set_company(
+        &mut self,
+        instrument: &local_charts_market_core::InstrumentId,
+        data: Option<&degenview_fundamentals::Snapshot>,
+    ) {
+        let data = data.filter(|s| s.facts.data.is_some() || s.filings.data.is_some());
+        let next = data.map(|s| {
+            (
+                format!(
+                    "{}:{}",
+                    instrument.source.watchlist_slug(),
+                    instrument.symbol
+                ),
+                s,
+            )
+        });
+        match (&self.company, &next) {
+            (None, None) => return,
+            (Some((before, held)), Some((after, new)))
+                if before == after && super::financial::same(held, new) =>
+            {
+                return;
+            }
+            _ => {}
+        }
+        self.company = next.map(|(key, snapshot)| (key, Arc::new(snapshot.clone())));
+        self.runs
+            .retain(|_, run| !super::financial::needed(&run.source));
+    }
+
+    fn company_for(
+        &self,
+        symbol: &SymbolInfo,
+        source: &str,
+    ) -> Option<Arc<degenview_fundamentals::Snapshot>> {
+        let (ticker, data) = self.company.as_ref()?;
+        let plain = crate::model::chart::session_choice::split(&symbol.ticker_id).0;
+        (plain == ticker && super::financial::needed(source)).then(|| Arc::clone(data))
+    }
+
     /// Whether a script here reads the user's own data, so that what it drew may carry it.
     pub fn read_own_data(&self) -> bool {
         self.runs
@@ -505,10 +561,9 @@ impl ChartRuns {
                 let output = if !run.is_of(instance, series) {
                     declared.placement()
                 } else {
-                    let overrides = &instance.style_overrides;
                     let map = run.bar_map(bars);
-                    run.styled_as(overrides, map.as_ref())
-                        .map_or_else(|| run.drawing(overrides, map.as_ref()), Arc::clone)
+                    run.styled_as(instance, map.as_ref())
+                        .map_or_else(|| run.drawing(instance, map.as_ref()), Arc::clone)
                 };
                 Some((output, instance.visual_order, instance.id))
             })
@@ -647,7 +702,7 @@ impl ChartRuns {
                     repaint.request_repaint_after(left);
                 }
             }
-            run.restyle(&instance.style_overrides, &bars);
+            run.restyle(instance, &bars);
             if run.declared.is_some() {
                 outputs.push((Arc::clone(&run.styled), instance.visual_order, instance.id));
             }
@@ -679,6 +734,8 @@ impl ChartRuns {
         let declared = previous.and_then(|run| run.declared);
         let worker = PineWorker::new(
             WorkerConfig {
+                company: self.company_for(&chart.series.symbol, &instance.source),
+                adjusted_history: chart.series.adjusted_history.clone(),
                 theme: chart.theme,
                 source: instance.source.to_string(),
                 inputs: instance.input_values(),

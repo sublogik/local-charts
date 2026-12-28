@@ -319,8 +319,8 @@ fn sheet_button_in(
             }),
             theme::text_primary(),
         ),
-        (true, false) => (primary(0.06), primary(0.45)),
-        (false, _) => (
+        (_, false) => (primary(0.06), primary(0.45)),
+        (false, true) => (
             primary(if pressed {
                 0.18
             } else if hovered {

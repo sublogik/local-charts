@@ -166,6 +166,13 @@ impl SymbolPicker {
                     }
                     if (out.hovered && pointer_moved) || out.opened_menu || out.pick || out.fold {
                         self.highlight = index;
+                        if out.opened_menu
+                            || out.pick
+                            || out.fold
+                            || self.selection_intent.manual.is_some()
+                        {
+                            self.chose_row(item);
+                        }
                         // The cursor goes to the half of the strike the pointer is on.
                         if let Some(side) = side {
                             self.options.set_right(side);

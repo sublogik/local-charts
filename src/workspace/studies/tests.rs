@@ -69,7 +69,8 @@ fn single_price_only_and_one_step_bulk_apply_leave_markets_and_intervals_untouch
     assert!(single.charts[0].chart.pine_instances().is_empty());
     let mut tab = empty_workspace(3);
     tab.start_stock_desk(DataSource::Ibkr, "AMD", &ctx);
-    tab.apply_studies(Target::Starter(Starter::Momentum), false);
+    let all = tab.charts.iter().map(|chart| chart.id).collect::<Vec<_>>();
+    tab.apply_studies(Target::Starter(Starter::Momentum), &all[..1]);
     assert_eq!(tab.charts[0].chart.pine_instances().len(), 2);
     assert!(tab.charts[1].chart.pine_instances().is_empty());
     let n = tab.history.steps();
@@ -79,7 +80,7 @@ fn single_price_only_and_one_step_bulk_apply_leave_markets_and_intervals_untouch
         .iter()
         .map(|s| s.id)
         .collect::<Vec<_>>();
-    tab.apply_studies(Target::Starter(Starter::Wilder), true);
+    tab.apply_studies(Target::Starter(Starter::Wilder), &all);
     assert_eq!(tab.history.steps(), n + 1);
     for (chart, (tf, _)) in tab.charts.iter().zip(ib_desk::THREE_PANES) {
         assert_eq!(chart.symbol, "AMD");
@@ -98,4 +99,123 @@ fn single_price_only_and_one_step_bulk_apply_leave_markets_and_intervals_untouch
             .iter()
             .all(|c| c.chart.pine_instances().len() == 3)
     );
+}
+
+#[test]
+fn new_starters_use_indicator_defaults_while_explicit_template_settings_survive() {
+    use crate::host::pine::declaration::ScriptDeclaration;
+    use crate::model::pine::instance::StoredInput;
+    let ctx = egui::Context::default();
+    let mut workspace = empty_workspace(6);
+    let mut book = Book::default();
+    book.preferred = Some(Choice::Preset(Starter::Momentum));
+    let momentum = Starter::Momentum.studies(Timeframe::DAY_1);
+    let mut rsi = momentum.scripts[0].clone();
+    assert_eq!(rsi.script_id.as_deref(), Some("builtin:rsi"));
+    rsi.inputs.insert("length".into(), StoredInput::Int(7));
+    let mut defaults = IndicatorPresets::default();
+    let id = defaults
+        .create(&rsi, "Fast", &ScriptDeclaration::of(&rsi.source).schema)
+        .unwrap();
+    assert!(defaults.prefer(&rsi, Some(id)));
+    {
+        let store = lock(&workspace.store);
+        write(&store, &Book::default(), &book).unwrap();
+        presets::write(&store, &IndicatorPresets::default(), &defaults).unwrap();
+    }
+    workspace.start_stock_desk(DataSource::Ibkr, "AMD", &ctx);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs["length"] == StoredInput::Int(7))
+    );
+    let all = workspace
+        .charts
+        .iter()
+        .map(|chart| chart.id)
+        .collect::<Vec<_>>();
+    workspace.apply_studies(Target::Saved(Box::new(momentum.clone())), &all);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs.is_empty())
+    );
+    let mut portable = defaults.clone();
+    portable.follow_templates(&rsi, true);
+    presets::write(&lock(&workspace.store), &defaults, &portable).unwrap();
+    let mut slow = momentum.clone();
+    slow.scripts[0]
+        .inputs
+        .insert("length".into(), StoredInput::Int(40));
+    workspace.apply_studies(Target::Saved(Box::new(slow.clone())), &all);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs["length"] == StoredInput::Int(7))
+    );
+    slow.scripts[0].source = format!("{}\n// revision", slow.scripts[0].source).into();
+    assert_eq!(portable.template_default(&slow.scripts[0]), None);
+    // An explicit edit always wins over the default, as does a template which opts out.
+    presets::write(&lock(&workspace.store), &portable, &defaults).unwrap();
+    workspace.apply_studies(Target::Custom(Box::new(momentum.clone())), &all);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs.is_empty())
+    );
+    workspace.apply_studies(Target::Starter(Starter::Momentum), &all);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs["length"] == StoredInput::Int(7))
+    );
+    workspace.undo(&ctx);
+    assert!(
+        workspace
+            .charts
+            .iter()
+            .all(|c| c.chart.pine_instances()[0].inputs.is_empty())
+    );
+
+    let mut saved = book.clone();
+    let id = saved.save(None, "Exact", momentum).unwrap();
+    saved.preferred = Some(Choice::Saved(id));
+    let store = lock(&workspace.store);
+    write(&store, &book, &saved).unwrap();
+    let mut chart = ib_desk::chart(1, "NVDA".into(), Timeframe::MINUTE_15, 220);
+    preferred_studies(&store, &mut chart);
+    assert!(chart.pine_instances[0].inputs.is_empty());
+    let set = default_set(&saved, &defaults, Timeframe::DAY_1);
+    assert!(set.scripts[0].inputs.is_empty());
+}
+
+#[test]
+fn template_replacement_can_exclude_the_source_and_skips_unavailable_volume_only_sets() {
+    let ctx = egui::Context::default();
+    let mut tab = empty_workspace(12);
+    tab.start_stock_desk(DataSource::Ibkr, "AMD", &ctx);
+    let ids = tab.charts.iter().map(|chart| chart.id).collect::<Vec<_>>();
+    let previous = tab.charts[0].chart.pine_instances().to_vec();
+    let entry = tab.history.steps();
+    tab.apply_studies(Target::Starter(Starter::Wilder), &ids[1..]);
+    assert_eq!(tab.charts[0].chart.pine_instances(), previous);
+    assert!(
+        tab.charts[1..]
+            .iter()
+            .all(|c| c.chart.pine_instances().len() == 3)
+    );
+    assert_eq!(tab.history.steps(), entry + 1);
+    tab.charts[1].chart.set_market_volume(false);
+    let mut only_volume = Studies::default();
+    only_volume.native.show_volume = true;
+    tab.apply_studies(Target::Custom(Box::new(only_volume)), &ids[1..2]);
+    assert_eq!(tab.charts[1].chart.pine_instances().len(), 3);
+    assert_eq!(tab.history.steps(), entry + 1);
+    tab.undo(&ctx);
+    assert_eq!(tab.charts[0].chart.pine_instances(), previous);
 }

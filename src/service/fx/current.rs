@@ -3,11 +3,12 @@
 //! last price, kept for a minute.
 
 use super::cache::{CURRENT_FILE, CurrentCache, save};
-use super::day::DAY_MS;
+use super::day::{DAY_MS, parse_day};
 use super::error::FxError;
 use super::frankfurter::{QUOTES, RATES, parse_frankfurter};
 use super::rate::{Conversion, covers, cross_rate, is_btc_or_usd};
 use super::{FxRateService, State};
+use crate::model::chart::currency::Rates;
 use crate::model::portfolio::PortfolioCurrency;
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::Timeframe;
@@ -34,6 +35,34 @@ pub(super) fn binance_btc_spot() -> Option<f64> {
 }
 
 impl FxRateService {
+    /// Blocking, called only by the display worker. Share the existing fiat cache with
+    /// portfolios and alerts. For a chart never use a stale or undated fallback.
+    pub fn chart_rates(&self) -> Option<Rates> {
+        let mut state = self.lock();
+        let now = self.now();
+        let refresh = state.current.as_ref().is_none_or(|cache| {
+            !(0..CURRENT_REFRESH_MS).contains(&now.saturating_sub(cache.fetched_at))
+                || cache.observed.is_empty()
+        });
+        if refresh && !self.refresh_current_fiat(&mut state).ok()? {
+            return None;
+        }
+        let cache = state
+            .current
+            .as_ref()
+            .filter(|cache| !cache.observed.is_empty())?;
+        Some(Rates::new(
+            cache.fetched_at,
+            cache.rates.iter().filter_map(|(code, rate)| {
+                Some((
+                    PortfolioCurrency::of_code(code)?,
+                    *rate,
+                    *cache.observed.get(code)?,
+                ))
+            }),
+        ))
+    }
+
     pub(super) fn current_conversion(
         &self,
         state: &mut State,
@@ -88,13 +117,18 @@ impl FxRateService {
         let fetched = self.request(&url).and_then(|body| parse_frankfurter(&body));
         match fetched {
             Ok(items) => {
-                let next = CurrentCache {
+                let mut next = CurrentCache {
                     fetched_at: self.now(),
-                    rates: items
-                        .into_iter()
-                        .map(|(_, quote, rate)| (quote, rate))
-                        .collect(),
+                    ..CurrentCache::default()
                 };
+                for (date, quote, rate) in items {
+                    if let Some(day) = date.as_deref().and_then(parse_day) {
+                        next.observed.insert(quote.clone(), day);
+                    } else {
+                        next.observed.remove(&quote);
+                    }
+                    next.rates.insert(quote, rate);
+                }
                 save(&self.directory, CURRENT_FILE, &next);
                 state.current = Some(next);
                 Ok(true)

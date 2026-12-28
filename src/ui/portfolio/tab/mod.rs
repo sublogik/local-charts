@@ -19,7 +19,7 @@ use crate::model::portfolio::{
     PortfolioAsset, PortfolioCurrency, PortfolioHoldingsSort, PortfolioLedgerSnapshot,
     PortfolioSnapshot, PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
 };
-use crate::model::watchlist::new_id;
+use crate::model::watchlist::{WatchlistInstrument, new_id};
 use crate::service::portfolio::asset_auto_mapper::asset_from_search_result;
 use crate::service::portfolio::history::{IntradayFeed, IntradayRequest};
 use crate::service::portfolio::quotes::{PortfolioQuoteFeed, PortfolioQuoteState};
@@ -119,6 +119,8 @@ pub struct PortfolioTab {
     intraday: IntradayFeed,
     unpriced: unpriced_memo::UnpricedMemo,
     holdings: HoldingsState,
+    /// Consumed by the tab window after the ledger lock is released.
+    open_chart: Option<WatchlistInstrument>,
     transactions: TransactionsState,
     create: Option<CreateState>,
     manage: Option<ManageState>,
@@ -153,6 +155,7 @@ impl PortfolioTab {
             intraday: IntradayFeed::default(),
             unpriced: unpriced_memo::UnpricedMemo::default(),
             holdings: HoldingsState::default(),
+            open_chart: None,
             transactions: TransactionsState::default(),
             create: None,
             manage: None,
@@ -169,6 +172,10 @@ impl PortfolioTab {
 
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    pub(crate) fn take_chart(&mut self) -> Option<WatchlistInstrument> {
+        self.open_chart.take()
     }
 
     pub fn title(&self) -> &'static str {
@@ -492,6 +499,7 @@ impl PortfolioTab {
                                 }
                             }
                             HoldingsAction::Open(key) => self.detail_key = Some(key),
+                            HoldingsAction::OpenChart(item) => self.open_chart = Some(item),
                             HoldingsAction::Remap(key) => {
                                 let ticker = holding_values
                                     .iter()

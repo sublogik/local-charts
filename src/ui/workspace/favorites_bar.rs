@@ -417,7 +417,7 @@ fn open_menu_slot(bar: Id) -> Id {
 /// Closes the bar's open menu on Escape and spends the key, so that it does not also end a draft,
 /// disarm a tool or deselect a drawing behind the menu. egui's popup closes on any Escape without
 /// taking it, and the charts read the key before the bar is drawn: call this first in the frame,
-/// as the chart scale menu does (`scale_menu::close_on_escape`). Returns whether it took the key.
+/// as the chart context menu does. Returns whether it took the key.
 pub fn close_menu_on_escape(ctx: &Context, bar: Id) -> bool {
     let Some(popup) = ctx.data(|data| data.get_temp::<Id>(open_menu_slot(bar))) else {
         return false;

@@ -44,6 +44,19 @@ impl ChartWorkspace {
         }
     }
 
+    /// Duplicate the chart state the user sees, including unsaved edits, without
+    /// inheriting autosave to the source layout or following its tab link group.
+    pub(crate) fn duplicate_snapshot(&mut self) -> PersistedWorkspace {
+        self.follow_shared_drawings();
+        let mut saved = self.persisted();
+        self.copy_layout_drawings(&mut saved);
+        saved.active_view = None;
+        saved.link = None;
+        saved.unsaved = None;
+        saved.start_blank = true;
+        saved
+    }
+
     /// What the unsaved edits started from, for the session to keep; `None` when there are none.
     fn unsaved_base(&self) -> Option<UnsavedBase> {
         let layout = self
@@ -119,7 +132,9 @@ impl ChartWorkspace {
                     timeframe: chart.own_timeframe,
                     scale_mode: chart.scale_mode,
                     scale_inverted: chart.scale_inverted,
+                    price_bar_ratio: chart.chart.saved_viewport().price_bar_ratio,
                     session: chart.session,
+                    dividend_adjusted: chart.adjustment.requested,
                     appearance: chart.chart.appearance(),
                     card: chart.card,
                     overlays: chart.overlays.clone(),
@@ -396,8 +411,6 @@ impl ChartWorkspace {
 
     /// First save of an unnamed layout (or a copy): mints a new identity.
     pub(super) fn save_named(&mut self, name: String, autosave: Option<bool>) -> bool {
-        let previous = self.layout.active_view_id;
-        let carried = self.shared_within(previous);
         let view = self.build_view(new_id(), name, now_ms(), Some(now_ms()), autosave);
         let (id, name) = (view.id, view.name.clone());
         match self.upsert_view(view) {
@@ -405,7 +418,8 @@ impl ChartWorkspace {
                 self.layout.active_view_id = Some(id);
                 self.layout.active_view_name = Some(name);
                 self.layout.start_blank = false;
-                self.share_in_new_layout(id, carried, previous.is_some());
+                self.drop_unsaved_shared();
+                self.follow_shared_drawings();
                 self.mark_clean();
                 self.layout.autosave = AutosaveState::default();
                 true
@@ -446,15 +460,24 @@ impl ChartWorkspace {
 
     fn upsert_view(&self, view: SavedView) -> Result<(), String> {
         let store = self.store.lock().map_err(|error| error.to_string())?;
-        let mut views = store.saved_views();
-        match views.iter_mut().find(|existing| existing.id == view.id) {
-            // Replace in place so the layout keeps its position.
-            Some(existing) => *existing = view,
-            None => views.push(view),
-        }
+        let id = view.id;
+        let new_layout = self.layout.active_view_id() != Some(id);
+        // Never commit a named layout without its drawings. The first save
+        // and Save a Copy must leave the previous tab usable on any failure.
         store
-            .replace_saved_views(&views)
-            .map_err(|error| error.to_string())
+            .in_transaction(|| {
+                let mut views = store.documents_strict::<SavedView>("saved_view")?;
+                match views.iter_mut().find(|existing| existing.id == id) {
+                    Some(existing) => *existing = view,
+                    None => views.push(view),
+                }
+                store.replace_saved_views(&views)?;
+                if new_layout {
+                    self.write_new_layout_drawings(&store, id)?;
+                }
+                Ok(())
+            })
+            .map_err(|error: rusqlite::Error| error.to_string())
     }
 
     /// Edits the open layout's stored row.
@@ -466,14 +489,16 @@ impl ChartWorkspace {
             return Ok(());
         };
         let store = self.store.lock().map_err(|error| error.to_string())?;
-        let mut views = store.saved_views();
-        if let Some(view) = views.iter_mut().find(|view| view.id == id) {
-            edit(view);
-            store
-                .replace_saved_views(&views)
-                .map_err(|error| error.to_string())?;
-        }
-        Ok(())
+        store
+            .in_transaction(|| {
+                let mut views = store.documents_strict::<SavedView>("saved_view")?;
+                if let Some(view) = views.iter_mut().find(|view| view.id == id) {
+                    edit(view);
+                    store.replace_saved_views(&views)?;
+                }
+                Ok(())
+            })
+            .map_err(|error: rusqlite::Error| error.to_string())
     }
 
     /// The menu's "open": write an autosave layout first, ask over unsaved changes, or apply.
@@ -575,22 +600,28 @@ impl ChartWorkspace {
     pub(super) fn delete_saved_view(&mut self, id: u64) {
         let open = self.layout.active_view_id == Some(id);
         // Deleting the layout removes what is shared within it; an open tab keeps its own copy.
-        let carried = open.then(|| self.shared_within(Some(id)));
         let result = self
             .store
             .lock()
             .map_err(|error| error.to_string())
             .and_then(|store| {
-                let mut views = store.saved_views();
-                views.retain(|view| view.id != id);
                 store
-                    .replace_saved_views(&views)
-                    .map_err(|error| error.to_string())
+                    .in_transaction(|| {
+                        let carried = open.then(|| Self::shared_within(&store, id)).transpose()?;
+                        let mut views = store.documents_strict::<SavedView>("saved_view")?;
+                        views.retain(|view| view.id != id);
+                        store.replace_saved_views(&views)?;
+                        Ok(carried)
+                    })
+                    .map_err(|error: rusqlite::Error| error.to_string())
             });
-        if let Err(error) = result {
-            self.layout.error = Some(tr!("Couldn’t delete the layout: {error}", error = error));
-            return;
-        }
+        let carried = match result {
+            Ok(carried) => carried,
+            Err(error) => {
+                self.layout.error = Some(tr!("Couldn’t delete the layout: {error}", error = error));
+                return;
+            }
+        };
         if let Some(carried) = carried {
             self.become_unnamed(carried);
         }

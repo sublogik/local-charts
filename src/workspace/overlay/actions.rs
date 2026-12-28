@@ -587,6 +587,7 @@ mod tests {
             market: &local_charts_market_core::VenueSymbol,
             _: Timeframe,
             _: u32,
+            _: Option<crate::service::chart_series::Reload>,
         ) -> Result<LiveCandles, ProviderError> {
             let symbol = market.as_str();
             if symbol == "BADUSDT" {

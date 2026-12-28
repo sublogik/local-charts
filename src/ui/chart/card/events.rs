@@ -90,6 +90,16 @@ impl ChartCard {
         }
     }
 
+    /// The card groups reports into releases only when its filings change. A snapshot
+    /// delivered between frames may not be on the card yet. Never count unrelated filings
+    /// or reprocess all documents for each frame of the settings sheet.
+    pub(crate) fn has_results(&self, filings: &Arc<CompanyFilings>) -> Option<bool> {
+        self.company
+            .as_ref()
+            .filter(|held| Arc::ptr_eq(held, filings))
+            .map(|_| !self.results.is_empty())
+    }
+
     /// Hands the card every economy's releases, and the economies its market follows: none for
     /// a chart that marks no releases. The workspace sets them each frame.
     pub fn set_releases(
@@ -171,8 +181,12 @@ impl ChartCard {
         let Some(known) = self.replay_clock(data) else {
             return Cow::Borrowed(&self.results);
         };
-        let public =
-            |filing: &Option<Filing>| filing.clone().filter(|filing| filing.accepted_ms <= known);
+        let public = |filing: &Option<Filing>| {
+            filing
+                .as_ref()
+                .filter(|filing| filing.accepted_ms <= known)
+                .cloned()
+        };
         self.results
             .iter()
             .filter_map(|release| {
@@ -205,6 +219,15 @@ impl ChartCard {
             .filter(|built| !built.series.chart_type.is_time_based());
         // Slots past the newest bar, which bars made by price movement do not have.
         let ahead = by_price.is_none();
+        // A partial week or month can contain an action that is still in the future.
+        // Its slot exists already, so suppressing slots past the last bar is not enough.
+        // Intraday and daily bars already use their trading date, including overnight.
+        let clock = self.replay_clock(data);
+        let last_action_day = clock
+            .filter(|_| {
+                timeframe.nominal_ms() > local_charts_market_core::Timeframe::DAY_1.nominal_ms()
+            })
+            .map(|known| events::new_york(known).0);
         let releases = events::releases(
             self.known_releases(),
             &self.release_countries,
@@ -212,7 +235,7 @@ impl ChartCard {
                 .canvas
                 .events
                 .resolved(concern::offered(data.source, data.symbol)),
-            self.now(data),
+            clock.unwrap_or_else(now_ms),
         );
         let positioned = events::events(
             self.actions.as_deref(),
@@ -222,6 +245,11 @@ impl ChartCard {
         .into_iter()
         .chain(releases)
         .filter_map(|event| {
+            if matches!(event.kind, EventKind::Dividend | EventKind::Split)
+                && last_action_day.is_some_and(|last| event.day > last)
+            {
+                return None;
+            }
             // A replay has not reached what lies past its newest bar, but a release was on the
             // calendar before it came: TradingView marks it too.
             let future =
@@ -277,10 +305,15 @@ impl ChartCard {
     fn replay_clock(&self, data: &FrameData) -> Option<i64> {
         let candle = self.series_cutoff.and_then(|_| data.candles.last())?;
         let grid = self.grid(data.symbol, data.source);
-        Some(match self.timeframe {
+        let traded_until = match self.timeframe {
             Some(timeframe) => Calendar { grid, timeframe }.traded_until(candle),
             None => candle.close_time,
-        })
+        };
+        // A new replay position can precede the nominal end of a partially built bar.
+        Some(
+            self.replay_end
+                .map_or(traded_until, |end| end.min(traded_until)),
+        )
     }
 
     /// The calendar of the candles' own clock, whatever is drawn from them.

@@ -86,66 +86,6 @@ msgstr[1] "(+{count} ओवरलोड)"
 msgid "(No reply.)"
 msgstr "(कोई जवाब नहीं।)"
 
-#: src/model/timezone.rs
-msgid "(UTC+0) London"
-msgstr "(UTC+0) लंदन"
-
-#: src/model/timezone.rs
-msgid "(UTC+0) UTC"
-msgstr "(UTC+0) UTC"
-
-#: src/model/timezone.rs
-msgid "(UTC+1) Frankfurt"
-msgstr "(UTC+1) फ़्रैंकफ़र्ट"
-
-#: src/model/timezone.rs
-msgid "(UTC+10) Sydney"
-msgstr "(UTC+10) सिडनी"
-
-#: src/model/timezone.rs
-msgid "(UTC+2) Athens"
-msgstr "(UTC+2) एथेंस"
-
-#: src/model/timezone.rs
-msgid "(UTC+3) Moscow"
-msgstr "(UTC+3) मॉस्को"
-
-#: src/model/timezone.rs
-msgid "(UTC+4) Dubai"
-msgstr "(UTC+4) दुबई"
-
-#: src/model/timezone.rs
-msgid "(UTC+5:30) Mumbai"
-msgstr "(UTC+5:30) मुंबई"
-
-#: src/model/timezone.rs
-msgid "(UTC+7) Bangkok"
-msgstr "(UTC+7) बैंकॉक"
-
-#: src/model/timezone.rs
-msgid "(UTC+8) Singapore"
-msgstr "(UTC+8) सिंगापुर"
-
-#: src/model/timezone.rs
-msgid "(UTC+9) Tokyo"
-msgstr "(UTC+9) टोक्यो"
-
-#: src/model/timezone.rs
-msgid "(UTC-3) São Paulo"
-msgstr "(UTC-3) साओ पाउलो"
-
-#: src/model/timezone.rs
-msgid "(UTC-5) New York"
-msgstr "(UTC-5) न्यूयॉर्क"
-
-#: src/model/timezone.rs
-msgid "(UTC-6) Chicago"
-msgstr "(UTC-6) शिकागो"
-
-#: src/model/timezone.rs
-msgid "(UTC-8) Los Angeles"
-msgstr "(UTC-8) लॉस एंजेलिस"
-
 #: src/ui/workspace/toolbar.rs
 msgid "(unsaved)"
 msgstr "(बिना सहेजा)"
@@ -302,10 +242,6 @@ msgstr "A"
 #: src/model/indicators/catalog.rs
 msgid "A 20-period average with bands two standard deviations above and below. The bands widen when price is volatile and narrow when it is quiet."
 msgstr "20-पीरियड औसत, जिसके ऊपर और नीचे दो मानक विचलन की दूरी पर बैंड होते हैं। कीमत में उतार-चढ़ाव होने पर बैंड चौड़े होते हैं और शांति में सँकरे।"
-
-#: src/ui/chart/settings/events.rs
-msgid "A D on each day the shares first trade without a dividend."
-msgstr "हर उस दिन D, जब शेयर पहली बार बिना डिविडेंड के ट्रेड होते हैं।"
 
 #: src/ui/settings/data_sources/sheet/request.rs
 msgid "A JSON Pointer into the answer."
@@ -1585,10 +1521,6 @@ msgstr "राशि"
 msgid "An API key has no spaces and is at most 128 plain characters."
 msgstr "API कुंजी में स्पेस नहीं होता और वह अधिकतम 128 सादे कैरेक्टर की होती है।"
 
-#: src/ui/chart/settings/events.rs
-msgid "An E on each day a company's results became public."
-msgstr "हर उस दिन E, जब किसी कंपनी के नतीजे सार्वजनिक हुए।"
-
 #: src/model/pine/bundled/mod.rs
 msgid "An EMA with bands a multiple of the ATR away."
 msgstr "एक EMA, जिसके बैंड ATR के गुणज की दूरी पर होते हैं।"
@@ -1596,10 +1528,6 @@ msgstr "एक EMA, जिसके बैंड ATR के गुणज की 
 #: src/ui/settings/network/mod.rs
 msgid "An HTTP proxy that allows CONNECT, as most do."
 msgstr "CONNECT की अनुमति देने वाली HTTP प्रॉक्सी, जैसी ज़्यादातर होती हैं।"
-
-#: src/ui/chart/settings/events.rs
-msgid "An S on each day the shares first trade split."
-msgstr "हर उस दिन S, जब शेयर पहली बार स्प्लिट के बाद ट्रेड होते हैं।"
 
 #: src/ui/settings/api_keys.rs
 msgid "An access token works only in the environment it was generated in."
@@ -1829,10 +1757,6 @@ msgstr "दिखावट और कैनवस लागू करें"
 msgid "Apply colors and canvas only"
 msgstr "सिर्फ़ रंग और कैनवस लागू करें"
 
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply current settings to all charts…"
-msgstr "मौजूदा सेटिंग सभी चार्ट पर लागू करें…"
-
 #: src/ui/drawing/properties/templates.rs
 msgid "Apply template {name}"
 msgstr "टेम्पलेट {name} लागू करें"
@@ -1844,10 +1768,6 @@ msgstr "सभी चार्ट पर लागू करें"
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Apply to all charts in this workspace?"
 msgstr "इस वर्कस्पेस के सभी चार्ट पर लागू करें?"
-
-#: src/ui/chart/settings/templates/mod.rs
-msgid "Apply to this chart"
-msgstr "इस चार्ट पर लागू करें"
 
 #: src/pine_studio/ai/review_view.rs
 msgid "Apply {selected} of {total}"
@@ -4672,10 +4592,6 @@ msgstr "डाउनलोड अनपैक नहीं हो सका: {er
 msgid "Could not upload the snapshot"
 msgstr "स्नैपशॉट अपलोड नहीं हो सका"
 
-#: src/ui/fundamentals/message.rs
-msgid "Could not use the local cache: {detail}"
-msgstr "लोकल कैश इस्तेमाल नहीं हो सका: {detail}"
-
 #: src/host/sync/mod.rs
 msgid "Could not use this Apple Account: {error}"
 msgstr "इस Apple खाते का उपयोग नहीं किया जा सका: {error}"
@@ -6172,10 +6088,6 @@ msgstr "अर्निंग"
 msgid "Earnings and financials"
 msgstr "आय और वित्तीय आँकड़े"
 
-#: src/ui/settings/sec_edgar.rs
-msgid "EDGAR provides company filings without an account or key. Use a valid email address. The app sends it directly to the SEC with each EDGAR request."
-msgstr "EDGAR बिना खाते या कुंजी के कंपनी की फ़ाइलिंग देता है। एक वैध ईमेल पता दें। ऐप इसे हर EDGAR अनुरोध के साथ सीधे SEC को भेजता है।"
-
 #: src/ui/setup/words.rs
 msgid "Earnings dates and filings"
 msgstr "अर्निंग की तारीखें और फ़ाइलिंग"
@@ -7669,18 +7581,6 @@ msgid "Add indicators"
 msgstr "इंडिकेटर जोड़ें"
 
 #: src/ui/workspace/studies/view.rs
-msgid "Add this indicator to every saved template and update matching copies? Other indicators will stay as they are."
-msgstr "सभी सहेजे टेम्पलेट में यह इंडिकेटर जोड़ें और मौजूदा प्रतियाँ अपडेट करें? दूसरे इंडिकेटर वैसे ही रहेंगे।"
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all charts"
-msgstr "सभी चार्ट पर लागू करें"
-
-#: src/ui/workspace/studies/view.rs
-msgid "Apply to all templates"
-msgstr "सभी टेम्पलेट पर लागू करें"
-
-#: src/ui/workspace/studies/view.rs
 msgid "Delete this saved template? Open charts will stay as they are."
 msgstr "सहेजा गया टेम्पलेट हटाएँ? खुले चार्ट वैसे ही रहेंगे।"
 
@@ -7779,10 +7679,6 @@ msgstr "कोई प्रयास दर्ज नहीं हुआ।"
 #: src/ui/workspace/help/topics.rs
 msgid "How do I save my indicators?"
 msgstr "अपने इंडिकेटर कैसे सहेजूँ?"
-
-#: src/ui/workspace/help/topics.rs
-msgid "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. Apply to all charts updates the open layout. Apply to all templates copies just the selected indicator to your saved sets."
-msgstr "आरंभ में कस्टमाइज़ करें या चार्ट पर टेम्पलेट चुनें। केवल कीमत, प्रीसेट या मौजूदा चार्ट से शुरू करें। इंडिकेटर जोड़ें, इनपुट और रंग बदलें और हर सेट को नाम देकर सहेजें।\nनए चार्ट के लिए इस्तेमाल करें से डिफ़ॉल्ट तय होता है। सभी चार्ट पर लागू करें से खुला लेआउट बदलता है। सभी टेम्पलेट पर लागू करें से केवल चुना हुआ इंडिकेटर सहेजे गए सेट में कॉपी होता है।"
 
 #: src/ui/drawing/content/reader.rs
 msgid "No post text. Load a public preview or paste your own copy."
@@ -11591,10 +11487,6 @@ msgstr "लॉगइन आइटम में मंज़ूरी चाह�
 #: src/ui/settings/brokers.rs
 msgid "Needs attention"
 msgstr "ध्यान देना ज़रूरी"
-
-#: src/ui/chart/scale_menu.rs
-msgid "Needs prices above zero; drawn linear until then."
-msgstr "इसके लिए शून्य से ऊपर की कीमतें चाहिए; तब तक लीनियर बनाया जाता है।"
 
 #: src/ui/settings/sync.rs
 msgid "Needs your attention"
@@ -15949,10 +15841,6 @@ msgstr "बिक्री"
 msgid "SYMBOL"
 msgstr "सिंबल"
 
-#: src/model/timezone.rs
-msgid "Same as system"
-msgstr "सिस्टम जैसा"
-
 #: src/ui/settings/appearance.rs
 msgid "Same as the system"
 msgstr "सिस्टम के समान"
@@ -16179,10 +16067,6 @@ msgstr "{name} का स्केल"
 #: src/ui/chart/settings/canvas.rs
 msgid "Scale text"
 msgstr "स्केल टेक्स्ट"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Scales"
-msgstr "स्केल"
 
 #: src/model/drawings/mod.rs
 msgid "Schiff"
@@ -17430,10 +17314,6 @@ msgstr "स्प्लिट"
 msgid "Splits"
 msgstr "स्प्लिट"
 
-#: src/ui/chart/settings/events.rs
-msgid "A flag at each important release of the economies behind the market's currencies."
-msgstr "बाज़ार की मुद्राओं वाली अर्थव्यवस्थाओं के हर अहम आँकड़े पर एक झंडा।"
-
 #: src/ui/calendar/release_popover.rs
 msgid "Actual"
 msgstr "वास्तविक"
@@ -18454,10 +18334,6 @@ msgstr "Keychain कुंजी बदल दी गई, पर सहेजी
 msgid "The Pine scripts you wrote, saved to your script library."
 msgstr "आपकी लिखी Pine स्क्रिप्ट, आपकी स्क्रिप्ट लाइब्रेरी में सहेजी जाती हैं।"
 
-#: src/ui/setup/words.rs
-msgid "Use a valid contact email for SEC filings. Local Charts sends it directly to the SEC with EDGAR requests. You can skip this step."
-msgstr "SEC फ़ाइलिंग के लिए एक वैध संपर्क ईमेल दें। Local Charts इसे EDGAR अनुरोधों के साथ सीधे SEC को भेजता है। यह चरण वैकल्पिक है।"
-
 #: src/ui/fundamentals/message.rs
 msgid "The SEC lists no company under this ticker."
 msgstr "SEC की सूची में इस टिकर के तहत कोई कंपनी नहीं है।"
@@ -19163,10 +19039,6 @@ msgstr "प्रीव्यू उपलब्ध नहीं है: हो 
 #: src/service/update/install/portable_binary.rs
 msgid "The previous Local Charts is still running. Close it, then open Local Charts again."
 msgstr "पिछला Local Charts अभी भी चल रहा है। उसे बंद करें, फिर Local Charts दोबारा खोलें।"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "The price and time axes."
-msgstr "कीमत और समय अक्ष।"
 
 #: src/ui/drawing/properties/style.rs
 msgid "The price at each end."
@@ -26090,12 +25962,6 @@ msgstr "स्टॉक पहले से Yahoo Finance से चलते �
 msgid "Switches this chart to Alpaca, which needs a free account."
 msgstr "इस चार्ट को Alpaca पर ले जाता है, जिसके लिए एक मुफ़्त खाता चाहिए।"
 
-#: src/ui/setup/words.rs
-msgid ""
-"US stock data comes from Alpaca. A free account is enough: connect it here. "
-"Without one, stock charts use Yahoo Finance."
-msgstr "अमेरिकी स्टॉक डेटा Alpaca से आता है। एक मुफ़्त खाता काफ़ी है: उसे यहीं कनेक्ट करें। इसके बिना स्टॉक चार्ट Yahoo Finance का उपयोग करते हैं।"
-
 #: src/ui/fundamentals/message.rs
 msgid "{provider} did not accept the saved login."
 msgstr "{provider} ने सहेजा गया लॉगिन स्वीकार नहीं किया।"
@@ -29270,10 +29136,6 @@ msgstr "स्क्रीन निर्यात की गई।"
 msgid "How do I set up SEC EDGAR?"
 msgstr "मैं SEC EDGAR कैसे सेट अप करूँ?"
 
-#: src/ui/workspace/help/topics.rs
-msgid "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
-msgstr "SEC EDGAR निःशुल्क है और इसके लिए किसी खाते या API कुंजी की आवश्यकता नहीं है। बाज़ार डेटा → SEC EDGAR खोलें और अपना ईमेल पता दर्ज करें। यह प्रत्येक अनुरोध के साथ केवल sec.gov को भेजा जाता है।\nसहेजने के बाद, अमेरिकी स्टॉक चार्ट पर आय की तिथियाँ दिखती हैं, वित्तीय विंडो विवरण और अनुपात लोड करती है, और स्क्रीनर अमेरिकी स्टॉक फ़ीड पर मौलिक फ़िल्टर चला सकता है।"
-
 #: src/ui/calendar/panel/mod.rs
 msgid "Event reminders"
 msgstr "इवेंट रिमाइंडर"
@@ -29678,3 +29540,1436 @@ msgid ""
 "The current candle refreshes periodically. For streaming quotes, choose a "
 "dated contract."
 msgstr "मौजूदा कैंडल समय-समय पर अपडेट होती है। स्ट्रीमिंग भाव देखने के लिए एक्सपायरी वाला अनुबंध चुनें।"
+
+#: src/ui/chart/card/error_state.rs
+msgid "24-hour data unavailable"
+msgstr "24 घंटे के सत्र का डेटा उपलब्ध नहीं है"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"A chart or exchange rate changed. No currencies were applied. Open the "
+"currency menu to try again."
+msgstr "किसी चार्ट या विनिमय दर में बदलाव हुआ है। कोई मुद्रा लागू नहीं की गई। फिर से कोशिश करने के लिए मुद्रा मेनू खोलें।"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "A screen with this name already exists."
+msgstr "इस नाम की स्क्रीन पहले से मौजूद है।"
+
+#: src/workspace/quick_access.rs
+msgid "ADJ"
+msgstr "ADJ"
+
+#: src/model/chart/context/mod.rs
+msgid "Add indicator…"
+msgstr "इंडिकेटर जोड़ें…"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add missing"
+msgstr "जहाँ नहीं है वहाँ जोड़ें"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Add to charts"
+msgstr "चार्ट पर जोड़ें"
+
+#: src/workspace/quick_access.rs
+msgid ""
+"Adjust past prices for known cash dividends. Orders and alerts keep their "
+"original prices."
+msgstr "पिछले भावों में ज्ञात नकद लाभांश का समायोजन करें। ऑर्डर और अलर्ट के मूल भाव बने रहेंगे।"
+
+#: src/workspace/quick_access.rs
+msgid "Adjusted for dividends"
+msgstr "लाभांश के अनुसार समायोजित"
+
+#: src/ui/alert/delivery.rs
+msgid "Alert presets"
+msgstr "अलर्ट प्रीसेट"
+
+#: src/ui/alert/delivery.rs
+msgid "All days muted"
+msgstr "सभी दिनों की सूचनाएँ बंद"
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are collapsed."
+msgstr "सभी लेजेंड सिमटे हुए हैं।"
+
+#: src/model/chart/context/mod.rs
+msgid "All legends are expanded."
+msgstr "सभी लेजेंड फैले हुए हैं।"
+
+#: src/ui/workspace/studies/copy.rs
+msgid "All saved templates already have these settings."
+msgstr "सभी सहेजे गए टेम्पलेट में ये सेटिंग पहले से हैं।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "All settings"
+msgstr "सभी सेटिंग"
+
+#: src/ui/workspace/quick_access.rs
+msgid "All tools"
+msgstr "सभी टूल"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Allow free panning even in Auto on the selected charts."
+msgstr "चुने हुए चार्टों में ऑटो मोड में भी किसी भी दिशा में खिसकाएँ।"
+
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"Allow vertical drags even in Auto. Otherwise, drag the price scale first. "
+"Double-click the scale to restore Auto."
+msgstr "ऑटो में भी ऊपर-नीचे खिसकाएँ। अन्यथा पहले मूल्य पैमाना खींचें। ऑटो बहाल करने के लिए पैमाने पर डबल-क्लिक करें।"
+
+#: src/ui/setup/words.rs
+msgid ""
+"Alpaca provides US stock prices, dividends and splits. It also verifies "
+"companies for SEC filings, even when another feed supplies prices."
+msgstr "Alpaca अमेरिकी शेयरों के भाव, डिविडेंड और स्प्लिट की जानकारी देता है। भाव किसी दूसरे स्रोत से आने पर भी यह SEC दस्तावेज़ों के लिए कंपनी की पहचान की पुष्टि करता है।"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Always allow free panning"
+msgstr "हमेशा किसी भी दिशा में खिसकाएँ"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply panning"
+msgstr "पैन सेटिंग लागू करें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Apply saves your preset changes. Cancel discards them."
+msgstr "“लागू करें” से प्रीसेट के बदलाव सहेजे जाएँगे। “रद्द करें” से वे हट जाएँगे।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply selection"
+msgstr "चयन लागू करें"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply status line"
+msgstr "स्टेटस लाइन लागू करें"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply status line to charts…"
+msgstr "चार्ट पर स्टेटस लाइन लागू करें…"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply to charts…"
+msgstr "चार्टों पर लागू करें…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Apply to…"
+msgstr "यहाँ लागू करें…"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Apply {currency} to charts…"
+msgstr "चार्ट पर {currency} लागू करें…"
+
+#: src/workspace/quick_access.rs
+msgid "As traded"
+msgstr "वास्तविक कारोबार भाव"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Athens"
+msgstr "एथेंस"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is off. Drag in any direction. Click Auto or double-click the price scale"
+" to fit the visible bars again."
+msgstr "ऑटो बंद है। किसी भी दिशा में खींचें। दिख रही बार के अनुसार फिर से पैमाना तय करने के लिए ऑटो पर क्लिक करें या मूल्य पैमाने पर डबल-क्लिक करें।"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars as you pan horizontally. Drag the "
+"price scale or click Auto to pan freely."
+msgstr "ऑटो चालू है। दाएँ-बाएँ खिसकाने पर मूल्य पैमाना दिख रही बार के अनुसार बदलता है। किसी भी दिशा में खिसकाने के लिए मूल्य पैमाना खींचें या ऑटो पर क्लिक करें।"
+
+#: src/ui/chart/scale_menu.rs
+msgid ""
+"Auto is on. Prices fit the visible bars. Free panning is enabled, so dragging "
+"vertically switches to manual scaling."
+msgstr "ऑटो चालू है। मूल्य पैमाना दिख रही बार के अनुसार तय है। स्वतंत्र पैन चालू है इसलिए ऊपर-नीचे खींचने से पैमाना मैन्युअल हो जाएगा।"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Bangkok"
+msgstr "बैंकॉक"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Bar Replay"
+msgstr "बार रीप्ले"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Best match"
+msgstr "सबसे सटीक मिलान"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask labels"
+msgstr "बोली और माँग के लेबल"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Bid and ask lines"
+msgstr "बोली और माँग की रेखाएँ"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Bond"
+msgstr "बॉन्ड"
+
+#: src/ui/chart/settings/events.rs
+msgid "Cached"
+msgstr "कैश से"
+
+#: src/ui/chart/settings/events.rs
+msgid "Calendar refresh failed. Previously loaded releases may be out of date."
+msgstr "कैलेंडर अपडेट नहीं हो सका। पहले लोड की गई जानकारी पुरानी हो सकती है।"
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync"
+msgstr "सिंक बदलें"
+
+#: src/workspace/drawing/guard.rs
+msgid "Change sync on another feed?"
+msgstr "दूसरे फ़ीड का सिंक बदलें?"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Changes already apply to this chart."
+msgstr "बदलाव इस चार्ट पर पहले ही लागू हो चुके हैं।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Changes only"
+msgstr "केवल बदलाव"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "Chart session"
+msgstr "चार्ट का सत्र"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Charts ({count})"
+msgstr "चार्ट ({count})"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Charts ({selected}/{total})"
+msgstr "चार्ट ({selected}/{total})"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Chicago"
+msgstr "शिकागो"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Choose Customize on the start page or Templates on a chart. Start with Price "
+"only, a preset or your current chart. Add indicators, adjust inputs and "
+"colors, then name and save each set.\n"
+"Use for new charts sets your default. To replace indicators on open charts, "
+"choose the charts and select Apply.\n"
+"To copy just one indicator, open its settings and choose Copy to templates… "
+"Select saved templates, review the changes, then choose Copy."
+msgstr "शुरुआती पेज पर अनुकूलित करें या चार्ट पर टेम्पलेट चुनें। सिर्फ़ मूल्य, किसी प्रीसेट या मौजूदा चार्ट से शुरू करें। इंडिकेटर जोड़ें, इनपुट और रंग बदलें और हर सेट को नाम देकर सहेजें।\nडिफ़ॉल्ट सेट करने के लिए नए चार्ट के लिए चुनें दबाएँ। खुले चार्ट के इंडिकेटर बदलने के लिए चार्ट चुनें और लागू करें दबाएँ।\nएक इंडिकेटर कॉपी करने के लिए उसकी सेटिंग खोलें और टेम्पलेट में कॉपी करें… चुनें। सहेजे गए टेम्पलेट चुनें, बदलाव जाँचें और कॉपी दबाएँ।"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Choose a chart to add indicators."
+msgstr "इंडिकेटर जोड़ने के लिए चार्ट चुनें।"
+
+#: src/ui/alert/delivery.rs
+msgid "Choose a different preset name."
+msgstr "प्रीसेट का कोई दूसरा नाम चुनें।"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid ""
+"Choose charts for this picker session. Adding an indicator skips unsupported "
+"charts and fills missing copies first."
+msgstr "इस बार के लिए चार्ट चुनें। इंडिकेटर पहले उन संगत चार्ट पर जोड़ा जाएगा जहाँ वह अभी नहीं है।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Choose charts in this layout to use these status line settings."
+msgstr "इस लेआउट में वे चार्ट चुनें जिन पर स्टेटस लाइन की ये सेटिंग लागू होंगी।"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Choose charts to edit"
+msgstr "संपादित करने के लिए चार्ट चुनें"
+
+#: src/ui/chart/indicator_host/destinations.rs
+msgid "Choose destination charts"
+msgstr "गंतव्य चार्ट चुनें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Choose matching indicators in this layout. Each keeps its symbol, points and "
+"confirmed inputs."
+msgstr "इस लेआउट में मेल खाने वाले इंडिकेटर चुनें। हर इंडिकेटर का सिंबल, पॉइंट और पुष्टि किए गए इनपुट वही रहेंगे।"
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Choose saved templates to change. Templates with matching settings are hidden."
+msgstr "बदलने के लिए सहेजे गए टेम्पलेट चुनें। समान सेटिंग वाले टेम्पलेट छिपे हैं।"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Choose where to apply this template. Applying replaces indicators on the "
+"chosen charts and keeps symbols, intervals and drawings."
+msgstr "चुनें कि यह टेम्पलेट कहाँ लागू करना है। चुने गए चार्ट के इंडिकेटर बदल दिए जाएँगे। सिंबल, अंतराल और ड्रॉइंग बने रहेंगे।"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which collapsed legends to show again."
+msgstr "चुनें कि कौन से सिमटे हुए लेजेंड फिर से दिखाने हैं।"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Choose which legends to collapse. Indicator plots stay visible."
+msgstr "चुनें कि कौन से लेजेंड समेटने हैं। चार्ट पर इंडिकेटर दिखते रहेंगे।"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Clear indicators?"
+msgstr "इंडिकेटर हटाएँ?"
+
+#: src/model/chart/context/mod.rs
+msgid "Clear indicators…"
+msgstr "इंडिकेटर हटाएँ…"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/object_tree/mod.rs
+msgid "Clear selection"
+msgstr "चयन हटाएँ"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Collapse legends"
+msgstr "लेजेंड समेटें"
+
+#: src/model/chart/context/mod.rs
+msgid "Collapse legends…"
+msgstr "लेजेंड समेटें…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Commodity"
+msgstr "कमोडिटी"
+
+#: src/ui/chart/settings/events.rs
+msgid "Company events are unavailable for this symbol."
+msgstr "इस सिंबल के लिए कंपनी के इवेंट उपलब्ध नहीं हैं।"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Company filings"
+msgstr "कंपनी की फ़ाइलिंग"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Compare the latest price with the previous trading day's close. A dash means "
+"the close is unavailable."
+msgstr "नवीनतम भाव की तुलना पिछले कारोबारी दिन के बंद भाव से करें। डैश का मतलब है कि बंद भाव उपलब्ध नहीं है।"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Compatible only"
+msgstr "सिर्फ़ संगत चार्ट"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Continuous future"
+msgstr "निरंतर फ़्यूचर्स अनुबंध"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Copy all settings"
+msgstr "सभी सेटिंग कॉपी करें"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy chart settings"
+msgstr "चार्ट की सेटिंग कॉपी करें"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy colors and canvas only. Each chart keeps its chart type."
+msgstr "सिर्फ़ रंग और कैनवस कॉपी करें। हर चार्ट का प्रकार वही रहेगा।"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Copy selected drawings"
+msgstr "चुनी गई ड्रॉइंग कॉपी करें"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid "Copy settings to other charts…"
+msgstr "सेटिंग अन्य चार्ट पर कॉपी करें…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy symbol"
+msgstr "सिंबल कॉपी करें"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Copy table"
+msgstr "तालिका कॉपी करें"
+
+#: src/ui/chart/settings/templates/mod.rs
+msgid ""
+"Copy the chart type, colors and canvas. Each chart keeps its symbol, interval,"
+" indicators and drawings."
+msgstr "चार्ट का प्रकार, रंग और कैनवस कॉपी करें। हर चार्ट का सिंबल, अंतराल, इंडिकेटर और ड्रॉइंग जस के तस रहेंगे।"
+
+#: src/ui/workspace/studies/details.rs
+msgid "Copy to templates…"
+msgstr "टेम्पलेट में कॉपी करें…"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Copy {identifier}"
+msgstr "{identifier} कॉपी करें"
+
+#: src/ui/workspace/studies/copy.rs
+msgid "Copy “{name}”"
+msgstr "“{name}” कॉपी करें"
+
+#: src/workspace/pine/presets.rs
+msgid "Could not read indicator presets on this device."
+msgstr "इस डिवाइस पर इंडिकेटर प्रीसेट पढ़े नहीं जा सके।"
+
+#: src/ui/alert/delivery.rs
+msgid "Could not read saved alert presets."
+msgstr "सहेजे गए अलर्ट प्रीसेट नहीं पढ़ पाए।"
+
+#: src/workspace/pine/presets.rs
+msgid "Could not save indicator presets on this device."
+msgstr "इस डिवाइस पर इंडिकेटर प्रीसेट सेव नहीं किए जा सके।"
+
+#: src/workspace/quick_access.rs
+msgid "Could not save your quick access bar."
+msgstr "त्वरित पहुँच बार सहेजा नहीं जा सका।"
+
+#: src/ui/alert/delivery.rs
+msgid "Could not update saved alert presets."
+msgstr "सहेजे गए अलर्ट प्रीसेट अपडेट नहीं हो सके।"
+
+#: src/workspace/drawing/shared/mod.rs
+msgid "Couldn’t save the drawing sync preference."
+msgstr "चित्र सिंक की प्राथमिकता सेव नहीं हो सकी।"
+
+#: src/ui/pine/performance.rs
+msgid "Cumulative P&L"
+msgstr "संचयी लाभ और हानि"
+
+#: src/ui/chart/scope/mod.rs
+msgid "Current only"
+msgstr "सिर्फ़ मौजूदा"
+
+#: src/ui/alert/delivery.rs
+msgid "Custom hours · {zone}"
+msgstr "चुने हुए घंटे · {zone}"
+
+#: src/ui/chart/settings/events.rs
+msgid "D · Ex-dividend dates from Alpaca."
+msgstr "D · Alpaca से एक्स-डिविडेंड की तारीखें।"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Daily reference rates from Frankfurter"
+msgstr "Frankfurter की दैनिक संदर्भ दरें"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Data feed"
+msgstr "डेटा फ़ीड"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Delete preset"
+msgstr "प्रीसेट हटाएँ"
+
+#: src/ui/alert/center.rs
+msgid "Delete selected alerts? ({count})"
+msgstr "चुने गए अलर्ट मिटाएँ? ({count})"
+
+#: src/ui/alert/delivery.rs
+msgid "Delete this preset?"
+msgstr "यह प्रीसेट मिटाएँ?"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Delete “{name}”? Indicators already on charts will stay as they are."
+msgstr "“{name}” हटाएँ? चार्ट पर पहले से मौजूद इंडिकेटर में कोई बदलाव नहीं होगा।"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing POC"
+msgstr "विकसित होता POC"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Developing VA"
+msgstr "विकसित होता मूल्य क्षेत्र"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Display only. Orders and alerts keep their original units."
+msgstr "सिर्फ़ दिखने का तरीका बदलता है। ऑर्डर और अलर्ट की मूल इकाइयाँ बनी रहती हैं।"
+
+#: src/ui/chart/card/body.rs
+msgid "Dividend-adjusted history unavailable"
+msgstr "डिविडेंड के अनुसार समायोजित पुराने भाव उपलब्ध नहीं हैं"
+
+#: src/ui/pine/performance.rs
+msgid "Drawdown"
+msgstr "शिखर से गिरावट"
+
+#: src/workspace/drawing/mod.rs
+msgid ""
+"Drawings from other feeds will stay. Select them directly to remove them."
+msgstr "दूसरे डेटा फ़ीड के चित्र बने रहेंगे। उन्हें हटाने के लिए सीधे चुनें।"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Dubai"
+msgstr "दुबई"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Duplicate Tab"
+msgstr "टैब की कॉपी बनाएँ"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"E · Reported earnings only. SEC EDGAR needs a contact email and Alpaca "
+"verifies the company."
+msgstr "E · सिर्फ़ घोषित नतीजे। SEC EDGAR को संपर्क ईमेल चाहिए और Alpaca कंपनी की पहचान की पुष्टि करता है।"
+
+#: src/ui/settings/sec_edgar.rs
+msgid ""
+"EDGAR needs no SEC account. Local Charts sends your contact email only to the "
+"SEC with each filing request. Connect Alpaca to verify the company."
+msgstr "EDGAR के लिए SEC खाते की ज़रूरत नहीं है। Local Charts हर दस्तावेज़ अनुरोध के साथ आपका संपर्क ईमेल सिर्फ़ SEC को भेजता है। कंपनी की पहचान की पुष्टि के लिए Alpaca कनेक्ट करें।"
+
+#: src/ui/chart/settings/mod.rs
+msgid ""
+"Each change updates only that setting on compatible charts. Scripts and "
+"comparisons stay on this chart."
+msgstr "संगत चार्ट पर सिर्फ़ वही सेटिंग बदलेगी जिसे आप बदलते हैं। स्क्रिप्ट और तुलनाएँ इसी चार्ट पर रहेंगी।"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Edit charts ({selected}/{total})"
+msgstr "चार्ट संपादित करें ({selected}/{total})"
+
+#: src/ui/chart/settings/events.rs
+msgid "Enter a contact email for SEC filing requests."
+msgstr "SEC से दस्तावेज़ माँगने के लिए संपर्क ईमेल दर्ज करें।"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Enter uses the first exact match in this order. Click any result to override "
+"it."
+msgstr "Enter इस क्रम में पहला सटीक मिलान चुनता है। दूसरा परिणाम चुनने के लिए उस पर क्लिक करें।"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Equal"
+msgstr "बराबर"
+
+#: src/workspace/chart/context/legends.rs
+msgid "Expand legends"
+msgstr "लेजेंड फैलाएँ"
+
+#: src/model/chart/context/mod.rs
+msgid "Expand legends…"
+msgstr "लेजेंड फैलाएँ…"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 1"
+msgstr "वैकल्पिक फ़ीड 1"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Fallback 2"
+msgstr "वैकल्पिक फ़ीड 2"
+
+#: src/ui/chart/context_menu.rs
+msgid ""
+"Fit prices to the visible bars without changing the time range. Turn Auto off "
+"to pan freely."
+msgstr "समय सीमा बदले बिना दिख रही बार के अनुसार मूल्य पैमाना तय करें। किसी भी दिशा में खिसकाने के लिए ऑटो बंद करें।"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Flash changes"
+msgstr "बदलाव हाइलाइट करें"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Frankfurt"
+msgstr "फ़्रैंकफ़र्ट"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Fund"
+msgstr "फ़ंड"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Heatmap"
+msgstr "हीटमैप"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Hidden on this timeframe"
+msgstr "इस समयावधि में छिपा है"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low lines"
+msgstr "उच्च और निम्न की रेखाएँ"
+
+#: src/model/chart/canvas/axis.rs
+msgid "High and low price labels"
+msgstr "उच्च और निम्न भाव के लेबल"
+
+#: src/ui/chart/settings/events.rs
+msgid ""
+"High-impact releases from biquote for this market’s currencies. No account "
+"needed."
+msgstr "इस बाज़ार की मुद्राओं के लिए biquote की ज़्यादा असर वाली आर्थिक घोषणाएँ। खाते की ज़रूरत नहीं है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Horizontal while Auto is on"
+msgstr "ऑटो में केवल दाएँ-बाएँ"
+
+#: src/ui/chart/session_menu.rs
+msgid ""
+"Includes overnight bars from IBKR when available. The trading day starts at 8 "
+"PM New York time."
+msgstr "उपलब्ध होने पर IBKR की रात की बार शामिल हैं। कारोबारी दिन न्यूयॉर्क के समयानुसार रात 8 बजे शुरू होता है।"
+
+#: src/ui/chart/legend/mod.rs
+msgid "Indicator actions"
+msgstr "इंडिकेटर के विकल्प"
+
+#: src/ui/workspace/studies/view.rs
+msgid "Indicator copied"
+msgstr "इंडिकेटर कॉपी किया गया"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator name labels"
+msgstr "इंडिकेटर नाम के लेबल"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Indicator presets"
+msgstr "इंडिकेटर के प्रीसेट"
+
+#: src/workspace/pine/presets.rs
+msgid ""
+"Indicator presets changed in another tab. Reopen the indicator settings and "
+"try again."
+msgstr "दूसरे टैब में इंडिकेटर प्रीसेट बदल गए हैं। इंडिकेटर सेटिंग फिर से खोलें और दोबारा कोशिश करें।"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Indicator value labels"
+msgstr "इंडिकेटर मान के लेबल"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Industry"
+msgstr "उद्योग"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Inputs in status line"
+msgstr "स्टेटस लाइन में इनपुट"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Instrument"
+msgstr "इंस्ट्रूमेंट"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Issuer"
+msgstr "जारीकर्ता"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Keep drags horizontal while Auto is on for the selected charts."
+msgstr "चुने हुए चार्टों में ऑटो चालू होने पर केवल दाएँ-बाएँ खिसकाएँ।"
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep drawings only on this chart?"
+msgstr "चित्र सिर्फ़ इसी चार्ट पर रखें?"
+
+#: src/workspace/drawing/guard.rs
+msgid "Keep here only"
+msgstr "सिर्फ़ यहीं रखें"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Keep new drawings on this chart."
+msgstr "नए चित्र इसी चार्ट पर रखें।"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Labels on price scale"
+msgstr "मूल्य पैमाने पर लेबल"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Last day change values"
+msgstr "दैनिक बदलाव"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Listing exchange"
+msgstr "लिस्टिंग एक्सचेंज"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Loading {target} rates. Showing {native}."
+msgstr "{target} की दरें लोड हो रही हैं। अभी {native} में दिखाया जा रहा है।"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Local"
+msgstr "स्थानीय समय"
+
+#: src/ui/fundamentals/message.rs
+msgid "Local storage for company data is unavailable."
+msgstr "कंपनी के डेटा के लिए स्थानीय स्टोरेज उपलब्ध नहीं है।"
+
+#: src/ui/chart/settings/events.rs
+msgid "Local storage for company events is unavailable."
+msgstr "कंपनी के इवेंट के लिए स्थानीय स्टोरेज उपलब्ध नहीं है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio"
+msgstr "भाव और बार का अनुपात लॉक करें"
+
+#: src/model/chart/context/mod.rs
+msgid "Lock price to bar ratio ({ratio})"
+msgstr "भाव और बार का अनुपात लॉक करें ({ratio})"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Logo"
+msgstr "लोगो"
+
+#: src/ui/settings/clock/mod.rs
+msgid "London"
+msgstr "लंदन"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid ""
+"Look up recent and popular stocks while connected and idle. This uses no quote"
+" subscriptions."
+msgstr "कनेक्शन चालू और ऐप खाली होने पर हाल के और लोकप्रिय शेयर खोजें। इसके लिए भाव की सदस्यता इस्तेमाल नहीं होती।"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Los Angeles"
+msgstr "लॉस एंजेलिस"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Market Flow"
+msgstr "बाज़ार प्रवाह"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Match US stocks across feeds"
+msgstr "अलग-अलग फ़ीड के अमेरिकी शेयर मिलाएँ"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Missing history"
+msgstr "इतिहास उपलब्ध नहीं है"
+
+#: src/model/chart/context/mod.rs
+msgid "More settings…"
+msgstr "और सेटिंग…"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Moscow"
+msgstr "मॉस्को"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to left"
+msgstr "पैमाना बाईं ओर ले जाएँ"
+
+#: src/model/chart/context/mod.rs
+msgid "Move scale to right"
+msgstr "पैमाना दाईं ओर ले जाएँ"
+
+#: src/model/chart/context/mod.rs
+msgid "Move tables below chart"
+msgstr "तालिकाएँ चार्ट के नीचे ले जाएँ"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid "Move tables to chart"
+msgstr "तालिकाएँ चार्ट पर ले जाएँ"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Multiplier"
+msgstr "गुणक"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Mumbai"
+msgstr "मुंबई"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name A–Z"
+msgstr "नाम A–Z"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Name Z–A"
+msgstr "नाम Z–A"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "New Window"
+msgstr "नई विंडो"
+
+#: src/ui/settings/clock/mod.rs
+msgid "New York"
+msgstr "न्यूयॉर्क"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Newest edits in history"
+msgstr "इतिहास में सबसे नए बदलाव"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No currency conversion for this market."
+msgstr "इस बाज़ार में मुद्रा बदलने की सुविधा उपलब्ध नहीं है।"
+
+#: src/ui/chart/settings/events.rs
+msgid "No economic calendar is available for this symbol."
+msgstr "इस सिंबल के लिए आर्थिक कैलेंडर उपलब्ध नहीं है।"
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid ""
+"No exact match from your selected feeds. Use the arrows or click a result to "
+"choose another listing."
+msgstr "चुनी हुई फ़ीड पर सटीक मिलान नहीं मिला। दूसरी लिस्टिंग चुनने के लिए तीर कुंजियाँ दबाएँ या परिणाम पर क्लिक करें।"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"No other chart can use this currency. Check the price units, scale modes and "
+"exchange rates."
+msgstr "कोई दूसरा चार्ट इस मुद्रा का उपयोग नहीं कर सकता। मूल्य की इकाइयाँ, पैमाने के मोड और विनिमय दरें जाँचें।"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "No recent {target} rate. Showing {native}."
+msgstr "{target} की हाल की दर उपलब्ध नहीं है। अभी {native} में दिखाया जा रहा है।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"No reusable changes yet. Choose All settings to copy the current inputs and "
+"style."
+msgstr "अभी दोबारा उपयोग करने योग्य बदलाव नहीं हैं। मौजूदा इनपुट और स्टाइल कॉपी करने के लिए “सभी सेटिंग” चुनें।"
+
+#: src/ui/alert/delivery.rs
+msgid "Notification schedule"
+msgstr "सूचना की समय-सारणी"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Oldest edits in history"
+msgstr "इतिहास में सबसे पुराने बदलाव"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On all charts"
+msgstr "सभी चार्ट पर"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "On some charts"
+msgstr "कुछ चार्ट पर"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Only edited fields change on existing indicators. New copies get all settings."
+msgstr "मौजूदा इंडिकेटर में केवल संपादित फ़ील्ड बदलेंगे। नई प्रतियों को सभी सेटिंग मिलेंगी।"
+
+#: src/ui/alert/center.rs
+msgid "Only the selected alerts are removed. Trigger history is kept."
+msgstr "केवल चुने गए अलर्ट मिटेंगे। ट्रिगर का इतिहास सुरक्षित रहेगा।"
+
+#: src/ui/workspace/studies/copy.rs
+msgid ""
+"Only this indicator will change in the listed templates. Open charts stay "
+"unchanged."
+msgstr "सूची में दिए गए टेम्पलेट में सिर्फ़ यह इंडिकेटर बदलेगा। खुले चार्ट में कोई बदलाव नहीं होगा।"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Option"
+msgstr "ऑप्शन"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Original currency"
+msgstr "मूल मुद्रा"
+
+#: src/model/chart/context/mod.rs
+msgid "Original dates and prices"
+msgstr "मूल तारीखें और भाव"
+
+#: src/ui/alert/center.rs
+msgid "Outside notification hours"
+msgstr "सूचना के समय के बाहर"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Outside these hours, sounds, banners and desktop notifications are muted. "
+"Alerts still trigger, including one-time alerts. History and webhooks "
+"continue."
+msgstr "इस समय के बाहर ध्वनि, बैनर और डेस्कटॉप सूचनाएँ बंद रहेंगी। एक बार वाले अलर्ट सहित सभी अलर्ट ट्रिगर होते रहेंगे। इतिहास और वेबहुक सक्रिय रहेंगे।"
+
+#: src/model/chart/context/mod.rs
+msgid "Panning"
+msgstr "पैन करना"
+
+#: src/model/chart/context/mod.rs
+msgid "Paste drawings at"
+msgstr "ड्रॉइंग यहाँ चिपकाएँ"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Pasted {count}. Skipped {skipped} without a matching indicator pane."
+msgstr "{count} चिपकाए। मिलता हुआ इंडिकेटर पैनल न होने से {skipped} छोड़े।"
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Pin screen"
+msgstr "स्क्रीन पिन करें"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Pin {tool}"
+msgstr "{tool} पिन करें"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Plus button"
+msgstr "प्लस बटन"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Point value"
+msgstr "एक अंक का मूल्य"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price label"
+msgstr "बाज़ार खुलने से पहले, बंद होने के बाद और रात के भाव का लेबल"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Pre-market, after-hours and overnight price line"
+msgstr "बाज़ार खुलने से पहले, बंद होने के बाद और रात के भाव की रेखा"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Preload IBKR tickers"
+msgstr "IBKR टिकर पहले से लोड करें"
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Preset name"
+msgstr "प्रीसेट का नाम"
+
+#: src/ui/alert/delivery.rs
+msgid "Preset saved."
+msgstr "प्रीसेट सहेजा गया।"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Prevent overlapping labels"
+msgstr "लेबल एक-दूसरे पर न चढ़ें"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close label"
+msgstr "पिछले बंद भाव का लेबल"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Previous close line"
+msgstr "पिछले बंद भाव की रेखा"
+
+#: src/ui/chart/card/currency/mod.rs
+#: src/workspace/chart/context/currency.rs
+msgid "Price scale currency"
+msgstr "मूल्य पैमाने की मुद्रा"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Price scale on the left"
+msgstr "मूल्य पैमाना बाईं ओर"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Price × volume"
+msgstr "मूल्य × वॉल्यूम"
+
+#: src/ui/chart/symbol_picker/feeds.rs
+msgid "Primary feed"
+msgstr "मुख्य फ़ीड"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Purple and gold"
+msgstr "बैंगनी और सुनहरा"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Quick access bar"
+msgstr "त्वरित पहुँच बार"
+
+#: src/ui/workspace/screener/controls/mod.rs
+msgid "Red and green"
+msgstr "लाल और हरा"
+
+#: src/ui/shortcut/custom.rs
+msgid "Reload charts in this tab"
+msgstr "इस टैब के चार्ट दोबारा लोड करें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Reload presets"
+msgstr "प्रीसेट फिर से लोड करें"
+
+#: src/workspace/chart/live.rs
+msgid "Reloading charts in this tab…"
+msgstr "इस टैब के चार्ट दोबारा लोड हो रहे हैं…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid ""
+"Reloading discards unsaved preset changes. Your indicator edits stay here."
+msgstr "फिर से लोड करने पर प्रीसेट के सहेजे नहीं गए बदलाव हट जाएँगे। इंडिकेटर के बदलाव बने रहेंगे।"
+
+#: src/workspace/drawing/guard.rs
+msgid "Remove drawings from other feeds?"
+msgstr "दूसरे फ़ीड के चित्र हटाएँ?"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "Remove from charts"
+msgstr "चार्ट से हटाएँ"
+
+#: src/model/chart/context/mod.rs
+msgid "Remove indicators and comparisons…"
+msgstr "इंडिकेटर और तुलनाएँ हटाएँ…"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Rename preset"
+msgstr "प्रीसेट का नाम बदलें"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Rename screen"
+msgstr "स्क्रीन का नाम बदलें"
+
+#: src/ui/window/tab_bar/menu.rs
+msgid "Reopen Closed Chart"
+msgstr "बंद किया गया चार्ट फिर खोलें"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators and cancel unfinished setups on the selected charts? Undo "
+"can restore applied indicators only."
+msgstr "चुने गए चार्ट पर इंडिकेटर बदलें और अधूरे सेटअप रद्द करें? पहले से लागू इंडिकेटर ही वापस लाए जा सकेंगे।"
+
+#: src/ui/workspace/studies/view.rs
+msgid ""
+"Replace indicators on the selected charts? You can undo the changes together."
+msgstr "चुने गए चार्ट के इंडिकेटर बदलें? आप सभी बदलाव एक साथ वापस ले सकते हैं।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Replace “{name}” with the current inputs and style?"
+msgstr "“{name}” को मौजूदा इनपुट और स्टाइल से बदलें?"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset labels"
+msgstr "लेबल रीसेट करें"
+
+#: src/ui/chart/settings/appearance.rs
+msgid "Reset lines"
+msgstr "रेखाएँ रीसेट करें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Reset to defaults"
+msgstr "डिफ़ॉल्ट पर रीसेट करें"
+
+#: src/ui/workspace/help/guide.rs
+msgid "Restart Local Charts"
+msgstr "Local Charts फिर से शुरू करें"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Restore each selected chart’s original price currency. Orders and alerts "
+"stay unchanged."
+msgstr "हर चुने हुए चार्ट पर कीमतों की मूल मुद्रा बहाल करें। ऑर्डर और अलर्ट नहीं बदलेंगे।"
+
+#: src/ui/chart/card/currency/mod.rs
+msgid "Restore original currencies…"
+msgstr "मूल मुद्राएँ बहाल करें…"
+
+#: src/model/indicators/profile.rs
+msgid "Rows {size} · {volume}"
+msgstr "पंक्तियाँ {size} · {volume}"
+
+#: src/ui/chart/settings/events.rs
+msgid "S · Effective split dates from Alpaca."
+msgstr "S · Alpaca से स्प्लिट लागू होने की तारीखें।"
+
+#: src/ui/fundamentals/message.rs
+msgid "SEC EDGAR declined the request. Check your contact email."
+msgstr "SEC EDGAR ने अनुरोध अस्वीकार कर दिया। अपना संपर्क ईमेल जाँचें।"
+
+#: src/model/chart/context/mod.rs
+msgid "Same position on screen"
+msgstr "स्क्रीन पर वही जगह"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save as…"
+msgstr "इस नाम से सहेजें…"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save desktop notifications, sound and schedule locally. The script, inputs, "
+"message and webhooks stay with the alert."
+msgstr "डेस्कटॉप सूचनाएँ, ध्वनि और समय-सारणी इस डिवाइस पर सहेजें। स्क्रिप्ट, इनपुट, संदेश और वेबहुक अलर्ट के साथ ही रहेंगे।"
+
+#: src/ui/alert/delivery.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save preset"
+msgstr "प्रीसेट सहेजें"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Save the condition, percentage, frequency, sound and schedule locally. Enter a"
+" fresh price for each symbol. Notes and webhooks stay with the alert."
+msgstr "शर्त, प्रतिशत, आवृत्ति, ध्वनि और समय-सारणी इस डिवाइस पर सहेजें। हर सिंबल के लिए नई कीमत दर्ज करें। नोट और वेबहुक अलर्ट के साथ ही रहेंगे।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Save the current inputs and style to reuse them on this indicator."
+msgstr "इस इंडिकेटर पर फिर से इस्तेमाल करने के लिए मौजूदा इनपुट और स्टाइल सहेजें।"
+
+#: src/ui/chart/settings/mod.rs
+msgid "Scales and lines"
+msgstr "पैमाने और रेखाएँ"
+
+#: src/ui/workspace/screener/screens.rs
+msgid "Search columns"
+msgstr "कॉलम खोजें"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Search time zones"
+msgstr "समय क्षेत्र खोजें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Select a preset to load it. Star one for new copies of this indicator."
+msgstr "प्रीसेट लोड करने के लिए उसे चुनें। इस इंडिकेटर की नई कॉपियों पर इस्तेमाल करने के लिए उसे स्टार दें।"
+
+#: src/model/chart/context/mod.rs
+msgid "Select all drawings"
+msgstr "सभी ड्रॉइंग चुनें"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Select matches"
+msgstr "मिलते आइटम चुनें"
+
+#: src/ui/chart/settings/events.rs
+msgid "Set up Alpaca"
+msgstr "Alpaca सेट अप करें"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Show Buy/Sell buttons"
+msgstr "खरीद और बिक्री के बटन दिखाएँ"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show bar volume unless the Volume indicator already displays it."
+msgstr "बार का वॉल्यूम दिखाएँ, जब तक कि वॉल्यूम इंडिकेटर इसे पहले से न दिखा रहा हो।"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in every layout."
+msgstr "हर लेआउट के मेल खाने वाले चार्ट पर नए चित्र दिखाएँ।"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid "Show new drawings on matching charts in this layout."
+msgstr "इस लेआउट के मेल खाने वाले चार्ट पर नए चित्र दिखाएँ।"
+
+#: src/workspace/chart/context/currency.rs
+msgid ""
+"Show prices in {currency} on the selected scales. Only compatible charts with "
+"current rates are listed. Orders and alerts stay unchanged."
+msgstr "चुने गए पैमानों पर कीमतें {currency} में दिखाएँ। सूची में केवल वे संगत चार्ट हैं जिनकी विनिमय दरें उपलब्ध और अद्यतित हैं। ऑर्डर और अलर्ट नहीं बदलेंगे।"
+
+#: src/ui/chart/settings/status_line.rs
+msgid ""
+"Show shortcuts to the order ticket when trading is available. Opening a ticket"
+" never places an order."
+msgstr "ट्रेडिंग उपलब्ध होने पर ऑर्डर फ़ॉर्म के शॉर्टकट दिखाएँ। फ़ॉर्म खोलने से कोई ऑर्डर नहीं भेजा जाता।"
+
+#: src/ui/workspace/tool_sidebar.rs
+msgid ""
+"Show synced drawings on other feeds for the same verified US listing. Edits "
+"affect the original. Turn this off to hide those drawings."
+msgstr "उसी सत्यापित अमेरिकी लिस्टिंग के दूसरे फ़ीड पर सिंक किए गए चित्र दिखाएँ। बदलाव मूल चित्र में भी होंगे। उन चित्रों को छिपाने के लिए इसे बंद करें।"
+
+#: src/ui/chart/settings/status_line.rs
+msgid "Show the title and watchlist star. Data warnings stay visible."
+msgstr "शीर्षक और वॉचलिस्ट का तारा दिखाएँ। डेटा की चेतावनियाँ दिखाई देती रहेंगी।"
+
+#: src/ui/chart/settings/events.rs
+msgid "Sign in to Alpaca or add your API keys."
+msgstr "Alpaca में साइन इन करें या अपनी API कुंजियाँ जोड़ें।"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Singapore"
+msgstr "सिंगापुर"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Some sizes are unavailable. Tiles on this page use equal areas."
+msgstr "आकार के कुछ डेटा उपलब्ध नहीं हैं। इस पेज पर सभी टाइलों का क्षेत्रफल बराबर है।"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Sort drawings"
+msgstr "ड्रॉइंग क्रम में लगाएँ"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Stacking order"
+msgstr "परतों का क्रम"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Stop using for new indicators"
+msgstr "नए इंडिकेटर के लिए इस्तेमाल बंद करें"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Sydney"
+msgstr "सिडनी"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/card/header.rs
+msgid "Symbol actions"
+msgstr "सिंबल की कार्रवाइयाँ"
+
+#: src/model/chart/canvas/mod.rs
+msgid "Symbol and name"
+msgstr "प्रतीक और नाम"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Symbol info"
+msgstr "सिंबल की जानकारी"
+
+#: src/model/chart/context/mod.rs
+msgid "Symbol info…"
+msgstr "सिंबल की जानकारी…"
+
+#: src/model/chart/canvas/axis.rs
+msgid "Symbol name label"
+msgstr "सिंबल नाम का लेबल"
+
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/status_line.rs
+msgid "Symbol title"
+msgstr "प्रतीक का शीर्षक"
+
+#: src/ui/settings/clock/mod.rs
+msgid "São Paulo"
+msgstr "साओ पाउलो"
+
+#: src/workspace/quick_access.rs
+msgid "TRD"
+msgstr "TRD"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "Table {number}"
+msgstr "तालिका {number}"
+
+#: src/ui/drawing/layer/forecast_shapes.rs
+msgid "Target must follow the start"
+msgstr "लक्ष्य का समय शुरुआत के बाद होना चाहिए"
+
+#: src/ui/alert/delivery.rs
+msgid "That preset changed. Review the latest version."
+msgstr "यह प्रीसेट बदल गया है। नवीनतम संस्करण देखें।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "The available indicators changed. Check your selection again."
+msgstr "उपलब्ध इंडिकेटर बदल गए हैं। अपना चयन फिर से जाँचें।"
+
+#: src/workspace/chart/context/legends.rs
+#: src/workspace/chart/context/mod.rs
+#: src/workspace/chart/context/profile.rs
+msgid "The chart list changed. Choose the charts again."
+msgstr "चार्ट की सूची बदल गई है। चार्ट फिर से चुनें।"
+
+#: src/workspace/drawing/guard.rs
+msgid "The drawings changed while you were deciding. Select them again."
+msgstr "इस बीच चित्र बदल गए हैं। उन्हें फिर से चुनें।"
+
+#: src/ui/chart/card/body.rs
+msgid ""
+"The feed did not return complete adjusted prices. Turn off dividend adjustment"
+" to see the original bars."
+msgstr "डेटा स्रोत से सभी समायोजित भाव नहीं मिले। मूल बार देखने के लिए डिविडेंड समायोजन बंद करें।"
+
+#: src/ui/chart/card/market_hours.rs
+msgid "The market is active outside this chart’s selected hours."
+msgstr "बाज़ार खुला है, लेकिन यह समय चार्ट के लिए चुने गए सत्र से बाहर है।"
+
+#: src/workspace/drawing/guard.rs
+msgid "The new sync mode will also apply to the originals on the other feed."
+msgstr "नया सिंक मोड दूसरे फ़ीड के मूल चित्रों पर भी लागू होगा।"
+
+#: src/model/indicators/catalog.rs
+msgid ""
+"The profile follows the visible bars as you pan or zoom. Each bar’s volume "
+"is spread across its price range. The point of control marks the busiest row. "
+"Price-level totals are estimates."
+msgstr "चार्ट खिसकाने या ज़ूम करने पर प्रोफ़ाइल दिख रहे बार के अनुसार बदलती है। हर बार का वॉल्यूम उसकी पूरी कीमत सीमा में बाँटा जाता है। पॉइंट ऑफ़ कंट्रोल सबसे अधिक वॉल्यूम वाली पंक्ति दिखाता है। हर कीमत का कुल वॉल्यूम एक अनुमान है।"
+
+#: src/workspace/chart/context/legends.rs
+msgid ""
+"This clears indicators and strategies on the selected charts. Drawings, "
+"alerts, comparisons and saved scripts stay. You can undo it in one step."
+msgstr "चुने गए चार्ट से इंडिकेटर और रणनीतियाँ हट जाएँगी। ड्रॉइंग, अलर्ट, तुलनाएँ और सेव की गई स्क्रिप्ट बनी रहेंगी। इसे एक ही बार में पहले जैसा कर सकते हैं।"
+
+#: src/workspace/undo.rs
+msgid ""
+"This edit includes a drawing hidden on another feed. Check your drawing sync "
+"settings."
+msgstr "इस बदलाव में दूसरे फ़ीड का एक छिपा हुआ चित्र शामिल है। चित्र सिंक की सेटिंग जाँचें।"
+
+#: src/ui/chart/indicator_host/mod.rs
+msgid "This indicator needs a chart with volume."
+msgstr "इस इंडिकेटर के लिए वॉल्यूम डेटा वाला चार्ट चाहिए।"
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"This removes the originals from their other feed and keeps the drawings only "
+"on this chart."
+msgstr "दूसरे फ़ीड से मूल चित्र हट जाएँगे और सिर्फ़ इसी चार्ट पर रहेंगे।"
+
+#: src/ui/pine/table_panel/mod.rs
+msgid "This table exceeds the 4 MB copy limit."
+msgstr "यह तालिका कॉपी करने की 4 MB की सीमा से बड़ी है।"
+
+#: src/ui/pine/chart_render.rs
+#: src/ui/pine/table_panel/mod.rs
+msgid ""
+"This table is too large to display. Reduce the number of rows or columns."
+msgstr "तालिका दिखाने के लिए बहुत बड़ी है। पंक्तियाँ या कॉलम कम करें।"
+
+#: src/ui/chart/symbol_info.rs
+msgid "Tick size"
+msgstr "टिक का आकार"
+
+#: src/ui/workspace/screener/heatmap.rs
+msgid "Tile sizes use a compressed scale within each page."
+msgstr "हर पेज पर टाइलों का आकार संकुचित पैमाने पर दिखाया जाता है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Title format"
+msgstr "शीर्षक का प्रारूप"
+
+#: src/ui/settings/clock/mod.rs
+msgid "Tokyo"
+msgstr "टोक्यो"
+
+#: src/ui/chart/object_tree/mod.rs
+msgid "Tool type"
+msgstr "टूल का प्रकार"
+
+#: src/ui/pine/performance.rs
+msgid "Trade {trade}"
+msgstr "ट्रेड {trade}"
+
+#: src/ui/workspace/help/topics.rs
+msgid ""
+"Under Market Data → SEC EDGAR, enter a contact email. It goes only to "
+"sec.gov with filing requests. SEC EDGAR is free and needs no account or API "
+"key.\n"
+"Connect Alpaca to verify companies and load dividends and splits. Keep your "
+"preferred price feed. Chart Settings → Events shows the status of each "
+"marker. Earnings dates come from published filings."
+msgstr "बाज़ार डेटा → SEC EDGAR में संपर्क ईमेल दर्ज करें। यह दस्तावेज़ अनुरोधों के साथ सिर्फ़ sec.gov को भेजा जाता है। SEC EDGAR मुफ़्त है और इसके लिए खाते या API कुंजी की ज़रूरत नहीं है।\nकंपनियों की पहचान की पुष्टि करने और डिविडेंड व स्प्लिट लोड करने के लिए Alpaca कनेक्ट करें। आप भाव के लिए अपना पसंदीदा स्रोत रख सकते हैं। चार्ट सेटिंग → इवेंट में हर मार्कर की स्थिति देखें। नतीजों की तारीखें प्रकाशित दस्तावेज़ों से आती हैं।"
+
+#: src/ui/workspace/screener/controls/pins.rs
+#: src/ui/workspace/screener/screens.rs
+msgid "Unpin screen"
+msgstr "स्क्रीन अनपिन करें"
+
+#: src/ui/workspace/quick_access.rs
+msgid "Unpin {tool}"
+msgstr "{tool} अनपिन करें"
+
+#: src/model/indicators/catalog.rs
+msgid "Up and down volume by price for the bars in view."
+msgstr "दिख रहे बार के लिए हर कीमत पर बढ़ने और गिरने का वॉल्यूम।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Update preset"
+msgstr "प्रीसेट अपडेट करें"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Use 23-hour session"
+msgstr "23 घंटे का सत्र चुनें"
+
+#: src/ui/alert/delivery.rs
+msgid ""
+"Use 24-hour time. An earlier end continues overnight. Equal times allow the "
+"whole day."
+msgstr "24 घंटे का समय लिखें। अगर समाप्ति का समय पहले का है, तो वह अगले दिन लागू होता है। दोनों समय समान होने पर पूरा दिन शामिल है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Use a regular price scale and equal-width bars to lock this ratio."
+msgstr "यह अनुपात लॉक करने के लिए सामान्य मूल्य पैमाना और बराबर चौड़ाई की बार इस्तेमाल करें।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use a unique name of 1 to 80 characters without control characters."
+msgstr "1 से 80 अक्षरों का अनूठा नाम दें। कंट्रोल कैरेक्टर इस्तेमाल न करें।"
+
+#: src/workspace/drawing/guard.rs
+msgid "Use drawings from the same feed and sync mode for this group."
+msgstr "इस समूह के लिए एक ही फ़ीड और सिंक मोड वाले चित्र चुनें।"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+msgid "Use for new indicators"
+msgstr "नए इंडिकेटर के लिए इस्तेमाल करें"
+
+#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/workspace/studies/profile/library.rs
+msgid "Use preferred preset with saved templates"
+msgstr "सहेजे हुए टेम्पलेट के साथ पसंदीदा प्रीसेट इस्तेमाल करें"
+
+#: src/workspace/quick_access.rs
+msgid "Use the prices from your feed without a dividend adjustment."
+msgstr "फ़ीड के भाव बिना लाभांश समायोजन के इस्तेमाल करें।"
+
+#: src/ui/alert/delivery.rs
+msgid "Use up to 64 characters."
+msgstr "अधिकतम 64 वर्ण लिखें।"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid ""
+"Uses the feed’s price step when available. Rows expand to keep the profile "
+"within {count} rows."
+msgstr "उपलब्ध होने पर फ़ीड की टिक साइज़ इस्तेमाल होती है। प्रोफ़ाइल को {count} पंक्तियों तक सीमित रखने के लिए पंक्तियाँ बढ़ती हैं।"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area"
+msgstr "मूल्य क्षेत्र"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area down"
+msgstr "मूल्य क्षेत्र में गिरावट"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area high"
+msgstr "मूल्य क्षेत्र की ऊपरी सीमा"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area low"
+msgstr "मूल्य क्षेत्र की निचली सीमा"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area up"
+msgstr "मूल्य क्षेत्र में तेज़ी"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Value area volume (%)"
+msgstr "मूल्य क्षेत्र का वॉल्यूम (%)"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values"
+msgstr "मान"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Values in status line"
+msgstr "स्टेटस लाइन में मान"
+
+#: src/ui/workspace/studies/details.rs
+msgid "Visible"
+msgstr "दृश्यमान"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Volume profile"
+msgstr "वॉल्यूम प्रोफ़ाइल"
+
+#: src/ui/chart/symbol_picker/preferred.rs
+msgid "Waiting for {feed}…"
+msgstr "{feed} की प्रतीक्षा है…"
+
+#: src/ui/workspace/studies/profile/mod.rs
+msgid "Width (%)"
+msgstr "चौड़ाई (%)"
+
+#: src/workspace/drawing/guard.rs
+msgid ""
+"Your selection includes drawings from another feed. Removing them also deletes"
+" the originals on every synced chart."
+msgstr "आपने दूसरे फ़ीड के चित्र भी चुने हैं। उन्हें हटाने पर सभी सिंक किए गए चार्ट से मूल चित्र भी हट जाएँगे।"
+
+#: src/ui/alert/delivery.rs
+msgid "{days} · {start}–{end} · {zone}"
+msgstr "{days} · {start}–{end} · {zone}"
+
+#: src/service/provider_message.rs
+msgid ""
+"{provider} declined the extra overnight feed. The 23-hour session uses "
+"exchange data from 9 PM to 8 PM New York time."
+msgstr "{provider} ने रात का अतिरिक्त डेटा देने से इनकार किया। 23 घंटे का सत्र न्यूयॉर्क के समय के अनुसार रात 9 बजे से अगले दिन रात 8 बजे तक का एक्सचेंज डेटा दिखाता है।"
+
+#: src/model/indicators/profile.rs
+msgid "{size} ticks per row · {volume}"
+msgstr "हर पंक्ति में {size} टिक · {volume}"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "price scale button"
+msgid "Auto"
+msgstr "ऑटो"
+
+#: src/ui/chart/scale_menu.rs
+msgctxt "short price scale button"
+msgid "A"
+msgstr "ऑ"

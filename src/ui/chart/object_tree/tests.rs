@@ -1176,3 +1176,88 @@ fn a_touch_long_press_picks_a_row_up_and_letting_go_drops_it() {
     assert_eq!(rig.actions, [above(8, 7)]);
     assert_eq!(rig.state.dragging, None);
 }
+
+#[test]
+fn drawing_sorts_keep_siblings_nested_and_unknown_edit_times_last() {
+    let mut rows = grouped_rows();
+    let nested = Row {
+        members: vec![4, 3],
+        count: 2,
+        depth: 1,
+        ..row(Key::Group(11), "Nested", Some(true), Some(false))
+    };
+    rows[3].depth = 2;
+    rows[4].depth = 2;
+    rows.insert(3, nested);
+    rows[2].height = 2;
+    let edits = std::collections::HashMap::from([(2, 1), (3, 3), (4, 2)]);
+    let order = |sort: DrawingOrder| {
+        let mut visible = rows.iter().collect::<Vec<_>>();
+        sort.arrange(&mut visible, &edits);
+        visible.iter().map(|r| r.key).collect::<Vec<_>>()
+    };
+    use Key::{Drawing as D, Group as G};
+    let heading = Key::Heading(Section::Drawings);
+    assert_eq!(
+        order(DrawingOrder::Name),
+        [heading, G(10), G(11), D(3), D(4), D(2), D(5)]
+    );
+    assert_eq!(
+        order(DrawingOrder::NameDescending),
+        [heading, D(5), D(2), G(10), G(11), D(4), D(3)]
+    );
+    assert_eq!(
+        order(DrawingOrder::Recent),
+        [heading, G(10), G(11), D(3), D(4), D(2), D(5)]
+    );
+    assert_eq!(
+        order(DrawingOrder::Oldest),
+        [heading, D(2), G(10), G(11), D(4), D(3), D(5)]
+    );
+    assert_eq!(
+        order(DrawingOrder::Stack),
+        [heading, D(5), G(10), G(11), D(4), D(3), D(2)]
+    );
+}
+
+#[test]
+fn a_sorted_drawing_click_still_selects_and_drag_does_not_change_the_stack() {
+    let mut rig = grouped_rig();
+    rig.state.order = DrawingOrder::Name;
+    let mut rig = rig.settled();
+    let (from, to) = (rig.on(Key::Drawing(3), 0.6), rig.on(Key::Drawing(5), 0.6));
+    rig.drag(from, to);
+    assert!(rig.actions.is_empty());
+    rig.click(from);
+    assert_eq!(rig.actions, [TreeAction::Pick(vec![3])]);
+}
+
+#[test]
+fn drawing_order_gallery() {
+    use crate::ui::render_tests::{Clicker, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let mut screen = Clicker::new(vec2(330., 485.));
+    let mut state = TreeState::default();
+    state.opened.insert(10);
+    let rows = grouped_rows();
+    let mut frame = |ui: &mut Ui| {
+        ui.painter().rect_filled(ui.max_rect(), 0., theme::chrome());
+        show(ui, &mut state, "SAMPLE", &rows, &rows, &[]);
+    };
+    for _ in 0..4 {
+        screen.frame(vec![], &mut frame);
+    }
+    screen.click("Sort drawings", &mut frame);
+    screen.save("drawing-order-menu", &mut frame);
+    screen.click_text("Name A–Z", &mut frame);
+    screen.save("drawing-order-sorted", &mut frame);
+    state.picked = vec![Item::Drawing(5), Item::Group(10), Item::Drawing(2)];
+    let mut selected = |ui: &mut Ui| {
+        ui.painter().rect_filled(ui.max_rect(), 0., theme::chrome());
+        show(ui, &mut state, "SAMPLE", &rows, &rows, &[5, 4, 3, 2]);
+    };
+    screen.frame(vec![egui::Event::PointerGone], &mut selected);
+    screen.save("drawing-order-selected", &mut selected);
+}

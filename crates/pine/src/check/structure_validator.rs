@@ -40,6 +40,7 @@ pub fn validate(
             && name != "request.security"
             && name != "request.security_lower_tf"
             && name != "request.footprint"
+            && name != "request.financial"
             && !crate::builtins::misc::UNAVAILABLE_FEEDS.contains(&name)
         {
             validator.report(

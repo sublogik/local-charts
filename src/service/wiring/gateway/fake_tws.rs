@@ -925,7 +925,7 @@ struct Shared {
     now: AtomicI64,
     stop: AtomicBool,
     log: Mutex<Vec<Request>>,
-    streams: Mutex<Vec<TcpStream>>,
+    streams: Mutex<Vec<Writer>>,
     last_history: Mutex<Option<Instant>>,
     accepted: Mutex<Vec<i32>>,
 }
@@ -1044,10 +1044,19 @@ impl FakeTws {
         self.shared.accepted.lock().unwrap().clone()
     }
 
+    /// An IB upstream connectivity notice leaves the API socket open.
+    pub fn signal(&self, code: i32) {
+        let streams = self.shared.streams.lock().unwrap();
+        assert!(!streams.is_empty());
+        for stream in streams.iter() {
+            send_error(stream, &self.shared, -1, code, "Connectivity changed").unwrap();
+        }
+    }
+
     /// Closes every connection, as the program does when it is restarted or loses its login.
     pub fn disconnect_all(&self) {
         for stream in self.shared.streams.lock().unwrap().drain(..) {
-            let _ = stream.shutdown(Shutdown::Both);
+            let _ = stream.lock().unwrap().shutdown(Shutdown::Both);
         }
     }
 
@@ -1229,7 +1238,8 @@ fn options_of(stock: &Stock, expiry: &str) -> Vec<wire::Contract> {
 
 fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
-    shared.streams.lock().unwrap().push(stream.try_clone()?);
+    let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
+    shared.streams.lock().unwrap().push(writer.clone());
     // The handshake: "API\0", then "v213..228" with a length.
     let prefix = read_exact(&mut stream, 4)?;
     if prefix != b"API\0" {
@@ -1240,7 +1250,6 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
     let mut packet = (ack.len() as u32).to_be_bytes().to_vec();
     packet.extend_from_slice(ack.as_bytes());
     stream.write_all(&packet)?;
-    let writer: Writer = Arc::new(Mutex::new(stream.try_clone()?));
     let subs: Arc<Mutex<HashMap<i32, Sub>>> = Arc::new(Mutex::new(HashMap::new()));
     let closed = Arc::new(AtomicBool::new(false));
     let mut market_data_type = 1;

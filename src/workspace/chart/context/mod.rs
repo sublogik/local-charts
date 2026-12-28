@@ -5,15 +5,18 @@
 //! (`model::chart::context`), draws it (`ui::chart::context_menu`), and runs the chosen command.
 //! Every effect goes through the owners that already exist: the drawing undo stack, the paper
 //! panel's ticket, the alert editor, the settings sheet, the template dialogs. Opening the menu
-//! and choosing an entry never place an order, save an alert or touch another chart: the
+//! and choosing an entry never place an order or save an alert. Layout actions ask for
+//! their destinations before editing the other charts. The
 //! snapshot is checked against the live workspace first, and a stale one is refused with a
 //! message.
 
+mod currency;
 use crate::i18n::{tr, tr_n};
 use crate::model::Anchor;
 use crate::model::Tool;
 use crate::model::alert::{AlertCondition, Way};
 use crate::model::chart;
+use crate::model::chart::canvas::{MenuPreference, axis::AxisOption};
 use crate::model::chart::clipboard::{DrawingClip, Origin};
 use crate::model::chart::context::IndicatorFacts;
 use crate::model::chart::context::{
@@ -21,7 +24,7 @@ use crate::model::chart::context::{
     TemplateRow,
 };
 use crate::model::chart::object_tree::Key as TreeKey;
-use crate::model::chart::price_scale::{PriceScaleMode, ScalePick};
+use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
 use crate::model::drawings::filing::{MAX_GROUP_DEPTH, new_group_id};
 use crate::model::drawings::groups;
@@ -36,6 +39,7 @@ use crate::ui::PlotMap;
 use crate::ui::chart::context_menu::{self, MenuState, Outcome};
 use crate::ui::chart::indicator_action::Action;
 use crate::ui::chart::object_tree::{self as tree_view, TreeAction, TreeState};
+use crate::ui::chart::scope::Selection;
 use crate::ui::chart::session_stats_view::{self, StatsViewState};
 use crate::ui::chart::settings::templates::{self, TemplateState};
 use crate::ui::chart::table_view::{self, TableAction, TableViewState};
@@ -46,7 +50,10 @@ use crate::workspace::undo::Snapshot;
 use crate::workspace::*;
 use eframe::egui::{Context, Id, Pos2, Rect, Vec2};
 
+mod legends;
 mod paste;
+mod profile;
+mod selection;
 
 /// How long a message stays up.
 const NOTICE_LIFETIME: Duration = Duration::from_secs(4);
@@ -83,6 +90,12 @@ pub(in crate::workspace) struct ContextState {
     pub(in crate::workspace) logs: crate::workspace::pine::logs::PineLogsPane,
     /// A bulk indicator removal waiting for its confirmation.
     confirm_remove_indicators: Option<u64>,
+    legend_action: Option<legends::Pending>,
+    apply_currency: Option<currency::Pending>,
+    /// A snapshot of the originating chart's settings, and the chosen destinations.
+    apply_targets: Option<(u64, MenuPreference, Selection)>,
+    profile_editor: Option<profile::Editor>,
+    pub(in crate::workspace) symbol_info_chart: Option<u64>,
     /// The template dialogs opened from the menu, and the chart they act on.
     templates: TemplateState,
     templates_chart: Option<u64>,
@@ -106,6 +119,11 @@ impl ContextState {
     pub(in crate::workspace) fn forget_charts(&mut self) {
         self.menu = None;
         self.confirm_remove_indicators = None;
+        self.legend_action = None;
+        self.apply_targets = None;
+        self.profile_editor = None;
+        self.symbol_info_chart = None;
+        self.apply_currency = None;
         self.templates_chart = None;
         self.hover = None;
         self.plus_key = None;
@@ -123,6 +141,14 @@ fn clip_id() -> Id {
 /// How far above its place a paste lands where it is placed by the screen, in points, so it does
 /// not cover what it was copied from (TradingView's offset).
 const PASTE_LIFT: f32 = 40.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Placement {
+    Auto,
+    Original,
+    Screen,
+    Offset,
+}
 
 fn stored_clip(ctx: &Context) -> Option<DrawingClip> {
     ctx.data(|data| data.get_temp::<DrawingClip>(clip_id()))
@@ -161,7 +187,17 @@ impl ChartWorkspace {
             title: chart.display_title(),
             source: chart.source,
             time_ms: request.time_ms,
-            price: request.price,
+            price: if matches!(
+                request.target,
+                chart::context::Target::StatusLine | chart::context::Target::SymbolActions
+            ) {
+                let cut = self.replay.cut_for(chart, self.shared_timeframe);
+                displayed_candles(&chart.candles, cut)
+                    .last()
+                    .map(|candle| candle.close)
+            } else {
+                request.price
+            },
             target: request.target,
         };
         self.focus_chart(chart_id);
@@ -349,6 +385,14 @@ impl ChartWorkspace {
     /// Whether a chart menu is up, so Escape closes it before it disarms a tool.
     pub(in crate::workspace) fn context_menu_open(&self) -> bool {
         self.context.menu.is_some()
+            || self.context.apply_targets.is_some()
+            || self
+                .context
+                .profile_editor
+                .as_ref()
+                .is_some_and(|editor| !editor.panel.docked)
+            || self.context.symbol_info_chart.is_some()
+            || self.context.apply_currency.is_some()
     }
 
     /// Remembers where the pointer is on a chart, for a keyboard paste.
@@ -450,10 +494,6 @@ impl ChartWorkspace {
             )
             .quantity_text
         };
-        let applied = BuiltIn::ALL
-            .iter()
-            .filter(|indicator| indicator.applied(&chart.indicators))
-            .count();
         let appearance = chart.chart.appearance();
         let has_financials = self.fundamentals.is_some()
             && crate::host::fundamentals::security(&InstrumentId::new(chart.source, &chart.symbol))
@@ -461,6 +501,25 @@ impl ChartWorkspace {
         let mut facts = Facts {
             snapshot_busy: self.snapshot_busy(),
             financials: has_financials,
+            lists: if matches!(
+                context.target,
+                chart::context::Target::StatusLine | chart::context::Target::SymbolActions
+            ) {
+                let key = Self::chart_instrument(chart).key();
+                local_charts_market_core::lock::lock(&self.watchlist)
+                    .lists()
+                    .iter()
+                    .map(|l| {
+                        (
+                            l.id,
+                            l.name.clone(),
+                            l.instruments().any(|item| item.instrument.key() == key),
+                        )
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             price_format: chart.chart.price_format(),
             last_price,
             tick: instrument.tick_size,
@@ -471,8 +530,22 @@ impl ChartWorkspace {
             quantity,
             drawings: chart.drawings.iter().filter(|d| is_lockable(d)).count(),
             // The compared markets count as indicators here, and go with them.
-            indicators: applied + chart.chart.pine_instances().len() + chart.overlays.len(),
+            indicators: chart.indicators.study_count()
+                + chart.chart.pine_instances().len()
+                + chart.overlays.len(),
+            legends: match context.target {
+                chart::context::Target::Background | chart::context::Target::Legends => {
+                    self.legend_facts(chart)
+                }
+                _ => Default::default(),
+            },
             clipboard: stored_clip(ctx).is_some(),
+            clipboard_screen: stored_clip(ctx).is_some_and(|clip| clip.screen(0).is_some())
+                && self.plot_map(chart).is_some(),
+            drawings_selected: self
+                .tools
+                .selection()
+                .is_some_and(|(id, ids)| *id == chart.id && !ids.is_empty()),
             time_locked: chart.chart.time_lock().is_some(),
             table_open: self.context.table_chart == Some(chart.id),
             tree_open: self.context.tree_chart == Some(chart.id),
@@ -480,6 +553,12 @@ impl ChartWorkspace {
             scale_mode: chart.scale_mode,
             scale_inverted: chart.scale_inverted,
             scale_auto: chart.chart.prices_fit_screen(),
+            ratio_locked: chart.chart.price_bar_ratio_locked(),
+            price_bar_ratio: chart.chart.price_bar_ratio(chart.scale_mode),
+            has_other_charts: self
+                .charts
+                .iter()
+                .any(|c| c.id != chart.id && c.is_market()),
             session: chart.chart.session(),
             sessions: chart.sessions_offered(self.shared_timeframe),
             own_sessions: chart.source.sessions(&chart.symbol),
@@ -503,6 +582,7 @@ impl ChartWorkspace {
                     .map(|instance| PaneFacts {
                         name: instance.name.clone(),
                         has_points: self.charts[index].chart.has_point_inputs(instance.id),
+                        tables_below: self.table_destination(chart, instance),
                         visible: instance.visible,
                         order: instance.visual_order,
                     });
@@ -581,7 +661,6 @@ impl ChartWorkspace {
     ) -> Vec<WorkspaceAction> {
         let mut actions = self.apply_alert_moves();
         actions.extend(self.run_plus_key(ctx, host));
-        self.apply_scale_requests();
         actions.extend(self.apply_session_requests(ctx));
         if let Some(mut open) = self.context.menu.take() {
             match self.context_facts(ctx, &open.context, &open.templates) {
@@ -615,6 +694,15 @@ impl ChartWorkspace {
             }
         }
         self.confirm_indicators_removal(ctx);
+        self.show_legend_action(ctx);
+        self.confirm_preference_targets(ctx);
+        self.show_profile_settings(ctx);
+        if let Some(id) = self.context.symbol_info_chart
+            && !self.show_symbol_info(ctx, id)
+        {
+            self.context.symbol_info_chart = None;
+        }
+        self.confirm_currency_targets(ctx);
         self.show_template_dialogs(ctx);
         self.poll_snapshot(ctx);
         self.show_snapshot_sheets(ctx);
@@ -629,10 +717,11 @@ impl ChartWorkspace {
             IndicatorKey::BuiltIn(kind) => Some(IndicatorFacts {
                 visible: !kind.hidden(&chart.indicators),
                 pending: false,
-                has_settings: kind == BuiltIn::Ema,
+                has_settings: kind.has_settings(),
                 ema_period: (kind == BuiltIn::Ema).then_some(chart.indicators.ema_period),
                 order: None,
                 has_points: false,
+                tables_below: None,
                 has_source: false,
             }),
             IndicatorKey::Script(id) => {
@@ -649,6 +738,7 @@ impl ChartWorkspace {
                         ema_period: None,
                         order: None,
                         has_points: false,
+                        tables_below: None,
                         has_source: false,
                     });
                 };
@@ -660,6 +750,7 @@ impl ChartWorkspace {
                     ema_period: None,
                     order: overlay.then_some(instance.visual_order),
                     has_points: chart.chart.has_point_inputs(id),
+                    tables_below: self.table_destination(chart, instance),
                     has_source: instance.saved_script_id().is_some(),
                 })
             }
@@ -718,7 +809,11 @@ impl ChartWorkspace {
                 chart_id,
                 crate::model::chart::snapshot::SnapshotAction::CopyImage,
             ),
-            Command::Paste => self.paste(ctx, &context),
+            Command::Paste => self.paste(ctx, &context, Placement::Auto),
+            Command::PasteOriginal => self.paste(ctx, &context, Placement::Original),
+            Command::PasteScreen => self.paste(ctx, &context, Placement::Screen),
+            Command::SelectDrawings => self.select_all_drawings(context.chart_id),
+            Command::ClearSelection => self.clear_drawing_selection(context.chart_id),
             Command::DuplicateChart => self.duplicate_chart(chart_id, ctx),
             Command::RemoveChart => self.removing_chart = Some(chart_id),
             Command::AddAlert => self.start_alert(&context, host),
@@ -782,12 +877,32 @@ impl ChartWorkspace {
             }
             Command::RemoveDrawings => self.tools.ask_to_remove_all(chart_id),
             Command::RemoveIndicators => self.context.confirm_remove_indicators = Some(chart_id),
-            Command::OpenSettings => {
+            Command::Legends(action) => self.start_legend_action(chart_id, action),
+            Command::OpenSettings | Command::OpenAxisSettings | Command::OpenStatusSettings => {
                 self.settings_state = ChartSettingsState::default();
-                self.settings_state.tab = chart_settings::Tab::Appearance;
+                self.settings_state.tab = match command {
+                    Command::OpenAxisSettings => chart_settings::Tab::Scales,
+                    Command::OpenStatusSettings => chart_settings::Tab::StatusLine,
+                    _ => chart_settings::Tab::Appearance,
+                };
                 self.settings_chart = Some(chart_id);
             }
             Command::ToggleAutoScale => self.charts[index].chart.toggle_price_autoscale(),
+            Command::ToggleAxis(option) => {
+                let on = !option.value(&self.charts[index].chart.appearance().canvas);
+                self.apply_preference(chart_id, MenuPreference::Axis(option, on), &[chart_id]);
+            }
+            Command::ToggleRatio => {
+                let chart = &mut self.charts[index];
+                chart.chart.toggle_price_bar_ratio(chart.scale_mode);
+            }
+            Command::SetFreePan(free) => {
+                self.apply_preference(
+                    chart_id,
+                    MenuPreference::Axis(AxisOption::FreePan, free),
+                    &[chart_id],
+                );
+            }
             Command::ToggleScaleChartOnly => {
                 let canvas = &mut self.charts[index].chart.appearance_mut().canvas;
                 canvas.scale_chart_only = !canvas.scale_chart_only;
@@ -828,18 +943,56 @@ impl ChartWorkspace {
             Command::PaneRemove(instance) => {
                 self.edit_script(chart_id, &ScriptCommand::Remove(instance));
             }
+            Command::SetTablesBelow(instance, below) => {
+                self.set_tables_below(ctx, chart_id, instance, below);
+            }
             Command::PaneOrder(instance, order) => {
                 self.edit_script(chart_id, &ScriptCommand::order(instance, order));
             }
             Command::ToggleStatus(item) => {
-                let mut appearance = self.charts[index].chart.appearance();
-                appearance.canvas.toggle(item);
-                self.charts[index].chart.set_appearance(appearance);
+                let mut canvas = self.charts[index].chart.appearance().canvas;
+                if canvas.applies(item) {
+                    canvas.toggle(item);
+                    self.apply_preference(chart_id, MenuPreference::status(&canvas), &[chart_id]);
+                }
             }
-            Command::OpenStatusSettings => {
-                self.settings_state = ChartSettingsState::default();
-                self.settings_state.tab = chart_settings::Tab::StatusLine;
-                self.settings_chart = Some(chart_id);
+            Command::SetTitleFormat(format) => {
+                let mut canvas = self.charts[index].chart.appearance().canvas;
+                canvas.status_line.title_format = format;
+                canvas.status_line.symbol_title = true;
+                self.apply_preference(chart_id, MenuPreference::status(&canvas), &[chart_id]);
+            }
+            Command::ApplyStatusLine | Command::ApplyPanning => {
+                let canvas = self.charts[index].chart.appearance().canvas;
+                let mut targets = self.chart_selection(chart_id, |chart| chart.is_market());
+                let preference = if command == Command::ApplyPanning {
+                    targets.select_all();
+                    MenuPreference::Axis(AxisOption::FreePan, canvas.always_free_pan)
+                } else {
+                    MenuPreference::status(&canvas)
+                };
+                self.context.apply_targets = Some((chart_id, preference, targets));
+            }
+            Command::SymbolInfo => self.context.symbol_info_chart = Some(chart_id),
+            Command::ChooseIndicator => {
+                self.focus_chart(chart_id);
+                self.indicator_picker.open();
+            }
+            Command::SetWatchlist(list, on) => {
+                use crate::ui::watchlist::sidebar::WatchlistAction;
+                let chart = &self.charts[index];
+                let action = if on {
+                    WatchlistAction::AddToList {
+                        list,
+                        item: self.favorite_item(chart),
+                    }
+                } else {
+                    WatchlistAction::RemoveFromList {
+                        list,
+                        instrument: Self::chart_instrument(chart),
+                    }
+                };
+                self.apply_watchlist_actions(vec![action], ctx);
             }
             Command::ToggleIndicator(key) => {
                 self.apply_indicator_action(chart_id, &Action::ToggleVisible(key));
@@ -857,8 +1010,8 @@ impl ChartWorkspace {
                 let anchor = Rect::from_min_size(at, Vec2::ZERO);
                 self.apply_indicator_action(chart_id, &Action::ConfigureScript(instance, anchor));
             }
-            Command::IndicatorSettings(IndicatorKey::BuiltIn(_)) => {
-                self.apply_indicator_action(chart_id, &Action::OpenIndicatorSettings);
+            Command::IndicatorSettings(IndicatorKey::BuiltIn(kind)) => {
+                self.open_native_settings(chart_id, kind)
             }
             Command::IndicatorSource(instance) => {
                 self.apply_indicator_action(chart_id, &Action::OpenSource(instance));
@@ -1011,6 +1164,9 @@ impl ChartWorkspace {
             self.say(paste::range_error(), true);
         }
         if self.indicator_picker.is_open()
+            || self.symbol_picker.is_open()
+            || self.interval_jump.is_some()
+            || self.covered_for_keys(ctx)
             || self.sheet_over_charts()
             || self.tools.has_dialog()
             || self.content.sheet_open()
@@ -1018,6 +1174,11 @@ impl ChartWorkspace {
             || cell_selected
         {
             return;
+        }
+        if let Some(id) = self.object_tree_target()
+            && ui.input_mut(|input| shortcut::SELECT_ALL.consume_once(input))
+        {
+            self.select_listed_drawings(id);
         }
         let (copy, paste) = ui.input(|input| {
             let mut copy = false;
@@ -1055,7 +1216,11 @@ impl ChartWorkspace {
         };
         // A group picked as a group in the Object tree is pasted as one; drawings picked as
         // drawings are pasted loose.
-        let picked: &[groups::Item] = if self.context.tree_chart == Some(chart_id) {
+        let complete;
+        let picked: &[groups::Item] = if self.tools.is_bulk_selection() {
+            complete = groups::items_of(&chart.drawings, &ids);
+            &complete
+        } else if self.context.tree_chart == Some(chart_id) {
             &self.context.tree.picked
         } else {
             &[]
@@ -1072,7 +1237,9 @@ impl ChartWorkspace {
         let screen = self.plot_map(chart).map_or_else(Vec::new, |map| {
             clip.anchors().map(|anchor| map.fraction(anchor)).collect()
         });
-        let clip = clip.taken_from(from, screen);
+        let clip = clip
+            .taken_from(from, screen)
+            .with_panes(chart.chart.pine_instances());
         let count = clip.count();
         // What Paste would refuse is not put on either clipboard.
         let text = match clip.encode() {
@@ -1120,32 +1287,30 @@ impl ChartWorkspace {
         else {
             return;
         };
-        self.place_clip(&clip, chart_id);
+        self.place_clip(&clip, chart_id, Placement::Auto);
     }
 
     /// Paste from the menu: the copy waiting in the app clipboard, on the clicked chart.
-    fn paste(&mut self, ctx: &Context, context: &ChartContext) {
+    fn paste(&mut self, ctx: &Context, context: &ChartContext, placement: Placement) {
         let Some(clip) = stored_clip(ctx) else {
             self.say(tr!("There are no copied drawings to paste."), true);
             return;
         };
-        self.place_clip(&clip, context.chart_id);
+        self.place_clip(&clip, context.chart_id, placement);
     }
 
     /// What a chart's plot showed when it was last drawn.
     fn plot_map(&self, chart: &Chart) -> Option<PlotMap> {
         let cut = self.replay.cut_for(chart, self.shared_timeframe);
         chart.chart.plot_map(
-            displayed_candles(&chart.candles, cut),
+            chart.adjustment.display(&chart.candles, cut),
             (&chart.symbol, chart.source),
         )
     }
 
-    /// Adds a copy of `clip` to a chart as one undoable step, placed as TradingView places a
-    /// paste, wherever the pointer is: on another chart of the same market at the same times and
-    /// prices; on the chart it was copied from, at the same spot on screen and a little higher;
-    /// on another market, at the same spot on screen of that chart.
-    fn place_clip(&mut self, clip: &DrawingClip, chart_id: u64) {
+    /// Paste on the same listing keeps exact timestamps and prices, even
+    /// across providers. Duplicates on the original card are still separated.
+    fn place_clip(&mut self, clip: &DrawingClip, chart_id: u64, placement: Placement) {
         let Some(index) = self.chart_index(chart_id) else {
             return;
         };
@@ -1153,13 +1318,35 @@ impl ChartWorkspace {
         if !chart.is_market() {
             return;
         }
-        let market = chart.drawing_market();
-        // A copy that does not say where it is from (an older build's) keeps its anchors.
-        let same_market = clip.origin().is_none_or(|from| from.market == market);
-        let same_chart = clip
+        let target = InstrumentId::new(chart.source, &chart.symbol);
+        let same_card = clip
             .origin()
-            .is_some_and(|from| (from.tab, from.chart) == (self.id, chart_id));
-        let map = (!same_market || same_chart)
+            .is_some_and(|o| (o.tab, o.chart) == (self.id, chart_id));
+        let same_feed = clip.origin().is_none_or(|o| o.market == target.key());
+        let same_listing = same_feed
+            || clip
+                .origin()
+                .and_then(|o| o.market.split_once(':'))
+                .and_then(|(slug, symbol)| {
+                    local_charts_market_core::DataSource::from_watchlist_slug(slug)
+                        .map(|s| InstrumentId::new(s, symbol))
+                })
+                .is_some_and(|from| self.same_drawing_listing(&from, &target));
+        let placement = match placement {
+            Placement::Auto if same_card && same_feed => Placement::Offset,
+            Placement::Auto if same_listing => Placement::Original,
+            Placement::Auto => Placement::Screen,
+            value => value,
+        };
+        let scripts = chart.chart.pine_instances();
+        let (clip, skipped) = match clip.match_panes(scripts, same_card) {
+            Ok(matched) => matched,
+            Err(error) => {
+                self.say(error.to_string(), true);
+                return;
+            }
+        };
+        let map = (placement != Placement::Original)
             .then(|| self.plot_map(chart))
             .flatten();
         let position = |index: usize, anchor: Anchor| {
@@ -1168,26 +1355,16 @@ impl ChartWorkspace {
             };
             Anchor {
                 time_ms: map.time_at(x),
-                price: if same_market {
+                price: if placement == Placement::Offset {
                     map.lifted(anchor.price, PASTE_LIFT)
                 } else {
-                    map.price_at(y, PASTE_LIFT)
+                    map.price_at(y, 0.)
                 },
             }
         };
         let log = chart.scale_mode.is_logarithmic();
         let first_own_id = chart.drawings.own_next_id();
-        // A pane's drawings go back to their pane, on the chart they were copied from.
-        let panes: Vec<u64> = if same_chart {
-            chart
-                .chart
-                .pine_instances()
-                .iter()
-                .map(|instance| instance.id)
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let panes: Vec<_> = scripts.iter().map(|s| s.id).collect();
         let drawings = match clip.placed(log, first_own_id, &panes, position) {
             Ok(drawings) => drawings,
             Err(error) => {
@@ -1204,8 +1381,18 @@ impl ChartWorkspace {
         // A paste while drawings are hidden would vanish; show them again.
         self.tools.reveal_all();
         self.select_drawings(chart_id, ids);
+        // Preserve complete folders when the pasted set is copied again.
+        self.tools.mark_bulk_selection();
         self.say(
-            tr_n!(count, "Pasted {count} drawing.", "Pasted {count} drawings."),
+            if skipped == 0 {
+                tr_n!(count, "Pasted {count} drawing.", "Pasted {count} drawings.")
+            } else {
+                tr!(
+                    "Pasted {count}. Skipped {skipped} without a matching indicator pane.",
+                    count = count,
+                    skipped = skipped
+                )
+            },
             false,
         );
     }
@@ -1307,27 +1494,6 @@ impl ChartWorkspace {
                 );
             }
             chart.chart.set_alert_lines(lines);
-        }
-    }
-
-    /// Applies the modes picked from the charts' corner menus since the last frame. The chart
-    /// picked from is the focused one from then on, as after any click on it.
-    fn apply_scale_requests(&mut self) {
-        let picks: Vec<(u64, ScalePick)> = self
-            .charts
-            .iter_mut()
-            .filter_map(|chart| Some((chart.id, chart.chart.take_scale_request()?)))
-            .collect();
-        for (chart_id, pick) in picks {
-            match pick {
-                ScalePick::Mode(mode) => self.set_scale_mode(chart_id, mode),
-                ScalePick::ToggleInverted => {
-                    if let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) {
-                        self.set_scale_inverted(chart_id, !chart.scale_inverted);
-                    }
-                }
-            }
-            self.focused = Some(chart_id);
         }
     }
 
@@ -1511,22 +1677,24 @@ impl ChartWorkspace {
             return;
         };
         let chart = &self.charts[index];
-        let venue = chart.source.name_beside(&chart.symbol);
-        let name = chart.display_title();
-        let title = format!("{name} · {venue}");
-        let inputs = chart::object_tree::Inputs {
-            title: &name,
-            source: venue,
-            indicators: &chart.indicators,
-            scripts: chart.chart.pine_instances(),
-            overlays: &chart.overlays,
-            drawings: &chart.drawings,
-            price: chart.chart.appearance().price_format(),
-        };
-        // The menu and the selection speak of every row, those the filter leaves out included.
-        let every = chart::object_tree::every(&inputs);
+        if ui.rect_contains_pointer(ui.max_rect()) {
+            // The tree is acting on its own chart. An earlier visit to a
+            // different plot must not redirect the next keyboard paste.
+            self.context.hover = self.context.hover.filter(|(id, _)| *id == chart_id);
+        }
+        let (title, every) = selection::tree_rows(chart);
         let rows = chart::object_tree::matching(&every, &self.context.tree.filter);
         let selected = self.tools.selected_on(chart_id);
+        if self.tools.is_bulk_selection()
+            && !selected.is_empty()
+            && self.context.tree.picked.is_empty()
+        {
+            self.context.tree.picked = groups::items_of(&chart.drawings, &selected);
+        }
+        if self.context.tree.order.uses_edits() {
+            self.history
+                .drawing_recency(chart_id, &mut self.context.tree.recent_edits);
+        }
         let actions = tree_view::show(ui, &mut self.context.tree, &title, &rows, &every, &selected);
         for action in actions {
             self.apply_tree_action(ui.ctx(), chart_id, action);
@@ -1548,6 +1716,8 @@ impl ChartWorkspace {
         match action {
             TreeAction::Close => self.context.tree_chart = None,
             TreeAction::Select(_) => self.focus_chart(chart_id),
+            TreeAction::SelectAll => self.select_listed_drawings(chart_id),
+            TreeAction::ClearSelection => self.clear_drawing_selection(chart_id),
             TreeAction::Pick(ids) => {
                 self.select_drawings(chart_id, ids);
                 self.focus_chart(chart_id);
@@ -1555,13 +1725,15 @@ impl ChartWorkspace {
             TreeAction::Settings(TreeKey::Drawing(id)) => {
                 self.open_drawing_properties(chart_id, id);
             }
-            TreeAction::Settings(TreeKey::Indicator(key)) => {
-                self.settings_state = ChartSettingsState::default();
-                self.settings_state.tab = match key {
-                    IndicatorKey::BuiltIn(_) => chart_settings::Tab::Indicators,
-                    IndicatorKey::Script(_) => chart_settings::Tab::Scripts,
-                };
-                self.settings_chart = Some(chart_id);
+            TreeAction::Settings(TreeKey::Indicator(IndicatorKey::BuiltIn(kind))) => {
+                self.open_native_settings(chart_id, kind)
+            }
+            TreeAction::Settings(TreeKey::Indicator(IndicatorKey::Script(id))) => {
+                let at = ctx.content_rect().center();
+                self.apply_indicator_action(
+                    chart_id,
+                    &Action::ConfigureScript(id, Rect::from_min_size(at, Vec2::ZERO)),
+                );
             }
             TreeAction::Settings(TreeKey::Overlay(_)) => {
                 // The Compare page, as from the legend's pill.
@@ -1640,7 +1812,9 @@ impl ChartWorkspace {
                 self.charts[index].chart.clone_drawings(ids);
             }
             TreeAction::Copy(ids) => {
-                self.select_drawings(chart_id, ids);
+                if self.tools.selected_on(chart_id) != ids {
+                    self.select_drawings(chart_id, ids);
+                }
                 self.copy_selection(ctx);
             }
             TreeAction::Delete(TreeKey::Indicator(IndicatorKey::BuiltIn(indicator))) => {
@@ -1727,36 +1901,83 @@ impl ChartWorkspace {
         true
     }
 
-    /// Removes the chart's built-in indicators, scripts and compared markets as one undo step.
+    /// The original, explicitly labelled cleanup also takes off comparisons.
     fn remove_all_indicators(&mut self, chart_id: u64) {
-        self.script_setups.forget_chart(chart_id);
-        let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
+        self.remove_studies(chart_id, &[chart_id], true);
+    }
+
+    fn confirm_preference_targets(&mut self, ctx: &Context) {
+        let Some((origin, preference, mut targets)) = self.context.apply_targets.take() else {
             return;
         };
-        let mut parts = vec![Snapshot::built_ins_of(chart), Snapshot::scripts_of(chart)];
-        // With no compared markets left the axis goes back to Regular, and undo puts it back.
-        let reverts = reverts_to_regular(chart.scale_mode);
-        if !chart.overlays.is_empty() {
-            parts.push(Snapshot::Overlays {
-                list: chart.overlays.clone(),
-                scale_mode: reverts.then_some(chart.scale_mode),
-            });
-        }
-        let before = Snapshot::All(parts);
-        self.history.record(chart_id, before);
-        if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-            for indicator in BuiltIn::ALL {
-                indicator.set_applied(&mut chart.indicators, false);
+        let (title, description) = match preference {
+            MenuPreference::Axis(_, free) => (
+                tr!("Apply panning"),
+                if free {
+                    tr!("Allow free panning even in Auto on the selected charts.")
+                } else {
+                    tr!("Keep drags horizontal while Auto is on for the selected charts.")
+                },
+            ),
+            MenuPreference::Status(..) => (
+                tr!("Apply status line"),
+                tr!("Choose charts in this layout to use these status line settings."),
+            ),
+        };
+        match targets.dialog(
+            ctx,
+            Id::unique(("apply-chart-preference", self.id)),
+            title,
+            description,
+            tr!("Apply"),
+            false,
+        ) {
+            None => self.context.apply_targets = Some((origin, preference, targets)),
+            Some(false) => {}
+            Some(true) => {
+                self.finish_preference_targets(origin, preference, &targets);
+                ctx.request_repaint();
             }
-            chart.chart.set_pine_instances(Vec::new());
-            if !chart.overlays.is_empty() && reverts {
-                chart.scale_mode = PriceScaleMode::Regular;
-            }
-            chart.overlays = crate::model::overlay::OverlayList::new();
         }
     }
 
-    /// The confirmation behind "Remove N indicators". The scripts' saved source and their alert
+    fn finish_preference_targets(
+        &mut self,
+        origin: u64,
+        preference: MenuPreference,
+        targets: &Selection,
+    ) {
+        if self.chart_index(origin).is_none()
+            || self
+                .chart_selection(origin, |chart| chart.is_market())
+                .choices()
+                != targets.choices()
+        {
+            self.say(
+                tr!("The chart list changed. Choose the charts again."),
+                true,
+            );
+            return;
+        }
+        self.apply_preference(origin, preference, &targets.selected());
+    }
+
+    fn apply_preference(&mut self, origin: u64, preference: MenuPreference, targets: &[u64]) {
+        let mut changes = Vec::new();
+        for chart in &mut self.charts {
+            if chart.is_market() && targets.contains(&chart.id) {
+                let old = preference.swap(&mut chart.chart.appearance_mut().canvas);
+                if old != preference {
+                    changes.push((chart.id, Snapshot::ChartPreference(old)));
+                }
+            }
+        }
+        if !changes.is_empty() {
+            self.history.record_change(origin, changes);
+        }
+    }
+
+    /// The confirmation behind "Remove indicators and comparisons". Saved scripts and their alert
     /// subscriptions are left alone: only the chart's instances go, and Undo brings them back.
     fn confirm_indicators_removal(&mut self, ctx: &Context) {
         let Some(chart_id) = self.context.confirm_remove_indicators else {
@@ -1766,13 +1987,8 @@ impl ChartWorkspace {
             self.context.confirm_remove_indicators = None;
             return;
         };
-        let applied = BuiltIn::ALL
-            .iter()
-            .filter(|indicator| indicator.applied(&chart.indicators))
-            .count();
-        let scripts = chart.chart.pine_instances().len();
-        let compared = chart.overlays.len();
-        let count = applied + scripts + compared;
+        let compared = legends::comparisons(chart);
+        let count = legends::studies(chart) + compared;
         if count == 0 {
             self.context.confirm_remove_indicators = None;
             return;

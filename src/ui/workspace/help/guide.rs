@@ -334,6 +334,7 @@ pub(super) fn shortcuts(ui: &mut Ui) {
     row(ui, tr!("Redo"), keys::REDO);
     row(ui, tr!("New tab"), keys::NEW_TAB);
     row(ui, tr!("Close Tab"), keys::CLOSE_TAB);
+    row(ui, tr!("Restart Local Charts"), keys::RESTART_APP);
     if crate::build_info::WINDOW_CLOSE_EXITS {
         row(ui, tr!("Exit Local Charts"), keys::EXIT_DESKTOP);
     }

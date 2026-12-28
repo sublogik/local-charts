@@ -129,6 +129,57 @@ impl ChartDrawings {
         self.new_reach = new_reach;
     }
 
+    /// Shared ids keep their original market even while the chart shows them
+    /// via a matching stock feed. Ordinary chart-local ids have no place entry.
+    pub(in crate::workspace) fn from_another_feed(&self, market: &str, id: u64) -> bool {
+        self.places
+            .get(&id)
+            .is_some_and(|place| place.market != market)
+    }
+
+    /// A group cannot be split in half by turning feed matching off. Preview
+    /// only structural edits, before normal group promotion renumbers local
+    /// members or widens an existing drawing's reach.
+    pub(in crate::workspace) fn would_mix_feeds(
+        &self,
+        market: &str,
+        commands: &[DrawingCommand],
+    ) -> bool {
+        if !commands.iter().any(|cmd| match cmd {
+            DrawingCommand::Group { .. } | DrawingCommand::Move { .. } => true,
+            DrawingCommand::Add(drawing) => drawing.filing().is_some_and(|f| !f.groups.is_empty()),
+            _ => false,
+        }) || !self
+            .shown
+            .iter()
+            .any(|d| self.from_another_feed(market, d.stored_id()))
+        {
+            return false;
+        }
+        let mut proposed = self.shown.clone();
+        if !apply_commands(&mut proposed, commands.to_vec()) {
+            return false;
+        }
+        let mut grouped = HashMap::new();
+        for drawing in &proposed {
+            let Some(filing) = drawing.filing() else {
+                continue;
+            };
+            let Some(group) = filing.groups.first() else {
+                continue;
+            };
+            let origin = self
+                .places
+                .get(&drawing.stored_id())
+                .map_or(market, |p| p.market.as_str());
+            let (previous, reach) = grouped.entry(group.id).or_insert((origin, filing.reach));
+            if *previous != origin || (origin != market && *reach != filing.reach) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// Applies a batch of commands to the drawings on screen. `None` when nothing changed.
     pub(in crate::workspace) fn apply(
         &mut self,

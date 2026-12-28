@@ -1,8 +1,12 @@
 //! What a US dollar is worth in the other currencies a price alert can be set in.
 
 use crate::model::alert::AlertCurrency;
+use crate::model::chart::currency::DisplayRates;
 use crate::model::portfolio::PortfolioCurrency;
 use crate::service::fx::FxRateService;
+use crate::service::work_queue::{self, Pending};
+use eframe::egui;
+use local_charts_market_core::lock::lock;
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -10,8 +14,21 @@ use std::time::{Duration, Instant};
 
 /// The rates for the chart windows' and the Alerts window's price-alert sheets. Cheap to clone;
 /// the window callbacks each hold one.
-#[derive(Clone, Default)]
-pub(in crate::app) struct SharedFxRates(Arc<Mutex<HashMap<AlertCurrency, f64>>>);
+#[derive(Clone)]
+pub(in crate::app) struct SharedFxRates {
+    alerts: Arc<Mutex<HashMap<AlertCurrency, f64>>>,
+    service: Arc<FxRateService>,
+    display: Arc<Mutex<ChartFeed>>,
+}
+
+/// All chart windows share a single in-flight read. A display preference must never change
+/// which alert prices are calculated or when their evaluator is invalidated.
+#[derive(Default)]
+struct ChartFeed {
+    request: Option<Pending<DisplayRates>>,
+    rates: DisplayRates,
+    retry_after: Option<Instant>,
+}
 
 impl SharedFxRates {
     /// Runs `read` on the rates, unless they cannot be reached.
@@ -19,13 +36,44 @@ impl SharedFxRates {
         &self,
         read: impl FnOnce(&HashMap<AlertCurrency, f64>) -> R,
     ) -> Option<R> {
-        self.0.lock().ok().map(|rates| read(&rates))
+        self.alerts.lock().ok().map(|rates| read(&rates))
     }
 
     fn set(&self, rates: &HashMap<AlertCurrency, f64>) {
-        if let Ok(mut shared) = self.0.lock() {
+        if let Ok(mut shared) = self.alerts.lock() {
             shared.clone_from(rates);
         }
+    }
+
+    /// Only a visible chart with a convertible, non-native scale calls this.
+    pub(in crate::app) fn display(&self, ctx: &egui::Context) -> DisplayRates {
+        let mut state = lock(&self.display);
+        if let Some(answer) = state
+            .request
+            .as_mut()
+            .and_then(|job| job.poll_or(|| DisplayRates::Unavailable))
+        {
+            state.request = None;
+            state.rates = answer;
+            state.retry_after = (answer == DisplayRates::Unavailable)
+                .then(|| Instant::now() + Duration::from_secs(300));
+        }
+        if matches!(state.rates, DisplayRates::Ready(table) if table.is_fresh(crate::clock::now_ms()))
+            || state
+                .retry_after
+                .is_some_and(|deadline| Instant::now() < deadline)
+        {
+            return state.rates;
+        }
+        if state.request.is_none() {
+            let service = self.service.clone();
+            state.request = Some(work_queue::start(Some(ctx.into()), move || {
+                service
+                    .chart_rates()
+                    .map_or(DisplayRates::Unavailable, DisplayRates::Ready)
+            }));
+        }
+        DisplayRates::Loading
     }
 }
 
@@ -42,9 +90,13 @@ pub(super) struct AlertFxFeed {
 impl AlertFxFeed {
     pub(super) fn new(service: Arc<FxRateService>) -> Self {
         Self {
-            service,
+            service: service.clone(),
             rates: HashMap::new(),
-            shared: SharedFxRates::default(),
+            shared: SharedFxRates {
+                alerts: Default::default(),
+                service,
+                display: Default::default(),
+            },
             receiver: None,
             refreshed_at: None,
         }

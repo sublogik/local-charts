@@ -20,6 +20,8 @@ use crate::model::pine::instance::PineInstance;
 use crate::model::{BuiltIn, IndicatorConfig, IndicatorKey, Tool};
 use std::borrow::Cow;
 use std::collections::HashSet;
+mod order;
+pub(crate) use order::DrawingOrder;
 
 /// What a row stands for.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

@@ -20,6 +20,7 @@ const INPUT_CHARS: usize = 20;
 pub enum Ink {
     /// A script's colour, as its output holds it.
     Plot(u32),
+    Text,
     Ema,
     Bollinger,
     /// The chart's rising and falling bar colours.
@@ -42,9 +43,14 @@ pub enum Mark {
     Busy,
     /// A fixed-period study is still calculating, possibly over a prior preview.
     /// The tooltip is immediate but quick runs should never flash a spinner.
-    LoadingHistory { show_spinner: bool },
+    LoadingHistory {
+        show_spinner: bool,
+    },
     /// An error, distinct from a successful run with an empty plot.
     HistoryUnavailable,
+    /// No usable volume in the visible bars.
+    NoVolume,
+    HiddenOnTimeframe,
     /// Only the visible plots that lack a value at the displayed bar.
     HistoryNeeded(HistoryStudy, [usize; 4]),
 }
@@ -140,7 +146,7 @@ pub fn built_in_row(
                     .to_vec()
             })
             .unwrap_or_default(),
-        BuiltIn::TrendFlips => Vec::new(),
+        BuiltIn::TrendFlips | BuiltIn::Vrvp => Vec::new(),
     };
     Row {
         key: IndicatorKey::BuiltIn(kind),
@@ -151,9 +157,58 @@ pub fn built_in_row(
         visible,
         pending: false,
         mark: None,
-        has_settings: kind == BuiltIn::Ema,
+        has_settings: kind.has_settings(),
         has_source: false,
         removable: true,
+    }
+}
+
+impl Row {
+    /// The horizontal profile reads a price bucket, independent of a candle's time.
+    /// A pointer outside the histogram's range is distinct from missing volume data.
+    pub fn read_profile(
+        &mut self,
+        reading: Option<(&crate::model::forecast::volume_profile::Profile, f64)>,
+        style: &crate::model::indicators::VisibleProfile,
+    ) {
+        self.values.clear();
+        self.mark = None;
+        let Some((profile, price)) = reading else {
+            self.mark = Some(Mark::NoVolume);
+            return;
+        };
+        let i = profile.rows.partition_point(|row| row.low <= price);
+        let Some(row) = i
+            .checked_sub(1)
+            .and_then(|i| profile.rows.get(i))
+            .filter(|row| price <= row.high)
+        else {
+            return;
+        };
+        if !style.status_values {
+            return;
+        }
+        let mut put = |volume: f64, ink| {
+            self.values.push(Value {
+                text: ValueFormat::Volume.text(Some(volume)),
+                ink,
+            })
+        };
+        let up = Ink::Plot(u32::from_be_bytes(style.up));
+        let down = Ink::Plot(u32::from_be_bytes(style.down));
+        use crate::model::forecast::style::ProfileVolume;
+        match style.volume {
+            ProfileVolume::UpDown => {
+                put(row.up, up);
+                put(row.down, down);
+                put(row.total(), Ink::Text);
+            }
+            ProfileVolume::Total => put(row.total(), Ink::Text),
+            ProfileVolume::Delta => put(
+                row.up - row.down,
+                if row.up >= row.down { up } else { down },
+            ),
+        }
     }
 }
 

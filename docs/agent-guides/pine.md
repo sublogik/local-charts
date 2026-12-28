@@ -511,6 +511,12 @@ workers that fetch candles.
   brings nothing back. `force_overlay` tables have positions of their own (also in an
   `overlay = true` script). Different scripts do not delete each other's: they are painted over each
   other.
+- `PineInstance.tables_below` is a saved display option, false for older instances.
+  `ScriptCommand::tables_below` changes the styled output cache key. It hides only the tables in
+  the chart layer, including chart snapshots. `workspace/pine/tables.rs` borrows the completed
+  output after checking current script identity, history and replay cut. `ui/pine/table_panel`
+  renders the selected raw table and copies its grid on demand. Moving a table requires no Pine
+  execution or history request. See [Indicator legend](../indicator-legend.md#tables-below-the-chart).
 - A deleted table (replaced or `table.delete`d) leaves a `DeletedTable` in
   `RuntimeState::deleted_tables`, which `runtime::reclaim` drops once no handle is left. `table.cell`
   and `table.clear` still check its grid (`PINE4013`); `table.set_position` to somewhere else than
@@ -1279,10 +1285,16 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   message.
 - `pine_report::show` / `report_content` (chart settings) keep the compact look. The drawer's Report
   has its own: `drawer/figures.rs` (net profit large, key figures, quieter ones, aligned `grid`),
-  `drawer/plot.rs` (the equity and simulation charts: scale at the right edge with the capital,
+  `drawer/plot.rs` (the performance and simulation charts: scale at the right edge with the capital,
   readout under the pointer), `drawer/trades.rs` (aligned columns; bars held gives way first when
   narrow). Pictures in both themes: `cargo test --lib gallery_of_the_report -- --ignored` with
   `DEGENVIEW_GALLERY_DIR`.
+- The compact report and Studio share `ui::pine::performance`. Equity is per bar close.
+  Cumulative P&L sums `Trade.profit` at each close. Drawdown is the signed difference from
+  the running equity peak, initially starting capital. Percentage mode uses starting capital for
+  equity changes and realized P&L, and the running peak for drawdown. Calculate these series
+  before sampling. Keep the start, the last observation and ordered bucket extrema within
+  400 points. The hover readout names an actual plotted bar or closed trade.
 - Report's Simulation card (`drawer/simulation.rs`) shows `pine::strategy::monte_carlo`: closed
   trades redrawn with replacement (fixed seed, so a report always gives the same figures). Drawing
   with replacement is what spreads the final equity (a sum of the drawn profits, so order never
@@ -1324,6 +1336,25 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   `egui::Panel::right` drawn by `show_script_dock` before the central panel; docked always applies live,
   and opening another script's settings keeps it docked (`set_docked`). The dock is not stored: a new
   session opens the popover on its chip, as TradingView does.
+- **Indicator presets** are attached only by a chart workspace. A chart script's *Presets*
+  page saves named inputs and style, loads one by name and stars one for future copies.
+  The pencil renames, the circular arrow updates and the trash can deletes. Reset restores
+  reusable defaults. A manual editor stages the local library until Apply or Apply selection.
+  Cancel drops the draft. Auto apply and docked editors save each completed action. A second
+  window writing first leaves the draft open with a reload option.
+- **Apply to…** appears when another instance runs the same script revision in this layout.
+  Pick individual copies, even within one chart, or use All. The list uses grid order with
+  each chart's symbol and interval, then the script position and legend inputs. Their initial
+  values distinguish copies with different periods. Current only is the default. Live mode
+  pins the original because it already applies each edit. *Changes only* is the default.
+  It compares against the start of this editing session, including live changes and presets
+  loaded by name. An external edit that the popover follows updates that baseline. *All settings*
+  also copies unchanged reusable inputs and styles. Each destination keeps its own
+  symbol, time and price points, confirmed inputs, visibility, pane and alert identity.
+  The manual editor can also change the original's own input values when selected. The
+  workspace records one undo step for the affected chart scripts. That step leaves the
+  preset library alone. The shared studio preview and template editor have no layout copies
+  or library editor attached.
 - `PineStudio` owns its window. `workspace::PreviewState` drives one crypto/stock preview (debounced
   apply, stale output, no alert coordinator). `pine_studio::inputs` renders a precompiled
   `InputSchema`, shared with chart settings.

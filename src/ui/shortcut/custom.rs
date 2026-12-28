@@ -15,6 +15,17 @@ thread_local! {
 pub(super) fn override_for(id: &str) -> Option<Option<Chord>> {
     ACTIVE.with_borrow(|s| s.keys.get(id).copied())
 }
+/// Existing saved chart bindings take precedence over optional desktop aliases.
+/// Reserving a previously available chord would invalidate whole profiles.
+pub(super) fn owns(key: Key, modifiers: Modifiers) -> bool {
+    ACTIVE.with_borrow(|s| {
+        s.keys
+            .values()
+            .flatten()
+            .any(|chord| chord.matches(is_mac(), key, modifiers))
+    })
+}
+
 /// A shifted character can either be a mapped chart action or the start of a symbol.
 /// Resolve the current assignment, including clears, before opening a text field.
 pub(crate) fn takes_shift_letter(input: &InputState) -> bool {
@@ -113,6 +124,7 @@ pub fn entries() -> Vec<Entry> {
             (GO_TO_DATE, tr!("Go to date")),
             (SYMBOL_NOTE, tr!("Add symbol note")),
             (FULLSCREEN, tr!("Full screen")),
+            (RELOAD_CHARTS, tr!("Reload charts in this tab")),
             (RESET_VIEW, tr!("Reset chart view")),
             (SCROLL_TO_LATEST, tr!("Go to last bar")),
             (SCALE_LOGARITHMIC, tr!("Logarithmic")),
@@ -207,6 +219,7 @@ fn permitted(chord: Chord, catalog: &[Entry]) -> bool {
         CLOSE_TAB,
         OPEN_SETTINGS,
         EXIT_DESKTOP,
+        RESTART_APP,
         NEXT_TAB,
         PREVIOUS_TAB,
         TOGGLE_DOJI,

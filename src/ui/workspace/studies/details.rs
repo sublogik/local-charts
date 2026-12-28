@@ -1,12 +1,12 @@
 use super::view::{item, subtle, title};
 use super::*;
-use crate::model::indicators::VisibleProfile;
+use crate::model::BuiltIn;
 use crate::ui::pine::settings_popover::Outcome;
 use crate::ui::{
     icons::{self, Icon},
     kit, theme,
 };
-use eframe::egui::{self, Ui, vec2};
+use eframe::egui::{self, Ui};
 
 impl Editor {
     pub(super) fn show_catalog(&mut self) {
@@ -41,15 +41,16 @@ impl Editor {
             return;
         };
         let mut back = false;
+        let mut copy = false;
         ui.horizontal_wrapped(|ui| {
             if kit::sheet_button(ui, tr!("Back"), false, true).clicked() {
                 back = true
             }
             if !self.book.entries.is_empty()
                 && !self.read_only
-                && kit::sheet_button(ui, tr!("Apply to all templates"), false, true).clicked()
+                && kit::sheet_button(ui, tr!("Copy to templates…"), false, true).clicked()
             {
-                self.confirm = Some(Confirm::Copy(study))
+                copy = true;
             }
         });
         match study {
@@ -57,14 +58,19 @@ impl Editor {
                 egui::ScrollArea::vertical()
                     .id_salt("profile")
                     .show(ui, |ui| {
-                        title(ui, tr!("Visible range volume profile"));
+                        title(ui, BuiltIn::Vrvp.display_title());
+                        let mut visible = !self.draft.native.hide_volume_profile;
+                        if kit::switch_row(ui, tr!("Visible"), &mut visible).clicked() {
+                            self.draft.native.hide_volume_profile = !visible;
+                            self.saved = false;
+                        }
                         let saved = self.draft.native.profile;
                         profile_controls(ui, &mut self.draft.native.profile);
                         if saved != self.draft.native.profile {
                             self.saved = false;
                         }
                         if kit::sheet_button(ui, tr!("Remove"), false, true).clicked() {
-                            self.draft.native.visible_volume_profile = false;
+                            BuiltIn::Vrvp.set_applied(&mut self.draft.native, false);
                             self.saved = false;
                             back = true;
                         }
@@ -154,6 +160,9 @@ impl Editor {
         }
         if back {
             self.show_catalog()
+        } else if copy {
+            // Include any input or color change committed on focus loss.
+            self.start_copy(study);
         }
     }
 
@@ -172,8 +181,9 @@ impl Editor {
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let mut found = 0;
-                let p = tr!("Visible range volume profile");
-                let hints = format!("{p} VRVP VPVR visible range volume profile").to_lowercase();
+                let p = BuiltIn::Vrvp.display_title();
+                let hints = format!("{p} VRVP VPVR visible range volume profile volume by price")
+                    .to_lowercase();
                 if self
                     .search
                     .to_lowercase()
@@ -183,7 +193,9 @@ impl Editor {
                     found += 1;
                     let present = self.draft.native.visible_volume_profile;
                     if item(ui, p, false, if present { "✓" } else { "+" }, false) {
-                        self.draft.native.visible_volume_profile = true;
+                        if !present {
+                            BuiltIn::Vrvp.set_applied(&mut self.draft.native, true);
+                        }
                         add = Some(Study::Profile);
                     }
                 }
@@ -223,7 +235,9 @@ impl Editor {
                         format!("{n}  +")
                     };
                     if item(ui, entry.label, false, &suffix, false) {
-                        self.draft.add(entry.instance());
+                        let mut instance = entry.instance();
+                        self.presets.apply_preferred(&mut instance);
+                        self.draft.add(instance);
                         add = Some(Study::Script(self.draft.scripts.len() - 1));
                     }
                 }
@@ -236,51 +250,5 @@ impl Editor {
             self.search.clear();
             self.open_details(pick)
         }
-    }
-}
-
-pub fn profile_controls(ui: &mut Ui, p: &mut VisibleProfile) {
-    let max = crate::model::forecast::volume_profile::MAX_ROWS.min(500);
-    ui.spacing_mut().item_spacing.y = 10.0;
-    ui.horizontal_wrapped(|ui| {
-        title(ui, tr!("Rows"));
-        ui.add(egui::DragValue::new(&mut p.rows).range(1..=max));
-        title(ui, tr!("Width"));
-        ui.add(
-            egui::DragValue::new(&mut p.width)
-                .range(5..=100)
-                .suffix(" %"),
-        );
-    });
-    ui.horizontal_wrapped(|ui| {
-        subtle(ui, tr!("Value area volume"));
-        ui.add(
-            egui::DragValue::new(&mut p.value_area)
-                .range(0..=100)
-                .suffix(" %"),
-        );
-    });
-    kit::switch_row(ui, tr!("Right"), &mut p.right);
-    kit::switch_row(ui, tr!("Point of control"), &mut p.poc);
-    for (label, color) in [
-        (tr!("Up volume"), &mut p.up),
-        (tr!("Down volume"), &mut p.down),
-        (tr!("Point of control"), &mut p.poc_color),
-    ] {
-        ui.horizontal(|ui| {
-            if let Some(new) = kit::color_well(
-                ui,
-                vec2(36.0, 23.0),
-                label,
-                *color,
-                egui::color_picker::Alpha::OnlyBlend,
-            ) {
-                *color = new;
-            }
-            subtle(ui, label);
-        });
-    }
-    if kit::sheet_button(ui, tr!("Reset"), false, true).clicked() {
-        *p = VisibleProfile::default()
     }
 }

@@ -190,6 +190,7 @@ fn show_window(
                 window: window_id,
                 tabs: &views,
                 active: window.active,
+                can_reopen: env.tabs.can_reopen(),
                 drag,
                 other_windows: &others,
                 quotes: &env.quote_book,
@@ -267,6 +268,33 @@ fn show_window(
         show_restart_prompt(&ctx, env, &update);
         show_session_save_error(&ctx, env);
         env.mcp_questions.show(&ctx, doji_open);
+        if !shortcut::is_mac()
+            && ui.input(|input| {
+                input.events.iter().any(|event| {
+                    matches!(event, egui::Event::Key { pressed: true, modifiers, .. } if modifiers.ctrl)
+                })
+            })
+        {
+            let pine = env.tabs.content(window.active).is_some_and(|content| {
+                content
+                    .lock()
+                    .is_ok_and(|content| matches!(&*content, TabContent::Pine(_)))
+            });
+            if let Some(command) = shortcut::desktop::take(ui, &window, pine) {
+                use shortcut::desktop::Command;
+                use tab_bar::TabBarEvent;
+                match command {
+                    Command::Select(tab) => events.push(TabBarEvent::Select(tab)),
+                    Command::Cycle(forward) => {
+                        env.tabs.windows().cycle_window(window_id, forward);
+                    }
+                    Command::NewWindow => events.push(TabBarEvent::NewWindow),
+                    Command::Duplicate => events.push(TabBarEvent::Duplicate(window.active)),
+                    Command::Reopen => events.push(TabBarEvent::ReopenChart),
+                    Command::Exit => events.push(TabBarEvent::Exit),
+                }
+            }
+        }
         let mut toggle_doji = false;
         let cycle = ui.input_mut(|input| {
             // macOS reaches these two through File ▸ New Tab / Close Tab.

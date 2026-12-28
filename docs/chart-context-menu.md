@@ -14,6 +14,7 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | A paper order or position tag | Cancel order / Close position, Show in Paper panel. |
 | A price alert's arrow or pill | Edit, Pause or Resume, Delete (the pause and play icons mark the toggle). |
 | A script's pane | Settings, Hide or Show, Visual order, Pine logs, Open Pine Studio, Remove from chart. |
+| The chart heading, its values row or a legend row | [Status line](indicator-legend.md) switches, a choice of charts to apply them to in a multi-chart layout, and a link to chart settings. The heading remains available even when its title and values are hidden. |
 | The price axis | Auto (fits data to screen), Scale price chart only and Invert scale (checks; [what the range fits](price-scale.md#what-the-automatic-range-fits)), then the four [price scale modes](price-scale.md) (Regular, Percent, Indexed to 100, Logarithmic; the active one checked), then the *Labels* submenu (Last price label, Countdown to bar close) and the *Lines* submenu (Last price line), all checks; the countdown is greyed out where the chart's type or market has no bars that close on a clock, see [chart canvas](chart-canvas.md#countdown-to-bar-close)). |
 | The time axis | Reset chart view (⌥R / Alt+R). |
 | Empty plot | The background menu (below). |
@@ -74,7 +75,9 @@ are on the market's price only, so a pane has none.
 | Session statistics | Docks a panel on the right that counts how often something happened on the chart's days, with N and a 95% interval. See [Session statistics](session-stats.md). | `model::session_stats`, `ui::chart::session_stats_view` |
 | Chart template ▸ | Applies a preset or saved appearance template, saves the current look, manages templates, resets. | `ChartTemplateStore`, `ChartCard::apply_template`, the settings sheet's dialogs |
 | Remove *N* drawings | Asks, then removes the chart's drawings as one undo step. | `confirm_drawings_removal`, `apply_drawing_commands` |
-| Remove *N* indicators | Asks, then removes built-in indicators, scripts and the compared markets (counted in *N*) as one undoable step. | `remove_all_indicators`, `Snapshot::Indicators` + `Snapshot::Overlays` in a `Snapshot::All` |
+| Indicators ▸ | Collapses or expands [legends](indicator-legend.md) or clears indicators on the selected charts. Includes charts hidden by the maximized view. | `Target::Legends`, `LegendAction`, `Selection` |
+| Remove *N* indicators | Opens the chart chooser with this chart selected. Confirmation removes native indicators, Pine studies and strategies. | `remove_studies`, `Snapshot::BuiltIns` and `Snapshot::Scripts` |
+| Remove indicators and comparisons… | Shown in place of the previous entry when there are comparisons. Confirms the removal of indicators and compared symbols from this chart. The Indicators submenu still offers a study-only clear. | `remove_all_indicators`, `Snapshot::All` including `Snapshot::Overlays` |
 | Settings… | Opens the settings sheet of the clicked chart on Appearance. | `chart_settings` |
 
 Groups are separated as in the reference screenshot; a group with nothing in it is left out, and
@@ -153,6 +156,13 @@ layers button or with Alt+O, and follows the focused chart. A compared market ha
 trash; double-click or Settings… opens the Compare page; it has no lock. Everything goes through
 the paths the chart's own controls use, so drawing changes are undoable.
 
+**Sort drawings** beside the filter changes the list without changing the chart. Choose
+**Stacking order** to drag drawings again, or sort siblings by name, tool type, or edit order.
+The most recent change to any member counts as a folder edit. Edit order uses the current
+chart's undo history. Drawings outside that history keep their relative stacking order at the
+end of the list. The app does not store an edit date in a saved drawing. **Expand all** and
+**Collapse all** affect folders on this chart. A search already opens matching folders.
+
 A drawing's row is led by its tool's icon and says what is its own, never the tool's name: the name
 given to it, else its words, else its prices (a vertical line its date and time, UTC as on its
 axis tag), with a second quieter value after. The filter still finds a drawing by its tool's name, and a screen reader is told it.
@@ -165,8 +175,22 @@ clicked, and a group selects all it holds. A right-click on a row outside the se
 first. The row menu then acts on the whole selection: Create a group of drawings, Duplicate, Copy,
 Lock, Hide, Delete (locked drawings stay). Delete and Backspace work on the selection too.
 
+**Select all.** Ctrl+A (⌘A on macOS) selects the focused chart's drawings, including
+indicator panes, hidden and locked drawings and the contents of folded folders. Transient
+rulers and entries from newer builds that cannot be read are excluded. The Object tree offers
+Select all and Clear selection beneath the filter. With a filter active the first button becomes
+Select matches. After leaving the filter field, Ctrl+A also selects only those matches, including
+all members of any folder matched by its own name. The chart menu always selects the entire
+chart. Text fields and selected table cells keep their own keyboard commands.
+
+Use the clipboard icon, Ctrl+C or ⌘C to copy. Bulk selection carries complete folders and their
+nesting. Selecting one matching child leaves the rest of its folder behind. Ctrl+V or ⌘V pastes
+from the tree onto its chart, or from a plot onto the hovered chart, preserving individual hidden
+and locked flags. Selection changes add no undo steps. A paste is one step. The clipboard limits
+still apply to the combined selection.
+
 **Groups and drawings are picked apart.** A group is one only when it was picked itself: its row
-clicked, or a Shift range that takes the whole of it. The tree remembers that (`TreeState::picked`,
+clicked, a Shift range that takes the whole of it, or a complete folder in a bulk selection. The tree remembers that (`TreeState::picked`,
 `object_tree::targets`) while it is still the selection. Selecting every drawing of a group one by
 one, in the tree or on the chart, selects drawings: the header is not lit, and a drag, Create a
 group and Copy take the drawings out of the group. What is lit is what moves; the drop line and the

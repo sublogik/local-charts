@@ -63,10 +63,49 @@ pub enum Column {
     ReturnAt(usize),
 }
 
+/// Only local preferences hold pointers into the saved library. A portable screen
+/// may include its view settings but never the names of other screens.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+pub enum PinnedScreen {
+    Preset(Preset),
+    Saved(String),
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum TileSize {
+    #[default]
+    Equal,
+    Volume,
+    Turnover,
+    MarketCap,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum TileColor {
+    #[default]
+    Change,
+    PreMarket,
+    Performance,
+    Gap,
+    RelativeVolume,
+    ClosestMa,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Heatmap {
+    pub visible: bool,
+    pub size: TileSize,
+    pub color: TileColor,
+    pub alternative_palette: bool,
+}
+
 /// A named screen is a reusable calculation and presentation. It never carries
 /// the current provider, symbol universe, file path, or any scan results.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
+    #[serde(default)]
+    pub heatmap: Heatmap,
     pub preset: Preset,
     pub filters: Filters,
     pub selected_mas: u16,
@@ -91,6 +130,7 @@ impl Screen {
         };
         Self {
             preset: prefs.preset,
+            heatmap: prefs.heatmap,
             filters,
             selected_mas: prefs.selected_mas,
             extended: prefs.extended,
@@ -104,6 +144,7 @@ impl Screen {
 
     pub fn apply(&self, prefs: &mut Preferences) {
         prefs.preset = self.preset;
+        prefs.heatmap = self.heatmap;
         prefs.selected_mas = self.selected_mas;
         prefs.extended = self.extended;
         prefs.columns.clone_from(&self.columns);
@@ -117,6 +158,9 @@ impl Screen {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub pinned_screens: Vec<PinnedScreen>,
+    pub flash_changes: bool,
+    pub heatmap: Heatmap,
     pub source: DataSource,
     pub custom: bool,
     pub extended: bool,
@@ -144,6 +188,9 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            pinned_screens: Vec::new(),
+            flash_changes: false,
+            heatmap: Heatmap::default(),
             source: DataSource::Ibkr,
             custom: false,
             extended: true,
@@ -170,6 +217,7 @@ impl Preferences {
             watchlist: None,
             watchlist_page: 0,
             custom: false,
+            pinned_screens: Vec::new(),
             // User-defined names are free text and stay local, as do symbol lists.
             saved: Default::default(),
             ..self.clone()
@@ -177,6 +225,8 @@ impl Preferences {
     }
     pub fn restore_filters(&mut self, from: &Self) {
         self.preset = from.preset;
+        self.heatmap = from.heatmap;
+        self.flash_changes = from.flash_changes;
         self.selected_mas = from.selected_mas;
         self.ma_dollars = from.ma_dollars;
         self.sort_column = from.sort_column;
@@ -185,6 +235,14 @@ impl Preferences {
         self.overrides = from.overrides.clone();
         self.columns.clone_from(&from.columns);
     }
+    pub fn toggle_screen_pin(&mut self, pin: PinnedScreen) {
+        if self.pinned_screens.contains(&pin) {
+            self.pinned_screens.retain(|existing| existing != &pin);
+        } else {
+            self.pinned_screens.insert(0, pin);
+        }
+    }
+
     pub fn same_request(&self, other: &Self) -> bool {
         self.source == other.source
             && self.custom == other.custom
@@ -441,10 +499,25 @@ mod tests {
             sort_ascending: Some(false),
             ..Preferences::default()
         };
+        let initial = prefs.clone();
+        prefs.heatmap = Heatmap {
+            visible: true,
+            size: TileSize::Volume,
+            color: TileColor::ClosestMa,
+            alternative_palette: true,
+        };
+        prefs.toggle_screen_pin(PinnedScreen::Saved("private name".into()));
+        prefs.toggle_screen_pin(PinnedScreen::Preset(Preset::Liquid));
+        prefs.flash_changes = true;
+        assert!(prefs.same_request(&initial));
+        let stored = serde_json::to_string(&prefs).unwrap();
+        assert_eq!(serde_json::from_str::<Preferences>(&stored).unwrap(), prefs);
+        assert!(prefs.portable().pinned_screens.is_empty());
         let captured = Screen::capture(&prefs, Section::Averages);
         let json = serde_json::to_string(&captured).unwrap();
         let restored: Screen = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, captured);
+        assert!(!json.contains("private name"));
         assert_eq!(restored.sort_column, Some(Column::Dollars));
         assert_eq!(restored.sort_ascending, Some(false));
         assert!(restored.ma_dollars);
@@ -454,6 +527,9 @@ mod tests {
         assert_eq!(target.sort_column, Some(Column::Dollars));
         assert_eq!(target.sort_ascending, Some(false));
         assert!(target.ma_dollars);
+        assert_eq!(target.heatmap, prefs.heatmap);
+        assert!(!target.flash_changes);
+        assert!(target.pinned_screens.is_empty());
 
         // Existing saved screens written before sort/basis persistence still load cleanly.
         let mut value: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -461,10 +537,12 @@ mod tests {
         map.remove("sort_column");
         map.remove("sort_ascending");
         map.remove("ma_dollars");
+        map.remove("heatmap");
         let legacy: Screen = serde_json::from_value(value).unwrap();
         assert_eq!(legacy.sort_column, None);
         assert_eq!(legacy.sort_ascending, None);
         assert!(!legacy.ma_dollars);
+        assert_eq!(legacy.heatmap, Heatmap::default());
 
         // Non-serializable dynamic Study columns are never written into a saved Screen.
         prefs.sort_column = Some(Column::Study(

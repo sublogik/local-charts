@@ -23,6 +23,23 @@ pub(super) struct Key {
     currency: String,
 }
 
+impl Key {
+    /// The provider can return the same root on several venues or in multiple currencies.
+    /// Never substitute one of those listings for the chart's own contract family.
+    pub(super) fn matches(&self, result: &SearchResult) -> bool {
+        result.source == DataSource::Ibkr
+            && result
+                .future
+                .as_ref()
+                .is_some_and(|details| details.root == self.root)
+            && ibkr_listing::parse(&result.full_symbol).is_some_and(|listing| {
+                matches!(listing.kind, Kind::Future | Kind::ContinuousFuture)
+                    && listing.exchange == self.exchange
+                    && listing.currency == self.currency
+            })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Family {
     pub key: Key,
@@ -230,19 +247,63 @@ pub(super) fn group(
 impl SymbolPicker {
     /// An explicit lookup, like typing the prefix, works for a hidden source without
     /// changing feed preferences. Only unfold the chart's venue and currency.
-    pub fn open_contracts(&mut self, symbol: &str) {
+    pub fn open_contracts(&mut self, ctx: &egui::Context, symbol: &str) {
+        self.open_family(ctx, symbol, None);
+    }
+
+    /// Keep the normal watchlist picker semantics (including duplicates and keyboard actions).
+    /// The chart that supplied the family is never a destination for this pick.
+    pub fn open_watchlist_contracts(&mut self, ctx: &egui::Context, name: &str, symbol: &str) {
+        self.open_family(ctx, symbol, Some(name));
+    }
+
+    fn open_family(&mut self, ctx: &egui::Context, symbol: &str, list: Option<&str>) {
         let Some(listing) =
             ibkr_listing::parse(symbol).filter(|listing| listing.kind == Kind::ContinuousFuture)
         else {
             return;
         };
-        self.open_typed(&format!("IBKR:{}", listing.ticker));
+        // A keyboard activation of the header or new-list dialog can open the picker in
+        // this very frame. That Enter belongs to its opener, not the pending broker answer.
+        kit::focus::take_return(ctx);
+        let mode = if list.is_some() {
+            PickMode::Watchlist
+        } else {
+            PickMode::Chart
+        };
+        self.open_seed(&format!("IBKR:{}", listing.ticker), mode);
+        if let Some(name) = list {
+            self.list_name = name.to_owned();
+        }
         self.set_scope(super::Scope::Futures);
-        self.expanded_futures.insert(Key {
+        let key = Key {
             root: listing.ticker.to_owned(),
             exchange: listing.exchange.to_owned(),
             currency: listing.currency.to_owned(),
-        });
+        };
+        self.expanded_futures.insert(key.clone());
+        self.contract_target = Some(key);
+    }
+
+    /// Typing a delivery code into a chart shortcut stays on the same venue; replacing the
+    /// query with a different symbol or provider resumes ordinary search.
+    pub(super) fn retain_contract_target(&mut self) {
+        let Some(key) = &self.contract_target else {
+            return;
+        };
+        let lookup = self.lookup();
+        let same_family = |query: &str| {
+            ibkr_listing::future_query_for(query, &key.root, &key.exchange, &key.currency).is_some()
+        };
+        // A delivery suffix with no year yet or three of four digits entered becomes
+        // parseable with one more digit. Only the user's own query goes to the broker.
+        if lookup.venue == Some(DataSource::Ibkr)
+            && (same_family(&lookup.query) || same_family(&format!("{}0", lookup.query)))
+        {
+            self.expanded_futures.insert(key.clone());
+        } else {
+            self.contract_target = None;
+        }
     }
 
     pub(super) fn fold_family(&mut self, family: &Family) {
@@ -268,7 +329,9 @@ impl SymbolPicker {
         }
         if keys.pick {
             self.pending_future = None;
-            if self.search.waiting_for_future(&self.lookup(), self.scope) {
+            if self.selection_intent.manual.is_none()
+                && self.lookup().requests_ibkr_future(self.scope)
+            {
                 self.pending_future = Some(std::mem::take(keys));
                 self.search.ask_now();
                 ctx.request_repaint();
@@ -314,9 +377,44 @@ impl SymbolPicker {
             return None;
         }
         let keys = self.pending_future.take()?;
-        let item = self.highlighted.as_ref()?;
-        (matches!(item, Item::Family(_)) || item.market().is_some_and(is_dated))
-            .then(|| (item.clone(), keys))
+        // Never trust the top-ranked row alone. An answered search can still
+        // contain unrelated stocks, a different family, or a different month.
+        let lookup = self.lookup();
+        let matches = |item: &Item| match item {
+            Item::Family(f) => ibkr_listing::future_query_for(
+                &lookup.query,
+                &f.key.root,
+                &f.key.exchange,
+                &f.key.currency,
+            )
+            .is_some_and(|query| query.month.is_none()),
+            Item::Market(hit) if is_dated(hit) => {
+                let Some(details) = hit.future.as_deref() else {
+                    return false;
+                };
+                let Some(listing) = ibkr_listing::parse(&hit.full_symbol) else {
+                    return false;
+                };
+                ibkr_listing::future_query_for(
+                    &lookup.query,
+                    &details.root,
+                    listing.exchange,
+                    listing.currency,
+                )
+                .is_some_and(|request| {
+                    request.month.is_some() && request.matches_listing(hit.ticker(), details)
+                })
+            }
+            _ => false,
+        };
+        if self.search.succeeded(&lookup, self.scope, DataSource::Ibkr)
+            && let Some(item) = self.highlighted.as_ref().filter(|item| matches(item))
+        {
+            Some((item.clone(), keys))
+        } else {
+            self.selection_intent.missing = Some(DataSource::Ibkr);
+            None
+        }
     }
 }
 

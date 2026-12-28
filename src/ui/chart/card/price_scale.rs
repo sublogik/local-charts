@@ -23,6 +23,9 @@ pub(in crate::ui) struct PriceScale {
     pub(in crate::ui) mode: PriceScaleMode,
     /// What Percent and Indexed measure from: the close of the first bar shown.
     pub(in crate::ui) reference: Option<f64>,
+    /// Display currency units per quoted unit. Only labels and the choice of round ticks
+    /// use this. Coordinates, cursor hits, order tickets and alerts all stay native.
+    pub(in crate::ui) display_factor: f64,
 }
 
 /// The labelled prices of an axis, which of them are bold, and the distance between two of them as
@@ -56,6 +59,7 @@ impl PriceScale {
             inverted: false,
             mode: PriceScaleMode::Regular,
             reference: None,
+            display_factor: 1.,
         }
     }
 
@@ -82,19 +86,26 @@ impl PriceScale {
         // The plot's first and last row, which is what the scale is read at.
         let (top, bottom) = (self.top, self.top + (self.height - 1.0).max(0.0));
         let Some((mode, reference)) = self.reading() else {
+            let factor = self.display_factor;
             let marks = price::marks(&PriceAxis {
-                top: self.price(top),
-                bottom: self.price(bottom),
+                top: self.price(top) * factor,
+                bottom: self.price(bottom) * factor,
                 height: self.height,
                 min_gap: gap,
                 decimals: None,
                 logarithmic: self.logarithmic,
-                y: &|price| self.y(price) - self.top,
+                y: &|value| self.y(value / factor) - self.top,
             });
-            let prices: Vec<f64> = marks.iter().map(|mark| mark.value).collect();
+            let mut prices: Vec<f64> = marks.iter().map(|mark| mark.value).collect();
+            let step = tick_step(&prices);
+            if factor != 1. {
+                for price in &mut prices {
+                    *price /= factor;
+                }
+            }
             return AxisTicks {
                 bold: marks.iter().map(|mark| mark.bold).collect(),
-                step: tick_step(&prices),
+                step,
                 prices,
             };
         };
@@ -136,7 +147,11 @@ impl PriceScale {
                     || "—".to_owned(),
                     |value| chart::price_scale::format_relative(mode, value, Some(step)),
                 ),
-            None => format.format_tick(price, step),
+            None => {
+                let value = price * self.display_factor;
+                self.display_format(format, value, Some(step))
+                    .format_tick(value, step)
+            }
         }
     }
 
@@ -148,8 +163,33 @@ impl PriceScale {
                     || "—".to_owned(),
                     |value| chart::price_scale::format_relative(mode, value, None),
                 ),
-            None => format.format(price),
+            None => {
+                let value = price * self.display_factor;
+                self.display_format(format, value, None).format(value)
+            }
         }
+    }
+
+    /// A quote's decimals are in native units. Keep their precision after conversion
+    /// and let automatic formatting handle tiny fractions and closely spaced ticks.
+    fn display_format(
+        &self,
+        mut format: PriceFormat,
+        value: f64,
+        step: Option<f64>,
+    ) -> PriceFormat {
+        if self.display_factor != 1.
+            && let Some(places) = format.decimals
+        {
+            let extra = (-self.display_factor.log10()).ceil().max(0.) as u8;
+            format.decimals = Some(places.saturating_add(extra));
+            if value.abs() < 0.01
+                || step.is_some_and(|step| step > 0. && step < format.tick_size(value))
+            {
+                format.decimals = None;
+            }
+        }
+        format
     }
 
     pub(in crate::ui) fn y(&self, price: f64) -> f32 {

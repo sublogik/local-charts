@@ -103,7 +103,7 @@ impl Topic {
             Self::Massive => "polygon.io polygon api snapshot rate limit",
             Self::Yahoo => "finance delayed free keyless",
             Self::SecEdgar => {
-                "sec edgar filings 10-k 10-q 8-k earnings dividends splits financials statements ratios balance sheet cash flow income email contact"
+                "sec edgar filings 10-k 10-q 8-k earnings dividends splits financials statements ratios balance sheet cash flow income email contact markers events alpaca"
             }
             Self::Privacy => {
                 "developer server privacy security local telemetry network data password keys credentials storage verify source code"
@@ -314,7 +314,7 @@ impl Topic {
             Self::SecEdgar => (
                 tr!("How do I set up SEC EDGAR?"),
                 tr!(
-                    "SEC EDGAR is free and needs no account or API key. Open Market Data → SEC EDGAR and enter your email address. It is sent only to sec.gov with each request.\nOnce saved, US stock charts show earnings dates, the Financials window loads statements and ratios, and the screener can run fundamental filters across US stock feeds."
+                    "Under Market Data → SEC EDGAR, enter a contact email. It goes only to sec.gov with filing requests. SEC EDGAR is free and needs no account or API key.\nConnect Alpaca to verify companies and load dividends and splits. Keep your preferred price feed. Chart Settings → Events shows the status of each marker. Earnings dates come from published filings."
                 ),
                 Action::SecSettings,
                 Some("https://www.sec.gov/os/accessing-edgar-data"),
@@ -330,7 +330,7 @@ impl Topic {
             Self::Templates => (
                 tr!("How do I save my indicators?"),
                 tr!(
-                    "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. Apply to all charts updates the open layout. Apply to all templates copies just the selected indicator to your saved sets."
+                    "Choose Customize on the start page or Templates on a chart. Start with Price only, a preset or your current chart. Add indicators, adjust inputs and colors, then name and save each set.\nUse for new charts sets your default. To replace indicators on open charts, choose the charts and select Apply.\nTo copy just one indicator, open its settings and choose Copy to templates… Select saved templates, review the changes, then choose Copy."
                 ),
                 Action::Templates,
                 None,

@@ -7,9 +7,9 @@
 //! two years (asked for a future, a currency pair and a share on its regular session; a share's
 //! extended hours, the grains and the other listings fold from half hours,
 //! `DataSource::own_natives`). Always asked with a
-//! `period1` and `period2`: `range=max` is silently coarsened by Yahoo. Prices are split-adjusted
-//! only (the `quote` arrays, never `adjclose`), as TradingView shows a stock and as Alpaca's bars are
-//! asked for.
+//! `period1` and `period2`: `range=max` is silently coarsened by Yahoo. Normal prices come
+//! from the split-adjusted `quote` arrays. Only an explicit adjusted daily request reads
+//! `adjclose`, aligned by array index before any empty trading dates are skipped.
 //!
 //! The first bar of an intraday answer is not to be trusted (measured 2026-12-05). With `period1`
 //! at or shortly before it, it has no volume or only part of it: `AAPL` needs a minute of lead,
@@ -43,7 +43,7 @@ use super::wire::{
 };
 use crate::candles::market_plan;
 use crate::error::{ErrorKind, ProviderError};
-use crate::venue::candles::{CandleRequest, CandleSource, Span};
+use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
 use local_charts_market_core::market::contract::ContractKind;
 use local_charts_market_core::market::schedule::Schedule;
@@ -165,6 +165,41 @@ fn earliest_start_ms(timeframe: Timeframe, now_ms: i64) -> i64 {
 }
 
 impl CandleSource for Yahoo {
+    fn fetch_dividend_adjusted_daily(
+        &self,
+        request: &CandleRequest<'_>,
+    ) -> Result<Vec<Kline>, ProviderError> {
+        adjusted_daily(DataSource::Yahoo, request, |symbol, span| {
+            if !is_symbol(symbol) {
+                return Err(ProviderError::new(
+                    DataSource::Yahoo,
+                    ErrorKind::UnknownSymbol,
+                ));
+            }
+            let day = Timeframe::DAY_1;
+            let grid = Grid::UsEquities;
+            let now = self.clock.now_ms();
+            let (start, end) = match span {
+                Span::Latest(count) => (
+                    lookback_start_ms(day, grid, count.min(50_000) as i64, now),
+                    now,
+                ),
+                Span::Between {
+                    start_ms, end_ms, ..
+                } => (start_ms.max(EARLIEST_MS), end_ms.min(now)),
+            };
+            // Daily data fits one explicit window. This keeps every OHLC tuple and its
+            // adjustment in the same response, even across splits and later restatements.
+            if skip_weekend(grid, start) >= end {
+                return Ok(Vec::new());
+            }
+            let Some(body) = self.bars_body(symbol, day, grid, start..end, true)? else {
+                return Ok(Vec::new());
+            };
+            parse_with_adjustment(&body, day, end, Some(symbol))
+        })
+    }
+
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         let CandleRequest {
             symbol,
@@ -539,7 +574,21 @@ impl Yahoo {
         asked: Range<i64>,
         until: i64,
     ) -> Result<Vec<Kline>, ProviderError> {
-        let url = format!(
+        let Some(body) = self.bars_body(symbol, bar, grid, asked, false)? else {
+            return Ok(Vec::new());
+        };
+        parse_bars(&body, bar, until)
+    }
+
+    fn bars_body(
+        &self,
+        symbol: &str,
+        bar: Timeframe,
+        grid: Grid,
+        asked: Range<i64>,
+        adjusted: bool,
+    ) -> Result<Option<String>, ProviderError> {
+        let mut url = format!(
             "{CHART_URL}/{}?interval={}&period1={}&period2={}&includePrePost={}",
             path_segment(symbol),
             token(bar),
@@ -547,10 +596,13 @@ impl Yahoo {
             (period_end_ms(grid, asked.end) + 999).div_euclid(1000),
             grid == Grid::UsExtended,
         );
+        if adjusted {
+            url.push_str("&includeAdjustedClose=true");
+        }
         let answer = self.send_answer(&url, Auth::Cookie)?;
         // A window with no bar (older than the listing) is an empty range, not a failure.
         if is_empty_range(answer.status, &answer.body) {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         if !(200..=299).contains(&answer.status) {
             return Err(ProviderError::http_with(
@@ -559,7 +611,7 @@ impl Yahoo {
                 crate::ports::http::Error::Status(answer.status),
             ));
         }
-        parse_bars(&answer.body, bar, until)
+        Ok(Some(answer.body))
     }
 }
 
@@ -705,6 +757,15 @@ fn take_session_close_print(bars: &mut Vec<Kline>, length: Timeframe, schedule: 
 /// A row with a missing price is left out, its neighbours kept, as is one stamped after `until`
 /// (one at `until` may be the closing value of the candle before it).
 fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, ProviderError> {
+    parse_with_adjustment(body, length, until, None)
+}
+
+fn parse_with_adjustment(
+    body: &str,
+    length: Timeframe,
+    until: i64,
+    adjusted_symbol: Option<&str>,
+) -> Result<Vec<Kline>, ProviderError> {
     let value = json(body)?;
     let chart = value
         .get("chart")
@@ -722,6 +783,17 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
             .and_then(Value::as_str)
     };
     let symbol = meta("symbol").unwrap_or_default();
+    if let Some(expected) = adjusted_symbol
+        && (!expected.eq_ignore_ascii_case(symbol)
+            || meta("dataGranularity") != Some("1d")
+            || meta("currency") != Some("USD")
+            || !matches!(meta("instrumentType"), Some("ETF" | "EQUITY")))
+    {
+        return Err(ProviderError::malformed(
+            DataSource::Yahoo,
+            "adjusted series mismatch",
+        ));
+    }
     if !is_charted(
         symbol,
         meta("exchangeName"),
@@ -751,6 +823,21 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
         column("volume"),
     );
     let at = |column: Option<&Vec<Value>>, row: usize| column?.get(row)?.as_f64();
+    let incomplete = || ProviderError::new(DataSource::Yahoo, ErrorKind::NoData);
+    let adjusted = if adjusted_symbol.is_some() && !stamps.is_empty() {
+        let values = result
+            .pointer("/indicators/adjclose/0/adjclose")
+            .and_then(Value::as_array);
+        if [open, high, low, close, values]
+            .iter()
+            .any(|column| column.is_none_or(|column| column.len() != stamps.len()))
+        {
+            return Err(incomplete());
+        }
+        values
+    } else {
+        None
+    };
     // Some indices carry another market's turnover, or part of it, and a currency pair has none:
     // none is drawn for them.
     let has_volume = DataSource::Yahoo.provides_volume(symbol, length);
@@ -764,12 +851,58 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
             at(low, row),
             at(close, row),
         ) else {
+            // A no-trade slot is a gap, not permission to slide the next factor left.
+            if adjusted.is_some()
+                && (!stamp.is_i64()
+                    || [open, high, low, close, adjusted]
+                        .into_iter()
+                        .flatten()
+                        .any(|column| !column[row].is_null()))
+            {
+                return Err(incomplete());
+            }
             continue;
         };
-        let opened = open_ms(length, grid, symbol, stamp * 1000);
+        let millis = stamp.checked_mul(1000).ok_or_else(incomplete)?;
+        if adjusted.is_some() && !(EARLIEST_MS..=until).contains(&millis) {
+            return Err(incomplete());
+        }
+        let opened = open_ms(length, grid, symbol, millis);
         if opened > until {
             continue;
         }
+        let (o, h, l, c, volume) = if let Some(values) = adjusted {
+            let adjusted_close = values[row].as_f64().ok_or_else(incomplete)?;
+            if c <= 0.0 || adjusted_close <= 0.0 {
+                return Err(incomplete());
+            }
+            let factor = adjusted_close / c;
+            // quote is already split-adjusted. Only the additional dividend factor
+            // belongs on prices. Share volume never receives a dividend factor.
+            // Preserve an exact high or low at the close across the division's rounding.
+            let scale = |price| {
+                if price == c {
+                    adjusted_close
+                } else {
+                    price * factor
+                }
+            };
+            (
+                scale(o),
+                scale(h),
+                scale(l),
+                adjusted_close,
+                at(volume, row).unwrap_or(f64::NAN),
+            )
+        } else {
+            (
+                o,
+                h,
+                l,
+                c,
+                at(volume, row).filter(|_| has_volume).unwrap_or(0.0),
+            )
+        };
         out.push(Kline {
             open_time: opened,
             close_time: close_ms(length, grid, opened),
@@ -777,7 +910,7 @@ fn parse_bars(body: &str, length: Timeframe, until: i64) -> Result<Vec<Kline>, P
             high: price(symbol, h),
             low: price(symbol, l),
             close: price(symbol, c),
-            volume: at(volume, row).filter(|_| has_volume).unwrap_or(0.0),
+            volume,
         });
     }
     if length.is_intraday() {
@@ -803,6 +936,77 @@ mod tests {
 
     fn symbol(text: &str) -> VenueSymbol {
         VenueSymbol::new(DataSource::Yahoo, text)
+    }
+
+    fn adjusted_days() -> Value {
+        let mut body: Value = serde_json::from_str(DAYS).unwrap();
+        body["chart"]["result"][0]["indicators"]["adjclose"] =
+            serde_json::json!([{"adjclose": [0.75, null, 3.5]}]);
+        for key in ["open", "high", "low", "close", "volume"] {
+            body["chart"]["result"][0]["indicators"]["quote"][0][key][1] = Value::Null;
+        }
+        body
+    }
+
+    #[test]
+    fn adjusted_days_scale_ohlc_once_across_empty_slots_and_preserve_volume() {
+        let rig = Rig::new();
+        let body = adjusted_days().to_string();
+        rig.http.on("includeAdjustedClose=true", &body);
+        let bars = venue(&rig)
+            .fetch_dividend_adjusted_daily(&CandleRequest::latest(
+                &symbol("AAPL"),
+                Timeframe::DAY_1,
+                3,
+            ))
+            .unwrap();
+        assert_eq!(rig.http.sent().len(), 1);
+        assert_eq!(bars.len(), 2);
+        assert_eq!(
+            (bars[0].open, bars[0].high, bars[0].low, bars[0].close),
+            (0.5, 1.0, 0.25, 0.75)
+        );
+        assert_eq!(bars[0].volume, 10.);
+        assert_eq!(bars[0].open_time % DAY_MS, 0);
+        assert_eq!(bars[1].open_time - bars[0].open_time, 2 * DAY_MS);
+        assert_eq!(bars[1].close, 3.5);
+        let normal = parse_bars(&body, Timeframe::DAY_1, i64::MAX).unwrap();
+        assert_eq!((normal[0].open, normal[0].close), (1.0, 1.5));
+        assert_eq!(normal[0].volume, bars[0].volume);
+    }
+
+    #[test]
+    fn adjusted_days_reject_missing_factors_mismatched_assets_and_unusable_prices() {
+        for (path, value) in [
+            ("/indicators/adjclose", Value::Null),
+            ("/indicators/adjclose/0/adjclose/2", Value::Null),
+            ("/indicators/adjclose/0/adjclose/2", Value::from(0)),
+            (
+                "/indicators/adjclose/0/adjclose",
+                serde_json::json!([0.75, 3.5]),
+            ),
+            ("/indicators/quote/0/close/0", Value::from(0)),
+            ("/indicators/quote/0/high/0", Value::Null),
+            ("/meta/symbol", Value::from("MSFT")),
+            ("/meta/dataGranularity", Value::from("1wk")),
+            ("/timestamp/2", Value::from(i64::MAX)),
+        ] {
+            let mut body = adjusted_days();
+            *body["chart"]["result"][0].pointer_mut(path).unwrap() = value;
+            let rig = Rig::new();
+            rig.http.on("includeAdjustedClose=true", &body.to_string());
+            assert!(
+                venue(&rig)
+                    .fetch_dividend_adjusted_daily(&CandleRequest::latest(
+                        &symbol("AAPL"),
+                        Timeframe::DAY_1,
+                        3
+                    ))
+                    .is_err(),
+                "{path}"
+            );
+            assert_eq!(rig.http.sent().len(), 1);
+        }
     }
 
     #[test]

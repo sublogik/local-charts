@@ -2,7 +2,7 @@
 //! never starts a scan, changes the feed, or restores symbols from a different feed.
 use super::{Action, Preferences, controls, table};
 use crate::i18n::tr;
-use crate::model::screener::{Column, Screen, Section};
+use crate::model::screener::{Column, PinnedScreen, Screen, Section};
 use crate::ui::{icons::Icon, kit, shortcut, theme};
 use egui::{self, Context, Ui};
 use serde::{Deserialize, Serialize};
@@ -110,6 +110,7 @@ pub fn parse_import_json(raw: &str) -> Result<Vec<(String, Screen)>, ImportError
 pub(super) struct Library {
     pub current: Option<String>,
     pub query: String,
+    column_query: String,
     prompt: Option<Prompt>,
     menu: bool,
     columns: bool,
@@ -122,6 +123,7 @@ pub(super) struct Library {
 struct Prompt {
     name: String,
     delete: bool,
+    rename: Option<String>,
     focus: bool,
 }
 
@@ -150,6 +152,7 @@ impl Library {
         self.prompt = Some(Prompt {
             name: self.current.clone().unwrap_or_default(),
             delete,
+            rename: None,
             focus: true,
         });
     }
@@ -238,6 +241,7 @@ impl Library {
             && before.extended == now.extended
             && before.overrides == now.overrides
             && before.columns == now.columns
+            && before.heatmap == now.heatmap
             && self.current == name
         {
             return;
@@ -291,6 +295,18 @@ impl Library {
         let export = tr!("Export screen");
         let import = tr!("Import screens");
         let erase = tr!("Delete screen");
+        let rename = tr!("Rename screen");
+        let current = self
+            .current
+            .clone()
+            .map(PinnedScreen::Saved)
+            .unwrap_or(PinnedScreen::Preset(prefs.preset));
+        let pinned = prefs.pinned_screens.contains(&current);
+        let toggle = if pinned {
+            tr!("Unpin screen")
+        } else {
+            tr!("Pin screen")
+        };
         let expand = if self.maximized() {
             tr!("Restore")
         } else {
@@ -318,9 +334,11 @@ impl Library {
             .zip(&shortcuts)
             .map(|((label, _), key)| (*label, Some(key.as_str())))
             .collect();
+        rows.push((toggle, None));
         rows.push((export, None));
         rows.push((import, None));
         if self.current.is_some() {
+            rows.push((rename, None));
             rows.push((erase, None));
         }
         let heading = tr!("Saved screens");
@@ -349,12 +367,34 @@ impl Library {
                     ui.close();
                 }
             }
+            if kit::menu_item(
+                ui,
+                if pinned { Icon::StarFill } else { Icon::Star },
+                toggle,
+                true,
+                false,
+            ) {
+                prefs.toggle_screen_pin(current.clone());
+                ui.close();
+            }
             if kit::menu_item(ui, Icon::ArrowUpRightSquare, export, true, false) {
                 action = Some(Action::ExportTemplate);
                 ui.close();
             }
             if kit::menu_item(ui, Icon::Download, import, true, false) {
                 action = Some(Action::ImportTemplate);
+                ui.close();
+            }
+            if let Some(name) = self.current.as_ref()
+                && entries.contains_key(name)
+                && kit::menu_item(ui, Icon::Pencil, rename, true, false)
+            {
+                self.prompt = Some(Prompt {
+                    name: name.clone(),
+                    delete: false,
+                    rename: Some(name.clone()),
+                    focus: true,
+                });
                 ui.close();
             }
             if self.current.is_some() && kit::menu_item(ui, Icon::Trash, erase, true, true) {
@@ -374,6 +414,10 @@ impl Library {
                                 ui,
                                 kit::MenuRow {
                                     checked: selected,
+                                    icon: prefs
+                                        .pinned_screens
+                                        .contains(&PinnedScreen::Saved(name.clone()))
+                                        .then_some(Icon::StarFill),
                                     ..kit::MenuRow::new(name)
                                 },
                             )
@@ -389,6 +433,10 @@ impl Library {
         action
     }
 
+    pub fn opening_columns(&self) -> bool {
+        self.columns
+    }
+
     pub fn column_menu(
         &mut self,
         ui: &Ui,
@@ -397,6 +445,10 @@ impl Library {
         section: Section,
     ) {
         let id = egui::Popup::default_response_id(response);
+        let opening = self.columns || response.clicked();
+        if opening {
+            self.column_query.clear();
+        }
         if std::mem::take(&mut self.columns) {
             egui::Popup::open_id(ui.ctx(), id);
         }
@@ -417,39 +469,87 @@ impl Library {
             .iter()
             .map(|(_, name)| name.as_str())
             .collect::<Vec<_>>();
-        labels.extend([tr!("Add column"), tr!("Reset"), tr!("MA distance")]);
-        kit::fitted_menu(ui, response, egui::RectAlign::BOTTOM_END, &labels, |ui| {
+        labels.extend([
+            tr!("Add column"),
+            tr!("Reset"),
+            tr!("MA distance"),
+            tr!("Search columns"),
+            tr!("Flash changes"),
+            tr!("No matches"),
+        ]);
+        // Keep the search and checkmarks open for a multi-column edit.
+        let widths = labels
+            .iter()
+            .map(|&label| (label, None))
+            .collect::<Vec<_>>();
+        let popup = kit::menu_popup(response)
+            .align(egui::RectAlign::BOTTOM_END)
+            .gap(4.)
+            .width(kit::menu_width_for_rows(ui, &widths, 0.));
+        kit::show_popup(response, popup, |ui| {
+            kit::menu_fit(ui, &labels);
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
             kit::menu_heading(ui, tr!("Add column"));
-            let max_rows = (kit::MENU_MAX_HEIGHT / kit::MENU_ROW_HEIGHT).floor();
-            egui::ScrollArea::vertical()
-                .max_height(max_rows * kit::MENU_ROW_HEIGHT)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    let mut averages = false;
-                    for (column, title) in &offered {
-                        if matches!(column, table::Column::Sma(_)) && !averages {
-                            kit::menu_heading(ui, tr!("MA distance"));
-                            averages = true;
-                        }
-                        let checked = prefs.columns.contains(column);
-                        if kit::menu_row(
-                            ui,
-                            kit::MenuRow {
-                                checked,
-                                ..kit::MenuRow::new(title)
-                            },
-                        )
-                        .clicked()
-                        {
-                            if checked {
-                                prefs.columns.retain(|c| c != column);
-                            } else {
-                                prefs.columns.push(*column);
-                            }
+            let field = kit::search_field(
+                ui,
+                ui.scope_id().with("column-query"),
+                &mut self.column_query,
+                tr!("Search columns"),
+                ui.available_width(),
+            );
+            if opening {
+                field.request_focus();
+            }
+            let query = super::query::Query::new(&self.column_query);
+            let mut results = offered
+                .iter()
+                .filter_map(|(column, name)| {
+                    query
+                        .column(*column, name)
+                        .map(|rank| (rank, *column, name))
+                })
+                .collect::<Vec<_>>();
+            results.sort_by_key(|v| v.0);
+            let mut scroll = egui::ScrollArea::vertical()
+                .max_height(
+                    kit::MENU_MAX_HEIGHT.min((ui.ctx().content_rect().height() - 180.).max(60.)),
+                )
+                .auto_shrink([false, true]);
+            if field.changed() {
+                scroll = scroll.vertical_scroll_offset(0.);
+            }
+            scroll.show(ui, |ui| {
+                if results.is_empty() {
+                    kit::menu_heading(ui, tr!("No matches"));
+                }
+                let mut averages = false;
+                for (_, column, title) in &results {
+                    if query.empty() && matches!(column, table::Column::Sma(_)) && !averages {
+                        kit::menu_heading(ui, tr!("MA distance"));
+                        averages = true;
+                    }
+                    let checked = prefs.columns.contains(column);
+                    if kit::menu_row(
+                        ui,
+                        kit::MenuRow {
+                            checked,
+                            ..kit::MenuRow::new(title)
+                        },
+                    )
+                    .clicked()
+                    {
+                        if checked {
+                            prefs.columns.retain(|c| c != column);
+                        } else {
+                            prefs.columns.push(*column);
                         }
                     }
-                });
+                }
+            });
             kit::menu_separator(ui);
+            if kit::menu_item_marked(ui, Icon::Check, tr!("Flash changes"), prefs.flash_changes) {
+                prefs.flash_changes = !prefs.flash_changes;
+            }
             if kit::menu_item(
                 ui,
                 Icon::Cycle,
@@ -474,7 +574,7 @@ impl Library {
         kit::sheet::show(ctx, id, width, |ui| {
             egui::Frame::new().inner_margin(20).show(ui,|ui|{
                 ui.spacing_mut().item_spacing=egui::vec2(8.,10.);
-                let title=if dialog.delete{tr!("Delete screen")}else{tr!("Save screen")};
+                let title=if dialog.delete{tr!("Delete screen")}else if dialog.rename.is_some(){tr!("Rename screen")}else{tr!("Save screen")};
                 ui.label(kit::text(title,18.,kit::SEMIBOLD,theme::text_primary()));
                 let mut enter=false;
                 if dialog.delete{
@@ -488,14 +588,20 @@ impl Library {
                         enter=field.lost_focus() && ui.input(|i|i.key_pressed(egui::Key::Enter));
                     });
                     dialog.name=dialog.name.chars().filter(|c|!c.is_control()).take(64).collect();
+                    if dialog.rename.is_none() {
                     kit::field_hint(ui,tr!("Saves filters, columns and moving averages on this computer. Your data source and ticker list stay separate."));
+                }
                 }
                 let name=dialog.name.trim();
                 let replace=prefs.saved.contains_key(name);
-                let confirm=if dialog.delete{tr!("Delete")}else if replace{tr!("Replace")}else{tr!("Save")};
+                let confirm=if dialog.delete{tr!("Delete")}else if dialog.rename.is_some(){tr!("Rename")}else if replace{tr!("Replace")}else{tr!("Save")};
+                let enabled = !name.is_empty() && !(dialog.rename.is_some() && replace);
+                if dialog.rename.as_deref().is_some_and(|old| old != name) && replace {
+                    kit::field_hint(ui, tr!("A screen with this name already exists."));
+                }
                 ui.add_space(4.);
                 ui.horizontal(|ui|{
-                    if kit::push_button(ui,None,confirm,!name.is_empty()).clicked() || (enter && !name.is_empty()) {
+                    if kit::push_button(ui,None,confirm,enabled).clicked() || (enter && enabled) {
                         accepted=true;
                     }
                     if kit::push_button(ui,None,tr!("Cancel"),true).clicked(){cancelled=true;}
@@ -506,7 +612,22 @@ impl Library {
             let name = dialog.name.trim().to_string();
             if dialog.delete {
                 Arc::make_mut(&mut prefs.saved).remove(&name);
+                prefs
+                    .pinned_screens
+                    .retain(|pin| !matches!(pin, PinnedScreen::Saved(n) if n == &name));
                 self.current = None;
+            } else if let Some(old) = &dialog.rename {
+                if let Some(screen) = Arc::make_mut(&mut prefs.saved).remove(old) {
+                    Arc::make_mut(&mut prefs.saved).insert(name.clone(), screen);
+                    for pin in &mut prefs.pinned_screens {
+                        if let PinnedScreen::Saved(pinned) = pin
+                            && pinned == old
+                        {
+                            pinned.clone_from(&name);
+                        }
+                    }
+                    self.current = Some(name);
+                }
             } else {
                 let snapshot = Screen::capture(prefs, section);
                 Arc::make_mut(&mut prefs.saved).insert(name.clone(), snapshot);

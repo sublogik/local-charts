@@ -10,6 +10,7 @@ pub mod favorites;
 pub mod filing;
 pub mod groups;
 pub mod layers;
+pub(crate) mod listing;
 pub mod market;
 pub mod own;
 pub mod patch;
@@ -488,6 +489,23 @@ impl Geometry {
                 price: stop,
             },
         }
+    }
+
+    /// A hypothetical position can change sides without moving its three price levels.
+    /// The target becomes the stop and vice versa. All other tools stay untouched.
+    pub(crate) fn reverse_position(&mut self) -> bool {
+        let Self::Position {
+            side, target, stop, ..
+        } = self
+        else {
+            return false;
+        };
+        *side = match side {
+            Side::Long => Side::Short,
+            Side::Short => Side::Long,
+        };
+        std::mem::swap(target, stop);
+        true
     }
 
     /// The seed of a ghost feed that starts at `start`: the same start always draws the same

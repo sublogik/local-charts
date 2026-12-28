@@ -8,6 +8,23 @@ painting is `src/ui/chart/canvas.rs` and `ChartCard::body`, the page is
 `src/ui/chart/settings/canvas.rs`, and templates are `src/model/chart/template/mod.rs`,
 `src/store/chart/template/mod.rs` and `src/ui/chart/settings/templates/mod.rs`.
 
+## Chart time zone
+
+Click the bottom clock or open **Settings → Appearance → Time zone**. The choice follows
+all tabs and windows and persists in the existing `chart.timezone` setting. Search by city,
+IANA name or UTC offset. The list is ordered by current UTC offset. Historical bars use the
+offset in effect at the bar, including daylight saving transitions.
+
+**Local** follows the computer. **Exchange** uses each chart's own grid. The bottom clock
+uses the focused chart. US equities and forex follow New York, Canadian listings on the Toronto
+grid follow Toronto, and Globex and grain futures use Chicago. Zoned markets use the provider's
+clock rules. UTC grids stay in UTC. Screens without a market, such as the calendar, use the
+computer's time in Exchange mode.
+
+Intraday axis marks, crosshair tags and table cells follow the selection. Daily and larger bars
+keep their trading dates. Changing the clock leaves the data, trading session and bar boundaries
+alone.
+
 ## What is verified against TradingView, and what is not
 
 Checked against TradingView's own pages (Supercharts configuration guide, the Charting Library
@@ -45,6 +62,22 @@ Not stated by TradingView's documentation, so **inferred**, not claimed as Tradi
 - Which of the three line styles each setting offers.
 
 ## Settings
+
+In a multi-chart layout, **Edit charts** opens a list of market charts. The current chart is
+always included. Choose more charts individually or select all. Confirming the selection leaves
+the charts as they were. Subsequent edits update the selected charts immediately. Closing the
+sheet ends that selection, so the next opening starts on just the current chart.
+
+- A normal edit changes only the control you touched. For example, changing the side of the
+  price scale keeps the destination's grid, colors, chart type and margin choices. These edits
+  use `Preferences::edit`, which checks each chart's market, volume and chart type. A candle
+  wick change skips a line chart. Built-in volume controls skip charts without volume.
+- Status line, event markers, built-in indicators, appearance, price scale mode, inversion and
+  canvas controls use this choice. Scripts and comparisons belong to their own chart. Date
+  and time formatting still applies throughout the app.
+- A named reset or preset changes its stated group on the selected charts. Applying a whole
+  appearance template uses the chosen template scope. **Copy settings to other charts…** has
+  a separate destination list and confirmation, even when editing one chart.
 
 Every colour is optional: unset follows the app theme (the swatch shows what it follows), picked
 stays put through a theme change until **Reset** hands it back. The picker's alpha is the
@@ -117,17 +150,24 @@ those colours writes.
   of a grid at the shared price on its own scale (a value in a script pane belongs to the chart
   under the pointer). It is drawn above the series, the scripts and the drawings. Restyling does
   not move it. (The crosshair's vertical line stands in the middle of the bar slot under the pointer; only its horizontal line follows the pointer freely.)
-- **Status line.** The switches live on their own page: Chart values, Bar change values, and the
-  legend's titles, inputs and values (see [Indicator legend](indicator-legend.md)).
-- **Chart values.** On/off for the values line under the header (`card/values_line.rs`): one row, as
-  TradingView's status line, with open, high, low, close and volume, `Mkt`, constructed-bar and
-  script-candle values where they apply. It names the bar under the crosshair (a linked chart's too),
+- **Status line.** Right-click the header or values row, or open the Status line page, to change
+  the logo, title format, interval, exchange, bar and day changes, session, order ticket buttons, price and volume readouts,
+  and the legend's titles, inputs and values (see [Indicator legend](indicator-legend.md)).
+- **Chart values.** Controls open, high, low and close, `Mkt`, constructed-bar and script-candle
+  values in the row under the header (`card/values_line.rs`). Volume has its own switch, so it can
+  be the only reading. The row names the bar under the crosshair (a linked chart's too),
   or else the last bar, also while that is panned out of view. Under a cursor with no readout
   (Demonstration, Eraser) it stays on the last bar. It never wraps: what does not fit is left out
   from the end, a constructed bar's source candles first. On by default (`ohlc_readout`); the
   crosshair itself does not depend on it. A pane maximized over the price chart hides it. Snapshots
   contain it, naming the last bar. TradingView measures: 24px row, 13px text, a half-transparent
   patch of the chart's background (probed 2026-12-04).
+- **Scale side.** The price scale normally sits on the right. Moving it to the left stores
+  `ChartCanvas.scale_left` in that chart's appearance and in its templates. Every indicator pane
+  follows the main chart. The selection keeps the visible bars, price range and inversion.
+  The price tags, crosshair, drawing labels and resize gestures follow the column. The time scale
+  stays below the plot and the session and scale controls move together into its new corner.
+  Snapshots use the same plot bounds and omit interactive controls.
 - **Scale price chart only.** What the automatic price range fits: off, everything drawn on the price
   scale including overlay scripts; on, the candles and compared markets alone, scripts far from the
   price being drawn off the scale (`scale_chart_only`; [what the range fits](price-scale.md#what-the-automatic-range-fits)).
@@ -141,6 +181,25 @@ those colours writes.
   axis's width, and an extended-hours price keeps its own tag and line. Per chart, in the Scales
   section of this page and in the price axis' right-click menu, under *Labels* and *Lines* as in
   TradingView. On by default; written only when off.
+- **Symbol and indicator labels.** Turn the symbol name and last price on independently.
+  The indicator name and value switches also work independently. A name shares its value's row
+  when both are visible. A name by itself takes the value's place. The main price scale can
+  show the native EMA and Bollinger Bands, plus Pine plots enabled for `display.price_scale`.
+  These labels follow the last bar in view and use the scale's price format. An unavailable,
+  hidden or fully transparent plot has no label. A script on its own scale contributes only the
+  plots forced onto the main scale. Comparisons keep their own label switches.
+- **Prevent overlapping labels.** By default, adjacent labels spread out around the last price
+  and its countdown. On a crowded scale, the available rows limit the number of study labels.
+  Switch this off to place every visible tag at its actual price, even when several coincide.
+  Both sides of the scale and chart captures use the same rules.
+- **Additional price labels and lines.** The visible high and low, previous close, bid and ask,
+  and extended-hours price each have separate label and line switches. Only the extended-hours
+  pair is initially on. The visible extremes use the bars on screen, including the replay cutoff.
+  [IBKR levels](interactive-brokers.md#what-it-serves) use the broker response. Other sources can
+  use a reported regular close, a preceding daily candle or the last bar at a US regular close.
+  A weekly or monthly bar alone cannot provide a daily close. Missing prices leave gaps.
+  The renderer formats each level on the active scale, keeps its caption with its own tag when
+  spreading crowded prices and uses the same frozen values for chart captures.
 - **Countdown to bar close.** On/off for the time the forming bar has left, a second row inside the
   main series' last-price tag (the only row where the label is off) on the price axis ([the countdown](#countdown-to-bar-close) below).
   Per chart, in the Scales section of this page and in the price axis' right-click menu. On by
@@ -163,7 +222,7 @@ those colours writes.
   spacing is measured with each digit written as the widest (`price_text::widest_digits`): it depends
   on a label's shape, not its digits, and a live price does not move the plot. The countdown is not
   measured at all (see [the countdown](#countdown-to-bar-close)), and neither is what the crosshair
-  could read: a tag longer than the axis holds reaches left over the plot (`price_text::axis_tag`,
+  could read. A tag longer than the axis holds extends into the plot (`price_text::axis_tag`,
   shared by every tag on the axis).
   Only the visible range counts, so an old high out of view does not widen it. The width changes
   by a step when the range crosses a digit boundary. The 44 pt floor and the 4 pt step are
@@ -471,7 +530,7 @@ market, not the look.
 
 - **Menu** (chart settings, beside the Reset button of Appearance and Canvas): Save current settings as template…, the apply scope
   (*Apply appearance and canvas* / *Apply colors and canvas only*), My templates, Presets,
-  Manage Templates…, Apply current settings to all charts…, Reset chart appearance to defaults….
+  Manage Templates…, Copy settings to other charts…, Reset chart appearance to defaults….
 - **Colors and canvas only** is DegenView's own addition. It keeps the target's chart type and
   what its bars are built from (brick/reversal/range sizes and sources, line count), checked
   against `Construction::of` for every type, so its data does not move.
@@ -489,7 +548,7 @@ market, not the look.
   setting is the app's look), so updating or renaming the template changes what new charts get, and
   deleting it forgets the choice. It applies where a chart is added (Add Chart, ⌘K, a
   watchlist row, MCP `add_chart`, a new tab), through `ChartWorkspace::new_chart`, with the same
-  rule as Apply to all: a market that cannot draw the template's chart type, or is drawn as a
+  rule as copying settings: a market that cannot draw the template's chart type, or is drawn as a
   line, takes its colors and canvas only (`scope_for_new_chart`). Charts that already exist, saved
   layouts and duplicated charts keep their own look, and *Reset chart appearance* still returns to
   the app's own defaults. A Mac that has the choice but not yet the template (iCloud) starts
@@ -503,13 +562,13 @@ market, not the look.
   transaction, so two open sheets cannot overwrite each other. A row this version cannot decode
   stops all writes to the table and the sheet says so; presets keep working and the row is left
   alone. Nothing is read from the database while painting.
-- **Apply to all** (`ChartWorkspace::apply_appearance_to_all`) plans every chart first
-  (`plan_apply_to_all`), then applies. It restyles the other charts of that workspace only (not
-  other workspaces or saved layouts) and reports how many. A chart whose market cannot draw the
+- **Copy settings to other charts…** (`ChartWorkspace::apply_appearance_to`) plans the chosen
+  charts first (`plan_apply_to_all`), then applies. It restyles the selected destinations in
+  this workspace and reports how many. A chart whose market cannot draw the
   look's chart type keeps its own type and takes colours and canvas (counted in the message); a
   market drawn as a line has no types and is not counted.
-- **Reset**: *Reset Canvas to Defaults* (Canvas page) puts the canvas back and leaves colours and
-  the chart type alone. *Reset chart appearance* (Templates menu) resets the type and its
+- **Reset**: *Reset Canvas to Defaults* restores the Canvas page and preserves events, the status
+  line, the OHLC readout, colors and chart type. *Reset chart appearance* (Templates menu) resets the type and its
   settings, colours and canvas; it keeps indicators, scripts, drawings and the axis decimals.
 
 ## Known differences from TradingView
@@ -519,7 +578,7 @@ market, not the look.
   bar's prices.
 - The watermark has no separate symbol/description/interval toggles or custom text.
 - Only solid/dashed/dotted line styles (TradingView's library has more).
-- Charts are per-chart settings only; there is no document-wide "apply to every window".
+- Editing multiple charts is limited to the current layout.
 - The crosshair's price pill and a drawing's price tag paint over the last-price tag, countdown
   row included, as they do over the price alone.
 - No countdown for the stocks of other exchanges (European, Saudi, Vietnamese, Russian), options,

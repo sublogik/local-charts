@@ -7,8 +7,23 @@ Choose **Customize** on the start screen or **Templates** above a chart. You can
 1. Choose a preset, **Price only**, or **On this chart**. Search **Add** to find an indicator.
 2. Select a study to change its inputs, colors or style. Review the preview. A preview is illustrative and uses no brokerage connection.
 3. Enter a name and choose **Save template**. Use **Update** to edit a saved set or **Save as new** to keep both versions. If you skip the name for a new set, the app suggests a numbered name. Repeat for other setups.
-4. **Use for new charts** sets the starting point for future charts. **Apply** changes the current chart. Enable **Apply to all charts** to apply the set across the open layout. Undo restores the previous chart settings.
-5. **Apply to all templates** copies just the selected indicator and its options to your saved sets after confirmation. Built-in presets stay available. Removing a template does not delete the charts that used it.
+4. **Use for new charts** sets the starting point for future charts. **Apply** replaces indicators on the current chart. Open **Charts** first to choose a different chart, several charts or all eligible charts in this layout. Confirm a group replacement to apply it. Undo restores the previous indicators together. Replacing unfinished interactive setups requires confirmation because Undo cannot bring back pending inputs.
+5. In an indicator’s settings, choose **Copy to templates…**. Pick one or more saved templates, or choose **All**. No templates are preselected. Templates with identical settings are hidden. **Add** means the indicator is missing. **Update** replaces its matching copy and preserves other indicators. Select **Review changes** to check the names and actions, then **Copy** to save. **Back** lets you adjust the selection. Open charts and built-in presets stay unchanged. Other unsaved changes in the editor still need to be saved separately.
+
+Removing a template does not delete the charts that used it.
+
+Symbols, intervals, drawings and other layouts stay unchanged. On a chart without volume, a template skips the built-in volume studies. A template containing only unavailable volume studies leaves the existing indicators untouched. **Price only** clears indicators on the selected charts.
+
+## Save settings for one indicator
+
+Open a Pine indicator's settings on the chart, adjust **Inputs** or **Style**, then choose **Presets → Save as…**. Save several versions of the same indicator under different names. Select a name to load it. The pencil renames it, the circular arrow updates it from the current settings and the trash icon deletes it.
+
+- Select the star **Use for new indicators** to make that preset the default for this indicator across tabs and windows. Select the star again to clear the preference. New copies and starter templates use the preference. Existing charts and restored layouts keep their values. Saved templates also keep their own settings unless you turn on **Use preferred preset with saved templates** for the starred preset. This applies the preference when loading a template and leaves the saved template intact. Deleting a preset leaves those charts intact.
+- **Reset to defaults** restores the script's original inputs and style on this copy. It keeps the preset library and the star. Chart points, symbol inputs and values requiring confirmation stay specific to each chart.
+- **Apply to…** lets you choose one, several or all matching copies in this layout. Check the destinations, then choose **Apply selection**. By default only the settings you edited change on the selected copies. An explicit reset clears its matching override. Choose the full settings option to replace all reusable inputs and styles. Copies running a different script revision are excluded.
+- In manual mode, **Apply** saves the edits to this indicator and the preset library. **Cancel** discards pending edits. With **Auto apply** enabled or the settings panel docked, edits take effect immediately.
+
+Presets are local to this device. They stay out of cloud sync and settings exports. If the code of a saved script changes, review the preset in the updated indicator's settings and use **Update preset** before it takes effect automatically again.
 
 ## Choose a starting point
 
@@ -35,6 +50,24 @@ The ten named presets are adaptations of published techniques. The links describ
 The purple, yellow, white and green lines are 20, 50, 100 and 200-period simple moving averages respectively. Each family is computed on its own daily, weekly or monthly bars. Higher-timeframe values change less frequently on an intraday chart. A longer chart interval can only show values sampled at its own bars. The 8, 12 and 21 exponential averages follow the chart interval.
 
 **Visible range volume profile** uses 24 price rows by default. Each candle contributes its volume across the price levels it spans. Up/down is based on candle direction. Treat this as an estimate of traded volume by price. The template includes volume and adds ADR on daily and longer charts.
+
+You can add it separately by searching for **VRVP** in **Indicators**. Double-click the
+**VRVP** row or choose **Settings…** from its menu. Under **Inputs**, set a row count
+or ticks per row, a volume mode and the value area percentage. Under **Style**, choose
+width, placement, colors, labels, values and developing lines. **Visibility** limits
+the intervals where the profile appears. **Presets** saves named versions and lets you
+restore the defaults. Open **Charts**
+to choose one, several or all eligible charts, including charts hidden in a maximized
+layout. **Apply** changes just the profile on those charts. It adds a missing profile
+and keeps hidden profiles hidden. Existing profiles receive just your edits unless you
+enable **Copy all settings**. Undo reverses the whole edit in one step.
+
+The histogram estimates volume by price from the visible candles. It distributes volume
+across each candle’s price range, so the result depends on your chart interval and data
+feed. It cannot identify actual buyers and sellers at every price.
+
+In the template editor you can also hide the profile, save its settings with the other
+studies or copy it to all saved templates. Each template holds at most one profile.
 
 **Session VWAP** uses intraday bars. On a weekly, monthly or daily chart, the empty symbol **∅** is expected. Switch to an intraday interval such as **15m** to see it. Three dots beside a study mean it is still calculating.
 

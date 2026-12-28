@@ -175,7 +175,7 @@ impl AlertRuntimeRunner {
             host.receive_events(&events, &store, now_ms);
         }
         // Sound belongs to whoever owns the runtime, so an alert is heard with the app closed too.
-        super::play_alert_sounds(&events, sounder);
+        super::play_alert_sounds(&events, sounder, now_ms);
         host.dispatch_notifications(notifier, now_ms);
         host.update_health(AlertRuntimeHealth {
             owner: self.owner,

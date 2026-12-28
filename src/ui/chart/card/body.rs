@@ -41,7 +41,6 @@ pub(super) struct OverlayResults {
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
-    pub scale_pick: Option<ScalePick>,
     pub session: Option<SessionMode>,
     pub events: events::PointerOutcome,
 }
@@ -113,7 +112,8 @@ impl ChartCard {
     ) -> bool {
         let rect = response.rect;
         if let Some(error) = args.error
-            && args.candles.is_empty()
+            && (args.candles.is_empty()
+                || error.kind == local_charts_market::error::ErrorKind::OvernightUnavailable)
         {
             // Waiting for the terminal is not a failure: it shows the busy indicator, not an error.
             if matches!(
@@ -128,7 +128,18 @@ impl ChartCard {
                 return true;
             }
             let retrying = args.waited.is_some();
-            let notice = error_state::notice(error);
+            let mut notice = error_state::notice(error);
+            if self.adjustment_failed {
+                notice.title = tr!("Dividend-adjusted history unavailable").to_owned();
+                if matches!(
+                    error.kind,
+                    local_charts_market::error::ErrorKind::NoData
+                        | local_charts_market::error::ErrorKind::Malformed(_)
+                ) {
+                    notice.detail = tr!("The feed did not return complete adjusted prices. Turn off dividend adjustment to see the original bars.").to_owned();
+                    notice.retry = true;
+                }
+            }
             pointer.error_action =
                 self.paint_error_state(ui, rect, &notice, retrying, args.chart_id);
             pointer.on_control |= ui.rect_contains_pointer(rect);
@@ -247,7 +258,7 @@ impl ChartCard {
         layout: &FrameLayout,
         drawing: &mut DrawingFrame,
         replay: &mut ReplayChartFrame,
-    ) -> (navigation::Regions, Option<View>) {
+    ) -> (navigation::Regions, Option<View>, Option<ContextRequest>) {
         let (bars, plot) = (data.bars, layout.plot);
         replay.picked_ms = None;
         replay.picked_range = None;
@@ -277,6 +288,35 @@ impl ChartCard {
         let zooming = self.zoom_is_live(layout.main_visible, replay.selecting);
         // A script's point being picked takes the clicks: nothing is drawn or selected.
         let picking = self.picking_point(drawing.tool, replay.selecting || held || zooming);
+        // The full heading stays reachable even after every optional item is hidden.
+        // Only claim a secondary click. A drag or ordinary click on empty space still
+        // goes through the plot, and an unfinished tool keeps its normal cancellation.
+        let status = response
+            .interact_pointer_pos()
+            .filter(|&at| {
+                !self.preview
+                    && data.source != DataSource::CoinMarketCap
+                    && !held
+                    && !picking
+                    && !zooming
+                    && !replay.selecting
+                    && !self.snapshot_select
+                    && !self.is_zoom_armed()
+                    && drawing.tool == crate::model::Tool::Cursor
+                    && !self.layer.is_measuring()
+                    && drawing.is_menu_click(response)
+                    && plot.contains(at)
+                    && at.y
+                        < plot.top()
+                            + layout.top_inset
+                            + if self.has_values_line(data, layout) {
+                                values_line::LINE_HEIGHT
+                            } else {
+                                0.0
+                            }
+            })
+            .map(ContextRequest::status_line);
+        let held = held || status.is_some();
         // A press on a marked script's point is taken before anything else on the plot.
         if let Some(view) = &view {
             let format = self.price_format();
@@ -299,7 +339,9 @@ impl ChartCard {
             );
         }
         let moving = self.marker_claims_drag();
-        drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
+        if !drawing.keys_blocked {
+            drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
+        }
         // A mode that takes the pointer's presses (not a hover over a legend row or a marker)
         // leaves a half-placed measurement no way to be finished.
         if replay.selecting || picking || zooming || self.snapshot_select {
@@ -416,7 +458,7 @@ impl ChartCard {
         } else {
             self.live_view(data, layout)
         };
-        (regions, view)
+        (regions, view, status)
     }
 
     /// What the pointer is to the indicators this frame: the source it lifts to the front, and
@@ -466,7 +508,6 @@ impl ChartCard {
             paper,
             live,
             navigation,
-            scale_pick,
             session,
             events,
         } = results;
@@ -496,9 +537,6 @@ impl ChartCard {
         self.paper.menu = paper.1.or(self.paper.menu.take());
         if let Some(action) = navigation {
             self.apply_navigation(action, bars);
-        }
-        if scale_pick.is_some() {
-            self.scale_request = scale_pick;
         }
         if session.is_some() {
             self.session_request = session;
@@ -662,6 +700,14 @@ impl ChartCard {
         self.quoted_decimals = source.quoted_decimals(symbol);
         self.quoted_in_units = source.quoted_in_units(symbol);
         self.money_point_value = source.money_point_value(symbol);
+        self.currency = currency::AxisCurrency::resolve(
+            source,
+            symbol,
+            self.appearance.display_currency,
+            self.display_rates,
+            scale_mode,
+            current_time_ms(),
+        );
         let pointer = self.body_inner(ui, &args, drawing, replay);
         // A Duplicate asked for from outside is for this draw. One that could not make it (no
         // candles yet, a placeholder, a held pointer) must not make it later out of nowhere.
@@ -690,12 +736,6 @@ impl ChartCard {
             chart_id,
             ..
         } = *args;
-        // An open scale menu owns the keyboard: Escape closes it and nothing else, and no draft
-        // takes the Enter or Delete meant for one of its rows.
-        if scale_menu::is_open(ui.ctx(), chart_id) {
-            drawing.keys_blocked = true;
-            scale_menu::close_on_escape(ui.ctx(), chart_id);
-        }
         if session_menu::is_open(ui.ctx(), chart_id) {
             drawing.keys_blocked = true;
             session_menu::close_on_escape(ui.ctx(), chart_id);
@@ -726,6 +766,19 @@ impl ChartCard {
         if self.paint_placeholder(ui, &response, &painter, args, &mut pointer) {
             // Nothing is plotted, so no level is left for a click or a key to act at.
             self.plus = None;
+            if !self.preview
+                && !self.snapshot_select
+                && !self.is_zoom_armed()
+                && !replay.selecting
+                && source != DataSource::CoinMarketCap
+                && drawing.tool == crate::model::Tool::Cursor
+                && drawing.is_menu_click(&response)
+                && let Some(at) = response
+                    .interact_pointer_pos()
+                    .filter(|at| at.y < rect.top() + self.top_inset)
+            {
+                pointer.context = Some(ContextRequest::status_line(at));
+            }
             return pointer;
         }
 
@@ -736,6 +789,13 @@ impl ChartCard {
         // and indicators on it read those same bars; every other type draws the candles as they
         // are. Either way `bars` is what the chart is, and `candles` stays the market.
         let chart_type = self.plotted_type(source);
+        // A comparison or an undo can switch the mode without going through
+        // the axis menu. Do not leave a suspended lock on an unsupported map.
+        if self.price_bar_ratio_locked()
+            && (scale_mode != PriceScaleMode::Regular || chart_type == ChartType::VolumeCandles)
+        {
+            self.set_price_bar_ratio(scale_mode, None);
+        }
         let constructed = self.constructed_series(candles, chart_type, (symbol, source));
         // Editing a price-based type's construction (box size, reversal) rebuilds its bars, which
         // is a different series for a stored view as much as another type is.
@@ -779,6 +839,7 @@ impl ChartCard {
             frozen_declared: None,
             countdown: self.countdown,
             extended: self.shown_extended_quote(),
+            broker_levels: self.shown_broker_levels(),
             delay: self.shown_delay(args.symbol, args.source),
         };
         self.advance_wheel_zoom(ui, &response, bars.len());
@@ -796,16 +857,17 @@ impl ChartCard {
         self.keep_panes_in_step(&layout);
         self.handle_pane_dividers(ui, chart_id, &layout, replay.selecting);
         let plot = layout.plot;
-        self.axis_width = full_rect.max.x - plot.max.x;
+        self.axis_width = full_rect.width() - plot.width();
         let pane_rects = &layout.pane_rects;
         let chart_hovered = ui.rect_contains_pointer(full_rect);
-        let (regions, view) =
+        let (regions, view, status) =
             self.handle_frame_input(ui, &response, &data, &layout, drawing, replay);
 
         if self.wheel_zoom_moving() {
             ui.ctx().request_repaint();
         }
         let Some(view) = view else {
+            pointer.context = status;
             self.plus = None;
             return pointer;
         };
@@ -845,14 +907,16 @@ impl ChartCard {
                     ui.ctx(),
                 )
             });
-        pointer.context = self.context_request(
-            &response,
-            &regions,
-            pane_rects,
-            (&projection, engaged.as_ref().unwrap_or(&projection)),
-            &view.scale,
-            drawing,
-        );
+        pointer.context = self
+            .context_request(
+                &response,
+                &regions,
+                pane_rects,
+                (&projection, engaged.as_ref().unwrap_or(&projection)),
+                &view.scale,
+                drawing,
+            )
+            .or(status);
         let markers_enabled =
             self.markers_take_pointer(drawing.tool, layout.main_visible, replay.selecting);
         let mut layer = std::mem::take(&mut self.layer);
@@ -922,6 +986,7 @@ impl ChartCard {
         } = overlays;
         self.raised = raised;
         let offered = !self.preview
+            && style.axis_plus
             && self.cursor.caps().axis_tags
             && drawing.tool == crate::model::Tool::Cursor
             && !self.is_zoom_armed()
@@ -936,6 +1001,22 @@ impl ChartCard {
         self.plot_controls = controls;
         pointer.on_control = on_overlay_card || self.control_has_pointer(ui.ctx());
         self.apply_legend(ui.ctx(), legend, &mut pointer);
+        match scale_pick {
+            Some(scale_menu::Pick::ToggleAuto) => {
+                self.toggle_price_autoscale();
+                ui.ctx().request_repaint();
+            }
+            Some(scale_menu::Pick::Menu(at)) => {
+                pointer.context = Some(ContextRequest {
+                    at,
+                    time_ms: None,
+                    price: None,
+                    target: crate::model::chart::context::Target::PriceAxis,
+                    button: None,
+                })
+            }
+            None => {}
+        }
         self.layer = layer;
         let hovered = self.crosshair_bar(crosshair, chart_id, (symbol, source), plot, &view, bars);
         self.bar_change = self.header_change(&painter, &data, &layout, &view, hovered);
@@ -955,7 +1036,6 @@ impl ChartCard {
                 paper,
                 live,
                 navigation,
-                scale_pick,
                 session,
                 events,
             },

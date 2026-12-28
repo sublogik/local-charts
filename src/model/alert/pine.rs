@@ -82,6 +82,8 @@ pub struct PineAlertSnapshot {
     pub name: String,
     pub desktop: bool,
     pub sound: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<super::schedule::NotificationSchedule>,
     /// An override of a named condition's message.
     pub message: Option<String>,
     /// Updated when the definition is explicitly edited.
@@ -100,6 +102,7 @@ impl Default for PineAlertSnapshot {
             name: String::new(),
             desktop: true,
             sound: true,
+            schedule: None,
             message: None,
             revision: 0,
             expires_at_ms: None,
@@ -280,6 +283,7 @@ mod tests {
             message: Some("Close: {{close}}".into()),
             revision: 7,
             expires_at_ms: Some(120_000),
+            schedule: None,
         });
         let saved = serde_json::to_string(&alert).unwrap();
         let restored: PineAlertSubscription = serde_json::from_str(&saved).unwrap();

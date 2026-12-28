@@ -18,6 +18,8 @@ pub struct ChartAppearance {
     pub axis_decimals: Option<u8>,
     /// How a price under 0.001 reads: its zeros counted (`0.0₅278`) or written out.
     pub axis_small_prices: SmallPrices,
+    /// The main price scale's unit only. Orders and editable levels keep the quoted currency.
+    pub display_currency: super::currency::DisplayCurrency,
     /// How the bars are drawn, and each chart type's own settings; old rows read as candles.
     pub style: ChartStyle,
     /// The chart's background, grid, crosshair, watermark, scales, buttons and margins; old rows
@@ -41,6 +43,8 @@ struct Stored {
     keep_factory: bool,
     axis_decimals: Option<u8>,
     axis_small_prices: SmallPrices,
+    #[serde(skip_serializing_if = "super::currency::DisplayCurrency::is_native")]
+    display_currency: super::currency::DisplayCurrency,
     style: ChartStyle,
     canvas: ChartCanvas,
 }
@@ -55,6 +59,7 @@ impl From<Stored> for ChartAppearance {
             bearish: picked(stored.bearish, FACTORY_BEARISH),
             axis_decimals: stored.axis_decimals,
             axis_small_prices: stored.axis_small_prices,
+            display_currency: stored.display_currency,
             style: stored.style,
             canvas: stored.canvas,
         }
@@ -70,6 +75,7 @@ impl From<ChartAppearance> for Stored {
                 || appearance.bearish == Some(FACTORY_BEARISH),
             axis_decimals: appearance.axis_decimals,
             axis_small_prices: appearance.axis_small_prices,
+            display_currency: appearance.display_currency,
             style: appearance.style,
             canvas: appearance.canvas,
         }

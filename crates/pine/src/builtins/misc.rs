@@ -16,12 +16,11 @@ use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::market::session::SessionMode;
 
 /// `request.*` functions that return a series from a feed the app has no access to.
-pub const UNAVAILABLE_FEEDS: [&str; 8] = [
+pub const UNAVAILABLE_FEEDS: [&str; 7] = [
     "request.seed",
     "request.dividends",
     "request.earnings",
     "request.economic",
-    "request.financial",
     "request.quandl",
     "request.splits",
     "request.currency_rate",
@@ -111,6 +110,7 @@ impl Session {
             }
             "ticker.heikinashi" | "ticker.renko" | "ticker.kagi" | "ticker.linebreak"
             | "ticker.pointfigure" => self.chart_type_ticker(name, arguments, context)?,
+            "request.financial" => self.request_financial(arguments, context)?,
             "request.currency_rate" => {
                 let values = self.eval_all(arguments, context)?;
                 match (values.first(), values.get(1)) {

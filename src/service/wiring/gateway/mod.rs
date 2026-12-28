@@ -25,7 +25,11 @@ mod futures;
 mod live_tests;
 mod lookup;
 mod options;
+mod recovery;
 mod scanner;
+
+pub(crate) use recovery::ChartLink;
+use recovery::Stamp;
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};
@@ -62,6 +66,7 @@ enum Link {
     Idle,
     Up {
         client: Arc<Client>,
+        stamp: Stamp,
         address: String,
         wanted: Connection,
     },
@@ -77,8 +82,11 @@ pub struct TwsGateway {
     /// A connection fixed for this gateway, which the setting does not change (tests).
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
+    watch: recovery::Watch,
     last_history: Mutex<Option<Instant>>,
     symbol_search: Mutex<lookup::Search>,
+    // Never hold this mutex while using the socket, including on cache misses.
+    directory: Mutex<lookup::Directory>,
     daily: daily::Pages,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     meter: Meter,
@@ -118,10 +126,11 @@ impl TwsGateway {
     fn reset(&self) {
         self.stop_live();
         lock(&self.details).clear();
+        lock(&self.directory).clear();
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
-    pub(super) fn generation(&self) -> u64 {
+    pub(crate) fn generation(&self) -> u64 {
         self.generation.load(Ordering::Acquire)
     }
 
@@ -133,6 +142,18 @@ impl TwsGateway {
         gateway
     }
 
+    /// Let a picker defer scheduling during the matching-symbol cooldown.
+    /// A new keystroke then supersedes the old one before it reaches a worker.
+    pub(crate) fn search_delay(&self) -> Duration {
+        self.directory
+            .try_lock()
+            .ok()
+            .and_then(|index| index.last_sent)
+            .map_or(Duration::ZERO, |sent| {
+                Duration::from_secs(1).saturating_sub(sent.elapsed())
+            })
+    }
+
     fn wanted(&self) -> Connection {
         self.pinned.clone().unwrap_or_else(config::current)
     }
@@ -141,12 +162,32 @@ impl TwsGateway {
     fn client(&self) -> Result<Arc<Client>, Error> {
         let wanted = self.wanted();
         let mut link = lock(&self.link);
-        match link.as_ref() {
+        match link.as_mut() {
             Some(Link::Up {
                 client,
+                stamp,
                 wanted: held,
                 ..
-            }) if *held == wanted => return Ok(client.clone()),
+            }) if *held == wanted => {
+                let current = Stamp::read(client);
+                if current != *stamp {
+                    // A new API transport or 1101 needs new subscriptions.
+                    // 1102 keeps the valid subscriptions. Only refresh views
+                    // and finite history pages in that case.
+                    if current.invalidates_streams(*stamp) {
+                        self.reset();
+                    } else if !current.lost {
+                        self.daily.clear();
+                    }
+                    *stamp = current;
+                    if current.lost {
+                        self.watch.offline();
+                    } else if client.is_connected() {
+                        self.watch.restored();
+                    }
+                }
+                return Ok(client.clone());
+            }
             Some(Link::Down {
                 since,
                 why,
@@ -156,20 +197,31 @@ impl TwsGateway {
         }
         // Retire everything belonging to the previous endpoint before a
         // replacement client is allowed to serve even a cache hit.
-        self.reset();
+        let replacing = link.is_some();
+        if matches!(link.as_ref(), Some(Link::Up { .. })) {
+            self.reset();
+        }
         *link = Some(Link::Idle);
         match connect(&wanted) {
             Ok((client, address)) => {
                 self.meter.connected();
                 let client = Arc::new(client);
+                let stamp = Stamp::read(&client);
+                if stamp.lost {
+                    self.watch.offline();
+                } else if replacing {
+                    self.watch.restored();
+                }
                 *link = Some(Link::Up {
                     client: client.clone(),
+                    stamp,
                     address,
                     wanted,
                 });
                 Ok(client)
             }
             Err(why) => {
+                self.watch.offline();
                 *link = Some(Link::Down {
                     since: Instant::now(),
                     why: why.clone(),
@@ -186,6 +238,7 @@ impl TwsGateway {
         if matches!(link.as_ref(), Some(Link::Up { client: held, .. }) if Arc::ptr_eq(held, client))
         {
             *link = Some(Link::Idle);
+            self.watch.offline();
             self.reset();
         }
     }
@@ -199,6 +252,9 @@ impl TwsGateway {
         if !client.is_connected() {
             self.lost(&client);
             client = self.client()?;
+        }
+        if !client.is_connected() || Stamp::read(&client).lost {
+            return Err(Error::Disconnected);
         }
         Ok(client)
     }
@@ -231,8 +287,16 @@ impl TwsGateway {
 
     /// Whether there is a connection and it is up: what a wait for an answer checks, to stop
     /// waiting for a program that is gone.
+    pub(crate) fn connected_generation(&self) -> Option<u64> {
+        let wanted = self.wanted();
+        let link = self.link.try_lock().ok()?;
+        matches!(link.as_ref(), Some(Link::Up { client, wanted: active, .. })
+            if *active == wanted && client.is_connected() && !Stamp::read(client).lost)
+        .then(|| self.generation())
+    }
+
     fn is_up(&self) -> bool {
-        matches!(lock(&self.link).as_ref(), Some(Link::Up { client, .. }) if client.is_connected())
+        matches!(lock(&self.link).as_ref(), Some(Link::Up { client, .. }) if client.is_connected() && !Stamp::read(client).lost)
     }
 
     fn address(&self) -> String {
@@ -266,6 +330,20 @@ impl Gateway for TwsGateway {
 
     fn search(&self, query: &str) -> Result<Vec<Share>, Error> {
         lookup::search(self, query)
+    }
+
+    fn cached_search(&self, query: &str) -> Option<(Vec<Share>, bool)> {
+        let wanted = self.wanted();
+        let link = self.link.try_lock().ok()?;
+        if !matches!(link.as_ref(), Some(Link::Up { client, wanted: held, .. })
+            if *held == wanted && client.is_connected() && !Stamp::read(client).lost)
+        {
+            return None;
+        }
+        self.directory
+            .try_lock()
+            .ok()?
+            .lookup(self.generation(), query, Instant::now())
     }
 
     fn prices(&self, tickers: &[&str]) -> Result<Vec<Price>, Error> {

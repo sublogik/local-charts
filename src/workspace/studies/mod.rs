@@ -1,11 +1,13 @@
 //! Per-user indicator templates. Opening the editor takes a snapshot. Edits are
 //! local to the editor until the user explicitly saves or applies them.
+use super::pine::presets;
 use super::screener::stock_ticker;
 use super::undo::Snapshot;
 use super::{Chart, ChartColumn, ChartWorkspace, WorkspaceAction};
 use crate::i18n::tr;
 use crate::model::chart::ib_desk::{self, CandlePreset};
-use crate::model::study_templates::{Book, Studies};
+use crate::model::pine::presets::IndicatorPresets;
+use crate::model::study_templates::{Book, Choice, Studies};
 use crate::model::{ChartSyncSettings, PersistedChart};
 use crate::store::Store;
 use crate::ui::workspace::{
@@ -31,6 +33,8 @@ pub(in crate::workspace) fn stock_candles(store: &Store) -> CandlePreset {
 #[derive(Default)]
 pub(super) struct Panel {
     pub(super) start: stock_start::Start,
+    /// Only a typed launch from the stock page takes its one- or three-pane layout.
+    pub(super) pick_desk: bool,
     caption: Option<String>,
     candles: Option<CandlePreset>,
     pub(super) editor: Option<Box<Editor>>,
@@ -52,9 +56,38 @@ fn write(store: &Store, expected: &Book, next: &Book) -> Result<(), String> {
     store.set_setting(KEY, next).map_err(|err| err.to_string())
 }
 
-fn default_set(book: &Book, tf: Timeframe) -> Studies {
-    book.studies(book.choice(crate::paths::IBKR_START), tf)
-        .unwrap_or_default()
+/// Apply only to newly created studies. Reopening an existing layout is intentionally
+/// separate. Saved templates opt in per indicator and only for a matching revision.
+fn configure_new(
+    presets: &IndicatorPresets,
+    native: &mut crate::model::IndicatorConfig,
+    scripts: &mut [crate::model::pine::instance::PineInstance],
+    saved: bool,
+) {
+    presets.apply_native(native, saved);
+    if saved {
+        for instance in scripts {
+            if let Some(id) = presets.template_default(instance) {
+                let schema =
+                    crate::host::pine::declaration::ScriptDeclaration::of(&instance.source).schema;
+                presets.apply(id, instance, &schema);
+            }
+        }
+    } else {
+        presets.apply_to_new(scripts);
+    }
+}
+
+fn default_set(book: &Book, presets: &IndicatorPresets, tf: Timeframe) -> Studies {
+    let choice = book.choice(crate::paths::IBKR_START);
+    let mut set = book.studies(choice, tf).unwrap_or_default();
+    configure_new(
+        presets,
+        &mut set.native,
+        &mut set.scripts,
+        matches!(choice, Choice::Saved(_)),
+    );
+    set
 }
 
 /// Respect an explicit user default when opening a fresh personal workspace
@@ -71,6 +104,14 @@ pub(crate) fn preferred_studies(store: &Store, chart: &mut PersistedChart) {
         chart.indicators = set.native;
         chart.pine_instances = set.scripts;
     }
+    if let Ok(presets) = presets::read(store) {
+        configure_new(
+            &presets,
+            &mut chart.indicators,
+            &mut chart.pine_instances,
+            matches!(book.preferred, Some(Choice::Saved(_))),
+        );
+    }
 }
 
 impl ChartWorkspace {
@@ -79,9 +120,18 @@ impl ChartWorkspace {
         saved: &mut PersistedChart,
         tf: Timeframe,
     ) {
-        let set = default_set(&read(&lock(&self.store)).unwrap_or_default(), tf);
+        let (book, presets) = self.study_defaults();
+        let set = default_set(&book, &presets, tf);
         saved.indicators = set.native;
         saved.pine_instances = set.scripts;
+    }
+
+    fn study_defaults(&self) -> (Book, IndicatorPresets) {
+        let store = lock(&self.store);
+        (
+            read(&store).unwrap_or_default(),
+            presets::read(&store).unwrap_or_default(),
+        )
     }
 
     pub(super) fn show_stock_start(&mut self, ui: &mut egui::Ui) {
@@ -129,6 +179,21 @@ impl ChartWorkspace {
                 }
             }
             Some(stock_start::Action::OpenScope(scope)) => self.symbol_picker.open_on_scope(scope),
+            Some(stock_start::Action::Submit(query)) => {
+                // The start field has already handled any paste or final character.
+                // Do not feed the same characters to the modal's new TextEdit.
+                ui.input_mut(|input| {
+                    input.events.retain(|event| {
+                        !matches!(
+                            event,
+                            egui::Event::Text(_)
+                                | egui::Event::Paste(_)
+                                | egui::Event::Ime(egui::ImeEvent::Commit(_))
+                        )
+                    });
+                });
+                self.open_typed_picker(&query, true);
+            }
             Some(stock_start::Action::Open(feed, ticker)) => {
                 self.start_stock_desk(feed, &ticker, ui.ctx())
             }
@@ -137,16 +202,27 @@ impl ChartWorkspace {
     }
 
     fn start_stock_desk(&mut self, feed: DataSource, ticker: &str, ctx: &egui::Context) {
-        if !self.charts.is_empty() {
-            return;
-        }
         let from = if ticker.contains('-') {
             DataSource::Yahoo
         } else {
             DataSource::Ibkr
         };
         let ticker = stock_ticker(ticker, from, feed);
-        let book = read(&lock(&self.store)).unwrap_or_default();
+        self.start_resolved_desk(feed, &ticker, ctx);
+    }
+
+    /// A search result already carries the provider's final listing identity. Never
+    /// convert a broker contract ID, exchange suffix or share class a second time.
+    pub(super) fn start_resolved_desk(
+        &mut self,
+        feed: DataSource,
+        ticker: &str,
+        ctx: &egui::Context,
+    ) {
+        if !self.charts.is_empty() {
+            return;
+        }
+        let (book, presets) = self.study_defaults();
         let layout: &[(Timeframe, i64)] = if self.studies.start.single {
             &[(Timeframe::DAY_1, 260)]
         } else {
@@ -168,8 +244,8 @@ impl ChartWorkspace {
             .unwrap_or_else(|| stock_candles(&lock(&self.store)));
         for &(tf, count) in layout {
             let id = self.fresh_id();
-            let mut saved = ib_desk::stock_chart(id, feed, &ticker, tf, count, candles);
-            let selected = default_set(&book, tf);
+            let mut saved = ib_desk::stock_chart(id, feed, ticker, tf, count, candles);
+            let selected = default_set(&book, &presets, tf);
             saved.pine_instances = selected.scripts;
             saved.indicators = selected.native;
             let mut chart = Chart::restored(saved, self.shared_timeframe, ctx);
@@ -200,19 +276,31 @@ impl ChartWorkspace {
         let book = read(&lock(&self.store));
         let chart = self.focused_market_chart().filter(|c| c.takes_indicators());
         let current = chart.map(|c| Studies::from_chart(c.indicators, c.chart.pine_instances()));
-        let multiple = self
-            .charts
-            .iter()
-            .filter(|c| c.takes_indicators())
-            .take(2)
-            .count()
-            > 1;
+        let selected = self.chart_selection(
+            self.resolved_focused_id().unwrap_or_default(),
+            Chart::takes_indicators,
+        );
+        let destinations = (!selected.choices().is_empty()).then_some(selected);
         let tf = if self.charts.is_empty() && !self.studies.start.single {
             Timeframe::MINUTE_1
         } else {
             self.timeframe()
         };
-        let mut editor = Editor::new(book, crate::paths::IBKR_START, tf, current, multiple);
+        let presets = presets::read(&lock(&self.store)).unwrap_or_default();
+        let mut editor = Editor::new(
+            book,
+            presets,
+            crate::paths::IBKR_START,
+            tf,
+            current,
+            destinations,
+        );
+        editor.pending = self
+            .charts
+            .iter()
+            .filter(|chart| self.script_setups.pending_on(chart.id))
+            .map(|chart| chart.id)
+            .collect();
         if let Some(chart) = chart {
             editor.existing_styles = chart
                 .chart
@@ -254,27 +342,45 @@ impl ChartWorkspace {
                     }
                 }
             }
-            Action::Apply(target, all) => {
+            Action::Apply(target, ids) => {
                 self.studies.editor = None;
-                self.apply_studies(target, all);
+                self.apply_studies(target, &ids);
             }
         }
     }
 
-    fn apply_studies(&mut self, target: Target, all: bool) {
-        let Some(focused) = self.focused_market_chart_id() else {
-            return;
-        };
+    fn apply_studies(&mut self, target: Target, ids: &[u64]) {
+        let presets = presets::read(&lock(&self.store)).unwrap_or_default();
         let mut previous = vec![];
         for chart in &mut self.charts {
-            if !chart.takes_indicators() || (!all && chart.id != focused) {
+            if !chart.takes_indicators() || !ids.contains(&chart.id) {
                 continue;
             }
             let tf = chart.timeframe_in(self.shared_timeframe);
-            let set = match &target {
-                Target::Starter(starter) => starter.studies(tf),
+            let mut set = match &target {
+                Target::Starter(starter) => {
+                    let mut set = starter.studies(tf);
+                    configure_new(&presets, &mut set.native, &mut set.scripts, false);
+                    set
+                }
+                Target::Saved(studies) => {
+                    let mut set = (**studies).clone();
+                    configure_new(&presets, &mut set.native, &mut set.scripts, true);
+                    set
+                }
                 Target::Custom(studies) => (**studies).clone(),
             };
+            if !chart.chart.has_volume(chart.source)
+                && (set.native.show_volume || set.native.visible_volume_profile)
+            {
+                set.native.show_volume = false;
+                set.native.visible_volume_profile = false;
+                // An unavailable volume-only setup must not silently clear an
+                // unrelated indicator set. Deliberately empty templates still clear.
+                if set.count() == 0 {
+                    continue;
+                }
+            }
             let existing = chart.chart.pine_instances();
             if set == Studies::from_chart(chart.indicators, existing) {
                 continue;
@@ -303,9 +409,13 @@ impl ChartWorkspace {
             chart.chart.set_pine_instances(scripts);
             previous.push((chart.id, before));
         }
-        if !previous.is_empty() {
+        if let Some((first, _)) = previous.first() {
             self.script_popover = None;
-            self.history.record_change(focused, previous);
+            let anchor = self
+                .resolved_focused_id()
+                .filter(|id| ids.contains(id))
+                .unwrap_or(*first);
+            self.history.record_change(anchor, previous);
         }
     }
 }

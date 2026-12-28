@@ -1,7 +1,9 @@
-//! The strategy backtest report panel: headline metrics, the equity curve, and the closed trades,
+//! The strategy backtest report panel: headline metrics, the performance curve, and the closed trades,
 //! rendered from a `strategy::StrategyReport`. Pure view — nothing here runs the strategy or
 //! touches the store. A port of `PineStrategyReportView` / `PineEquityCurveView` /
 //! `PineReportFormat`.
+
+use super::performance;
 
 use crate::i18n::tr;
 use crate::ui::theme;
@@ -130,7 +132,7 @@ pub fn report_box<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R
         .inner
 }
 
-/// Renders the whole report (metrics, equity curve, trades) in one box. A no-op when `report`
+/// Renders the whole report (metrics, performance curve, trades) in one box. A no-op when `report`
 /// is `None`.
 pub fn show(ui: &mut egui::Ui, report: Option<&StrategyReport>) {
     let Some(report) = report else {
@@ -153,7 +155,7 @@ pub fn show(ui: &mut egui::Ui, report: Option<&StrategyReport>) {
             );
         }
         metric_grid(ui, report, neutral);
-        equity_curve(ui, &report.equity, report.settings.initial_capital);
+        performance_curve(ui, report);
         if !report.trades.is_empty() {
             trade_list(ui, report, neutral);
         }
@@ -340,91 +342,52 @@ pub(crate) fn trade_summary(trade: &local_charts_pine::strategy::Trade) -> Strin
     text
 }
 
-/// The height of the equity curve in the report box.
-const EQUITY_HEIGHT: f32 = 64.0;
-
-/// Draws the equity curve against the starting capital, downsampled to `POINT_LIMIT` points, with
-/// its name in the corner.
-fn equity_curve(ui: &mut egui::Ui, equity: &[f64], initial_capital: f64) {
-    const POINT_LIMIT: usize = 400;
-    const INSET: f32 = 2.0;
-
-    let values = downsample(equity, POINT_LIMIT);
-    if values.len() <= 1 {
+/// The compact report uses the same series and units as the full drawer.
+fn performance_curve(ui: &mut egui::Ui, report: &StrategyReport) {
+    let Some(curve) = performance::controls(ui, report) else {
         return;
-    }
-    let rect = ui
-        .allocate_exact_size(
-            egui::vec2(ui.available_width(), EQUITY_HEIGHT),
-            egui::Sense::hover(),
-        )
-        .0;
+    };
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 72.), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     let weak = theme::text_secondary();
-
-    let low = values
-        .iter()
-        .copied()
-        .fold(initial_capital, f64::min)
-        .min(initial_capital);
-    let high = values
-        .iter()
-        .copied()
-        .fold(initial_capital, f64::max)
-        .max(initial_capital);
-    let span = (high - low).max(1e-9);
-    let usable = rect.height() - 2.0 * INSET;
-    let y = |value: f64| rect.max.y - ((value - low) / span) as f32 * usable - INSET;
-    let x = |index: usize| rect.min.x + rect.width() * index as f32 / (values.len() - 1) as f32;
-
-    let baseline_y = y(initial_capital);
+    let area = rect.shrink(2.);
+    let span = (curve.high - curve.low).max(1e-9);
+    let y = |value: f64| area.bottom() - ((value - curve.low) / span) as f32 * area.height();
+    let x = |step: usize| area.left() + area.width() * step as f32 / curve.last.step as f32;
+    let baseline = y(curve.baseline);
     painter.extend(egui::Shape::dashed_line(
         &[
-            egui::pos2(rect.min.x, baseline_y),
-            egui::pos2(rect.max.x, baseline_y),
+            egui::pos2(area.left(), baseline),
+            egui::pos2(area.right(), baseline),
         ],
-        Stroke::new(1.0, theme::with_alpha(weak, 0.5)),
-        3.0,
-        3.0,
+        Stroke::new(1., theme::with_alpha(weak, 0.5)),
+        3.,
+        3.,
     ));
-
-    let tone = if values.last().copied().unwrap_or(initial_capital) >= initial_capital {
-        theme::WIN
-    } else {
-        theme::LOSS
-    };
-    let points: Vec<egui::Pos2> = values
+    let tone = tint(curve.last.value - curve.baseline, weak);
+    let points = curve
+        .points
         .iter()
-        .enumerate()
-        .map(|(index, &value)| egui::pos2(x(index), y(value)))
+        .map(|point| egui::pos2(x(point.step), y(point.value)))
         .collect();
     painter.add(egui::Shape::line(points, Stroke::new(1.5, tone)));
-
-    painter.text(
-        rect.min + egui::vec2(4.0, 4.0),
-        Align2::LEFT_TOP,
-        tr!("Equity"),
-        FontId::proportional(9.0),
-        weak,
-    );
-}
-
-/// Keeps the first and last points and evenly spaced ones between.
-pub(crate) fn downsample(values: &[f64], limit: usize) -> Vec<f64> {
-    if values.len() <= limit || limit <= 1 {
-        return values.to_vec();
-    }
-    (0..limit)
-        .map(|index| values[sampled_index(values.len(), limit, index)])
-        .collect()
-}
-
-/// Which of `len` values the `index`th point of [`downsample`]`(_, limit)` is.
-pub(crate) fn sampled_index(len: usize, limit: usize, index: usize) -> usize {
-    if len <= limit || limit <= 1 {
-        index
-    } else {
-        index * (len - 1) / (limit - 1)
+    if let Some(pointer) = response.hover_pos() {
+        let fraction = ((pointer.x - area.left()) / area.width().max(1.)).clamp(0., 1.);
+        let point = curve.nearest((fraction * curve.last.step as f32).round() as usize);
+        painter.circle_filled(egui::pos2(x(point.step), y(point.value)), 3., tone);
+        let label = format!(
+            "{}  {}",
+            curve.step_label(report, point.step),
+            curve.reading(point.value)
+        );
+        painter.text(
+            rect.min + egui::vec2(4., 4.),
+            Align2::LEFT_TOP,
+            label,
+            FontId::proportional(11.),
+            theme::text_primary(),
+        );
     }
 }
 
@@ -469,18 +432,6 @@ mod tests {
         assert_eq!(PineReportFormat::price(0.0), "0");
         assert_eq!(PineReportFormat::price(1.5), "1.5");
         assert_eq!(PineReportFormat::price(-3.25), "-3.25");
-    }
-
-    #[test]
-    fn downsample_keeps_ends_and_spaces_the_rest() {
-        let values: Vec<f64> = (0..100).map(|i| i as f64).collect();
-        let sampled = downsample(&values, 11);
-        assert_eq!(sampled.first(), Some(&0.0));
-        assert_eq!(sampled.last(), Some(&99.0));
-        assert_eq!(sampled.len(), 11);
-        assert_eq!(sampled_index(100, 11, 10), 99);
-        assert_eq!(sampled_index(100, 11, 5), 49);
-        assert_eq!(sampled_index(5, 11, 3), 3, "a short list is not sampled");
     }
 
     #[test]

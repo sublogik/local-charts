@@ -145,6 +145,12 @@ impl ScriptSetups {
             .map(|session| session.chart_id)
     }
 
+    pub(in crate::workspace) fn pending_on(&self, chart_id: u64) -> bool {
+        self.queue
+            .iter()
+            .any(|session| session.chart_id == chart_id)
+    }
+
     /// Whether the Confirm Inputs sheet is up.
     pub(in crate::workspace) fn dialog_open(&self) -> bool {
         self.queue
@@ -187,8 +193,14 @@ impl ChartWorkspace {
     /// first, and goes on the chart when they are given. What a person adds is among the
     /// indicator picker's recents; `insert_script`, which the MCP tools use, records nothing.
     pub fn add_script(&mut self, chart_id: u64, script: NewScript) -> AddOutcome {
+        self.add_script_to(&[chart_id], script)
+    }
+
+    /// Apply a picker choice once to each selected chart. The first result is
+    /// also the single-chart API's result. Only a committed change goes in Undo.
+    pub(super) fn add_script_to(&mut self, ids: &[u64], script: NewScript) -> AddOutcome {
         let used = script.script_id.as_deref().map(EntryKey::of_script_id);
-        let outcome = self.place_script(chart_id, script);
+        let outcome = self.place_script(ids, script);
         if outcome != AddOutcome::Refused
             && let Some(used) = used
         {
@@ -197,40 +209,68 @@ impl ChartWorkspace {
         outcome
     }
 
-    fn place_script(&mut self, chart_id: u64, script: NewScript) -> AddOutcome {
-        let Some(chart) = self
-            .charts
-            .iter_mut()
-            .find(|chart| chart.id == chart_id && Chart::takes_indicators(chart))
-        else {
+    fn place_script(&mut self, ids: &[u64], script: NewScript) -> AddOutcome {
+        let mut selected = Vec::new();
+        for &id in ids {
+            if !selected.contains(&id)
+                && self
+                    .charts
+                    .iter()
+                    .any(|chart| chart.id == id && chart.takes_indicators())
+            {
+                selected.push(id);
+            }
+        }
+        let Some(&first) = selected.first() else {
             return AddOutcome::Refused;
         };
+        // Parse and load defaults once. Each copy owns its inputs and styles
+        // but shares the immutable script text and interactive declaration.
         let declaration = Arc::new(ScriptDeclaration::of(&script.source));
-        let Some(setup) = declaration
+        let mut prototype = PineInstance::new(0, script.script_id, &script.name, &script.source);
+        prototype.set_input_values(&script.inputs);
+        prototype.visible = script.visible;
+        if declaration.valid
+            && let Ok(presets) = super::presets::read(&super::lock(&self.store))
+        {
+            presets.apply_preferred(&mut prototype);
+        }
+        let setup = declaration
             .valid
             .then(|| InputSetup::adding(&declaration.schema))
-            .flatten()
-        else {
-            return match self.insert_script(chart_id, script) {
-                Some(id) => AddOutcome::Added(id),
-                None => AddOutcome::Refused,
+            .flatten();
+        let mut previous = Vec::new();
+        let mut result = None;
+        for chart_id in selected {
+            let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
+                continue;
             };
-        };
-        let id = chart.chart.reserve_instance_id();
-        let mut instance = PineInstance::new(id, script.script_id, &script.name, &script.source);
-        instance.set_input_values(&script.inputs);
-        instance.visible = script.visible;
-        let market = InstrumentId::new(chart.source, &chart.symbol);
-        self.begin_setup(Session {
-            chart_id,
-            market,
-            name: declaration.title.clone().unwrap_or(script.name),
-            target: Target::Add(Box::new(instance)),
-            declaration,
-            setup,
-            prompt_hidden: false,
-        });
-        AddOutcome::AwaitingInputs(id)
+            let id = chart.chart.reserve_instance_id();
+            let mut instance = prototype.clone();
+            instance.id = id;
+            if let Some(setup) = &setup {
+                let market = InstrumentId::new(chart.source, &chart.symbol);
+                self.begin_setup(Session {
+                    chart_id,
+                    market,
+                    name: declaration
+                        .title
+                        .clone()
+                        .unwrap_or_else(|| script.name.clone()),
+                    target: Target::Add(Box::new(instance)),
+                    declaration: declaration.clone(),
+                    setup: setup.clone(),
+                    prompt_hidden: false,
+                });
+                result.get_or_insert(AddOutcome::AwaitingInputs(id));
+            } else {
+                previous.push((chart_id, Snapshot::scripts_of(chart)));
+                chart.chart.insert_pine_instance(instance);
+                result.get_or_insert(AddOutcome::Added(id));
+            }
+        }
+        self.history.record_change(first, previous);
+        result.unwrap_or(AddOutcome::Refused)
     }
 
     /// "Reset points": asks for every point of an applied script again.
@@ -296,16 +336,27 @@ impl ChartWorkspace {
         self.overlay_popover = None;
         self.indicator_picker.close();
         self.put_down_tool();
-        self.focus_chart(chart_id);
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             chart.chart.restore_panes();
+        }
+        self.focus_next_setup();
+    }
+
+    /// In solo view, a queued script can be on an otherwise invisible chart.
+    fn focus_next_setup(&mut self) {
+        if let Some(next) = self.script_setups.queue.front() {
+            self.focus_chart(next.chart_id);
         }
     }
 
     /// Gives up the setup that is being asked: a script being added is not added, a reset leaves
     /// its script as it was. Returns whether there was one.
     pub(in crate::workspace) fn cancel_setup(&mut self) -> bool {
-        self.script_setups.queue.pop_front().is_some()
+        let cancelled = self.script_setups.queue.pop_front().is_some();
+        if cancelled {
+            self.focus_next_setup();
+        }
+        cancelled
     }
 
     /// Takes a waiting script off a chart before it was ever added.
@@ -319,12 +370,21 @@ impl ChartWorkspace {
             !(session.chart_id == chart_id
                 && matches!(&session.target, Target::Add(instance) if instance.id == instance_id))
         });
-        self.script_setups.queue.len() != before
+        let cancelled = self.script_setups.queue.len() != before;
+        if cancelled {
+            self.focus_next_setup();
+        }
+        cancelled
     }
 
     /// Drops what no longer has its chart or script, and starts over a script being added whose
     /// chart shows another market now (the clicks were for the old one).
     pub(in crate::workspace) fn reconcile_setups(&mut self) {
+        let first = self
+            .script_setups
+            .queue
+            .front()
+            .map(|session| session.chart_id);
         let charts = &self.charts;
         self.script_setups.queue.retain_mut(|session| {
             let Some(chart) = charts
@@ -346,6 +406,15 @@ impl ChartWorkspace {
                 Purpose::Repick => !moved && session.repicked(chart).is_some(),
             }
         });
+        if first
+            != self
+                .script_setups
+                .queue
+                .front()
+                .map(|session| session.chart_id)
+        {
+            self.focus_next_setup();
+        }
     }
 
     /// Takes what a chart's card reports: a clicked point, or the prompt put away.
@@ -404,6 +473,7 @@ impl ChartWorkspace {
 
     /// Applies the setups that have everything they asked for, each as one undo step.
     fn finish_setups(&mut self) {
+        let mut finished = false;
         while self
             .script_setups
             .queue
@@ -413,6 +483,7 @@ impl ChartWorkspace {
             let Some(session) = self.script_setups.queue.pop_front() else {
                 return;
             };
+            finished = true;
             let Some(chart) = self
                 .charts
                 .iter_mut()
@@ -439,6 +510,9 @@ impl ChartWorkspace {
                     self.edit_script(session.chart_id, &ScriptCommand::Change(instance, change));
                 }
             }
+        }
+        if finished {
+            self.focus_next_setup();
         }
     }
 }

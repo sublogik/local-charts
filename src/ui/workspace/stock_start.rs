@@ -1,5 +1,5 @@
-//! Stock start page. No market request until a source is chosen. All brokerage
-//! setup goes through the same forms used by an existing chart.
+//! Stock start page. The user can search with saved feed preferences or choose
+//! a specific provider. An untouched page never makes a market request.
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::ib_desk::CandlePreset;
 use crate::ui::chart::symbol_picker::search::Scope;
@@ -26,6 +26,7 @@ pub struct Start {
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Open(DataSource, String),
+    Submit(String),
     Configure(DataSource),
     SecEdgar,
     Calendar,
@@ -34,6 +35,49 @@ pub enum Action {
     Templates,
     Privacy,
     Help,
+}
+
+/// Keep provider prefixes and futures aliases intact until the picker resolves
+/// them to an actual listing. Never reinterpret a URL as an instrument.
+fn query(raw: &str) -> Option<&str> {
+    let text = raw.trim();
+    if text.is_empty() {
+        return Some("SPY");
+    }
+    let symbol = match text.split_once(':') {
+        Some((prefix, rest)) if !prefix.trim().is_empty() => rest.trim(),
+        Some(_) => return None,
+        None => text,
+    };
+    (!symbol.is_empty()
+        && !symbol.contains(':')
+        && !symbol.starts_with("//")
+        && !symbol.contains(char::is_whitespace)
+        && symbol.chars().any(char::is_alphanumeric))
+    .then_some(text)
+}
+
+/// Explicit row clicks remain direct for ordinary stocks. A broker contract
+/// needs its canonical ID from search even when its ticker looks like a stock.
+fn launch(raw: &str, feed: DataSource) -> Option<Action> {
+    let text = query(raw)?;
+    if text.contains(':') {
+        return accepts(text, feed).then(|| Action::Submit(text.to_owned()));
+    }
+    if let Some(ticker) = symbol(text)
+        && (feed != DataSource::Ibkr
+            || local_charts_market_core::market::ibkr_listing::future_query(&ticker).is_none())
+    {
+        return Some(Action::Open(feed, ticker));
+    }
+    Some(Action::Submit(format!("{}:{text}", feed.watchlist_slug())))
+}
+
+/// Check whether a row can take this input without constructing a new query
+/// for each provider on every frame.
+fn accepts(text: &str, feed: DataSource) -> bool {
+    text.split_once(':')
+        .is_none_or(|(prefix, _)| DataSource::from_watchlist_slug(prefix.trim()) == Some(feed))
 }
 
 fn symbol(query: &str) -> Option<String> {
@@ -60,18 +104,22 @@ impl Start {
     ) -> Option<Action> {
         let room = ui.available_size();
         let width = (room.x - 24.0).clamp(200.0, 540.0);
+        let label = tr!("Search");
+        let button = kit::sheet_button_width(ui, label, false);
+        let stacked = width < button + 355.0;
+        let page_height = if stacked { 704.0 } else { 620.0 };
         let mut action = None;
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .id_salt("stock-start")
             .show(ui, |ui| {
-                ui.add_space(((room.y - 620.0) * 0.4).max(4.0));
+                ui.add_space(((room.y - page_height) * 0.4).max(8.0));
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
                     ui.vertical(|ui| {
                         ui.set_width(width);
-                        ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+                        ui.spacing_mut().item_spacing = vec2(8.0, if stacked { 7.0 } else { 10.0 });
                         ui.horizontal_wrapped(|ui| {
                             ui.label(kit::text(
                                 tr!("Open a stock chart"),
@@ -87,23 +135,31 @@ impl Start {
                         });
                         ui.add_space(3.0);
                         ui.horizontal_wrapped(|ui| {
-                            let w = if width < 380.0 { width } else { width - 204.0 };
-                            kit::search_field(
-                                ui,
-                                ui.scope_id().with("stock"),
-                                &mut self.ticker,
-                                "SPY",
-                                w,
-                            );
+                            let w = width - button - 8.0 - if stacked { 0.0 } else { 204.0 };
+                            let id = ui.scope_id().with("stock");
+                            let enter = ui.memory(|m| m.has_focus(id))
+                                && ui.input_mut(|i| {
+                                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                                });
+                            let field =
+                                kit::search_field(ui, id, &mut self.ticker, "SPY", w.max(80.0));
+                            let ticker = query(&self.ticker);
+                            let search = kit::sheet_button(ui, label, false, ticker.is_some());
+                            if (enter || search.clicked())
+                                && let Some(ticker) = ticker
+                            {
+                                field.surrender_focus();
+                                action = Some(Action::Submit(ticker.to_owned()));
+                            }
                             kit::segmented_filling(
                                 ui,
                                 ui.scope_id().with("style"),
                                 &[(true, "1D"), (false, "1m · 15m · 1W")],
                                 &mut self.single,
-                                if width < 380.0 { width } else { 196.0 },
+                                if stacked { width } else { 196.0 },
                             );
                         });
-                        let ticker = symbol(&self.ticker);
+                        let ticker = query(&self.ticker);
                         if ticker.is_none() {
                             ui.label(kit::text(
                                 tr!("Enter one stock symbol, such as SPY or BRK.B."),
@@ -165,12 +221,9 @@ impl Start {
                         ));
                         ui.spacing_mut().item_spacing.y = 2.0;
                         // Free zero-setup source first.
-                        let yahoo_active = ticker.is_some();
-                        if row(ui, DataSource::Yahoo, false, yahoo_active)
-                            && yahoo_active
-                            && let Some(ticker) = &ticker
-                        {
-                            action = Some(Action::Open(DataSource::Yahoo, ticker.clone()));
+                        let can_open = |feed| ticker.is_some_and(|text| accepts(text, feed));
+                        if row(ui, DataSource::Yahoo, false, can_open(DataSource::Yahoo)) {
+                            action = launch(&self.ticker, DataSource::Yahoo);
                         }
                         ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
@@ -206,13 +259,12 @@ impl Start {
                                 feed,
                                 DataSource::Schwab | DataSource::Alpaca | DataSource::Massive
                             ) && configured(feed) != Some(true);
-                            let active = needs_setup || ticker.is_some();
-                            if row(ui, feed, needs_setup, active) && active {
-                                if needs_setup {
-                                    action = Some(Action::Configure(feed));
-                                } else if let Some(ticker) = &ticker {
-                                    action = Some(Action::Open(feed, ticker.clone()));
-                                }
+                            if row(ui, feed, needs_setup, needs_setup || can_open(feed)) {
+                                action = if needs_setup {
+                                    Some(Action::Configure(feed))
+                                } else {
+                                    launch(&self.ticker, feed)
+                                };
                             }
                         }
                         ui.add_space(12.0);
@@ -349,6 +401,61 @@ fn row(ui: &mut Ui, feed: DataSource, setup: bool, active: bool) -> bool {
 mod tests {
     use super::*;
     use crate::ui::render_tests::Clicker;
+
+    #[test]
+    fn a_start_field_submit_uses_the_picker_and_never_drops_a_prefix() {
+        for text in ["NVDA", "IBKR:MESH7", "000660", "BINANCE:BTCUSDT"] {
+            let mut screen = Clicker::new(vec2(940., 810.));
+            let mut state = Start::default();
+            let mut actions = vec![];
+            let loaders = std::sync::Once::new();
+            let mut body = |ui: &mut Ui| {
+                loaders.call_once(|| egui_extras::install_image_loaders(ui.ctx()));
+                actions.extend(state.show(ui, "Price only", None, |_| None));
+            };
+            for _ in 0..3 {
+                screen.frame(vec![], &mut body);
+            }
+            screen.click_text("SPY", &mut body);
+            screen.frame(
+                vec![
+                    egui::Event::Paste(text.into()),
+                    egui::Event::Key {
+                        key: egui::Key::Enter,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                &mut body,
+            );
+            screen.click_text("Search", &mut body);
+            assert_eq!(
+                actions,
+                vec![Action::Submit(text.into()), Action::Submit(text.into())]
+            );
+        }
+        assert!(query("https://example.com").is_none());
+        assert!(query("AMD TSLA").is_none());
+        assert!(launch("IBKR:MESH7", DataSource::Yahoo).is_none());
+        assert_eq!(
+            launch("IBKR:MESH7", DataSource::Ibkr),
+            Some(Action::Submit("IBKR:MESH7".into()))
+        );
+        assert_eq!(
+            launch("MESH7", DataSource::Ibkr),
+            Some(Action::Submit(format!(
+                "{}:MESH7",
+                DataSource::Ibkr.watchlist_slug()
+            )))
+        );
+        assert_eq!(
+            launch("AMD", DataSource::Schwab),
+            Some(Action::Open(DataSource::Schwab, "AMD".into()))
+        );
+    }
+
     #[test]
     fn a_new_install_can_open_without_setup_or_choose_a_provider() {
         for width in [398.0, 1140.0] {

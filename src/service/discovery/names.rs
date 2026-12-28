@@ -8,37 +8,99 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::market::asset_name::{
     AssetNames, company_name, currency_name, sanitize,
 };
+use local_charts_market_core::market::ibkr_listing::{self, Kind};
 use local_charts_market_core::market::traditional::TraditionalAsset;
 use local_charts_market_core::market::well_known;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-/// The companies stock searches have named this run, by upper-case ticker. A chart carries only its
-/// ticker, so adding it to a watchlist asks here for the company a search once gave it.
-static STOCK_COMPANIES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, String>>> =
+/// A broker's full contract id is distinct even if a US feed or another
+/// exchange lists something else under the same display ticker.
+#[derive(Eq, Hash, PartialEq)]
+struct CompanyId {
+    ibkr: bool,
+    symbol: String,
+}
+
+impl CompanyId {
+    fn new(source: DataSource, symbol: &str) -> Self {
+        Self {
+            ibkr: source == DataSource::Ibkr,
+            symbol: symbol.trim().to_uppercase(),
+        }
+    }
+}
+
+static STOCK_COMPANIES: std::sync::LazyLock<std::sync::Mutex<HashMap<CompanyId, String>>> =
     std::sync::LazyLock::new(Default::default);
+
+/// The picker appends identity details to some IBKR descriptions. Only
+/// strip a suffix that agrees with the actual listing, never part of a name.
+fn listed_company(hit: &SearchResult) -> Option<&str> {
+    let company = hit.company()?;
+    if hit.source != DataSource::Ibkr {
+        return Some(company);
+    }
+    let full = hit.full_symbol.trim();
+    let Some(id) = ibkr_listing::parse(full) else {
+        return (!full.is_empty()
+            && !full.contains('@')
+            && full.eq_ignore_ascii_case(hit.ticker()))
+        .then_some(company);
+    };
+    if !id.ticker.eq_ignore_ascii_case(hit.ticker()) {
+        return None;
+    }
+    let suffix = if id.kind == Kind::Stock {
+        format!(" · {} · {}", id.exchange, id.currency)
+    } else {
+        format!(" · {} · {} · {}", id.kind.label(), id.exchange, id.currency)
+    };
+    let name = company.strip_suffix(&suffix).unwrap_or(company).trim();
+    (!name.is_empty()).then_some(name)
+}
 
 /// Keeps the company of every stock among `hits`.
 pub fn remember_stock_companies(hits: &[SearchResult]) {
-    let mut held = local_charts_market_core::lock::lock(&STOCK_COMPANIES);
-    for hit in hits
+    let names: Vec<_> = hits
         .iter()
         .filter(|hit| hit.source.is_named_by_listing(&hit.full_symbol))
+        .filter_map(|hit| {
+            let company = listed_company(hit)?;
+            let symbol = if hit.source == DataSource::Ibkr {
+                &hit.full_symbol
+            } else {
+                hit.ticker()
+            };
+            Some((CompanyId::new(hit.source, symbol), company.to_owned()))
+        })
+        .collect();
+    if !names.is_empty() {
+        local_charts_market_core::lock::lock(&STOCK_COMPANIES).extend(names);
+    }
+}
+
+/// A saved pick can supply a name before any fresh search. It never
+/// overwrites a newer result from a different tab.
+pub(crate) fn restore_ibkr_company(hit: &SearchResult) {
+    if hit.source == DataSource::Ibkr
+        && let Some(company) = listed_company(hit)
     {
-        if let Some(company) = hit.company() {
-            held.insert(hit.ticker().to_uppercase(), company.to_owned());
-        }
+        local_charts_market_core::lock::lock(&STOCK_COMPANIES)
+            .entry(CompanyId::new(hit.source, &hit.full_symbol))
+            .or_insert_with(|| company.to_owned());
     }
 }
 
 /// The company trading as `ticker`: one a search named, else a well-known one, else the index,
 /// future or currency pair of that id.
 pub fn stock_company(source: DataSource, ticker: &str) -> Option<String> {
-    let ticker = ticker.trim().to_uppercase();
-    local_charts_market_core::lock::lock(&STOCK_COMPANIES)
-        .get(&ticker)
-        .cloned()
-        .or_else(|| well_known::company(&ticker).map(str::to_owned))
+    let id = CompanyId::new(source, ticker);
+    let held = local_charts_market_core::lock::lock(&STOCK_COMPANIES)
+        .get(&id)
+        .cloned();
+    let ticker = id.symbol;
+    held.or_else(|| well_known::company(&ticker).map(str::to_owned))
         .or_else(|| source.index(&ticker).map(|index| index.name.to_owned()))
         .or_else(|| {
             source
@@ -436,6 +498,31 @@ mod tests {
         assert_eq!(
             stock_company(DataSource::Alpaca, "aapl").as_deref(),
             Some("Apple Inc.")
+        );
+        let ibkr = DataSource::Ibkr;
+        let international = "ZZQX@TSE.CAD.777";
+        let future = "ZZQX@CME.USD.FUT.110";
+        remember_stock_companies(&[
+            SearchResult::new(ibkr, "ZZQX — Broker US", "ZZQX"),
+            SearchResult::new(ibkr, "ZZQX — Quartz · Canada · TSE · CAD", international),
+            SearchResult::new(ibkr, "ZZQX — Quartz future", future),
+            SearchResult::new(ibkr, "OTHER — Wrong identity", international),
+        ]);
+        restore_ibkr_company(&SearchResult::new(ibkr, "ZZQX — Older name", international));
+        assert_eq!(stock_company(ibkr, "zzqx").as_deref(), Some("Broker US"));
+        assert_eq!(
+            stock_company(ibkr, international).as_deref(),
+            Some("Quartz · Canada")
+        );
+        assert_eq!(
+            stock_company(ibkr, future).as_deref(),
+            Some("Quartz future")
+        );
+        assert_eq!(stock_company(ibkr, "ZZQX@TSE.CAD.778"), None);
+        assert_eq!(stock_company(ibkr, "ZZQX@CME.USD.CONTFUT.110"), None);
+        assert_eq!(
+            stock_company(DataSource::Yahoo, "zzqx").as_deref(),
+            Some("Zed Quartz Inc.")
         );
     }
 }

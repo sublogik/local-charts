@@ -1,5 +1,19 @@
 # New-tab page
 
+## Local Charts desktop
+
+On an empty desktop tab, type a ticker to search or use the stock start page's field and
+press Enter. Both paths use the same symbol picker, including its saved feed order, fallback
+choices and pending selection. A prefix such as `IBKR:MESH7` keeps that provider. An explicit
+stock feed row still opens an ordinary ticker directly. Futures and numeric listings go through
+provider search so each chart receives the resolved contract ID and venue.
+
+The shared installer and private desktop both offer single-day or linked three-pane charts.
+Picking a stock feed from this search honors the current choice. Cancelling releases that
+choice for unrelated pickers. A blank page does not choose a broker or request data. Only
+the private build can start with a predefined IBKR desk. The All markets button opens the
+general page described below.
+
 What a chart tab shows before it has a chart: `ui/workspace/empty_state/` draws it,
 `workspace/empty_page/` feeds it. Read this before changing either.
 

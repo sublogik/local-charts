@@ -347,6 +347,10 @@ impl Session {
             )),
             "time" => Some(RuntimeValue::Int(context.time)),
             "time_close" => Some(RuntimeValue::Int(self.bar_end(bar))),
+            "syminfo.shares_outstanding_total" | "syminfo.industry" => Some(
+                self.company_variable(name, context)
+                    .unwrap_or(RuntimeValue::Na),
+            ),
             "bar_index" => Some(RuntimeValue::Int(self.working.bar_index)),
             "last_bar_index" => Some(RuntimeValue::Int(self.last_bar_index)),
             "last_bar_time" => self

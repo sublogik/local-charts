@@ -16,41 +16,10 @@ pub const EMA_PERIODS: [usize; 5] = [9, 20, 50, 100, 200];
 /// How opaque (out of 255) the volume is where it follows the bars' colours.
 pub const VOLUME_FOLLOW_ALPHA: u8 = 89;
 
-/// Display of the up/down volume histogram for the visible price window.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(default)]
-pub struct VisibleProfile {
-    pub rows: u32,
-    pub width: u8,
-    pub value_area: u8,
-    pub right: bool,
-    pub poc: bool,
-    pub up: Rgba,
-    pub down: Rgba,
-    pub poc_color: Rgba,
-}
-
-impl Default for VisibleProfile {
-    fn default() -> Self {
-        let style = crate::model::forecast::style::ProfileOptions::default();
-        Self {
-            rows: style.rows,
-            width: 28,
-            value_area: 70,
-            right: false,
-            poc: true,
-            up: style.up,
-            down: style.down,
-            poc_color: style.poc_color,
-        }
-    }
-}
-
-impl VisibleProfile {
-    fn unchanged(&self) -> bool {
-        *self == Self::default()
-    }
-}
+pub(crate) mod native;
+use native::StudyParameters;
+pub(crate) mod profile;
+pub use profile::VisibleProfile;
 
 /// Which built-in indicators a chart draws.
 ///
@@ -64,6 +33,9 @@ pub struct IndicatorConfig {
     /// Recompute price rows for the bars in view as the window changes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub visible_volume_profile: bool,
+    /// Separate from membership so a hidden profile can be shown again from its row.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hide_volume_profile: bool,
     #[serde(default, skip_serializing_if = "VisibleProfile::unchanged")]
     pub profile: VisibleProfile,
     /// Legacy, see the type's docs.
@@ -71,7 +43,17 @@ pub struct IndicatorConfig {
     pub show_ema: bool,
     pub ema_period: usize,
     pub show_bollinger: bool,
+    #[serde(
+        default = "StudyParameters::bands",
+        skip_serializing_if = "StudyParameters::standard_bands"
+    )]
+    pub bands: StudyParameters,
     pub show_trend_flips: bool,
+    #[serde(
+        default = "StudyParameters::trend",
+        skip_serializing_if = "StudyParameters::standard_trend"
+    )]
+    pub trend: StudyParameters,
     #[serde(default)]
     pub hide_volume: bool,
     /// Legacy, see the type's docs.
@@ -101,12 +83,15 @@ impl Default for IndicatorConfig {
         Self {
             show_volume: false,
             visible_volume_profile: false,
+            hide_volume_profile: false,
             profile: VisibleProfile::default(),
             show_rsi: false,
             show_ema: false,
             ema_period: EMA_DEFAULT_PERIOD,
             show_bollinger: false,
+            bands: StudyParameters::bands(),
             show_trend_flips: false,
+            trend: StudyParameters::trend(),
             hide_volume: false,
             hide_rsi: false,
             hide_ema: false,
@@ -120,6 +105,21 @@ impl Default for IndicatorConfig {
 }
 
 impl IndicatorConfig {
+    /// Count every applied native study, including rows with the eye off.
+    pub fn study_count(&self) -> usize {
+        BuiltIn::ALL
+            .iter()
+            .filter(|kind| kind.applied(self))
+            .count()
+    }
+
+    /// Unapply studies without losing their saved parameters, colours or profile style.
+    pub fn clear_studies(&mut self) {
+        for kind in BuiltIn::ALL {
+            kind.set_applied(self, false);
+        }
+    }
+
     /// Takes the RSI an older layout kept here: `Some(hidden)` when the layout had one (whether its
     /// eye was off), and clears it so it is handed over once.
     pub fn take_legacy_rsi(&mut self) -> Option<bool> {
@@ -133,6 +133,7 @@ impl IndicatorConfig {
     pub fn drawn(self) -> Self {
         Self {
             show_volume: self.show_volume && !self.hide_volume,
+            visible_volume_profile: self.visible_volume_profile && !self.hide_volume_profile,
             show_ema: self.show_ema && !self.hide_ema,
             show_bollinger: self.show_bollinger && !self.hide_bollinger,
             show_trend_flips: self.show_trend_flips && !self.hide_trend_flips,
@@ -148,26 +149,33 @@ pub enum IndicatorKey {
     Script(u64),
 }
 
-/// One of the chart's built-in indicators. The single list the chart UI and the MCP server
-/// both draw from: each can be applied once per chart, and only EMA takes a parameter.
+/// One of the chart's built-in indicators. Each can be applied once per chart.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum BuiltIn {
     Volume,
     Ema,
     Bollinger,
     TrendFlips,
+    Vrvp,
 }
 
 impl BuiltIn {
-    pub const ALL: [Self; 4] = [Self::Volume, Self::Ema, Self::Bollinger, Self::TrendFlips];
+    pub const ALL: [Self; 5] = [
+        Self::Volume,
+        Self::Ema,
+        Self::Bollinger,
+        Self::TrendFlips,
+        Self::Vrvp,
+    ];
 
-    /// The stable identifier (`volume`, `ema`, `bollinger`, `trend_flips`).
+    /// Stable identifier used for favorites and recents.
     pub fn id(self) -> &'static str {
         match self {
             Self::Volume => "volume",
             Self::Ema => "ema",
             Self::Bollinger => "bollinger",
             Self::TrendFlips => "trend_flips",
+            Self::Vrvp => "vrvp",
         }
     }
 
@@ -179,6 +187,7 @@ impl BuiltIn {
             Self::Ema => "EMA",
             Self::Bollinger => "Bollinger Bands",
             Self::TrendFlips => "Trend Flips",
+            Self::Vrvp => "Visible Range Volume Profile",
         }
     }
 
@@ -189,6 +198,7 @@ impl BuiltIn {
             Self::Ema => "EMA",
             Self::Bollinger => tr!("Bollinger Bands"),
             Self::TrendFlips => tr!("Trend Flips"),
+            Self::Vrvp => tr!("Visible range volume profile"),
         }
     }
 
@@ -197,13 +207,17 @@ impl BuiltIn {
     pub fn is_overlay(self) -> bool {
         match self {
             Self::Volume => false,
-            Self::Ema | Self::Bollinger | Self::TrendFlips => true,
+            Self::Ema | Self::Bollinger | Self::TrendFlips | Self::Vrvp => true,
         }
     }
 
     /// Volume has nothing to draw on a line chart (prediction markets, CoinMarketCap).
     pub fn supports_line_charts(self) -> bool {
-        self != Self::Volume
+        !matches!(self, Self::Volume | Self::Vrvp)
+    }
+
+    pub fn has_settings(self) -> bool {
+        true
     }
 
     pub fn chip_title(self, config: &IndicatorConfig) -> String {
@@ -212,6 +226,7 @@ impl BuiltIn {
             Self::Ema => format!("EMA {}", config.ema_period),
             Self::Bollinger => "BB".into(),
             Self::TrendFlips => tr!("Trend Flips").into(),
+            Self::Vrvp => format!("VRVP {}", config.profile.row_size()),
         }
     }
 
@@ -222,6 +237,7 @@ impl BuiltIn {
             Self::Ema => "EMA",
             Self::Bollinger => tr!("Bollinger Bands"),
             Self::TrendFlips => tr!("Trend Flips"),
+            Self::Vrvp => "VRVP",
         }
     }
 
@@ -230,8 +246,9 @@ impl BuiltIn {
         match self {
             Self::Volume => String::new(),
             Self::Ema => format!("{} close", config.ema_period),
-            Self::Bollinger => format!("{BOLLINGER_PERIOD} {BOLLINGER_MULTIPLIER}"),
-            Self::TrendFlips => format!("{SUPERTREND_PERIOD} {SUPERTREND_MULTIPLIER}"),
+            Self::Bollinger => config.bands.inputs(),
+            Self::TrendFlips => config.trend.inputs(),
+            Self::Vrvp => config.profile.legend_inputs(),
         }
     }
 
@@ -241,6 +258,7 @@ impl BuiltIn {
             Self::Ema => config.show_ema,
             Self::Bollinger => config.show_bollinger,
             Self::TrendFlips => config.show_trend_flips,
+            Self::Vrvp => config.visible_volume_profile,
         }
     }
 
@@ -250,6 +268,7 @@ impl BuiltIn {
             Self::Ema => config.hide_ema,
             Self::Bollinger => config.hide_bollinger,
             Self::TrendFlips => config.hide_trend_flips,
+            Self::Vrvp => config.hide_volume_profile,
         }
     }
 
@@ -259,6 +278,7 @@ impl BuiltIn {
             Self::Ema => config.show_ema = applied,
             Self::Bollinger => config.show_bollinger = applied,
             Self::TrendFlips => config.show_trend_flips = applied,
+            Self::Vrvp => config.visible_volume_profile = applied,
         }
         if applied {
             self.set_hidden(config, false);
@@ -271,6 +291,7 @@ impl BuiltIn {
             Self::Ema => config.hide_ema = hidden,
             Self::Bollinger => config.hide_bollinger = hidden,
             Self::TrendFlips => config.hide_trend_flips = hidden,
+            Self::Vrvp => config.hide_volume_profile = hidden,
         }
     }
 
@@ -327,7 +348,8 @@ impl IndicatorSeries {
             series.ema = ema(candles, config.ema_period);
         }
         if config.show_bollinger {
-            let (upper, middle, lower) = bollinger(candles, BOLLINGER_PERIOD, BOLLINGER_MULTIPLIER);
+            let (upper, middle, lower) =
+                bollinger(candles, config.bands.length(), config.bands.factor());
             series.bollinger = Some(BollingerSeries {
                 upper,
                 middle,
@@ -336,7 +358,7 @@ impl IndicatorSeries {
         }
         if config.show_trend_flips {
             series.trend_flips =
-                supertrend_flips(candles, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
+                supertrend_flips(candles, config.trend.length(), config.trend.factor());
         }
         series
     }
@@ -572,13 +594,38 @@ mod tests {
     #[test]
     fn built_in_ids_are_stable_and_describe_placement() {
         let ids: Vec<_> = BuiltIn::ALL.iter().map(|kind| kind.id()).collect();
-        assert_eq!(ids, ["volume", "ema", "bollinger", "trend_flips"]);
+        assert_eq!(ids, ["volume", "ema", "bollinger", "trend_flips", "vrvp"]);
         assert!(BuiltIn::Ema.is_overlay() && BuiltIn::Bollinger.is_overlay());
         assert!(!BuiltIn::Volume.is_overlay());
         assert!(!BuiltIn::Volume.supports_line_charts());
+        assert!(BuiltIn::Vrvp.is_overlay() && BuiltIn::Vrvp.has_settings());
+        assert!(!BuiltIn::Vrvp.supports_line_charts());
     }
 
     use super::*;
+
+    #[test]
+    fn vrvp_upgrades_saved_profiles_without_duplicating_or_forgetting_them() {
+        let mut old = serde_json::to_value(IndicatorConfig::default()).unwrap();
+        old["visible_volume_profile"] = true.into();
+        old["profile"] = serde_json::json!({"rows": 37, "right": true});
+        assert!(old.get("hide_volume_profile").is_none());
+        let mut loaded: IndicatorConfig = serde_json::from_value(old).unwrap();
+        assert_eq!(loaded.study_count(), 1);
+        assert!(loaded.drawn().visible_volume_profile);
+        assert_eq!(loaded.profile.rows, 37);
+        assert!(loaded.profile.right);
+        BuiltIn::Vrvp.toggle_visible(&mut loaded);
+        let saved = serde_json::to_value(loaded).unwrap();
+        let mut restored: IndicatorConfig = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.study_count(), 1);
+        assert!(!restored.drawn().visible_volume_profile);
+        restored.clear_studies();
+        assert_eq!(restored.study_count(), 0);
+        BuiltIn::Vrvp.set_applied(&mut restored, true);
+        assert!(restored.drawn().visible_volume_profile);
+        assert_eq!(restored.profile, loaded.profile);
+    }
 
     fn candle(close: f64, high: f64, low: f64) -> Kline {
         Kline {
@@ -635,6 +682,35 @@ mod tests {
         assert_eq!(values[13], None);
         assert_eq!(values[14], Some(100.0));
         assert_eq!(values[19], Some(100.0));
+    }
+
+    #[test]
+    fn custom_band_and_trend_parameters_drive_calculation_and_legend() {
+        let candles: Vec<_> = (0..36)
+            .map(|i| {
+                let v = f64::from((i * 7) % 11);
+                candle(v, v + 0.5, v - 0.5)
+            })
+            .collect();
+        let mut config = IndicatorConfig {
+            show_bollinger: true,
+            show_trend_flips: true,
+            ..Default::default()
+        };
+        config.bands.period = 8;
+        config.bands.multiplier = 175;
+        config.trend.period = 4;
+        config.trend.multiplier = 90;
+        let config: IndicatorConfig =
+            serde_json::from_value(serde_json::to_value(config).unwrap()).unwrap();
+        let series = IndicatorSeries::compute(&candles, &config);
+        assert_eq!(
+            series.bollinger.unwrap().upper,
+            bollinger(&candles, 8, 1.75).0
+        );
+        assert_eq!(series.trend_flips, supertrend_flips(&candles, 4, 0.9));
+        assert_eq!(BuiltIn::Bollinger.legend_inputs(&config), "8 1.75");
+        assert_eq!(BuiltIn::TrendFlips.legend_inputs(&config), "4 0.9");
     }
 
     #[test]

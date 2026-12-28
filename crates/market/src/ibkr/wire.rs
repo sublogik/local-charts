@@ -14,13 +14,7 @@ const NOT_SUBSCRIBED: [i32; 5] = [354, 10089, 10090, 10167, 10168];
 /// reason is in the words of the message.
 const HISTORICAL_DATA: i32 = 162;
 
-/// How TWS writes the share `id` names: a class's dot is its space (`BRK.B` is `BRK B`).
-pub(super) fn ticker(id: &str) -> String {
-    if local_charts_market_core::market::ibkr_listing::parse(id).is_some() {
-        return id.to_owned();
-    }
-    id.replace('.', " ")
-}
+pub(super) use crate::ports::gateway::ticker;
 
 /// What a person typed in a search, as the app spells a class share: `BRK-B` and `BRK/B`, the
 /// spellings of other sites, are `BRK.B`. A leading `/` (futures prefix such as `/MES`) is kept

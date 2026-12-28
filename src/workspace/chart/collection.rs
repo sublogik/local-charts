@@ -1,6 +1,6 @@
 //! The workspace's charts as a collection: adding, finding, replacing, removing and describing them.
 
-use super::{Chart, displayed_candles};
+use super::Chart;
 use crate::host::portfolio::card::PortfolioCardEnv;
 use crate::host::trading::TradingHub;
 use crate::i18n::tr;
@@ -139,7 +139,7 @@ impl ChartWorkspace {
             instrument: InstrumentId::new(chart.source, &chart.symbol),
             chart_type: chart.chart.effective_chart_type(chart.source),
             session: chart.shown_session,
-            candles: displayed_candles(&chart.candles, replay_ms),
+            candles: chart.adjustment.display(&chart.candles, replay_ms),
             replay_ms,
             drawings: &chart.drawings,
             next_drawing_id: chart.drawings.next_id(),
@@ -240,6 +240,9 @@ impl ChartWorkspace {
             .iter_mut()
             .find(|chart| chart.id == chart_id && chart.is_market())
         {
+            if mode != PriceScaleMode::Regular {
+                chart.chart.set_price_bar_ratio(mode, None);
+            }
             chart.scale_mode = mode;
         }
     }
@@ -598,7 +601,22 @@ impl ChartWorkspace {
             ErrorAction::Retry => {
                 let shared = self.shared_timeframe;
                 if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
-                    chart.fetch(chart.timeframe_in(shared), ctx);
+                    if chart.adjustment.retry_failed() {
+                        ctx.request_repaint();
+                    } else {
+                        chart.fetch(chart.timeframe_in(shared), ctx);
+                    }
+                }
+            }
+            ErrorAction::UseExchangeHours => {
+                use local_charts_market_core::market::session::SessionMode::{Hours23, Hours24};
+                // A recovery action can never switch the chart to a different provider.
+                if self.charts.iter().any(|chart| {
+                    chart.id == chart_id
+                        && chart.shown_session == Hours24
+                        && chart.source.sessions(&chart.symbol).contains(&Hours23)
+                }) {
+                    let _ = self.set_session(chart_id, Hours23, ctx);
                 }
             }
             ErrorAction::OpenSettings(source) => {

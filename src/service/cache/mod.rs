@@ -12,9 +12,8 @@ pub mod lookup;
 
 use crate::service::for_source;
 use local_charts_market::error::ProviderError;
-use local_charts_market::venue::candles::TAIL_LIMIT;
+use local_charts_market::venue::candles::{CandleRequest, Span, TAIL_LIMIT};
 use local_charts_market::venue::info::Caching;
-#[cfg(test)]
 use local_charts_market_core::DataSource;
 use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
@@ -114,8 +113,78 @@ pub fn fetch(
     policy: Policy,
     fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
 ) -> Result<Vec<Kline>, ProviderError> {
-    let source = symbol.source();
-    let key = key(symbol, timeframe);
+    fetch_series(
+        symbol.source(),
+        key(symbol, timeframe),
+        limit,
+        policy,
+        true,
+        fetch,
+    )
+}
+
+/// Share only complete adjusted snapshots. Even one new distribution can rewrite the
+/// whole preceding series. An incremental patch would silently mix two price bases.
+pub(super) fn fetch_adjusted_daily(
+    request: &CandleRequest<'_>,
+    fetch: impl Fn() -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
+    let now = crate::clock::now_ms();
+    let bounds = match request.span {
+        Span::Latest(_) => None,
+        Span::Between {
+            start_ms, end_ms, ..
+        } => Some((start_ms, (end_ms < now).then_some(end_ms))),
+    };
+    let source = request.symbol.source();
+    let revision =
+        crate::service::keychain::api_keys::key_stamp(source).map(|stamp| stamp.revision);
+    let session = local_charts_market_core::market::session::local_day(now);
+    let key = format!(
+        "{}:dividends:{revision:?}:{session}:{bounds:?}",
+        key(request.symbol, request.timeframe)
+    );
+    fetch_series(
+        source,
+        key,
+        request.span.count().min(u32::MAX as usize) as u32,
+        Policy {
+            fresh: Duration::from_secs(30),
+        },
+        false,
+        |_| fetch(),
+    )
+}
+
+/// Join any in-flight fetch first, then replace the full opening page.
+/// A prior response (even one arriving after the request) or a cached
+/// tail cannot count as the result of a manual reload.
+pub(super) fn reload(
+    symbol: &VenueSymbol,
+    timeframe: Timeframe,
+    limit: u32,
+    fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
+    fetch_series(
+        symbol.source(),
+        key(symbol, timeframe),
+        limit,
+        Policy {
+            fresh: Duration::ZERO,
+        },
+        false,
+        fetch,
+    )
+}
+
+fn fetch_series(
+    source: DataSource,
+    key: String,
+    limit: u32,
+    policy: Policy,
+    patch_tail: bool,
+    fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
     let flight = {
         let mut held = held()
             .lock()
@@ -150,15 +219,21 @@ pub fn fetch(
         if age < policy.fresh {
             return Ok(newest(&candles, limit));
         }
-        if age < MAX_PATCH_AGE {
+        if patch_tail && age < MAX_PATCH_AGE {
             match fetch(TAIL_LIMIT) {
                 Ok(tail) => {
                     if let Some(merged) = patched(&candles, &tail) {
                         return Ok(store(&key, requested, merged, limit));
                     }
                 }
-                // Asking again whole would only spend the limit that was just refused.
-                Err(error) if error.is_rate_limited() => return Err(error),
+                // A longer request has the same rate limit and overnight entitlement.
+                Err(error)
+                    if error.is_rate_limited()
+                        || error.kind
+                            == local_charts_market::error::ErrorKind::OvernightUnavailable =>
+                {
+                    return Err(error);
+                }
                 // A window that holds no bar (a weekend) or a failed short request says nothing
                 // about the series: the whole fetch decides.
                 Err(_) => {}
@@ -251,6 +326,44 @@ mod tests {
     const LONG: Policy = Policy {
         fresh: Duration::from_secs(3_600),
     };
+
+    #[test]
+    fn adjusted_daily_is_shared_but_separate_from_regular_bars_and_historical_bounds() {
+        let symbol = VenueSymbol::new(DataSource::Yahoo, "DIVCACHE");
+        let day = Timeframe::DAY_1;
+        let request = CandleRequest::latest(&symbol, day, 10);
+        fetch(&symbol, day, 10, LONG, |_| Ok(series(100..110))).unwrap();
+        let adjusted = fetch_adjusted_daily(&request, || Ok(series(1..11))).unwrap();
+        assert_eq!(adjusted[0].close, 1.);
+        let shorter = CandleRequest::latest(&symbol, day, 3);
+        let hit =
+            fetch_adjusted_daily(&shorter, || panic!("the longer answer covers this")).unwrap();
+        assert_eq!(hit, adjusted[7..]);
+        let older = CandleRequest::between(&symbol, day, 0, 60, 3);
+        let older = fetch_adjusted_daily(&older, || Ok(series(3..6))).unwrap();
+        assert_eq!(older.last().unwrap().close, 5.);
+        let regular = fetch(&symbol, day, 10, LONG, |_| {
+            panic!("must preserve regular history")
+        })
+        .unwrap();
+        assert_eq!(regular[0].close, 100.);
+    }
+
+    #[test]
+    fn adjusted_daily_replaces_the_entire_expired_snapshot_after_an_ex_date() {
+        let source = DataSource::Yahoo;
+        let key = "Yahoo:adjusted-revision".to_owned();
+        fetch_series(source, key.clone(), 10, STALE, false, |_| {
+            Ok(series(10..20))
+        })
+        .unwrap();
+        let repriced = fetch_series(source, key, 10, STALE, false, |count| {
+            assert_eq!(count, 10, "a tail would leave stale pre-dividend prices");
+            Ok(series(1..11))
+        })
+        .unwrap();
+        assert_eq!(repriced[0].close, 1.);
+    }
 
     #[test]
     fn a_tail_that_reaches_the_series_replaces_its_end() {
@@ -400,6 +513,24 @@ mod tests {
         );
         assert!(refreshed.unwrap_err().is_rate_limited());
         assert_eq!(*asked.lock().unwrap(), [10, TAIL_LIMIT]);
+    }
+
+    #[test]
+    fn an_overnight_refusal_does_not_repeat_either_feed_or_serve_stale_24h_rows() {
+        use local_charts_market::error::ErrorKind;
+        use local_charts_market_core::market::session::SessionMode;
+        let market =
+            VenueSymbol::new(DataSource::Alpaca, "DENIED").in_session(SessionMode::Hours24);
+        fetch(&market, Timeframe::HOUR_1, 10, STALE, |_| Ok(series(0..10))).unwrap();
+        let error = fetch(&market, Timeframe::HOUR_1, 10, STALE, |count| {
+            assert_eq!(count, TAIL_LIMIT);
+            Err(ProviderError::new(
+                DataSource::Alpaca,
+                ErrorKind::OvernightUnavailable,
+            ))
+        })
+        .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::OvernightUnavailable);
     }
 
     #[test]

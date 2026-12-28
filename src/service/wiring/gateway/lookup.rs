@@ -14,8 +14,8 @@ use local_charts_market::ports::gateway::{
     BarFeed, Error, MarketDataKind, Price, PriceBasis, Share,
 };
 use local_charts_market_core::lock::lock;
-use local_charts_market_core::market::broker_asset;
 use local_charts_market_core::market::ibkr_listing::{self, Kind as AssetKind};
+use local_charts_market_core::market::{broker_asset, session};
 use std::time::{Duration, Instant};
 
 const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
@@ -25,9 +25,109 @@ const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
 pub(super) struct Search {
     generation: u64,
     sent: Option<Instant>,
-    last: Option<(String, Vec<Share>)>,
     futures: Cache,
 }
+/// Confirmed definitions, never prices. Keep completed requests out of
+/// the socket lock so every picker can answer even during another search.
+#[derive(Default)]
+pub(super) struct Directory {
+    pub(super) last_sent: Option<Instant>,
+    responses: std::collections::VecDeque<Symbols>,
+}
+
+struct Symbols {
+    query: String,
+    generation: u64,
+    expires: Instant,
+    trading_day: i64,
+    rows: Vec<Share>,
+}
+
+impl Directory {
+    const CAPACITY: usize = 128;
+    const LIFETIME: Duration = Duration::from_secs(15 * 60);
+
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    fn remember(&mut self, generation: u64, query: &str, rows: &[Share], now: Instant) {
+        let query = query.trim();
+        if query.len() > 128 || rows.len() > 256 {
+            return;
+        }
+        self.responses.retain(|s| {
+            s.generation == generation && s.expires > now && !s.query.eq_ignore_ascii_case(query)
+        });
+        // A chain is also cached by trading date in futures::Cache. Never
+        // let this directory hide an expiry or an overnight rollover.
+        let chain = rows
+            .iter()
+            .any(|r| matches!(r.kind, AssetKind::Future | AssetKind::ContinuousFuture));
+        self.responses.truncate(Self::CAPACITY - 1);
+        let ttl = if chain || rows.is_empty() {
+            Duration::from_secs(15)
+        } else {
+            Self::LIFETIME
+        };
+        self.responses.push_front(Symbols {
+            generation,
+            query: query.to_owned(),
+            expires: now + ttl,
+            trading_day: session::local_day(now_ms()),
+            rows: rows.to_vec(),
+        });
+    }
+
+    fn exact(&self, generation: u64, query: &str, now: Instant) -> Option<Vec<Share>> {
+        let day = session::local_day(now_ms());
+        self.responses
+            .iter()
+            .find(|s| {
+                s.generation == generation
+                    && s.expires > now
+                    && s.trading_day == day
+                    && s.query.eq_ignore_ascii_case(query.trim())
+            })
+            .map(|s| s.rows.clone())
+    }
+
+    pub(super) fn lookup(
+        &self,
+        generation: u64,
+        query: &str,
+        now: Instant,
+    ) -> Option<(Vec<Share>, bool)> {
+        if let Some(rows) = self.exact(generation, query, now) {
+            return Some((rows, true));
+        }
+        let prefix = query.trim().to_ascii_uppercase();
+        if prefix.is_empty() || prefix.starts_with('/') || prefix.ends_with('!') {
+            return None;
+        }
+        // A prefix may offer a listing but cannot prove that it is the
+        // whole answer. Never turn a partial result into a negative hit.
+        let mut seen = std::collections::HashSet::new();
+        let day = session::local_day(now_ms());
+        let rows: Vec<_> = self
+            .responses
+            .iter()
+            .filter(|s| s.generation == generation && s.expires > now && s.trading_day == day)
+            .flat_map(|s| &s.rows)
+            .filter(|r| {
+                !matches!(r.kind, AssetKind::Future | AssetKind::ContinuousFuture)
+                    && r.ticker
+                        .get(..prefix.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
+                    && seen.insert((r.kind, r.con_id))
+            })
+            .take(32)
+            .cloned()
+            .collect();
+        (!rows.is_empty()).then_some((rows, false))
+    }
+}
+
 /// How long a price may take to arrive.
 const PRICE_WITHIN: Duration = Duration::from_secs(3);
 /// How often concurrent quote streams in a batch are polled when multiple remain open.
@@ -190,9 +290,9 @@ fn matching_symbols(
             std::thread::sleep(remaining);
         }
     }
-    lane.last = None;
     gateway.call(|client| {
         lane.sent = Some(Instant::now());
+        lock(&gateway.directory).last_sent = lane.sent;
         client.matching_symbols(query)
     })
 }
@@ -209,8 +309,10 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
     if lane.generation != generation {
         lane.generation = generation;
         lane.sent = None;
-        lane.last = None;
         lane.futures = Cache::default();
+    }
+    if let Some(rows) = lock(&gateway.directory).exact(generation, raw_query, Instant::now()) {
+        return Ok(rows);
     }
     let requested_future = ibkr_listing::future_query(raw_query);
     if let Some(wanted) = requested_future
@@ -220,15 +322,8 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
         if gateway.generation() != generation {
             return Err(Error::Disconnected);
         }
+        lock(&gateway.directory).remember(generation, raw_query, &rows, Instant::now());
         return Ok(rows);
-    }
-    if let Some(sent) = lane.sent {
-        if let Some((held, results)) = &lane.last
-            && raw_query.eq_ignore_ascii_case(held)
-            && sent.elapsed() < Duration::from_secs(15)
-        {
-            return Ok(results.clone());
-        }
     }
     let mut families: Vec<Family> = requested_future.into_iter().map(Family::from).collect();
     let possible = ibkr_listing::possible_root(raw_query);
@@ -419,7 +514,7 @@ pub(super) fn search(gateway: &TwsGateway, raw_query: &str) -> Result<Vec<Share>
     if gateway.generation() != generation {
         return Err(Error::Disconnected);
     }
-    lane.last = Some((raw_query.to_owned(), shares.clone()));
+    lock(&gateway.directory).remember(generation, raw_query, &shares, Instant::now());
     Ok(shares)
 }
 
@@ -582,6 +677,8 @@ impl QuoteStream<'_> {
         Some(Price {
             ticker: self.ticker.to_owned(),
             last: price,
+            bid: self.bid,
+            ask: self.ask,
             previous_close,
             trade_at_ms,
             received_at_ms: now_ms,
@@ -600,14 +697,13 @@ fn apply_quote_tick(
     kind: TickType,
     price: f64,
 ) {
-    if !price.is_finite() || price <= 0.0 {
-        return;
-    }
+    let value = (price.is_finite() && price > 0.0).then_some(price);
     match kind {
-        TickType::Last | TickType::DelayedLast => *last = Some(price),
-        TickType::Bid | TickType::DelayedBid => *bid = Some(price),
-        TickType::Ask | TickType::DelayedAsk => *ask = Some(price),
-        TickType::Close | TickType::DelayedClose => *close = Some(price),
+        // A side withdrawn later in the same batch supersedes the earlier tick.
+        TickType::Bid | TickType::DelayedBid => *bid = value,
+        TickType::Ask | TickType::DelayedAsk => *ask = value,
+        TickType::Last | TickType::DelayedLast if value.is_some() => *last = value,
+        TickType::Close | TickType::DelayedClose if value.is_some() => *close = value,
         _ => {}
     }
 }
@@ -917,6 +1013,35 @@ mod tests {
             120.0,
         );
         assert_eq!((last, close), (Some(123.45), Some(120.0)));
+        for (kind, value) in [
+            (TickType::Bid, 123.44),
+            (TickType::Ask, 123.46),
+            (TickType::Ask, -1.0),
+        ] {
+            apply_quote_tick(&mut last, &mut bid, &mut ask, &mut close, kind, value);
+        }
+        let at = 1_794_580_200_000;
+        let stream = QuoteStream {
+            ticker: "AAPL",
+            subscription: None,
+            request: None,
+            reported_kind: Some(MarketDataKind::Realtime),
+            saw_delayed: false,
+            midpoint: false,
+            last,
+            bid,
+            ask,
+            close,
+            trade_at_ms: Some(at),
+            priced_at: None,
+            done: false,
+        };
+        assert!(stream.is_ready(), "do not wait for a missing side");
+        let quote = stream.into_price(at + 250).unwrap();
+        assert_eq!((quote.bid, quote.ask), (Some(123.44), None));
+        assert_eq!((quote.last, quote.previous_close), (123.45, Some(120.0)));
+        assert_eq!(quote.basis, PriceBasis::Trade);
+        assert_eq!(quote.trade_at_ms, Some(at));
     }
 
     #[test]

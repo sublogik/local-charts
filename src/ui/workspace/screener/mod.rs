@@ -1,7 +1,9 @@
 //! A stock screen over the current chart workspace. The host submits or stops work;
 //! the sheet only edits the parameters and reports a symbol selection.
 mod controls;
+mod heatmap;
 pub(crate) mod ma;
+mod query;
 pub mod screens;
 mod table;
 #[cfg(test)]
@@ -56,6 +58,7 @@ impl ScanDiff {
 pub struct View {
     snapshot: Option<controls::snapshot::Browser>,
     selection: table::Selection,
+    flashes: table::Flashes,
     screens: screens::Library,
     query: String,
     sort: table::Sort,
@@ -130,7 +133,11 @@ impl View {
         self.snapshot = None;
         self.desk = controls::Desk::default();
     }
+    pub fn completed_scan(&mut self, ctx: &egui::Context, key: u64, rows: &[Row]) {
+        self.flashes.complete(key, rows, ctx.input(|i| i.time));
+    }
     pub fn clear_filter(&mut self) {
+        self.flashes.cancel();
         self.selection = Default::default();
         self.ranked = table::Ranked::default();
         self.query.clear();
@@ -185,6 +192,9 @@ impl View {
         data: Input<'_>,
         saved_daily: Option<(bool, bool)>,
     ) -> Option<Action> {
+        if !prefs.flash_changes || data.daily {
+            self.flashes = Default::default();
+        }
         let mut prior = prefs.clone();
         let before_section = self.section;
         let before_name = self.screens.current.clone();
@@ -218,6 +228,7 @@ impl View {
             ui.set_clip_rect(ui.clip_rect().intersect(main));
             let bars = |ui: &mut Ui| {
                 action = controls::header(ui, prefs, &data, self);
+                controls::pins::show(ui, prefs, self);
                 self.desk.ribbon(ui, prefs, &mut self.filters_hidden);
                 controls::navigation(ui, self, prefs);
             };
@@ -309,7 +320,11 @@ impl View {
                 ui.centered_and_justified(|ui| {
                     ui.label(kit::text(text, 14.0, kit::MEDIUM, theme::text_secondary()));
                 });
-            } else if let Some(choice) = table::show(ui, displayed, self, prefs, data.flags) {
+            } else if let Some(choice) = if prefs.heatmap.visible {
+                heatmap::show(ui, &displayed, self, prefs, data.flags)
+            } else {
+                table::show(ui, displayed, self, prefs, data.flags)
+            } {
                 action = Some(choice);
             }
             action

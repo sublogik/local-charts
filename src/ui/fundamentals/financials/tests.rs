@@ -157,18 +157,19 @@ fn earnings_releases_show_though_the_figures_could_not_be_loaded() {
     let mut snapshot = snapshot();
     snapshot.facts.data = None;
     snapshot.facts.loading = false;
-    snapshot.facts.error = Some(degenview_fundamentals::Error::Cache("full".into()));
+    snapshot.facts.error = Some(degenview_fundamentals::Error::Cache("private/cache.db is full".into()));
     let mut screen = Screen::new(vec2(920.0, 700.0));
     let mut state = FinancialsState {
         page: Page::Earnings,
         ..FinancialsState::default()
     };
     let words = Screen::words(&draw_of(&mut screen, &mut state, &snapshot));
+    assert!(words.iter().all(|word| !word.contains("private/cache.db")));
     for expected in [
         "Jan 29, 2026",
         "Announcement",
         "10-K",
-        "Could not use the local cache: full",
+        "Local storage for company data is unavailable.",
     ] {
         assert!(words.iter().any(|word| word == expected), "{expected}");
     }

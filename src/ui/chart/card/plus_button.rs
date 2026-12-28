@@ -154,7 +154,7 @@ impl ChartCard {
                 canvas::horizontal(painter, (plot.left(), plot.right()), y, style.crosshair);
                 paint_value_tag(
                     painter,
-                    (plot.right(), layout.rect.right()),
+                    price_text::PriceAxis::new(plot, layout.rect),
                     y,
                     &label,
                     style,
@@ -163,6 +163,7 @@ impl ChartCard {
             }
         };
         let side = style.tag_half_height() * 2.0;
+        let left = plot.left() + side / 2. + 1.;
         let right = plot.right() - side / 2. - 1.;
         let x = ui.input(|i| {
             let m = i.modifiers;
@@ -174,6 +175,8 @@ impl ChartCard {
                 && let Some(pos) = i.pointer.hover_pos().filter(|p| layout.rect.contains(*p))
             {
                 pos.x.clamp(plot.left() + side / 2., right)
+            } else if style.scale_left {
+                left
             } else {
                 right
             }

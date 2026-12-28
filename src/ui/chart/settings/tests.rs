@@ -49,8 +49,7 @@ fn draw_in(
                     scale_mode: PriceScaleMode::Regular,
                     scale_inverted: false,
                     store: &store,
-                    events_errors: &[],
-                    calendar_failed: false,
+                    event_data: EventData::default(),
                 },
             );
         });
@@ -62,7 +61,7 @@ fn draw_in(
 fn coinmarketcap_charts_offer_only_the_pages_that_apply_to_them() {
     assert_eq!(
         Tab::for_market(DataSource::CoinMarketCap, "AAPL"),
-        [Tab::Appearance, Tab::Canvas]
+        [Tab::Appearance, Tab::Scales, Tab::Canvas]
     );
     // A prediction market draws a line: there is nothing for a script to run over.
     assert!(!Tab::for_market(DataSource::Polymarket, "AAPL").contains(&Tab::Scripts));
@@ -71,7 +70,15 @@ fn coinmarketcap_charts_offer_only_the_pages_that_apply_to_them() {
 
 #[test]
 fn the_events_page_is_offered_to_us_stocks_and_to_markets_of_currencies() {
-    assert_eq!(Tab::for_market(DataSource::Alpaca, "AAPL"), &Tab::ALL);
+    for source in [
+        DataSource::Ibkr,
+        DataSource::Schwab,
+        DataSource::Massive,
+        DataSource::Yahoo,
+        DataSource::Alpaca,
+    ] {
+        assert_eq!(Tab::for_market(source, "AAPL"), &Tab::ALL, "{source:?}");
+    }
     for (source, symbol, offered) in [
         (DataSource::Binance, "BTCUSDT", true),
         (DataSource::Oanda, "SPX500_USD", true),
@@ -83,6 +90,122 @@ fn the_events_page_is_offered_to_us_stocks_and_to_markets_of_currencies() {
         let tabs = Tab::for_market(source, symbol);
         assert_eq!(tabs.contains(&Tab::Events), offered, "{source:?} {symbol}");
     }
+}
+
+fn missing_event_sources() -> EventData {
+    use degenview_fundamentals::{Error, Provider};
+    let failed = |reason| EventStatus::Failed {
+        reason,
+        cached: false,
+    };
+    let actions = failed(Error::MissingCredentials(Provider::Alpaca));
+    EventData {
+        earnings: failed(Error::MissingContact),
+        dividends: actions.clone(),
+        splits: actions,
+        economic: EventStatus::Waiting,
+    }
+}
+
+#[test]
+fn event_setup_links_open_each_missing_source_once_on_an_ibkr_chart() {
+    use crate::ui::render_tests::Clicker;
+    let mut screen = Clicker::new(egui::vec2(900.0, 860.0));
+    let store = test_store();
+    let mut state = ChartSettingsState {
+        tab: Tab::Events,
+        ..Default::default()
+    };
+    let mut indicators = IndicatorConfig::default();
+    let mut card = ChartCard::default();
+    let mut actions = Vec::new();
+    {
+        let mut body = |ui: &mut egui::Ui| {
+            actions.extend(show(
+                ui.ctx(),
+                &mut state,
+                ChartSettingsContext {
+                    title: "AAPL · IBKR",
+                    symbol: "AAPL",
+                    source: DataSource::Ibkr,
+                    indicators: &mut indicators,
+                    card: &mut card,
+                    scale_mode: PriceScaleMode::Regular,
+                    scale_inverted: false,
+                    store: &store,
+                    event_data: missing_event_sources(),
+                },
+            ));
+        };
+        for _ in 0..4 {
+            screen.frame(Vec::new(), &mut body);
+        }
+        screen.save("events-settings-setup", &mut body);
+        for link in ["Set up SEC EDGAR", "Set up Alpaca"] {
+            assert_eq!(screen.rects_of(link).len(), 1, "{link}");
+            screen.click_text(link, &mut body);
+        }
+    }
+    assert_eq!(
+        actions,
+        [
+            ChartSettingsAction::OpenSecSettings,
+            ChartSettingsAction::OpenAlpacaSettings
+        ]
+    );
+    assert_eq!(
+        card.appearance().canvas.events,
+        crate::model::chart::events::EventMarkers::default()
+    );
+}
+
+#[test]
+fn disabled_sources_and_provider_failures_do_not_ask_for_an_unrelated_login() {
+    use crate::ui::render_tests::Clicker;
+    use degenview_fundamentals::{Error, Provider};
+    let mut screen = Clicker::new(egui::vec2(900.0, 860.0));
+    let store = test_store();
+    let mut state = ChartSettingsState {
+        tab: Tab::Events,
+        ..Default::default()
+    };
+    let mut indicators = IndicatorConfig::default();
+    let mut card = ChartCard::default();
+    card.appearance_mut().canvas.events.earnings = false;
+    let mut data = missing_event_sources();
+    data.dividends = EventStatus::Failed {
+        reason: Error::Network {
+            provider: Provider::Alpaca,
+            detail: "private network detail".into(),
+        },
+        cached: true,
+    };
+    data.splits = EventStatus::Empty;
+    let mut body = |ui: &mut egui::Ui| {
+        let _ = show(
+            ui.ctx(),
+            &mut state,
+            ChartSettingsContext {
+                title: "AAPL",
+                symbol: "AAPL",
+                source: DataSource::Yahoo,
+                indicators: &mut indicators,
+                card: &mut card,
+                scale_mode: PriceScaleMode::Regular,
+                scale_inverted: false,
+                store: &store,
+                event_data: data.clone(),
+            },
+        );
+    };
+    for _ in 0..4 {
+        screen.frame(Vec::new(), &mut body);
+    }
+    let words = screen.words().join(" ");
+    assert!(words.contains("Cached") && words.contains("No events"));
+    assert!(words.contains("Alpaca could not be reached."));
+    assert!(!words.contains("private network detail"));
+    assert!(!words.contains("Set up SEC EDGAR") && !words.contains("Set up Alpaca"));
 }
 
 #[test]
@@ -152,8 +275,7 @@ fn the_compare_page_lists_every_market_however_many_and_says_what_is_wrong_with_
                     scale_mode: PriceScaleMode::Percent,
                     scale_inverted: false,
                     store: &store,
-                    events_errors: &[],
-                    calendar_failed: false,
+                    event_data: EventData::default(),
                 },
             );
         });
@@ -325,8 +447,7 @@ fn appearance_text(source: DataSource) -> String {
                     scale_mode: PriceScaleMode::Regular,
                     scale_inverted: false,
                     store: &store,
-                    events_errors: &[],
-                    calendar_failed: false,
+                    event_data: EventData::default(),
                 },
             );
         });
@@ -433,7 +554,7 @@ fn a_candle_chart_has_one_set_of_colours_and_a_line_chart_keeps_its_own() {
     assert!(candles.contains("Chart type") && candles.contains("Preview"));
     // Rows below the fold are culled in a small test window, so look at the first one.
     assert!(
-        candles.contains("Show candle bodies."),
+        candles.contains("Body"),
         "the type's own settings: {candles}"
     );
     assert!(!candles.contains("Bullish candle") && !candles.contains("Bearish candle"));
@@ -441,6 +562,63 @@ fn a_candle_chart_has_one_set_of_colours_and_a_line_chart_keeps_its_own() {
     let line = appearance_text(DataSource::CoinMarketCap);
     assert!(line.contains("Line up") && line.contains("Reset Colors"));
     assert!(!line.contains("Chart type"));
+}
+
+#[test]
+#[ignore = "writes chart sheet images for review"]
+fn gallery_of_chart_settings() {
+    use super::appearance::AxisPage;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    if gallery_dir().is_none() {
+        return;
+    }
+    for (name, tab, axis, w, h) in [
+        ("look", Tab::Appearance, AxisPage::Price, 1000., 760.),
+        ("narrow", Tab::Appearance, AxisPage::Price, 496., 680.),
+        ("status", Tab::StatusLine, AxisPage::Price, 1000., 760.),
+        ("indicators", Tab::Indicators, AxisPage::Price, 1000., 760.),
+        ("price", Tab::Scales, AxisPage::Price, 1000., 760.),
+        ("labels", Tab::Scales, AxisPage::Labels, 1000., 760.),
+        ("time", Tab::Scales, AxisPage::Time, 1000., 760.),
+        ("canvas", Tab::Canvas, AxisPage::Price, 1000., 760.),
+        ("events", Tab::Events, AxisPage::Price, 1000., 760.),
+        ("small", Tab::Indicators, AxisPage::Price, 376., 520.),
+    ] {
+        let mut screen = Screen::new(egui::vec2(w, h));
+        let mut state = ChartSettingsState {
+            tab,
+            axis,
+            ..Default::default()
+        };
+        let mut card = ChartCard::default();
+        let mut indicators = IndicatorConfig {
+            visible_volume_profile: true,
+            show_volume: true,
+            ..Default::default()
+        };
+        let mut last = None;
+        let store = test_store();
+        for _ in 0..4 {
+            last = Some(screen.run(Vec::new(), |ui| {
+                let _ = show(
+                    ui.ctx(),
+                    &mut state,
+                    ChartSettingsContext {
+                        title: "NVDA",
+                        symbol: "NVDA",
+                        source: DataSource::Ibkr,
+                        indicators: &mut indicators,
+                        card: &mut card,
+                        scale_mode: PriceScaleMode::Regular,
+                        scale_inverted: false,
+                        store: &store,
+                        event_data: missing_event_sources(),
+                    },
+                );
+            }));
+        }
+        screen.save(&format!("sheet-{name}"), last.unwrap());
+    }
 }
 
 /// The Scripts page as a picture. Run by hand with `DEGENVIEW_GALLERY_DIR` set.
@@ -488,8 +666,7 @@ fn gallery_of_the_scripts_page() {
                         scale_mode: PriceScaleMode::Regular,
                         scale_inverted: false,
                         store: &store,
-                        events_errors: &[],
-                        calendar_failed: false,
+                        event_data: EventData::default(),
                     },
                 );
             }));
@@ -606,8 +783,7 @@ fn gallery_of_the_compare_page() {
                         scale_mode: mode,
                         scale_inverted: false,
                         store: &store,
-                        events_errors: &[],
-                        calendar_failed: false,
+                        event_data: EventData::default(),
                     },
                 );
             }));
@@ -635,6 +811,8 @@ fn every_page_draws_in_the_pseudo_locale() {
             ("scripts", Tab::Scripts),
             ("compare", Tab::Overlays),
             ("appearance", Tab::Appearance),
+            ("scales", Tab::Scales),
+            ("status", Tab::StatusLine),
             ("canvas", Tab::Canvas),
         ] {
             let mut screen = Screen::new(egui::vec2(820.0, 900.0));
@@ -663,8 +841,7 @@ fn every_page_draws_in_the_pseudo_locale() {
                                 scale_mode: PriceScaleMode::Regular,
                                 scale_inverted: false,
                                 store: &store,
-                                events_errors: &[],
-                                calendar_failed: false,
+                                event_data: EventData::default(),
                             },
                         );
                     }));
@@ -720,8 +897,7 @@ fn escape_in_a_number_field_leaves_the_field_before_the_sheet() {
                     scale_mode: PriceScaleMode::Regular,
                     scale_inverted: false,
                     store: &store,
-                    events_errors: &[],
-                    calendar_failed: false,
+                    event_data: EventData::default(),
                 },
             ));
         });
@@ -762,7 +938,7 @@ fn escape_in_a_number_field_leaves_the_field_before_the_sheet() {
 fn a_nested_status_line_switch_shares_its_parents_card_and_left_edge() {
     use crate::ui::render_tests::Screen;
 
-    let mut screen = Screen::new(egui::vec2(620.0, 460.0));
+    let mut screen = Screen::new(egui::vec2(620.0, 1000.0));
     let mut card = ChartCard::default();
     let mut last = None;
     for _ in 0..4 {
@@ -783,6 +959,27 @@ fn a_nested_status_line_switch_shares_its_parents_card_and_left_edge() {
     screen.save("status-line-page", last);
 }
 
+#[test]
+fn status_line_format_picker_restores_a_hidden_title_without_resetting_other_choices() {
+    use crate::model::chart::canvas::TitleFormat;
+    use crate::ui::render_tests::Clicker;
+    let mut card = ChartCard::default();
+    card.appearance_mut().canvas.status_line.symbol_title = false;
+    card.appearance_mut().canvas.status_line.exchange = false;
+    let mut screen = Clicker::new(egui::vec2(570., 930.));
+    let mut page = |ui: &mut egui::Ui| super::status_line::page(ui, &mut card);
+    for _ in 0..3 {
+        screen.frame(vec![], &mut page);
+    }
+    screen.click_text("Name", &mut page);
+    screen.save("status-line-title-format", &mut page);
+    screen.click_text("Symbol and name", &mut page);
+    let status = card.appearance().canvas.status_line;
+    assert_eq!(status.title_format, TitleFormat::SymbolAndName);
+    assert!(status.symbol_title);
+    assert!(!status.exchange);
+}
+
 /// The switches of the Status line page work wherever they sit: the nested one toggles while
 /// the one above it is on, and is dead while it is off.
 #[test]
@@ -790,7 +987,7 @@ fn the_nested_status_line_switch_answers_only_while_titles_are_on() {
     use crate::model::chart::canvas::StatusItem;
     use crate::ui::render_tests::Screen;
 
-    let mut screen = Screen::new(egui::vec2(620.0, 460.0));
+    let mut screen = Screen::new(egui::vec2(620.0, 1000.0));
     let mut card = ChartCard::default();
     let mut frame =
         |card: &mut ChartCard, events| screen.run(events, |ui| super::status_line::page(ui, card));
@@ -820,12 +1017,25 @@ fn the_nested_status_line_switch_answers_only_while_titles_are_on() {
         frame(card, vec![button(false)]);
     };
     let shows = |card: &ChartCard, item| card.appearance().canvas.shows(item);
-    let (session, titles, inputs) = (switches[2], switches[3], switches[4]);
-    assert!(shows(&card, StatusItem::MarketSession));
-    click(&mut card, session);
-    assert!(!shows(&card, StatusItem::MarketSession));
-    click(&mut card, session);
-    assert!(shows(&card, StatusItem::MarketSession));
+    let switch = |item| switches[StatusItem::ALL.iter().position(|&i| i == item).unwrap()];
+    for item in [
+        StatusItem::SymbolTitle,
+        StatusItem::Logo,
+        StatusItem::Interval,
+        StatusItem::Exchange,
+        StatusItem::ChartValues,
+        StatusItem::Volume,
+        StatusItem::DayChange,
+        StatusItem::MarketSession,
+        StatusItem::TradeButtons,
+    ] {
+        let original = shows(&card, item);
+        click(&mut card, switch(item));
+        assert_ne!(shows(&card, item), original, "{item:?}");
+        click(&mut card, switch(item));
+        assert_eq!(shows(&card, item), original, "{item:?}");
+    }
+    let (titles, inputs) = (switch(StatusItem::Titles), switch(StatusItem::Inputs));
 
     click(&mut card, inputs);
     assert!(!shows(&card, StatusItem::Inputs));

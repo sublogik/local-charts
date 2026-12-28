@@ -46,6 +46,9 @@ pub(super) enum Snapshot {
     Drawings(DrawingPatch),
     /// The applied built-in indicators.
     BuiltIns(IndicatorConfig),
+    /// Group legend operations restore the mixed state of the whole selection.
+    Legend(bool),
+    ChartPreference(crate::model::chart::canvas::MenuPreference),
     /// The scripts on the chart.
     Scripts(Vec<crate::model::pine::instance::PineInstance>),
     /// The market the chart showed before it was replaced. Putting it back reloads the candles.
@@ -60,7 +63,10 @@ pub(super) enum Snapshot {
     },
     /// What part of the chart was on screen before a Zoom In or Zoom out, and which way applying it
     /// takes Zoom out's history (a zoom is undone by going back; its inverse goes forward).
-    View { step: ViewStep, direction: ViewMove },
+    View {
+        step: ViewStep,
+        direction: ViewMove,
+    },
     /// Several of the above restored together: one step for a change that touched them all
     /// (Remove indicators takes the compared markets with it).
     All(Vec<Snapshot>),
@@ -166,6 +172,14 @@ impl Snapshot {
             }
             Self::BuiltIns(config) => {
                 Self::BuiltIns(std::mem::replace(&mut chart.indicators, config))
+            }
+            Self::ChartPreference(change) => {
+                Self::ChartPreference(change.swap(&mut chart.chart.appearance_mut().canvas))
+            }
+            Self::Legend(collapsed) => {
+                let previous = chart.chart.legend_collapsed();
+                chart.chart.set_legend_collapsed(collapsed);
+                Self::Legend(previous)
             }
             Self::Session(session) => Self::Session(std::mem::replace(&mut chart.session, session)),
             Self::Scripts(mut scripts) => {
@@ -274,6 +288,34 @@ impl UndoHistory {
         for entry in self.undo.iter_mut().chain(self.redo.iter_mut()) {
             for (_, snapshot) in &mut entry.parts {
                 snapshot.take_saved_script(saved);
+            }
+        }
+    }
+
+    /// Actual edits in the current chart's undo history. Unedited and forgotten
+    /// drawings have no rank. A symbol switch already retires its drawing steps.
+    pub(super) fn drawing_recency(
+        &self,
+        chart_id: u64,
+        out: &mut std::collections::HashMap<u64, usize>,
+    ) {
+        fn add(snapshot: &Snapshot, step: usize, out: &mut std::collections::HashMap<u64, usize>) {
+            match snapshot {
+                Snapshot::Drawings(patch) => out.extend(patch.edited_ids().map(|id| (id, step))),
+                Snapshot::All(parts) => {
+                    for part in parts {
+                        add(part, step, out);
+                    }
+                }
+                _ => (),
+            }
+        }
+        out.clear();
+        for (step, entry) in self.undo.iter().enumerate() {
+            for (id, snapshot) in &entry.parts {
+                if *id == chart_id {
+                    add(snapshot, step, out);
+                }
             }
         }
     }
@@ -432,13 +474,24 @@ impl ChartWorkspace {
         }
         // The chart has to know the tab's layout and show what others shared before it edits.
         self.follow_shared_drawings();
+        if let Some(commands) = self.guard_feed_change(chart_id, commands) {
+            self.commit_drawing_commands(chart_id, commands);
+        }
+    }
+
+    /// Called only after any required cross-feed confirmation was accepted.
+    pub(super) fn commit_drawing_commands(
+        &mut self,
+        chart_id: u64,
+        commands: Vec<DrawingCommand>,
+    ) -> bool {
         // The toolbar's restyle (and Paste style) sets what the tool's next drawing looks like.
         self.remember_restyle(commands.iter().filter_map(|command| match command {
             DrawingCommand::Style { drawing, .. } => Some(drawing),
             _ => None,
         }));
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
-            return;
+            return false;
         };
         let restyled = restyled_drawing(&commands);
         let now = Instant::now();
@@ -455,23 +508,59 @@ impl ChartWorkspace {
         if let Some(shared) = chart.drawings.apply(&market, commands) {
             // A restyle that follows another of the same drawing moments ago is part of it.
             let step = if merge {
-                if let Some(drawing) = chart.drawings.iter().find(|d| Some(d.id()) == restyled) {
-                    self.history.extend_restyle(drawing);
-                }
                 None
             } else {
                 DrawingPatch::between(&before, &chart.drawings.without_rulers())
                     .map(|step| step.moving(moved).renumbering(shared.renumbered.clone()))
             };
+            if !self.publish_shared(shared) {
+                self.rollback_drawing_edit(chart_id, step.as_ref());
+                return false;
+            }
+            if merge
+                && let Some(drawing) = self
+                    .charts
+                    .iter()
+                    .find(|chart| chart.id == chart_id)
+                    .and_then(|chart| {
+                        chart
+                            .drawings
+                            .iter()
+                            .find(|drawing| Some(drawing.id()) == restyled)
+                    })
+            {
+                self.history.extend_restyle(drawing);
+            }
             self.history.record_drawing_edit(
                 chart_id,
                 step.map(Snapshot::Drawings),
                 restyled.map(|id| (id, now)),
             );
-            self.publish_shared(shared);
-        } else if restyled.is_none() {
-            self.history.end_restyle_run();
+            true
+        } else {
+            if restyled.is_none() {
+                self.history.end_restyle_run();
+            }
+            false
         }
+    }
+
+    /// A failed write must leave local and shared members of an edit together.
+    /// Replay the inverse before refreshing the old, still intact shared rows.
+    /// A merged restyle affects only that shared row, so it needs no inverse.
+    fn rollback_drawing_edit(
+        &mut self,
+        chart_id: u64,
+        step: Option<&DrawingPatch>,
+    ) -> Option<DrawingPatch> {
+        let chart = self.charts.iter_mut().find(|chart| chart.id == chart_id)?;
+        let market = chart.drawing_market();
+        let restored = step
+            .and_then(|step| chart.drawings.revert(&market, step))
+            .map(|(inverse, _)| inverse);
+        chart.drawings.fed = None;
+        self.follow_shared_drawings();
+        restored
     }
 
     /// Puts the view a zoom left on the undo stack: Zoom In and Zoom out are steps like any edit,
@@ -592,6 +681,34 @@ impl ChartWorkspace {
             let Some(entry) = self.history.pop(undoing) else {
                 return;
             };
+            // An invisible peer is not a deletion. Undoing a change of scope
+            // must never overwrite a newer original with an old hidden copy,
+            // nor accidentally undo an earlier edit instead.
+            let hidden = entry.parts.iter().any(|(chart_id, before)| {
+                let Snapshot::Drawings(step) = before else {
+                    return false;
+                };
+                let Some(chart) = self.charts.iter().find(|chart| chart.id == *chart_id) else {
+                    return false;
+                };
+                let market = chart.drawing_market();
+                step.affected().any(|id| {
+                    chart.drawings.from_another_feed(&market, id)
+                        && !chart
+                            .drawings
+                            .iter()
+                            .any(|drawing| drawing.stored_id() == id)
+                        && self.shared.contains(id)
+                })
+            });
+            if hidden {
+                if !self.shared.match_us_stocks {
+                    // Keep this step available if the user switches matching on again.
+                    self.history.push_inverse(!undoing, entry);
+                }
+                self.layout.report(crate::i18n::tr!("This edit includes a drawing hidden on another feed. Check your drawing sync settings.").to_owned());
+                return;
+            }
             let mut inverse = Vec::new();
             let mut reloads = Vec::new();
             for (chart_id, before) in entry.parts {
@@ -606,8 +723,20 @@ impl ChartWorkspace {
                 if changes_market {
                     reloads.push(chart_id);
                 }
+                if !self.publish_shared(shared) {
+                    // Each drawing edit is one step on one chart. Keep it on
+                    // the same stack so retrying after a write failure works.
+                    if let Snapshot::Drawings(step) = after
+                        && let Some(restored) = self.rollback_drawing_edit(chart_id, Some(&step))
+                    {
+                        self.history.push_inverse(
+                            !undoing,
+                            UndoEntry::of(chart_id, Snapshot::Drawings(restored)),
+                        );
+                    }
+                    return;
+                }
                 inverse.push((chart_id, after));
-                self.publish_shared(shared);
             }
             if inverse.is_empty() {
                 continue;
@@ -638,8 +767,12 @@ impl ChartWorkspace {
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             let mut shared = SharedChanges::default();
             let reloads = before.changes_market();
-            before.swap_into(chart, &mut shared);
-            self.publish_shared(shared);
+            let inverse = before.swap_into(chart, &mut shared);
+            if !self.publish_shared(shared)
+                && let Some(Snapshot::Drawings(step)) = inverse
+            {
+                self.rollback_drawing_edit(chart_id, Some(&step));
+            }
             if reloads {
                 self.reload_market(chart_id, ctx);
             }
@@ -827,6 +960,33 @@ mod tests {
         assert_eq!(restyled_drawing(&[style.clone(), style]), None);
         assert_eq!(restyled_drawing(&[DrawingCommand::Remove(3)]), None);
         assert_eq!(restyled_drawing(&[]), None);
+    }
+
+    #[test]
+    fn object_tree_recency_uses_only_available_edits_on_the_current_chart() {
+        let mut workspace = empty_workspace(8);
+        let chart = chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        let other = chart_with_drawings(&mut workspace, "ETHUSDT", &[4]);
+        let mut edits = std::collections::HashMap::new();
+        workspace.apply_drawing_commands(chart, vec![DrawingCommand::Add(rectangle(2, 500))]);
+        workspace.apply_drawing_commands(other, vec![DrawingCommand::Add(rectangle(5, 900))]);
+        workspace.apply_drawing_commands(
+            chart,
+            vec![DrawingCommand::Replace {
+                id: 1,
+                drawing: rectangle(1, 1000),
+            }],
+        );
+        workspace.history.drawing_recency(chart, &mut edits);
+        assert_eq!(edits.len(), 2);
+        assert!(edits[&1] > edits[&2]);
+        workspace.undo(&egui::Context::default());
+        workspace.history.drawing_recency(chart, &mut edits);
+        assert_eq!(edits.len(), 1);
+        assert!(edits.contains_key(&2));
+        workspace.history.drawing_recency(other, &mut edits);
+        assert_eq!(edits.len(), 1);
+        assert!(edits.contains_key(&5));
     }
 
     #[test]

@@ -23,6 +23,7 @@ pub(super) fn input(harness: &Harness, include_trading: bool) -> SnapshotInput<'
         replay_active: harness.replay_active,
         countdown: harness.card.countdown,
         extended: harness.card.shown_extended_quote(),
+        broker_levels: harness.card.shown_broker_levels(),
         include_trading,
         frame: SnapshotFrame::default(),
     }
@@ -249,12 +250,12 @@ fn a_chart_not_on_screen_snapshots_in_its_types_own_colours() {
 fn same_as_live(harness: &mut Harness, include_trading: bool) {
     let (mut live, rect) = settled(harness);
     let mut pictured = snapshot_shapes(harness, rect, include_trading);
-    // The legend's folding toggle is a control, which a picture leaves out. What else lies
-    // wholly inside its corner is left out of both.
-    if let Some(toggle) = harness.card.legend_toggle {
-        let toggle = toggle.expand(1.0);
+    // Legend buttons, including the eye beside each hidden study, belong only to the live chart. Ignore
+    // only shapes wholly within the backplate actually painted in the live frame.
+    for controls in &harness.card.legend_controls {
+        let controls = controls.expand(1.0);
         let outside =
-            |shape: &ClippedShape| !toggle.contains_rect(shape.shape.visual_bounding_rect());
+            |shape: &ClippedShape| !controls.contains_rect(shape.shape.visual_bounding_rect());
         live.retain(outside);
         pictured.retain(outside);
     }
@@ -326,6 +327,10 @@ pub(super) fn trend_line() -> Drawing {
 fn built_in_indicators_snapshot_as_they_draw() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.indicators = everything_on();
+    same_as_live(&mut harness, false);
+    harness.indicators.visible_volume_profile = true;
+    same_as_live(&mut harness, false);
+    harness.indicators.hide_volume_profile = true;
     same_as_live(&mut harness, false);
 }
 
@@ -646,7 +651,23 @@ fn a_cell_tooltip_shows_on_hover_in_the_live_chart_and_never_in_a_snapshot() {
 
 #[test]
 fn script_panes_snapshot_as_they_draw() {
-    same_as_live(&mut with_panes(ChartCanvas::default()), false);
+    let mut harness = with_panes(ChartCanvas::default());
+    same_as_live(&mut harness, false);
+    let geometry = |harness: &Harness| {
+        harness
+            .card
+            .snapshot_geometry(&input(harness, false), SIZE, 1.0)
+            .unwrap()
+    };
+    let right = geometry(&harness);
+    harness.card.appearance_mut().canvas.scale_left = true;
+    same_as_live(&mut harness, false);
+    let left = geometry(&harness);
+    // Selecting a portion of the image uses the measured plot, not the card's origin.
+    assert!(left.axis_width > 0.0);
+    assert!((left.axis_width - right.axis_width).abs() < 0.01);
+    assert!((left.view.plot.left() - right.view.plot.left() - left.axis_width).abs() < 0.01);
+    assert!((left.view.plot.width() - right.view.plot.width()).abs() < 0.01);
 }
 
 // MARK: Account and alerts

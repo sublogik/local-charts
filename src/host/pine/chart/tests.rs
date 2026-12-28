@@ -49,6 +49,7 @@ fn frame<'a>(bars: &'a [Kline], symbol: &SymbolInfo) -> ChartFrame<'a> {
     ChartFrame {
         bars,
         series: Series {
+            adjusted_history: None,
             symbol: symbol.clone(),
             timeframe: None,
             construction: None,
@@ -683,4 +684,106 @@ fn a_late_first_history_plot_only_previews_unchanged_closed_bars() {
     let run = runs.runs.get_mut(&1).unwrap();
     run.preview_history((*plot).clone(), original, &current);
     assert!(run.preview.is_none());
+}
+
+#[test]
+fn moving_tables_restyles_without_restarting_or_mutating_the_script() {
+    let ctx = egui::Context::default();
+    let bars = hourly(10);
+    let symbol = symbol();
+    let chart = frame(&bars, &symbol);
+    let mut runs = ChartRuns::default();
+    let source = "//@version=6\nindicator(\"Panel\", overlay=true)\nvar t = table.new(position.top_right, 1, 1)\nif barstate.islast\n    table.cell(t, 0, 0, \"Ready\")\nplot(close)\n";
+    let mut instances = [PineInstance::new(7, None, "Panel", source)];
+    let original = wait_for_plots(&mut runs, &chart, &instances);
+    let generation = runs.generation_for_tests(7);
+    assert_eq!(original.tables.len(), 1);
+    instances[0].tables_below = true;
+    let moved = runs.update(&ctx, &chart, &instances);
+    assert_eq!(moved.len(), 1);
+    assert!(moved[0].0.tables.is_empty());
+    assert_eq!(moved[0].0.plots, original.plots);
+    assert_eq!(runs.output(7).unwrap().tables[0].cells[0].text, "Ready");
+    assert!(
+        runs.last_outputs(&instances, &chart.series, &bars)[0]
+            .0
+            .tables
+            .is_empty()
+    );
+    instances[0].tables_below = false;
+    assert_eq!(
+        runs.last_outputs(&instances, &chart.series, &bars)[0]
+            .0
+            .tables
+            .len(),
+        1
+    );
+    let restored = runs.update(&ctx, &chart, &instances);
+    assert_eq!(restored[0].0.tables.len(), 1);
+    assert_eq!(runs.generation_for_tests(7), generation);
+}
+
+#[test]
+fn company_data_restarts_only_readers_and_obeys_publication_and_instrument_boundaries() {
+    use degenview_fundamentals::{Dataset, MetricId, PeriodKind, Slot, Snapshot, testing};
+    use local_charts_market_core::{DataSource, InstrumentId};
+    let facts = testing::annual_facts(&[("Revenues", &[(2022, 80.), (2023, 100.)])]);
+    let next = facts.series(MetricId::Revenue, PeriodKind::Year)[1]
+        .first
+        .public_ms;
+    let snapshot = Snapshot {
+        facts: Slot {
+            data: Some(Dataset {
+                value: Arc::new(facts),
+                fetched_at_ms: next + 1,
+            }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bars = hourly(3);
+    for bar in &mut bars {
+        bar.open_time += next - 3_600_000;
+        bar.close_time += next - 3_600_000;
+    }
+    let instrument = InstrumentId::new(DataSource::Ibkr, "AAPL");
+    let stock = SymbolInfo {
+        ticker: instrument.symbol.clone(),
+        ticker_id: format!(
+            "{}:{}",
+            instrument.source.watchlist_slug(),
+            instrument.symbol
+        ),
+        kind: "stock".into(),
+        ..symbol()
+    };
+    let chart = frame_in(&bars, &stock, Timeframe::HOUR_1);
+    let reads = r#"//@version=6
+indicator("Statements")
+plot(request.financial(syminfo.tickerid, "TOTAL_REVENUE", "FY"))"#;
+    let instances = [
+        PineInstance::new(1, None, "Plain", PLAIN),
+        PineInstance::new(2, None, "Reader", reads),
+    ];
+    let mut runs = ChartRuns::default();
+    wait(&mut runs, &chart, &instances, 1);
+    wait(&mut runs, &chart, &instances, 2);
+    let plain = runs.runs[&1].epoch;
+    let reader = runs.runs[&2].epoch;
+    runs.set_company(&instrument, Some(&snapshot));
+    wait(&mut runs, &chart, &instances, 2);
+    assert_eq!(runs.runs[&1].epoch, plain);
+    assert_ne!(runs.runs[&2].epoch, reader);
+    assert_eq!(
+        runs.output(2).unwrap().plots[0].values,
+        [Some(80.), Some(100.), Some(100.)]
+    );
+    runs.set_company(&instrument, Some(&snapshot.clone()));
+    assert!(runs.output(2).is_some());
+    runs.set_company(
+        &InstrumentId::new(DataSource::Ibkr, "MSFT"),
+        Some(&snapshot),
+    );
+    assert!(runs.company_for(&stock, reads).is_none());
+    assert!(runs.output(2).is_none());
 }

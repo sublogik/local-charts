@@ -1,6 +1,362 @@
 {
   "versions": [
     {
+      "version": "1.7.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Charts refresh automatically after IB Gateway or Trader Workstation reconnects. Open tabs keep their drawings, indicators and zoom.",
+            "de": "Charts werden nach dem Wiederverbinden von IB Gateway oder Trader Workstation automatisch aktualisiert. Zeichnungen, Indikatoren und Zoom bleiben in offenen Tabs erhalten.",
+            "es": "Los gráficos se actualizan al reconectarse IB Gateway o Trader Workstation. Las pestañas abiertas conservan los dibujos, los indicadores y el zoom.",
+            "hi": "IB Gateway या Trader Workstation के दोबारा जुड़ते ही चार्ट अपने आप रीफ़्रेश होते हैं। खुले टैब में ड्रॉइंग, इंडिकेटर और ज़ूम बने रहते हैं।",
+            "pl": "Wykresy odświeżają się po ponownym połączeniu IB Gateway lub Trader Workstation. Otwarte karty zachowują rysunki, wskaźniki i powiększenie.",
+            "ru": "Графики обновляются автоматически после восстановления соединения с IB Gateway или Trader Workstation. Рисунки, индикаторы и масштаб открытых вкладок сохраняются.",
+            "zh": "IB Gateway 或 Trader Workstation 重新连接后，图表会自动刷新。已打开的标签页会保留绘图、指标和缩放比例。",
+            "zh-Hant": "IB Gateway 或 Trader Workstation 重新連線後，圖表會自動更新。已開啟的分頁會保留繪圖、指標與縮放比例。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Choose a primary search feed and up to two backups. Enter waits for an exact ticker in that order. Preload recent and popular IBKR stocks while connected.",
+            "de": "Wähle eine Hauptquelle für die Suche und bis zu zwei Ersatzquellen. Die Eingabetaste wartet in dieser Reihenfolge auf den exakten Treffer. Bei Verbindung lassen sich zuletzt genutzte und beliebte IBKR-Aktien vorladen.",
+            "es": "Elige una fuente de búsqueda principal y hasta dos alternativas. Intro espera una coincidencia exacta en ese orden. Con conexión puedes precargar acciones recientes y populares de IBKR.",
+            "hi": "खोज के लिए मुख्य फ़ीड और दो तक वैकल्पिक फ़ीड चुनें। Enter इसी क्रम में सटीक टिकर की प्रतीक्षा करता है। जुड़े रहने पर हाल के और लोकप्रिय IBKR शेयर पहले से लोड करें।",
+            "pl": "Wybierz główne źródło wyszukiwania i do dwóch zapasowych. Enter czeka na dokładne dopasowanie symbolu w tej kolejności. Po połączeniu możesz wcześniej wczytać ostatnie i popularne akcje IBKR.",
+            "ru": "Выберите основной источник поиска и до двух резервных. Enter ждёт точного совпадения тикера в этом порядке. При подключении можно загружать заранее недавние и популярные акции IBKR.",
+            "zh": "可选择首选搜索数据源和最多两个备用源。按 Enter 会依序等待完全匹配的代码。连接后可预加载近期和热门 IBKR 股票。",
+            "zh-Hant": "可選擇主要搜尋資料源及最多兩個備用來源。按 Enter 會依序等候完全相符的代號。連線後可預先載入近期和熱門 IBKR 股票。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "Apply indicator edits to one chart, a selection or the whole layout. Save multiple presets per indicator and choose which one follows you across templates.",
+            "de": "Übernimm Änderungen an Indikatoren für einen Chart, eine Auswahl oder das ganze Layout. Speichere mehrere Vorgaben pro Indikator und wähle eine für alle Vorlagen.",
+            "es": "Aplica los cambios de un indicador a un gráfico, a una selección o a todo el diseño. Guarda varios ajustes por indicador y elige cuál usar entre plantillas.",
+            "hi": "एक चार्ट, चुने हुए चार्टों या पूरे लेआउट में इंडिकेटर की सेटिंग बदलें। हर इंडिकेटर के कई प्रीसेट सहेजें और अलग-अलग टेम्पलेट में लागू होने वाला प्रीसेट चुनें।",
+            "pl": "Zastosuj zmiany wskaźnika do jednego wykresu, wybranych wykresów lub całego układu. Zapisz kilka zestawów ustawień i wybierz, który obowiązuje w różnych szablonach.",
+            "ru": "Меняйте настройки индикатора на одном графике, выбранных графиках или во всём макете. Сохраните несколько наборов для индикатора и выберите общий для разных шаблонов.",
+            "zh": "可将指标修改应用到单个图表、所选图表或整个布局。每个指标可保存多个预设，并指定跨模板使用的首选预设。",
+            "zh-Hant": "可將指標變更套用至單一圖表、所選圖表或整個版面配置。每個指標可儲存多個預設，並指定跨範本使用的偏好預設。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "With Auto on, drag horizontally while prices fit the visible bars. Drag the price scale to pan freely. Double-click the scale to restore Auto, or choose free panning for any charts.",
+            "de": "Mit Auto verschiebst du horizontal und die Preise passen sich an die sichtbaren Balken an. Ziehe die Preisskala für freies Verschieben. Doppelklick stellt Auto wieder her. Freies Verschieben lässt sich pro Chart aktivieren.",
+            "es": "Con Auto, arrastra en horizontal y la escala se adapta a las barras visibles. Arrastra la escala para moverte libremente. Haz doble clic para volver a Auto o elige el desplazamiento libre en los gráficos que quieras.",
+            "hi": "ऑटो में दाएँ-बाएँ खिसकाने पर पैमाना दिख रही बार के अनुसार बदलता है। किसी भी दिशा में खिसकाने के लिए मूल्य पैमाना खींचें। ऑटो के लिए डबल-क्लिक करें या चुने हुए चार्टों के लिए स्वतंत्र पैन चुनें।",
+            "pl": "W trybie Auto przesuwaj wykres w poziomie, a skala dopasuje się do słupków. Przeciągnij skalę, aby przesuwać swobodnie. Kliknij dwukrotnie, aby przywrócić Auto, lub włącz swobodne przesuwanie na wybranych wykresach.",
+            "ru": "В режиме «Авто» при сдвиге по горизонтали шкала вмещает видимые бары. Потяните шкалу для свободного перемещения. Двойной щелчок вернёт режим «Авто». Свободное перемещение можно включить на любых графиках.",
+            "zh": "自动缩放时可左右拖动，价格轴会适应可见 K 线。拖动价格轴即可自由平移，双击恢复自动缩放。也可单独为任意图表开启自由平移。",
+            "zh-Hant": "自動縮放時可左右拖曳，價格軸會配合可見 K 棒調整。拖曳價格軸即可自由平移，按兩下恢復自動縮放。也可單獨為任意圖表開啟自由平移。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Change the price scale currency on selected charts when a conversion is available. Restore the original currencies together.",
+            "de": "Ändere die Währung der Preisskala für ausgewählte Charts, wenn eine Umrechnung verfügbar ist. Stelle die ursprünglichen Währungen gemeinsam wieder her.",
+            "es": "Cambia la moneda de la escala en los gráficos seleccionados cuando haya conversión. Restaura todas las monedas originales a la vez.",
+            "hi": "विनिमय दर उपलब्ध होने पर चुने हुए चार्टों की मूल्य मुद्रा बदलें। सभी मूल मुद्राएँ एक साथ बहाल करें।",
+            "pl": "Zmień walutę skali cen na wybranych wykresach, jeśli przeliczenie jest dostępne. Przywróć razem pierwotne waluty.",
+            "ru": "Изменяйте валюту шкалы цен на выбранных графиках, если доступен курс. Возвращайте исходные валюты одним действием.",
+            "zh": "有可用汇率时，可更改所选图表的价格轴货币。也可一次恢复原始货币。",
+            "zh-Hant": "有可用匯率時，可變更所選圖表的價格軸幣別。也可一次還原原始幣別。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Pin frequently used tools to the right-hand bar. Open All tools to change the pins or hide the bar.",
+            "de": "Hefte häufig verwendete Werkzeuge rechts an. Über „Alle Werkzeuge“ kannst du die Auswahl ändern oder die Leiste ausblenden.",
+            "es": "Fija tus herramientas habituales en la barra derecha. Abre Todas las herramientas para cambiar la selección u ocultar la barra.",
+            "hi": "अक्सर इस्तेमाल होने वाले टूल दाईं ओर पिन करें। पिन बदलने या बार छिपाने के लिए सभी टूल खोलें।",
+            "pl": "Przypnij często używane narzędzia do prawego paska. Otwórz Wszystkie narzędzia, aby zmienić przypięcia lub ukryć pasek.",
+            "ru": "Закрепите нужные инструменты на панели справа. Откройте «Все инструменты», чтобы изменить набор или скрыть панель.",
+            "zh": "将常用工具固定到右侧工具栏。打开“所有工具”可更改固定项或隐藏工具栏。",
+            "zh-Hant": "將常用工具釘選至右側工具列。開啟「所有工具」即可變更釘選項目或隱藏工具列。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Ctrl+R reloads the charts and comparisons in this tab. Ctrl+Alt+R saves your workspace and restarts Local Charts.",
+            "de": "Strg+R lädt die Charts und Vergleiche in diesem Tab neu. Strg+Alt+R speichert den Arbeitsbereich und startet Local Charts neu.",
+            "es": "Ctrl+R recarga los gráficos y comparaciones de la pestaña. Ctrl+Alt+R guarda el espacio de trabajo y reinicia Local Charts.",
+            "hi": "Ctrl+R से इस टैब के चार्ट और तुलनाएँ फिर से लोड करें। Ctrl+Alt+R से कार्यक्षेत्र सहेजकर Local Charts फिर से शुरू करें।",
+            "pl": "Ctrl+R wczytuje ponownie wykresy i porównania w tej karcie. Ctrl+Alt+R zapisuje obszar roboczy i ponownie uruchamia Local Charts.",
+            "ru": "Ctrl+R обновляет графики и сравнения на вкладке. Ctrl+Alt+R сохраняет рабочее пространство и перезапускает Local Charts.",
+            "zh": "Ctrl+R 重新加载当前标签页的图表和对比品种。Ctrl+Alt+R 保存工作区并重启 Local Charts。",
+            "zh-Hant": "Ctrl+R 重新載入目前分頁的圖表與比較商品。Ctrl+Alt+R 儲存工作區並重新啟動 Local Charts。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Select drawings with Ctrl+A, then copy and paste them at their original dates and prices. The drawing sync menu can share a verified US listing across data feeds.",
+            "de": "Wähle mit Strg+A Zeichnungen aus, kopiere sie und füge sie mit ursprünglichem Datum und Preis ein. Über das Synchronisierungsmenü kannst du sie für denselben bestätigten US-Börsenwert über Kursquellen hinweg teilen.",
+            "es": "Selecciona los dibujos con Ctrl+A, cópialos y pégalos con sus fechas y precios originales. El menú de sincronización permite compartirlos entre fuentes para el mismo valor verificado de EE. UU.",
+            "hi": "Ctrl+A से ड्रॉइंग चुनें और उन्हें कॉपी करके मूल तारीखों और भावों पर चिपकाएँ। सिंक मेन्यू से एक ही सत्यापित अमेरिकी लिस्टिंग की ड्रॉइंग अलग-अलग फ़ीड में साझा करें।",
+            "pl": "Zaznacz rysunki za pomocą Ctrl+A, skopiuj je i wklej z pierwotnymi datami i cenami. Menu synchronizacji pozwala udostępniać je między źródłami dla tego samego potwierdzonego instrumentu z USA.",
+            "ru": "Выделите рисунки с помощью Ctrl+A, скопируйте и вставьте с исходными датами и ценами. В меню синхронизации можно связать рисунки одного подтверждённого инструмента США у разных поставщиков.",
+            "zh": "按 Ctrl+A 选择绘图，可复制并按原始日期和价格粘贴。通过绘图同步菜单，可在不同数据源间共享同一已核实美股的绘图。",
+            "zh-Hant": "按 Ctrl+A 選取繪圖，可複製並依原始日期與價格貼上。透過繪圖同步選單，可在不同資料源間共用同一檔已驗證美股的繪圖。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Right-click the chart heading to customize the logo, ticker, name, values and indicator details. Apply your choices to selected charts.",
+            "de": "Klicke mit der rechten Maustaste auf den Charttitel, um Logo, Kürzel, Name, Werte und Indikatordetails anzupassen. Übernimm die Auswahl für ausgewählte Charts.",
+            "es": "Haz clic derecho en el encabezado para personalizar el logotipo, el símbolo, el nombre, los valores y los detalles del indicador. Aplica los cambios a los gráficos seleccionados.",
+            "hi": "लोगो, टिकर, नाम, मान और इंडिकेटर विवरण बदलने के लिए चार्ट शीर्षक पर राइट-क्लिक करें। चुने हुए चार्टों पर बदलाव लागू करें।",
+            "pl": "Kliknij prawym przyciskiem nagłówek wykresu, aby dostosować logo, symbol, nazwę, wartości i szczegóły wskaźników. Zastosuj zmiany do wybranych wykresów.",
+            "ru": "Щёлкните по заголовку графика правой кнопкой, чтобы настроить логотип, тикер, название, значения и сведения об индикаторах. Примените выбор к нужным графикам.",
+            "zh": "右键点击图表标题即可自定义标志、代码、名称、数值及指标详情，并将更改应用到所选图表。",
+            "zh-Hant": "在圖表標題按右鍵即可自訂標誌、代號、名稱、數值及指標詳情，並將變更套用至所選圖表。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "You can adjust US stock charts and indicators for dividends on daily and longer intervals with Interactive Brokers, Yahoo Finance or Alpaca. Each chart remembers your choice.",
+            "de": "Bei Interactive Brokers, Yahoo Finance und Alpaca kannst du Charts und Indikatoren für US-Aktien ab dem Tagesintervall um Dividenden bereinigen. Jeder Chart merkt sich deine Auswahl.",
+            "es": "Con Interactive Brokers, Yahoo Finance o Alpaca puedes ajustar los gráficos e indicadores de acciones de EE. UU. por dividendos en intervalos diarios o superiores. Cada gráfico recuerda tu elección.",
+            "hi": "Interactive Brokers, Yahoo Finance या Alpaca के अमेरिकी शेयरों के चार्ट और इंडिकेटर को एक दिन या उससे लंबे अंतराल पर डिविडेंड के अनुसार समायोजित कर सकते हैं। हर चार्ट आपकी पसंद याद रखता है।",
+            "pl": "Na wykresach amerykańskich akcji z Interactive Brokers, Yahoo Finance i Alpaca możesz korygować ceny i wskaźniki o dywidendy dla interwałów dziennych i dłuższych. Każdy wykres zapamiętuje Twój wybór.",
+            "ru": "Для акций США из Interactive Brokers, Yahoo Finance и Alpaca можно учитывать дивиденды на графиках и в индикаторах на дневных и более крупных интервалах. Каждый график запоминает ваш выбор.",
+            "zh": "使用 Interactive Brokers、Yahoo Finance 或 Alpaca 时，可在美股日线及更长周期的图表和指标中进行股息调整。每张图表都会记住你的选择。",
+            "zh-Hant": "使用 Interactive Brokers、Yahoo Finance 或 Alpaca 時，可在美股日線及更長週期的圖表和指標中進行股息調整。每張圖表都會記住你的選擇。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Set notification hours by weekday and time zone for price and Pine alerts. Save reusable presets locally. Outside those hours, history and configured webhooks continue.",
+            "de": "Lege Benachrichtigungszeiten für Kurs- und Pine-Alarme nach Wochentag und Zeitzone fest. Speichere Vorlagen lokal. Verlauf und eingerichtete Webhooks bleiben auch außerhalb dieser Zeiten aktiv.",
+            "es": "Programa notificaciones de precio y Pine por día de la semana y zona horaria. Guarda ajustes en este equipo. Fuera de ese horario siguen activos el historial y los webhooks configurados.",
+            "hi": "कीमत और Pine अलर्ट की सूचनाओं का समय दिन और समय क्षेत्र के अनुसार चुनें। प्रीसेट इसी डिवाइस पर सहेजें। तय समय के बाहर भी इतिहास और कॉन्फ़िगर किए गए वेबहुक सक्रिय रहेंगे।",
+            "pl": "Ustaw godziny powiadomień dla alertów cenowych i Pine według dnia tygodnia oraz strefy czasowej. Zapisuj szablony lokalnie. Poza tymi godzinami historia i skonfigurowane webhooki pozostają aktywne.",
+            "ru": "Настройте часы уведомлений о цене и сигналах Pine по дням недели и часовому поясу. Сохраняйте шаблоны на устройстве. В остальное время история и настроенные вебхуки остаются активны.",
+            "zh": "按星期和时区设置价格与 Pine 提醒的通知时间，并在本机保存预设。其他时段仍会记录历史并运行已配置的 Webhook。",
+            "zh-Hant": "依星期和時區設定價格與 Pine 提醒的通知時段，並在本機儲存預設集。其他時段仍會記錄歷史並執行已設定的 Webhook。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Use the price scale menu to control labels, price lines, the scale side and the price to bar ratio.",
+            "de": "Steuere Marken, Preislinien, Skalenseite und Preis-Balken-Verhältnis im Menü der Preisskala.",
+            "es": "Controla las etiquetas, las líneas de precio, el lado de la escala y la relación precio/barra desde el menú de la escala.",
+            "hi": "मूल्य पैमाने के मेन्यू से लेबल, भाव की रेखाएँ, पैमाने का स्थान और भाव व बार का अनुपात नियंत्रित करें।",
+            "pl": "W menu skali cen ustawisz etykiety, linie cenowe, stronę skali oraz stosunek ceny do słupka.",
+            "ru": "В меню шкалы цен можно настроить метки, ценовые линии, сторону шкалы и отношение цены к бару.",
+            "zh": "在价格轴菜单中可设置标签、价格线、价格轴位置以及价格与 K 线的比例。",
+            "zh-Hant": "在價格軸選單可設定標籤、價格線、價格軸位置及價格與 K 棒的比例。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Save and share screener filters, columns and heatmaps. Select the moving averages to use when measuring distance to a price level.",
+            "de": "Speichere und teile Screener-Filter, Spalten und Heatmaps. Wähle die gleitenden Durchschnitte zur Messung des Kursabstands.",
+            "es": "Guarda y comparte filtros, columnas y mapas de calor del buscador. Elige las medias móviles para medir la distancia al precio.",
+            "hi": "स्क्रीनर के फ़िल्टर, कॉलम और हीटमैप सहेजें और साझा करें। भाव से दूरी मापने के लिए मूविंग एवरेज चुनें।",
+            "pl": "Zapisuj i udostępniaj filtry, kolumny i mapy cieplne skanera. Wybierz średnie kroczące do pomiaru odległości od ceny.",
+            "ru": "Сохраняйте фильтры, столбцы и тепловые карты скринера и делитесь ими. Выбирайте скользящие средние для измерения расстояния до цены.",
+            "zh": "可保存和分享筛选器的条件、列及热力图。选择用于衡量价格距离的移动平均线。",
+            "zh-Hant": "可儲存與分享篩選器的條件、欄位及熱圖。可選擇用來衡量價格距離的移動平均線。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Use the menu beside the legend arrow to collapse or expand legends and clear indicators on one, some or all charts in the layout. Undo restores your selection in one step.",
+            "de": "Über das Menü neben dem Legendenpfeil kannst du Legenden ein- oder ausklappen und Indikatoren aus einem, mehreren oder allen Charts im Layout entfernen. Einmal Rückgängig stellt die Auswahl wieder her.",
+            "es": "Usa el menú situado junto a la flecha de la leyenda para contraer o expandir leyendas y borrar indicadores en uno, varios o todos los gráficos del diseño. Deshaz los cambios en un solo paso.",
+            "hi": "लेजेंड के तीर के पास वाले मेन्यू से लेआउट के एक, कुछ या सभी चार्ट पर लेजेंड समेटें, फैलाएँ या इंडिकेटर हटाएँ। एक ही बार में बदलाव पहले जैसे कर सकते हैं।",
+            "pl": "Menu obok strzałki legendy pozwala zwijać i rozwijać legendy oraz usuwać wskaźniki na jednym, kilku lub wszystkich wykresach układu. Zmiany można cofnąć jednym krokiem.",
+            "ru": "Меню рядом со стрелкой легенды позволяет свернуть или развернуть легенды и удалить индикаторы на одном, нескольких или всех графиках макета. Изменения отменяются за один шаг.",
+            "zh": "通过图例箭头旁的菜单，你可以在布局中的一个、多个或全部图表上收起或展开图例、清除指标。一次撤销即可恢复。",
+            "zh-Hant": "透過圖例箭頭旁的選單，你可以在版面配置中的一張、多張或所有圖表上收合或展開圖例、清除指標。只需復原一次即可還原。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Pine charts can read published SEC company figures for supported US stocks, including revenue, earnings and outstanding shares. Historical bars respect filing times and restatements.",
+            "de": "Pine-Charts können veröffentlichte SEC-Daten unterstützter US-Aktien lesen, etwa Umsatz, Gewinn und ausstehende Aktien. Historische Kerzen berücksichtigen Veröffentlichungszeiten und Korrekturen.",
+            "es": "Los gráficos de Pine pueden consultar datos publicados por la SEC para acciones de EE. UU. compatibles, incluidos ingresos, beneficios y acciones en circulación. Las barras históricas respetan las fechas de publicación y las correcciones.",
+            "hi": "Pine चार्ट अब समर्थित अमेरिकी शेयरों के लिए SEC के प्रकाशित आँकड़े पढ़ सकते हैं, जिनमें राजस्व, आय और बकाया शेयर शामिल हैं। ऐतिहासिक बार फाइलिंग और संशोधन का समय ध्यान में रखते हैं।",
+            "pl": "Wykresy Pine odczytują dane publikowane przez SEC dla obsługiwanych akcji z USA, w tym przychody, zyski i liczbę akcji w obrocie. Świece historyczne uwzględniają czas publikacji i korekt.",
+            "ru": "Графики Pine могут читать опубликованные в SEC данные по поддерживаемым акциям США, включая выручку, прибыль и количество акций в обращении. Исторические бары учитывают время публикации и исправлений.",
+            "zh": "Pine 图表可读取受支持美股向 SEC 披露的营收、利润及已发行在外股数等数据。历史柱线按申报和更正的发布时间显示数据。",
+            "zh-Hant": "Pine 圖表可讀取受支援美股向 SEC 揭露的營收、獲利及流通在外股數等資料。歷史柱線依申報和更正的發布時間顯示資料。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Search for VRVP in Indicators to add Visible Range Volume Profile. Hide or remove it from the legend, or open Settings to configure it on one or more charts.",
+            "de": "Suche in den Indikatoren nach VRVP, um das Volumenprofil des sichtbaren Bereichs hinzuzufügen. Über die Legende kannst du es ausblenden oder entfernen. In den Einstellungen passt du es für einen oder mehrere Charts an.",
+            "es": "Busca VRVP en Indicadores para añadir el perfil de volumen de rango visible. Puedes ocultarlo o quitarlo desde la leyenda y configurarlo en uno o varios gráficos desde Ajustes.",
+            "hi": "विज़िबल रेंज वॉल्यूम प्रोफ़ाइल जोड़ने के लिए इंडिकेटर में VRVP खोजें। लेजेंड से इसे छिपाएँ या हटाएँ। एक या कई चार्ट पर इसे बदलने के लिए सेटिंग खोलें।",
+            "pl": "Wyszukaj VRVP we wskaźnikach, aby dodać profil wolumenu widocznego zakresu. Możesz go ukryć lub usunąć z poziomu legendy, a w ustawieniach skonfigurować na jednym lub kilku wykresach.",
+            "ru": "Введите VRVP в поиске индикаторов, чтобы добавить профиль объёма видимого диапазона. В легенде его можно скрыть или удалить, а в настройках изменить для одного или нескольких графиков.",
+            "zh": "在指标中搜索 VRVP 即可添加可见范围成交量分布。可以通过图例隐藏或移除它，也可以打开设置，为一个或多个图表调整参数。",
+            "zh-Hant": "在指標中搜尋 VRVP 即可加入可見範圍成交量分布。可以透過圖例隱藏或移除它，也可以開啟設定，為一個或多個圖表調整參數。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Reopen recently closed chart tabs with Ctrl+Shift+T. Duplicate a tab or open a separate window from the tab menu.",
+            "de": "Mit Strg+Umschalt+T öffnest du geschlossene Chart-Tabs erneut. Über das Tab-Menü kannst du einen Tab duplizieren oder ein neues Fenster öffnen.",
+            "es": "Vuelve a abrir pestañas de gráficos cerradas con Ctrl+Mayús+T. Duplica una pestaña o abre otra ventana en el menú de pestañas.",
+            "hi": "Ctrl+Shift+T से हाल में बंद किए चार्ट टैब फिर खोलें। टैब मेन्यू से टैब की प्रतिलिपि बनाएँ या अलग विंडो खोलें।",
+            "pl": "Przywróć ostatnio zamknięte karty wykresów za pomocą Ctrl+Shift+T. W menu kart możesz powielić kartę lub otworzyć osobne okno.",
+            "ru": "Ctrl+Shift+T открывает недавно закрытые вкладки с графиками. В меню вкладки можно создать её копию или открыть отдельное окно.",
+            "zh": "按 Ctrl+Shift+T 可重新打开最近关闭的图表标签页。通过标签页菜单可复制标签页或打开单独窗口。",
+            "zh-Hant": "按 Ctrl+Shift+T 可重新開啟最近關閉的圖表分頁。透過分頁選單可複製分頁或開啟獨立視窗。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Choose the time zone below the chart. The clock and time labels follow the selected city’s daylight saving rules.",
+            "de": "Wähle die Zeitzone unter dem Chart. Uhr und Zeitangaben berücksichtigen die Sommerzeit der gewählten Stadt.",
+            "es": "Elige la zona horaria debajo del gráfico. El reloj y las horas respetan los cambios de horario de la ciudad elegida.",
+            "hi": "चार्ट के नीचे समय क्षेत्र चुनें। घड़ी और समय के लेबल चुने हुए शहर के डेलाइट सेविंग नियमों का पालन करते हैं।",
+            "pl": "Wybierz strefę czasową pod wykresem. Zegar i etykiety czasu uwzględniają zmiany czasu w wybranym mieście.",
+            "ru": "Выберите часовой пояс под графиком. Часы и подписи времени учитывают переход на летнее время в выбранном городе.",
+            "zh": "在图表下方选择时区。时钟和时间标签会遵循所选城市的夏令时规则。",
+            "zh-Hant": "在圖表下方選擇時區。時鐘與時間標籤會依所選城市的日光節約時間規則調整。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Open a chart directly from a portfolio holding. Use the Object tree to filter, sort, select and copy drawings together.",
+            "de": "Öffne einen Chart direkt aus einer Portfolioposition. Im Objektbaum kannst du Zeichnungen filtern, sortieren, auswählen und zusammen kopieren.",
+            "es": "Abre un gráfico desde una posición de la cartera. Filtra, ordena, selecciona y copia dibujos en grupo desde el árbol de objetos.",
+            "hi": "पोर्टफ़ोलियो होल्डिंग से सीधे चार्ट खोलें। ऑब्जेक्ट ट्री से ड्रॉइंग फ़िल्टर करें, क्रम में लगाएँ, चुनें और साथ में कॉपी करें।",
+            "pl": "Otwórz wykres bezpośrednio z pozycji w portfelu. W drzewie obiektów możesz filtrować, sortować, zaznaczać i kopiować wiele rysunków naraz.",
+            "ru": "Открывайте график из позиции портфеля. В дереве объектов можно фильтровать, сортировать, выбирать и копировать несколько рисунков вместе.",
+            "zh": "可直接从投资组合持仓打开图表。在对象树中可筛选、排序、选择并批量复制绘图。",
+            "zh-Hant": "可直接從投資組合持倉開啟圖表。在物件樹中可篩選、排序、選取並批次複製繪圖。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Review equity, cumulative profit and loss, and drawdown in strategy reports. Move Pine tables without editing their scripts.",
+            "de": "Prüfe Eigenkapital, kumulierten Gewinn und Verlust sowie Drawdown in Strategieberichten. Verschiebe Pine-Tabellen ohne Skriptänderung.",
+            "es": "Consulta el capital, el resultado acumulado y la caída en los informes de estrategias. Mueve tablas de Pine sin modificar sus scripts.",
+            "hi": "रणनीति रिपोर्ट में इक्विटी, संचयी लाभ-हानि और ड्रॉडाउन देखें। स्क्रिप्ट संपादित किए बिना Pine तालिकाएँ खिसकाएँ।",
+            "pl": "W raportach strategii sprawdzisz kapitał, łączny zysk i stratę oraz obsunięcie kapitału. Przesuwaj tabele Pine bez edytowania skryptów.",
+            "ru": "В отчётах стратегий можно посмотреть капитал, накопленную прибыль и убытки, а также просадку. Перемещайте таблицы Pine без изменения скриптов.",
+            "zh": "在策略报告中查看净值、累计盈亏和回撤。移动 Pine 表格无需修改脚本。",
+            "zh-Hant": "在策略報告中查看淨值、累計損益和回撤。移動 Pine 表格無需修改腳本。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Chart Settings → Events now shows which earnings, dividend and split data are available and links to the setup each marker needs.",
+            "de": "Unter Chart-Einstellungen → Ereignisse siehst du, welche Quartalszahlen, Dividenden und Aktiensplits verfügbar sind. Links führen direkt zur nötigen Einrichtung.",
+            "es": "Configuración del gráfico → Eventos muestra qué datos de resultados, dividendos y desdoblamientos están disponibles y ofrece enlaces para configurar cada marcador.",
+            "hi": "चार्ट सेटिंग → इवेंट में अब नतीजों, डिविडेंड और स्प्लिट के उपलब्ध डेटा के साथ हर मार्कर के सेटअप का लिंक दिखता है।",
+            "pl": "W sekcji Ustawienia wykresu → Zdarzenia widać dostępność wyników, dywidend i splitów oraz odnośniki do konfiguracji znaczników.",
+            "ru": "В разделе «Настройки графика → События» теперь видны доступные данные об отчётности, дивидендах и сплитах и ссылки для настройки каждой метки.",
+            "zh": "“图表设置 → 事件”现可查看财报、股息及拆股数据的可用情况，并可直接前往相应的设置页面。",
+            "zh-Hant": "「圖表設定 → 事件」現在可查看財報、股息及拆股資料的可用狀態，並可直接前往各標記所需的設定。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Open the market badge to check which session your chart shows. Massive charts keep the 23 exchange hours. If Interactive Brokers or Alpaca declines the extra overnight feed, you can switch to 23 hours on the same provider.",
+            "de": "Öffne die Marktanzeige, um die Handelszeit im Chart zu sehen. Massive-Charts zeigen die 23 Börsenstunden. Wenn Interactive Brokers oder Alpaca zusätzliche Nachtdaten ablehnt, kannst du beim selben Anbieter auf 23 Stunden wechseln.",
+            "es": "Abre el indicador del mercado para ver la sesión del gráfico. Massive muestra las 23 horas de negociación en bolsa. Si Interactive Brokers o Alpaca deniega los datos nocturnos adicionales, puedes elegir 23 horas con el mismo proveedor.",
+            "hi": "चार्ट का सत्र देखने के लिए बाज़ार की स्थिति खोलें। Massive के चार्ट में एक्सचेंज के 23 घंटे दिखते हैं। अगर Interactive Brokers या Alpaca रात का अतिरिक्त डेटा देने से इनकार करे, तो उसी प्रदाता के साथ 23 घंटे का सत्र चुन सकते हैं।",
+            "pl": "Otwórz wskaźnik stanu rynku, aby sprawdzić sesję na wykresie. Wykresy Massive obejmują 23 godziny handlu giełdowego. Jeśli Interactive Brokers lub Alpaca odmówi dostępu do dodatkowych danych nocnych, można wybrać 23 godziny u tego samego dostawcy.",
+            "ru": "Нажмите на индикатор рынка, чтобы увидеть сессию графика. В Massive доступны 23 часа биржевых торгов. Если Interactive Brokers или Alpaca не предоставляет дополнительные ночные данные, можно выбрать 23 часа у того же поставщика.",
+            "zh": "打开市场状态标记即可查看图表的交易时段。Massive 图表保留交易所的 23 小时行情。如果 Interactive Brokers 或 Alpaca 拒绝提供额外的夜盘行情，你可以在同一数据源下切换到 23 小时交易时段。",
+            "zh-Hant": "開啟市場狀態標記即可查看圖表的交易時段。Massive 圖表保留交易所的 23 小時行情。如果 Interactive Brokers 或 Alpaca 拒絕提供額外的夜盤行情，你可以在同一資料來源下切換到 23 小時交易時段。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Open Symbol info from a chart to see the listing exchange, data feed, contract details and today's trading hours. Copy available identifiers and review company filings already on this device.",
+            "de": "Öffne die Symbolinformationen im Chart, um Notierungsbörse, Datenfeed, Kontraktdaten und die heutigen Handelszeiten zu sehen. Kopiere verfügbare Kennungen und lies die auf diesem Gerät gespeicherten Unternehmensberichte.",
+            "es": "Abre Información del símbolo en el gráfico para ver la bolsa de cotización, la fuente de datos, los detalles del contrato y el horario de hoy. Copia los identificadores disponibles y consulta los informes de la empresa guardados en este dispositivo.",
+            "hi": "लिस्टिंग एक्सचेंज, डेटा फ़ीड, अनुबंध का विवरण और आज का ट्रेडिंग समय देखने के लिए चार्ट से सिंबल की जानकारी खोलें। उपलब्ध पहचान कोड कॉपी करें और इस डिवाइस पर सहेजी गई कंपनी की फ़ाइलिंग देखें।",
+            "pl": "Otwórz Informacje o symbolu na wykresie, aby zobaczyć giełdę notowań, źródło danych, szczegóły kontraktu i dzisiejsze godziny handlu. Możesz skopiować dostępne identyfikatory i przejrzeć raporty spółki zapisane na tym urządzeniu.",
+            "ru": "Откройте на графике раздел «Информация о символе», чтобы узнать биржу листинга, источник данных, условия контракта и часы торгов на сегодня. Можно скопировать доступные идентификаторы и просмотреть отчёты компании, сохранённые на этом устройстве.",
+            "zh": "在图表中打开“品种信息”，即可查看上市交易所、数据源、合约详情和今日交易时段，还可复制可用标识符并查阅已保存到本设备的公司申报文件。",
+            "zh-Hant": "在圖表中開啟「商品資訊」，即可查看上市交易所、資料來源、合約詳情及今日交易時段，也能複製可用的識別碼並查閱已儲存於本機的公司申報文件。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Pause or resume selected alerts together. Deleting alerts with a keyboard shortcut now asks for confirmation and keeps trigger history.",
+            "de": "Pausiere ausgewählte Alarme gemeinsam oder setze sie fort. Das Löschen per Tastenkürzel erfordert jetzt eine Bestätigung. Der Auslösungsverlauf bleibt erhalten.",
+            "es": "Pausa o reanuda las alertas seleccionadas en grupo. El atajo para eliminar alertas ahora pide confirmación y conserva el historial de activaciones.",
+            "hi": "चुने गए अलर्ट एक साथ रोकें या फिर शुरू करें। कीबोर्ड शॉर्टकट से अलर्ट मिटाने पर अब पुष्टि माँगी जाती है और ट्रिगर का इतिहास सुरक्षित रहता है।",
+            "pl": "Wstrzymaj lub wznów wybrane alerty jednocześnie. Usuwanie alertów skrótem klawiszowym wymaga teraz potwierdzenia i zachowuje historię wyzwoleń.",
+            "ru": "Приостанавливайте и возобновляйте выбранные оповещения вместе. Удаление сочетанием клавиш теперь требует подтверждения и сохраняет историю срабатываний.",
+            "zh": "可一起暂停或恢复选中的提醒。使用快捷键删除提醒时会要求确认，并保留触发历史记录。",
+            "zh-Hant": "可一起暫停或恢復選取的提醒。使用快捷鍵刪除提醒時會要求確認，並保留觸發歷史紀錄。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Replay hides later dividends and splits in a partial week or month. Economic figures with no publication time stay hidden until the date ends.",
+            "de": "Bei der Wiedergabe bleiben spätere Dividenden und Aktiensplits in angebrochenen Wochen oder Monaten verborgen. Wirtschaftsdaten ohne Veröffentlichungszeit erscheinen erst nach Tagesende.",
+            "es": "La reproducción oculta los dividendos y desdoblamientos posteriores de la semana o el mes en curso. Las cifras económicas sin hora de publicación se muestran al terminar el día.",
+            "hi": "रीप्ले में अधूरे सप्ताह या महीने के बाद के डिविडेंड और स्प्लिट छिपे रहते हैं। जिन आर्थिक आँकड़ों का प्रकाशन समय नहीं है वे दिन के अंत के बाद दिखते हैं।",
+            "pl": "Odtwarzanie ukrywa późniejsze dywidendy i splity w niepełnym tygodniu lub miesiącu. Dane gospodarcze bez godziny publikacji pojawiają się po zakończeniu dnia.",
+            "ru": "В режиме повтора будущие дивиденды и сплиты скрыты до нужной даты внутри недели или месяца. Экономические показатели без времени публикации видны только по завершении дня.",
+            "zh": "回放时，尚未结束的一周或一个月内较晚发生的股息和拆股会隐藏。没有具体发布时间的经济数据将在当天结束后显示。",
+            "zh-Hant": "回放時，尚未結束的一週或一個月內較晚發生的股息和拆股會隱藏。沒有確切發布時間的經濟數據將在當天結束後顯示。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.6.1",
       "date": "2026-12-27",
       "changes": [

@@ -155,7 +155,7 @@ fn technical_filters_compute_only_enabled_values_and_never_fill_missing_periods(
     assert!(!limited.additional.contains_key(&Metric::Sma));
     assert!(!limited.additional.contains_key(&Metric::Roc));
     assert!(!limited.additional.contains_key(&Metric::Macd));
-    for n in 0..PATTERNS.len() {
+    for (n, name) in PATTERNS.iter().enumerate() {
         f.set(
             p,
             Metric::Candle,
@@ -166,7 +166,30 @@ fn technical_filters_compute_only_enabled_values_and_never_fill_missing_periods(
         );
         let candle = Metrics::for_screen(&data[0..8], p, &f).unwrap().additional[&Metric::Candle];
         assert!(candle == 1. || candle == 0.);
+
+        // Every illustrated shape must pass the real detector, including
+        // preceding trend bars for hammers. One fewer bar is unavailable.
+        let samples = candle_example(n).unwrap();
+        let mut bars = data[..samples.len()].to_vec();
+        for (bar, &[open, high, low, close]) in bars.iter_mut().zip(samples) {
+            assert!(low > 0 && low <= open.min(close) && open.max(close) <= high);
+            bar.open = f64::from(open);
+            bar.high = f64::from(high);
+            bar.low = f64::from(low);
+            bar.close = f64::from(close);
+        }
+        assert_eq!(
+            technical::value(Metric::Candle, n, &bars, &m),
+            Some(1.),
+            "{name}"
+        );
+        assert_eq!(
+            technical::value(Metric::Candle, n, &bars[1..], &m),
+            None,
+            "{name}"
+        );
     }
+    assert!(candle_example(PATTERNS.len()).is_none());
 }
 
 #[test]

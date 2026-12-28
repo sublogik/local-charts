@@ -11,13 +11,73 @@ use std::sync::Arc;
 /// The least room left and right of the text of a tag on the price axis.
 const TAG_PADDING: f32 = 4.0;
 
-/// Where a tag on the price axis stands: across the axis, which runs from `axis.0` to `axis.1`,
-/// between the heights `ends`. The axis is sized by its labels and the prices that stay on it, so a
-/// longer line (a countdown of hours, the crosshair's price past a decade) takes the tag left over
-/// the plot instead. `lines` are measured by their shapes, so the edge holds still as digits change.
+/// The one strip reserved for prices, shared by all panes, snapshots and pickers.
+/// `inner` borders the plot. The outer edge stays fixed even for an unusually
+/// wide tag, which can extend into the plot but never into the neighboring card.
+#[derive(Clone, Copy)]
+pub struct PriceAxis {
+    pub inner: f32,
+    outer: f32,
+}
+
+impl PriceAxis {
+    pub fn new(plot: Rect, card: Rect) -> Self {
+        if plot.left() - card.left() > card.right() - plot.right() {
+            Self {
+                inner: plot.left(),
+                outer: card.left(),
+            }
+        } else {
+            Self {
+                inner: plot.right(),
+                outer: card.right(),
+            }
+        }
+    }
+
+    pub fn on_left(self) -> bool {
+        self.inner > self.outer
+    }
+
+    pub fn band(self, top: f32, bottom: f32) -> Rect {
+        Rect::from_min_max(
+            Pos2::new(self.outer.min(self.inner), top),
+            Pos2::new(self.outer.max(self.inner), bottom),
+        )
+    }
+
+    pub fn tick(self, y: f32) -> (Pos2, Align2) {
+        if self.on_left() {
+            (Pos2::new(self.outer + 7.0, y), Align2::LEFT_CENTER)
+        } else {
+            (Pos2::new(self.outer - 7.0, y), Align2::RIGHT_CENTER)
+        }
+    }
+
+    /// The edge of a tag nearest the plot.
+    pub fn facing(self, tag: Rect) -> f32 {
+        if self.on_left() {
+            tag.right()
+        } else {
+            tag.left()
+        }
+    }
+
+    /// A name, delay badge or independent-scale label beside the price.
+    pub fn beside(self, edge: f32, gap: f32, width: f32, y: f32, half: f32) -> Rect {
+        let x = if self.on_left() {
+            edge + gap
+        } else {
+            edge - gap - width
+        };
+        Rect::from_min_size(Pos2::new(x, y - half), Vec2::new(width, half * 2.0))
+    }
+}
+
+/// Lines are measured by shape, so the tag holds still as digits change.
 pub fn axis_tag(
     painter: &Painter,
-    axis: (f32, f32),
+    axis: PriceAxis,
     ends: (f32, f32),
     lines: &[&str],
     font: &FontId,
@@ -27,9 +87,16 @@ pub fn axis_tag(
         let text = PriceText::new(painter, &shape, font.clone(), Color32::PLACEHOLDER);
         widest.max(text.size().x)
     });
-    let right = axis.1 - 3.0;
-    let left = (axis.0 + 3.0).min(right - widest - 2.0 * TAG_PADDING);
-    Rect::from_min_max(Pos2::new(left, ends.0), Pos2::new(right, ends.1))
+    let mut tag = axis.band(ends.0, ends.1).shrink2(Vec2::new(3.0, 0.0));
+    let width = widest + 2.0 * TAG_PADDING;
+    if tag.width() < width {
+        if axis.on_left() {
+            tag.set_right(tag.left() + width);
+        } else {
+            tag.set_left(tag.right() - width);
+        }
+    }
+    tag
 }
 
 /// The count's digits are this fraction of the label's font size.
@@ -287,8 +354,18 @@ mod tests {
         let ctx = eframe::egui::Context::default();
         let mut output = ctx.run_ui(Default::default(), |ui| {
             let font = FontId::proportional(10.0);
-            let tag =
-                |lines: &[&str]| axis_tag(ui.painter(), (100.0, 152.0), (0.0, 18.0), lines, &font);
+            let tag = |lines: &[&str]| {
+                axis_tag(
+                    ui.painter(),
+                    PriceAxis {
+                        inner: 100.0,
+                        outer: 152.0,
+                    },
+                    (0.0, 18.0),
+                    lines,
+                    &font,
+                )
+            };
             let across = Rect::from_min_max(Pos2::new(103.0, 0.0), Pos2::new(149.0, 18.0));
             assert_eq!(tag(&["268.04"]), across);
             let long = tag(&["268.04", "0.000098000"]);

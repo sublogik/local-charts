@@ -40,6 +40,9 @@ pub struct PineAlertHistoryEvent {
     pub confirmed: bool,
     pub realtime: bool,
     pub desktop_delivery: AlertDeliveryState,
+    /// The delivery window in effect at claim time, also used by the app and recovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<crate::model::alert::schedule::NotificationSchedule>,
     pub webhook_endpoint_ids: Vec<u64>,
     #[serde(skip)]
     pub webhook_deliveries: Vec<WebhookDeliveryRecord>,
@@ -77,6 +80,10 @@ pub struct RecordedPineAlert {
 }
 
 impl PineAlertHistoryEvent {
+    pub fn may_notify(&self, now_ms: i64) -> bool {
+        crate::model::alert::schedule::may_notify(self.schedule.as_ref(), self.timestamp_ms, now_ms)
+    }
+
     pub fn from_signal(
         subscription: &PineAlertSubscription,
         signal: &AlertEvent,
@@ -106,6 +113,7 @@ impl PineAlertHistoryEvent {
             }),
             confirmed: signal.is_confirmed,
             realtime: signal.is_realtime,
+            schedule: snapshot.and_then(|snapshot| snapshot.schedule),
             desktop_delivery: if snapshot.is_none_or(|snapshot| snapshot.desktop) {
                 AlertDeliveryState::Pending
             } else {
@@ -369,13 +377,17 @@ impl Store {
             // Where the trigger goes is read from the stored row, in this transaction: a delivery
             // edit that landed while the script was evaluating (a removed webhook, desktop
             // notifications switched off) applies to this trigger, not only to the next one.
+            let mut event = event.clone();
+            event.schedule = snapshot.schedule;
+            let inside = event.may_notify(event.timestamp_ms);
             let recorded = RecordedPineAlert {
                 id,
                 webhook_endpoint_ids: subscription.webhook_endpoint_ids.clone(),
-                desktop: snapshot.desktop && event.desktop_delivery == AlertDeliveryState::Pending,
-                sound: snapshot.sound,
+                desktop: inside
+                    && snapshot.desktop
+                    && event.desktop_delivery == AlertDeliveryState::Pending,
+                sound: inside && snapshot.sound,
             };
-            let mut event = event.clone();
             event.id = id;
             event.webhook_endpoint_ids = recorded.webhook_endpoint_ids.clone();
             if !recorded.desktop {

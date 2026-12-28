@@ -41,6 +41,8 @@ pub struct SnapshotInput<'a> {
     pub countdown: Option<Countdown>,
     /// The extended-hours price when the picture was taken.
     pub extended: Option<ExtendedQuote>,
+    /// A single snapshot from the same instant as the candles, absent during replay.
+    pub broker_levels: Option<BrokerLevels>,
     /// Draw the paper-trading orders and positions, if the chart shows them.
     pub include_trading: bool,
     pub frame: SnapshotFrame<'a>,
@@ -339,6 +341,7 @@ impl ChartCard {
             frozen_declared: frame.outputs.map(|frozen| &frozen.declared),
             countdown: input.countdown,
             extended: input.extended,
+            broker_levels: input.broker_levels,
             delay: self.shown_delay(input.symbol, source),
         };
         let layout = self.frame_layout(&data, framing, rect, 0.0, painter, &style);
@@ -417,7 +420,7 @@ impl ChartCard {
         self.with_snapshot_frame(painter, rect, input, |data, layout, view| {
             SnapshotGeometry {
                 view: view.geometry(layout.plot, data.bars.len()),
-                axis_width: layout.rect.right() - layout.plot.right(),
+                axis_width: layout.rect.width() - layout.plot.width(),
                 time_axis_height: layout.style.time_axis_height(),
             }
         })

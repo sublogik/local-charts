@@ -111,7 +111,7 @@ pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
     }
     let exchange = SessionMode::Hours23.grid().is_trading(now_ms);
     match feed {
-        BarFeed::Regular => SessionMode::Regular.grid().is_trading(now_ms),
+        BarFeed::Regular | BarFeed::AdjustedLast => SessionMode::Regular.grid().is_trading(now_ms),
         BarFeed::Extended => exchange,
         BarFeed::Overnight => !exchange && SessionMode::Hours24.grid().is_trading(now_ms),
     }
@@ -121,6 +121,9 @@ pub(super) type LiveKey = (String, Timeframe, BarFeed);
 
 /// The newest bars of one chart, current while a thread reads the program's updates into them.
 pub(super) struct Live {
+    /// The beginning of the opening request, not the time its reply arrived.
+    pub(super) opened: Instant,
+    owner_stamp: super::Stamp,
     bars: std::sync::Mutex<BTreeMap<i64, Bar>>,
     /// How many bars the first answer held at most: a chart asking for more asks again.
     held: usize,
@@ -200,6 +203,15 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
         Ok(())
     };
     let mut contract = contract(request.ticker);
+    if request.feed == BarFeed::AdjustedLast
+        && (request.length != Timeframe::DAY_1
+            || contract.security_type != Some(SecurityType::Stock)
+            || local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_some())
+    {
+        return Err(Error::Malformed(
+            "ADJUSTED_LAST requires a US stock and daily bars".into(),
+        ));
+    }
     if request.feed == BarFeed::Overnight
         && local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_none()
     {
@@ -212,13 +224,14 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
         }
         .into();
     }
-    if contract.security_type == Some(SecurityType::ContinuousFuture) {
-        // TWS only permits historical requests for a continuous root, and
-        // endDateTime has to be blank. Share an on-demand snapshot. Never
-        // keep a quote line or a keepUpToDate subscription on the root.
+    if request.feed == BarFeed::AdjustedLast
+        || contract.security_type == Some(SecurityType::ContinuousFuture)
+    {
+        // Both ADJUSTED_LAST and continuous roots require a blank endDateTime.
+        // Share on-demand history without a quote line or keepUpToDate subscription.
         gateway.connected_client()?;
         let now = (gateway.patience.now_ms)();
-        return continuous_history(gateway, request, size, &contract, now, reserve);
+        return blank_end_history(gateway, request, size, &contract, now, reserve);
     }
     match request.before_ms {
         None => newest(gateway, request, size, &contract),
@@ -430,6 +443,16 @@ fn duration(
     feed: BarFeed,
 ) -> ibapi::market_data::historical::Duration {
     if length == Timeframe::DAY_1 {
+        if feed == BarFeed::AdjustedLast {
+            // Over long windows holidays accumulate. A five-of-seven estimate can miss
+            // months of a decades-long study and this feed cannot page back for them.
+            let days = count.saturating_mul(365).div_ceil(240).saturating_add(7);
+            return if days > 360 {
+                (days.div_ceil(365) as i32).years()
+            } else {
+                (days as i32).days()
+            };
+        }
         // Calendar days: five of every seven are sessions.
         let days = count * 7 / 5 + 7;
         return if days > 360 {
@@ -442,7 +465,7 @@ fn duration(
     // The supplemental request must reach back across the same dates as SMART.
     // It fills gaps in those dates, not a separate history of 'count' nights.
     let session = match feed {
-        BarFeed::Regular => SESSION_SECONDS,
+        BarFeed::Regular | BarFeed::AdjustedLast => SESSION_SECONDS,
         // The same SMART subscription also serves charts showing only 04:00–20:00.
         // A shorter duration would look like the start of history after filtering.
         BarFeed::Extended | BarFeed::Overnight => 16 * 3600,
@@ -453,7 +476,7 @@ fn duration(
 
 fn trading_hours(feed: BarFeed) -> TradingHours {
     match feed {
-        BarFeed::Regular => TradingHours::Regular,
+        BarFeed::Regular | BarFeed::AdjustedLast => TradingHours::Regular,
         BarFeed::Extended | BarFeed::Overnight => TradingHours::Extended,
     }
 }
@@ -526,20 +549,23 @@ fn ask(
     gateway.meter.check(Kind::Live)?;
     gateway.wait_for_history_turn();
     let wanted = request.count.max(1);
-    let ((subscription, owner), request_guard) = gateway.dispatch(Kind::Live, |client| {
-        client
-            .historical_data(contract, size)
-            .duration(duration_for(
-                request.ticker,
-                request.length,
-                reach(request.ticker, wanted),
-                request.feed,
-            ))
-            .what_to_show(what_to_show(request.ticker))
-            .trading_hours(trading_hours_for(request.ticker, request.feed))
-            .subscribe_with_updates()
-            .map(|stream| (stream, client.clone()))
-    })?;
+    let opened = Instant::now();
+    let ((subscription, owner, owner_stamp), request_guard) =
+        gateway.dispatch(Kind::Live, |client| {
+            let owner_stamp = super::Stamp::read(client);
+            client
+                .historical_data(contract, size)
+                .duration(duration_for(
+                    request.ticker,
+                    request.length,
+                    reach(request.ticker, wanted),
+                    request.feed,
+                ))
+                .what_to_show(what_to_show(request.ticker))
+                .trading_hours(trading_hours_for(request.ticker, request.feed))
+                .subscribe_with_updates()
+                .map(|stream| (stream, client.clone(), owner_stamp))
+        })?;
     let address = gateway.address();
     let asked = Instant::now();
     let first = loop {
@@ -559,6 +585,8 @@ fn ask(
         }
     };
     let live = Arc::new(Live {
+        opened,
+        owner_stamp,
         bars: std::sync::Mutex::new(BTreeMap::new()),
         held: wanted,
         feed: request.feed,
@@ -616,6 +644,10 @@ fn keep(
         if !matches!(link.as_ref(), Some(super::Link::Up { client, wanted, .. })
             if Arc::ptr_eq(owner, client) && *wanted == gateway.wanted() && client.is_connected())
         {
+            return Err(Error::Disconnected);
+        }
+        let current = super::Stamp::read(owner);
+        if current.lost || current.invalidates_streams(live.owner_stamp) {
             return Err(Error::Disconnected);
         }
         *lock(&live.cancel) = Some(Arc::clone(&subscription));
@@ -688,7 +720,7 @@ fn keep(
         .map_err(|_| Error::TimedOut)
 }
 
-// A continuous request has no end timestamp on the wire. Use the actual
+// A blank-ended request has no end timestamp on the wire. Use the actual
 // close of the period, including a Friday before a weekend, to cut replay.
 fn visible_in_history(
     stamp: Stamp,
@@ -702,7 +734,7 @@ fn visible_in_history(
         .is_some_and(|open| open < end && (current || grid.session_end_ms(length, open) <= end))
 }
 
-fn continuous_history(
+fn blank_end_history(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     size: BarSize,
@@ -725,7 +757,7 @@ fn continuous_history(
     if skipped >= 50_000 {
         return Ok(Vec::new());
     }
-    // Every continuous query on this interval has the same wire end.
+    // Every query for this feed and interval has the same wire end.
     // Cache that untrimmed answer once, then cut each reader's own range.
     // A past reader can never put a shortened page into the current slot.
     let window = BarsRequest {
@@ -738,6 +770,11 @@ fn continuous_history(
         ..*request
     };
     let grid = local_charts_market_core::DataSource::Ibkr.market_grid(request.ticker);
+    let (what, hours) = if request.feed == BarFeed::AdjustedLast {
+        (WhatToShow::AdjustedLast, TradingHours::Regular)
+    } else {
+        (what_to_show(request.ticker), TradingHours::Extended)
+    };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
     let mut bars = gateway.daily.load_covering(
         &window,
@@ -754,8 +791,8 @@ fn continuous_history(
                         count,
                         request.feed,
                     ))
-                    .what_to_show(what_to_show(request.ticker))
-                    .trading_hours(TradingHours::Extended)
+                    .what_to_show(what)
+                    .trading_hours(hours)
                     .fetch()
             })?;
             Ok(data.bars.iter().filter_map(bar).collect())
