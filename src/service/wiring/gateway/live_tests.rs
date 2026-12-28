@@ -266,3 +266,276 @@ fn measure_how_often_live_prices_arrive() {
         );
     }
 }
+
+/// What a daily bar asked with extended hours is made of: its numbers beside the regular bar's and
+/// beside the same day's half hours, added up over each span of hours it could mean. Read only,
+/// historical bars alone.
+#[test]
+#[ignore = "requires a signed-in local Gateway with US stock data on port 4002"]
+fn measure_what_an_extended_daily_bar_includes() {
+    use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Gateway, Stamp};
+    use local_charts_market_core::market::session::open_ms;
+    use std::time::{Duration, Instant};
+    const HOUR: i64 = 3_600_000;
+    let gateway = Arc::new(TwsGateway::at(Connection {
+        host: "127.0.0.1".into(),
+        port: Some(4002),
+        reserved_lines: 0,
+    }));
+    let now = super::lookup::now_ms();
+    let read = |feed, length, count, before_ms| {
+        let start = Instant::now();
+        let answer = gateway.bars(&BarsRequest {
+            feed,
+            ticker: "AAPL",
+            length,
+            count,
+            before_ms,
+        });
+        eprintln!(
+            "{feed:?} {} count={count} dated={} -> {:?} in {:.1?}",
+            length.label(),
+            before_ms.is_some(),
+            answer.as_ref().map(Vec::len),
+            start.elapsed()
+        );
+        answer.unwrap_or_default()
+    };
+    let day = |bar: &Bar| match bar.stamp {
+        Stamp::Day(day) => day,
+        Stamp::Instant(ms) => panic!("a daily bar without a date: {ms}"),
+    };
+    let show = |name: &str, bar: Option<&Bar>| {
+        if let Some(b) = bar {
+            eprintln!(
+                "  {name:<22} O {:.2} H {:.2} L {:.2} C {:.2} V {:?}",
+                b.open, b.high, b.low, b.close, b.volume
+            );
+        } else {
+            eprintln!("  {name:<22} none");
+        }
+    };
+    let regular = read(BarFeed::Regular, Timeframe::DAY_1, 8, Some(now));
+    let extended = read(BarFeed::Extended, Timeframe::DAY_1, 8, Some(now));
+    let kept = read(BarFeed::Extended, Timeframe::DAY_1, 8, None);
+    let early = read(BarFeed::Overnight, Timeframe::DAY_1, 8, Some(now));
+    let halves = read(BarFeed::Extended, Timeframe::MINUTE_30, 330, Some(now));
+    let nights = read(BarFeed::Overnight, Timeframe::MINUTE_30, 330, Some(now));
+    let span = |rows: &[Bar], day: i64, from: i64, to: i64| -> Option<Bar> {
+        let open = open_ms(day);
+        let inside: Vec<_> = rows
+            .iter()
+            .filter(|b| match b.stamp {
+                Stamp::Instant(at) => (open + from * HOUR / 2..open + to * HOUR / 2).contains(&at),
+                Stamp::Day(_) => false,
+            })
+            .collect();
+        Some(Bar {
+            stamp: Stamp::Day(day),
+            open: inside.first()?.open,
+            high: inside.iter().map(|b| b.high).fold(f64::MIN, f64::max),
+            low: inside.iter().map(|b| b.low).fold(f64::MAX, f64::min),
+            close: inside.last()?.close,
+            volume: Some(inside.iter().filter_map(|b| b.volume).sum()),
+        })
+    };
+    for bar in regular.iter().rev().take(5) {
+        let date = day(bar);
+        let of = |rows: &[Bar]| rows.iter().find(|b| day(b) == date).cloned();
+        eprintln!("day {date}");
+        show("daily regular", Some(bar));
+        show("daily extended", of(&extended).as_ref());
+        show("daily extended, kept", of(&kept).as_ref());
+        show("daily EARLY", of(&early).as_ref());
+        // Half hours from the 09:30 open.
+        show("30m 09:30-16:00", span(&halves, date, 0, 13).as_ref());
+        show("30m 04:00-20:00", span(&halves, date, -11, 21).as_ref());
+        let whole = span(&halves, date, -25, 21);
+        show("30m 21:00-20:00", whole.as_ref());
+        if date != day(regular.last().expect("days")) {
+            // The day still trading moves between the requests.
+            assert_eq!(
+                of(&extended),
+                whole,
+                "all the exchanges traded from 21:00 to 20:00"
+            );
+        }
+        show("30m 21:00-04:00", span(&halves, date, -25, -11).as_ref());
+        show(
+            "30m EARLY 20:00-04:00",
+            span(&nights, date, -27, -11).as_ref(),
+        );
+    }
+    // A page ends where the oldest candle held opens, 19:00 New York in winter. Ended there, does
+    // the day before it still come whole?
+    let held = &extended[extended.len() - 2];
+    let whole = &extended[extended.len() - 3];
+    let raw = read(
+        BarFeed::Extended,
+        Timeframe::DAY_1,
+        3,
+        Some(day(held) * 86_400_000),
+    );
+    show("whole day", Some(whole));
+    show("page to its stamp", raw.last());
+    assert_eq!(raw.last(), Some(whole));
+    let mut context = Rig::new().context();
+    context.clock = Arc::new(FixedClock::at(now));
+    context.gateway = gateway.clone();
+    let share = VenueSymbol::new(DataSource::Ibkr, "AAPL").in_session(SessionMode::ExtendedDays);
+    let page = Venues::new(&context)
+        .ibkr
+        .fetch_candles(&CandleRequest::between(
+            &share,
+            Timeframe::DAY_1,
+            0,
+            day(held) * 86_400_000,
+            3,
+        ))
+        .expect("an older page");
+    assert_eq!(page.len(), 3);
+    assert_eq!(page[2].open_time, day(whole) * 86_400_000);
+    assert_eq!(
+        (page[2].close, Some(page[2].volume)),
+        (whole.close, whole.volume)
+    );
+    let start = Instant::now();
+    let mut last = kept.last().cloned();
+    while start.elapsed() < Duration::from_secs(16) {
+        std::thread::sleep(Duration::from_secs(2));
+        let next = gateway
+            .bars(&BarsRequest {
+                feed: BarFeed::Extended,
+                ticker: "AAPL",
+                length: Timeframe::DAY_1,
+                count: 8,
+                before_ms: None,
+            })
+            .expect("the kept request");
+        if next.last() != last.as_ref() {
+            last = next.last().cloned();
+            show("kept moved to", last.as_ref());
+        }
+    }
+}
+
+/// How far back a daily bar asked with extended hours holds more than the regular session, year by
+/// year, and since when the exchanges' night is in it; then that 2007 has them for shares of other
+/// exchanges, where a chart of such days starts. Read only, thirteen historical requests.
+#[test]
+#[ignore = "requires a signed-in local Gateway with US stock data on port 4002"]
+fn measure_how_far_back_extended_daily_bars_go() {
+    use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Gateway, Stamp};
+    use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+    use local_charts_market_core::market::session::{self, local_day};
+    use std::collections::BTreeMap;
+    const DAY: i64 = 86_400_000;
+    let gateway = TwsGateway::at(Connection {
+        host: "127.0.0.1".into(),
+        port: Some(4002),
+        reserved_lines: 0,
+    });
+    let read_of = |ticker, feed, length, count, before_ms| {
+        let answer = gateway.bars(&BarsRequest {
+            feed,
+            ticker,
+            length,
+            count,
+            before_ms: Some(before_ms),
+        });
+        eprintln!(
+            "{ticker} {feed:?} {} -> {:?}",
+            length.label(),
+            answer.as_ref().map(Vec::len)
+        );
+        answer.unwrap_or_default()
+    };
+    let read = |feed, length, count, before_ms| read_of("AAPL", feed, length, count, before_ms);
+    let key = |bar: &Bar| match bar.stamp {
+        Stamp::Day(day) => day,
+        Stamp::Instant(ms) => ms,
+    };
+    let now = super::lookup::now_ms();
+    let mut years: BTreeMap<i64, (usize, usize, usize)> = BTreeMap::new();
+    let mut days: BTreeMap<i64, Bar> = BTreeMap::new();
+    for end in [now, days_from_civil(2012, 1, 1) * DAY] {
+        let regular = read(BarFeed::Regular, Timeframe::DAY_1, 3_700, end);
+        let extended = read(BarFeed::Extended, Timeframe::DAY_1, 3_700, end);
+        let regular: BTreeMap<_, _> = regular.iter().map(|b| (key(b), b)).collect();
+        for bar in extended {
+            let day = key(&bar);
+            let year = years.entry(civil_from_days(day).0).or_default();
+            year.0 += 1;
+            if let Some(other) = regular.get(&day) {
+                year.1 += usize::from(bar.volume > other.volume);
+                year.2 += usize::from(bar.open != other.open || bar.close != other.close);
+            }
+            days.insert(day, bar);
+        }
+    }
+    for (year, (all, volume, prices)) in years {
+        eprintln!("{year}: {all} days, more volume {volume}, other open or close {prices}");
+    }
+    for (y, m, d) in [(2006, 6, 16), (2016, 6, 17)] {
+        let halves = read(
+            BarFeed::Extended,
+            Timeframe::MINUTE_30,
+            64,
+            days_from_civil(y, m, d) * DAY,
+        );
+        let mut sums: BTreeMap<i64, (f64, f64, f64, f64, f64)> = BTreeMap::new();
+        for b in &halves {
+            let sum = sums
+                .entry(session::trade_date(key(b) + 1))
+                .or_insert((b.open, b.high, b.low, b.close, 0.0));
+            *sum = (
+                sum.0,
+                sum.1.max(b.high),
+                sum.2.min(b.low),
+                b.close,
+                sum.4 + b.volume.unwrap_or(0.0),
+            );
+        }
+        for (day, sum) in sums {
+            eprintln!(
+                "{:?} 30m {sum:?} daily {:?}",
+                civil_from_days(day),
+                days.get(&day)
+                    .map(|b| (b.open, b.high, b.low, b.close, b.volume))
+            );
+        }
+    }
+    let halves = read(BarFeed::Extended, Timeframe::MINUTE_30, 5_000, now);
+    let nights: std::collections::BTreeSet<_> = halves
+        .iter()
+        .map(key)
+        .filter(|at| {
+            let of_day = at - session::midnight_ms(local_day(*at));
+            !(4 * 3_600_000..20 * 3_600_000).contains(&of_day)
+        })
+        .map(|at| civil_from_days(session::trade_date(at + 1)))
+        .collect();
+    eprintln!(
+        "half hours since {:?}; {} dates with a night, first {:?}",
+        halves.first().map(|b| civil_from_days(local_day(key(b)))),
+        nights.len(),
+        nights.iter().take(3).collect::<Vec<_>>()
+    );
+    for ticker in ["KO", "SPY", "JPM"] {
+        let [regular, extended] = [BarFeed::Regular, BarFeed::Extended].map(|feed| {
+            let end = days_from_civil(2008, 1, 1);
+            let mut bars = read_of(ticker, feed, Timeframe::DAY_1, 260, end * DAY);
+            bars.retain(|bar| key(bar) >= days_from_civil(2007, 1, 1));
+            bars
+        });
+        let more = regular
+            .iter()
+            .zip(&extended)
+            .filter(|(regular, extended)| {
+                key(regular) == key(extended) && extended.volume > regular.volume
+            })
+            .count();
+        eprintln!("{ticker} 2007: {} days, more volume {more}", regular.len());
+        assert!(more > 240, "{ticker}");
+    }
+}

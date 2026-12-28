@@ -225,6 +225,8 @@ pub struct Facts {
     pub sessions: &'static [SessionMode],
     /// Of those, the ones the chart's own provider has; picking another moves it to Alpaca.
     pub own_sessions: &'static [SessionMode],
+    /// Whether dividend adjustment is on, which leaves candles of a day the regular session.
+    pub dividends_requested: bool,
     /// Whether the chart has bars that close on a clock (see `countdown::eligible`); the menu
     /// entry is offered greyed out where it has none.
     pub bar_countdown_eligible: bool,
@@ -275,6 +277,7 @@ impl Default for Facts {
             session: SessionMode::Regular,
             sessions: &[],
             own_sessions: &[],
+            dividends_requested: false,
             bar_countdown_eligible: true,
             templates: Vec::new(),
             pane: None,
@@ -523,6 +526,11 @@ pub fn titles_off() -> &'static str {
 
 pub fn in_replay() -> &'static str {
     tr!("Not available during replay")
+}
+
+/// Why days cannot hold the extended hours while they are adjusted for dividends.
+pub fn days_need_traded_prices() -> &'static str {
+    tr!("Not available with dividend adjustment, which covers regular hours only.")
 }
 
 fn no_bar_countdown() -> &'static str {
@@ -1471,7 +1479,7 @@ fn time_axis(facts: &Facts) -> Vec<Entry> {
     ])
 }
 
-/// The hours of the day to show, on an intraday chart of a market with a choice.
+/// The hours of the day to show, on a chart whose market has a choice at its timeframe.
 fn session_submenu(facts: &Facts) -> Option<Item> {
     if facts.sessions.is_empty() {
         return None;
@@ -1487,13 +1495,21 @@ fn session_submenu(facts: &Facts) -> Option<Item> {
                 tr!("{session} (Alpaca)", session = label)
             };
             Entry::Item(
-                Item::new(Command::SetSession(session), label).checked(facts.session == session),
+                Item::new(Command::SetSession(session), label)
+                    .checked(facts.session == session)
+                    .disabled_unless(
+                        !(facts.dividends_requested && session == SessionMode::ExtendedDays),
+                        days_need_traded_prices(),
+                    ),
             )
         })
         .collect();
     if facts.multiple_sessions {
         rows.push(Entry::Separator);
-        rows.push(Entry::Item(Item::new(Command::ChooseSessionCharts, tr!("Change multiple charts…"))));
+        rows.push(Entry::Item(Item::new(
+            Command::ChooseSessionCharts,
+            tr!("Change multiple charts…"),
+        )));
     }
     Some(Item::submenu(tr!("Trading session"), rows).glyph(Glyph::Hours))
 }

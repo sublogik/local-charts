@@ -1543,6 +1543,7 @@ mod tests {
                     overlays: Default::default(),
                     legend_collapsed: false,
                     dividend_adjusted: false,
+                    extended_days: false,
                 },
                 PersistedChart {
                     session: Default::default(),
@@ -1593,6 +1594,7 @@ mod tests {
                     overlays: Default::default(),
                     legend_collapsed: false,
                     dividend_adjusted: false,
+                    extended_days: false,
                 },
             ],
             columns: vec![ChartColumn::new(10, vec![1]), ChartColumn::new(11, vec![2])],

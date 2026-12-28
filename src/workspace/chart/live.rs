@@ -11,6 +11,7 @@ use eframe::egui;
 use local_charts_market_core::market;
 use local_charts_market_core::market::ibkr_listing;
 use local_charts_market_core::market::live::LiveMark;
+use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -88,10 +89,20 @@ impl ChartWorkspace {
         {
             self.overlay_hub.reload(Reload::Restored(since));
         }
-        let multiple_sessions = self.has_multiple_session_charts();
+        let [intraday, days] = [Timeframe::HOUR_1, Timeframe::DAY_1]
+            .map(|timeframe| self.has_multiple_session_charts(timeframe));
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
-            chart.chart.set_multiple_sessions(multiple_sessions);
+            chart
+                .chart
+                .set_multiple_sessions(if timeframe.is_intraday() {
+                    intraday
+                } else {
+                    days
+                });
+            chart
+                .chart
+                .set_dividends_requested(chart.adjustment.requested);
             chart.observe_ibkr(ibkr, now_ms);
             chart.receive_fetch(timeframe);
             chart.mark_stale(now_ms);
@@ -422,11 +433,15 @@ const GATEWAY_PRICE_HOLDS_MS: i64 = 10_000;
 /// The same for a continuous future, whose bars are an answer that can be reused for 30 s.
 const CONTINUOUS_PRICE_HOLDS_MS: i64 = 40_000;
 
-/// Whether a trade at `at_ms` belongs to a candle of `timeframe` of the Gateway's `market`. A
-/// stock's candles of a day and longer hold its regular session alone, and the live line also
-/// brings the trades around it; a shorter candle's own grid leaves those out.
-fn counts_in_candle(market: &str, timeframe: Timeframe, at_ms: i64) -> bool {
+/// Whether a trade at `at_ms` belongs to a candle of `timeframe` of the Gateway's `market` on a
+/// chart that shows `shown`. A stock's candles of a day and longer hold its regular session alone,
+/// or all of the exchanges' hours where the chart asks for those, and the live line also brings the
+/// trades around them; a shorter candle's own grid leaves those out.
+fn counts_in_candle(market: &str, timeframe: Timeframe, shown: SessionMode, at_ms: i64) -> bool {
     use local_charts_market_core::market::bucket::Grid;
+    if shown == SessionMode::ExtendedDays {
+        return shown.grid().is_trading(at_ms);
+    }
     let regular = match ibkr_listing::parse(market).map(|listing| listing.grid()) {
         None | Some(Grid::CboeFull) => Grid::UsEquities,
         Some(grid) => grid,
@@ -454,15 +469,16 @@ impl Chart {
         let Some(live) = feed.price.filter(|live| {
             self.data_timeframe == Some(timeframe)
                 && (0..holds).contains(&now_ms.saturating_sub(live.at_ms))
-                && counts_in_candle(market, timeframe, live.at_ms)
+                && counts_in_candle(market, timeframe, self.shown_session, live.at_ms)
         }) else {
             return;
         };
         let Some(open_ms) = self.candles.last().map(|candle| candle.open_time) else {
             return;
         };
+        let at_ms = self.grid().candle_time_ms(live.at_ms);
         // A wick the prices drew stays when the refresh that comes next does not hold it yet.
-        let same_bar = self.grid().bucket_start_ms(timeframe, live.at_ms)
+        let same_bar = self.grid().bucket_start_ms(timeframe, at_ms)
             == self.grid().bucket_start_ms(timeframe, open_ms);
         let (high, low) = match self.gateway_range {
             Some((of, high, low)) if of == open_ms => (high.max(live.price), low.min(live.price)),
@@ -472,8 +488,8 @@ impl Chart {
             self.gateway_range = Some((open_ms, high, low));
         }
         let seen = Kline {
-            open_time: live.at_ms,
-            close_time: live.at_ms,
+            open_time: at_ms,
+            close_time: at_ms,
             open: live.price,
             high,
             low,
@@ -609,6 +625,43 @@ mod tests {
             }
             chart.follow_gateway("AAPL", tf, at(OPEN), OPEN);
             assert_eq!(chart.candles[0].close, 194.0);
+        }
+    }
+
+    #[test]
+    fn an_extended_days_candle_takes_the_prices_of_the_hours_its_bars_hold() {
+        use crate::service::ibkr::{LiveFeed, LivePrice};
+        use local_charts_market_core::market::session::local_instant;
+        // Wednesday 2026-12-16, counted in half hours from its midnight in New York.
+        const DATE: i64 = 20_803;
+        let at = |halves: i64| local_instant(DATE, halves * 1_800_000);
+        for (tf, first) in [(Timeframe::DAY_1, DATE), (Timeframe::WEEK_1, DATE - 2)] {
+            let mut chart = Chart::blank(1, "AAPL", DataSource::Ibkr);
+            chart.shown_session = SessionMode::ExtendedDays;
+            chart.data_timeframe = Some(tf);
+            let mut close_after = |halves: i64| {
+                let at_ms = at(halves);
+                chart.candles = vec![candle(first * 86_400_000, 200.0)];
+                chart.gateway_range = None;
+                let price = Some(LivePrice {
+                    price: 194.0,
+                    at_ms,
+                });
+                let delayed = false;
+                chart.follow_gateway("AAPL", tf, LiveFeed { price, delayed }, at_ms);
+                chart.candles[0].close
+            };
+            // 21:00 the evening before, 02:00, 08:00, 10:30, 16:30 and 19:30.
+            for inside in [-6, 4, 16, 21, 33, 39] {
+                assert_eq!(close_after(inside), 194.0, "{tf} {inside}");
+            }
+            // 20:30 on either evening, which only the separate overnight venue trades.
+            for outside in [-7, 41] {
+                assert_eq!(close_after(outside), 200.0, "{tf} {outside}");
+            }
+            // The next evening is the next day's, and the same week's.
+            let next = if tf == Timeframe::DAY_1 { 200.0 } else { 194.0 };
+            assert_eq!(close_after(43), next, "{tf}");
         }
     }
 

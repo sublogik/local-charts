@@ -42,7 +42,8 @@ pub const NIGHT_MS: i64 = 20 * HOUR_MS;
 const LATE_REPORT_MS: i64 = 60_000;
 
 /// Which hours of a US stock an intraday chart shows, as TradingView's session menu lists them.
-/// A day, week or month is the regular session's whatever is chosen.
+/// A day, week or month is the regular session's whichever of them is chosen; the one choice for
+/// those is [`Self::ExtendedDays`].
 #[derive(
     Clone, Copy, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize,
 )]
@@ -56,6 +57,10 @@ pub enum SessionMode {
     Hours24,
     /// 21:00 to 20:00: the night the exchanges themselves trade.
     Hours23,
+    /// Candles of a day and longer that hold all of the exchanges' trading of their dates, 21:00 to
+    /// 20:00, and not the regular session alone. No intraday chart shows it and nothing falls back
+    /// to it: a market is asked for it by name (`DataSource::day_sessions`).
+    ExtendedDays,
 }
 
 impl SessionMode {
@@ -63,13 +68,14 @@ impl SessionMode {
         *self == Self::Regular
     }
 
-    /// Where a stock's intraday buckets are cut when its chart shows these hours.
+    /// Where a stock's buckets are cut when its chart shows these hours.
     pub fn grid(self) -> Grid {
         match self {
             Self::Regular => Grid::UsEquities,
             Self::Extended => Grid::UsExtended,
             Self::Hours24 => Grid::Us24h,
             Self::Hours23 => Grid::Us23h,
+            Self::ExtendedDays => Grid::UsExtendedDays,
         }
     }
 }

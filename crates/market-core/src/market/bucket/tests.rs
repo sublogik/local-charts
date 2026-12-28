@@ -1959,3 +1959,23 @@ fn a_market_without_a_session_trades_to_the_end_of_its_bar() {
     assert_eq!(hours(Grid::Utc).traded_until(&late), late.close_time);
     assert!(hours(Grid::UsEquities).traded_until(&late) < late.open_time);
 }
+
+#[test]
+fn an_extended_days_trade_is_dated_by_the_session_it_leads_into() {
+    let grid = Grid::UsExtendedDays;
+    let date = |t_ms: i64| grid.candle_time_ms(t_ms).div_euclid(86_400_000);
+    // Tuesday 2026-12-15 is day 20802; 19:30 and 21:30 in New York are both the 16th in UTC.
+    let tuesday = 20_802;
+    let at = |minutes: i64| crate::market::session::local_instant(tuesday, minutes * 60_000);
+    assert_eq!(date(at(4 * 60)), tuesday);
+    assert_eq!(date(at(19 * 60 + 30)), tuesday);
+    assert_eq!(date(at(21 * 60 + 30)), tuesday + 1);
+    // A candle's own stamp is its date already, whatever hour that is in New York.
+    let stamp = tuesday * 86_400_000;
+    assert_eq!(grid.bucket_start_ms(Timeframe::DAY_1, stamp), stamp);
+    assert_eq!(
+        grid.bucket_start_ms(Timeframe::WEEK_1, stamp),
+        stamp - 86_400_000
+    );
+    assert!(grid.is_trading(at(21 * 60 + 30)) && !grid.is_trading(at(20 * 60 + 30)));
+}

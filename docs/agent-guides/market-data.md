@@ -834,8 +834,10 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   [iCloud Sync, newer versions](../icloud-sync.md#newer-versions).
 - **Session candles** (TradingView's session menu, measured on `NASDAQ:AAPL` 2026-12-07). An
   intraday stock chart shows the hours chosen with the corner's `RTH`/`ETH` button or the
-  right-click `Trading session` menu (`SessionMode`, saved per chart; days and longer are always
-  the regular session's, and the choice waits):
+  right-click `Trading session` menu (`SessionMode`, saved per chart; days and longer are
+  the regular session's, and the choice waits. Only Interactive Brokers' US shares have a choice for
+  those, `ExtendedDays` from `DataSource::day_sessions`: see
+  [Interactive Brokers](../interactive-brokers.md#extended-hours-in-daily-candles)):
 
   | Mode | New York hours | Grid | Providers |
   | --- | --- | --- | --- |

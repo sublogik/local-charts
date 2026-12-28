@@ -173,6 +173,7 @@ pub(super) fn plan(
             overlays: Default::default(),
             legend_collapsed: false,
             dividend_adjusted: false,
+            extended_days: false,
         };
         for overlay in &source.overlays {
             match mappings.market(overlay) {

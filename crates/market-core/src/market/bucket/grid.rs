@@ -24,6 +24,7 @@
 //! `NASDAQ:AAPL`, 2026-12-07): [`Grid::UsExtended`] runs 04:00 to 20:00 (4h is `04:00 08:00 12:00
 //! 16:00`), [`Grid::Us24h`] from 20:00 the evening before (4h is `20:00 00:00 04:00 …`) and
 //! [`Grid::Us23h`] from 21:00 (`21:00 01:00 05:00 …`). A half day's post market ends at 17:00.
+//! [`Grid::UsExtendedDays`] is the days, weeks and months made of all of a date's trading.
 
 use super::{
     DAY_MS, ZoneRules, bucket_start_ms as utc_bucket_start_ms, gcd, nests_in,
@@ -76,6 +77,10 @@ pub enum Grid {
     Us24h,
     /// A US stock with the exchanges' night: a day runs from 21:00 the evening before to 20:00.
     Us23h,
+    /// The candles of a day and longer of a US stock that hold its whole trading day, 21:00 the
+    /// evening before to 20:00. Each is stamped with the UTC midnight of its date, as the regular
+    /// session's are, so a moment of trading is dated first ([`Grid::candle_time_ms`]).
+    UsExtendedDays,
     /// The forex trading day, [`forex`]: every bucket is cut on days that roll over at 17:00 New
     /// York, and only candles of the trading days that close on a weekday exist.
     Forex,
@@ -102,6 +107,7 @@ impl Grid {
                 | Self::UsExtended
                 | Self::Us24h
                 | Self::Us23h
+                | Self::UsExtendedDays
         )
     }
 
@@ -163,7 +169,9 @@ impl Grid {
         } else if self.is_us_session() {
             let close = match self {
                 Self::CboeFull => session::CLOSE_MS + session::CBOE_LATE_MS,
-                Self::UsExtended | Self::Us24h | Self::Us23h => session::NIGHT_MS,
+                Self::UsExtended | Self::Us24h | Self::Us23h | Self::UsExtendedDays => {
+                    session::NIGHT_MS
+                }
                 _ => session::CLOSE_MS,
             };
             close - self.open_offset_ms()
@@ -231,7 +239,7 @@ impl Grid {
             Self::CboeFull => session::CBOE_OPEN_MS,
             Self::UsExtended => session::PRE_MARKET_MS,
             Self::Us24h => session::NIGHT_MS - DAY_MS,
-            Self::Us23h => session::NIGHT_MS + HOUR_MS - DAY_MS,
+            Self::Us23h | Self::UsExtendedDays => session::NIGHT_MS + HOUR_MS - DAY_MS,
             _ => session::OPEN_MS,
         }
     }
@@ -253,7 +261,7 @@ impl Grid {
         match self {
             Self::CboeFull => close + session::CBOE_LATE_MS,
             // The post market lasts four hours, after a half day's close too.
-            Self::UsExtended | Self::Us24h | Self::Us23h => {
+            Self::UsExtended | Self::Us24h | Self::Us23h | Self::UsExtendedDays => {
                 close + (session::NIGHT_MS - session::CLOSE_MS)
             }
             _ => close,
@@ -630,10 +638,29 @@ impl Grid {
             // Their evenings are already the next date in UTC, and a 24 hour day's night counts
             // for the date it leads into.
             Self::UsExtended | Self::Us24h | Self::Us23h => self.session_day(t_ms) * DAY_MS,
-            Self::Utc | Self::WeekdayUtc | Self::UsEquities | Self::Toronto | Self::CboeFull => {
-                t_ms
-            }
+            Self::Utc
+            | Self::WeekdayUtc
+            | Self::UsEquities
+            | Self::Toronto
+            | Self::CboeFull
+            | Self::UsExtendedDays => t_ms,
         }
+    }
+
+    /// The moment `t_ms` on the clock this grid's candles are stamped by: what is compared with a
+    /// candle's `open_time` and `close_time`, and what [`Self::bucket_start_ms`] is asked of. It is
+    /// `t_ms` itself except where each candle is stamped with a date it does not keep to. A day of
+    /// [`Self::UsExtendedDays`] ends at 20:00 New York, an hour after midnight UTC in winter, and at
+    /// 17:00 on a half day: there a date begins when the trading of the one before it ends.
+    pub fn candle_time_ms(self, t_ms: i64) -> i64 {
+        if self != Self::UsExtendedDays {
+            return t_ms;
+        }
+        let day = self.session_day(t_ms);
+        let day = day + i64::from(t_ms >= self.day_close_ms(day));
+        // Longer than a day only over a weekend's clock change, or after a half day.
+        let since = (t_ms - self.day_close_ms(day - 1)).clamp(0, DAY_MS - 1);
+        day * DAY_MS + since
     }
 
     /// The trading day of the bar that opens at `t_ms`, in days since the epoch: the date

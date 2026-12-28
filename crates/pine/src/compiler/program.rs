@@ -262,9 +262,14 @@ impl SymbolInfo {
         (!self.chart.is_price_based()).then_some(self.grid)
     }
 
-    /// The market time the data arriving at `now_ms` has reached: what "has this bar closed?" is
-    /// asked of. `timenow` and log times stay the clock's.
+    /// The time by the bars' stamps that the data arriving at `now_ms` has reached: what "has this
+    /// bar closed?" is asked of (`Grid::candle_time_ms`). `timenow` and log times stay the clock's.
     pub fn market_time_ms(&self, now_ms: i64) -> i64 {
+        self.grid.candle_time_ms(self.data_time_ms(now_ms))
+    }
+
+    /// The moment the data arriving at `now_ms` is of.
+    pub fn data_time_ms(&self, now_ms: i64) -> i64 {
         now_ms.saturating_sub(self.data_delay_ms)
     }
 }

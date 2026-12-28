@@ -27,6 +27,8 @@ use local_charts_bars::session_choice;
 use local_charts_bars::synthetic::ticker;
 use local_charts_market_core::Kline;
 use local_charts_market_core::market::bucket::{Calendar, Grid};
+use local_charts_market_core::market::session::SessionMode;
+use std::borrow::Cow;
 
 /// How many `request.*` expressions may contain one another.
 const SECURITY_NESTING_LIMIT: usize = 3;
@@ -47,8 +49,11 @@ struct Step<'a> {
 /// history), and it is the last when it holds the chart bar's final instant.
 #[derive(Clone, Copy)]
 struct ChartBar {
-    /// When the chart bar opens; `i64::MAX` for history before the chart's first bar.
+    /// What the chart bar is stamped with; `i64::MAX` for history before the chart's first bar.
     start: i64,
+    /// When it begins to trade, which on a stock's daily bar is not its stamp
+    /// ([`Session::bar_opens`]).
+    opens: i64,
     /// When the chart bar closes (exclusive), where its bucket ends: a bar that does not divide the
     /// day is cut at midnight. `i64::MIN` for history before the chart's first bar.
     end: i64,
@@ -89,6 +94,7 @@ impl ChartBar {
     /// History the chart does not show: the candles before its first bar.
     const BEFORE_CHART: Self = Self {
         start: i64::MAX,
+        opens: i64::MAX,
         end: i64::MIN,
         last_end: i64::MIN,
         history_end: None,
@@ -100,12 +106,13 @@ impl ChartBar {
         candles: None,
     };
 
-    /// The bar `bar` runs as. `history_end` is `Session::history_end`; without it the chart bar
+    /// The bar `bar` runs as, which begins to trade at `opens`. `history_end` is `Session::history_end`; without it the chart bar
     /// that is the last confirmed history one ends the history. `last_bar_time` is where the chart's
     /// last bar opens, when known; without it only the bar that is the last one has the last candle.
     fn of(
         grid: Grid,
         bar: &Kline,
+        opens: i64,
         seconds: f64,
         flags: &BarFlags,
         history_end: Option<i64>,
@@ -119,6 +126,7 @@ impl ChartBar {
             .unwrap_or(i64::MIN);
         Self {
             start: bar.open_time,
+            opens,
             end,
             last_end,
             history_end: history_end.or(flags.is_last_confirmed_history.then_some(end)),
@@ -225,7 +233,7 @@ impl ChartBar {
             ),
         };
         let is_realtime =
-            self.realtime && candle_end > self.start.max(self.history_end.unwrap_or(i64::MIN));
+            self.realtime && candle_end > self.opens.max(self.history_end.unwrap_or(i64::MIN));
         BarFlags {
             is_first,
             is_last,
@@ -274,7 +282,8 @@ struct SecurityRequest {
     /// every one.
     recent_bars: usize,
     foreign: Option<Arc<Vec<Kline>>>,
-    /// Where the chart ended when `foreign` was asked for ([`SecurityRequest::may_be_half_formed`]).
+    /// Where the chart ended when `foreign` was asked for, by the stamps of its candles
+    /// ([`Session::chart_end_for`], [`SecurityRequest::may_be_half_formed`]).
     /// None for the chart's own symbol, and for a provider that was not told.
     asked_end: Option<i64>,
     /// Where the series' market cuts its buckets (the chart's for its own symbol).
@@ -288,8 +297,7 @@ impl SecurityRequest {
     /// asked for, the chart then ending inside it: so it stays until an ask past it succeeds.
     fn may_be_half_formed(&self, candle: &Kline) -> bool {
         self.asked_end.is_some_and(|asked| {
-            candle.open_time < asked
-                && asked < time::bucket::end(self.grid, candle.open_time, self.interval)
+            candle.open_time < asked && asked < stamped_end(self.grid, candle, self.interval)
         })
     }
 }
@@ -563,6 +571,33 @@ fn regular_hours(symbol: &str) -> String {
 }
 
 impl Session {
+    /// The provider's series of `symbol` at `interval` seconds. On a chart of days that hold the
+    /// extended hours the chart's own ticker is of those days wherever it is asked for a day or
+    /// longer, or an average would be made of both kinds.
+    fn series_key(&self, symbol: &str, interval: f64, depth: SeriesDepth) -> SecurityKey {
+        SecurityKey {
+            symbol: self.series_name(symbol, interval).into_owned(),
+            interval,
+            depth,
+        }
+    }
+
+    fn series_name<'a>(&self, symbol: &'a str, interval: f64) -> Cow<'a, str> {
+        if self.symbol.grid != Grid::UsExtendedDays || interval < 86_400.0 {
+            return Cow::Borrowed(symbol);
+        }
+        let (plain, construction) = ticker::split(symbol);
+        let own = session_choice::split(ticker::split(&self.symbol.ticker_id).0).0;
+        if session_choice::split(plain).0 != own {
+            return Cow::Borrowed(symbol);
+        }
+        let days = session_choice::series_name(plain, SessionMode::ExtendedDays);
+        Cow::Owned(match construction {
+            Some(construction) => ticker::encode(&days, &construction),
+            None => days,
+        })
+    }
+
     /// The chart bar `bar` that a request now runs for.
     fn chart_bar(&self, bar: &Kline, flags: &BarFlags) -> ChartBar {
         // Inside a request the chart's last bar is not the running series' own: the series' last is
@@ -582,6 +617,7 @@ impl Session {
         ChartBar::of(
             self.symbol.grid,
             bar,
+            self.bar_opens(bar.open_time),
             self.bar_seconds,
             flags,
             self.history_end,
@@ -719,11 +755,7 @@ impl Session {
         let recent_bars = calc_bars_count(&values);
         let mut asked_end = None;
         let foreign = if !is_chart_symbol || straddles {
-            let key = SecurityKey {
-                symbol: symbol_name.clone(),
-                interval,
-                depth: SeriesDepth::of(recent_bars),
-            };
+            let key = self.series_key(&symbol_name, interval, SeriesDepth::of(recent_bars));
             match self.series(
                 key.clone(),
                 context.flags.is_realtime,
@@ -752,7 +784,11 @@ impl Session {
         } else {
             None
         };
-        let grid = self.series_grid(&symbol_name);
+        let grid = if is_chart_symbol {
+            self.symbol.grid
+        } else {
+            self.series_grid(&self.series_name(&symbol_name, interval))
+        };
         let data_delay_ms = self.series_delay_ms(&symbol_name);
         let asked_ahead = values.get("lookahead").and_then(RuntimeValue::text_value)
             == Some("barmerge.lookahead_on");
@@ -818,7 +854,7 @@ impl Session {
         let span = match (self.first_bar_time, self.last_bar_time) {
             (Some(start_ms), Some(last)) if self.bar_seconds > 0.0 => Some(ChartSpan {
                 start_ms,
-                end_ms: self.chart_end(last),
+                end_ms: self.chart_end_for(self.series_grid(&key.symbol), key.interval, last),
                 spacing_ms: (self.bar_seconds * 1000.0).round() as i64,
             }),
             _ => None,
@@ -858,7 +894,8 @@ impl Session {
     /// Where the chart ended when the series held for `key` was asked for.
     fn asked_end(&self, key: &SecurityKey) -> Option<i64> {
         let reaches = self.security_series.get(key)?.reaches?;
-        (self.bar_seconds > 0.0).then(|| self.chart_end(reaches))
+        let grid = self.series_grid(&key.symbol);
+        (self.bar_seconds > 0.0).then(|| self.chart_end_for(grid, key.interval, reaches))
     }
 
     /// Whether the chart has reached candles that `known`, the answer for `key`, may not hold: its
@@ -878,30 +915,49 @@ impl Session {
         }
         candles.last().is_none_or(|newest| {
             let grid = self.series_grid(&key.symbol);
-            let end = time::bucket::end(grid, newest.open_time, key.interval);
-            let reached = self.chart_end(last);
+            let end = stamped_end(grid, newest, key.interval);
+            let chart_end = |last| self.chart_end_for(grid, key.interval, last);
+            let reached = chart_end(last);
             // A candle asked for while the chart was inside it may be only as far as the chart had
             // come, so it is asked for again on the bar that closes it, not only past it.
             reached > end
-                || reached == end && known.reaches.is_none_or(|then| self.chart_end(then) < end)
+                || reached == end && known.reaches.is_none_or(|then| chart_end(then) < end)
         })
     }
 
-    /// Where the chart whose last bar opens at `last` ends, exclusive as a provider's range is: the
-    /// later of the bar's calendar end (a 31-day month closes a day after "open + 30 days": cut
-    /// there the provider never sends that day's candle) and its open plus the chart's length (a
-    /// stock's hourly bar opens at :30, off the UTC grid its bucket is cut on).
+    /// Where the chart whose last bar opens at `last` ends, exclusive as a provider's range is:
+    /// where its next bar opens ([`time::bucket::next_open`]), or a shorter bar's calendar end where
+    /// that is later.
     fn chart_end(&self, last: i64) -> i64 {
-        time::bucket::bar_end(self.symbol.grid, last, self.bar_seconds)
-            .max(last + (self.bar_seconds * 1000.0).round() as i64)
+        time::bucket::bar_end(self.symbol.grid, last, self.bar_seconds).max(
+            time::bucket::next_open(self.symbol.grid, last, self.bar_seconds),
+        )
+    }
+
+    /// [`Self::chart_end`] by the stamps of a series of `interval` seconds cut on `grid`: what its
+    /// candles' open times, and [`stamped_end`], are compared with. A day that holds its extended
+    /// hours can trade past the midnight the next one's candle is stamped with, so a chart of them
+    /// ends where its next bar is stamped for candles of a day and longer. Shorter ones carry the
+    /// times they trade at.
+    fn chart_end_for(&self, grid: Grid, interval: f64, last: i64) -> i64 {
+        if interval >= 86_400.0 && self.symbol.grid == Grid::UsExtendedDays {
+            return time::bucket::next_open(self.symbol.grid, last, self.bar_seconds);
+        }
+        stamp_of(grid, self.chart_end(last), interval)
     }
 
     /// The index of the first of `candles` that `calc_bars_count` (`recent_bars`) leaves: the
     /// newest that many which open before the chart ends. None without a count.
-    fn first_counted(&self, candles: &[Kline], bar: &Kline, recent_bars: usize) -> Option<usize> {
-        (recent_bars > 0).then(|| {
-            let end = self.chart_end(self.last_bar_time.unwrap_or(bar.open_time));
-            newest_first_index(candles, end - 1, recent_bars)
+    fn first_counted(
+        &self,
+        candles: &[Kline],
+        bar: &Kline,
+        request: &SecurityRequest,
+    ) -> Option<usize> {
+        (request.recent_bars > 0).then(|| {
+            let last = self.last_bar_time.unwrap_or(bar.open_time);
+            let end = self.chart_end_for(request.grid, request.interval, last);
+            newest_first_index(candles, end - 1, request.recent_bars)
         })
     }
 
@@ -1054,17 +1110,15 @@ impl Session {
         before: i64,
     ) -> Result<(), Diagnostic> {
         site.is_warmed_up = true;
-        let key = SecurityKey {
-            symbol: self.symbol.ticker_id.clone(),
-            interval: request.interval,
-            depth: SeriesDepth::Chart,
-        };
+        let key = self.series_key(&self.symbol.ticker_id, request.interval, SeriesDepth::Chart);
+        // A stock's bar is stamped before it begins to trade, and the one before it can end since.
+        let opens = self.bar_opens(before);
         // The candles before the chart's first bar are history: never refreshed.
         let Some(candles) = self.series(key, false, true) else {
             return Ok(());
         };
         for candle in candles.iter() {
-            if time::bucket::end(request.grid, candle.open_time, request.interval) > before {
+            if time::bucket::end(request.grid, candle.open_time, request.interval) > opens {
                 break;
             }
             if site
@@ -1498,7 +1552,7 @@ impl Session {
             self.history_end_for(request.data_delay_ms),
         );
         // `calc_bars_count`: older candles are never evaluated.
-        let first = self.first_counted(candles, &bar, request.recent_bars);
+        let first = self.first_counted(candles, &bar, request);
         // The candles the site has taken in, and those the count leaves out. Found by time: a
         // series asked for again need not begin where the last one did.
         let mut done = state
@@ -1523,7 +1577,8 @@ impl Session {
         let held = match first {
             Some(first) => Some(open_at_start.unwrap_or(0).max(first)).filter(|index| {
                 candles.get(*index).is_some_and(|candle| {
-                    candle.open_time < self.bar_end(&bar)
+                    candle.open_time
+                        < stamp_of(self.symbol.grid, self.bar_end(&bar), request.interval)
                         && !self.before_first_session(request, candle, as_of)
                 })
             }),
@@ -1535,7 +1590,7 @@ impl Session {
         let closed_by = if context.flags.is_confirmed {
             self.bar_end(&bar)
         } else {
-            bar.open_time
+            self.bar_opens(bar.open_time)
         };
         while let Some(candle) = candles.get(done) {
             if time::bucket::end(request.grid, candle.open_time, request.interval) > closed_by
@@ -1637,11 +1692,7 @@ impl Session {
             Some(RuntimeValue::String(text)) if !text.is_empty() => text.clone(),
             _ => self.symbol.ticker_id.clone(),
         };
-        let key = SecurityKey {
-            symbol,
-            interval: seconds,
-            depth: SeriesDepth::of(recent_bars),
-        };
+        let key = self.series_key(&symbol, seconds, SeriesDepth::of(recent_bars));
         // Asked of the provider once per run, not once per chart bar.
         self.series(key, flags.is_realtime, flags.is_confirmed)
             .filter(|candles| !candles.is_empty())
@@ -1697,7 +1748,7 @@ impl Session {
         let chart = chart.reading(candles, interval, grid, series_end);
         let mut results = Vec::new();
         let counted = (self.security_depth == 0)
-            .then(|| self.first_counted(candles, &bar, request.recent_bars))
+            .then(|| self.first_counted(candles, &bar, request))
             .flatten();
         self.replay_skipped_intrabars(state, candles, &each, counted.unwrap_or(0), bar.open_time)?;
         let mut index = counted.map_or(low, |first| low.max(first));
@@ -2084,6 +2135,22 @@ fn calc_bars_count(values: &HashMap<String, RuntimeValue>) -> usize {
         })
 }
 
+/// The moment `t_ms` as the candles of `interval` seconds cut on `grid` are stamped
+/// ([`Grid::candle_time_ms`]). Only one of a day or longer is stamped with its date.
+fn stamp_of(grid: Grid, t_ms: i64, interval: f64) -> i64 {
+    if interval < 86_400.0 {
+        t_ms
+    } else {
+        grid.candle_time_ms(t_ms)
+    }
+}
+
+/// Where `candle` of a series of `interval` seconds cut on `grid` ends, by the series' stamps.
+fn stamped_end(grid: Grid, candle: &Kline, interval: f64) -> i64 {
+    let end = time::bucket::end(grid, candle.open_time, interval);
+    stamp_of(grid, end, interval)
+}
+
 /// The index of the oldest of the newest `count` candles that open at or before `last_open`: an
 /// index into the candles the source gave, so a month, a weekend or a holiday between them does
 /// not matter.
@@ -2465,6 +2532,404 @@ mod tests {
             );
         }
         session.output()
+    }
+
+    /// A chart of days that hold the extended hours reads the same days wherever its own ticker is
+    /// asked of the provider: before its first bar, for a period its bars do not fold into, on a
+    /// chart of bricks, and inside a longer bar. Another market, or another length, is as named.
+    #[test]
+    fn a_chart_of_extended_days_never_mixes_regular_ones_in() {
+        use local_charts_market_core::DataSource;
+        const DAY: i64 = 86_400_000;
+        // Monday 2026-12-14. Regular closes are 1000 and up, extended ones 10 and up.
+        let monday = 20_801;
+        let day = |date: i64, close: f64| Kline {
+            close_time: (date + 1) * DAY - 1,
+            ..bar(date * DAY, close)
+        };
+        struct Both;
+        impl SecurityDataProvider for Both {
+            fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
+                let extended = key.symbol.starts_with("IBKR:AAPL@extended-days");
+                let base = match (key.symbol.as_str(), extended) {
+                    (_, true) => 10.0,
+                    ("IBKR:AAPL", _) => 1_000.0,
+                    _ => 5_000.0,
+                };
+                let bucket = |date| time::bucket::start(Grid::Utc, date * DAY, key.interval);
+                let mut candles: Vec<Kline> = Vec::new();
+                for date in 20_700..20_806_i64 {
+                    let open = bucket(date);
+                    if candles.last().is_none_or(|last| last.open_time < open) {
+                        candles.push(Kline {
+                            close_time: open + DAY - 1,
+                            ..bar(open, base)
+                        });
+                    }
+                    candles.last_mut()?.close = base + (date - 20_801) as f64;
+                }
+                candles.retain(|c| key.interval > 86_400.0 || (c.open_time / DAY + 3) % 7 < 5);
+                Some(candles)
+            }
+
+            fn grid(&self, symbol: &str) -> Grid {
+                if symbol.contains("@extended-days") {
+                    Grid::UsExtendedDays
+                } else {
+                    Grid::UsEquities
+                }
+            }
+        }
+        let value = |kind, seconds: f64, request: &str, bars: &[Kline]| {
+            let source = format!("//@version=6\nindicator(\"T\")\nplot({request})");
+            let mut session = Session::new(
+                compiler::compile(&source, Limits::default(), &NoLibraries),
+                HashMap::new(),
+                Limits::default(),
+                None,
+                SymbolInfo {
+                    chart: kind,
+                    ..SymbolInfo::of_market(DataSource::Ibkr, "AAPL", SessionMode::ExtendedDays)
+                },
+                Some(Box::new(Both)),
+                None,
+            );
+            // As the chart host tells them: bricks have no length of their own.
+            if kind == local_charts_bars::ChartKind::Standard {
+                session.configured_timeframe = time::bucket::timeframe_of(seconds);
+            } else {
+                session.fixed_bar_seconds = Some(seconds);
+            }
+            assert!(session.load_history(bars, None, None).is_ok());
+            session.output().plots[0].values.last().copied().flatten()
+        };
+        let standard = local_charts_bars::ChartKind::Standard;
+        let days = 86_400.0;
+        // The chart starts on Tuesday: Monday's day (10) and Friday's (7) come from the provider,
+        // Monday's too, though it ended after midnight UTC.
+        let tuesday = [day(monday + 1, 11.0)];
+        let own = "request.security(syminfo.tickerid, \"D\", math.sum(close, 3))";
+        assert_eq!(value(standard, days, own, &tuesday), Some(28.0));
+        // Weekly bars do not fold into months: November's close is the extended one.
+        let weeks = [Kline {
+            close_time: (monday + 7) * DAY - 1,
+            ..bar(monday * DAY, 14.0)
+        }];
+        let month = "request.security(syminfo.tickerid, \"M\", close)";
+        let november_30 = 10.0 - 14.0;
+        assert_eq!(
+            value(standard, 7.0 * days, month, &weeks),
+            Some(november_30)
+        );
+        // The days inside a week, and the days under a chart of bricks.
+        let inside = "array.first(request.security_lower_tf(syminfo.tickerid, \"1D\", close))";
+        assert_eq!(value(standard, 7.0 * days, inside, &weeks), Some(10.0));
+        let renko = local_charts_bars::ChartKind::Renko;
+        let daily = "request.security(syminfo.tickerid, \"D\", close)";
+        assert!(value(renko, days, daily, &tuesday).unwrap() < 100.0);
+        let smoothed = "request.security(ticker.heikinashi(syminfo.tickerid), \"D\", close)";
+        assert!(value(standard, days, smoothed, &tuesday).unwrap() < 100.0);
+        // Another market is not this chart's to choose for.
+        let other = "request.security(\"IBKR:MSFT\", \"D\", close)";
+        assert!(value(standard, days, other, &tuesday).unwrap() > 4_000.0);
+    }
+
+    /// Weekdays of any symbol, each closing at the days since Monday 2026-12-14, plus 10. A longer
+    /// candle holds the days that open before the chart's end, as a source that folds gives it.
+    /// `ends` is where each request said the chart ends; `reads_past` has it ignored.
+    #[derive(Default, Clone)]
+    struct Weekdays {
+        reads_past: bool,
+        ends: Arc<std::sync::Mutex<Vec<(f64, i64)>>>,
+    }
+
+    /// Monday 2026-12-14, in winter: its day ends at 01:00 UTC on Tuesday's date.
+    const MONDAY: i64 = 20_801;
+    const DAY: i64 = 86_400_000;
+
+    fn weekday(date: i64) -> Kline {
+        Kline {
+            close_time: (date + 1) * DAY - 1,
+            ..bar(date * DAY, 10.0 + (date - MONDAY) as f64)
+        }
+    }
+
+    impl SecurityDataProvider for Weekdays {
+        fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
+            let days: Vec<Kline> = (MONDAY - 14..MONDAY + 12)
+                .filter(|date| (date + 3) % 7 < 5)
+                .map(weekday)
+                .collect();
+            Some(fold_all(Grid::Utc, &days, key.interval))
+        }
+
+        fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
+            self.ends.lock().unwrap().push((key.interval, chart.end_ms));
+            let mut days = self.candles(&SecurityKey {
+                interval: 86_400.0,
+                ..key.clone()
+            })?;
+            days.retain(|day| self.reads_past || day.open_time < chart.end_ms);
+            Some(fold_all(Grid::Utc, &days, key.interval))
+        }
+
+        fn grid(&self, symbol: &str) -> Grid {
+            match symbol {
+                _ if symbol.contains("@extended-days") => Grid::UsExtendedDays,
+                "BINANCE:BTCUSDT" => Grid::Utc,
+                _ => Grid::UsEquities,
+            }
+        }
+    }
+
+    /// A daily chart of IBKR's AAPL in `session`, whose plot is `request`.
+    fn daily_chart(session: SessionMode, request: &str, provider: Weekdays) -> Session {
+        let source = format!("//@version=6\nindicator(\"T\")\n{request}");
+        let mut chart = Session::new(
+            compiler::compile(&source, Limits::default(), &NoLibraries),
+            HashMap::new(),
+            Limits::default(),
+            None,
+            SymbolInfo::of_market(local_charts_market_core::DataSource::Ibkr, "AAPL", session),
+            Some(Box::new(provider)),
+            None,
+        );
+        chart.configured_timeframe = time::bucket::timeframe_of(86_400.0);
+        chart
+    }
+
+    /// A chart replayed to a winter Monday ends at 01:00 UTC on Tuesday's date, where Tuesday's
+    /// candle is already stamped: nothing of Tuesday is asked for, counted or read.
+    #[test]
+    fn a_replayed_extended_day_never_reads_the_next_ones_candle() {
+        let values = |session, request: &str, dates: &[i64], reads_past| {
+            let provider = Weekdays {
+                reads_past,
+                ..Weekdays::default()
+            };
+            let ends = provider.ends.clone();
+            let mut chart = daily_chart(session, &format!("plot({request})"), provider);
+            let bars: Vec<Kline> = dates.iter().map(|date| weekday(*date)).collect();
+            assert!(chart.load_history(&bars, None, None).is_ok(), "{request}");
+            let ends = ends.lock().unwrap().clone();
+            (chart.output().plots[0].values.clone(), ends)
+        };
+        let to_monday = [MONDAY - 4, MONDAY - 3, MONDAY];
+        let ahead = "lookahead=barmerge.lookahead_on";
+        for session in [SessionMode::Regular, SessionMode::ExtendedDays] {
+            for symbol in [
+                "\"IBKR:MSFT\"",
+                "\"IBKR:MSFT@extended-days\"",
+                "\"BINANCE:BTCUSDT\"",
+                "ticker.heikinashi(syminfo.tickerid)",
+            ] {
+                for timeframe in ["D", "W", "M"] {
+                    let request =
+                        format!("request.security({symbol}, \"{timeframe}\", close, {ahead})");
+                    let (read, _) = values(session, &request, &to_monday, false);
+                    assert_eq!(read[2], Some(10.0), "{session:?} {request}");
+                }
+                // Two candles are counted: Friday's is the first, Monday's the second.
+                let count = format!(
+                    "request.security({symbol}, \"D\", bar_index, {ahead}, calc_bars_count=2)"
+                );
+                for reads_past in [false, true] {
+                    let (read, _) = values(session, &count, &to_monday, reads_past);
+                    assert_eq!(read, [None, Some(0.0), Some(1.0)], "{session:?} {count}");
+                }
+                // The only counted candle is the last bar's: the one before it reads none.
+                let one =
+                    format!("request.security({symbol}, \"D\", close, {ahead}, calc_bars_count=1)");
+                let (read, _) = values(session, &one, &[MONDAY, MONDAY + 1], false);
+                assert_eq!(read, [None, Some(11.0)], "{session:?} {one}");
+            }
+        }
+        // The hours inside the day reach to 20:00.
+        let hours = "array.size(request.security_lower_tf(syminfo.tickerid, \"60\", close))";
+        let (_, ends) = values(SessionMode::ExtendedDays, hours, &to_monday, false);
+        assert_eq!(ends, [(3_600.0, (MONDAY + 1) * DAY + 3_600_000)]);
+    }
+
+    /// Every day of a market, each closing at its date. A month's candle opens on its 1st.
+    struct Everyday(Arc<std::sync::Mutex<Vec<i64>>>);
+
+    impl SecurityDataProvider for Everyday {
+        fn candles(&self, _: &SecurityKey) -> Option<Vec<Kline>> {
+            None
+        }
+
+        fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
+            self.0.lock().unwrap().push(chart.end_ms);
+            let days: Vec<Kline> = (18_000..chart.end_ms.div_euclid(DAY) + 1)
+                .map(|date| Kline {
+                    close_time: (date + 1) * DAY - 1,
+                    ..bar(date * DAY, date as f64)
+                })
+                .filter(|day| day.open_time < chart.end_ms)
+                .collect();
+            Some(fold_all(Grid::Utc, &days, key.interval))
+        }
+
+        fn grid(&self, _: &str) -> Grid {
+            Grid::Utc
+        }
+    }
+
+    /// The candles of a chart of `timeframe` on `grid` up to the one `last_date` falls in, and that
+    /// one's next open.
+    fn calendar_bars(
+        grid: Grid,
+        timeframe: local_charts_market_core::Timeframe,
+        last_date: i64,
+    ) -> (Vec<Kline>, i64) {
+        let mut open = grid.bucket_start_ms(timeframe, last_date * DAY + DAY / 2);
+        let next = grid.next_bucket_start_ms(timeframe, open);
+        let mut bars = Vec::new();
+        for _ in 0..3 {
+            let close = grid.next_bucket_start_ms(timeframe, open);
+            bars.insert(
+                0,
+                Kline {
+                    close_time: close - 1,
+                    ..bar(open, 1.0)
+                },
+            );
+            open = grid.bucket_start_ms(timeframe, open - 3 * DAY);
+        }
+        (bars, next)
+    }
+
+    /// A replayed chart ends where its last bar's successor opens: a February is not 30 days long,
+    /// a year's last buckets are cut short, and a week in which the clock goes forward loses an hour.
+    /// Nothing that opens from there on is asked for, counted or taken for the last candle.
+    #[test]
+    fn a_chart_ends_where_its_next_bar_opens_whatever_its_length() {
+        use local_charts_market_core::calendar::days_from_civil;
+        use local_charts_market_core::market::bucket::ZoneRules;
+        // Summer time from 29 March 2026.
+        static BERLIN: ZoneRules = ZoneRules {
+            name: "Europe/Berlin",
+            first_offset_ms: 3_600_000,
+            changes: &[(1_774_746_000_000, 7_200_000)],
+            week_starts_sunday: false,
+        };
+        let february = |year| days_from_civil(year, 2, 10);
+        let cases = [
+            (Grid::Utc, "1M", february(2023)),
+            (Grid::Utc, "1M", february(2024)),
+            (Grid::Utc, "1M", days_from_civil(2024, 1, 31)),
+            (Grid::Utc, "2M", february(2023)),
+            (Grid::Utc, "2M", february(2024)),
+            (Grid::Utc, "3M", february(2023)),
+            (Grid::Utc, "3M", february(2024)),
+            (Grid::Utc, "12M", february(2023)),
+            (Grid::Utc, "12M", february(2024)),
+            (Grid::Utc, "2W", days_from_civil(2024, 12, 31)),
+            (Grid::UsEquities, "1M", february(2023)),
+            (Grid::UsEquities, "1M", february(2024)),
+            (Grid::UsEquities, "3M", february(2023)),
+            (Grid::Zoned(&BERLIN), "1W", days_from_civil(2026, 3, 27)),
+            (Grid::Forex, "1M", february(2023)),
+        ];
+        let mut wrong = Vec::new();
+        for (grid, length, last_date) in cases {
+            let seconds = time::seconds_of_timeframe(length).unwrap();
+            let timeframe = time::bucket::timeframe_of(seconds).unwrap();
+            let (bars, next) = calendar_bars(grid, timeframe, last_date);
+            let run = |request: &str| {
+                let ends = Arc::default();
+                let source = format!("//@version=6\nindicator(\"T\")\nplot({request})");
+                let mut session = Session::new(
+                    compiler::compile(&source, Limits::default(), &NoLibraries),
+                    HashMap::new(),
+                    Limits::default(),
+                    None,
+                    SymbolInfo {
+                        grid,
+                        ..SymbolInfo::default()
+                    },
+                    Some(Box::new(Everyday(Arc::clone(&ends)))),
+                    None,
+                );
+                session.configured_timeframe = Some(timeframe);
+                let loaded = session.load_history(&bars, None, None);
+                assert!(loaded.is_ok(), "{grid:?} {length} {last_date}: {loaded:?}");
+                let asked = ends.lock().unwrap().clone();
+                (
+                    session.output().plots[0].values.last().copied().flatten(),
+                    asked,
+                )
+            };
+            let case = format!("{grid:?} {length} {last_date}");
+            // The day, in any timeframe, that the newest counted candle opened on.
+            let newest = |timeframe: &str| {
+                run(&format!(
+                    "request.security(\"OTHER\", \"{timeframe}\", time, lookahead=barmerge.lookahead_on, calc_bars_count=1)"
+                ))
+            };
+            let (opened, asked) = newest(length);
+            if asked != [next] || opened.is_none_or(|open| open >= next as f64) {
+                wrong.push(format!("{case}: {asked:?}, not {next}; read {opened:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Without looking ahead a day is taken in on the bar that closes it, and the answer that
+    /// reaches the end of that day is whole: it is not kept back as half formed.
+    #[test]
+    fn an_extended_day_is_taken_in_on_the_bar_that_closes_it() {
+        for request in ["ticker.heikinashi(syminfo.tickerid)", "\"IBKR:MSFT\""] {
+            let request = format!("plot(request.security({request}, \"D\", close))");
+            let provider = Weekdays::default();
+            let mut chart = daily_chart(SessionMode::ExtendedDays, &request, provider);
+            let bars = [weekday(MONDAY - 3), weekday(MONDAY)];
+            assert!(chart.load_history(&bars, None, None).is_ok());
+            assert_eq!(chart.output().plots[0].values, [Some(7.0), Some(10.0)]);
+            // A replay steps on to Tuesday.
+            let event = BarEvent {
+                candle: weekday(MONDAY + 1),
+                phase: BarPhase::Historical,
+            };
+            assert!(chart.execute(event, true, None).is_ok());
+            assert_eq!(chart.output().plots[0].values.last(), Some(&Some(11.0)));
+        }
+    }
+
+    /// A call first reached on Tuesday's live bar takes in Monday, which ended an hour after the
+    /// midnight Tuesday's bar is stamped with, and as history.
+    #[test]
+    fn a_conditional_request_on_an_extended_day_knows_the_day_before() {
+        for session in [SessionMode::Regular, SessionMode::ExtendedDays] {
+            for (expression, expected) in
+                [("close[1]", 10.0), ("barstate.isrealtime[1] ? 1 : 0", 0.0)]
+            {
+                let source = format!(
+                    "float x = na\nif bar_index == 3\n    x := request.security(ticker.heikinashi(syminfo.tickerid), \"D\", {expression})\nplot(x)"
+                );
+                let mut chart = daily_chart(session, &source, Weekdays::default());
+                // Loaded on Friday's bar; Monday closed since.
+                let friday = weekday(MONDAY - 3);
+                chart
+                    .load_history(&[weekday(MONDAY - 4)], Some(&friday), Some(86_400.0))
+                    .unwrap();
+                for (date, phase) in [
+                    (MONDAY - 3, BarPhase::RealtimeClose { is_new: true }),
+                    (MONDAY, BarPhase::RealtimeClose { is_new: true }),
+                    (MONDAY + 1, BarPhase::RealtimeTick { is_new: true }),
+                ] {
+                    let candle = weekday(date);
+                    chart
+                        .execute(BarEvent { candle, phase }, true, None)
+                        .unwrap();
+                }
+                assert_eq!(
+                    chart.output().plots[0].values.last(),
+                    Some(&Some(expected)),
+                    "{session:?} {expression}"
+                );
+            }
+        }
     }
 
     #[test]

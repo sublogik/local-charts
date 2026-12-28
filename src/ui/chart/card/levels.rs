@@ -19,7 +19,8 @@ pub(super) struct Level {
 }
 
 /// A daily reference needs an actual completed session. Never substitute the prior
-/// minute, a weekly/monthly close or an extended candle spanning the closing bell.
+/// minute, a weekly/monthly close or an extended candle spanning the closing bell. A day that
+/// holds the extended hours closes at 20:00, which is no regular close either.
 pub(super) fn previous_bar_close(
     candles: &[Kline],
     timeframe: Timeframe,
@@ -27,6 +28,9 @@ pub(super) fn previous_bar_close(
     us_stock: bool,
 ) -> Option<f64> {
     let last = candles.last()?;
+    if grid == Grid::UsExtendedDays {
+        return None;
+    }
     if timeframe == Timeframe::DAY_1 && !us_stock {
         return candles
             .get(candles.len().checked_sub(2)?)
@@ -263,6 +267,60 @@ mod tests {
             previous_bar_close(&daily, Timeframe::WEEK_1, Grid::UsEquities, true),
             None
         );
+        assert_eq!(
+            previous_bar_close(&daily, Timeframe::DAY_1, Grid::UsExtendedDays, true),
+            None,
+            "a close at 20:00"
+        );
+    }
+
+    /// The broker's close has no date, so by itself it never says what a day that holds the
+    /// extended hours has changed by.
+    #[test]
+    fn an_extended_days_change_is_counted_only_from_a_dated_close() {
+        let mut canvas = ChartCanvas::default();
+        canvas.status_line.day_change = true;
+        let mut rig = Harness::new(canvas);
+        rig.source = DataSource::Ibkr;
+        rig.symbol = "AAPL";
+        rig.card.set_timeframe(Timeframe::DAY_1);
+        rig.card.set_session(SessionMode::ExtendedDays);
+        let monday = 20_801;
+        rig.candles = vec![
+            bar((monday - 3) * 86_400_000, 100.0),
+            bar(monday * 86_400_000, 110.0),
+        ];
+        rig.card.set_broker_levels(BrokerLevels::new(
+            None,
+            None,
+            Some(88.0),
+            QuoteDelivery {
+                kind: MarketDataKind::Realtime,
+                received_at_ms: session::close_ms(monday) + 60_000,
+            },
+        ));
+        let reads = |rig: &mut Harness, percent: &str| {
+            let (drawn, _) = rig.draw();
+            drawn
+                .texts
+                .iter()
+                .any(|(_, text, _)| text.contains(percent))
+        };
+        assert!(!reads(&mut rig, "25.00%"), "88 can be today's own close");
+        rig.card.set_day_reference(Some((monday, 88.0)));
+        assert!(
+            !reads(&mut rig, "25.00%"),
+            "Friday never traded at 88: a split has restated one of the two"
+        );
+        rig.candles[0].low = 87.0;
+        assert!(reads(&mut rig, "25.00%"));
+        // Friday is not on the chart to hold the close against.
+        let friday = rig.candles.remove(0);
+        assert!(!reads(&mut rig, "25.00%"));
+        rig.candles.insert(0, friday);
+        // The next day's candle, or a reference of an earlier one, spans two sessions.
+        rig.card.set_day_reference(Some((monday - 3, 88.0)));
+        assert!(!reads(&mut rig, "25.00%"));
     }
 
     #[test]

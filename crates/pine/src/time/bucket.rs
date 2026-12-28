@@ -110,6 +110,22 @@ pub fn bar_end(grid: Grid, open_time: i64, seconds: f64) -> i64 {
     end(grid, start(grid, open_time, seconds), seconds)
 }
 
+/// Where the bar after the one that opens at `open_time` opens, for a bar length in seconds. A bar of a
+/// day or longer is followed where the calendar says, never a fixed length later: Pine's month is 30
+/// days, February 28 or 29, the last bucket of a year is cut short, and a day the clock changes on is
+/// 23 or 25 hours long. A provider that stamps its bars off the bucket's own start (Alpaca, at New
+/// York midnight) keeps that offset. A shorter bar lasts its length: a stock's hourly one opens at
+/// :30, off the UTC grid its bucket is cut on.
+pub fn next_open(grid: Grid, open_time: i64, seconds: f64) -> i64 {
+    match timeframe_of(seconds).filter(|timeframe| !timeframe.is_intraday()) {
+        Some(timeframe) => {
+            let offset = open_time - grid.bucket_start_ms(timeframe, open_time);
+            grid.next_bucket_start_ms(timeframe, open_time) + offset
+        }
+        None => open_time + epoch_grid_ms(seconds),
+    }
+}
+
 /// `time_close` of the bar that opens at `open_time`, for a bar length in seconds. A month, quarter
 /// or year closes where the calendar's does (TradingView, BTCUSDT 1M: October's bar is 31 days and
 /// February's 28, and the next bar opens at the close), and so do several weeks, whose last period

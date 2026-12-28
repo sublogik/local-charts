@@ -260,3 +260,22 @@ fn a_sample_holds_until_the_next_one_is_due() {
     assert_eq!(at(start + HOUR_MS / 2), Some(0));
     assert_eq!(at(start + HOUR_MS), Some(1));
 }
+
+#[test]
+fn a_release_in_the_last_hour_of_an_extended_day_sits_on_that_day() {
+    // Monday 14 and Tuesday 15 December 2026.
+    let monday = days_from_civil(2026, 12, 14) * DAY_MS;
+    let bars = [monday, monday + DAY_MS].map(|open_time| Kline {
+        open_time,
+        close_time: open_time + DAY_MS - 1,
+        ..candle((2026, 12, 14), 0)
+    });
+    let days = Calendar {
+        grid: Grid::UsExtendedDays,
+        timeframe: Timeframe::DAY_1,
+    };
+    // 19:30 and 21:30 New York on the Monday, both Tuesday in UTC.
+    let half_hour = HOUR_MS / 2;
+    let at = |hour: i64| bar_of_instant(monday + hour * HOUR_MS + half_hour, &bars, days, false);
+    assert_eq!((at(24), at(26)), (Some(0), Some(1)));
+}

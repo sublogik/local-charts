@@ -26,7 +26,7 @@ pub(super) struct ReplaySource {
 
 /// The newest open time a bar of `timeframe` can have and be over by `end_ms`.
 fn newest_over_by(end_ms: i64, timeframe: Timeframe, grid: Grid) -> i64 {
-    let start = grid.bucket_start_ms(timeframe, end_ms);
+    let start = grid.bucket_start_ms(timeframe, grid.candle_time_ms(end_ms));
     if grid.session_end_ms(timeframe, start) <= end_ms {
         grid.next_bucket_start_ms(timeframe, start) - 1
     } else {

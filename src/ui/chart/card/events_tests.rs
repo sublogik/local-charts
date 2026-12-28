@@ -689,6 +689,44 @@ fn results_are_marked_and_their_popover_names_the_report() {
     assert!(says(&frames(&mut harness, 3), "Open SEC filing (10-Q)"));
 }
 
+/// A replayed day has reached the end of the trading its candle holds: results filed at 19:30 on a
+/// winter evening, on the next date in UTC, are known to one that trades to 20:00. Those of the next
+/// morning are not.
+#[test]
+fn a_replayed_extended_day_knows_what_came_out_until_eight() {
+    let known = |session, minutes_after_close: i64| {
+        let (mut harness, _) = stock(ChartCanvas::default());
+        harness.source = DataSource::Ibkr;
+        harness.symbol = "AAPL";
+        harness.card.set_session(session);
+        // Stamped at UTC midnight, as Interactive Brokers' days are.
+        for candle in &mut harness.candles {
+            candle.open_time -= 5 * 3_600_000;
+            candle.close_time = candle.open_time + DAY_MS - 1;
+        }
+        let last = harness.candles[280].clone();
+        let day = last.open_time.div_euclid(DAY_MS);
+        let mut company = company(&last);
+        let close = local_charts_market_core::market::session::close_ms(day);
+        company.filings.remove(0);
+        company.filings[0].accepted_ms = close + minutes_after_close * 60_000;
+        harness.candles.truncate(281);
+        harness
+            .card
+            .set_corporate_events(None, Some(Arc::new(company)));
+        harness.card.set_series_cutoff(Some(last.open_time));
+        let (drawn, _) = shapes_of(&mut harness);
+        letters(&drawn, "E").len() == 1
+    };
+    use local_charts_market_core::market::session::SessionMode::{ExtendedDays, Regular};
+    // 16:00 is the close; 19:30, 20:30 and the next day's 08:30 come after it.
+    assert!(known(Regular, -30));
+    assert!(!known(Regular, 210));
+    assert!(known(ExtendedDays, 210));
+    assert!(!known(ExtendedDays, 270));
+    assert!(!known(ExtendedDays, 990));
+}
+
 #[test]
 fn a_replay_does_not_know_a_release_made_after_its_newest_bar_closed() {
     let (mut harness, _) = stock(ChartCanvas::default());

@@ -86,7 +86,7 @@ pub fn bar_of_instant(
     let at = if dated {
         forex::trading_day(at) * DAY_MS
     } else {
-        at
+        calendar.grid.candle_time_ms(at)
     };
     if at < first {
         return None;

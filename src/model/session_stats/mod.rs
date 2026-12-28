@@ -836,7 +836,8 @@ fn judge(
 /// Answers `outcome` over `bars` for the days `filter` admits.
 ///
 /// [`compute`] for a chart whose candles cover `shown`. The statistics are of the regular session:
-/// outside bars are left out, and a bar that holds both sides of its open or close cannot be.
+/// outside bars are left out, and a bar that holds both sides of its open or close cannot be, which
+/// a day made of all of its hours always does.
 pub fn compute_shown(
     bars: &[Kline],
     bar_ms: i64,
@@ -846,11 +847,12 @@ pub fn compute_shown(
     filter: &Filter,
 ) -> Result<Stats, Unavailable> {
     let us = MarketSessions::for_kind("stock");
-    let mixed = !shown.is_regular()
-        && bar_ms < DAY_MS
-        && bars
-            .iter()
-            .any(|bar| us.is_regular(bar.open_time) != us.is_regular(bar.close_time));
+    let mixed = shown == SessionMode::ExtendedDays
+        || !shown.is_regular()
+            && bar_ms < DAY_MS
+            && bars
+                .iter()
+                .any(|bar| us.is_regular(bar.open_time) != us.is_regular(bar.close_time));
     if mixed {
         return Err(Unavailable::ExtendedBars);
     }

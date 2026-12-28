@@ -76,6 +76,11 @@ pub struct PersistedChart {
     /// the native series without discarding the choice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dividend_adjusted: bool,
+    /// Candles of a day and longer hold the extended hours too, where the chart's provider has such
+    /// candles. A choice of its own beside [`Self::session`], which is about shorter ones. Left out
+    /// of the row while off, which is what an older layout means.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extended_days: bool,
     /// The indicator legend's rows are folded away. Left out of the row while they are not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub legend_collapsed: bool,
@@ -151,6 +156,7 @@ mod tests {
             overlays: Default::default(),
             legend_collapsed: false,
             dividend_adjusted: false,
+            extended_days: false,
         }
     }
 

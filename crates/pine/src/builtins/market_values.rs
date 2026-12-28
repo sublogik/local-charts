@@ -58,7 +58,9 @@ pub fn read(name: &str, context: &MarketContext) -> Option<RuntimeValue> {
         "syminfo.session" => match context.symbol.grid {
             Grid::Us24h => Some(RuntimeValue::String("24h".to_owned())),
             Grid::Us23h => Some(RuntimeValue::String("23h".to_owned())),
-            Grid::UsExtended => crate::builtins::constant("session.extended"),
+            Grid::UsExtended | Grid::UsExtendedDays => {
+                crate::builtins::constant("session.extended")
+            }
             _ => crate::builtins::constant("session.regular"),
         },
         "syminfo.main_tickerid" => Some(RuntimeValue::String(context.symbol.ticker_id.clone())),

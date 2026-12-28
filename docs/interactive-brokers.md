@@ -80,7 +80,8 @@ names `ibapi`.
   (`service::ibkr::day_session_first`, `Opening::DaySession`) and is replaced as a whole by the
   complete answer. Until then alerts get no bars from it. Those reads wait up to 45 seconds on
   workers of their own (`submit_for_nights`). Use the New York trading-day grid, skip weekends and
-  holidays, and honor early closes. Options and daily or coarser charts stay regular.
+  holidays, and honor early closes. Options stay regular, and so do daily or
+  coarser charts unless asked otherwise ([below](#extended-hours-in-daily-candles)).
   The chart's 24h window starts at 20:00 New York time. On eligible shares
   [IBKR EARLY](https://www.interactivebrokers.com/support/faq/content/early-trading-session-455082053)
   operates from 20:00 to 21:00 Monday through Thursday and from 18:00 to 21:00 on
@@ -113,6 +114,74 @@ names `ibapi`.
   During pre-market the prior session's close can come directly from Gateway. A chart already
   drawing extended bars uses those bars for its price. These features issue no extra history
   requests and do not turn a previous close into a trade.
+
+## Extended hours in daily candles
+
+A chart of days, weeks or months of a US share can include the extended hours: the `RTH` button on
+the chart, or the right-click **Trading session** menu, then **Regular + extended**. Off by default,
+per chart, saved with the layout (`extended_days`, left out while off, so an old layout opens with it
+off). It is apart from the hours chosen for intraday candles, and both are kept.
+
+In the code it is `SessionMode::ExtendedDays` on `Grid::UsExtendedDays`. No other choice of hours turns
+into it (`DataSource::session_shown`), so a request has to name it, and it has its own feed, cache
+entry and preview.
+
+**What the bars hold** (measured on a real Gateway, 2026-12-28, `AAPL`, `live_tests.rs`: `measure_*`).
+A `1 day` TRADES bar with `useRTH=0` is all of the exchanges' trading for its date, 21:00 New York the
+evening before to 20:00. Open, high, low, close and volume equal the sum of its half hours:
+
+| Date | Regular O / H / L / C, volume | `useRTH=0` O / H / L / C, volume |
+| --- | --- | --- |
+| 2026-12-21 | 336.20 / 342.59 / 336.00 / 342.01, 19,869,295 | 338.45 / 342.87 / 334.66 / 342.50, 32,202,151 |
+| 2026-12-22 | 345.04 / 345.62 / 340.72 / 341.54, 13,994,471 | 342.45 / 345.89 / 340.72 / 341.01, 24,384,467 |
+| 2026-12-23 | 342.53 / 343.11 / 340.38 / 342.43, 10,689,317 | 340.84 / 343.11 / 340.34 / 342.42, 11,011,989 |
+
+- **Overnight.** The exchanges' own night (21:00 to 04:00) is in the bars since 2026-12-07, the first
+  date that has one, and cannot be taken out of them. The separate venue (EARLY, 20:00 to 04:00) is
+  left out: its daily bars carry the date of the evening, not of the day the night leads into, and its
+  volume is not in SMART's.
+- **Reach.** Before 2007 the program answers with the regular session's bar and does not say so: on
+  `AAPL` almost no day up to 2005 and about half of 2006 differ from it, and every day since 2007 does.
+  These charts therefore start on 2007-01-01 (`EXTENDED_DAYS_FROM`), so a chart never changes its
+  meaning on the way back.
+- **Live.** `keepUpToDate` keeps such a bar current as it does a regular one, and live prices are taken
+  from 21:00 to 20:00 (`counts_in_candle`).
+- **When a day is over.** A candle is stamped with the UTC midnight of its date, but trades until 20:00
+  New York, an hour past the next midnight UTC in winter (17:00 on a half day). Its stamps are therefore
+  compared with `Grid::candle_time_ms` of a moment, never with the moment: `market_time_ms` answers "has
+  this bar closed?" with it for scripts, strategies, Renko and the like, and MCP, and the countdown and a
+  replay beside the chart use it too. A replay shows such a day only once it has ended.
+- **Older pages** end at the oldest candle's stamp, 19:00 New York in winter. The day before it still
+  comes whole, its last hour included.
+
+**What stays regular.** The previous close level, extended-hours tags, watchlists, paper prices and alerts,
+also one made on such a chart. Session statistics refuse these candles. A compared market includes the
+extended hours where it can (a US share on Interactive Brokers) and is regular otherwise.
+
+**The day's change** in the status line is counted from the regular close of the session before. The
+program sends that close without a date, and after the bell it can already be the new one, so it is
+taken only between midnight and the bell of a trading day (`BrokerLevels::dated_previous_close`) and kept
+for that day's candle, through the evening and the weekend. A chart opened after the bell, or a day's
+first hours from 21:00 to 04:00, shows a dash. So does one whose own candle of the session before never
+traded at that close: a split has restated the history since (`regular_close_traded`). A chart of weeks
+or months shows the change from the opening
+bell on, until the next date begins at 21:00.
+
+**Scripts** run on the chart's candles. `request.security` and `request.security_lower_tf` of the chart's
+own ticker (`syminfo.tickerid`, or the same text) for a day or longer read days that hold the extended
+hours too, whether they are folded from the chart's bars or fetched: the warm-up before its first bar,
+months on a weekly chart, and the candles under Renko or Heikin Ashi (`session_choice::series_name`).
+A chart of these days ends, for a request of a day or longer, where its next candle is stamped, not at
+20:00 (`Session::chart_end_for`): a replay to a winter Monday would otherwise read Tuesday's.
+What reads otherwise:
+
+- A length under a day of the chart's own ticker is the regular session's.
+- Another market, or the same share under another name (`NASDAQ:AAPL`, `AAPL`), is regular.
+- The provider has none of these days before 2007, so a long average starts there.
+- An alert made from the script runs apart from the chart, on regular days.
+
+**Dividend adjustment** exists for the regular session only. While it is on, the chart shows regular
+days, the row is greyed out and says why, and the choice comes back when it is turned off.
 
 ## Options
 
@@ -187,7 +256,7 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   extends the newest candle with it and never starts one: the bars stay the record, and the price
   is drawn over a refresh that trails it for 10 s (40 s for a continuous future, whose bars can be
   30 s old), with the wick the prices drew. A stock's daily and longer candles take prices of its
-  regular session only. A line closes 20 s after the last chart asks,
+  regular session only, or of 21:00 to 20:00 where they hold the extended hours. A line closes 20 s after the last chart asks,
   is left alone for 30 s after an error, and never makes the connection itself. Measured on a real
   Gateway in an open session (40 s): NQ 224 prices, ES 90, AAPL 67.
 - **A market the account has no live data for is sent late, and the chart says so** with the D badge

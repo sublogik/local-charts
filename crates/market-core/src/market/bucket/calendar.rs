@@ -27,10 +27,16 @@ impl Calendar {
 
     /// When `candle` stopped trading. On a market with a New York session, a bar shorter than a
     /// day ends with itself or with the last hours its chart draws of its day, and a longer one
-    /// as [`session::traded_until`] says; any other market trades to the end of its bar.
+    /// as [`session::traded_until`] says, or with the extended hours its days hold; any other market
+    /// trades to the end of its bar.
     pub fn traded_until(self, candle: &Kline) -> i64 {
         if !self.grid.is_us_session() {
             return candle.close_time;
+        }
+        if self.grid == Grid::UsExtendedDays {
+            return self
+                .closes_at(candle.open_time)
+                .unwrap_or(candle.close_time);
         }
         if !self.is_shorter_than_a_day() {
             return session::traded_until(candle.close_time);

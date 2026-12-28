@@ -658,4 +658,9 @@ fn extended_bars_that_cross_the_open_are_refused_and_finer_ones_are_cut_to_the_s
         Err(Unavailable::ExtendedBars)
     );
     assert_eq!(ask(30, SessionMode::Extended).unwrap().sessions, 1);
+    // A day of all its hours opens and closes at no bell.
+    assert_eq!(
+        ask(1_440, SessionMode::ExtendedDays),
+        Err(Unavailable::ExtendedBars)
+    );
 }

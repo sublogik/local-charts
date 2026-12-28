@@ -89,7 +89,7 @@ impl Countdown {
         // close of its bar are read at the time its data has reached.
         let market_ms = input
             .source
-            .market_time_ms(input.symbol, input.session, input.now_ms);
+            .data_time_ms(input.symbol, input.session, input.now_ms);
         // A market that is shut has no bar forming, whatever its last answer says.
         if !input
             .source
@@ -104,10 +104,11 @@ impl Countdown {
         if input.data_age_ms?.abs() > input.refresh_ms * STALE_AFTER_REFRESHES {
             return None;
         }
-        let next_ms = grid.next_bucket_start_ms(input.timeframe, market_ms);
+        let candle_ms = grid.candle_time_ms(market_ms);
+        let next_ms = grid.next_bucket_start_ms(input.timeframe, candle_ms);
         // While the newest candle is the forming bar its own close must be where the grid puts
         // it; once the bar has rolled over, the candle is behind and only the clock speaks.
-        let opened = grid.bucket_start_ms(input.timeframe, market_ms);
+        let opened = grid.bucket_start_ms(input.timeframe, candle_ms);
         let forming = opened == newest.open_time;
         // A repeated IBKR history response can be fresh even if its last
         // candle is from a prior interval. Do not time a missing bar.

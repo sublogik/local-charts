@@ -775,3 +775,46 @@ fn letters_typed_on_the_chart_leave_the_interval_box_closed() {
     type_on_chart(&mut workspace, &ctx, vec![egui::Event::Text("h".into())]);
     assert!(workspace.interval_jump.is_none());
 }
+
+/// A day of the extended hours ends at 20:00 New York, after midnight UTC in winter: until then a
+/// replay beside it has not seen its close.
+#[test]
+fn a_replay_shows_an_extended_day_only_once_it_is_over() {
+    use local_charts_market_core::market::session::{SessionMode, local_instant};
+    const DAY: i64 = 24 * HOUR;
+    // A Monday in winter, one in summer, Christmas Eve, and New Year's Eve.
+    for (date, end) in [(20_801, 20), (20_619, 20), (20_811, 17), (20_818, 20)] {
+        for timeframe in [Timeframe::DAY_1, Timeframe::MONTH_1] {
+            let ctx = egui::Context::default();
+            let (mut workspace, half_hours, days) = rig(&ctx);
+            workspace.set_sync(UNLINKED, &ctx);
+            workspace.pick_timeframe(Timeframe::MINUTE_30, &ctx);
+            workspace.focus_chart(days);
+            workspace.pick_timeframe(timeframe, &ctx);
+            for chart in &mut workspace.charts {
+                chart.source = DataSource::Ibkr;
+                chart.symbol = "AAPL".to_owned();
+            }
+            workspace.charts[0].shown_session = SessionMode::Hours23;
+            workspace.charts[1].shown_session = SessionMode::ExtendedDays;
+            let grid = workspace.charts[1].grid();
+            let this = grid.bucket_start_ms(timeframe, date * DAY);
+            let before = grid.bucket_start_ms(timeframe, this - 1);
+            let at = |halves: i64| local_instant(date, (end * 2 + halves) * HOUR / 2);
+            workspace.charts[0].candles = (-4..0).map(|n| candle(at(n), 1.0)).collect();
+            workspace.charts[1].candles = vec![candle(before, 1.0), candle(this, 2.0)];
+            // Every bar ends half an hour after it opens; the last one with the day. Of December
+            // only the last day ends the month.
+            for halves in -4..0 {
+                start_at(&mut workspace, half_hours, at(halves));
+                let shown = workspace.chart_data(days).expect("a market chart");
+                let is_over = halves == -1 && (timeframe == Timeframe::DAY_1 || date == 20_818);
+                assert_eq!(
+                    shown.candles.last().map(|bar| bar.open_time),
+                    Some(if is_over { this } else { before }),
+                    "{timeframe} {date} {halves}"
+                );
+            }
+        }
+    }
+}

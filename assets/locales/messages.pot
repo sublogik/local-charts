@@ -11690,6 +11690,10 @@ msgstr ""
 msgid "History requests"
 msgstr ""
 
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr ""
+
 #: src/pine_studio/debug/panel/lists.rs
 msgid "Hit count"
 msgstr ""
@@ -16435,6 +16439,10 @@ msgstr ""
 msgid "Not available in this market."
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr ""
+
 #: src/pine_studio/editor/status.rs
 msgid "Not compiled"
 msgstr ""
@@ -17153,6 +17161,10 @@ msgstr ""
 msgid "Only count days that…"
 msgstr ""
 
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr ""
+
 #: src/ui/workspace/studies/profile/mod.rs
 msgid ""
 "Only edited fields change on existing indicators. New copies get all settings."
@@ -17782,6 +17794,10 @@ msgstr ""
 
 #: src/model/labels.rs
 msgid "Overnight"
+msgstr ""
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
 msgstr ""
 
 #: src/ui/watchlist/rows.rs
@@ -34159,6 +34175,11 @@ msgstr ""
 #: src/model/labels.rs
 msgctxt "trading session"
 msgid "Regular"
+msgstr ""
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
 msgstr ""
 
 #: src/service/update/check.rs

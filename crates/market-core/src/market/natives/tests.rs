@@ -386,6 +386,47 @@ fn a_session_a_stocks_provider_lacks_is_alpacas() {
 }
 
 #[test]
+fn only_a_us_share_of_interactive_brokers_has_days_of_extended_hours() {
+    use crate::VenueSymbol;
+    use crate::market::bucket::Grid;
+    use crate::market::session::SessionMode::{Extended, ExtendedDays, Hours23, Hours24, Regular};
+    let ibkr = DataSource::Ibkr;
+    assert_eq!(ibkr.day_sessions("AAPL"), [Regular, ExtendedDays]);
+    for (source, symbol) in [
+        (ibkr, "AAPL261218C00200000"),
+        (ibkr, "000660@KSE.KRW.12345"),
+        (ibkr, "ES@CME.USD.CONTFUT.1"),
+        (DataSource::Yahoo, "AAPL"),
+        (DataSource::Alpaca, "AAPL"),
+        (DataSource::Binance, "BTCUSDT"),
+    ] {
+        assert!(
+            source.day_sessions(symbol).is_empty(),
+            "{source:?} {symbol}"
+        );
+        let market = VenueSymbol::new(source, symbol).in_session(ExtendedDays);
+        assert_eq!(market, VenueSymbol::new(source, symbol));
+    }
+    // Asked for by name, for days and longer. No other choice of hours reaches them.
+    let share = VenueSymbol::new(ibkr, "AAPL");
+    let whole = share.clone().in_session(ExtendedDays);
+    for length in ["1d", "1w", "1M"].map(tf) {
+        assert_eq!(whole.clone().for_timeframe(length), whole);
+        assert_eq!(whole.grid(), Grid::UsExtendedDays);
+        assert_eq!(whole.plan(length).unwrap().base(), Timeframe::DAY_1);
+        for hours in [Regular, Extended, Hours23, Hours24] {
+            let named = share.clone().in_session(hours).for_timeframe(length);
+            assert_eq!(named, share);
+        }
+    }
+    assert_eq!(whole.for_timeframe(tf("1h")).session(), Hours23);
+    // They end with the post market, at 17:00 on a half day (Christmas Eve 2026).
+    let day_end = |date| ibkr.bar_end_ms("AAPL", tf("1d"), ExtendedDays, date, date + 86_400_000);
+    assert_eq!(day_end(20_810 * 86_400_000), 1_798_074_000_000);
+    assert_eq!(day_end(20_811 * 86_400_000), 1_798_149_600_000);
+}
+
+#[test]
 fn a_saved_24h_preference_keeps_massive_exchange_hours_without_switching_feeds() {
     use crate::VenueSymbol;
     use crate::market::session::SessionMode::{Hours23, Hours24, Regular};
@@ -545,4 +586,44 @@ fn a_deriv_basket_shuts_at_weekends_and_every_other_synthetic_index_never_does()
     let formula = DataSource::Formula;
     assert!(formula.counts_down_bars_of("DERIV:R_75*DERIV:R_10"));
     assert!(!formula.counts_down_bars_of("DERIV:R_75*DERIV:WLDAUD"));
+}
+
+/// A day of 21:00 to 20:00 is stamped at the UTC midnight of its date, and its last hour in winter
+/// is after the next one.
+#[test]
+fn an_extended_day_is_over_at_its_last_trade_and_not_at_a_utc_midnight() {
+    use crate::market::session::SessionMode::ExtendedDays;
+    use crate::market::session::local_instant;
+    const DAY_MS: i64 = 86_400_000;
+    let grid = ExtendedDays.grid();
+    // Whether the candle that holds `date` is over at that many minutes past its midnight.
+    let is_over = |length: &str, date: i64, minutes: i64| {
+        let open = grid.bucket_start_ms(tf(length), date * DAY_MS);
+        let close = grid.next_bucket_start_ms(tf(length), open) - 1;
+        let now = local_instant(date, minutes * 60_000);
+        close <= DataSource::Ibkr.market_time_ms("AAPL", ExtendedDays, now)
+    };
+    // A Monday in winter, one in summer (20:00 is midnight UTC), the half day before Christmas,
+    // and New Year's Eve, which ends a month.
+    let (winter, summer, half_day, month_end) = (20_801, 20_619, 20_811, 20_818);
+    for (length, date, end) in [
+        ("1d", winter, 20 * 60),
+        ("1d", summer, 20 * 60),
+        ("1d", half_day, 17 * 60),
+        ("1d", month_end, 20 * 60),
+        ("1M", month_end, 20 * 60),
+    ] {
+        for before in [-24 * 60, -90, -30, -1] {
+            assert!(
+                !is_over(length, date, end + before),
+                "{length} {date} {before}"
+            );
+        }
+        for after in [0, 30, 60, 90, 180, 24 * 60, 40 * 60] {
+            assert!(
+                is_over(length, date, end + after),
+                "{length} {date} {after}"
+            );
+        }
+    }
 }

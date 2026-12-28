@@ -159,6 +159,7 @@ impl ChartTimezone {
             | Grid::UsExtended
             | Grid::Us23h
             | Grid::Us24h
+            | Grid::UsExtendedDays
             | Grid::CboeFull
             | Grid::Forex => Self::NewYork.zone(),
         }

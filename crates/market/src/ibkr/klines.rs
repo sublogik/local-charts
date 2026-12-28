@@ -28,6 +28,13 @@ const PAGING: Paging = Paging {
     history_start: HistoryStart::ShortPage,
 };
 
+/// The first date a chart of extended days shows, as days since the epoch: 2007-01-01. The program
+/// answers older dates with the regular session's bar and says nothing of it (measured 2026-12-28:
+/// about half of 2006 on `AAPL` and almost all before; from 2007 on, `AAPL`, `KO`, `JPM` and `SPY`
+/// have the extended hours), so the chart starts here instead of changing its meaning on the way.
+const EXTENDED_DAYS_FROM: i64 = 13_514;
+const DAY_MS: i64 = 86_400_000;
+
 struct Session<'a, const CONTINUOUS: bool> {
     venue: &'a Ibkr,
     hours: SessionMode,
@@ -74,6 +81,14 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         } else {
             self.hours
         };
+        let earliest = if hours == SessionMode::ExtendedDays {
+            EXTENDED_DAYS_FROM * DAY_MS
+        } else {
+            i64::MIN
+        };
+        if before.is_some_and(|before| before <= earliest) {
+            return Ok(Vec::new());
+        }
         // A live request is sliced by count before it reaches the session filter.
         // SMART trades an extra seven hours each day, including immediately before
         // 04:00. Reach past that night even on a one-bar refresh.
@@ -143,6 +158,7 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
                 })
                 .collect(),
         );
+        candles.retain(|candle| candle.open_time >= earliest);
         if let Some(before) = before {
             candles.retain(|candle| candle.open_time < before);
         } else if hours == SessionMode::Hours24 && candles.is_empty() {

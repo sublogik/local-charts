@@ -155,6 +155,17 @@ pub struct BrokerLevels {
 impl BrokerLevels {
     pub const MAX_AGE_MS: i64 = 60_000;
 
+    /// The previous close with the New York day it is the reference of, in days since the epoch.
+    /// The program sends it without a date, and from the bell to midnight it can be that day's own
+    /// close already: only what came before the bell of a trading day is surely the session's
+    /// before it.
+    pub fn dated_previous_close(&self) -> Option<(i64, f64)> {
+        let at = self.delivery.received_at_ms;
+        let day = session::local_day(at);
+        (session::is_trading_day(day) && at < session::close_ms(day))
+            .then_some((day, self.previous_close?))
+    }
+
     pub fn new(
         bid: Option<f64>,
         ask: Option<f64>,

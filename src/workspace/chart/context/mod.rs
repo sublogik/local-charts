@@ -563,10 +563,12 @@ impl ChartWorkspace {
                 .charts
                 .iter()
                 .any(|c| c.id != chart.id && c.is_market()),
-            multiple_sessions: self.has_multiple_session_charts(),
+            multiple_sessions: self
+                .has_multiple_session_charts(chart.timeframe_in(self.shared_timeframe)),
             session: chart.chart.session(),
             sessions: chart.sessions_offered(self.shared_timeframe),
-            own_sessions: chart.source.sessions(&chart.symbol),
+            own_sessions: chart.own_sessions(self.shared_timeframe),
+            dividends_requested: chart.adjustment.requested,
             canvas: appearance.canvas,
             bar_countdown_eligible: chart::countdown::eligible(
                 chart.chart.effective_chart_type(chart.source),

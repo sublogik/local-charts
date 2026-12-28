@@ -31161,3 +31161,24 @@ msgstr "यह विंडो"
 #: src/model/tab/choice.rs
 msgid "Window {number}"
 msgstr "विंडो {number}"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "इतिहास 2007 से शुरू होता है।"
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "लाभांश समायोजन के साथ उपलब्ध नहीं, जो केवल नियमित समय को कवर करता है।"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "केवल दैनिक और उससे लंबे अंतराल के वे चार्ट दिखाए गए हैं जिनके फ़ीड में यह समय है।"
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "रात के सौदे {date} से गिने जाते हैं।"
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
+msgstr "नियमित + विस्तारित"

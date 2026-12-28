@@ -33631,3 +33631,24 @@ msgstr "To okno"
 #: src/model/tab/choice.rs
 msgid "Window {number}"
 msgstr "Okno {number}"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "Historia zaczyna się w 2007 roku."
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "Niedostępne przy korekcie o dywidendy, która obejmuje tylko sesję regularną."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "Na liście są tylko wykresy dzienne i o dłuższych interwałach, których źródło ma te godziny."
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "Transakcje nocne są liczone od {date}."
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
+msgstr "Regularna + rozszerzona"

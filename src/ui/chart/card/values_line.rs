@@ -4,6 +4,7 @@
 
 use super::crosshair::CrosshairBars;
 use super::*;
+use local_charts_market_core::market::session;
 
 pub(super) const LINE_HEIGHT: f32 = 24.0;
 const TEXT_SIZE: f32 = 13.0;
@@ -22,6 +23,29 @@ pub(super) fn fitting(widths: &[f32], gap: f32, max_width: f32) -> usize {
         })
         .take_while(|end| *end <= max_width)
         .count()
+}
+
+/// The trading day before `day`, both in days since the epoch.
+fn session_before(day: i64) -> i64 {
+    let mut before = day - 1;
+    while !session::is_trading_day(before) {
+        before -= 1;
+    }
+    before
+}
+
+/// Whether the candle of `candles` stamped `open_time`, which holds a regular session, traded at that
+/// session's `close`. An auction's print can be a hair outside a bar's range; a split is not.
+fn regular_close_traded(candles: &[Kline], open_time: i64, close: f64) -> bool {
+    const SLACK: f64 = 0.005;
+    candles
+        .iter()
+        .rfind(|candle| candle.open_time <= open_time)
+        .is_some_and(|candle| {
+            candle.open_time == open_time
+                && close >= candle.low * (1.0 - SLACK)
+                && close <= candle.high * (1.0 + SLACK)
+        })
 }
 
 impl ChartCard {
@@ -48,8 +72,11 @@ impl ChartCard {
     }
 
     /// The latest market candle, even when the pointer is reading an older bar.
-    /// Only use a full previous trading-day close from the candles themselves.
-    /// This never subscribes for an extra quote or uses today's feed on a replay.
+    /// Only use a full previous trading-day close from the candles themselves, or on days that hold
+    /// the extended hours the regular close the broker named before that day's bell.
+    /// The broker's close is kept while its history can be restated for a split, so it counts only
+    /// where the chart's own candle of that session traded at it. This never uses today's feed on a
+    /// replay.
     pub(super) fn latest_day_change(
         &self,
         data: &frame::FrameData<'_>,
@@ -62,12 +89,26 @@ impl ChartCard {
             return None;
         }
         let last = data.candles.last()?;
-        let previous = super::levels::previous_bar_close(
-            data.candles,
-            self.timeframe?,
-            grid,
-            data.source.is_us_stock(data.symbol),
-        )?;
+        let previous = if self.session == SessionMode::ExtendedDays {
+            // Its candles close at 20:00. The regular close is the broker's own, of one day.
+            let bucket = |day: i64| {
+                let timeframe = self.timeframe.unwrap_or(Timeframe::DAY_1);
+                grid.bucket_start_ms(timeframe, day * Timeframe::DAY_1.nominal_ms())
+            };
+            self.day_reference
+                .filter(|(day, close)| {
+                    bucket(*day) == last.open_time
+                        && regular_close_traded(data.candles, bucket(session_before(*day)), *close)
+                })
+                .map(|(_, close)| close)
+        } else {
+            super::levels::previous_bar_close(
+                data.candles,
+                self.timeframe?,
+                grid,
+                data.source.is_us_stock(data.symbol),
+            )
+        }?;
         let color = self
             .bar_colors(data.chart_type)
             .segment(previous, last.close);

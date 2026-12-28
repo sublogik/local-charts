@@ -3,6 +3,7 @@
 use super::*;
 use crate::model::{ReplayCommand, ReplayStatus};
 use crate::ui::{KeyNavigation, kit};
+use local_charts_market_core::market::session::SessionMode;
 
 impl ChartWorkspace {
     pub(super) fn chart_navigation(&mut self, ui: &egui::Ui) -> bool {
@@ -78,8 +79,13 @@ impl ChartWorkspace {
         if once(SWITCH_SESSION) {
             let chart = &self.charts[index];
             // The menu can offer to change feeds. A keyboard cycle stays on this feed.
-            let own = chart.source.sessions(&chart.symbol);
-            if chart.timeframe_in(self.shared_timeframe).is_intraday() && own.len() > 1 {
+            let own = chart.own_sessions(self.shared_timeframe);
+            if chart.adjustment.requested && own.contains(&SessionMode::ExtendedDays) {
+                self.announce(
+                    crate::model::chart::context::days_need_traded_prices(),
+                    false,
+                );
+            } else if own.len() > 1 {
                 let current = own
                     .iter()
                     .position(|s| *s == chart.shown_session)
@@ -269,6 +275,40 @@ mod tests {
         assert!(rig.workspace.data_window);
         press(&mut rig, Key::G, Modifiers::ALT);
         assert!(rig.workspace.replay.is_choosing_date() && !rig.workspace.replay.is_active());
+    }
+
+    #[test]
+    fn the_session_key_turns_extended_days_on_and_is_undone_and_leaves_adjusted_days_alone() {
+        use local_charts_market_core::{DataSource, Timeframe};
+        let mut rig = Rig::new(&["AAPL"]).with_studio();
+        let ctx = rig.ctx.clone();
+        rig.workspace.charts[0].source = DataSource::Ibkr;
+        rig.workspace.reload_for_timeframe(Timeframe::DAY_1, &ctx);
+        let shown = |rig: &Rig| rig.workspace.charts[0].shown_session;
+        let switch = |rig: &mut Rig| press(rig, Key::E, Modifiers::ALT | Modifiers::SHIFT);
+        assert_eq!(shown(&rig), SessionMode::Regular);
+        switch(&mut rig);
+        assert_eq!(shown(&rig), SessionMode::ExtendedDays);
+        // What the corner's badge is written from.
+        let badge = crate::model::labels::session_button(rig.workspace.charts[0].shown_session);
+        assert_eq!(badge, "ETH");
+        rig.workspace.undo(&ctx);
+        assert_eq!(shown(&rig), SessionMode::Regular);
+        rig.workspace.redo(&ctx);
+        assert_eq!(shown(&rig), SessionMode::ExtendedDays);
+        switch(&mut rig);
+        assert_eq!(shown(&rig), SessionMode::Regular);
+
+        // The row is greyed out: neither the key nor a pick of it changes the kept choice.
+        rig.workspace.charts[0].adjustment.requested = true;
+        let steps = rig.workspace.history.can_undo();
+        switch(&mut rig);
+        let id = rig.ids[0];
+        rig.workspace
+            .set_session(id, SessionMode::ExtendedDays, &ctx);
+        assert_eq!(shown(&rig), SessionMode::Regular);
+        assert!(!rig.workspace.charts[0].extended_days);
+        assert_eq!(rig.workspace.history.can_undo(), steps);
     }
 
     #[test]

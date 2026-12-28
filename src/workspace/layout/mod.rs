@@ -140,6 +140,7 @@ impl ChartWorkspace {
                     price_bar_ratio: chart.chart.saved_viewport().price_bar_ratio,
                     session: chart.session,
                     dividend_adjusted: chart.adjustment.requested,
+                    extended_days: chart.extended_days,
                     appearance: chart.chart.appearance(),
                     card: chart.card,
                     overlays: chart.overlays.clone(),

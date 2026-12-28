@@ -30847,3 +30847,24 @@ msgstr "此窗口"
 #: src/model/tab/choice.rs
 msgid "Window {number}"
 msgstr "窗口 {number}"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "历史从 2007 年开始。"
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "启用股息调整时不可用，股息调整仅涵盖常规时段。"
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "仅列出数据源提供这些时段的日线及更长周期图表。"
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "夜盘成交自 {date} 起计入。"
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
+msgstr "常规 + 盘前盘后"

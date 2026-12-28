@@ -18,7 +18,8 @@ struct Target {
     id: u64,
     market: InstrumentId,
     timeframe: Timeframe,
-    session: SessionMode,
+    /// What was chosen for its intraday candles and for its days.
+    hours: (SessionMode, bool),
 }
 
 pub(super) struct Pending {
@@ -39,19 +40,26 @@ impl Pending {
         {
             return None;
         }
-        let modes = chart.source.sessions(&chart.symbol);
+        let shared = workspace.shared_timeframe;
+        let modes = chart.own_sessions(shared);
+        let intraday = chart.timeframe_in(shared).is_intraday();
         let mode = chart.shown_session;
         if !modes.contains(&mode) {
             return None;
         }
         let original = workspace
             .charts_in_grid()
-            .filter(|(_, c)| !c.sessions_offered(workspace.shared_timeframe).is_empty())
+            .filter(|(_, c)| {
+                c.timeframe_in(shared).is_intraday() == intraday
+                    && !c.sessions_offered(shared).is_empty()
+                    // Adjusted days are regular ones: there is nothing to choose.
+                    && (intraday || !c.adjustment.requested)
+            })
             .map(|(_, c)| Target {
                 id: c.id,
                 market: InstrumentId::new(c.source, &c.symbol),
                 timeframe: c.timeframe_in(workspace.shared_timeframe),
-                session: c.session,
+                hours: (c.session, c.extended_days),
             })
             .collect::<Vec<_>>();
         if original.len() < 2 {
@@ -73,7 +81,9 @@ impl Pending {
         let mut choices = Vec::new();
         for (index, chart) in workspace.charts_in_grid() {
             if self.original.iter().any(|t| t.id == chart.id)
-                && chart.source.sessions(&chart.symbol).contains(&mode)
+                && chart
+                    .own_sessions(workspace.shared_timeframe)
+                    .contains(&mode)
             {
                 let detail = format!(
                     "{} · {}",
@@ -107,8 +117,9 @@ impl Pending {
                         && c.source == t.market.source
                         && c.symbol == t.market.symbol
                         && c.timeframe_in(workspace.shared_timeframe) == t.timeframe
-                        && c.session == t.session
-                        && c.source.sessions(&c.symbol).contains(&self.mode)
+                        && (c.session, c.extended_days) == t.hours
+                        && c.own_sessions(workspace.shared_timeframe)
+                            .contains(&self.mode)
                 })
             })
     }
@@ -119,7 +130,13 @@ impl Pending {
             Icon::Layers,
             theme::text_secondary(),
             tr!("Trading session"),
-            tr!("Only intraday charts that support these hours on their current feed are listed."),
+            if self.modes.contains(&SessionMode::ExtendedDays) {
+                tr!("Only daily and longer charts whose feed has these hours are listed.")
+            } else {
+                tr!(
+                    "Only intraday charts that support these hours on their current feed are listed."
+                )
+            },
             tr!("Apply"),
         );
         spec.accept_enabled = !self.targets.is_empty();
@@ -243,6 +260,20 @@ mod tests {
         assert!(edit.valid(&workspace));
         workspace.charts[1].symbol = "TSLA".into();
         assert!(!edit.valid(&workspace));
+    }
+
+    #[test]
+    fn days_are_picked_among_charts_of_days() {
+        let mut workspace = layout();
+        let daily = workspace.charts[3].id;
+        assert!(Pending::start(&workspace, daily).is_none(), "the only one");
+        workspace.charts[1].own_timeframe = Some(Timeframe::WEEK_1);
+        let edit = Pending::start(&workspace, daily).unwrap();
+        assert_eq!(edit.modes, [Regular, SessionMode::ExtendedDays]);
+        assert_eq!(edit.targets.selected(), [workspace.charts[1].id, daily]);
+        // Prices adjusted for dividends are regular ones, so that chart has no choice to make.
+        workspace.charts[1].adjustment.requested = true;
+        assert!(Pending::start(&workspace, daily).is_none());
     }
 
     #[test]

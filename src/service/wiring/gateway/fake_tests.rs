@@ -604,6 +604,96 @@ fn days_are_dated_by_their_trading_date_and_the_forming_day_is_last() {
     assert!(last.volume.unwrap() < full.volume.unwrap());
 }
 
+/// The whole way of a chart of extended days: the venue, the feed asked for, the kept request and
+/// the weeks made of its days, beside the regular ones of the same share.
+#[test]
+fn extended_days_come_from_their_own_stream_and_page_and_never_mix_with_regular_ones() {
+    use local_charts_market::ports::fakes::{FixedClock, Rig};
+    use local_charts_market::venue::candles::{CandleRequest, CandleSource};
+    use local_charts_market::venues::Venues;
+    use local_charts_market_core::market::session::SessionMode::{ExtendedDays, Hours24};
+    use local_charts_market_core::{DataSource, Kline, VenueSymbol};
+    use std::sync::Arc;
+    // 21:30 in New York on the Tuesday: Wednesday's whole day has begun, its session has not.
+    const NIGHT: i64 = MIDSESSION - 13 * 3600 - 90;
+    let (fake, mut gateway) = rig();
+    gateway.patience.now_ms = || AFTER_CLOSE * 1000;
+    fake.set_now(AFTER_CLOSE);
+    let gateway = Arc::new(gateway);
+    let mut context = Rig::new().context();
+    context.clock = Arc::new(FixedClock::at(AFTER_CLOSE * 1000));
+    context.gateway = gateway.clone();
+    let venue = Venues::new(&context).ibkr;
+    let share = VenueSymbol::new(DataSource::Ibkr, "AAPL");
+    let whole = share.clone().in_session(ExtendedDays);
+    let read = |market: &VenueSymbol, length, count| -> Vec<Kline> {
+        venue
+            .fetch_candles(&CandleRequest::latest(market, length, count))
+            .expect("candles")
+    };
+    let regular = read(&share, Timeframe::DAY_1, 30);
+    let extended = read(&whole, Timeframe::DAY_1, 30);
+    // Every day of the chart, past ones included, is of the same hours and has the same date.
+    assert_eq!(regular.len(), extended.len());
+    for (regular, extended) in regular.iter().zip(&extended) {
+        assert_eq!(regular.open_time, extended.open_time);
+        assert!(extended.volume > 2.0 * regular.volume);
+        assert!(extended.high >= regular.high && extended.low <= regular.low);
+    }
+    assert_eq!(extended.last().unwrap().open_time, DAY * 86_400_000);
+    // A week is made of those days, and dated as the regular one.
+    let week = read(&whole, Timeframe::WEEK_1, 2);
+    let monday = (DAY - 2) * 86_400_000;
+    assert_eq!(week.last().unwrap().open_time, monday);
+    let days = extended.iter().filter(|day| day.open_time >= monday);
+    assert_eq!(
+        week.last().unwrap().volume,
+        days.map(|day| day.volume).sum::<f64>()
+    );
+    // Hours chosen for an intraday chart do not reach the days.
+    let hours = share.clone().in_session(Hours24);
+    assert_eq!(read(&hours, Timeframe::DAY_1, 30), regular);
+    // A page of older days is asked with the same hours.
+    let page = venue
+        .fetch_candles(&CandleRequest::between(
+            &whole,
+            Timeframe::DAY_1,
+            0,
+            extended[10].open_time,
+            5,
+        ))
+        .expect("a page");
+    assert_eq!(page, extended[5..10]);
+    let asked = fake.requests_of("historical");
+    assert!(asked.iter().all(|r| r.detail.contains("via=SMART")));
+    let kept = |rth| {
+        let route = format!("keep=true what=TRADES via=SMART rth={rth}");
+        asked.iter().filter(|r| r.detail.ends_with(&route)).count()
+    };
+    assert_eq!(kept(true), 1, "{:?}", asked.last());
+    assert!(kept(false) >= 1);
+    assert!(asked.last().unwrap().detail.contains("keep=false"));
+    assert!(asked.last().unwrap().detail.ends_with("rth=false"));
+
+    // The kept request begins the next date in the evening before it.
+    fake.set_now(NIGHT);
+    let (fake, gateway) = rig();
+    fake.set_now(NIGHT);
+    let night = BarsRequest {
+        feed: BarFeed::Extended,
+        ..newest("AAPL", Timeframe::DAY_1, 5)
+    };
+    let first = *gateway.bars(&night).unwrap().last().unwrap();
+    assert_eq!(first.stamp, Stamp::Day(DAY));
+    fake.set_now(NIGHT + 600);
+    crate::service::work_queue::wait_until("the forming day never moved", || {
+        let bars = gateway.bars(&night).unwrap();
+        let last = bars.last().unwrap();
+        last.stamp == first.stamp && last.volume > first.volume
+    });
+    assert_eq!(fake.requests_of("historical").len(), 1);
+}
+
 #[test]
 fn prices_are_the_last_trade_and_the_close_before_it() {
     let (fake, gateway) = rig();

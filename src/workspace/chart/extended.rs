@@ -3,8 +3,8 @@
 use super::super::*;
 use crate::model::watchlist::quote::WatchlistQuote;
 use local_charts_market_core::market::quote::{BrokerLevels, ExtendedQuote};
-use local_charts_market_core::market::session;
 use local_charts_market_core::market::session::clock::{Hours, Phase};
+use local_charts_market_core::market::session::{self, SessionMode};
 
 /// The quote-demand owner of workspace `workspace_id`'s stock charts: clear of the sidebar's (the
 /// tab id) and of the market states (`1 << 57`), the paper pricing (`1 << 60`), the symbol picker
@@ -66,6 +66,7 @@ impl ChartWorkspace {
                 quotes.push((id, prices));
             }
         }
+        let shared = self.shared_timeframe;
         // Clear both outputs even when a pane just left the demand set (replay,
         // session switch, data refusal, or the last level switched off).
         for chart in &mut self.charts {
@@ -80,6 +81,9 @@ impl ChartWorkspace {
             let levels = prices.levels.filter(|_| chart.chart.wants_broker_levels());
             chart.chart.set_extended_quote(extended);
             chart.chart.set_broker_levels(levels);
+            chart.note_day_reference(prices.levels);
+            let reference = chart.day_reference_at(shared, now_ms);
+            chart.chart.set_day_reference(reference);
         }
         quotes.into_iter().map(|(id, _)| id).collect()
     }
@@ -119,6 +123,36 @@ impl ChartWorkspace {
 }
 
 impl Chart {
+    /// Keeps the close the program named while its day was certain: after that day's bell, and over
+    /// the weekend, it still is what the day's change is counted from.
+    fn note_day_reference(&mut self, levels: Option<BrokerLevels>) {
+        if let Some((day, close)) = levels.and_then(|levels| levels.dated_previous_close()) {
+            let market = InstrumentId::new(self.source, self.symbol.as_str());
+            self.day_reference = Some((market, day, close));
+        }
+    }
+
+    /// The reference the newest candle's change can be counted from at `now_ms`. A day's candle says
+    /// which day it is of, and the card compares the two. A longer one does not say when its last
+    /// price was made: that is of the reference's day from its opening bell until the next date
+    /// begins to trade.
+    fn day_reference_at(&self, shared: Timeframe, now_ms: i64) -> Option<(i64, f64)> {
+        let (market, day, close) = self.day_reference.as_ref()?;
+        if market.source != self.source || market.symbol != self.symbol {
+            return None;
+        }
+        if self.timeframe_in(shared) != Timeframe::DAY_1 {
+            let mut trading = SessionMode::ExtendedDays.grid().session_day(now_ms);
+            while !session::is_trading_day(trading) {
+                trading -= 1;
+            }
+            if trading != *day || self.data_as_of_ms? < session::open_ms(*day) {
+                return None;
+            }
+        }
+        Some((*day, *close))
+    }
+
     fn confirmed_regular_close(&self, now_ms: i64) -> Option<(i64, f64)> {
         let end = session::traded_until(now_ms);
         if !self.shown_session.is_regular()
@@ -148,7 +182,6 @@ mod tests {
     use crate::model::watchlist::quote::Freshness;
     use crate::workspace::test_support::{candle, empty_workspace};
     use local_charts_market_core::market::quote::{ExtendedSession, MarketDataKind, QuoteDelivery};
-    use local_charts_market_core::market::session::SessionMode;
 
     const DAY: i64 = 20_770; // 2026-11-13
 
@@ -242,6 +275,13 @@ mod tests {
         workspace.charts = vec![regular, extended];
         assert_eq!(workspace.apply_chart_quotes(at), [market.clone()]);
         assert!(workspace.charts[0].chart.shown_extended_quote().is_none());
+        // A day that holds the extended hours closes at 20:00: it confirms no regular close.
+        let mut days = Chart::blank(3, "AAPL", DataSource::Ibkr);
+        days.candles.push(candle(DAY * 86_400_000, 202.1));
+        days.note_live_arrival(Timeframe::DAY_1, close + 1);
+        assert_eq!(days.confirmed_regular_close(at), Some((close, 202.1)));
+        days.shown_session = SessionMode::ExtendedDays;
+        assert_eq!(days.confirmed_regular_close(at), None);
         workspace.charts[0].note_live_arrival(Timeframe::MINUTE_1, close + 1);
         assert_eq!(workspace.apply_chart_quotes(at), [market]);
         let post = workspace.charts[0].chart.shown_extended_quote().unwrap();
@@ -272,6 +312,52 @@ mod tests {
             "MSFT",
         ));
         assert!(workspace.charts[0].chart.shown_extended_quote().is_none());
+    }
+
+    /// The program's close has no date. Taken before a day's bell it is the session's before; it
+    /// goes on being that day's reference, and never the next one's.
+    #[test]
+    fn a_days_reference_is_the_close_named_before_its_bell() {
+        let mut workspace = empty_workspace(1);
+        for (id, timeframe) in [(1, Timeframe::DAY_1), (2, Timeframe::WEEK_1)] {
+            let mut chart = Chart::blank(id, "AAPL", DataSource::Ibkr);
+            chart.shown_session = SessionMode::ExtendedDays;
+            chart.chart.set_session(SessionMode::ExtendedDays);
+            chart.own_timeframe = Some(timeframe);
+            chart.chart.appearance_mut().canvas.status_line.day_change = true;
+            workspace.charts.push(chart);
+        }
+        let mut references = |at: i64, quoted: bool| {
+            if quoted {
+                record(&mut workspace, at, MarketDataKind::Realtime);
+            }
+            for chart in &mut workspace.charts {
+                chart.data_as_of_ms = Some(at);
+            }
+            let _ = workspace.apply_chart_quotes(at);
+            [0, 1].map(|chart| {
+                let chart = &workspace.charts[chart];
+                chart.day_reference_at(Timeframe::DAY_1, at)
+            })
+        };
+        let hour = 3_600_000;
+        let (open, close) = (session::open_ms(DAY), session::close_ms(DAY));
+        let friday = Some((DAY, 190.0));
+        // A first look after the bell: the close may be Friday's own.
+        assert_eq!(references(close + 60_000, true), [None, None]);
+        // Before the market opens a week's last price can still be Thursday's.
+        assert_eq!(references(open - hour, true), [friday, None]);
+        assert_eq!(references(open + hour, true), [friday, friday]);
+        // After the bell, on Saturday, and once Monday has begun on Sunday at 21:00.
+        assert_eq!(references(close + hour, true), [friday, friday]);
+        assert_eq!(references(close + 24 * hour, false), [friday, friday]);
+        assert_eq!(references(close + 54 * hour, false), [friday, None]);
+        // Another market has its own.
+        workspace.charts[0].symbol = "MSFT".to_owned();
+        assert_eq!(
+            workspace.charts[0].day_reference_at(Timeframe::DAY_1, close),
+            None
+        );
     }
 
     #[test]

@@ -31141,3 +31141,24 @@ msgstr "Dieses Fenster"
 #: src/model/tab/choice.rs
 msgid "Window {number}"
 msgstr "Fenster {number}"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "Die Historie beginnt 2007."
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "Nicht verfügbar mit Dividendenbereinigung, die nur die regulären Handelszeiten umfasst."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "Aufgeführt sind nur Tages- und längere Charts, deren Feed diese Handelszeiten hat."
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "Nachthandel zählt ab {date}."
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
+msgstr "Regulär + erweitert"

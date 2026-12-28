@@ -267,7 +267,9 @@ pub fn construction_source(source: ConstructionSource) -> &'static str {
 pub fn session_button(session: SessionMode) -> &'static str {
     match session {
         SessionMode::Regular => tr_c!("session button: regular trading hours", "RTH"),
-        SessionMode::Extended => tr_c!("session button: extended trading hours", "ETH"),
+        SessionMode::Extended | SessionMode::ExtendedDays => {
+            tr_c!("session button: extended trading hours", "ETH")
+        }
         SessionMode::Hours24 => tr_c!("session button", "24h"),
         SessionMode::Hours23 => tr_c!("session button", "23h"),
     }
@@ -280,6 +282,7 @@ pub fn session_name(session: SessionMode) -> &'static str {
         SessionMode::Extended => tr_c!("trading session", "Extended"),
         SessionMode::Hours24 => tr_c!("trading session", "24 hours"),
         SessionMode::Hours23 => tr_c!("trading session", "23 hours"),
+        SessionMode::ExtendedDays => tr_c!("trading session", "Regular + extended"),
     }
 }
 
@@ -469,6 +472,7 @@ mod tests {
             (SessionMode::Extended, "ETH", "Extended"),
             (SessionMode::Hours24, "24h", "24 hours"),
             (SessionMode::Hours23, "23h", "23 hours"),
+            (SessionMode::ExtendedDays, "ETH", "Regular + extended"),
         ] {
             assert_eq!(session_button(session), button, "{session:?}");
             assert_eq!(session_name(session), name, "{session:?}");

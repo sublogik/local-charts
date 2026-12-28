@@ -69,6 +69,7 @@ mod tests {
                 overlays: Default::default(),
                 legend_collapsed: false,
                 dividend_adjusted: false,
+                extended_days: false,
             }],
             columns: Some(vec![ChartColumn::new(1, vec![1])]),
             candle_count: 200,

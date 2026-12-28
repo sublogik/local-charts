@@ -17,6 +17,7 @@ use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::{json, number};
 use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
+use local_charts_market_core::market::bucket::next_bucket_start_ms;
 use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
 use serde_json::Value;
 use std::time::Duration;
@@ -175,7 +176,7 @@ fn parse(body: &str, bar: Timeframe) -> Result<Vec<Kline>, ProviderError> {
                 .ok_or_else(|| malformed("invalid candle time"))?;
             Ok(Kline {
                 open_time,
-                close_time: open_time + bar.nominal_ms() - 1,
+                close_time: next_bucket_start_ms(bar, open_time) - 1,
                 open: field("open")?,
                 high: field("high")?,
                 low: field("low")?,
@@ -209,6 +210,23 @@ mod tests {
         assert_eq!(opens("2026-12-21 19:30:00"), Some(1_797_881_400_000));
         assert_eq!(opens("2026-12-21"), Some(1_797_811_200_000));
         assert_eq!(opens("soon"), None);
+    }
+
+    #[test]
+    fn a_month_closes_when_the_next_calendar_month_opens() {
+        let closes = |month: &str| {
+            let body = format!(
+                r#"{{"values":[{{"datetime":"{month}","open":"1","high":"1","low":"1","close":"1"}}]}}"#
+            );
+            parse(&body, Timeframe::MONTH_1).unwrap()[0].close_time + 1
+        };
+        for (month, next) in [
+            ("2026-01-01", "2026-02-01"),
+            ("2026-02-01", "2026-03-01"),
+            ("2028-02-01", "2028-03-01"),
+        ] {
+            assert_eq!(Some(closes(month)), opens(next), "{month}");
+        }
     }
 
     #[test]

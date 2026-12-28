@@ -27,6 +27,9 @@ pub struct ChartConfig {
     pub session: SessionMode,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dividend_adjusted: bool,
+    /// Whether its candles of a day and longer hold the extended hours.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extended_days: bool,
     #[serde(default)]
     pub appearance: crate::model::ChartAppearance,
     /// Set for a portfolio card; its kind, scope and range are part of the layout.
@@ -118,6 +121,7 @@ mod tests {
                 ChartConfig {
                     session: Default::default(),
                     dividend_adjusted: false,
+                    extended_days: false,
                     id: 1,
                     symbol: "BTCUSDT".into(),
                     source: DataSource::Binance,
@@ -133,6 +137,7 @@ mod tests {
                 ChartConfig {
                     session: Default::default(),
                     dividend_adjusted: false,
+                    extended_days: false,
                     id: 2,
                     symbol: "ETHUSDT".into(),
                     source: DataSource::Binance,
@@ -169,6 +174,7 @@ mod tests {
             configs: vec![ChartConfig {
                 session: Default::default(),
                 dividend_adjusted: false,
+                extended_days: false,
                 id: 1,
                 symbol: "BTCUSDT".into(),
                 source: DataSource::Binance,

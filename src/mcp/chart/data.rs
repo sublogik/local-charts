@@ -159,6 +159,8 @@ pub fn candles_result(
             match meta.session {
                 SessionMode::Hours24 => "24 hour",
                 SessionMode::Hours23 => "23 hour",
+                SessionMode::ExtendedDays =>
+                    "whole trading day, pre-market and after-hours included,",
                 _ => "extended",
             },
             session_choice::hours(meta.session),
@@ -692,6 +694,19 @@ mod tests {
         };
         assert!(candles_result(&after("^VIX"), &data, 10, None).last_bar_forming);
         assert!(!candles_result(&after("^GSPC"), &data, 10, None).last_bar_forming);
+        // 19:30 and 20:00 New York on a winter day that holds the extended hours.
+        let data = [bar(20_801 - T0 / DAY, 1.0, 1.0, 1.0, 1.0)];
+        let at = |minutes: i64| CandleMeta {
+            instrument: InstrumentId::new(DataSource::Ibkr, "AAPL"),
+            session: SessionMode::ExtendedDays,
+            now_ms: local_charts_market_core::market::session::local_instant(
+                20_801,
+                minutes * 60_000,
+            ),
+            ..meta(DataSource::Ibkr, ChartType::Candles)
+        };
+        assert!(candles_result(&at(19 * 60 + 30), &data, 10, None).last_bar_forming);
+        assert!(!candles_result(&at(20 * 60), &data, 10, None).last_bar_forming);
     }
 
     #[test]

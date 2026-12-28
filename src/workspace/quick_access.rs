@@ -212,8 +212,9 @@ impl ChartWorkspace {
         let session = session_menu::SessionButton {
             shown: chart.shown_session,
             offered: chart.sessions_offered(self.shared_timeframe),
-            own: chart.source.sessions(&chart.symbol),
-            multiple: self.has_multiple_session_charts(),
+            own: chart.own_sessions(self.shared_timeframe),
+            multiple: self.has_multiple_session_charts(chart.timeframe_in(self.shared_timeframe)),
+            dividends: chart.adjustment.requested,
             source: chart.source,
         };
         if !session.offered.is_empty() {

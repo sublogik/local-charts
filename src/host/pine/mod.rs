@@ -212,7 +212,7 @@ impl KlineSecurityDataProvider {
                 &raw,
                 chart,
                 settle_ms,
-                now_ms(),
+                cache_clock(&market, now_ms()),
                 || Self::fetch(&raw, chart, None),
                 |from| Self::fetch(&raw, chart, Some(from)),
             )?;
@@ -442,10 +442,16 @@ fn uses_stock_history_fast_path(market: &VenueSymbol, timeframe: Timeframe) -> b
         && [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&timeframe)
 }
 
+/// `now_ms` as the cache compares it with the candles of `market`: by their own stamps, so that a day
+/// which trades past midnight UTC is over when its trading is.
+fn cache_clock(market: &VenueSymbol, now_ms: i64) -> i64 {
+    market.grid().candle_time_ms(now_ms)
+}
+
 fn raw_security_key(key: &SecurityKey, market: &VenueSymbol) -> SecurityKey {
     let symbol = format!("{}:{}", market.source().watchlist_slug(), market.as_str());
     SecurityKey {
-        symbol: session_choice::encode(&symbol, market.session()),
+        symbol: session_choice::series_name(&symbol, market.session()),
         interval: key.interval,
         depth: key.depth,
     }
@@ -858,6 +864,98 @@ mod tests {
             resolve_symbol("BTCUSDT"),
             Some(VenueSymbol::new(DataSource::Binance, "BTCUSDT"))
         );
+    }
+
+    /// The name the engine asks a chart of extended days for reaches those days, and nothing kept
+    /// for the regular ones answers it.
+    #[test]
+    fn extended_days_are_asked_for_under_their_own_name() {
+        use local_charts_market_core::market::session::SessionMode;
+        let provider = KlineSecurityDataProvider::default();
+        let key = |symbol: &str| SecurityKey {
+            symbol: symbol.to_owned(),
+            ..series_key(7.0 * 86_400.0, SeriesDepth::Chart)
+        };
+        let raw = |symbol: &str| {
+            let market = provider.market(symbol).unwrap();
+            let market = market.for_timeframe(Timeframe::WEEK_1);
+            (raw_security_key(&key(symbol), &market).symbol, market)
+        };
+        let (name, market) = raw("IBKR:AAPL@extended-days");
+        assert_eq!(market.session(), SessionMode::ExtendedDays);
+        assert_eq!(provider.grid(&name), Grid::UsExtendedDays);
+        assert_eq!(resolve_symbol(&name), Some(market));
+        assert_ne!(name, raw("IBKR:AAPL").0);
+    }
+
+    /// In winter a day that holds the extended hours goes on for an hour after the midnight its
+    /// candle is stamped to end at. What was fetched in that hour is not its close: it is asked for
+    /// again at 20:00, and then kept for good.
+    #[test]
+    fn an_extended_day_fetched_in_its_last_hour_is_not_kept_as_final() {
+        use local_charts_market_core::market::session::local_instant;
+        const DAY: i64 = 86_400_000;
+        let monday = 20_801; // 2026-12-14
+        let provider = KlineSecurityDataProvider::default();
+        let market = provider.market("IBKR:AAPL@extended-days").unwrap();
+        let market = market.for_timeframe(Timeframe::DAY_1);
+        let key = raw_security_key(
+            &SecurityKey {
+                symbol: "IBKR:AAPL@extended-days".to_owned(),
+                ..series_key(86_400.0, SeriesDepth::Chart)
+            },
+            &market,
+        );
+        let settle = settle_ms_of(&key.symbol);
+        assert!(settle.is_some());
+        let day = |date: i64, close: f64| Kline {
+            open_time: date * DAY,
+            close_time: (date + 1) * DAY - 1,
+            open: close,
+            high: close,
+            low: close,
+            close,
+            volume: 1.0,
+        };
+        let (cache, hold) = (SeriesCache::default(), SeriesHold::default());
+        // Monday's close as a chart ending with it reads it at `seconds` past 20:00 New York,
+        // where the source now has `close`, and whether the source was asked.
+        let read = |seconds: i64, close: f64| {
+            let asked = std::cell::Cell::new(false);
+            let ask = || {
+                asked.set(true);
+                Some(vec![day(monday, close), day(monday + 1, 50.0)])
+            };
+            let chart = ChartSpan {
+                start_ms: (monday - 3) * DAY,
+                end_ms: (monday + 1) * DAY,
+                spacing_ms: DAY,
+            };
+            let now = local_instant(monday, 20 * 3_600_000 + seconds * 1_000);
+            let candles = cache
+                .held_by(&hold)
+                .candles(
+                    &key,
+                    Some(chart),
+                    settle,
+                    cache_clock(&market, now),
+                    ask,
+                    |_| ask(),
+                )
+                .unwrap();
+            assert_eq!(candles.len(), 1, "nothing of Tuesday");
+            (candles[0].close, asked.get())
+        };
+        assert_eq!(read(-15, 1.0), (1.0, true));
+        assert_eq!(read(-10, 2.0), (1.0, false), "still the same moment");
+        assert_eq!(read(5, 3.0), (3.0, true), "over since");
+        let day_later = 24 * 3_600;
+        assert_eq!(
+            read(day_later, 4.0),
+            (4.0, true),
+            "it may have been corrected"
+        );
+        assert_eq!(read(day_later + 3_600, 5.0), (4.0, false));
     }
 
     #[test]

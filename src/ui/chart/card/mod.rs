@@ -542,6 +542,9 @@ pub struct ChartCard {
     extended: Option<ExtendedQuote>,
     /// The current Gateway snapshot, never persisted with the card.
     broker_levels: Option<BrokerLevels>,
+    /// A trading day (days since the epoch) and the regular close of the session before it: what
+    /// the change of a day that holds the extended hours is counted from.
+    day_reference: Option<(i64, f64)>,
     /// What a stock is listed as (company, exchange), which the workspace reads from its listing
     /// book. Names the market in the header, as TradingView does.
     listing: Option<StockListing>,
@@ -645,6 +648,7 @@ pub struct ChartCard {
     session: SessionMode,
     session_request: Option<session_menu::Pick>,
     multiple_sessions: bool,
+    dividends_requested: bool,
 }
 
 /// The bars a price-based type built, with what they were built from.
@@ -732,6 +736,7 @@ impl Default for ChartCard {
             scale_inverted: false,
             extended: None,
             broker_levels: None,
+            day_reference: None,
             listing: None,
             pane_focus: PaneFocus::Normal,
             pane_ids: Vec::new(),
@@ -787,6 +792,7 @@ impl Default for ChartCard {
             session: SessionMode::Regular,
             session_request: None,
             multiple_sessions: false,
+            dividends_requested: false,
         }
     }
 }
@@ -875,23 +881,32 @@ impl ChartCard {
         source.session_grid(symbol, self.session)
     }
 
-    /// The corner's session button: only on an intraday chart of a market with a choice of hours.
+    /// Whether the chart's days are asked for adjusted for dividends, which leaves them the regular
+    /// session.
+    pub fn set_dividends_requested(&mut self, requested: bool) {
+        self.dividends_requested = requested;
+    }
+
+    /// The corner's session button: only on a chart whose market and timeframe have a choice of
+    /// hours.
     pub(super) fn session_button(
         &self,
         symbol: &str,
         source: DataSource,
     ) -> Option<session_menu::SessionButton> {
-        let offered = source.session_choices(symbol);
-        let intraday = self.timeframe.is_some_and(Timeframe::is_intraday);
-        (self.scale_menu && intraday && !offered.is_empty()).then_some(
-            session_menu::SessionButton {
-                shown: self.session,
-                offered,
-                own: source.sessions(symbol),
-                multiple: self.multiple_sessions,
-                source,
-            },
-        )
+        let (offered, own) = if self.timeframe?.is_intraday() {
+            (source.session_choices(symbol), source.sessions(symbol))
+        } else {
+            (source.day_sessions(symbol), source.day_sessions(symbol))
+        };
+        (self.scale_menu && !offered.is_empty()).then_some(session_menu::SessionButton {
+            shown: self.session,
+            offered,
+            own,
+            multiple: self.multiple_sessions,
+            dividends: self.dividends_requested,
+            source,
+        })
     }
 
     /// The time the forming bar has left, or `None` where there is nothing to promise (see
@@ -928,10 +943,16 @@ impl ChartCard {
             || canvas.bid_ask_line
             || canvas.previous_close_label
             || canvas.previous_close_line
+            // What the day's change is counted from where the candles hold no regular close.
+            || (canvas.status_line.day_change && self.session == SessionMode::ExtendedDays)
     }
 
     pub fn set_broker_levels(&mut self, levels: Option<BrokerLevels>) {
         self.broker_levels = levels;
+    }
+
+    pub fn set_day_reference(&mut self, reference: Option<(i64, f64)>) {
+        self.day_reference = reference;
     }
 
     pub fn shown_broker_levels(&self) -> Option<BrokerLevels> {

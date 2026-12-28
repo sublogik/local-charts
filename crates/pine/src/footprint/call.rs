@@ -225,8 +225,10 @@ impl Session {
         if self.fixed_bar_seconds.is_some() || self.bar_seconds <= 0.0 {
             return None;
         }
-        let bar_ms = (self.bar_seconds * 1000.0).round() as i64;
-        let span_ms = self.last_bar_time? - self.first_bar_time? + bar_ms;
+        // A month's candles are those up to where the next one opens, not of 30 days.
+        let ends = |open| crate::time::bucket::next_open(self.symbol.grid, open, self.bar_seconds);
+        let span_ms = ends(self.last_bar_time?) - self.first_bar_time?;
+        let bar_end = ends(bar.open_time);
         let seconds = INTRABAR_SECONDS.iter().copied().find(|seconds| {
             *seconds < self.bar_seconds
                 && (self.bar_seconds / seconds).fract() == 0.0
@@ -239,7 +241,7 @@ impl Session {
         };
         let inside = |candles: &[Kline]| {
             let first = candles.partition_point(|candle| candle.open_time < bar.open_time);
-            let end = candles.partition_point(|candle| candle.open_time < bar.open_time + bar_ms);
+            let end = candles.partition_point(|candle| candle.open_time < bar_end);
             first..end
         };
         if let Some(held) = self.security_series.get(&key) {

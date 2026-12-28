@@ -390,7 +390,7 @@ fn forex_candle(
 /// a late market is that much further on.
 fn yahoo_remaining(symbol: &str, timeframe: Timeframe, market_ms: i64) -> Option<i64> {
     let now_ms =
-        2 * market_ms - DataSource::Yahoo.market_time_ms(symbol, SessionMode::Regular, market_ms);
+        2 * market_ms - DataSource::Yahoo.data_time_ms(symbol, SessionMode::Regular, market_ms);
     let newest = forex_candle(DataSource::Yahoo, symbol, timeframe, market_ms);
     Countdown::resolve(&CountdownInput {
         source: DataSource::Yahoo,
@@ -562,9 +562,9 @@ fn stock_remaining(
     timeframe: Timeframe,
     market_ms: i64,
 ) -> Option<i64> {
-    let now_ms = 2 * market_ms - source.market_time_ms(symbol, session, market_ms);
+    let now_ms = 2 * market_ms - source.data_time_ms(symbol, session, market_ms);
     let grid = source.session_grid(symbol, session);
-    let open_time = grid.bucket_start_ms(timeframe, market_ms);
+    let open_time = grid.bucket_start_ms(timeframe, grid.candle_time_ms(market_ms));
     let newest = Kline {
         open_time,
         close_time: grid.next_bucket_start_ms(timeframe, open_time) - 1,
@@ -734,4 +734,47 @@ fn only_stocks_on_a_known_session_count_down() {
         "AAPL261218C00200000"
     ));
     assert!(!eligible(candles, DataSource::Yahoo, "VWCE.DE"));
+}
+
+#[test]
+fn an_extended_day_counts_down_to_the_end_of_its_own_trading() {
+    let left = |timeframe, now| {
+        stock_remaining(
+            DataSource::Ibkr,
+            "AAPL",
+            SessionMode::ExtendedDays,
+            timeframe,
+            now,
+        )
+    };
+    // Monday 14 December 2026, 19:30 New York (UTC-5): already Tuesday in UTC.
+    let winter = utc(2026, 12, 15, 0, 30, 0);
+    assert_eq!(left(Timeframe::DAY_1, winter), Some(30 * MINUTE_MS));
+    // 21:30: Tuesday's day, half an hour in.
+    let night = utc(2026, 12, 15, 2, 30, 0);
+    assert_eq!(
+        left(Timeframe::DAY_1, night),
+        Some(utc(2026, 12, 16, 1, 0, 0) - night)
+    );
+    // Monday 15 June 2026, 21:30 New York (UTC-4), and 19:30.
+    let summer = utc(2026, 6, 16, 1, 30, 0);
+    assert_eq!(
+        left(Timeframe::DAY_1, summer),
+        Some(utc(2026, 6, 17, 0, 0, 0) - summer)
+    );
+    let summer = utc(2026, 6, 15, 23, 30, 0);
+    assert_eq!(left(Timeframe::DAY_1, summer), Some(30 * MINUTE_MS));
+    // Christmas Eve stops at 17:00.
+    let half_day = utc(2026, 12, 24, 21, 45, 0);
+    assert_eq!(left(Timeframe::DAY_1, half_day), Some(15 * MINUTE_MS));
+    // New Year's Eve, 19:30: December and its week have the same half hour left, the week until
+    // Thursday since Friday is a holiday.
+    let month_end = utc(2027, 1, 1, 0, 30, 0);
+    for timeframe in [Timeframe::DAY_1, Timeframe::WEEK_1, Timeframe::MONTH_1] {
+        assert_eq!(
+            left(timeframe, month_end),
+            Some(30 * MINUTE_MS),
+            "{timeframe}"
+        );
+    }
 }

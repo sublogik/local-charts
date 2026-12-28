@@ -904,10 +904,18 @@ impl DataSource {
         self.data_delay(symbol)
     }
 
-    /// The market time the data of `symbol` arriving at `now_ms` has reached: what "has this bar
-    /// closed?" is asked of, since the last bar of a late market is still filling after the clock
-    /// passes its close.
+    /// The time by its candles' stamps that the data of `symbol` arriving at `now_ms` has reached:
+    /// what "has this bar closed?" is asked of. The last bar of a late market is still filling after
+    /// the clock passes its close, and one stamped with a date ends with that date's trading
+    /// ([`Grid::candle_time_ms`]).
     pub fn market_time_ms(self, symbol: &str, session: SessionMode, now_ms: i64) -> i64 {
+        self.session_grid(symbol, session)
+            .candle_time_ms(self.data_time_ms(symbol, session, now_ms))
+    }
+
+    /// The moment the data of `symbol` arriving at `now_ms` is of: what a market's hours are asked
+    /// of, and never a candle's stamps ([`Self::market_time_ms`]).
+    pub fn data_time_ms(self, symbol: &str, session: SessionMode, now_ms: i64) -> i64 {
         self.bars_delay(symbol, session)
             .map_or(now_ms, |delay| now_ms - delay.as_millis() as i64)
     }
@@ -1013,6 +1021,21 @@ impl DataSource {
         }
     }
 
+    /// The hours the candles of a day and longer of `symbol` can be switched between: none where
+    /// they are the regular session's alone. Interactive Brokers makes a US share's daily bar of
+    /// all the exchanges' trading when it is asked for extended hours (measured 2026-12-28 on
+    /// `AAPL`: every price and the volume equal its half hours from 21:00 to 20:00).
+    pub fn day_sessions(self, symbol: &str) -> &'static [SessionMode] {
+        if self == Self::Ibkr
+            && self.has_extended_hours(symbol)
+            && crate::market::ibkr_listing::parse(symbol).is_none()
+        {
+            &[SessionMode::Regular, SessionMode::ExtendedDays]
+        } else {
+            &[]
+        }
+    }
+
     /// The hours a stock's menu lists: all of them where its provider has a choice and Alpaca
     /// can show the ones it lacks ([`Self::session_market`]).
     pub fn session_choices(self, symbol: &str) -> &'static [SessionMode] {
@@ -1031,7 +1054,8 @@ impl DataSource {
     /// Where the candles of `symbol` over `session` come from, and the name they go by there:
     /// the chart's own provider where it has those hours, else Alpaca.
     pub fn session_market(self, symbol: &str, session: SessionMode) -> Option<(Self, String)> {
-        if self.sessions(symbol).contains(&session) {
+        if self.sessions(symbol).contains(&session) || self.day_sessions(symbol).contains(&session)
+        {
             Some((self, symbol.to_owned()))
         } else if self.session_choices(symbol).contains(&session) {
             Some((Self::Alpaca, alpaca_name(symbol)?))
@@ -1040,24 +1064,34 @@ impl DataSource {
         }
     }
 
-    /// The hours a chart of `symbol` at `timeframe` shows when `wanted` is chosen for it: the
-    /// regular session from a day up, else [`Self::session_held`].
+    /// The hours a chart of `symbol` at `timeframe` shows when `wanted` is chosen for it:
+    /// [`Self::session_held`] below a day, and from a day up the regular session unless
+    /// [`SessionMode::ExtendedDays`] is asked for by name.
     pub fn session_shown(
         self,
         symbol: &str,
         timeframe: Timeframe,
         wanted: SessionMode,
     ) -> SessionMode {
-        if timeframe.is_intraday() {
-            self.session_held(symbol, wanted)
-        } else {
-            SessionMode::Regular
+        match (timeframe.is_intraday(), wanted) {
+            // The same hours, in candles that are cut within them.
+            (true, SessionMode::ExtendedDays) => self.session_held(symbol, SessionMode::Hours23),
+            (true, _) | (false, SessionMode::ExtendedDays) => self.session_held(symbol, wanted),
+            (false, _) => SessionMode::Regular,
         }
     }
 
     /// The most of `wanted` that `symbol`'s provider has. Keep the exchange night for
     /// a saved 24h preference when the provider lacks the supplemental ATS hour.
     pub fn session_held(self, symbol: &str, wanted: SessionMode) -> SessionMode {
+        if wanted == SessionMode::ExtendedDays {
+            // Half of a day's hours are not a day that holds them all.
+            return if self.day_sessions(symbol).contains(&wanted) {
+                wanted
+            } else {
+                SessionMode::Regular
+            };
+        }
         let held = self.sessions(symbol);
         if held.contains(&wanted) {
             wanted
@@ -1072,7 +1106,7 @@ impl DataSource {
 
     /// [`Self::market_grid`] for a series that shows `session`.
     pub fn session_grid(self, symbol: &str, session: SessionMode) -> Grid {
-        if !session.is_regular() && self.sessions(symbol).contains(&session) {
+        if !session.is_regular() && self.session_held(symbol, session) == session {
             session.grid()
         } else {
             self.market_grid(symbol)

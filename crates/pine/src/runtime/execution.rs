@@ -723,6 +723,60 @@ mod tests {
         assert_eq!(confirmed(&done), Some(Some(1.0)));
     }
 
+    /// The day's last hour in winter is after midnight UTC, where its candle's stamps end: the
+    /// close comes at 20:00 New York, once.
+    #[test]
+    fn an_extended_day_closes_with_its_trading_and_once() {
+        use local_charts_market_core::market::session::{SessionMode, local_instant};
+        const DAY: i64 = 86_400_000;
+        // A Monday in winter, one in summer, Christmas Eve, and New Year's Eve.
+        for (date, end) in [(20_801, 20), (20_619, 20), (20_811, 17), (20_818, 20)] {
+            let mut controller = ExecutionController::new(
+                "//@version=6\nstrategy(\"T\")\nif barstate.isconfirmed\n    alert(\"close\", alert.freq_once_per_bar_close)\nplot(close)",
+                HashMap::new(),
+                SymbolInfo::of_market(
+                    local_charts_market_core::DataSource::Ibkr,
+                    "AAPL",
+                    SessionMode::ExtendedDays,
+                ),
+                None,
+                Limits::default(),
+                &NoLibraries,
+                None,
+                None,
+            )
+            .expect("valid controller")
+            .with_settle_delay(Some(10_000));
+            let day = |date: i64, close| Kline {
+                close_time: (date + 1) * DAY - 1,
+                ..bar(date * DAY, close)
+            };
+            let at = |minutes: i64| local_instant(date, (end * 60 + minutes) * 60_000);
+            let mut closes = |bars: &[Kline], now| controller.update(bars, None, now).alerts.len();
+            let before = day(date - 1, 1.0);
+            closes(&[before.clone(), day(date, 2.0)], at(-120));
+            for minutes in [-59, -30, -1] {
+                assert_eq!(
+                    closes(&[before.clone(), day(date, 3.0)], at(minutes)),
+                    0,
+                    "{date} {minutes}"
+                );
+            }
+            assert_eq!(
+                closes(&[before.clone(), day(date, 4.0)], at(1)),
+                1,
+                "{date}"
+            );
+            for minutes in [2, 61, 90] {
+                assert_eq!(
+                    closes(&[before.clone(), day(date, 4.0)], at(minutes)),
+                    0,
+                    "{date} {minutes}"
+                );
+            }
+        }
+    }
+
     /// A feed that corrects bars for a while after they closed: the script keeps what it saw,
     /// as it would on a chart left open, and nothing is replayed. Past the feed's settling time a
     /// different bar is a different history.

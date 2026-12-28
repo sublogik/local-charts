@@ -35,7 +35,11 @@ impl ChartCard {
         shown: &[Kline],
         column: &dyn Fn(usize) -> (f32, f32),
     ) {
-        if self.session.is_regular() {
+        // A day that holds every session is of none of them.
+        if matches!(
+            self.session,
+            SessionMode::Regular | SessionMode::ExtendedDays
+        ) {
             return;
         }
         for (range, session) in runs(shown) {

@@ -116,8 +116,13 @@ pub(super) struct Chart {
     pub(super) scale_inverted: bool,
     /// The hours chosen for this chart, kept through markets and timeframes that have none.
     pub(super) session: SessionMode,
-    /// The hours of the candles asked for: [`Self::session`] where the market and timeframe have
-    /// it, else the regular session ([`session`]).
+    /// Whether candles of a day and longer are to hold the extended hours, kept the same way.
+    pub(super) extended_days: bool,
+    /// The market's newest dated regular close: the trading day it is the reference of, and the
+    /// price ([`extended`]). Kept while the program names none.
+    day_reference: Option<(local_charts_market_core::InstrumentId, i64, f64)>,
+    /// The hours of the candles asked for: what [`Self::session`] and [`Self::extended_days`] choose
+    /// where the market and timeframe have it, else the regular session ([`session`]).
     pub(super) shown_session: SessionMode,
     /// Presentation and indicator basis. The native bars above remain the only inputs to
     /// quote publication, order entry, price alerts and historical replay.
@@ -275,6 +280,8 @@ impl Chart {
             scale_mode: PriceScaleMode::default(),
             scale_inverted: false,
             session: SessionMode::Regular,
+            extended_days: false,
+            day_reference: None,
             shown_session: SessionMode::Regular,
             adjustment: Default::default(),
             indicators: IndicatorConfig::default(),
@@ -513,6 +520,7 @@ impl Chart {
             scale_inverted: self.scale_inverted,
             session: self.session,
             dividend_adjusted: self.adjustment.requested,
+            extended_days: self.extended_days,
             y_zoom: self.chart.y_zoom(),
             indicators: self.indicators,
             appearance: self.chart.appearance(),
@@ -552,6 +560,7 @@ impl Chart {
         chart.own_timeframe = saved.timeframe;
         // Before the fetch, which asks for its hours.
         chart.session = saved.session;
+        chart.extended_days = saved.extended_days;
         chart.adjustment.requested = saved.dividend_adjusted;
         if chart.is_market() {
             let view = saved.timeframe.unwrap_or(timeframe);
@@ -1928,6 +1937,7 @@ mod tests {
             overlays: Default::default(),
             legend_collapsed: false,
             dividend_adjusted: false,
+            extended_days: false,
         };
         let encoded = serde_json::to_value(&saved).expect("serialize");
         assert_eq!(encoded["pm_series"][0]["tokenID"], "111");

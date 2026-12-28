@@ -286,6 +286,8 @@ impl ChartWorkspace {
         chart.drop_rulers();
         chart.update_adjustment(chart.timeframe_in(self.shared_timeframe), false, ctx);
         self.link_state.series_changed();
+        // Days that hold the extended hours give way to regular ones, and come back.
+        self.reload_session(chart_id, ctx);
         ctx.request_repaint();
         true
     }

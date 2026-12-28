@@ -121,6 +121,7 @@ mod tests {
             configs: vec![crate::model::ChartConfig {
                 session: Default::default(),
                 dividend_adjusted: false,
+                extended_days: false,
                 timeframe: None,
                 id: 1,
                 symbol: "BTCUSDT".into(),

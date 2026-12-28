@@ -32771,3 +32771,24 @@ msgstr "Это окно"
 #: src/model/tab/choice.rs
 msgid "Window {number}"
 msgstr "Окно {number}"
+
+#: src/ui/chart/session_menu.rs
+msgid "History starts in 2007."
+msgstr "История начинается с 2007 года."
+
+#: src/model/chart/context/mod.rs
+msgid "Not available with dividend adjustment, which covers regular hours only."
+msgstr "Недоступно с поправкой на дивиденды: она охватывает только основную сессию."
+
+#: src/workspace/chart/context/sessions.rs
+msgid "Only daily and longer charts whose feed has these hours are listed."
+msgstr "Показаны только графики с дневным и более длинным интервалом, источник которых даёт эти часы."
+
+#: src/ui/chart/session_menu.rs
+msgid "Overnight trades count from {date}."
+msgstr "Ночные сделки учитываются с {date}."
+
+#: src/model/labels.rs
+msgctxt "trading session"
+msgid "Regular + extended"
+msgstr "Основная + расширенная"

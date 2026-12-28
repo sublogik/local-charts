@@ -696,7 +696,8 @@ workers that fetch candles.
   time-based bar ends is its own close (`Session::bar_end`: `close_time + 1`), which `time_close`, a bar's
   intrabar window and the completion of a higher-timeframe bar all use. Pine's month is 30 days and a real one
   has up to 31, and a `59s` day ends in a 24 s bucket. A price-based chart's bars have no close of their own, so
-  they use the length, a month, quarter or year the calendar's (`bucket::close_time`).
+  they use the length, a month, quarter or year the calendar's (`bucket::close_time`). Where a chart ends for a
+  request is its last bar's next open by the calendar (`bucket::next_open`), never its length later.
   What the provider could not give for a series (`Session::security_series`, `SeriesAnswer`) is only how things
   stood: it is asked for again after `security_retry_after` (15 s) and at once after a rebuild. What it did give
   (even an empty list) is kept for the run, the bars of one history load, and not beyond: a rebuild

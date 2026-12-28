@@ -12,7 +12,7 @@ pub fn hours(session: SessionMode) -> &'static str {
         SessionMode::Regular => "09:30–16:00",
         SessionMode::Extended => "04:00–20:00",
         SessionMode::Hours24 => "20:00–20:00",
-        SessionMode::Hours23 => "21:00–20:00",
+        SessionMode::Hours23 | SessionMode::ExtendedDays => "21:00–20:00",
     }
 }
 
@@ -20,23 +20,31 @@ pub fn hours(session: SessionMode) -> &'static str {
 pub fn id(session: SessionMode) -> &'static str {
     match session {
         SessionMode::Regular => "regular",
-        SessionMode::Extended => "extended",
+        SessionMode::Extended | SessionMode::ExtendedDays => "extended",
         SessionMode::Hours24 => "24h",
         SessionMode::Hours23 => "23h",
     }
 }
 
+/// Days that hold the extended hours are the choice of one chart and have no ticker of their own: an
+/// alert, or a script on any other chart, that names the market reads its regular days.
 fn suffix(session: SessionMode) -> &'static str {
     match session {
-        SessionMode::Regular => "",
+        SessionMode::Regular | SessionMode::ExtendedDays => "",
         SessionMode::Extended => "@extended",
         SessionMode::Hours24 => "@24h",
         SessionMode::Hours23 => "@23h",
     }
 }
 
+/// What [`series_name`] adds for the days that [`encode`] does not name.
+const EXTENDED_DAYS: &str = "@extended-days";
+
 /// The symbol without a session, and the session it named.
 pub fn split(ticker: &str) -> (&str, SessionMode) {
+    if let Some(plain) = ticker.strip_suffix(EXTENDED_DAYS) {
+        return (plain, SessionMode::ExtendedDays);
+    }
     [
         SessionMode::Extended,
         SessionMode::Hours24,
@@ -45,6 +53,15 @@ pub fn split(ticker: &str) -> (&str, SessionMode) {
     .into_iter()
     .find_map(|session| Some((ticker.strip_suffix(suffix(session))?, session)))
     .unwrap_or((ticker, SessionMode::Regular))
+}
+
+/// The name a provider is asked for `ticker`'s candles over `session` by. It says which days, where
+/// [`encode`], which scripts read and alerts are saved by, does not.
+pub fn series_name(ticker: &str, session: SessionMode) -> String {
+    match session {
+        SessionMode::ExtendedDays => format!("{}{EXTENDED_DAYS}", split(ticker).0),
+        _ => encode(ticker, session),
+    }
 }
 
 /// `ticker` showing `session`, in place of whichever it named.
@@ -67,6 +84,9 @@ mod tests {
             let ticker = encode("ALPACA:AAPL", session);
             assert_eq!(split(&ticker), ("ALPACA:AAPL", session), "{ticker}");
         }
+        let days = series_name("IBKR:AAPL@extended", SessionMode::ExtendedDays);
+        assert_eq!(split(&days), ("IBKR:AAPL", SessionMode::ExtendedDays));
+        assert_eq!(encode(&days, SessionMode::ExtendedDays), "IBKR:AAPL");
         assert_eq!(
             encode("ALPACA:AAPL@extended", SessionMode::Regular),
             "ALPACA:AAPL"

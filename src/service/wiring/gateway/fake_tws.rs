@@ -438,6 +438,16 @@ fn close_of(days: i64) -> i64 {
     open_of(days) + SESSION_MINUTES * MINUTE
 }
 
+/// The hours a share's daily bar covers: its session, or without `use_rth` all the exchanges trade
+/// for the date, 21:00 the evening before to 20:00 (measured on a real Gateway, 2026-12-28).
+fn day_span(days: i64, extended: bool) -> (i64, i64) {
+    if extended {
+        (open_of(days) - 750 * MINUTE, close_of(days) + 240 * MINUTE)
+    } else {
+        (open_of(days), close_of(days))
+    }
+}
+
 /// The date a Unix time falls on in New York.
 fn local_days(secs: i64) -> i64 {
     let days = secs.div_euclid(86_400);
@@ -786,12 +796,21 @@ fn parse_bar_size(text: &str) -> Option<i64> {
 
 /// The bars a history request for `stock` answers, oldest first, as the program cuts them: from
 /// the session's open in steps of `size`, the last only as far as `now` has seen.
-fn history(stock: &Stock, size: i64, end: i64, window: Window, now: i64) -> Vec<(bool, Candle)> {
+fn history(
+    stock: &Stock,
+    size: i64,
+    extended: bool,
+    end: i64,
+    window: Window,
+    now: i64,
+) -> Vec<(bool, Candle)> {
+    let first_open = |day| day_span(day, size == 0 && extended).0;
     let mut days = Vec::new();
-    let mut day = local_days(end);
+    // An evening's trades can already count for the next date.
+    let mut day = local_days(end) + 1;
     let floor = day - 4000;
     while day > floor {
-        if is_session_day(day) && open_of(day) < end {
+        if is_session_day(day) && first_open(day) < end {
             let wanted = match window {
                 Window::Days(n) => (days.len() as i64) < n,
                 Window::Seconds(n) => close_of(day) > end - n,
@@ -808,8 +827,10 @@ fn history(stock: &Stock, size: i64, end: i64, window: Window, now: i64) -> Vec<
     for day in days {
         let (open, close) = (open_of(day), close_of(day));
         if size == 0 {
-            if let Some(candle) = bar_of(stock, open, SESSION_MINUTES * MINUTE, close, end.min(now))
-            {
+            let (open, close) = day_span(day, extended);
+            // Asked up to 19:00, a day of all hours still comes whole, as on a real Gateway.
+            let seen = if extended { now } else { end.min(now) };
+            if let Some(candle) = bar_of(stock, open, close - open, close, seen) {
                 bars.push((true, candle));
             }
             continue;
@@ -838,7 +859,8 @@ fn history(stock: &Stock, size: i64, end: i64, window: Window, now: i64) -> Vec<
 fn bar_message(daily: bool, candle: Candle) -> wire::HistoricalDataBar {
     wire::HistoricalDataBar {
         date: Some(if daily {
-            day_string(local_days(candle.start))
+            // A bar of all hours opens the evening before the date it is of.
+            day_string(local_days(candle.start + 180 * MINUTE))
         } else {
             candle.start.to_string()
         }),
@@ -1127,6 +1149,7 @@ enum Sub {
     Bars {
         stock: Stock,
         size: i64,
+        extended: bool,
         sent: i64,
     },
     Ticks {
@@ -1535,7 +1558,8 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     .as_deref()
                     .and_then(parse_end)
                     .unwrap_or(now);
-                let bars = history(stock, size, end, window, now);
+                let extended = stock.sec_type == "STK" && !request.use_rth.unwrap_or(false);
+                let bars = history(stock, size, extended, end, window, now);
                 let start = bars.first().map_or(end, |(_, candle)| candle.start);
                 let sent = bars.last().map_or(0, |(_, candle)| candle.start);
                 let latency = shared.options.lock().unwrap().history_latency;
@@ -1578,6 +1602,7 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                         Sub::Bars {
                             stock: stock.clone(),
                             size,
+                            extended,
                             sent,
                         },
                     );
@@ -1869,14 +1894,20 @@ fn ticker(
         let mut subs = subs.lock().unwrap();
         for (req_id, sub) in subs.iter_mut() {
             let result = match sub {
-                Sub::Bars { stock, size, sent } => {
-                    let days = local_days(now);
-                    if silent || !is_open(now) {
+                Sub::Bars {
+                    stock,
+                    size,
+                    extended,
+                    sent,
+                } => {
+                    let whole_day = *size == 0 && *extended;
+                    let days = local_days(now + if whole_day { 180 * MINUTE } else { 0 });
+                    let (open, close) = day_span(days, whole_day);
+                    if silent || !is_session_day(days) || !(open..close).contains(&now) {
                         continue;
                     }
-                    let (open, close) = (open_of(days), close_of(days));
                     let (daily, size) = if *size == 0 {
-                        (true, SESSION_MINUTES * MINUTE)
+                        (true, close - open)
                     } else {
                         (false, *size)
                     };
@@ -1943,8 +1974,8 @@ mod tests {
         let stock = &STOCKS[0];
         let day = days_from_civil(2026, 12, 16);
         let end = close_of(day);
-        let ones = history(stock, 60, end, Window::Days(1), end + 3600);
-        let fives = history(stock, 300, end, Window::Days(1), end + 3600);
+        let ones = history(stock, 60, false, end, Window::Days(1), end + 3600);
+        let fives = history(stock, 300, false, end, Window::Days(1), end + 3600);
         assert_eq!(ones.len() as i64, SESSION_MINUTES);
         assert_eq!(fives.len() as i64, SESSION_MINUTES / 5);
         for (index, (_, five)) in fives.iter().enumerate() {

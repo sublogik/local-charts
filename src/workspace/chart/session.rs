@@ -1,6 +1,10 @@
 //! The hours of its day a stock chart shows: TradingView's Regular, Extended, 24 hours and
 //! 23 hours. The choice is the chart's; a market or timeframe that cannot show it shows the most
 //! of it that it can, and the choice waits for one that has all of it.
+//!
+//! Candles of a day and longer have a choice of their own, off unless asked for: whether they hold
+//! the extended hours too ([`SessionMode::ExtendedDays`]). Whatever is not this chart and its scripts
+//! goes on reading regular days.
 
 use super::super::*;
 use crate::service::keychain::api_keys::alpaca_credentials;
@@ -13,21 +17,57 @@ use local_charts_market_core::market::session::SessionMode;
 impl Chart {
     /// Takes up the hours the chart shows at `timeframe`, which a fetch for it asks for.
     pub(in crate::workspace) fn show_session_of(&mut self, timeframe: Timeframe) {
-        self.shown_session = self
-            .source
-            .session_shown(&self.symbol, timeframe, self.session);
+        self.shown_session = self.session_at(timeframe);
         self.chart.set_session(self.shown_session);
     }
 
-    /// The hours the chart can be switched between at its timeframe: none from a day up.
+    /// The hours the chart is to show at `timeframe`. Dividend-adjusted prices exist for the regular
+    /// session alone, so days asked for adjusted are regular ones and the choice waits.
+    fn session_at(&self, timeframe: Timeframe) -> SessionMode {
+        let wanted = if timeframe.is_intraday() {
+            self.session
+        } else if self.extended_days && !self.adjustment.requested {
+            SessionMode::ExtendedDays
+        } else {
+            SessionMode::Regular
+        };
+        self.source.session_shown(&self.symbol, timeframe, wanted)
+    }
+
+    /// The hours the chart can be switched between at its timeframe.
     pub(in crate::workspace) fn sessions_offered(
         &self,
         shared: Timeframe,
     ) -> &'static [SessionMode] {
-        if self.is_market() && self.timeframe_in(shared).is_intraday() {
+        if !self.is_market() {
+            &[]
+        } else if self.timeframe_in(shared).is_intraday() {
             self.source.session_choices(&self.symbol)
         } else {
-            &[]
+            self.source.day_sessions(&self.symbol)
+        }
+    }
+
+    /// Of [`Self::sessions_offered`], the ones the chart's own provider has.
+    pub(in crate::workspace) fn own_sessions(&self, shared: Timeframe) -> &'static [SessionMode] {
+        if self.timeframe_in(shared).is_intraday() {
+            self.source.sessions(&self.symbol)
+        } else {
+            self.source.day_sessions(&self.symbol)
+        }
+    }
+
+    /// Takes `session` as the choice for charts of the length of `timeframe`. Returns what undoes
+    /// it, `None` when it was the choice already.
+    fn choose_session(&mut self, timeframe: Timeframe, session: SessionMode) -> Option<Snapshot> {
+        if timeframe.is_intraday() {
+            (self.session != session)
+                .then(|| Snapshot::Session(std::mem::replace(&mut self.session, session)))
+        } else {
+            let extended = session == SessionMode::ExtendedDays;
+            (self.extended_days != extended).then(|| {
+                Snapshot::ExtendedDays(std::mem::replace(&mut self.extended_days, extended))
+            })
         }
     }
 
@@ -43,10 +83,14 @@ impl Chart {
 }
 
 impl ChartWorkspace {
-    pub(in crate::workspace) fn has_multiple_session_charts(&self) -> bool {
+    /// Whether several charts have a choice of hours of the kind one at `timeframe` has.
+    pub(in crate::workspace) fn has_multiple_session_charts(&self, timeframe: Timeframe) -> bool {
         self.charts
             .iter()
-            .filter(|chart| !chart.sessions_offered(self.shared_timeframe).is_empty())
+            .filter(|chart| {
+                chart.timeframe_in(self.shared_timeframe).is_intraday() == timeframe.is_intraday()
+                    && !chart.sessions_offered(self.shared_timeframe).is_empty()
+            })
             .nth(1)
             .is_some()
     }
@@ -114,16 +158,18 @@ impl ChartWorkspace {
         ctx: &egui::Context,
     ) {
         let mut changes = Vec::new();
+        let shared = self.shared_timeframe;
         for chart in &mut self.charts {
+            let timeframe = chart.timeframe_in(shared);
+            // Days adjusted for dividends are regular ones: the choice kept for them waits.
+            let waits = chart.adjustment.requested && !timeframe.is_intraday();
             if ids.contains(&chart.id)
-                && !chart.sessions_offered(self.shared_timeframe).is_empty()
-                && chart.session != session
-                && chart.source.sessions(&chart.symbol).contains(&session)
+                && !waits
+                && !chart.sessions_offered(shared).is_empty()
+                && chart.own_sessions(shared).contains(&session)
+                && let Some(before) = chart.choose_session(timeframe, session)
             {
-                changes.push((
-                    chart.id,
-                    Snapshot::Session(std::mem::replace(&mut chart.session, session)),
-                ));
+                changes.push((chart.id, before));
             }
         }
         if changes.is_empty() {
@@ -141,11 +187,7 @@ impl ChartWorkspace {
             return;
         };
         let timeframe = chart.timeframe_in(shared);
-        if chart
-            .source
-            .session_shown(&chart.symbol, timeframe, chart.session)
-            == chart.shown_session
-        {
+        if chart.session_at(timeframe) == chart.shown_session {
             return;
         }
         chart.last_paper_quote = None;
@@ -222,6 +264,75 @@ mod tests {
 
         workspace.pick_timeframe(Timeframe::HOUR_1, &ctx);
         assert_eq!(workspace.charts[0].chart.session(), SessionMode::Extended);
+    }
+
+    #[test]
+    fn extended_days_are_a_choice_of_their_own_saved_with_the_chart_and_undone() {
+        let ctx = egui::Context::default();
+        let (mut workspace, id) = rig(&ctx, DataSource::Ibkr, "AAPL");
+        workspace.set_session(id, SessionMode::Hours24, &ctx);
+        workspace.pick_timeframe(Timeframe::DAY_1, &ctx);
+        let shared = workspace.shared_timeframe;
+        let chart = &workspace.charts[0];
+        assert_eq!(chart.shown_session, SessionMode::Regular, "off by default");
+        assert_eq!(
+            chart.sessions_offered(shared),
+            [SessionMode::Regular, SessionMode::ExtendedDays]
+        );
+        let row = serde_json::to_value(chart.persisted()).unwrap();
+        assert!(
+            row.get("extended_days").is_none(),
+            "an old layout has no such field and opens with it off"
+        );
+        let regular = chart.venue_symbol();
+        let before = workspace.layout_snapshot();
+
+        workspace.charts[0].candles = vec![candle(0, 1.0)];
+        workspace.set_session(id, SessionMode::ExtendedDays, &ctx);
+
+        let chart = &workspace.charts[0];
+        assert!(chart.candles.is_empty(), "the regular days are not these");
+        assert_eq!(chart.grid(), Grid::UsExtendedDays);
+        assert_ne!(chart.venue_symbol(), regular);
+        assert_ne!(workspace.layout_snapshot(), before);
+        // An alert made here names the market, whose days are regular.
+        assert_eq!(crate::workspace::pine::alert_key(chart), "IBKR:AAPL");
+        let row = serde_json::to_value(chart.persisted()).unwrap();
+        let restored = Chart::from_session(serde_json::from_value(row).unwrap(), shared);
+        assert_eq!(restored.shown_session, SessionMode::ExtendedDays);
+        assert_eq!(restored.session, SessionMode::Hours24);
+
+        // The hours of shorter candles are as they were, and both come back.
+        workspace.pick_timeframe(Timeframe::HOUR_1, &ctx);
+        assert_eq!(workspace.charts[0].shown_session, SessionMode::Hours24);
+        workspace.pick_timeframe(Timeframe::WEEK_1, &ctx);
+        assert_eq!(workspace.charts[0].shown_session, SessionMode::ExtendedDays);
+        workspace.set_session(id, SessionMode::Regular, &ctx);
+        assert_eq!(workspace.charts[0].shown_session, SessionMode::Regular);
+        assert_eq!(workspace.charts[0].session, SessionMode::Hours24);
+        workspace.undo(&ctx);
+        assert_eq!(workspace.charts[0].shown_session, SessionMode::ExtendedDays);
+    }
+
+    #[test]
+    fn dividend_adjustment_keeps_days_regular_until_it_is_off() {
+        let ctx = egui::Context::default();
+        let (mut workspace, id) = rig(&ctx, DataSource::Ibkr, "AAPL");
+        workspace.pick_timeframe(Timeframe::DAY_1, &ctx);
+        workspace.set_session(id, SessionMode::ExtendedDays, &ctx);
+        workspace.charts[0].candles = vec![candle(0, 1.0)];
+
+        assert!(workspace.set_dividend_adjustment(id, true, &ctx));
+        let chart = &workspace.charts[0];
+        assert_eq!(chart.shown_session, SessionMode::Regular);
+        assert!(
+            chart.candles.is_empty(),
+            "no extended day under regular adjusted ones"
+        );
+        assert!(chart.extended_days, "the choice waits");
+
+        assert!(workspace.set_dividend_adjustment(id, false, &ctx));
+        assert_eq!(workspace.charts[0].shown_session, SessionMode::ExtendedDays);
     }
 
     #[test]

@@ -248,6 +248,43 @@ fn overnight_buckets_fold_from_the_evening_and_daily_prices_stay_regular() {
 }
 
 #[test]
+fn extended_days_start_where_the_program_has_extended_hours_for_every_share() {
+    let share = symbol("AAPL").in_session(SessionMode::ExtendedDays);
+    // The last trading dates of 2006 and the first of 2007.
+    let days = [13_510, 13_511, 13_516, 13_517];
+    let rig = Rig::new();
+    rig.gateway
+        .answer_bars(days.map(|day| bar(Stamp::Day(day), 10.0)).to_vec());
+    let page = CandleRequest::between(&share, Timeframe::DAY_1, 0, 13_518 * DAY_MS, 4);
+    let candles = venue(&rig).fetch_candles(&page).unwrap();
+    // A regular bar answered in their place is not one of them.
+    assert_eq!(
+        candles
+            .iter()
+            .map(|c| c.open_time / DAY_MS)
+            .collect::<Vec<_>>(),
+        days[2..]
+    );
+    assert!(matches!(
+        rig.gateway.asked()[0],
+        GatewayAsked::Bars {
+            feed: BarFeed::Extended,
+            length: Timeframe::DAY_1,
+            ..
+        }
+    ));
+    // Before that there is nothing to ask for.
+    let asked = rig.gateway.asked().len();
+    let earlier = CandleRequest::between(&share, Timeframe::DAY_1, 0, 13_514 * DAY_MS, 4);
+    assert!(
+        venue(&rig)
+            .fetch_candles(&earlier)
+            .map_or(true, |candles| candles.is_empty())
+    );
+    assert_eq!(rig.gateway.asked().len(), asked);
+}
+
+#[test]
 fn a_day_is_put_at_the_utc_midnight_of_its_trading_date() {
     let rig = Rig::new();
     rig.gateway.answer_bars(vec![

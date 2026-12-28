@@ -172,7 +172,7 @@ impl Session {
         let as_of = if context.flags.is_realtime && self.symbol.chart.is_standard() {
             let current = self
                 .now_ms
-                .map(|ms| self.symbol.market_time_ms(ms))
+                .map(|ms| self.symbol.data_time_ms(ms))
                 .unwrap_or(context.time);
             current.min(self.bar_end(&context.bar).saturating_sub(1))
         } else {

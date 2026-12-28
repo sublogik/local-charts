@@ -465,7 +465,7 @@ at the foot whatever markers stand there, and are painted over them.
   grain's, 14:20), a day with the market's last session, and a grain's hour that begins at 14:00 at
   14:20. A US or Toronto stock, ETF or index is cut on the session its chart shows
   (`Chart::shown_session`: regular, extended, 24 hours or 23 hours; a day or longer is the regular
-  session's): its bars are counted from that session's open (`Grid::UsEquities`, `UsExtended`,
+  session's, or the whole trading day's, `UsExtendedDays`): its bars are counted from that session's open (`Grid::UsEquities`, `UsExtended`,
   `Us24h`, `Us23h`, `Toronto`, `CboeFull`), the last one of a session ends at its close (13:00 on a
   half day, 17:00 in the post market of one), a day ends at the close and a week or month at the close
   of its last trading day (Thursday's in a week with Good Friday: `Grid::session_end_ms`). Not

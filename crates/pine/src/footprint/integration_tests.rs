@@ -524,6 +524,55 @@ fn every_bar_added_one_at_a_time_gets_its_footprint() {
     }
 }
 
+/// One traded unit in every candle there is by the chart's end.
+struct Steady;
+
+impl SecurityDataProvider for Steady {
+    fn candles(&self, _: &SecurityKey) -> Option<Vec<Kline>> {
+        None
+    }
+
+    fn candles_over(
+        &self,
+        key: &SecurityKey,
+        chart: crate::runtime::support::ChartSpan,
+    ) -> Option<Vec<Kline>> {
+        let step = key.interval as usize * 1_000;
+        let opens = (chart.start_ms..chart.end_ms).step_by(step);
+        Some(
+            opens
+                .map(|open| candle(open, 100.0, 101.0, 100.0, 101.0, 1.0))
+                .collect(),
+        )
+    }
+}
+
+/// A month's footprint holds all of its own trades and none of the next one's: February is not 30
+/// days long, and January's last day is its own.
+#[test]
+fn a_months_footprint_is_of_that_month() {
+    use local_charts_market_core::calendar::days_from_civil;
+    const DAY: i64 = 1_440 * MINUTE;
+    for (year, february) in [(2023, 28.0), (2024, 29.0)] {
+        let open = |month| days_from_civil(year, month, 1) * DAY;
+        let bars: Vec<Kline> = (1..=4)
+            .map(|month| Kline {
+                close_time: open(month + 1) - 1,
+                ..candle(open(month), 100.0, 101.0, 100.0, 101.0, 1.0)
+            })
+            .collect();
+        let mut controller = controller(Steady);
+        let update = controller.update(&bars, None, i64::MAX / 2);
+        assert!(update.error.is_none(), "{:?}", update.error);
+        let days: Vec<_> = update.output.plots[0]
+            .values
+            .iter()
+            .map(|candles| candles.map(|count| count / 288.0))
+            .collect();
+        assert_eq!(days, [31.0, february, 31.0, 30.0].map(Some), "{year}");
+    }
+}
+
 #[test]
 fn the_forming_bar_gets_the_intrabars_so_far() {
     let candles = std::sync::Arc::new(std::sync::Mutex::new(intrabars(3)));

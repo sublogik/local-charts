@@ -72,6 +72,8 @@ pub(super) enum Snapshot {
     All(Vec<Snapshot>),
     /// The hours the chart showed, put back with the market that a pick of hours moved it from.
     Session(SessionMode),
+    /// Whether the chart's days held the extended hours.
+    ExtendedDays(bool),
 }
 
 impl Snapshot {
@@ -182,6 +184,9 @@ impl Snapshot {
                 Self::Legend(previous)
             }
             Self::Session(session) => Self::Session(std::mem::replace(&mut chart.session, session)),
+            Self::ExtendedDays(extended) => {
+                Self::ExtendedDays(std::mem::replace(&mut chart.extended_days, extended))
+            }
             Self::Scripts(mut scripts) => {
                 let current = Self::scripts_of(chart);
                 // The step says which scripts are on the chart, not how their panes are laid out:
@@ -717,14 +722,14 @@ impl ChartWorkspace {
                     continue;
                 };
                 let changes_market = before.changes_market();
-                let old_session = chart.session;
+                let old_session = (chart.session, chart.extended_days);
                 let mut shared = SharedChanges::default();
                 let Some(after) = before.swap_into(chart, &mut shared) else {
                     continue;
                 };
                 if changes_market {
                     reloads.push(chart_id);
-                } else if old_session != chart.session {
+                } else if old_session != (chart.session, chart.extended_days) {
                     sessions.push(chart_id);
                 }
                 if !self.publish_shared(shared) {
@@ -774,9 +779,9 @@ impl ChartWorkspace {
         if let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) {
             let mut shared = SharedChanges::default();
             let reloads = before.changes_market();
-            let old_session = chart.session;
+            let old_session = (chart.session, chart.extended_days);
             let inverse = before.swap_into(chart, &mut shared);
-            let session_changed = old_session != chart.session;
+            let session_changed = old_session != (chart.session, chart.extended_days);
             if !self.publish_shared(shared)
                 && let Some(Snapshot::Drawings(step)) = inverse
             {
