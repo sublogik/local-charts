@@ -83,6 +83,12 @@ fn key(kind: Kind, value: u32) -> LabelKey {
     ((kind as u32) << 24) | value
 }
 
+/// Label measurements for a single font, display scale, language and clock format.
+/// A label keeps its width across changes of spacing and candle arrivals. The caller
+/// replaces this cache when the text or how it is measured changes.
+#[derive(Default)]
+pub struct LabelWidths(HashMap<LabelKey, f32>);
+
 #[derive(Clone, Copy)]
 struct Mark {
     /// The weight by what changed, which decides what is bold.
@@ -158,7 +164,7 @@ impl TimeAxis {
 
     /// Picks the bars that carry a label when a bar is `spacing` points wide and the font
     /// `font_size` points high. `months` are the twelve month names. `measure` is the width of a
-    /// text in the regular font, asked once for each distinct label. `clock` writes an hour mark:
+    /// text in the regular font, asked at most once per distinct label. `clock` writes an hour mark:
     /// hour, minute, and the second when the bar is under a minute.
     pub fn select(
         &self,
@@ -168,13 +174,38 @@ impl TimeAxis {
         measure: &mut dyn FnMut(&str) -> f32,
         clock: &ClockText,
     ) -> Selection {
+        self.select_with_widths(
+            spacing,
+            font_size,
+            months,
+            measure,
+            clock,
+            &mut LabelWidths::default(),
+        )
+    }
+
+    /// Like [`Self::select`], reusing the measured widths of labels from previous selections.
+    pub fn select_with_widths(
+        &self,
+        spacing: f32,
+        font_size: f32,
+        months: &[impl AsRef<str>],
+        measure: &mut dyn FnMut(&str) -> f32,
+        clock: &ClockText,
+        widths: &mut LabelWidths,
+    ) -> Selection {
+        // Keep at most a chart's worth of old measurements. In particular, switching
+        // from a long seconds chart to a small series releases its clock table.
+        if widths.0.len() > self.len() {
+            *widths = LabelWidths::default();
+        }
         let spacing = f64::from(spacing);
         let padding = f64::from(font_size) * 5.0 / 14.0;
         let narrowest = f64::from(font_size) * 50.0 / 14.0;
         let thins = self.cadence.thins_levels();
         let mut fit = Fit {
             marks: &self.marks,
-            widths: HashMap::new(),
+            widths: &mut widths.0,
             measure,
             clock,
             months,
@@ -313,7 +344,7 @@ impl TimeAxis {
 /// How much room each mark needs, with the width of every distinct label measured once.
 struct Fit<'a, S: AsRef<str>> {
     marks: &'a [Mark],
-    widths: HashMap<LabelKey, f64>,
+    widths: &'a mut HashMap<LabelKey, f32>,
     measure: &'a mut dyn FnMut(&str) -> f32,
     clock: &'a ClockText,
     months: &'a [S],
@@ -330,15 +361,17 @@ impl<S: AsRef<str>> Fit<'_, S> {
         let width = *self
             .widths
             .entry(key)
-            .or_insert_with(|| f64::from(measure(&label_text(key, months, clock))));
-        width.max(self.narrowest) / 2.0 + self.padding
+            .or_insert_with(|| measure(&label_text(key, months, clock)));
+        f64::from(width).max(self.narrowest) / 2.0 + self.padding
     }
 
     /// Whether the mark at `before` reaches over the one at `after`, further right.
     fn touches(&mut self, before: u32, after: u32) -> bool {
-        let right = f64::from(before) * self.spacing + self.half(before);
-        let left = f64::from(after) * self.spacing - self.half(after);
-        right > left
+        let x = f64::from(before) * self.spacing;
+        let y = f64::from(after) * self.spacing;
+        // If even the narrowest labels overlap, neither needs formatting or measuring.
+        let minimum = self.narrowest / 2.0 + self.padding;
+        x + minimum > y - minimum || x + self.half(before) > y - self.half(after)
     }
 }
 

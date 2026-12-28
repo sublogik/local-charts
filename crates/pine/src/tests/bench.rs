@@ -425,6 +425,16 @@ strategy.exit(\"X\", \"L\", stop = close * 0.98, limit = close * 1.03)
 plot(fast)
 ";
 
+/// Close a trade every other bar and read the running statistics on every bar.
+const STRATEGY_STATISTICS: &str = "//@version=6
+strategy(\"Trade metrics\")
+if bar_index % 2 == 0
+    strategy.entry(\"L\", strategy.long)
+else
+    strategy.close(\"L\")
+plot(strategy.grossprofit + strategy.grossloss + strategy.wintrades + strategy.losstrades + strategy.avg_trade)
+";
+
 /// `STRATEGY` re-run on every realtime tick, so each tick rolls back and replays the broker.
 pub(crate) const STRATEGY_TICKS: &str = "//@version=6
 strategy(\"Ticks\", overlay = true, calc_on_every_tick = true)
@@ -845,6 +855,13 @@ fn workloads() -> Vec<Workload> {
         let data = minute.clone();
         add("many_ta", Box::new(move || evaluate(MANY_TA, &data, false)));
     }
+    // The same Hull average at three lookbacks. Include compilation, replay and output so the
+    // timing covers the whole indicator and the checksum covers every plotted value.
+    for (name, length) in [("hma_20", 20), ("hma_200", 200), ("hma_2000", 2_000)] {
+        let data = minute.clone();
+        let source = format!("//@version=6\nindicator(\"Hull\")\nplot(ta.hma(close, {length}))\n");
+        add(name, Box::new(move || evaluate(&source, &data, false)));
+    }
     for (name, script) in [
         ("user_functions", USER_FUNCTIONS),
         ("user_methods", USER_METHODS),
@@ -989,6 +1006,16 @@ fn workloads() -> Vec<Workload> {
         add(
             "strategy",
             Box::new(move || evaluate(STRATEGY, &data, false)),
+        );
+    }
+    for (name, count) in [
+        ("strategy_statistics", 5_000),
+        ("strategy_statistics_long", 80_000),
+    ] {
+        let data = bars(count, MINUTE_MS);
+        add(
+            name,
+            Box::new(move || evaluate(STRATEGY_STATISTICS, &data, false)),
         );
     }
     {

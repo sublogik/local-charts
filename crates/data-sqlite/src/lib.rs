@@ -93,16 +93,31 @@ fn revise(transaction: &Transaction<'_>, series: &Series, from_ms: i64) -> rusql
     Ok(revision)
 }
 
-/// Brings the series' summary up to date after observations were removed.
-fn recount(transaction: &Transaction<'_>, series: i64) -> rusqlite::Result<()> {
+/// The delete count includes every version, and the event bounds are indexed. Arrival time isn't
+/// indexed. Reuse its upper bound only when a surviving row confirms it. Try the final write of a
+/// replacement batch and the newest available observation (including ties). Otherwise check all
+/// arrivals. A late correction can be anywhere, and the old maximum may have been overwritten.
+fn summarize_removal(
+    transaction: &Transaction<'_>,
+    series: i64,
+    removed: usize,
+    last_written_at: Option<i64>,
+) -> rusqlite::Result<()> {
     transaction.execute(
         "UPDATE series SET
-             count = (SELECT COUNT(*) FROM observation WHERE series = ?1),
+             count = count - ?2,
              first_event_ms = (SELECT MIN(event_ms) FROM observation WHERE series = ?1),
              last_event_ms = (SELECT MAX(event_ms) FROM observation WHERE series = ?1),
-             last_ingested_ms = (SELECT MAX(ingested_ms) FROM observation WHERE series = ?1)
+             last_ingested_ms = CASE
+                 WHEN last_ingested_ms = ?3 THEN last_ingested_ms
+                 WHEN last_ingested_ms = (
+                     SELECT ingested_ms FROM observation WHERE series = ?1
+                     ORDER BY available_ms DESC, event_ms DESC, key DESC LIMIT 1
+                 ) THEN last_ingested_ms
+                 ELSE (SELECT MAX(ingested_ms) FROM observation WHERE series = ?1)
+             END
          WHERE id = ?1",
-        [series],
+        params![series, removed as i64, last_written_at],
     )?;
     Ok(())
 }
@@ -128,7 +143,6 @@ fn remove(
         "DELETE FROM observation WHERE series = ?1 AND event_ms >= ?2 AND event_ms < ?3",
         params![series, from_ms, until_ms],
     )?;
-    recount(transaction, series)?;
     Ok((removed, earliest))
 }
 
@@ -175,14 +189,15 @@ impl SqliteStore {
             revision: series.revision,
             ..WriteOutcome::default()
         };
-        let removed = match instead_of {
-            Some((from_ms, until_ms)) => remove(&transaction, series.id, from_ms, until_ms)?.1,
-            None => None,
+        let (removed, removed_from) = match instead_of {
+            Some((from_ms, until_ms)) => remove(&transaction, series.id, from_ms, until_ms)?,
+            None => (0, None),
         };
         // The earliest availability touched, and the span and arrival of what was added.
         let mut earliest: Option<i64> = None;
         let mut added: Option<(i64, i64)> = None;
         let mut ingested = i64::MIN;
+        let mut last_written_at = None;
         {
             let mut held = transaction.prepare_cached(
                 "SELECT kind, a, b, c, d, e, fields FROM observation
@@ -236,6 +251,7 @@ impl SqliteStore {
                 let available = observation.available_ms;
                 earliest = Some(earliest.map_or(available, |ms| ms.min(available)));
                 ingested = ingested.max(observation.ingested_ms);
+                last_written_at = Some(observation.ingested_ms);
             }
         }
         if earliest.is_some() {
@@ -255,7 +271,10 @@ impl SqliteStore {
                 params![series.id, ingested],
             )?;
         }
-        if let Some(from_ms) = [removed, earliest].into_iter().flatten().min() {
+        if removed > 0 {
+            summarize_removal(&transaction, series.id, removed, last_written_at)?;
+        }
+        if let Some(from_ms) = [removed_from, earliest].into_iter().flatten().min() {
             outcome.revision = revise(&transaction, &series, from_ms)?;
         }
         transaction.commit()?;
@@ -358,6 +377,7 @@ impl SqliteStore {
         let (removed, Some(earliest)) = remove(&transaction, series.id, from_ms, until_ms)? else {
             return Ok(0);
         };
+        summarize_removal(&transaction, series.id, removed, None)?;
         revise(&transaction, &series, earliest)?;
         transaction.commit()?;
         Ok(removed)
@@ -374,7 +394,7 @@ impl SqliteStore {
             transaction.execute("DELETE FROM observation WHERE series = ?1", [series.id])?;
         if removed > 0 {
             // The row stays: its revision must keep growing, or a reader would miss the change.
-            recount(&transaction, series.id)?;
+            summarize_removal(&transaction, series.id, removed, None)?;
             revise(&transaction, &series, i64::MIN)?;
         }
         transaction.commit()

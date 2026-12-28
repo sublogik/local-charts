@@ -27,8 +27,10 @@
   alone holds its layout-shared ones. It decides "(unsaved)", the "save changes?" question and what
   Autosave writes. `store::chart::saved_view` owns the library, the workspace the active layout. Named
   layouts autosave after two seconds and flush before switch/quit; Unnamed never autosaves.
-- A tab saves its layout id (`PersistedWorkspace::active_view`); the name is looked up on restore,
-  a deleted layout restores as Unnamed. While a tab holds unsaved edits its row also keeps what
+- A tab saves its layout id (`PersistedWorkspace::active_view`). On restore, `Store::saved_view`
+  loads just that row once for the name, studies and drawing merge. A deleted or unreadable
+  layout restores as Unnamed. Writes still read the whole collection strictly before replacing it.
+  While a tab holds unsaved edits its row also keeps what
   they started from (`PersistedWorkspace::unsaved`), so a restart keeps them unsaved (a base
   stored before indicators and scripts were compared takes them from the layout's row); the open
   layout's stored drawings are then merged in three ways. Never take the stored layout as that

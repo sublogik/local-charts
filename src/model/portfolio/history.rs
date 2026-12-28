@@ -5,14 +5,13 @@
 //! Everything here is a function of its arguments, so the host runs it on a worker thread and
 //! the tests need no clock, network or database.
 
-use crate::model::portfolio::accounting::{holdings_and_closed, net_contributions};
+use crate::model::portfolio::accounting::HistoryReplay;
 use crate::model::portfolio::gaps::{HistoryGap, KeyState};
 use crate::model::portfolio::{
-    PortfolioAsset, PortfolioLedgerSnapshot, PortfolioQuote, PortfolioSnapshot,
-    PortfolioTransaction,
+    PortfolioAsset, PortfolioLedgerSnapshot, PortfolioSnapshot, PortfolioTransaction,
 };
 use local_charts_market_core::{DataSource, Kline};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const DAY_MS: i64 = 86_400_000;
 /// A candle older than this is no quote at all: the market was not traded then.
@@ -263,91 +262,26 @@ pub fn build_snapshots(
     end: i64,
     zone: impl ZoneOffset + Copy,
 ) -> Vec<PortfolioSnapshot> {
-    let owned: HashMap<&str, Vec<Kline>> = bars
+    let owned: HashMap<&str, Vec<Kline>> = assets
         .iter()
-        .map(|(key, series)| {
-            let mut series = series.clone();
+        .filter_map(|asset| {
+            let mut series = bars.get(&asset.key)?.clone();
             series.sort_by_key(|bar| bar.open_time);
-            (key.as_str(), series)
+            Some((asset.key.as_str(), series))
         })
         .collect();
-    let ids = HashSet::from([portfolio_id]);
+    let mut replay = HistoryReplay::new(portfolio_id, transactions);
     let mut points = Vec::new();
     let mut cursor = start_of_day(start, zone);
     while cursor <= end {
-        let quotes: HashMap<String, PortfolioQuote> = assets
-            .iter()
-            .filter_map(|asset| {
-                let bar = last_finished_bar_at(owned.get(asset.key.as_str())?, cursor)?;
-                (cursor - bar.open_time <= LOOKBACK_MS + DAY_MS).then(|| {
-                    (
-                        asset.key.clone(),
-                        PortfolioQuote {
-                            price: bar.close,
-                            previous_day_price: None,
-                            timestamp: bar.open_time,
-                        },
-                    )
-                })
-            })
-            .collect();
-        points.push(snapshot_at(
-            portfolio_id,
-            &ids,
-            transactions,
-            &quotes,
-            cursor,
-        ));
+        points.push(replay.snapshot(cursor, |key| {
+            let bar = last_finished_bar_at(owned.get(key)?, cursor)?;
+            (cursor - bar.open_time <= LOOKBACK_MS + DAY_MS).then_some(bar.close)
+        }));
         // Midnight to midnight: recomputed so a daylight-saving day is 23 or 25 hours long.
         cursor = start_of_day(cursor + DAY_MS + DAY_MS / 2, zone);
     }
     points
-}
-
-/// The portfolio at `at`, flagged incomplete when `quotes` leave a holding unpriced.
-fn snapshot_at(
-    portfolio_id: u64,
-    ids: &HashSet<u64>,
-    transactions: &[PortfolioTransaction],
-    quotes: &HashMap<String, PortfolioQuote>,
-    at: i64,
-) -> PortfolioSnapshot {
-    let (held, closed) = match holdings_and_closed(transactions, ids, Some(at), quotes, at) {
-        Ok((held, closed)) => (Some(held), closed),
-        Err(_) => (None, Vec::new()),
-    };
-    let is_complete = held
-        .as_ref()
-        .is_some_and(|held| held.iter().all(|holding| holding.current_price.is_some()));
-    let value: f64 = held
-        .iter()
-        .flatten()
-        .filter_map(|holding| holding.current_value)
-        .sum();
-    let cost: f64 = held
-        .iter()
-        .flatten()
-        .map(|holding| holding.cost_basis)
-        .sum();
-    // Positions closed by `at` still earned what they earned.
-    let realized: f64 = held
-        .iter()
-        .flatten()
-        .map(|holding| holding.realized_pnl)
-        .sum::<f64>()
-        + closed
-            .iter()
-            .map(|position| position.realized_pnl)
-            .sum::<f64>();
-    PortfolioSnapshot {
-        portfolio_id,
-        timestamp: at,
-        value,
-        net_contributions: net_contributions(transactions, ids, Some(at)),
-        realized_pnl: realized,
-        unrealized_pnl: value - cost,
-        is_complete,
-    }
 }
 
 /// Recent fine-grained candles of one asset, for the 1D chart.
@@ -368,43 +302,24 @@ pub fn intraday_snapshots(
     rate_to_reporting: f64,
     now_ms: i64,
 ) -> Vec<PortfolioSnapshot> {
-    let own: Vec<PortfolioTransaction> = transactions
-        .iter()
-        .filter(|transaction| transaction.portfolio_id == portfolio_id)
-        .cloned()
-        .collect();
-    let Some(first) = own.iter().map(|transaction| transaction.timestamp).min() else {
+    let mut replay = HistoryReplay::new(portfolio_id, transactions);
+    let Some(first) = replay.next_timestamp() else {
         return Vec::new();
     };
-    let assets = crate::model::portfolio::accounting::unique_assets(&own);
-    let ids = HashSet::from([portfolio_id]);
     let end = now_ms.div_euclid(INTRADAY_STEP_MS) * INTRADAY_STEP_MS;
     let mut points = Vec::new();
     let mut slot = end - INTRADAY_WINDOW_MS;
     while slot <= end {
         if slot >= first {
-            let quotes: HashMap<String, PortfolioQuote> = assets
-                .iter()
-                .filter_map(|asset| {
-                    let series = bars.get(&asset.key)?;
-                    let bar = series
-                        .bars
-                        .iter()
-                        .rev()
-                        .find(|bar| bar.open_time + series.span_ms <= slot)?;
-                    (slot - bar.open_time <= LOOKBACK_MS).then(|| {
-                        (
-                            asset.key.clone(),
-                            PortfolioQuote {
-                                price: bar.close * rate_to_reporting,
-                                previous_day_price: None,
-                                timestamp: bar.open_time,
-                            },
-                        )
-                    })
-                })
-                .collect();
-            points.push(snapshot_at(portfolio_id, &ids, &own, &quotes, slot));
+            points.push(replay.snapshot(slot, |key| {
+                let series = bars.get(key)?;
+                let bar = series
+                    .bars
+                    .iter()
+                    .rev()
+                    .find(|bar| bar.open_time + series.span_ms <= slot)?;
+                (slot - bar.open_time <= LOOKBACK_MS).then(|| bar.close * rate_to_reporting)
+            }));
         }
         slot += INTRADAY_STEP_MS;
     }
@@ -780,6 +695,146 @@ mod tests {
             points[4].value, 10.0,
             "what is priced of it is still counted"
         );
+    }
+
+    #[test]
+    fn replay_matches_independent_valuations_even_after_backdated_edits() {
+        use crate::model::portfolio::PortfolioQuote;
+        use crate::model::portfolio::accounting::{holdings_and_closed, net_contributions};
+        use std::collections::HashSet;
+
+        let mut sale = buy(2, 2, 1.0, 12.0);
+        sale.kind = PortfolioTransactionType::Sell;
+        sale.fee = 0.125;
+        let mut other = buy(3, 2, 0.25, 13.0);
+        other.asset.key = "unpriced".into();
+        let mut unrelated = buy(4, 2, 3.0, 17.0);
+        unrelated.portfolio_id = 2;
+        let mut invalid = sale.clone();
+        invalid.id = 6;
+        invalid.timestamp = 4;
+        invalid.quantity = 3.0;
+        let mut transactions = vec![
+            buy(1, 2, 1.0, 10.0),
+            sale,
+            other,
+            unrelated,
+            buy(5, 3, 1.0, 11.0),
+            invalid,
+            buy(7, 5, 5.0, 19.0),
+        ];
+        let ids = HashSet::from([1]);
+        for backdated in [false, true] {
+            if backdated {
+                // Preserve input order for ties. This later insertion belongs before the
+                // first purchase. Its magnitude also exposes changes in cash summation order.
+                let mut early = buy(8, 1, 1.0, 1e16);
+                early.asset.key = "unpriced".into();
+                transactions.push(early);
+            }
+            let mut replay = HistoryReplay::new(1, &transactions);
+            for at in 0..=6 {
+                let quotes = HashMap::from([(
+                    asset().key,
+                    PortfolioQuote {
+                        price: 7.0 + at as f64,
+                        previous_day_price: None,
+                        timestamp: at,
+                    },
+                )]);
+                let point = replay.snapshot(at, |key| quotes.get(key).map(|q| q.price));
+                let result = holdings_and_closed(&transactions, &ids, Some(at), &quotes, at);
+                let valid = result.is_ok();
+                let (held, closed) = result.unwrap_or_default();
+                let value: f64 = held.iter().filter_map(|h| h.current_value).sum();
+                let expected = PortfolioSnapshot {
+                    portfolio_id: 1,
+                    timestamp: at,
+                    value,
+                    net_contributions: net_contributions(&transactions, &ids, Some(at)),
+                    realized_pnl: held.iter().map(|h| h.realized_pnl).sum::<f64>()
+                        + closed.iter().map(|h| h.realized_pnl).sum::<f64>(),
+                    unrealized_pnl: value - held.iter().map(|h| h.cost_basis).sum::<f64>(),
+                    is_complete: valid && held.iter().all(|h| h.current_price.is_some()),
+                };
+                assert_eq!(point, expected);
+                // Persisted points distinguish the signs of zero even though f64 equality does not.
+                assert_eq!(point.value.to_bits(), expected.value.to_bits());
+                assert_eq!(
+                    point.realized_pnl.to_bits(),
+                    expected.realized_pnl.to_bits()
+                );
+                assert_eq!(
+                    point.unrealized_pnl.to_bits(),
+                    expected.unrealized_pnl.to_bits()
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "timing: run in release mode with --ignored --nocapture"]
+    fn measure_portfolio_history() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        for (count, days, markets) in [(100, 365, 10), (10_000, 1_095, 20)] {
+            let assets: Vec<_> = (0..markets)
+                .map(|i| PortfolioAsset {
+                    key: format!("binance:COIN{i}USDT"),
+                    symbol: format!("COIN{i}"),
+                    name: format!("Coin {i}"),
+                    ..asset()
+                })
+                .collect();
+            let bars = assets
+                .iter()
+                .map(|asset| {
+                    let candles = (-1..days)
+                        .map(|d| bar(d * DAY_MS, 100.0 + (d % 15) as f64))
+                        .collect();
+                    (asset.key.clone(), candles)
+                })
+                .collect();
+            let mut transactions: Vec<_> = (0..count)
+                .map(|i| {
+                    let at = days * DAY_MS * i as i64 / count as i64;
+                    let mut tx = buy(i as u64 + 1, at, 1.0, 100.0 + (i % 15) as f64);
+                    tx.asset = assets[i % markets].clone();
+                    tx.fee = 0.125;
+                    if i / markets % 4 == 3 {
+                        tx.kind = PortfolioTransactionType::Sell;
+                    }
+                    tx
+                })
+                .collect();
+            for case in ["daily", "intraday without prices", "reverse daily"] {
+                if case == "reverse daily" {
+                    transactions.reverse();
+                }
+                let mut samples = Vec::new();
+                for _ in 0..5 {
+                    let start = Instant::now();
+                    let points = if case == "intraday without prices" {
+                        intraday_snapshots(&transactions, 1, &HashMap::new(), 1.0, days * DAY_MS)
+                    } else {
+                        build_snapshots(1, &transactions, &assets, &bars, 0, days * DAY_MS, 0)
+                    };
+                    black_box(&points);
+                    samples.push(start.elapsed());
+                    assert_eq!(
+                        points.len(),
+                        if case == "intraday without prices" {
+                            49
+                        } else {
+                            days as usize + 1
+                        }
+                    );
+                }
+                samples.sort();
+                eprintln!("{count} trades, {case}: {:?}", samples[2]);
+            }
+        }
     }
 
     #[test]

@@ -25,6 +25,26 @@ impl Store {
         self.documents("saved_view")
     }
 
+    /// Read just the open layout, even when the library holds many other charts.
+    /// Like `saved_views`, restore timeframes stripped by an older build and skip
+    /// unreadable rows. A write still needs a strict read of the full collection.
+    pub fn saved_view(&self, id: u64) -> Option<SavedView> {
+        let payload = self
+            .connection
+            .prepare_cached("SELECT payload FROM saved_view WHERE id = ?1")
+            .ok()?
+            .query_row([id.to_string()], |row| row.get::<_, String>(0))
+            .ok()?;
+        let view: SavedView = if let Some(kept) = self.kept_of("saved_view") {
+            let mut row = serde_json::from_str(&payload).ok()?;
+            crate::store::restore_kept(&kept, std::slice::from_mut(&mut row));
+            serde_json::from_value(row).ok()?
+        } else {
+            serde_json::from_str(&payload).ok()?
+        };
+        (view.id == id).then_some(view)
+    }
+
     /// Whether the layout `id` is stored. A row this build cannot read still counts.
     pub fn has_saved_view(&self, id: u64) -> rusqlite::Result<bool> {
         self.connection
@@ -309,6 +329,8 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded[0].id, 7);
         assert_eq!(loaded[1].id, 9);
+        assert_eq!(store.saved_view(9).as_ref(), Some(&loaded[1]));
+        assert!(store.saved_view(8).is_none());
     }
 
     #[test]

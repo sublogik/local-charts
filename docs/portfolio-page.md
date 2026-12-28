@@ -41,8 +41,13 @@ rebuild the projection (holdings, history, cards) and flip `is_updating`, which 
 
 ## Value history
 
+- Daily and intraday snapshots share `accounting::HistoryReplay`. Each series advances in time
+  and applies transactions through the instant being valued, including equal timestamps.
+  Trades follow the same stable time and creation order as a single valuation. Net contributions
+  retain ledger order, even after a backdated edit. For a timing comparison, run
+  `cargo test --locked --release -p local-charts --lib measure_portfolio_history -- --ignored --nocapture`.
 - A daily point is stamped at a local midnight and means the portfolio **at that instant**: the
-  holdings after every transaction before it, priced at the close of the last daily candle that had
+  holdings after every transaction up to and including it, priced at the close of the last daily candle that had
   finished by then (`last_finished_bar_at`). A candle still forming is never used, so a point never
   sees a price from after its holdings. Today's point is therefore priced at yesterday's close; the
   live value covers today.

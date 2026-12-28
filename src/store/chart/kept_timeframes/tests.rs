@@ -83,6 +83,9 @@ fn timeframes_an_older_build_dropped_come_back() {
     // A linked layout had nothing to lose and stays linked.
     assert!(views[1].sync.timeframe);
     assert_eq!(own(&views[1]), [None, None]);
+    for view in &views {
+        assert_eq!(store.saved_view(view.id).as_ref(), Some(view));
+    }
 
     // Saving writes them into the row again, where they stay.
     store.replace_saved_views(&views).unwrap();
@@ -139,8 +142,13 @@ fn a_damaged_row_costs_only_itself() {
 
     let ids: Vec<u64> = store.saved_views().iter().map(|view| view.id).collect();
     assert_eq!(ids, [1]);
+    assert_eq!(store.saved_view(1), Some(view(1, true)));
+    assert!(store.saved_view(2).is_none());
+    assert!(store.has_saved_view(2).unwrap());
     // The strict read still refuses, so nothing rewrites the table over the damaged row.
     assert!(store.documents_strict::<SavedView>("saved_view").is_err());
+    assert!(store.replace_saved_views(&[]).is_err());
+    assert!(store.has_saved_view(2).unwrap());
 }
 
 /// What iCloud Sync writes is rows from elsewhere: one stripped by an older build must not take

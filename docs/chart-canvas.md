@@ -130,7 +130,9 @@ those colours writes.
     overlap). Days spaced under 230 pt apart need no hours between them. The labels of the
     heaviest weight on screen are **bold**, the others regular. The app's font has no bold face, so
     a bold label is drawn twice, one device pixel apart (`price_text::faux_bold_offset`), and measured that much wider. The bars are weighed once per set
-    of bars (`TimeAxisCache`) and the labels picked once per zoom.
+    of bars (`TimeAxisCache`) and the labels picked once per zoom. Each chart reuses numeric
+    label widths across zooms and new bars until its language, clock format, font size or display
+    scale changes. Marks too close even at the minimum label width need no text layout.
   - *Price axis.* Labels are at least 2.5 font sizes apart (`CanvasStyle::price_label_gap`). The
     step is the smallest of three ladders (10, 5, 4, 2.5, 2, 1 × 10ⁿ above 1; 0.5, 0.2, 0.1, 0.05…
     below, never 0.25) that is not under what that distance is worth in prices; a logarithmic

@@ -514,6 +514,7 @@ pub struct Broker {
     /// One per open entry, oldest first.
     lots: Vec<Lot>,
     pub closed_trades: Log<Trade>,
+    pub(super) closed_stats: super::ClosedStats,
     pub net_profit: f64,
     pub orders: Vec<Order>,
     equity_curve: Log<f64>,
@@ -546,6 +547,7 @@ impl Broker {
             open_trades: Vec::new(),
             lots: Vec::new(),
             closed_trades: Log::default(),
+            closed_stats: super::ClosedStats::default(),
             net_profit: 0.0,
             orders: Vec::new(),
             equity_curve: Log::default(),
@@ -2005,7 +2007,7 @@ impl Broker {
                 trade.highest_price,
                 trade.lowest_price,
             );
-            self.closed_trades.push(Trade {
+            let closed = Trade {
                 id: self.closed_trades.len() + 1,
                 entry_id: trade.entry_id.clone(),
                 entry_comment: trade.entry_comment.clone(),
@@ -2023,7 +2025,9 @@ impl Broker {
                 exit_price: price,
                 commission: entry_share + exit_commission,
                 profit,
-            });
+            };
+            self.closed_stats.include(&closed, self.point_value);
+            self.closed_trades.push(closed);
             self.net_profit += profit;
             remaining -= quantity_closed;
             spent += quantity_closed;
@@ -2488,6 +2492,71 @@ mod tests {
         });
         assert_eq!(cash.default_quantity(-5.0), 0.0);
         assert_eq!(cash.default_quantity(0.0), 0.0);
+    }
+
+    #[test]
+    fn closed_statistics_follow_partial_fills_reversals_and_rollback() {
+        use crate::runtime::value::RuntimeValue::{Float, Int, Na};
+        use crate::strategy::builtins::strategy_value;
+
+        let mut broker = Broker::new(settings());
+        let read = |broker: &Broker, name| strategy_value(name, broker, 0.0).unwrap();
+        let fill = |broker: &mut Broker, order, index, price| {
+            broker.place(order);
+            broker.process(bar(price, price, price, price), 0, index, 0.01);
+        };
+        // A zero entry price makes this trade count only toward the money averages.
+        fill(
+            &mut broker,
+            order(OrderKind::Entry, "L", true, Some(5.0)),
+            0,
+            0.0,
+        );
+        fill(
+            &mut broker,
+            order(OrderKind::Close, "L", true, Some(2.0)),
+            1,
+            10.0,
+        );
+        assert_eq!(read(&broker, "strategy.avg_winning_trade"), Float(20.0));
+        assert_eq!(read(&broker, "strategy.avg_winning_trade_percent"), Na);
+        // The closed part was two contracts, the open part is now three.
+        assert_eq!(
+            read(&broker, "strategy.max_contracts_held_long"),
+            Float(3.0)
+        );
+        fill(
+            &mut broker,
+            order(OrderKind::Entry, "S", false, Some(4.0)),
+            2,
+            20.0,
+        );
+        assert_eq!(read(&broker, "strategy.grossprofit"), Float(80.0));
+        assert_eq!(
+            read(&broker, "strategy.max_contracts_held_short"),
+            Float(4.0)
+        );
+        let mark = broker.checkpoint();
+        fill(
+            &mut broker,
+            order(OrderKind::CloseAll, "X", true, None),
+            3,
+            21.0,
+        );
+        assert_eq!(read(&broker, "strategy.grossloss"), Float(4.0));
+        assert_eq!(read(&broker, "strategy.avg_trade_percent"), Float(-5.0));
+        broker.rewind(mark);
+        assert_eq!(read(&broker, "strategy.losstrades"), Int(0));
+        assert_eq!(read(&broker, "strategy.avg_trade_percent"), Na);
+        fill(
+            &mut broker,
+            order(OrderKind::CloseAll, "X", true, None),
+            3,
+            17.0,
+        );
+        assert_eq!(read(&broker, "strategy.wintrades"), Int(3));
+        assert_eq!(read(&broker, "strategy.avg_trade_percent"), Float(15.0));
+        assert_eq!(read(&broker, "strategy.grossprofit"), Float(92.0));
     }
 
     #[test]

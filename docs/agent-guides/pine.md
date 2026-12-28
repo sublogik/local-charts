@@ -719,11 +719,13 @@ workers that fetch candles.
   In a replay `lookahead_on` on another symbol shows the requested candle's final value, as TradingView's
   Bar Replay does (probed 2026-12-04, a `"1W"` request on a 1D chart); the chart's own symbol is cut at the
   replay position.
-- `strategy.*` statistics: `strategy_builtins::statistic`, computed from the broker per read (trade
-  lists) except equity extremes, kept by `Broker` as bars arrive (`EquityExtremes`, rolled back with
-  state) and merged with the running bar. Losses negative in averages (`avg_losing_trade`), positive
-  in `grossloss`; drawdown from running peak (starting at initial capital), run-up from running
-  trough; percentages against those.
+- `strategy_builtins::statistic` reads the broker's running totals for `strategy.*` statistics.
+  `Broker::close` updates `ClosedStats` in trade order, including partial closes. A trade with a
+  zero entry basis contributes to the money averages only. Contract maxima also consider the
+  remaining open trades. Both `ClosedStats` and `EquityExtremes` roll back with the broker.
+  Equity extremes include the running bar. Losses are negative in averages (`avg_losing_trade`)
+  and positive in `grossloss`. Drawdown and its percentage use the running peak, starting at
+  initial capital. Run-up and its percentage use the running trough.
 - Sizes and margin (`strategy/broker.rs`, measured on TradingView): quantities are cut to
   `SymbolInfo::min_contract` (`DataSource::min_contract`, None for coins); an entry's size is fixed in
   `Broker::place`, a price order's at where it can fill (`Broker::expected_price`). An entry is

@@ -135,6 +135,20 @@ fn a_clock_replaces_the_24_hour_label() {
 }
 
 #[test]
+fn crowded_marks_skip_layout_and_can_reappear_as_the_chart_zooms_in() {
+    let axis = TimeAxis::new(&[0, 1], Cadence::Seconds);
+    let mut widths = LabelWidths::default();
+    let mut unexpected = |_: &str| panic!("a label was unnecessarily measured");
+    let crowded =
+        axis.select_with_widths(5.0, 12.0, &MONTHS, &mut unexpected, &hour24, &mut widths);
+    assert_eq!(crowded.bars, [0]);
+    let wide = axis.select_with_widths(80.0, 12.0, &MONTHS, &mut measure, &hour24, &mut widths);
+    assert_eq!(wide.bars, [0, 1]);
+    let again = axis.select_with_widths(70.0, 12.0, &MONTHS, &mut unexpected, &hour24, &mut widths);
+    assert_eq!(again, wide);
+}
+
+#[test]
 fn an_intraday_chart_labels_its_hours_days_months_and_years() {
     let times: Vec<i64> = (0..30)
         .map(|hour| at(2026, 12, 31, 12, 0) + hour * 3_600)

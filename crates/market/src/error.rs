@@ -209,6 +209,24 @@ impl ProviderError {
     pub fn is_rate_limited(&self) -> bool {
         self.kind == ErrorKind::RateLimited
     }
+
+    /// Whether the same account cannot answer another quote request this round. A plan
+    /// restriction may concern just one product and a transport error just one request.
+    pub fn stops_quote_round(&self) -> bool {
+        match self.kind {
+            // Schwab invalidates the rejected token and can refresh it on the next request.
+            ErrorKind::Unauthorized => self.venue.source != DataSource::Schwab,
+            // dxFeed also uses TerminalClosed for a transient WebSocket failure.
+            ErrorKind::TerminalClosed => self.venue.source == DataSource::MetaTrader,
+            ErrorKind::RateLimited
+            | ErrorKind::Blocked
+            | ErrorKind::MissingKey
+            | ErrorKind::NotListening
+            | ErrorKind::SignedOut
+            | ErrorKind::TerminalOff => true,
+            _ => false,
+        }
+    }
 }
 
 #[cfg(test)]

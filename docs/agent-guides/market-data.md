@@ -1268,7 +1268,11 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   Oanda to a request that names markets, Coinbase 404, Kraken `EQuery:`) is `Scope::Symbol`, making the engine bisect for the bad symbol
   within `ISOLATION_BUDGET` requests per round; credential, region, endpoint and ban answers are
   `Scope::Source` and back off the whole source (a page it cannot isolate, or one whose every symbol
-  was refused alone, is `Unisolated`). A rate limit stops the round's remaining requests. Providers
+  was refused alone, is `Unisolated`). A rate limit stops the round's remaining requests.
+  A whole page refused for an account or terminal failure also stops paging and bisection
+  (`ProviderError::stops_quote_round`). Skipped rows carry the same error until the next poll.
+  A partial answer, a product outside the plan, a transport failure or a Schwab 401 (the next
+  request can refresh the token) leaves the other pages eligible. Providers
   return an `Outcome` (quotes, rejected, failed requests with symbols), so a failed page or product
   marks only its rows stale. The engine words a failure for the row's note and the source's health
   with `service::provider_message::quote_message`, which says what a missing key costs the quotes

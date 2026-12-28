@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 3,
+    "text": {
+      "en": "Large watchlists show the error sooner when a provider rejects your API key.",
+      "de": "Große Watchlists zeigen die Fehlermeldung früher an, wenn ein Anbieter Ihren API-Schlüssel ablehnt.",
+      "es": "Las listas de seguimiento grandes muestran el error antes cuando un proveedor rechaza tu clave de API.",
+      "hi": "जब कोई डेटा प्रदाता आपकी API कुंजी अस्वीकार करता है, तो बड़ी वॉचलिस्ट में त्रुटि का संदेश अब जल्दी दिखता है।",
+      "pl": "Na dużych listach obserwowanych komunikat o błędzie pojawia się szybciej, gdy dostawca odrzuci Twój klucz API.",
+      "ru": "Если поставщик данных отклоняет ваш API-ключ, в больших списках наблюдения сообщение об ошибке появляется быстрее.",
+      "zh-Hant": "當資料供應商拒絕您的 API 金鑰時，大型自選清單會更快顯示錯誤訊息。",
+      "zh": "当数据提供商拒绝你的 API 密钥时，大型自选列表会更快显示错误信息。"
+    }
+  }
+]

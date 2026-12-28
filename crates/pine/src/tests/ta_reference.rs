@@ -2047,22 +2047,30 @@ fn hma_reads_its_whole_window_at_the_current_length() {
     for source in [
         "float(bar_index * bar_index)",
         "bar_index % 7 == 3 ? na : float(bar_index * bar_index)",
+        "close",
+        "bar_index % 7 == 3 ? na : close",
     ] {
         let script = format!(
             "//@version=6
 indicator(\"Hma\")
 x = {source}
-length = bar_index < 12 ? 2 : bar_index < 24 ? 9 : 4
+length = bar_index == 17 ? 10000 : bar_index < 12 ? 2 : bar_index < 24 ? 9 : bar_index % 2 == 0 ? 4 : 9
 plot(ta.hma(x, length))
 plot(ta.hma(x, 2))
 plot(ta.hma(x, 9))
-plot(ta.hma(x, 4))"
+plot(ta.hma(x, 4))
+plot(ta.wma(2 * ta.wma(x, 4) - ta.wma(x, 9), 3))"
         );
         let plotted = plots(&script, 40);
+        assert_eq!(plotted[2], plotted[4], "{source} against the three WMAs");
         for (bar, changing) in plotted[0].iter().enumerate() {
+            if bar == 17 {
+                assert_eq!(*changing, None);
+                continue;
+            }
             let constant = if bar < 12 {
                 1
-            } else if bar < 24 {
+            } else if bar < 24 || bar % 2 == 1 {
                 2
             } else {
                 3
@@ -2310,6 +2318,7 @@ fn gappy_windows_inside_a_request_follow_the_requested_bars() {
     float d = na
     float h = na
     float i = na
+    float k = na
     if bar_index % 3 == 1
         a := ta.highestbars(src, 4)
         b := ta.wma(src, 3)
@@ -2317,11 +2326,12 @@ fn gappy_windows_inside_a_request_follow_the_requested_bars() {
         d := ta.cci(src, 3)
         h := ta.change(close, 2)
         i := ta.alma(close, 4, 0.85, 6)
+        k := ta.hma(src, 9)
     j = ta.crossover(src, open) ? 1 : 0
     e = ta.stoch(close, src, src, 4)
     g = ta.correlation(src, open, 4)
-    [a, b, c, d, e, g, h, i, j]
-[a, b, c, d, e, g, h, i, j] = {call}
+    [a, b, c, d, e, g, h, i, j, k]
+[a, b, c, d, e, g, h, i, j, k] = {call}
 plot(a)
 plot(b)
 plot(c)
@@ -2330,7 +2340,8 @@ plot(e)
 plot(g)
 plot(h)
 plot(i)
-plot(j)"
+plot(j)
+plot(k)"
         )
     };
     let requested = format!(
@@ -2407,6 +2418,7 @@ fn a_live_bar_that_loses_and_regains_its_source_leaves_no_trace() {
         "ta.highestbars(src, 3)",
         "ta.wma(src, 3)",
         "ta.hma(src, 4)",
+        "ta.hma(close, close > open ? 9 : 16)",
         "ta.cmo(src, 3)",
         "ta.mfi(src, 3)",
         "ta.mode(src, 3)",

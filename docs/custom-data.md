@@ -456,10 +456,16 @@ needs the permission to remove history to shorten it.
 Apple M2 Max, release build, 2026-12-08. Run them again after changing the read or write path:
 
 ```bash
-cargo run --release -p degenview-data-sqlite --example bench -- ticks
+cargo run --locked --release -p local-charts-data-sqlite --example bench -- ticks
+cargo run --locked --release -p local-charts-data-sqlite --example bench -- retention
 ```
 
-(`import`, `ticks` or `push`; run one under `/usr/bin/time -l` for its peak memory.)
+Run `import`, `ticks`, `push` or `retention` under `/usr/bin/time -l` for peak memory.
+
+`retention` times small deletions and replacements on 10,000 to 5,000,000 ticks. SQLite subtracts
+the number removed from the stored count and finds the event bounds through the index. When the
+last write or the newest published observation confirms the latest arrival time, no scan is needed.
+Otherwise SQLite checks every remaining arrival, as in the benchmark's final case.
 
 | What | Result | Peak memory |
 | --- | --- | --- |

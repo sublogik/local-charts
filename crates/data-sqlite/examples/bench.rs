@@ -1,6 +1,6 @@
 //! How fast data gets in and out of the series file.
 //!
-//! `cargo run --release -p local-charts-data-sqlite --example bench -- <import|ticks|push>`
+//! `cargo run --release -p local-charts-data-sqlite --example bench -- <import|ticks|push|retention>`
 //! (run one part at a time under `/usr/bin/time -l` for its peak memory)
 
 use local_charts_data::detect::detect;
@@ -223,6 +223,66 @@ fn ticks() -> Result<(), Failure> {
     Ok(())
 }
 
+/// Time a change to a small range of a large series, including the write lock and commit.
+fn retention(rows: i64) -> Result<(), Failure> {
+    let code = SymbolCode::parse("TICKS")?;
+    let (store, path) = store("retention")?;
+    let time = |i: i64| START_MS + i * 100;
+    let tick = |i: i64, arrived| Observation {
+        ingested_ms: arrived,
+        ..Observation::at(
+            time(i),
+            Values::Tick {
+                price: 100.0 + (i % 997) as f64 / 10.0,
+            },
+        )
+    };
+    for first in (0..rows).step_by(10_000) {
+        let batch: Vec<_> = (first..first + 10_000).map(|i| tick(i, NOW_MS)).collect();
+        store.write(&code, &batch)?;
+    }
+    println!("{rows} ticks, median of seven after one warm-up:");
+    let measure =
+        |task: &str, change: &dyn Fn(i64) -> Result<(), Failure>| -> Result<(), Failure> {
+            let mut samples = Vec::new();
+            for i in 0..=7 {
+                let start = Instant::now();
+                change(i)?;
+                if i != 0 {
+                    samples.push(start.elapsed());
+                }
+            }
+            samples.sort_unstable();
+            println!("  {task}: {:?}", samples[3]);
+            Ok(())
+        };
+    measure("empty trim", &|_| {
+        assert_eq!(store.trim(&code, START_MS)?, 0);
+        Ok(())
+    })?;
+    measure("trim 60", &|i| {
+        assert_eq!(store.trim(&code, time((i + 1) * 60))?, 60);
+        Ok(())
+    })?;
+    measure("replace one", &|i| {
+        let k = rows / 2 + i;
+        let write = store.replace(&code, time(k), time(k + 1), &[tick(k, NOW_MS + i + 1)])?;
+        assert_eq!(write.inserted, 1);
+        Ok(())
+    })?;
+    measure("remove newest arrival", &|i| {
+        let k = rows / 2 + 7 - i;
+        assert_eq!(store.delete(&code, time(k), time(k + 1))?, 1);
+        Ok(())
+    })?;
+    let coverage = store.coverage(&code)?.ok_or("missing ticks")?;
+    assert_eq!(coverage.count, rows as u64 - 8 * 61);
+    assert_eq!(coverage.last_ingested_ms, NOW_MS);
+    drop(store);
+    remove(&path);
+    Ok(())
+}
+
 /// The push API's own work for a request, without the HTTP around it.
 fn push() -> Result<(), Failure> {
     let definition = series("PUSH", DataKind::Ticks)?;
@@ -282,6 +342,9 @@ fn main() -> Result<(), Failure> {
         }
         Some("ticks") => ticks(),
         Some("push") => push(),
-        _ => Err("name a part: import, ticks or push".into()),
+        Some("retention") => [10_000, 100_000, 1_000_000, 5_000_000]
+            .into_iter()
+            .try_for_each(retention),
+        _ => Err("name a part: import, ticks, push or retention".into()),
     }
 }

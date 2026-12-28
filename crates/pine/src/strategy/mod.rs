@@ -170,6 +170,80 @@ pub struct Trade {
     pub max_drawdown: f64,
 }
 
+/// A trade's profit as a percentage of what it put in. A spread below zero has a positive basis.
+fn profit_percent(profit: f64, price: f64, quantity: f64) -> Option<f64> {
+    let basis = price.abs() * quantity;
+    (basis != 0.0).then(|| profit / basis * 100.0)
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Total {
+    sum: f64,
+    count: usize,
+}
+
+impl Total {
+    fn add(&mut self, value: f64) {
+        self.sum += value;
+        self.count += 1;
+    }
+
+    fn gross(self) -> f64 {
+        // Match the sign of an empty f64 iterator's sum in the report.
+        if self.count == 0 {
+            std::iter::empty::<f64>().sum()
+        } else {
+            self.sum
+        }
+    }
+}
+
+/// Fixed-size statistics accumulated in close order, including each partial fill. Percentages
+/// have their own counts because a zero-basis trade contributes money but no percentage.
+#[derive(Clone, Debug, Default)]
+struct ClosedStats {
+    wins: Total,
+    losses: Total,
+    even: usize,
+    percent: Total,
+    winning_percent: Total,
+    losing_percent: Total,
+    max_long: f64,
+    max_short: f64,
+}
+
+impl ClosedStats {
+    fn include(&mut self, trade: &Trade, point_value: f64) {
+        let largest = if trade.is_long {
+            &mut self.max_long
+        } else {
+            &mut self.max_short
+        };
+        *largest = largest.max(trade.quantity);
+        let percent = profit_percent(
+            trade.profit,
+            trade.entry_price,
+            trade.quantity * point_value,
+        );
+        if let Some(value) = percent {
+            self.percent.add(value);
+        }
+        if trade.profit > 0.0 {
+            self.wins.add(trade.profit);
+            if let Some(value) = percent {
+                self.winning_percent.add(value);
+            }
+        } else if trade.profit < 0.0 {
+            self.losses.add(trade.profit);
+            if let Some(value) = percent {
+                self.losing_percent.add(value);
+            }
+        } else if trade.profit == 0.0 {
+            self.even += 1;
+        }
+    }
+}
+
 /// The extremes of the equity curve, kept as its points arrive: the largest fall from a peak and the
 /// largest rise from a trough, each in currency and as a percentage of the peak (or trough) it is
 /// measured from. The curve starts at the initial capital.

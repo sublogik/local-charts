@@ -259,14 +259,7 @@ impl<const MASSIVE: bool> QuoteSource for Equities<MASSIVE> {
                     }
                     // A product may be outside the plan while others still work. A
                     // throttled or invalid account cannot serve the remaining products.
-                    let stop = matches!(
-                        error.kind,
-                        ErrorKind::RateLimited
-                            | ErrorKind::Unauthorized
-                            | ErrorKind::MissingKey
-                            | ErrorKind::Blocked
-                    );
-                    if stop {
+                    if error.stops_quote_round() {
                         group.extend(groups.by_ref().flat_map(|(rest, _, _)| rest));
                     }
                     outcome

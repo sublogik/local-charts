@@ -2,15 +2,17 @@
 //! Static accounting changes only with ledger edits; live valuation is applied
 //! separately so quote ticks never replay transactions.
 
-use crate::model::portfolio::holdable;
+use crate::model::portfolio::{PortfolioSnapshot, holdable};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::model::portfolio::{
     PortfolioAsset, PortfolioError, PortfolioHolding, PortfolioQuote, PortfolioSource,
     PortfolioTransaction, PortfolioTransactionType,
 };
 
+#[derive(Clone)]
 struct Position {
     asset: PortfolioAsset,
     quantity: f64,
@@ -128,6 +130,100 @@ pub fn holdings_and_closed(
     Ok((holdings, closed))
 }
 
+/// A single forward pass over one portfolio for a sequence of increasing valuation times.
+/// Reuse the same position accounting as a one-off valuation. Prices change at every point,
+/// while positions only change at a transaction.
+pub(super) struct HistoryReplay<'a> {
+    portfolio_id: u64,
+    pending: std::iter::Peekable<std::vec::IntoIter<&'a PortfolioTransaction>>,
+    positions: Option<HashMap<String, Position>>,
+    contributions: f64,
+    ledger_order: Option<&'a [PortfolioTransaction]>,
+}
+
+impl<'a> HistoryReplay<'a> {
+    pub(super) fn new(portfolio_id: u64, transactions: &'a [PortfolioTransaction]) -> Self {
+        let mut ordered: Vec<_> = transactions
+            .iter()
+            .filter(|tx| tx.portfolio_id == portfolio_id)
+            .collect();
+        // Cash is summed in ledger order. A backdated edit can make that different from
+        // the order of the trades, and changing the order of floating point sums loses cents.
+        let chronological = ordered.is_sorted_by(|a, b| transaction_order(a, b).is_le());
+        if !chronological {
+            ordered.sort_by(|a, b| transaction_order(a, b));
+        }
+        Self {
+            portfolio_id,
+            pending: ordered.into_iter().peekable(),
+            positions: Some(HashMap::new()),
+            contributions: 0.0,
+            ledger_order: (!chronological).then_some(transactions),
+        }
+    }
+
+    pub(super) fn next_timestamp(&mut self) -> Option<i64> {
+        self.pending.peek().map(|tx| tx.timestamp)
+    }
+
+    pub(super) fn snapshot(
+        &mut self,
+        at: i64,
+        price: impl Fn(&str) -> Option<f64>,
+    ) -> PortfolioSnapshot {
+        let mut changed = false;
+        while let Some(tx) = self.pending.next_if(|tx| tx.timestamp <= at) {
+            changed = true;
+            if let Some(positions) = &mut self.positions
+                && apply(tx, positions).is_err()
+            {
+                // Every subsequent prefix contains the same invalid sale. Contributions
+                // still count, but the position totals stay unavailable.
+                self.positions = None;
+            }
+            if self.ledger_order.is_none() {
+                self.contributions = add_contribution(self.contributions, tx);
+            }
+        }
+        if changed && let Some(ledger) = self.ledger_order {
+            self.contributions = ledger
+                .iter()
+                .filter(|tx| tx.portfolio_id == self.portfolio_id && tx.timestamp <= at)
+                .fold(0.0, add_contribution);
+        }
+
+        // Match holdings_and_closed's summation order without cloning each asset or
+        // computing allocation percentages for a point that only needs totals.
+        let mut ordered: Vec<_> = self.positions.iter().flat_map(HashMap::values).collect();
+        ordered.sort_unstable_by(|a, b| a.asset.key.cmp(&b.asset.key));
+        // Match the signed zero of an empty sum::<f64>() in the stored history.
+        let (mut value, mut cost, mut realized, mut closed) = (-0.0, -0.0, -0.0, -0.0);
+        let mut is_complete = self.positions.is_some();
+        for position in ordered {
+            if position.quantity == 0.0 {
+                closed += position.realized_pnl;
+                continue;
+            }
+            cost += position.cost_basis;
+            realized += position.realized_pnl;
+            if let Some(price) = price(&position.asset.key) {
+                value += position.quantity * price;
+            } else {
+                is_complete = false;
+            }
+        }
+        PortfolioSnapshot {
+            portfolio_id: self.portfolio_id,
+            timestamp: at,
+            value,
+            net_contributions: self.contributions,
+            realized_pnl: realized + closed,
+            unrealized_pnl: value - cost,
+            is_complete,
+        }
+    }
+}
+
 /// A ledger may contain many events for the same asset; keep the first-seen asset per key.
 pub fn unique_assets(transactions: &[PortfolioTransaction]) -> Vec<PortfolioAsset> {
     let mut seen: HashMap<String, PortfolioAsset> = HashMap::new();
@@ -145,6 +241,26 @@ pub fn validate(
     replacing_id: Option<u64>,
     transactions: &[PortfolioTransaction],
 ) -> Result<(), PortfolioError> {
+    validate_fields(transaction)?;
+    if let Some(key) = external_key(transaction)
+        && transactions
+            .iter()
+            .any(|tx| replacing_id != Some(tx.id) && external_key(tx) == Some(key))
+    {
+        return Err(PortfolioError::DuplicateExternalTransaction);
+    }
+    let mut prospective: Vec<PortfolioTransaction> = transactions
+        .iter()
+        .filter(|tx| replacing_id != Some(tx.id) && tx.portfolio_id == transaction.portfolio_id)
+        .cloned()
+        .collect();
+    prospective.push(transaction.clone());
+    let ids: HashSet<u64> = [transaction.portfolio_id].into_iter().collect();
+    holdings(&prospective, &ids, None, &HashMap::new(), 0)?;
+    Ok(())
+}
+
+fn validate_fields(transaction: &PortfolioTransaction) -> Result<(), PortfolioError> {
     if transaction.asset.key.trim().is_empty() {
         return Err(PortfolioError::InvalidAsset);
     }
@@ -177,28 +293,98 @@ pub fn validate(
             to: transaction.price_currency,
         });
     }
-    if transaction.source != PortfolioSource::Manual
-        && let Some(external) = &transaction.external_transaction_id
-    {
-        let duplicate = transactions.iter().any(|tx| {
-            replacing_id != Some(tx.id)
-                && tx.portfolio_id == transaction.portfolio_id
-                && tx.source == transaction.source
-                && tx.external_transaction_id.as_deref() == Some(external.as_str())
-        });
-        if duplicate {
-            return Err(PortfolioError::DuplicateExternalTransaction);
+    Ok(())
+}
+
+fn external_key(tx: &PortfolioTransaction) -> Option<(u64, PortfolioSource, &str)> {
+    let id = tx.external_transaction_id.as_deref()?;
+    (tx.source != PortfolioSource::Manual).then_some((tx.portfolio_id, tx.source, id))
+}
+
+/// Validate an import in the same order as individual additions. Keep the checked positions
+/// across rows so appending a trade does not replay the entire account.
+pub(super) fn validate_import(
+    existing: &[PortfolioTransaction],
+    incoming: &mut [PortfolioTransaction],
+    require_portfolio: impl Fn(u64) -> Result<(), PortfolioError>,
+) -> Result<HashMap<u64, i64>, PortfolioError> {
+    incoming.sort_by(transaction_order);
+    let mut accounts = HashMap::<u64, ImportAccount>::new();
+    for tx in incoming.iter() {
+        accounts.entry(tx.portfolio_id).or_default();
+    }
+    let mut external = HashSet::new();
+    for tx in existing {
+        if let Some(account) = accounts.get_mut(&tx.portfolio_id) {
+            account.existing.push(tx);
+            external.extend(external_key(tx));
         }
     }
-    let mut prospective: Vec<PortfolioTransaction> = transactions
-        .iter()
-        .filter(|tx| replacing_id != Some(tx.id) && tx.portfolio_id == transaction.portfolio_id)
-        .cloned()
-        .collect();
-    prospective.push(transaction.clone());
-    let ids: HashSet<u64> = [transaction.portfolio_id].into_iter().collect();
-    holdings(&prospective, &ids, None, &HashMap::new(), 0)?;
-    Ok(())
+    let mut affected = HashMap::new();
+    for tx in incoming {
+        let id = tx.portfolio_id;
+        if let Entry::Vacant(entry) = affected.entry(id) {
+            require_portfolio(id)?;
+            entry.insert(tx.timestamp);
+        }
+        validate_fields(tx)?;
+        if let Some(key) = external_key(tx)
+            && !external.insert(key)
+        {
+            return Err(PortfolioError::DuplicateExternalTransaction);
+        }
+        accounts.entry(id).or_default().check(tx)?;
+    }
+    Ok(affected)
+}
+
+#[derive(Default)]
+struct ImportAccount<'a> {
+    existing: Vec<&'a PortfolioTransaction>,
+    positions: HashMap<String, Position>,
+    later: HashMap<&'a str, VecDeque<&'a PortfolioTransaction>>,
+}
+
+impl ImportAccount<'_> {
+    fn check(&mut self, tx: &PortfolioTransaction) -> Result<(), PortfolioError> {
+        // On the first row check the entire original ledger, including unrelated assets and
+        // later sales. Original rows win exact ties, just as in a stable sort after appending.
+        if !self.existing.is_empty() {
+            let mut existing = std::mem::take(&mut self.existing);
+            existing.sort_by(|a, b| transaction_order(a, b));
+            let split = existing.partition_point(|row| transaction_order(row, tx).is_le());
+            for row in &existing[..split] {
+                apply(row, &mut self.positions)?;
+            }
+            apply(tx, &mut self.positions)?;
+            if split < existing.len() {
+                let mut checked = self.positions.clone();
+                for row in &existing[split..] {
+                    apply(row, &mut checked)?;
+                    self.later.entry(&row.asset.key).or_default().push_back(row);
+                }
+            }
+            return Ok(());
+        }
+
+        // Only this asset can have become short. Advance to this trade, then check the
+        // remaining sales on a copy. A later import row cannot rescue a rejected prefix.
+        let key = &tx.asset.key;
+        let Some(later) = self.later.get_mut(key.as_str()) else {
+            return apply(tx, &mut self.positions);
+        };
+        while let Some(row) = later.pop_front_if(|row| transaction_order(row, tx).is_le()) {
+            apply(row, &mut self.positions)?;
+        }
+        apply(tx, &mut self.positions)?;
+        if !later.is_empty() {
+            let mut checked = self.positions[key].clone();
+            for row in later {
+                apply_to(row, &mut checked)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Net cash added to (or withdrawn from) a portfolio over its history.
@@ -212,31 +398,41 @@ pub fn net_contributions(
         .filter(|tx| {
             portfolio_ids.contains(&tx.portfolio_id) && through.is_none_or(|t| tx.timestamp <= t)
         })
-        .fold(0.0, |result, tx| {
-            let gross = tx.quantity * tx.price.unwrap_or(0.0);
-            match tx.kind {
-                PortfolioTransactionType::Buy => result + gross + tx.fee,
-                PortfolioTransactionType::Sell => result - gross + tx.fee,
-                PortfolioTransactionType::TransferIn => result + gross + tx.fee,
-                PortfolioTransactionType::TransferOut => result - gross + tx.fee,
-                _ => result + tx.fee,
-            }
-        })
+        .fold(0.0, add_contribution)
+}
+
+fn add_contribution(result: f64, tx: &PortfolioTransaction) -> f64 {
+    let gross = tx.quantity * tx.price.unwrap_or(0.0);
+    match tx.kind {
+        PortfolioTransactionType::Buy => result + gross + tx.fee,
+        PortfolioTransactionType::Sell => result - gross + tx.fee,
+        PortfolioTransactionType::TransferIn => result + gross + tx.fee,
+        PortfolioTransactionType::TransferOut => result - gross + tx.fee,
+        _ => result + tx.fee,
+    }
 }
 
 fn apply(
     transaction: &PortfolioTransaction,
     positions: &mut HashMap<String, Position>,
 ) -> Result<(), PortfolioError> {
+    let position = positions
+        .entry(transaction.asset.key.clone())
+        .or_insert_with(|| Position {
+            asset: transaction.asset.clone(),
+            quantity: 0.0,
+            peak: 0.0,
+            cost_basis: 0.0,
+            realized_pnl: 0.0,
+        });
+    apply_to(transaction, position)
+}
+
+fn apply_to(
+    transaction: &PortfolioTransaction,
+    position: &mut Position,
+) -> Result<(), PortfolioError> {
     let price = transaction.price.unwrap_or(0.0);
-    let key = transaction.asset.key.clone();
-    let mut position = positions.remove(&key).unwrap_or(Position {
-        asset: transaction.asset.clone(),
-        quantity: 0.0,
-        peak: 0.0,
-        cost_basis: 0.0,
-        realized_pnl: 0.0,
-    });
     match transaction.kind {
         PortfolioTransactionType::Buy
         | PortfolioTransactionType::TransferIn
@@ -249,16 +445,16 @@ fn apply(
             position.cost_basis += transaction.quantity * price + transaction.fee;
         }
         PortfolioTransactionType::Sell => {
-            let disposed_basis = remove(transaction.quantity, &mut position)?;
+            let disposed_basis = remove(transaction.quantity, position)?;
             position.realized_pnl +=
                 transaction.quantity * price - transaction.fee - disposed_basis;
         }
         PortfolioTransactionType::TransferOut => {
-            remove(transaction.quantity, &mut position)?;
+            remove(transaction.quantity, position)?;
             position.cost_basis += transaction.fee;
         }
         PortfolioTransactionType::Fee => {
-            let disposed_basis = remove(transaction.quantity, &mut position)?;
+            let disposed_basis = remove(transaction.quantity, position)?;
             position.realized_pnl -= disposed_basis + transaction.fee;
         }
         PortfolioTransactionType::Adjustment => {
@@ -272,7 +468,6 @@ fn apply(
         position.cost_basis = 0.0;
         position.peak = 0.0;
     }
-    positions.insert(key, position);
     Ok(())
 }
 

@@ -16,7 +16,7 @@ use crate::i18n::{self, Locale};
 use crate::model::TimeFormat;
 use crate::model::chart::viewport::BarWidths;
 use crate::model::timezone;
-use local_charts_chart_core::axis::time::{Cadence, Selection, TimeAxis};
+use local_charts_chart_core::axis::time::{Cadence, LabelWidths, Selection, TimeAxis};
 use local_charts_market_core::TimeUnit;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::{Calendar, Grid};
@@ -34,7 +34,9 @@ pub(super) struct TimeAxisCache {
     stamp: Option<Stamp>,
     axis: Option<TimeAxis>,
     months: Vec<String>,
-    selections: Vec<(Zoom, Selection)>,
+    style: Option<LabelStyle>,
+    widths: LabelWidths,
+    selections: Vec<(u32, Selection)>,
     ahead: Ahead,
 }
 
@@ -84,12 +86,11 @@ struct Stamp {
     language: Locale,
 }
 
-/// What the choice of labels depends on besides the bars: the zoom, the font size and the clock.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Zoom {
-    slot_width: u32,
-    font_size: u32,
-    /// The clock the labels were measured with. A wider clock needs a new choice.
+/// What can change a label's width besides the language in the bars' stamp.
+#[derive(Clone, Copy, PartialEq)]
+struct LabelStyle {
+    font_size: f32,
+    pixels_per_point: f32,
     clock: TimeFormat,
 }
 
@@ -147,12 +148,12 @@ impl ChartCard {
         let mut cache = lock(&self.time_axis);
         cache.weigh(bars, ahead, calendar, cadence, grid);
         let format = moment_format::active().time;
-        let zoom = Zoom {
-            slot_width: slot_width.to_bits(),
-            font_size: style.time_size.to_bits(),
+        let labels = LabelStyle {
+            font_size: style.time_size,
+            pixels_per_point: painter.pixels_per_point(),
             clock: format,
         };
-        let selection = cache.selection(zoom, slot_width, style.time_size, |text| {
+        let selection = cache.selection(slot_width, labels, |text| {
             painter
                 .layout_no_wrap(text.to_owned(), style.time_font(), style.text_color)
                 .size()
@@ -215,6 +216,7 @@ impl TimeAxisCache {
             .is_none_or(|old| old.language != stamp.language)
         {
             self.months = (1..=12).map(i18n::datetime::month_short).collect();
+            self.widths = LabelWidths::default();
         }
         let by_the_day = matches!(cadence, Cadence::Days | Cadence::Weeks | Cadence::Months);
         let coming = match (bars.last(), calendar) {
@@ -233,23 +235,35 @@ impl TimeAxisCache {
         self.stamp = Some(stamp);
     }
 
-    /// The bars labelled at `zoom`, chosen once and kept.
+    /// The bars labelled at this spacing, chosen once and kept.
     fn selection(
         &mut self,
-        zoom: Zoom,
         slot_width: f32,
-        font_size: f32,
+        style: LabelStyle,
         mut measure: impl FnMut(&str) -> f32,
     ) -> Selection {
+        if self.style != Some(style) {
+            self.selections.clear();
+            self.widths = LabelWidths::default();
+            self.style = Some(style);
+        }
+        let zoom = slot_width.to_bits();
         if let Some((_, kept)) = self.selections.iter().find(|(seen, _)| *seen == zoom) {
             return kept.clone();
         }
         let Some(axis) = self.axis.as_ref() else {
             return Selection::default();
         };
-        let format = zoom.clock;
+        let format = style.clock;
         let clock = move |hour, minute, second| format.format(hour, minute, second);
-        let chosen = axis.select(slot_width, font_size, &self.months, &mut measure, &clock);
+        let chosen = axis.select_with_widths(
+            slot_width,
+            style.font_size,
+            &self.months,
+            &mut measure,
+            &clock,
+            &mut self.widths,
+        );
         if self.selections.len() == KEPT_SELECTIONS {
             self.selections.remove(0);
         }
@@ -322,6 +336,40 @@ fn local_seconds(opens: impl Iterator<Item = i64>, by_the_day: bool, grid: Grid)
 mod tests {
     use super::*;
     use local_charts_market_core::market::bucket::Grid;
+
+    #[test]
+    fn label_measurements_survive_zooms_and_arrivals_until_the_text_style_changes() {
+        let bars = super::super::canvas_tests::series(49);
+        let mut cache = TimeAxisCache::default();
+        let mut style = LabelStyle {
+            font_size: 11.0,
+            pixels_per_point: 1.0,
+            clock: TimeFormat::Hour24,
+        };
+        let mut measured = |len: usize, spacing, style| {
+            cache.weigh(&bars[..len], 0, None, Cadence::Hours, Grid::Utc);
+            let mut calls = 0;
+            cache.selection(spacing, style, |text| {
+                calls += 1;
+                text.len() as f32 * 6.0
+            });
+            calls
+        };
+        i18n::with_locale(Locale::ENGLISH, || {
+            assert!(measured(48, 90.0, style) > 0);
+            assert_eq!(measured(48, 100.0, style), 0);
+            assert!(measured(49, 100.0, style) <= 1);
+            style.clock = TimeFormat::Hour12;
+            assert!(measured(49, 100.0, style) > 0);
+            style.font_size = 12.0;
+            assert!(measured(49, 100.0, style) > 0);
+            style.pixels_per_point = 2.0;
+            assert!(measured(49, 100.0, style) > 0);
+        });
+        i18n::with_locale(Locale::PSEUDO, || {
+            assert!(measured(49, 100.0, style) > 0);
+        });
+    }
 
     #[test]
     fn exchange_axes_follow_their_grid_and_half_hour_transitions_are_preserved() {

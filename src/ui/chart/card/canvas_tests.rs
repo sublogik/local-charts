@@ -868,6 +868,59 @@ fn the_times_projected_follow_the_empty_slots_on_screen() {
     assert_eq!(projected(-298.0), 512, "all but two bars scrolled away");
 }
 
+/// Headless chart frames, including egui's text layout and eviction between candle arrivals.
+/// Run with `cargo test --release --locked -p local-charts --lib time_axis_frame_cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "manual frame timings"]
+fn time_axis_frame_cost() {
+    use crate::model::timezone::{ChartTimezone, with_timezone};
+    use std::time::Instant;
+
+    let frame = |chart: &mut Harness| {
+        chart.clock += 1.0 / 60.0;
+        let start = Instant::now();
+        std::hint::black_box(chart.frame());
+        start.elapsed()
+    };
+    with_timezone(ChartTimezone::Utc, || {
+        for timeframe in [Timeframe::MINUTE_1, Timeframe::SECOND_1] {
+            for count in [500, 5_000, 99_990] {
+                let mut chart = zoomed(120, 0.0);
+                theme::install_offscreen(&chart.ctx);
+                chart.size = vec2(1_520.0, 900.0);
+                chart.card.set_timeframe(timeframe);
+                chart.candles = series(count + 5);
+                for (index, bar) in chart.candles.iter_mut().enumerate() {
+                    bar.open_time = 1_776_000_000_000 + index as i64 * timeframe.nominal_ms();
+                    bar.close_time = bar.open_time + timeframe.nominal_ms() - 1;
+                }
+                let coming = chart.candles.split_off(count);
+                let first = frame(&mut chart);
+                frame(&mut chart);
+                frame(&mut chart);
+                let mut zoom = std::time::Duration::ZERO;
+                for visible in (109..120).rev() {
+                    chart.card.viewport.horizontal.visible = visible;
+                    zoom += frame(&mut chart);
+                }
+                let mut updates = Vec::new();
+                for bar in coming {
+                    // A quiet chart has had time to drop the last frame's unused text layouts.
+                    frame(&mut chart);
+                    frame(&mut chart);
+                    chart.candles.push(bar);
+                    updates.push(frame(&mut chart));
+                }
+                updates.sort_unstable();
+                eprintln!(
+                    "{count} × {timeframe}: first {first:?}, 11 zoom frames {zoom:?}, median new bar {:?}",
+                    updates[2]
+                );
+            }
+        }
+    });
+}
+
 /// What the other charts of a workspace are told, and what a drawing anchored there stores: past
 /// the newest bar both are the times the axis names, on a stock across Christmas.
 #[test]

@@ -48,6 +48,8 @@ pub struct State {
     placed: Log<usize>,
     /// Series without their missing values, one per slot a function names ([`State::keep`]).
     present: Vec<Log<Sample>>,
+    /// Only Hull averages keep a window of intermediate values.
+    hull: Option<Box<Hull>>,
     /// The bar's high, low and close, one entry per evaluation — the history `ta.sar` reads
     /// (`ta.dmi` keeps the previous high and low here).
     pub highs: Log<f64>,
@@ -79,6 +81,7 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq)]
 struct Mark {
     clock: Option<usize>,
+    hull: Option<Box<Hull>>,
     sar: Option<[f64; 4]>,
     supertrend: Option<Supertrend>,
     derived: Vec<extra::Derived>,
@@ -97,6 +100,7 @@ impl State {
             inputs,
             placed,
             present,
+            hull,
             highs,
             lows,
             closes,
@@ -124,6 +128,7 @@ impl State {
         }
         marks.push(Mark {
             clock: *clock,
+            hull: hull.clone(),
             sar: *sar,
             supertrend: *supertrend,
             derived: derived.clone(),
@@ -179,6 +184,7 @@ impl State {
             }
         }
         self.clock = mark.clock;
+        self.hull = mark.hull;
         self.sar = mark.sar;
         self.supertrend = mark.supertrend;
         self.derived = mark.derived;
@@ -378,7 +384,7 @@ pub fn evaluate(
         }
         "ta.cmo" => cmo(state, at, count),
         "ta.cci" => cci(state, at, count),
-        "ta.hma" => hma(state, at, count),
+        "ta.hma" => optional(hma(state, at, count)),
         "ta.highestbars" => extremum_bars(state.keep_input(at), count, at, true),
         "ta.lowestbars" => extremum_bars(state.keep_input(at), count, at, false),
         "ta.percentrank" => percent_rank(state, at, count),
@@ -1402,27 +1408,49 @@ fn cci(state: &mut State, at: usize, length: usize) -> RuntimeValue {
     )
 }
 
-/// Hull moving average, composed as the reference code writes it:
-/// `wma(2 * wma(source, length / 2) - wma(source, length), floor(sqrt(length)))`. The difference
-/// is a series of its own, with the missing values of a series. It is taken anew at this bar's
-/// length, which may differ from the bar before's.
-fn hma(state: &mut State, at: usize, length: usize) -> RuntimeValue {
-    if length <= 1 {
-        return RuntimeValue::Na;
+/// The last `floor(sqrt(length))` differences for the most recent source samples. A checkpoint
+/// copies only this window, independent of how many bars the script has seen.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Hull {
+    length: usize,
+    differences: Vec<Sample>,
+}
+
+/// `wma(2 * wma(source, length / 2) - wma(source, length), floor(sqrt(length)))`.
+/// Every difference uses the current length. On a length change rebuild them from the original
+/// samples. Otherwise only the new sample needs the two inner WMAs.
+fn hma(state: &mut State, at: usize, length: usize) -> Option<f64> {
+    if length <= 1 || state.keep_input(at).last()?.at != at {
+        return None;
     }
-    let source = state.keep_input(at);
-    let smoothing = ((length as f64).sqrt() as usize).max(1);
-    // The last wma reads at most the newest `smoothing` values of the difference.
-    let differences: Vec<Sample> = (source.len().saturating_sub(smoothing)..source.len())
-        .filter_map(|newest| {
-            let upto = &source[..=newest];
-            let at = upto[newest].at;
-            let fast = wma(upto, at, (length / 2).max(1))?;
-            let value = 2.0 * fast - wma(upto, at, length)?;
-            value.is_finite().then_some(Sample { at, value })
-        })
-        .collect();
-    optional(wma(&differences, at, smoothing))
+    // Only a complete, finite window can be reused. A short history or an overflow below
+    // leaves no cache. A missing source above leaves the last window intact.
+    let previous = state.hull.take();
+    let source = &state.present[0];
+    let smoothing = (length as f64).sqrt() as usize;
+    if source.len().checked_sub(length)? < smoothing - 1 {
+        return None;
+    }
+    let mut hull = previous.unwrap_or_default();
+    if hull.length == length {
+        hull.differences.remove(0);
+    } else {
+        hull.length = length;
+        hull.differences.clear();
+    }
+    let start = source.len() - smoothing + hull.differences.len();
+    for newest in start..source.len() {
+        let upto = &source[..=newest];
+        let at = source[newest].at;
+        let value = 2.0 * wma(upto, at, length / 2)? - wma(upto, at, length)?;
+        if !value.is_finite() {
+            return None;
+        }
+        hull.differences.push(Sample { at, value });
+    }
+    let result = wma(&hull.differences, at, smoothing);
+    state.hull = Some(hull);
+    result
 }
 
 /// Chart bars back to the [`extremum`] of the last `length` values: 0 for the current bar,
@@ -1948,6 +1976,29 @@ mod tests {
         // On a straight line the Hull average has no lag at all: it reads the line itself.
         assert!(close(result[19], 20.0), "{:?}", result[19]);
         assert_eq!(numbers(&run("ta.hma", &series, 1)), vec![None; 20]);
+    }
+
+    #[test]
+    fn hma_recovers_from_an_overflow_and_rewinds_its_window() {
+        let mut state = State::default();
+        let step = |state: &mut State, value: f64| {
+            evaluate("ta.hma", &float(value), &RuntimeValue::Na, 9, state)
+        };
+        for _ in 0..1_000 {
+            step(&mut state, 7.0);
+        }
+        // The live tick only has the three differences of the outer WMA to take back.
+        assert_eq!(state.hull.as_ref().unwrap().differences.len(), 3);
+        state.checkpoint();
+        assert_eq!(step(&mut state, f64::MAX), RuntimeValue::Na);
+        for _ in 0..9 {
+            assert_eq!(step(&mut state, 2.0), RuntimeValue::Na);
+        }
+        // The first finite difference still has the huge sample at weight one in the slow WMA.
+        assert!(step(&mut state, 2.0).number().unwrap() < 0.0);
+        assert_eq!(step(&mut state, 2.0), float(2.0));
+        assert!(state.rewind());
+        assert_eq!(step(&mut state, 7.0), float(7.0));
     }
 
     #[test]

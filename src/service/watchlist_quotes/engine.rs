@@ -1431,27 +1431,41 @@ const ISOLATION_BUDGET: usize = 64;
 
 /// Fetches a batch in provider-sized pages. When the provider rejects a page outright,
 /// halves it until the bad symbols are found, so one delisted market does not blank the
-/// list. A rate limit stops the round's remaining requests at once.
+/// list. A rate limit or an account failure stops the round's remaining requests.
 pub fn fetch(provider: &dyn QuoteProvider, listing: Listing, requests: &[QuoteRequest]) -> Outcome {
     let mut budget = ISOLATION_BUDGET;
     let mut merged = Outcome::default();
-    let mut limited: Option<ProviderError> = None;
+    let mut stopped: Option<ProviderError> = None;
     for page in requests.chunks(provider.batch_size(listing).max(1)) {
-        if let Some(failure) = &limited {
+        if let Some(failure) = &stopped {
             merged.absorb(Outcome::failing(symbols(page), failure.clone()));
             continue;
         }
         let part = fetch_page(provider, listing, page, &mut budget);
-        if part
-            .failed
-            .iter()
-            .any(|(_, failure)| failure.is_rate_limited())
-        {
-            limited = Some(ProviderError::new(listing, ErrorKind::RateLimited));
-        }
+        stopped = stop_reason(listing, page.len(), &part).cloned();
         merged.absorb(part);
     }
     merged
+}
+
+/// A rate limit always holds. For other errors, a partial answer or another venue's
+/// failure (such as a formula leg) says nothing about the remaining markets.
+fn stop_reason(listing: Listing, asked: usize, outcome: &Outcome) -> Option<&ProviderError> {
+    let failure = outcome.worst_failure()?;
+    if failure.is_rate_limited() {
+        return Some(failure);
+    }
+    if failure.venue != listing || failure.via.is_some() || !failure.stops_quote_round() {
+        return None;
+    }
+    let mut failed = 0;
+    for (symbols, error) in &outcome.failed {
+        if error != failure {
+            return None;
+        }
+        failed += symbols.len();
+    }
+    (failed == asked).then_some(failure)
 }
 
 fn symbols(requests: &[QuoteRequest]) -> Vec<String> {
@@ -1514,16 +1528,8 @@ fn bisect(
             *budget -= 2;
             let (first, second) = requests.split_at(requests.len() / 2);
             let mut merged = bisect(provider, listing, first, budget);
-            // A rate limit in one half means the other half would meet it too.
-            if merged
-                .failed
-                .iter()
-                .any(|(_, failure)| failure.is_rate_limited())
-            {
-                merged.absorb(Outcome::failing(
-                    symbols(second),
-                    ProviderError::new(listing, ErrorKind::RateLimited),
-                ));
+            if let Some(failure) = stop_reason(listing, first.len(), &merged) {
+                merged.absorb(Outcome::failing(symbols(second), failure.clone()));
             } else {
                 merged.absorb(bisect(provider, listing, second, budget));
             }
@@ -2483,6 +2489,136 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_massive_key_stops_paging_until_the_next_round() {
+        let (engine, book, _) = setup();
+        let source = DataSource::Massive;
+        let rows: Vec<_> = (0..500).map(|i| id(source, &format!("T{i:04}"))).collect();
+        lock(&engine).update(1, rows.clone(), true, T0);
+        let rig = Rig::new();
+        rig.credentials.save_equity_token(source, "fixture");
+        let venues = Venues::new(&rig.context());
+        let provider = LiveProvider::over(&venues, |_, _| {});
+        let refresh = |now| {
+            let batch = lock(&engine).claim_quotes(now).remove(0);
+            fetch_claimed(&engine, &provider, batch, &|| now);
+        };
+
+        // Ten pages share a five-request minute. A rejected key must cost just one slot.
+        rig.http.fail("tickers=", http::Error::Status(401));
+        refresh(T0);
+        assert_eq!(rig.http.urls().len(), 1);
+        let note = quote_message(&ProviderError::new(source, ErrorKind::Unauthorized));
+        for row in &rows {
+            let quote = book.get(row).unwrap();
+            assert_eq!(quote.note.as_ref(), Some(&note));
+            assert_eq!(quote.freshness, Freshness::Unavailable);
+        }
+        assert!(lock(&engine).claim_quotes(T0 + 1_000).is_empty());
+
+        // No skipped row was marked unknown. The last page is asked on the first retry.
+        rig.credentials.save_equity_token(source, "replacement");
+        for _ in 0..9 {
+            rig.http.on("tickers=", r#"{"tickers":[]}"#);
+        }
+        rig.http.on(
+            "tickers=T0450",
+            r#"{"tickers":[{"ticker":"T0499","day":{"c":12}}]}"#,
+        );
+        refresh(T0 + 60_000);
+        assert_eq!(rig.http.urls().len(), 11);
+        assert_eq!(last(&book, &rows[499]), Some(12.0));
+    }
+
+    #[test]
+    fn an_account_failure_during_symbol_isolation_also_stops_the_other_half() {
+        let rig = Rig::new();
+        let source = DataSource::Massive;
+        rig.credentials.save_equity_token(source, "fixture");
+        rig.http.fail("tickers=", http::Error::Status(404));
+        rig.http.fail("tickers=", http::Error::Status(401));
+        let venues = Venues::new(&rig.context());
+        let provider = LiveProvider::over(&venues, |_, _| {});
+        let requests = ["AAA", "BBB"].map(|name| QuoteRequest::plain(source, name));
+        let outcome = fetch(&provider, source.into(), &requests);
+        assert_eq!(rig.http.urls().len(), 2);
+        assert!(outcome.rejected.is_empty());
+        assert_eq!(outcome.failed.len(), 2);
+        assert!(
+            outcome
+                .failed
+                .iter()
+                .all(|(_, err)| err.kind == ErrorKind::Unauthorized)
+        );
+    }
+
+    #[test]
+    fn only_a_failure_shared_by_the_whole_page_can_stop_the_next_one() {
+        for (source, kind, stops) in [
+            (DataSource::Ibkr, ErrorKind::SignedOut, true),
+            (DataSource::Ibkr, ErrorKind::NotListening, true),
+            (DataSource::MetaTrader, ErrorKind::TerminalClosed, true),
+            (DataSource::DxFeed, ErrorKind::TerminalClosed, false),
+            (DataSource::Schwab, ErrorKind::Unauthorized, false),
+        ] {
+            let failure = ProviderError::new(source, kind);
+            let part = Outcome::failing(vec!["AAA".into()], failure);
+            assert_eq!(stop_reason(source.into(), 1, &part).is_some(), stops);
+            assert!(stop_reason(source.into(), 2, &part).is_none());
+            assert!(stop_reason(DataSource::Formula.into(), 1, &part).is_none());
+        }
+    }
+
+    /// Run alone so this process starts with Massive's full five-request budget.
+    #[test]
+    #[ignore = "offline timing with the real minute-long request budget"]
+    fn measure_refused_massive_watchlist() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+
+        #[derive(Default)]
+        struct Refused(AtomicUsize);
+
+        impl http::Http for Refused {
+            fn get(&self, request: &http::Request<'_>) -> Result<String, http::Error> {
+                assert_eq!(request.pace, Some(http::Pace::Massive));
+                crate::service::net::rate_limit::massive().wait_for_slots(1);
+                self.0.fetch_add(1, Ordering::Relaxed);
+                std::thread::sleep(Duration::from_millis(25));
+                Err(http::Error::Status(401))
+            }
+            fn get_raw(&self, _: &http::Request<'_>) -> Result<http::Answer, http::Error> {
+                unreachable!()
+            }
+            fn post_json(
+                &self,
+                _: &http::Request<'_>,
+                _: &str,
+            ) -> Result<http::Answer, http::Error> {
+                unreachable!()
+            }
+        }
+
+        let rig = Rig::new();
+        let source = DataSource::Massive;
+        rig.credentials.save_equity_token(source, "fixture");
+        let mut context = rig.context();
+        let refused = Arc::new(Refused::default());
+        context.http = refused.clone();
+        let venues = Venues::new(&context);
+        let provider = LiveProvider::over(&venues, |_, _| {});
+        let requests: Vec<_> = (0..500)
+            .map(|i| QuoteRequest::plain(source, &format!("T{i:04}")))
+            .collect();
+        let start = Instant::now();
+        let outcome = fetch(&provider, source.into(), &requests);
+        let elapsed = start.elapsed();
+        let calls = refused.0.load(Ordering::Relaxed);
+        let failed: usize = outcome.failed.iter().map(|(rows, _)| rows.len()).sum();
+        assert_eq!(failed, requests.len());
+        eprintln!("{failed} rows, {calls} requests, {elapsed:?}");
+    }
+
+    #[test]
     fn a_batch_the_provider_refuses_whole_is_a_source_failure_not_a_search() {
         let (engine, book, provider) = setup();
         let markets = many_binance(&engine, &provider, 100);
@@ -2518,19 +2654,25 @@ mod tests {
     #[test]
     fn only_an_unknown_symbol_is_searched_for_every_other_failure_backs_the_source_off() {
         use local_charts_market::ports::http;
-        for kind in [
-            ErrorKind::Unauthorized,
-            ErrorKind::Blocked,
-            ErrorKind::Transport(http::Error::Status(500)),
-            ErrorKind::Malformed("expected a ticker list".to_owned()),
-            ErrorKind::Refused(Some("System is busy".to_owned())),
+        for (kind, calls) in [
+            (ErrorKind::Unauthorized, 1),
+            (ErrorKind::Blocked, 1),
+            (ErrorKind::MissingKey, 1),
+            (ErrorKind::NotInPlan, 3),
+            (
+                ErrorKind::Transport(http::Error::Network("reset".into())),
+                3,
+            ),
+            (ErrorKind::Transport(http::Error::Status(500)), 3),
+            (ErrorKind::Malformed("expected a ticker list".to_owned()), 3),
+            (ErrorKind::Refused(Some("System is busy".to_owned())), 3),
         ] {
             let (engine, book, provider) = setup();
             let failure = ProviderError::new(DataSource::Binance, kind.clone());
             *provider.failure.lock().unwrap() = Some(failure.clone());
-            let markets = many_binance(&engine, &provider, 16);
+            let markets = many_binance(&engine, &provider, 250);
             round(&engine, &provider, T0);
-            assert_eq!(provider.calls().len(), 1, "{kind:?}: no halving");
+            assert_eq!(provider.calls().len(), calls, "{kind:?}: no halving");
             let health = lock(&engine).provider_health();
             let binance = health
                 .iter()

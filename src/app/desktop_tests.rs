@@ -100,6 +100,82 @@ fn read(store: &SharedStore) -> PersistedSession {
     }
 }
 
+/// Run in release mode with `--ignored --nocapture` on each revision. Includes
+/// reading the saved tabs and rebuilding the desktop, before any network work.
+#[test]
+#[ignore = "manual session restore benchmark"]
+fn measure_saved_layout_restore() {
+    let PersistedTab::Chart(mut desk) = crate::app::personal::desk() else {
+        unreachable!()
+    };
+    // Real session rows store an explicit scale after the first save.
+    for chart in &mut desk.charts {
+        chart.scale_mode = Some(chart.price_scale_mode());
+    }
+    for (tabs, layouts, rounds) in [
+        (1, 1, 21),
+        (4, 10, 11),
+        (10, 50, 9),
+        (20, 100, 7),
+        (40, 200, 5),
+        (40, 0, 7),
+    ] {
+        let path = std::env::temp_dir().join(format!(
+            "lc-restore-{}-{}.sqlite",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let db = Arc::new(Mutex::new(Store::open(&path).unwrap()));
+        let views: Vec<_> = (1..=layouts)
+            .map(|id| crate::model::SavedView {
+                id,
+                name: format!("Layout {id}"),
+                timeframe: desk.timeframe,
+                charts: desk.charts.clone(),
+                columns: Some(desk.columns.clone()),
+                sync: desk.sync,
+                created_at_ms: 1000,
+                last_opened_at_ms: None,
+                candle_count: 0,
+                autosave: None,
+            })
+            .collect();
+        db.lock().unwrap().replace_saved_views(&views).unwrap();
+        let saved = PersistedSession {
+            next_id: tabs + 1,
+            tabs: (1..=tabs)
+                .map(|id| {
+                    let mut tab = desk.clone();
+                    tab.id = id;
+                    tab.active_view = (layouts > 0).then_some(id);
+                    PersistedTab::Chart(tab)
+                })
+                .collect(),
+            desktop: Desktop::default(),
+        };
+        assert!(SessionState::new(vec![]).save(&db, Ok(saved.clone())));
+        let restore = || {
+            let start = Instant::now();
+            let restored = open(&db, read(&db));
+            let elapsed = start.elapsed();
+            assert_eq!(persisted_session(&restored).unwrap().tabs, saved.tabs);
+            elapsed
+        };
+        restore();
+        let mut times: Vec<_> = (0..rounds).map(|_| restore()).collect();
+        times.sort_unstable();
+        eprintln!(
+            "{tabs} tabs, {layouts} layouts, {rounds} runs: median {:?}",
+            times[rounds / 2]
+        );
+        drop(db);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
 #[test]
 fn exit_and_relaunch_keep_two_windows_four_tabs_and_twelve_panes() {
     let path = std::env::temp_dir().join(format!(

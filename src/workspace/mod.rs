@@ -536,14 +536,7 @@ impl ChartWorkspace {
         } = saved;
 
         // The layout may have been deleted (here or on another Mac) since the tab was saved.
-        let active_view = active_view.and_then(|id| {
-            store
-                .lock()
-                .ok()?
-                .saved_views()
-                .into_iter()
-                .find(|view| view.id == id)
-        });
+        let active_view = active_view.and_then(|id| store.lock().ok()?.saved_view(id));
 
         let mut workspace = Self::blank(
             id,
@@ -564,8 +557,8 @@ impl ChartWorkspace {
         workspace.focused = focused;
         workspace.custom_title = custom_title.filter(|title| !title.trim().is_empty());
         workspace.link = link;
-        if let Some(view) = active_view {
-            workspace.layout.set_active_view(view.id, view.name);
+        if let Some(view) = &active_view {
+            workspace.layout.set_active_view(view.id, view.name.clone());
         } else {
             workspace.layout.set_start_blank(start_blank);
         }
@@ -597,7 +590,7 @@ impl ChartWorkspace {
             workspace.focused = workspace.charts.first().map(|chart| chart.id);
         }
         workspace.take_library_scripts();
-        workspace.restore_baseline(unsaved);
+        workspace.restore_baseline(unsaved, active_view.as_ref());
         workspace.shared = drawing::shared::SharedDrawings::with_unsaved(shared);
         workspace.follow_shared_drawings();
         workspace
@@ -1792,12 +1785,23 @@ mod tests {
             r#"{"id":77,"name":"Swing setups","timeframe":"Hour","created_at_ms":1000,"charts":[]}"#,
         )
         .expect("layout");
-        workspace
-            .store
-            .lock()
-            .expect("store")
-            .replace_saved_views(&[view])
-            .expect("save layout");
+        {
+            let store = lock(&workspace.store);
+            let mut other = view.clone();
+            other.id = 78;
+            other.name = "Another layout".to_owned();
+            store
+                .replace_saved_views(&[other, view])
+                .expect("save layouts");
+            // A damaged row claims to be layout 77, but its storage key is 78.
+            store
+                .raw_connection()
+                .execute(
+                    "UPDATE saved_view SET payload = json_set(payload, '$.id', 77) WHERE id = '78'",
+                    [],
+                )
+                .unwrap();
+        }
 
         let restore = |active_view: Option<u64>| {
             let mut saved = workspace.persisted();
@@ -1817,7 +1821,9 @@ mod tests {
         assert_eq!(restored.layout.active_view_name(), Some("Swing setups"));
         assert_eq!(restored.persisted().active_view, Some(77));
 
-        let deleted = restore(Some(78));
+        assert_eq!(restore(Some(78)).layout.active_view_id(), None);
+        lock(&workspace.store).replace_saved_views(&[]).unwrap();
+        let deleted = restore(Some(77));
         assert_eq!(
             deleted.layout.active_view_id(),
             None,

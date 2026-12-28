@@ -77,28 +77,33 @@ impl ChartWorkspace {
 
     /// The baseline of a tab restored from the session. Edits that were not saved stay unsaved,
     /// and what the open layout has gained since (another Mac, another tab) is merged in.
-    pub(super) fn restore_baseline(&mut self, unsaved: Option<UnsavedBase>) {
+    pub(super) fn restore_baseline(
+        &mut self,
+        unsaved: Option<UnsavedBase>,
+        saved: Option<&SavedView>,
+    ) {
         self.set_baseline();
         if let Some(UnsavedBase { layout, drawings }) = unsaved {
             if let Some(mut layout) = layout {
-                self.complete_studies(&mut layout);
+                self.complete_studies(&mut layout, saved);
                 self.layout.baseline = Some(layout);
             }
             if let Some(drawings) = drawings {
                 self.layout.saved_drawings = drawings.into_iter().collect();
             }
         }
-        self.merge_stored_layout();
+        if let Some(view) = saved {
+            self.merge_saved_drawings(view);
+        }
     }
 
     /// A base stored by a build that did not compare indicators and scripts holds none. They
     /// come from the saved layout's row, which is what was saved; for a chart it does not hold,
     /// or a tab with no layout, from the chart as it is now.
-    fn complete_studies(&self, base: &mut LayoutSnapshot) {
+    fn complete_studies(&self, base: &mut LayoutSnapshot, saved: Option<&SavedView>) {
         if base.configs.iter().all(|config| config.studies.is_some()) {
             return;
         }
-        let saved = self.active_view();
         let now = self.layout_snapshot();
         for config in base.configs.iter_mut().filter(|c| c.studies.is_none()) {
             let row = saved
@@ -202,9 +207,12 @@ impl ChartWorkspace {
     /// since the last save, and writes nothing back. A save does this first: a tab that wrote its
     /// own lists over the row would delete what it never saw, and sync would carry that on.
     pub fn merge_stored_layout(&mut self) {
-        let Some(view) = self.active_view() else {
-            return;
-        };
+        if let Some(view) = self.active_view() {
+            self.merge_saved_drawings(&view);
+        }
+    }
+
+    fn merge_saved_drawings(&mut self, view: &SavedView) {
         for saved in &view.charts {
             let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == saved.id) else {
                 continue;
@@ -260,9 +268,7 @@ impl ChartWorkspace {
 
     pub(super) fn active_view(&self) -> Option<SavedView> {
         let id = self.layout.active_view_id?;
-        self.load_saved_views()
-            .into_iter()
-            .find(|view| view.id == id)
+        self.store.lock().ok()?.saved_view(id)
     }
 
     /// The most recently opened (or saved) layout, or the newest one when none has been opened on
@@ -379,10 +385,10 @@ impl ChartWorkspace {
     /// Writes the live layout over the open one, keeping its autosave choice. A failure leaves
     /// the layout dirty; `report` says whether to interrupt with an alert (autosave only flags it).
     pub(super) fn save_active(&mut self, report: bool) -> bool {
-        self.merge_stored_layout();
         let Some(existing) = self.active_view() else {
             return false;
         };
+        self.merge_saved_drawings(&existing);
         let view = self.build_view(
             existing.id,
             existing.name.clone(),
@@ -567,9 +573,10 @@ impl ChartWorkspace {
 
     fn apply_saved_view_by_id(&mut self, id: u64, ctx: &egui::Context) {
         let Some(view) = self
-            .load_saved_views()
-            .into_iter()
-            .find(|view| view.id == id)
+            .store
+            .lock()
+            .ok()
+            .and_then(|store| store.saved_view(id))
         else {
             return;
         };

@@ -6,6 +6,7 @@
 //! identifier resolver calls — they are not function calls.
 
 use super::broker::{Broker, CLOSE_POSITION, OcaKind, Order, OrderKind, RiskLimit};
+use super::{Total, profit_percent};
 use crate::outputs::drawings::{Arg, bind};
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::RuntimeValue;
@@ -285,18 +286,8 @@ pub fn trade_property(
     })
 }
 
-/// A trade's profit as a percentage of what it put in (entry price × quantity); None when that is 0.
-fn profit_percent(profit: f64, price: f64, quantity: f64) -> Option<f64> {
-    // Of the entry's size, so a gain on a spread below zero stays a gain.
-    let basis = price.abs() * quantity;
-    (basis != 0.0).then(|| profit / basis * 100.0)
-}
-
-/// The mean of `values`, `na` when there are none.
-fn mean(values: impl Iterator<Item = f64>) -> RuntimeValue {
-    let (sum, count) = values.fold((0.0, 0_usize), |(sum, count), value| {
-        (sum + value, count + 1)
-    });
+/// The mean of the values seen so far, `na` when there are none.
+fn mean(Total { sum, count }: Total) -> RuntimeValue {
     if count == 0 {
         RuntimeValue::Na
     } else {
@@ -317,32 +308,26 @@ fn share(value: f64, whole: f64) -> RuntimeValue {
 /// average. Losses are negative numbers, so the average losing trade is negative while
 /// `strategy.grossloss` is a positive total (inferred; the reference does not give the sign).
 fn statistic(name: &str, broker: &Broker, close: f64) -> Option<RuntimeValue> {
-    let trades = &broker.closed_trades;
-    let wins = || trades.iter().filter(|trade| trade.profit > 0.0);
-    let losses = || trades.iter().filter(|trade| trade.profit < 0.0);
-    let percent = |trade: &super::Trade| {
-        profit_percent(
-            trade.profit,
-            trade.entry_price,
-            trade.quantity * broker.point_value,
-        )
-    };
+    let stats = &broker.closed_stats;
     let initial = broker.settings.initial_capital;
     Some(match name {
-        "strategy.avg_trade" => mean(trades.iter().map(|trade| trade.profit)),
-        "strategy.avg_trade_percent" => mean(trades.iter().filter_map(percent)),
-        "strategy.avg_winning_trade" => mean(wins().map(|trade| trade.profit)),
-        "strategy.avg_winning_trade_percent" => mean(wins().filter_map(percent)),
-        "strategy.avg_losing_trade" => mean(losses().map(|trade| trade.profit)),
-        "strategy.avg_losing_trade_percent" => mean(losses().filter_map(percent)),
-        "strategy.eventrades" => {
-            RuntimeValue::Int(trades.iter().filter(|trade| trade.profit == 0.0).count() as i64)
-        }
-        "strategy.grossprofit_percent" => share(wins().map(|trade| trade.profit).sum(), initial),
+        "strategy.avg_trade" => mean(Total {
+            sum: broker.net_profit,
+            count: broker.closed_trades.len(),
+        }),
+        "strategy.avg_trade_percent" => mean(stats.percent),
+        "strategy.avg_winning_trade" => mean(stats.wins),
+        "strategy.avg_winning_trade_percent" => mean(stats.winning_percent),
+        "strategy.avg_losing_trade" => mean(stats.losses),
+        "strategy.avg_losing_trade_percent" => mean(stats.losing_percent),
+        "strategy.eventrades" => RuntimeValue::Int(stats.even as i64),
+        "strategy.wintrades" => RuntimeValue::Int(stats.wins.count as i64),
+        "strategy.losstrades" => RuntimeValue::Int(stats.losses.count as i64),
+        "strategy.grossprofit" => RuntimeValue::Float(stats.wins.gross()),
+        "strategy.grossloss" => RuntimeValue::Float(-stats.losses.gross()),
+        "strategy.grossprofit_percent" => share(stats.wins.gross(), initial),
         "strategy.netprofit_percent" => share(broker.net_profit, initial),
-        "strategy.grossloss_percent" => {
-            share(-losses().map(|trade| trade.profit).sum::<f64>(), initial)
-        }
+        "strategy.grossloss_percent" => share(-stats.losses.gross(), initial),
         // Unrealized profit against the equity the closed trades have realized.
         "strategy.openprofit_percent" => {
             share(broker.open_profit(close), initial + broker.net_profit)
@@ -359,23 +344,18 @@ fn statistic(name: &str, broker: &Broker, close: f64) -> Option<RuntimeValue> {
         "strategy.max_contracts_held_all"
         | "strategy.max_contracts_held_long"
         | "strategy.max_contracts_held_short" => {
-            let wanted = |is_long: bool| match name {
-                "strategy.max_contracts_held_long" => is_long,
-                "strategy.max_contracts_held_short" => !is_long,
-                _ => true,
+            let (closed, side) = match name {
+                "strategy.max_contracts_held_long" => (stats.max_long, Some(true)),
+                "strategy.max_contracts_held_short" => (stats.max_short, Some(false)),
+                _ => (stats.max_long.max(stats.max_short), None),
             };
             RuntimeValue::Float(
-                trades
+                broker
+                    .open_trades
                     .iter()
-                    .map(|trade| (trade.is_long, trade.quantity))
-                    .chain(
-                        broker
-                            .open_trades
-                            .iter()
-                            .map(|trade| (trade.is_long, trade.quantity)),
-                    )
-                    .filter(|(is_long, _)| wanted(*is_long))
-                    .fold(0.0, |most, (_, quantity)| f64::max(most, quantity)),
+                    .filter(|trade| side.is_none_or(|long| trade.is_long == long))
+                    .map(|trade| trade.quantity)
+                    .fold(closed, f64::max),
             )
         }
         // The order that opened the position is the oldest of its open trades; "" when flat.
@@ -423,36 +403,6 @@ pub fn strategy_value(name: &str, broker: &Broker, close: f64) -> Option<Runtime
         "strategy.initial_capital" => Some(RuntimeValue::Float(broker.settings.initial_capital)),
         "strategy.closedtrades" => Some(RuntimeValue::Int(broker.closed_trades.len() as i64)),
         "strategy.opentrades" => Some(RuntimeValue::Int(broker.open_trades.len() as i64)),
-        "strategy.wintrades" => Some(RuntimeValue::Int(
-            broker
-                .closed_trades
-                .iter()
-                .filter(|trade| trade.profit > 0.0)
-                .count() as i64,
-        )),
-        "strategy.losstrades" => Some(RuntimeValue::Int(
-            broker
-                .closed_trades
-                .iter()
-                .filter(|trade| trade.profit < 0.0)
-                .count() as i64,
-        )),
-        "strategy.grossprofit" => Some(RuntimeValue::Float(
-            broker
-                .closed_trades
-                .iter()
-                .filter(|trade| trade.profit > 0.0)
-                .map(|trade| trade.profit)
-                .sum(),
-        )),
-        "strategy.grossloss" => Some(RuntimeValue::Float(
-            -broker
-                .closed_trades
-                .iter()
-                .filter(|trade| trade.profit < 0.0)
-                .map(|trade| trade.profit)
-                .sum::<f64>(),
-        )),
         _ => None,
     }
 }

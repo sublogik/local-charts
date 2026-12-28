@@ -150,6 +150,89 @@ fn answers_what_the_in_memory_store_answers() {
     }
     same("clearing");
     assert_eq!(file.coverage(&series).unwrap(), None);
+
+    // Several versions and keys for one event. The newest publication is a late arrival and
+    // two other observations share one batch's arrival time.
+    let late = |at, published, arrived| Observation {
+        available_ms: published,
+        ingested_ms: arrived,
+        ..tick(at, arrived as f64)
+    };
+    let mut keyed = late(1, 1, 50);
+    keyed.key = "second".to_owned();
+    let batch = [
+        late(1, 1, 10),
+        keyed,
+        late(1, 7, 70),
+        late(2, 2, 50),
+        late(3, 3, 40),
+        late(4, 4, 50),
+    ];
+    for store in stores {
+        store.write(&series, &batch).unwrap();
+        assert_eq!(store.trim(&series, 1).unwrap(), 0);
+        assert_eq!(store.trim(&series, 2).unwrap(), 3);
+    }
+    same("trimming the last arrival and keeping a tie");
+    let correction = [late(2, 2, 80), late(2, 2, 80), late(2, 2, 60)];
+    let replaced = stores.map(|store| store.replace(&series, 2, 3, &correction).unwrap());
+    assert_eq!(replaced[0], replaced[1]);
+    same("replacing one event twice in the same batch");
+    for store in stores {
+        // A correction with an older arrival can leave the recorded maximum above the real one.
+        store.write(&series, &[late(2, 2, 45)]).unwrap();
+        assert_eq!(store.delete(&series, 3, 4).unwrap(), 1);
+    }
+    same("unrelated deletion after a backdated correction");
+    for store in stores {
+        assert_eq!(store.delete(&series, 2, 5).unwrap(), 2);
+        assert_eq!(store.coverage(&series).unwrap(), None);
+        store.write(&series, &[tick(-3, 4.0)]).unwrap();
+    }
+    same("writing after a full range deletion");
+}
+
+#[test]
+fn small_changes_do_not_scan_the_retained_history() {
+    let scratch = Scratch::new();
+    let store = scratch.open();
+    let series = code("T");
+    let ticks: Vec<_> = (0..20_000).map(|at| tick(at, 1.0)).collect();
+    store.write(&series, &ticks).unwrap();
+    // Interrupt any statement that takes enough VM steps to visit even half the series.
+    locked(&store.writer)
+        .progress_handler(10_000, Some(|| true))
+        .unwrap();
+    assert_eq!(store.trim(&series, 1).unwrap(), 1);
+    let mut replacement = tick(100, 5.0);
+    replacement.ingested_ms = 30_000;
+    store.replace(&series, 100, 101, &[replacement]).unwrap();
+    assert_eq!(
+        store.coverage(&series).unwrap(),
+        Some(Coverage {
+            count: 19_999,
+            first_event_ms: 1,
+            last_event_ms: 19_999,
+            last_ingested_ms: 30_000,
+        })
+    );
+}
+
+#[test]
+fn failed_revision_rolls_back_the_replacement_and_summary() {
+    let scratch = Scratch::new();
+    let store = scratch.open();
+    let series = code("S");
+    store.write(&series, &[tick(1, 1.0), tick(2, 2.0)]).unwrap();
+    let before = answers(&store, &series);
+    locked(&store.writer)
+        .execute_batch(
+            "CREATE TRIGGER refuse_revision BEFORE INSERT ON change
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    assert!(store.replace(&series, 1, 3, &[tick(2, 3.0)]).is_err());
+    assert_eq!(answers(&store, &series), before);
 }
 
 #[test]

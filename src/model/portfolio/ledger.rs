@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::clock::now_ms;
-use crate::model::portfolio::accounting::{holdings, validate};
+use crate::model::portfolio::accounting::{holdings, validate, validate_import};
 use crate::model::portfolio::gaps::{KeyState, UnpricedHistory, held_assets};
 use crate::model::portfolio::history::{
     RebuiltHistory, ZoneOffset, first_transaction, start_of_day, transactions_fingerprint,
@@ -322,24 +322,15 @@ impl PortfolioLedger {
     /// Import is all-or-nothing: validate the complete candidate ledger before committing.
     pub fn import_transactions(
         &mut self,
-        values: Vec<PortfolioTransaction>,
+        mut values: Vec<PortfolioTransaction>,
     ) -> Result<(), PortfolioError> {
-        let mut candidate = self.snapshot.transactions.clone();
-        let mut chronological = values;
-        chronological.sort_by(|a, b| {
-            a.timestamp
-                .cmp(&b.timestamp)
-                .then(a.created_at.cmp(&b.created_at))
-        });
-        for value in &chronological {
-            self.require_portfolio(value.portfolio_id)?;
-            validate(value, None, &candidate)?;
-            candidate.push(value.clone());
-        }
-        self.snapshot.transactions = candidate;
-        for value in &chronological {
-            self.touch(value.portfolio_id);
-            self.invalidate(value.portfolio_id, value.timestamp);
+        let affected = validate_import(&self.snapshot.transactions, &mut values, |id| {
+            self.require_portfolio(id)
+        })?;
+        self.snapshot.transactions.extend(values);
+        for (id, from) in affected {
+            self.touch(id);
+            self.invalidate(id, from);
         }
         Ok(())
     }
@@ -688,6 +679,169 @@ mod tests {
             Err(PortfolioError::PortfolioNotFound)
         ));
         assert_eq!(ledger.snapshot().transactions.len(), 1);
+    }
+
+    #[test]
+    fn imports_match_chronological_additions_and_reject_a_bad_prefix_atomically() {
+        use PortfolioTransactionType::{Buy, Sell, TransferOut};
+        let (mut ledger, a, b) = ledger_with_two_portfolios();
+        let trade = |id, portfolio, key: &str, kind, timestamp, quantity| PortfolioTransaction {
+            kind,
+            timestamp,
+            ..transaction(id, portfolio, key, quantity, 10.0)
+        };
+        // The existing ledger need not be sorted. All of a's BTC is already sold on day 4.
+        ledger.snapshot.transactions = vec![
+            trade(3, a, "btc", Sell, 4, 1.0),
+            trade(4, a, "btc", Buy, 1, 1.0),
+            trade(5, b, "btc", Buy, 2, 2.0),
+        ];
+        ledger.snapshot.historical_snapshots =
+            vec![point(a, 0), point(a, 3), point(b, 1), point(b, 5)];
+        ledger.snapshot.invalidated_after.insert(b, 1);
+        let initial = ledger.into_snapshot();
+        for at in 0..=5 {
+            for asset in ["btc", "eth"] {
+                for kind in [Buy, Sell, TransferOut] {
+                    let mut batch = vec![
+                        trade(6, a, asset, kind, at, 0.5),
+                        trade(7, b, "btc", Sell, 2, 2.0),
+                        trade(8, a, "eth", Buy, 0, 1.0),
+                        // This later purchase must never rescue a prefix that left the
+                        // existing day 4 sale uncovered, even at the exact same time.
+                        trade(9, a, asset, Buy, 3, 1.0),
+                    ];
+                    let mut actual = PortfolioLedger::new(initial.clone());
+                    let result = actual.import_transactions(batch.clone());
+                    batch.sort_by_key(|tx| (tx.timestamp, tx.created_at));
+                    let mut expected = PortfolioLedger::new(initial.clone());
+                    let reference = batch
+                        .into_iter()
+                        .try_for_each(|row| expected.add_transaction(row));
+                    assert_eq!(result, reference, "{kind:?} {asset} at {at}");
+                    if reference.is_err() {
+                        assert_eq!(actual.snapshot(), &initial);
+                    } else {
+                        let expected = expected.snapshot();
+                        let actual = actual.snapshot();
+                        assert_eq!(actual.transactions, expected.transactions);
+                        assert_eq!(actual.historical_snapshots, expected.historical_snapshots);
+                        assert_eq!(actual.invalidated_after, expected.invalidated_after);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn import_checks_the_first_row_against_the_whole_original_portfolio() {
+        let (mut ledger, a, _) = ledger_with_two_portfolios();
+        ledger.snapshot.transactions.push(PortfolioTransaction {
+            kind: PortfolioTransactionType::Sell,
+            ..transaction(3, a, "btc", 1.0, 10.0)
+        });
+        let earlier = PortfolioTransaction {
+            created_at: 999,
+            ..transaction(4, a, "eth", 1.0, 10.0)
+        };
+        assert_eq!(
+            ledger.import_transactions(vec![earlier.clone()]),
+            Err(PortfolioError::InsufficientHoldings { available: 0.0 })
+        );
+        // A first row that actually fixes the shortfall is valid.
+        ledger
+            .import_transactions(vec![PortfolioTransaction {
+                asset: asset("btc"),
+                ..earlier
+            }])
+            .unwrap();
+    }
+
+    #[test]
+    fn import_checks_external_ids_within_source_and_portfolio_including_the_batch() {
+        let (mut ledger, a, b) = ledger_with_two_portfolios();
+        let row = |id, portfolio, source| PortfolioTransaction {
+            source,
+            external_transaction_id: Some("same".into()),
+            ..transaction(id, portfolio, "btc", 1.0, 10.0)
+        };
+        use PortfolioSource::{CoinMarketCap, Csv, Manual};
+        ledger.add_transaction(row(3, a, Csv)).unwrap();
+        let before = ledger.snapshot().clone();
+        for duplicate in [row(5, a, Csv), row(5, b, Csv)] {
+            assert_eq!(
+                ledger.import_transactions(vec![row(4, b, Csv), duplicate]),
+                Err(PortfolioError::DuplicateExternalTransaction)
+            );
+            assert_eq!(ledger.snapshot(), &before);
+        }
+        // Invalid fields on a duplicate are still reported first.
+        let mut bad = row(4, a, Csv);
+        bad.fee = f64::INFINITY;
+        assert_eq!(
+            ledger.import_transactions(vec![bad]),
+            Err(PortfolioError::InvalidQuantity)
+        );
+        ledger
+            .import_transactions(vec![
+                row(4, b, Csv),
+                row(5, a, CoinMarketCap),
+                row(6, a, Manual),
+                row(7, a, Manual),
+            ])
+            .unwrap();
+    }
+
+    /// Run with cargo test --locked --release -p local-charts --lib benchmark_portfolio_import
+    /// -- --ignored --nocapture. The timed region is the ledger call, without parsing or storage.
+    #[test]
+    #[ignore = "manual portfolio import benchmark"]
+    fn benchmark_portfolio_import() {
+        for (existing, count, markets, backdated) in [
+            (0, 100, 10, false),
+            (0, 1_000, 10, false),
+            (0, 10_000, 20, false),
+            (10_000, 100, 20, false),
+            (10_000, 100, 1, true),
+            (100_000, 20, 20, false),
+        ] {
+            let (ledger, id, _) = ledger_with_two_portfolios();
+            let mut snapshot = ledger.into_snapshot();
+            let rows: Vec<_> = (0..existing + count)
+                .map(|i| {
+                    let key = format!("binance:COIN{}USDT", i % markets);
+                    let mut row = transaction(i as u64 + 3, id, &key, 1.0, 100.0 + (i % 15) as f64);
+                    row.source = PortfolioSource::Csv;
+                    row.external_transaction_id = Some(format!("trade{i}"));
+                    row.timestamp = i as i64 * 60_000;
+                    row.fee = 0.125;
+                    if i / markets % 4 == 3 {
+                        row.kind = PortfolioTransactionType::Sell;
+                    }
+                    row
+                })
+                .collect();
+            let (original, incoming) = if backdated {
+                (&rows[count..], &rows[..count])
+            } else {
+                (&rows[..existing], &rows[existing..])
+            };
+            snapshot.transactions = original.to_vec();
+            let mut times = [std::time::Duration::ZERO; 3];
+            for elapsed in &mut times {
+                let mut ledger = PortfolioLedger::new(snapshot.clone());
+                let batch = incoming.to_vec();
+                let started = std::time::Instant::now();
+                ledger.import_transactions(batch).unwrap();
+                *elapsed = started.elapsed();
+                assert_eq!(ledger.snapshot().transactions.len(), rows.len());
+            }
+            times.sort();
+            eprintln!(
+                "{existing} existing, {count} new, {markets} markets, backdated={backdated}: {:?}",
+                times[1]
+            );
+        }
     }
 
     #[test]

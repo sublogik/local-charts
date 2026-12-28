@@ -126,6 +126,21 @@ columns of the 120-bar fixture. Pivots have their own rule ([below](#pivots)). T
 Functions that skip holes read a series that keeps only the values that exist (`ta::Sample`,
 `State::keep`), so a window costs its length however far apart the values are.
 
+`ta.hma` keeps just the last `floor(sqrt(length))` differences of its two inner weighted
+averages. Each has the original sample's chart bar, so a gap holds the correct value. A change
+in length rebuilds this window from the source samples at the new length. A tick that rolls
+back restores the previous window. Each weighted average still sums oldest to newest.
+
+To measure a full 5,000-bar replay including compilation and plot output, set
+`PINE_BENCH_ONLY=hma_20,hma_200,hma_2000` and run the following command. Add
+`--features alloc-count` before the test filter to count allocations. For an earlier revision
+without these workloads, copy just the benchmark file over before building. Compare the
+checksums as well as the timings.
+
+```text
+cargo test --locked --release -p local-charts-pine --lib tests::bench::bench_workloads -- --ignored --nocapture --test-threads=1
+```
+
 Also checked against Pine reference code rather than TradingView: a run of four holes, a live bar
 (`a_live_bar_that_loses_and_regains_its_source_leaves_no_trace`), prefix stability (a bar shows the
 same value on a shorter chart), `request.security` over a source with holes, odd lengths (1, longer
