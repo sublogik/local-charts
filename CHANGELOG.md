@@ -4,6 +4,20 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.9.1 (2026-12-28)
+
+### New
+
+- An alert that fires shows a card with the market's logo, the level it crossed, the price now and its latest move, with links to open the chart or edit the alert.
+
+### Fixed
+
+- Interactive Brokers charts move with every live price, several times a second, instead of every 5 to 30 seconds.
+- 24-hour Interactive Brokers charts show their daytime candles right away and add the overnight ones when they arrive.
+- A chart is marked with a D when your Interactive Brokers login only gets that market late.
+- Copied and saved pictures show each chart's symbol, interval and change above it.
+- Charts no longer shift up and down as you move the pointer across them.
+
 ## 1.9.0 (2026-12-28)
 
 ### New

@@ -26872,10 +26872,22 @@ msgid "{symbol} on {venue}"
 msgstr "{venue} {symbol}"
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
-msgstr "{symbol} alerta cenowy"
+msgid "Crossed above {price}"
+msgstr "Przebicie {price} w górę"
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr "Przebicie {price} w dół"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr "{symbol}: przebicie {price} w górę"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr "{symbol}: przebicie {price} w dół"
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr "{symbol} osiągnął {price}"
 
@@ -31993,19 +32005,17 @@ msgid "Periodic updates"
 msgstr "Okresowe aktualizacje"
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
-msgstr "Wyszukaj MES i naciśnij Enter, aby otworzyć wykres ciągły. Ostatnia świeca odświeża się okresowo. Kliknij Ciągły na wykresie, aby zobaczyć daty wygaśnięcia, lub wpisz MESH7, aby wybrać konkretny kontrakt. Notowania strumieniowe zależą od uprawnień w IBKR."
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgstr "Wyszukaj MES i naciśnij Enter, aby otworzyć wykres ciągły. Kliknij Ciągły na wykresie, aby zobaczyć daty wygaśnięcia, lub wpisz MESH7, aby wybrać konkretny kontrakt. Notowania strumieniowe zależą od uprawnień w IBKR."
+
+#: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr "Twój login Interactive Brokers nie ma danych na żywo dla tego rynku. Dodaj odpowiednią subskrypcję, aby otrzymywać ceny na żywo."
 
 #: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
-msgstr "Bieżąca świeca odświeża się okresowo. Aby odbierać notowania strumieniowe, wybierz kontrakt z datą wygaśnięcia."
+msgid "Follows the front contract through each roll"
+msgstr "Podąża za najbliższym kontraktem przy każdym rolowaniu"
 
 #: src/ui/chart/card/error_state.rs
 msgid "24-hour data unavailable"

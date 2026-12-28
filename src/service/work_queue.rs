@@ -377,6 +377,9 @@ struct Lanes {
     /// Background Interactive Brokers work (older pages, screener scans): one worker so
     /// interactive chart switches on [`Self::ibkr`] never stall behind it.
     ibkr_background: WorkQueue,
+    /// The nights of 24-hour charts, whose venue takes many seconds to answer several requests:
+    /// a chart that already shows its day session waits here, never in the way of another opening.
+    ibkr_nights: WorkQueue,
     schwab: WorkQueue,
     massive: WorkQueue,
     /// Alpaca's requests go at once while its budget has room, so as many as the general workers.
@@ -415,6 +418,7 @@ impl Lanes {
             ibkr: WorkQueue::set_aside(8),
             ibkr_search: WorkQueue::set_aside(1),
             ibkr_background: WorkQueue::set_aside(1),
+            ibkr_nights: WorkQueue::set_aside(8),
             schwab: WorkQueue::set_aside(2),
             massive: WorkQueue::set_aside(1),
             alpaca: WorkQueue::set_aside(4),
@@ -558,6 +562,11 @@ pub fn start_background_for<T: Send + 'static>(
 /// providers let them.
 pub fn submit_for_market(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
     LANES.of_market(source, symbol).submit(job);
+}
+
+/// Fetches the nights of an Interactive Brokers chart that already shows its day session.
+pub fn submit_for_nights(job: impl FnOnce() + Send + 'static) {
+    LANES.ibkr_nights.submit(job);
 }
 
 /// [`submit_for_market`] a request for the candles before the ones a chart holds.

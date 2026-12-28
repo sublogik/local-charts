@@ -15,7 +15,7 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::market::session::SessionMode;
 
 const HEIGHT: f32 = 18.0;
-const PADDING: f32 = 5.0;
+const PADDING: f32 = 3.0;
 const FONT: f32 = 10.5;
 
 /// The id of a chart's button, which the menu it opens hangs from.

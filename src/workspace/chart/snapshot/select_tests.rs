@@ -672,10 +672,12 @@ fn a_drag_across_charts_captures_the_layout_cropped_to_the_selection() {
     let layout = layout(&rig);
     // Only the charts the selection reaches are frozen, in the layout of all three.
     assert_eq!(layout.charts.len(), 2);
-    let all = rig
-        .frame_of(0)
-        .union(rig.frame_of(1))
-        .union(rig.frame_of(2));
+    // The layout has the title of each chart above it.
+    let all = [0, 1, 2]
+        .map(|index| rig.card(index).body_rect())
+        .into_iter()
+        .reduce(Rect::union)
+        .expect("three charts");
     assert!((layout.size - all.size()).abs().max_elem() < 0.01);
     let origin = all.min.to_vec2();
     let crop = layout.crop.expect("a crop");
@@ -998,7 +1000,7 @@ fn a_snapshot_holds_the_measurement_on_screen_with_the_drawings_hidden_too() {
 fn copying_all_charts_bypasses_studio_and_preserves_both_views() {
     let mut rig = Rig::new(&["BTCUSDT", "ETHUSDT"]);
     let views = [rig.view_of(0), rig.view_of(1)];
-    let all = rig.frame_of(0).union(rig.frame_of(1));
+    let all = (rig.card(0).body_rect()).union(rig.card(1).body_rect());
     let focus = rig.workspace.resolved_focused_id();
     rig.workspace.copy_chart_layout(&rig.ctx);
     assert!(!rig.workspace.studio_open());
@@ -1020,4 +1022,99 @@ fn copying_all_charts_bypasses_studio_and_preserves_both_views() {
     assert!(copied[0][1].abs_diff((all.height() * 2.0).round() as usize) <= 1);
     assert_eq!(focus, rig.workspace.resolved_focused_id());
     assert_eq!(views, [rig.view_of(0), rig.view_of(1)]);
+}
+
+/// The words in `capture`'s picture and where each starts, in points.
+fn words_of(rig: &Rig, capture: &Capture) -> Vec<(String, Pos2)> {
+    fn collect(shape: &egui::Shape, words: &mut Vec<(String, Pos2)>) {
+        match shape {
+            egui::Shape::Text(text) => words.push((text.galley.text().to_owned(), text.pos)),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, words)),
+            _ => {}
+        }
+    }
+    let ctx = egui::Context::default();
+    crate::ui::theme::install_offscreen(&ctx);
+    let rect = Rect::from_min_size(Pos2::ZERO, capture.size());
+    let mut output = ctx.run_ui(
+        RawInput {
+            screen_rect: Some(rect),
+            ..Default::default()
+        },
+        |ui| {
+            compose::paint(
+                &ui.painter_at(rect),
+                rect,
+                capture,
+                &|id| rig.workspace.card_of(id),
+                &StudioConfig::plain(),
+            )
+            .expect("painted");
+        },
+    );
+    output.textures_delta.clear();
+    let mut words = Vec::new();
+    for clipped in &output.shapes {
+        collect(&clipped.shape, &mut words);
+    }
+    words
+}
+
+#[test]
+fn a_picture_names_every_chart_it_shows() {
+    let rig = Rig::new(&["BTCUSDT", "ETHUSDT"]);
+    let options = rig.workspace.snapshot_prefs().options();
+    let names: Vec<String> = [0, 1]
+        .map(|index| rig.workspace.charts[index].display_title())
+        .into();
+    let layout = rig.workspace.capture_layout(&rig.ctx).expect("a layout");
+    let words = words_of(&rig, &layout);
+    let origin = rig.card(0).body_rect().union(rig.card(1).body_rect()).min;
+    for (index, name) in names.iter().enumerate() {
+        let (_, at) = words
+            .iter()
+            .find(|(word, _)| word == name)
+            .unwrap_or_else(|| panic!("{name} in {words:?}"));
+        let body = rig.card(index).body_rect().translate(-origin.to_vec2());
+        let strip = Rect::from_min_max(
+            body.min,
+            egui::pos2(body.right(), body.top() + rig.card(index).title_strip()),
+        );
+        assert!(strip.contains(*at), "{name} at {at:?}, header {strip:?}");
+    }
+    // One chart copied or saved on its own says what it is too.
+    let one = rig
+        .workspace
+        .capture_titled(&rig.ctx, 1, options)
+        .expect("a chart");
+    let words = words_of(&rig, &one);
+    assert!(words.iter().any(|(word, _)| *word == names[1]));
+    assert!(!words.iter().any(|(word, _)| *word == names[0]));
+    assert_eq!(one.size(), rig.card(1).body_rect().size());
+}
+
+#[test]
+#[ignore = "writes images for a person to look at"]
+fn gallery_of_copied_charts() {
+    let Some(dir) = std::env::var_os("DEGENVIEW_GALLERY_DIR") else {
+        return;
+    };
+    for symbols in [
+        &["BTCUSDT", "ETHUSDT"][..],
+        &["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT"][..],
+    ] {
+        let rig = Rig::new(symbols);
+        let layout = rig.workspace.capture_layout(&rig.ctx).expect("a layout");
+        let (scene, _) = compose::scene(
+            &layout,
+            &|id| rig.workspace.card_of(id),
+            &StudioConfig::plain(),
+            compose::Target::Export(crate::model::chart::snapshot::SnapshotScale::X2),
+        )
+        .expect("a scene");
+        let image = raster::rasterize(&scene).expect("drawn");
+        let png = crate::service::snapshot::export::encode_png(&image).expect("a png");
+        let name = format!("copied-{}.png", symbols.len());
+        std::fs::write(std::path::Path::new(&dir).join(name), png).expect("written");
+    }
 }

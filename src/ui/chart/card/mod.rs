@@ -414,7 +414,7 @@ pub struct ChartCard {
     /// anchors to the plot's top (readouts, tags) sits under it. A snapshot has no header.
     top_inset: f32,
     /// The header offers to remove the card: it is not the only one in its grid.
-    closable: bool,
+    beside_others: bool,
     /// Pine Studio's preview: its header has nothing that acts on a workspace (no drag handle, no
     /// watchlist star), and its market title opens the market picker.
     preview: bool,
@@ -520,6 +520,8 @@ pub struct ChartCard {
     market_volume: bool,
     /// The user's series on the chart has had nothing new for longer than it says it may.
     stale: bool,
+    /// How late the account gets this market, where the source finds out only by asking.
+    feed_delay: Option<std::time::Duration>,
     /// The bars weighed for the time axis and the labels picked at the zooms seen lately.
     time_axis: std::sync::Mutex<TimeAxisCache>,
     /// The width table of the bars measured last (Volume Candles), shared by every pass that
@@ -671,7 +673,7 @@ impl Default for ChartCard {
             axis_width: 0.0,
             bar_change: Default::default(),
             top_inset: 0.0,
-            closable: false,
+            beside_others: false,
             preview: false,
             readouts_bottom: Default::default(),
             header_wraps: Default::default(),
@@ -721,6 +723,7 @@ impl Default for ChartCard {
             timeframe: None,
             market_volume: true,
             stale: false,
+            feed_delay: None,
             time_axis: Default::default(),
             width_cache: Default::default(),
             indicator_cache: Default::default(),
@@ -983,7 +986,12 @@ impl ChartCard {
     pub fn shown_delay(&self, symbol: &str, source: DataSource) -> Option<std::time::Duration> {
         source
             .data_delay(symbol)
+            .or(self.feed_delay)
             .filter(|_| self.series_cutoff.is_none())
+    }
+
+    pub fn set_feed_delay(&mut self, delay: Option<std::time::Duration>) {
+        self.feed_delay = delay;
     }
 
     pub fn set_stale(&mut self, stale: bool) {
@@ -993,6 +1001,11 @@ impl ChartCard {
     /// Whether the chart says its data is old; not while a replay cuts the series.
     pub fn shown_stale(&self) -> bool {
         self.stale && self.series_cutoff.is_none()
+    }
+
+    /// How much of the body's top the header takes: the strip a picture puts the title in.
+    pub fn title_strip(&self) -> f32 {
+        (self.body_rect().height() - self.snapshot_frame().height()).max(0.0)
     }
 
     /// What of the extended price this chart shows: nothing while a replay cuts the series.
@@ -1323,7 +1336,6 @@ impl ChartCard {
 mod bar_colors;
 mod bar_marker;
 mod body;
-mod history_preview;
 mod context;
 mod crosshair;
 mod cursor;
@@ -1335,6 +1347,7 @@ mod events_tests;
 mod frame;
 mod header;
 pub(in crate::ui) mod header_buttons;
+mod history_preview;
 mod indicator_hit;
 mod legend;
 mod legend_change;
@@ -1361,6 +1374,7 @@ mod scripts;
 mod session_shade;
 mod snapshot;
 mod snapshot_select;
+mod snapshot_title;
 mod source_order;
 #[cfg(test)]
 mod source_order_tests;

@@ -19,7 +19,7 @@ pub(super) fn contract_button(ui: &mut egui::Ui, words: String, ink: Color32) ->
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = crate::ui::accessibility::label(response, words)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tr!("The current candle refreshes periodically. For streaming quotes, choose a dated contract."));
+        .on_hover_text(tr!("Follows the front contract through each roll"));
     if response.hovered() {
         ui.painter().rect_filled(
             rect.expand2(Vec2::new(2., 0.)),
@@ -45,7 +45,8 @@ pub(super) fn contract_button(ui: &mut egui::Ui, words: String, ink: Color32) ->
 const STAR_TUCK: f32 = 3.0;
 
 impl ChartCard {
-    /// How high the header stands: a second row only where the last one drawn needed it.
+    /// How high the header stands: two rows for an index series, which writes its value under
+    /// its title, and one for every other market, whatever bar the pointer is on.
     pub fn header_height(&self) -> f32 {
         if self.header_wraps.get() {
             HEADER_TWO_ROWS
@@ -78,12 +79,11 @@ impl ChartCard {
         let title = status.symbol_title || self.preview || source == DataSource::CoinMarketCap;
         let logo = status.logo || self.preview || source == DataSource::CoinMarketCap;
         let status_menu = !self.preview && source != DataSource::CoinMarketCap;
-        // The right end holds the cross and little else. A chart alone in its tab has none, except
-        // a CoinMarketCap gauge, which nothing else would remove.
-        let closable = self.closable || source == DataSource::CoinMarketCap;
+        // Charts leave through the layout, the context menu or their settings. Only a
+        // CoinMarketCap gauge, which has neither of the last two, keeps a cross.
+        let closable = source == DataSource::CoinMarketCap;
         let corner_end = header_buttons::corner_reach(closable);
-        let currency =
-            (!self.preview && self.scale_menu && self.currency.visible()).then_some(self.currency);
+        let currency = self.axis_currency();
         let corner_end = corner_end + currency.map_or(0., |unit| unit.width(ui) + 4.);
         let paper_price = if status.trade_buttons && self.paper.trading_enabled {
             candles
@@ -93,7 +93,8 @@ impl ChartCard {
             None
         };
         let live_pills = status.trade_buttons && self.live.pills_visible();
-        let reserved = 108.0
+        // The title ends before the price axis, or before the corner where that reaches further.
+        let reserved = self.axis_clearance().max(corner_end)
             + paper_price.as_deref().map_or(0.0, |price_text| {
                 chart_trading::quick_trade_width(ui, price_text) + 8.0
             })
@@ -103,14 +104,6 @@ impl ChartCard {
                     self.live.bid.as_deref(),
                     self.live.ask.as_deref(),
                 ) + 8.0
-            } else {
-                0.0
-            }
-            // The corner and the gap after it.
-            + corner_end
-            // And what the pills need beyond it to stay clear of the price axis.
-            + if paper_price.is_some() || live_pills {
-                (self.axis_clearance() - corner_end).max(0.0)
             } else {
                 0.0
             };
@@ -258,6 +251,13 @@ impl ChartCard {
                         } else {
                             self.shown_delay(symbol, source)
                         };
+                        // A continuous future says what it is, and is marked late beside it.
+                        let late_future = self.shown_delay(symbol, source).filter(|_| continuous);
+                        let no_live_data = |badge: egui::Response| {
+                            if self.feed_delay.is_some() {
+                                badge.on_hover_text(tr!("Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."));
+                            }
+                        };
                         let show_status = continuous || delayed.is_some() || self.shown_stale();
                         let delay = show_status.then(|| {
                             let words = delayed.map_or_else(
@@ -273,7 +273,10 @@ impl ChartCard {
                             );
                             let word_width = gap
                                 + measure(ui, &words, 12.0)
-                                + if choose_contract { CONTRACT_ARROW } else { 0. };
+                                + if choose_contract { CONTRACT_ARROW } else { 0. }
+                                + late_future.map_or(0.0, |_| {
+                                    gap + crate::ui::kit::delay_badge_size(ui).x
+                                });
                             let widths = DelayWidths {
                                 words: word_width,
                                 badge: delayed.map_or(word_width, |_| {
@@ -293,14 +296,16 @@ impl ChartCard {
                             (Some(DelayMark::Badge), Some((_, _, widths))) => widths.badge,
                             _ => 0.0,
                         };
-                        // The bar's change follows the title where the row holds all of it, and
-                        // else wraps under it, as TradingView's legend does.
+                        // The bar's change follows the title in the longest form the row holds.
+                        // It never takes a row of its own: it follows the crosshair, so a row
+                        // that came and went with its length would move the whole chart.
                         let before_change = name_width
                             + fit.context.map_or(0.0, |index| context_widths[index])
                             + delay_width;
                         if let Some(change) = change
-                            && let Some(text) = texts(change).into_iter().next()
-                            && before_change + gap + measure(ui, &text, 12.0) <= title_max_width
+                            && let Some(text) = texts(change).into_iter().find(|text| {
+                                before_change + gap + measure(ui, text, 12.0) <= title_max_width
+                            })
                         {
                             inline_change = Some((text, change.color));
                         }
@@ -360,7 +365,7 @@ impl ChartCard {
                         }
                         match (fit.delay, delay) {
                             (Some(DelayMark::Badge), Some((Some(delayed), _, _))) => {
-                                crate::ui::kit::delay_badge(ui, delayed);
+                                no_live_data(crate::ui::kit::delay_badge(ui, delayed));
                             }
                             (Some(_), Some((_, words, _))) if choose_contract => {
                                 let button = contract_button(ui, words, ink);
@@ -373,16 +378,19 @@ impl ChartCard {
                                 } else {
                                     crate::ui::kit::Tone::Warning.text()
                                 };
-                                ui.label(egui::RichText::new(words).size(12.0).color(color))
+                                no_live_data(ui.label(egui::RichText::new(words).size(12.0).color(color))
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
                                     None if continuous => {
-                                        tr!("The current candle refreshes periodically. For streaming quotes, choose a dated contract.")
+                                        tr!("Follows the front contract through each roll")
                                     }
                                     None => tr!("No new data for longer than expected"),
-                                });
+                                }));
                             }
                             _ => {}
+                        }
+                        if fit.delay.is_some() && let Some(late) = late_future {
+                            no_live_data(crate::ui::kit::delay_badge(ui, late));
                         }
                         if show_replay_badge {
                             // The size and fill of an indicator pill (chart_indicator_strip).
@@ -449,9 +457,8 @@ impl ChartCard {
                             }
                         }
                     });
-                    // A second row only for what the first has no room for: the change, or the
-                    // value of an index series, written on its 0–100 scale. A gauge card writes
-                    // its reading itself.
+                    // A second row only for the value of an index series, written on its 0–100
+                    // scale. A gauge card writes its reading itself.
                     let index = candles
                         .last()
                         .filter(|_| {
@@ -459,40 +466,13 @@ impl ChartCard {
                                 && !body::draws_gauge(symbol, source)
                         })
                         .map(|last| format!("{:.0} / 100", last.close));
-                    let wrapped = change
-                        .filter(|_| inline_change.is_none())
-                        .and_then(|change| {
-                            let fits = |text: &String| {
-                                ui.painter()
-                                    .layout_no_wrap(
-                                        text.clone(),
-                                        egui::FontId::proportional(11.0),
-                                        change.color,
-                                    )
-                                    .size()
-                                    .x
-                                    <= title_content_width
-                            };
-                            texts(change)
-                                .into_iter()
-                                .find(fits)
-                                .map(|text| (text, change.color))
-                        });
-                    self.header_wraps.set(index.is_some() || wrapped.is_some());
-                    if self.header_wraps.get() {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            if let Some(index) = index {
-                                ui.label(
-                                    egui::RichText::new(index)
-                                        .size(11.0)
-                                        .color(theme::text_secondary()),
-                                );
-                            }
-                            if let Some((text, color)) = wrapped {
-                                ui.label(egui::RichText::new(text).color(color).size(11.0));
-                            }
-                        });
+                    self.header_wraps.set(index.is_some());
+                    if let Some(index) = index {
+                        ui.label(
+                            egui::RichText::new(index)
+                                .size(11.0)
+                                .color(theme::text_secondary()),
+                        );
                     }
                 });
 
@@ -502,7 +482,7 @@ impl ChartCard {
                         action.remove_requested |= cross.clicked();
                     }
                     if let Some(unit) = currency {
-                        controls.push(unit.show(ui, ink, self.closable, action));
+                        controls.push(unit.show(ui, ink, self.beside_others, action));
                     }
                     if paper_price.is_some() || live_pills {
                         // The header is drawn over the plot, so the pills would cover the price

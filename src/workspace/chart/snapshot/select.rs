@@ -14,6 +14,7 @@ use super::studio::StudioSession;
 use super::*;
 use crate::i18n::tr;
 use crate::model::Tool;
+use crate::model::chart::snapshot::SnapshotOptions;
 use crate::model::chart::snapshot::selection::{self, MIN_SIDE};
 use crate::ui::snapshot_studio::capture::{
     Capture, ChartCapture, LayoutCapture, cached_logo_image,
@@ -89,7 +90,7 @@ pub(super) enum Step {
 
 impl Selecting {
     /// One frame of the pointer. `bodies` are the charts' bodies, where a press may begin the
-    /// rectangle, and `area` is the union of their snapshot frames, which it is kept inside.
+    /// rectangle, and `area` is the union of those bodies, which it is kept inside.
     pub(super) fn step(&mut self, input: &Input, bodies: &[Rect], area: Rect) -> Step {
         let unseen = self.seen.is_some_and(|seen| input.frame > seen + 1);
         self.seen = Some(input.frame);
@@ -202,7 +203,7 @@ impl ChartWorkspace {
         let layer = portion_overlay::shield(ctx, Id::unique(("snapshot-select", self.id)), grid);
         let input = Input::read(ctx, layer.hovered());
         let bodies: Vec<Rect> = regions.iter().map(|region| region.body).collect();
-        let area = union(regions.iter().map(|region| region.frame));
+        let area = union(regions.iter().map(|region| region.body));
         let Some(step) = self
             .snapshot
             .selecting
@@ -254,8 +255,8 @@ impl ChartWorkspace {
         ctx: &Context,
         index: usize,
         portion: Option<Rect>,
+        options: SnapshotOptions,
     ) -> Result<ChartCapture, CaptureError> {
-        let options = self.snapshot_prefs().options();
         let mut parts =
             self.chart_parts(ctx, index, options.include_trading, crate::clock::now_ms());
         parts.logo = cached_logo_image(ctx, &parts.symbol, parts.source);
@@ -269,21 +270,22 @@ impl ChartWorkspace {
     }
 
     /// Freezes `hit` (some of the charts on screen, `regions`) as they are arranged, from the
-    /// corner of the union of all their frames; the image shows `crop` of it, or all of it.
+    /// corner of the union of all of them, headers included; the image shows `crop` of it, or all of it.
     fn freeze_layout(
         &self,
         ctx: &Context,
         hit: &[&Region],
         regions: &[Region],
         crop: Option<Rect>,
+        options: SnapshotOptions,
     ) -> Result<Capture, CaptureError> {
-        let origin = union(regions.iter().map(|region| region.frame));
+        let origin = union(regions.iter().map(|region| region.body));
         let shift = -origin.min.to_vec2();
         let charts = hit
             .iter()
             .map(|region| {
                 Ok((
-                    self.freeze_chart(ctx, region.index, None)?,
+                    self.freeze_chart(ctx, region.index, None, options)?,
                     region.frame.translate(shift),
                 ))
             })
@@ -312,6 +314,7 @@ impl ChartWorkspace {
         selection: Rect,
         regions: &[Region],
     ) -> Result<Capture, CaptureError> {
+        let options = self.snapshot_prefs().options();
         let hit: Vec<&Region> = regions
             .iter()
             .filter(|region| overlaps(region.frame, selection))
@@ -324,10 +327,10 @@ impl ChartWorkspace {
                     return Err(CaptureError::NothingSelected);
                 }
                 let portion = covered.translate(-only.frame.min.to_vec2());
-                self.freeze_chart(ctx, only.index, Some(portion))
+                self.freeze_chart(ctx, only.index, Some(portion), options)
                     .map(Capture::Single)
             }
-            several => self.freeze_layout(ctx, several, regions, Some(selection)),
+            several => self.freeze_layout(ctx, several, regions, Some(selection), options),
         }
     }
 
@@ -341,7 +344,8 @@ impl ChartWorkspace {
         if !self.charts[index].is_market() {
             return Err(CaptureError::NoMarketChart);
         }
-        self.freeze_chart(ctx, index, None).map(Capture::Single)
+        self.freeze_chart(ctx, index, None, self.snapshot_prefs().options())
+            .map(Capture::Single)
     }
 
     /// Freezes every market chart as the window arranges them: the Studio's Entire layout.
@@ -351,6 +355,22 @@ impl ChartWorkspace {
             return Err(CaptureError::NotLaidOut);
         }
         let all: Vec<&Region> = regions.iter().collect();
-        self.freeze_layout(ctx, &all, &regions, None)
+        self.freeze_layout(ctx, &all, &regions, None, self.snapshot_prefs().options())
+    }
+
+    /// Freezes the whole of chart `index` with its title above it.
+    pub(super) fn capture_titled(
+        &self,
+        ctx: &Context,
+        index: usize,
+        options: SnapshotOptions,
+    ) -> Result<Capture, CaptureError> {
+        let regions = self.portion_regions();
+        let region = regions
+            .iter()
+            .find(|region| region.index == index)
+            .ok_or(CaptureError::NotLaidOut)?;
+        let only = std::slice::from_ref(region);
+        self.freeze_layout(ctx, &[region], only, None, options)
     }
 }

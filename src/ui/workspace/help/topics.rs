@@ -151,7 +151,7 @@ impl Topic {
             Self::Ibkr => Some((
                 tr!("Futures"),
                 tr!(
-                    "Search for MES and press Enter for the continuous chart. Its latest candle refreshes periodically. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+                    "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
                 ),
             )),
             Self::Sessions => Some((

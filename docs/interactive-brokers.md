@@ -48,12 +48,12 @@ delivery while listed. A missing month never selects another delivery.
   to reach the cutoff and trim locally, excluding a candle that was still forming at that cutoff.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
-- **Current prices.** A continuous chart refreshes its latest candle from IBKR history. The cache
-  can reuse an answer for up to 30 seconds within a bar. This is a reuse limit, not a guarantee of
-  price freshness. The countdown runs only for a candle in the current interval. Continuous roots
-  do not open `keepUpToDate` or quote subscriptions. Click **Continuous** or the session badge →
-  **Show contracts** to see this root's expiries. Select a dated contract for streaming quotes,
-  paper orders or strategy simulation. Simulation also requires
+- **Current prices.** The forming candle of a continuous chart follows the live price of its front
+  contract (see *The forming candle follows a live price* below). Its bars and volume come from IBKR
+  history, whose cache can reuse an answer for up to 30 seconds within a bar. The countdown runs
+  only for a candle in the current interval. Continuous roots do not open `keepUpToDate`
+  subscriptions. Click **Continuous** or the session badge → **Show contracts** to see this root's
+  expiries. Select a dated contract for paper orders or strategy simulation. Simulation also requires
   known contract terms. Existing paper positions and working orders retain their original size
   until closed or canceled.
 
@@ -75,7 +75,11 @@ names `ibapi`.
 - **US stocks and ETFs.** SMART supplies regular and extended hours. The 23h view
   includes exchange overnight trading. For 24h, a second request to EARLY on server
   228 (OVERNIGHT on older versions) supplements SMART. Where two bars share a timestamp
-  SMART wins, including volume. Use the New York trading-day grid, skip weekends and
+  SMART wins, including volume. The overnight venue answers a few requests at a time and can
+  take half a minute, so an opening chart draws the day session first
+  (`service::ibkr::day_session_first`, `Opening::DaySession`) and is replaced as a whole by the
+  complete answer. Until then alerts get no bars from it. Those reads wait up to 45 seconds on
+  workers of their own (`submit_for_nights`). Use the New York trading-day grid, skip weekends and
   holidays, and honor early closes. Options and daily or coarser charts stay regular.
   The chart's 24h window starts at 20:00 New York time. On eligible shares
   [IBKR EARLY](https://www.interactivebrokers.com/support/faq/content/early-trading-session-455082053)
@@ -176,6 +180,19 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it
   sends the first bars and then nothing, with no error, so a request that has been silent for 60 s
   while the market is open is replaced (`bars::Patience`).
+- **The forming candle follows a live price** (`gateway::ticks`). A kept request moves it every 5 s
+  and a continuous future has none, so each market on a chart also holds one market data line,
+  shared by every chart and tab, which sends a price up to about four times a second. The line of a
+  continuous future is on its front contract, found again every hour. `Chart::follow_gateway`
+  extends the newest candle with it and never starts one: the bars stay the record, and the price
+  is drawn over a refresh that trails it for 10 s (40 s for a continuous future, whose bars can be
+  30 s old), with the wick the prices drew. A stock's daily and longer candles take prices of its
+  regular session only. A line closes 20 s after the last chart asks,
+  is left alone for 30 s after an error, and never makes the connection itself. Measured on a real
+  Gateway in an open session (40 s): NQ 224 prices, ES 90, AAPL 67.
+- **A market the account has no live data for is sent late, and the chart says so** with the D badge
+  (`ChartCard::set_feed_delay`). The program says it only on the market data line (notice 10167 and
+  the data type), never on the bars. Its price is not drawn: it belongs to a bar that has closed.
 - Older pages of dated contracts use one request per feed, `ending` where the chart's oldest bar
   begins. Continuous contracts use the blank end described above.
 - The reader releases its cached bars on idle expiry, error or replacement. A change

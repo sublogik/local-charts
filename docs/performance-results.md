@@ -22,6 +22,19 @@ A separate three-chart test with 19 studies and 36 outputs went from **909 ms to
 
 For an earlier view on the next launch, enable **Settings → Market Data → Interactive Brokers → Keep chart previews on this device**. A preview is labeled and expires. Only confirmed bars feed studies, alerts and trading.
 
+## Eight 24-hour charts, daily to 30 minutes
+
+Measured on December 28, 2026 against a real IB Gateway, with the debug test build, eight US stocks and the desk studies. One run each, so treat the numbers as an indication.
+
+| | Before | After |
+| --- | ---: | ---: |
+| Slowest chart shows its candles | Six of eight failed after 15 s | **0.80 s** |
+| Overnight candles are filled in | Not reached | 34 s |
+
+IBKR answers the day session in under half a second. Its overnight venue answers a few requests at a time, from 3 to 34 seconds later. A 24-hour chart used to wait for both and gave up at 15 seconds. It now draws the day session first and replaces it once the nights arrive. Alerts wait for the complete series.
+
+Studies still took 19 to 25 seconds. Two recently listed stocks held them up: IBKR takes 8 seconds or more to answer daily history that reaches back to their first years, or does not answer.
+
 ## 10WH (10x Win Hunt)
 
 These are eight independent comparisons, ranked by the speedup on the named workload. Size rates the measured gain on that workload. Risk reflects the consequence of incorrect results and the scope of the code change. The timings describe local Windows test runs, with a mix of isolated optimized functions and application fixtures. Compare like workloads on the same machine.

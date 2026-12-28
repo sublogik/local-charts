@@ -1,6 +1,6 @@
 //! Price-axis currency. The button always names the scale that was actually drawn.
 
-use super::{ChartCard, ChartCardAction, PriceScaleMode};
+use super::{ChartCard, ChartCardAction, PriceScale, PriceScaleMode, header_buttons};
 use crate::i18n::{datetime, tr};
 use crate::model::chart::currency::{self, Conversion, DisplayCurrency, DisplayRates, FIAT};
 use crate::model::portfolio::PortfolioCurrency as Fiat;
@@ -12,6 +12,12 @@ use local_charts_market_core::calendar::civil_from_days;
 
 #[cfg(test)]
 mod tests;
+
+/// The button is kept narrow: it stands on the price axis and must not ask for a wider one.
+const FONT: f32 = 11.;
+const BEFORE: f32 = 3.;
+/// The chevron, and the gap before it.
+const AFTER: f32 = 12.;
 
 #[derive(Default, Clone, Copy)]
 enum State {
@@ -112,6 +118,21 @@ impl ChartCard {
         self.display_rates = rates;
     }
 
+    /// The currency button at the top of the price axis, where the chart has one.
+    pub(super) fn axis_currency(&self) -> Option<AxisCurrency> {
+        (!self.preview && self.scale_menu && self.currency.visible()).then_some(self.currency)
+    }
+
+    /// The highest a price may be written on the axis: under the currency button, which stands
+    /// on a right-hand axis, and else the plot's own top.
+    pub(super) fn axis_labels_top(&self, plot: Rect, scale: &PriceScale) -> f32 {
+        if self.axis_currency().is_some() && !self.appearance.canvas.scale_left {
+            scale.top.clamp(plot.top(), plot.bottom().max(plot.top()))
+        } else {
+            plot.top()
+        }
+    }
+
     pub(crate) fn display_currency(&self) -> DisplayCurrency {
         self.appearance.display_currency
     }
@@ -139,7 +160,7 @@ impl AxisCurrency {
         kit::galley(
             ui,
             &self.words(),
-            12.,
+            FONT,
             kit::MEDIUM,
             theme::text_primary(),
             f32::INFINITY,
@@ -147,7 +168,8 @@ impl AxisCurrency {
         .size()
         .x
         .ceil()
-            + 25.
+            + BEFORE
+            + AFTER
     }
 
     pub(super) fn show(
@@ -162,7 +184,19 @@ impl AxisCurrency {
         } else {
             ink
         };
-        let (rect, button) = ui.allocate_exact_size(vec2(self.width(ui), 20.), Sense::click());
+        // On the title's line, however tall the header is.
+        let size = vec2(self.width(ui), 20.);
+        let (rect, button) = ui
+            .allocate_ui_with_layout(
+                vec2(size.x, ui.available_height()),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.;
+                    ui.add_space(header_buttons::TITLE_LINE - size.y / 2.);
+                    ui.allocate_exact_size(size, Sense::click())
+                },
+            )
+            .inner;
         let button = crate::ui::accessibility::label(button, tr!("Price scale currency"))
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&button));
@@ -170,15 +204,15 @@ impl AxisCurrency {
             ui.painter()
                 .rect_filled(rect, 4., color.gamma_multiply(0.12));
         }
-        let text = kit::galley(ui, &self.words(), 12., kit::MEDIUM, color, f32::INFINITY);
+        let text = kit::galley(ui, &self.words(), FONT, kit::MEDIUM, color, f32::INFINITY);
         ui.painter().galley(
-            pos2(rect.left() + 5., rect.center().y - text.size().y / 2.),
+            pos2(rect.left() + BEFORE, rect.center().y - text.size().y / 2.),
             text,
             color,
         );
         icons::paint(
             ui.painter(),
-            Rect::from_center_size(rect.right_center() - vec2(9., 0.), vec2(10., 10.)),
+            Rect::from_center_size(rect.right_center() - vec2(6., 0.), vec2(8., 8.)),
             Icon::ChevronDown,
             color,
         );

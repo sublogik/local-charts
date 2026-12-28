@@ -92,6 +92,12 @@ impl AlertsWindow {
         })
     }
 
+    /// Puts the price-alert editor on `alert`.
+    pub(super) fn edit(&self, alert: crate::model::alert::PriceAlert) {
+        lock(&self.state).editor =
+            Some(PriceAlertEditorState::new(alert.asset.clone(), Some(alert)));
+    }
+
     pub(super) fn set_error(&self, error: String) {
         lock(&self.state).action_error = Some(error);
     }

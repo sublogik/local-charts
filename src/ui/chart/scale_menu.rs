@@ -4,11 +4,9 @@ use crate::i18n::{tr, tr_c};
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::ui::icons::{self, Icon};
 use crate::ui::{accessibility, theme};
-use eframe::egui::{
-    Align2, Color32, CursorIcon, FontId, Id, Painter, Pos2, Rect, Role, Sense, Ui, Vec2,
-};
+use eframe::egui::{Align2, Color32, CursorIcon, FontId, Id, Pos2, Rect, Role, Sense, Ui, Vec2};
 
-const BUTTON: f32 = 20.0;
+const BUTTON: f32 = 16.0;
 /// Space kept between the button and the axes' lines.
 const MARGIN: f32 = 2.0;
 /// The corner is left empty below this: the button would crowd the axes.
@@ -39,27 +37,22 @@ pub enum Pick {
 }
 
 const AUTO_FONT: f32 = 10.5;
+/// The least room the Auto toggle takes: its one-letter label.
+const AUTO_MIN: f32 = 14.0;
 
 fn auto_label() -> &'static str {
     tr_c!("price scale button", "Auto")
 }
 
-/// Reserve both hit areas when laying out the price labels. Sessions keep
-/// their own width next to the plot. Neither button covers a time label.
-pub fn width(painter: &Painter) -> f32 {
-    let label = painter.layout_no_wrap(
-        auto_label().to_owned(),
-        FontId::proportional(AUTO_FONT),
-        Color32::WHITE,
-    );
-    label.size().x.ceil() + 8.0 + BUTTON + 2.0 * MARGIN
-}
+/// The least both buttons need. The prices decide how wide the axis is, so the toggle asks only
+/// for its short label and spells out "Auto" where the prices leave room for it.
+pub const WIDTH: f32 = AUTO_MIN + BUTTON + 2.0 * MARGIN;
 
 /// The menu always stays on the outside edge. If space runs out during a
 /// resize, leave the complete menu accessible even without its shortcut.
 pub(super) fn split(cell: Rect, left: bool) -> (Option<Rect>, Rect) {
     let inner = cell.shrink(MARGIN);
-    if inner.width() < BUTTON + 16.0 {
+    if inner.width() < BUTTON + AUTO_MIN {
         return (None, button_rect(cell));
     }
     let mut auto = inner;
@@ -229,7 +222,7 @@ mod tests {
         assert!(corner(plot(), flat).is_none());
         assert!(corner(Rect::from_min_size(Pos2::ZERO, Vec2::ZERO), main()).is_none());
         // Just fitting: the button shrinks with the cell, never past it.
-        let tight = Rect::from_min_max(Pos2::new(700.0, 400.0), Pos2::new(730.0, 420.0));
+        let tight = Rect::from_min_max(Pos2::new(700.0, 400.0), Pos2::new(730.0, 418.0));
         let button = button_rect(tight);
         assert!(tight.contains_rect(button));
         assert!(button.width() < BUTTON);

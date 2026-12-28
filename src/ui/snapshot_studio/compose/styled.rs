@@ -54,27 +54,9 @@ enum Mark {
     Omitted,
 }
 
-/// The title block, in `strip`, the chart's top: the market's logo (a monogram until it has one),
-/// its name in bold and `EXCHANGE · timeframe` under it, and the DegenView mark at the strip's
-/// right end when `mark` (its place, as the layout reserved it) says there is one.
-///
-/// The market's name always comes first: it is cut only when it alone is wider than the strip.
-/// The mark takes what is left, in full if it fits beside the title block, as its icon alone if
-/// only that does, and not at all otherwise.
-pub fn paint_header(
-    painter: &Painter,
-    strip: Rect,
-    mark: Option<Rect>,
-    chart: &ChartCapture,
-    style: &CanvasStyle,
-) {
-    let height = strip.height();
-    let pad = height * HEADER_PAD_SHARE;
-    let diameter = height * HEADER_LOGO_SHARE;
-    let logo = Rect::from_min_size(
-        pos2(strip.min.x + pad, strip.center().y - diameter / 2.0),
-        vec2(diameter, diameter),
-    );
+/// The market's logo in `logo`, or its monogram until it has one.
+pub fn paint_logo(painter: &Painter, logo: Rect, chart: &ChartCapture, style: &CanvasStyle) {
+    let diameter = logo.width();
     match chart.logo() {
         Some(Logo::Image(image)) => {
             paint_round_image(
@@ -116,6 +98,30 @@ pub fn paint_header(
             Some(BOLD),
         ),
     }
+}
+
+/// The title block, in `strip`, the chart's top: the market's logo (a monogram until it has one),
+/// its name in bold and `EXCHANGE · timeframe` under it, and the DegenView mark at the strip's
+/// right end when `mark` (its place, as the layout reserved it) says there is one.
+///
+/// The market's name always comes first: it is cut only when it alone is wider than the strip.
+/// The mark takes what is left, in full if it fits beside the title block, as its icon alone if
+/// only that does, and not at all otherwise.
+pub fn paint_header(
+    painter: &Painter,
+    strip: Rect,
+    mark: Option<Rect>,
+    chart: &ChartCapture,
+    style: &CanvasStyle,
+) {
+    let height = strip.height();
+    let pad = height * HEADER_PAD_SHARE;
+    let diameter = height * HEADER_LOGO_SHARE;
+    let logo = Rect::from_min_size(
+        pos2(strip.min.x + pad, strip.center().y - diameter / 2.0),
+        vec2(diameter, diameter),
+    );
+    paint_logo(painter, logo, chart, style);
 
     let left = logo.max.x + height * HEADER_GAP_SHARE;
     let room = (strip.max.x - pad - left).max(1.0);

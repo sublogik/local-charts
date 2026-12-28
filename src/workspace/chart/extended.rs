@@ -122,7 +122,7 @@ impl Chart {
     fn confirmed_regular_close(&self, now_ms: i64) -> Option<(i64, f64)> {
         let end = session::traded_until(now_ms);
         if !self.shown_session.is_regular()
-            || self.partial
+            || self.partial.is_some()
             || self.data_as_of_ms? < end
             || self.provided_ms? < end
         {

@@ -16,6 +16,7 @@ mod chart;
 mod layout;
 mod styled;
 mod surround;
+mod title;
 
 use super::capture::Capture;
 use crate::i18n::tr;

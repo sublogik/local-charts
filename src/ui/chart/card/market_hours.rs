@@ -282,7 +282,7 @@ fn popover(
     );
     let hint = if continuous {
         tr!(
-            "The current candle refreshes periodically. For streaming quotes, choose a dated contract."
+            "Follows the front contract through each roll"
         )
     } else if hours == Hours::Continuous {
         tr!("Trades around the clock. Feed availability may vary.")

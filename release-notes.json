@@ -1,6 +1,96 @@
 {
   "versions": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Interactive Brokers charts move with every live price, several times a second, instead of every 5 to 30 seconds.",
+            "de": "Charts von Interactive Brokers bewegen sich mit jedem Live-Preis, mehrmals pro Sekunde, statt nur alle 5 bis 30 Sekunden.",
+            "es": "Los gráficos de Interactive Brokers se mueven con cada precio en vivo, varias veces por segundo, en lugar de cada 5 a 30 segundos.",
+            "hi": "Interactive Brokers के चार्ट अब हर लाइव कीमत के साथ, एक सेकंड में कई बार चलते हैं, न कि हर 5 से 30 सेकंड में।",
+            "pl": "Wykresy Interactive Brokers poruszają się z każdą ceną na żywo, kilka razy na sekundę, a nie co 5–30 sekund.",
+            "ru": "Графики Interactive Brokers движутся с каждой живой ценой, несколько раз в секунду, а не раз в 5–30 секунд.",
+            "zh": "Interactive Brokers 图表随每个实时价格变动，每秒数次，而不再是每 5 到 30 秒一次。",
+            "zh-Hant": "Interactive Brokers 圖表隨每個即時價格變動，每秒數次，而不再是每 5 到 30 秒一次。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "24-hour Interactive Brokers charts show their daytime candles right away and add the overnight ones when they arrive.",
+            "de": "24-Stunden-Charts von Interactive Brokers zeigen ihre Tageskerzen sofort und ergänzen die Nachtkerzen, sobald sie eintreffen.",
+            "es": "Los gráficos de 24 horas de Interactive Brokers muestran enseguida las velas diurnas y añaden las nocturnas cuando llegan.",
+            "hi": "Interactive Brokers के 24 घंटे वाले चार्ट दिन की कैंडल तुरंत दिखाते हैं और रात की कैंडल आते ही जोड़ देते हैं।",
+            "pl": "Całodobowe wykresy Interactive Brokers od razu pokazują świece dzienne, a nocne dodają, gdy tylko nadejdą.",
+            "ru": "Круглосуточные графики Interactive Brokers сразу показывают дневные свечи и добавляют ночные, как только те приходят.",
+            "zh": "Interactive Brokers 的 24 小时图表会立即显示日间 K 线，并在夜盘 K 线到达后补上。",
+            "zh-Hant": "Interactive Brokers 的 24 小時圖表會立即顯示日間 K 線，並在夜盤 K 線送達後補上。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "A chart is marked with a D when your Interactive Brokers login only gets that market late.",
+            "de": "Ein Chart trägt ein D, wenn dein Interactive-Brokers-Login diesen Markt nur verzögert erhält.",
+            "es": "Un gráfico lleva una D cuando tu cuenta de Interactive Brokers solo recibe ese mercado con retraso.",
+            "hi": "जब आपके Interactive Brokers लॉगिन को कोई मार्केट देर से मिलता है, तो उसके चार्ट पर D दिखता है।",
+            "pl": "Wykres jest oznaczony literą D, gdy login Interactive Brokers otrzymuje dany rynek z opóźnieniem.",
+            "ru": "График помечается буквой D, если ваш логин Interactive Brokers получает этот рынок с задержкой.",
+            "zh": "如果你的 Interactive Brokers 登录只能延迟获取某个市场，其图表会标上 D。",
+            "zh-Hant": "如果你的 Interactive Brokers 登入只能延遲取得某個市場，其圖表會標上 D。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "An alert that fires shows a card with the market's logo, the level it crossed, the price now and its latest move, with links to open the chart or edit the alert.",
+            "de": "Ein ausgelöster Alarm zeigt eine Karte mit dem Logo des Marktes, der durchbrochenen Marke, dem aktuellen Preis und der jüngsten Bewegung sowie Links zum Chart und zum Bearbeiten des Alarms.",
+            "es": "Una alerta que se activa muestra una tarjeta con el logotipo del mercado, el nivel cruzado, el precio actual y su último movimiento, con enlaces para abrir el gráfico o editar la alerta.",
+            "hi": "अलर्ट बजने पर एक कार्ड दिखता है जिसमें मार्केट का लोगो, पार हुआ स्तर, मौजूदा कीमत और हाल की चाल होती है, साथ ही चार्ट खोलने या अलर्ट बदलने के लिंक भी।",
+            "pl": "Uruchomiony alert pokazuje kartę z logo rynku, przebitym poziomem, bieżącą ceną i ostatnim ruchem oraz odnośnikami do wykresu i edycji alertu.",
+            "ru": "Сработавшее оповещение показывает карточку с логотипом рынка, пересечённым уровнем, текущей ценой и последним движением, а также ссылками на график и изменение оповещения.",
+            "zh": "提醒触发时会显示一张卡片，包含市场标志、穿越的价位、当前价格和最近走势，并可直接打开图表或编辑提醒。",
+            "zh-Hant": "提醒觸發時會顯示一張卡片，包含市場標誌、穿越的價位、目前價格和最近走勢，並可直接開啟圖表或編輯提醒。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Copied and saved pictures show each chart's symbol, interval and change above it.",
+            "de": "Kopierte und gespeicherte Bilder zeigen über jedem Chart Symbol, Intervall und Veränderung.",
+            "es": "Las imágenes copiadas y guardadas muestran sobre cada gráfico su símbolo, intervalo y variación.",
+            "hi": "कॉपी की गई और सहेजी गई तस्वीरों में हर चार्ट के ऊपर उसका सिंबल, अंतराल और बदलाव दिखता है।",
+            "pl": "Skopiowane i zapisane obrazy pokazują nad każdym wykresem jego symbol, interwał i zmianę.",
+            "ru": "На скопированных и сохранённых изображениях над каждым графиком указаны символ, интервал и изменение.",
+            "zh": "复制和保存的图片会在每个图表上方显示其代码、周期和涨跌幅。",
+            "zh-Hant": "複製和儲存的圖片會在每個圖表上方顯示其代號、週期和漲跌幅。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Charts no longer shift up and down as you move the pointer across them.",
+            "de": "Charts verschieben sich nicht mehr nach oben und unten, wenn Sie den Mauszeiger darüber bewegen.",
+            "es": "Los gráficos ya no se desplazan arriba y abajo al mover el puntero sobre ellos.",
+            "hi": "चार्ट पर पॉइंटर घुमाने से चार्ट अब ऊपर-नीचे नहीं खिसकते।",
+            "pl": "Wykresy nie przesuwają się już w górę i w dół podczas poruszania po nich wskaźnikiem.",
+            "ru": "Графики больше не сдвигаются вверх и вниз, когда вы водите по ним указателем.",
+            "zh": "在图表上移动指针时，图表不再上下跳动。",
+            "zh-Hant": "在圖表上移動指標時，圖表不再上下跳動。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-28",
       "changes": [

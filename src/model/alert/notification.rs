@@ -37,19 +37,54 @@ pub fn banners_enabled(settings: &AlertNotificationSettings) -> bool {
     settings.delivery_enabled && settings.in_app_banners_enabled
 }
 
-/// "BTC price alert" / "Delayed BTC price alert" for one that was seen late.
+/// What the price did: "Crossed above $70,000.00". Only a price standing exactly on the level,
+/// which does not say which way it came, is "Reached".
+pub fn crossing(event: &AlertTriggerEvent) -> String {
+    let price = event.format_price(event.target);
+    if event.observed_value > event.target {
+        tr!("Crossed above {price}", price = price)
+    } else if event.observed_value < event.target {
+        tr!("Crossed below {price}", price = price)
+    } else {
+        tr!("Reached {price}", price = price)
+    }
+}
+
+/// "BTC crossed above $70,000.00" / "Delayed BTC price alert" for one that was seen late.
 pub fn price_alert_title(event: &AlertTriggerEvent) -> String {
     let symbol = &event.asset.symbol;
     if event.origin == AlertEventOrigin::CatchUp {
         tr!("Delayed {symbol} price alert", symbol = symbol)
     } else {
-        tr!("{symbol} price alert", symbol = symbol)
+        let price = event.format_price(event.target);
+        if event.observed_value > event.target {
+            tr!(
+                "{symbol} crossed above {price}",
+                symbol = symbol,
+                price = price
+            )
+        } else if event.observed_value < event.target {
+            tr!(
+                "{symbol} crossed below {price}",
+                symbol = symbol,
+                price = price
+            )
+        } else {
+            tr!("{symbol} reached {price}", symbol = symbol, price = price)
+        }
     }
 }
 
-/// "Reached $70,000.00".
+/// "Now $70,050.00"; a late one says what was crossed, since its price has moved on.
 pub fn price_alert_body(event: &AlertTriggerEvent) -> String {
-    tr!("Reached {price}", price = event.format_price(event.target))
+    if event.origin == AlertEventOrigin::CatchUp {
+        crossing(event)
+    } else {
+        tr!(
+            "Now {price}",
+            price = event.format_price(event.observed_value)
+        )
+    }
 }
 
 /// The price alert's notification. A trigger that plays its own sound (`event.sound`, decided when
@@ -197,11 +232,13 @@ mod tests {
     fn a_price_alert_says_what_fired_and_at_what_level() {
         let settings = AlertNotificationSettings::default();
         let content = price_alert_content(&event(AlertEventOrigin::Live), &settings);
-        assert_eq!(content.title, "BTC price alert");
-        assert_eq!(
-            content.body, "Reached $70,000.00",
-            "the target, not the overshoot"
-        );
+        assert_eq!(content.title, "BTC crossed above $70,000.00");
+        assert_eq!(content.body, "Now $70,050.00");
+        let mut fell = event(AlertEventOrigin::Live);
+        fell.observed_value = 69_990.0;
+        assert_eq!(price_alert_title(&fell), "BTC crossed below $70,000.00");
+        fell.observed_value = fell.target;
+        assert_eq!(price_alert_title(&fell), "BTC reached $70,000.00");
         assert_eq!(content.identifier, "42");
         assert!(content.sound);
         assert_eq!(
@@ -220,6 +257,7 @@ mod tests {
             &AlertNotificationSettings::default(),
         );
         assert_eq!(content.title, "Delayed BTC price alert");
+        assert_eq!(content.body, "Crossed above $70,000.00");
     }
 
     /// A trigger that carries its own sound replaces the notification's chime; one without keeps

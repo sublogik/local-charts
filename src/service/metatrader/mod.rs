@@ -127,6 +127,9 @@ pub enum Opening {
     Kept,
     /// The newest few, as the terminal has them now.
     Newest,
+    /// The day session of a 24-hour chart whose nights are still on their way: holes between the
+    /// candles, so nothing is computed from them for an alert.
+    DaySession,
 }
 
 /// Connects to the terminal at the path, or to the only one running when it is empty.

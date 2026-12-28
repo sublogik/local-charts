@@ -73,8 +73,8 @@ with what is known of their arrival.
 
 - Plot reaches the card's top edge; the header (logo, symbol, timeframe, change) is drawn over it
   after the body in `workspace/grid/mod.rs`, via `ChartCard::set_top_inset`. It is one row
-  (`ChartCard::header_height`), two where the change wraps under the title or a CoinMarketCap index
-  series writes its value there. A "Latest" gauge card (`card::body::draws_gauge`) writes its
+  (`ChartCard::header_height`), two only where a CoinMarketCap index series writes its value under
+  the title. Its height never depends on the bar under the crosshair, which would move the chart. A "Latest" gauge card (`card::body::draws_gauge`) writes its
   reading itself, in the plot below the header (`ChartCard::paint_gauge`), so its header does not.
   The header shows no price: the axis tag and the values line do.
   `PriceScale.top`/`height` start below it (`view`'s `top_inset`): bars clear it by default, may be
@@ -94,7 +94,8 @@ with what is known of their arrival.
 - After the title comes one bar's change (`card/legend_change.rs`), as TradingView's legend reads
   it (measured 2026-12-03): close against the previous bar's close, `+7.60 (+2.94%)`, for the bar
   under the crosshair and else the last one; a bar that did not move has no sign. Where the title
-  row cannot hold all of it, it wraps under the title. Prediction markets and
+  row cannot hold all of it, it is the percent alone, and nothing where that does not fit either.
+  It never wraps. Prediction markets and
   indices show the percent alone, and a chart of several outcomes shows the leading one's.
 - Where the plot draws bars, its colour is the one that bar is drawn in, not the change's sign:
   `SeriesFrame::tint` shares the painters' own rules (`barcolor()`, the type's colours). On a line

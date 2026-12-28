@@ -36,6 +36,9 @@ const OCC_TAIL: usize = 15;
 const OPTION_REACH: usize = 3;
 /// How long the first answer of a request may take.
 const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
+/// The same on the overnight venue. It answers a few requests at a time, so the last of eight
+/// charts waits for the others; giving up sooner loses its place and asks for everything again.
+const FIRST_NIGHT_WITHIN: Duration = Duration::from_secs(45);
 /// How long a kept request stays when no chart asks for it.
 const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// How long a kept request may say nothing while the market is open before it is asked again. The
@@ -47,7 +50,7 @@ const QUIET: Duration = Duration::from_secs(60);
 const KEPT: usize = 40;
 
 /// Effective kept live-stream cap after reserving capacity for another app sharing the IBKR account.
-fn kept_limit(reserved_lines: usize) -> usize {
+pub(super) fn kept_limit(reserved_lines: usize) -> usize {
     KEPT.saturating_sub(reserved_lines / 2).clamp(10, KEPT)
 }
 
@@ -199,7 +202,9 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
     let size = bar_size(request.length)?;
     let reserve = || {
         gateway.meter.check(Kind::History)?;
-        gateway.history_pace.wait(request.ticker, request.length, request.before_ms);
+        gateway
+            .history_pace
+            .wait(request.ticker, request.length, request.before_ms);
         Ok(())
     };
     let mut contract = contract(request.ticker);
@@ -547,7 +552,9 @@ fn ask(
     live_key: LiveKey,
 ) -> Result<Vec<Bar>, Error> {
     gateway.meter.check(Kind::Live)?;
-    gateway.history_pace.wait(request.ticker, request.length, request.before_ms);
+    gateway
+        .history_pace
+        .wait(request.ticker, request.length, request.before_ms);
     let wanted = request.count.max(1);
     let opened = Instant::now();
     let ((subscription, owner, owner_stamp), request_guard) =
@@ -568,6 +575,11 @@ fn ask(
         })?;
     let address = gateway.address();
     let asked = Instant::now();
+    let patience = if request.feed == BarFeed::Overnight {
+        FIRST_NIGHT_WITHIN
+    } else {
+        FIRST_ANSWER_WITHIN
+    };
     let first = loop {
         // In slices, so that a program that quits meanwhile is noticed.
         match subscription.next_timeout(Duration::from_secs(2)) {
@@ -580,10 +592,16 @@ fn ask(
                 return Err(gateway.meter.record(wire_error(error, || address.clone())));
             }
             None if !gateway.is_up() => return Err(Error::NotRunning(address)),
-            None if asked.elapsed() >= FIRST_ANSWER_WITHIN => return Err(Error::TimedOut),
+            None if asked.elapsed() >= patience => {
+                #[cfg(test)]
+                super::pacing::trace("stream SILENT", request, asked.elapsed());
+                return Err(Error::TimedOut);
+            }
             None => {}
         }
     };
+    #[cfg(test)]
+    super::pacing::trace("stream answered", request, asked.elapsed());
     let live = Arc::new(Live {
         opened,
         owner_stamp,
@@ -815,7 +833,9 @@ fn older(
 ) -> Result<Vec<Bar>, Error> {
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
-    let (data, _count) = gateway.dispatch(Kind::History, |client| {
+    #[cfg(test)]
+    let asked = Instant::now();
+    let answer = gateway.dispatch(Kind::History, |client| {
         client
             .historical_data(contract, size)
             .duration(duration_for(
@@ -828,7 +848,18 @@ fn older(
             .what_to_show(what_to_show(request.ticker))
             .trading_hours(trading_hours_for(request.ticker, request.feed))
             .fetch()
-    })?;
+    });
+    #[cfg(test)]
+    super::pacing::trace(
+        if answer.is_ok() {
+            "page answered"
+        } else {
+            "page FAILED"
+        },
+        request,
+        asked.elapsed(),
+    );
+    let (data, _count) = answer?;
     Ok(data.bars.iter().filter_map(bar).collect())
 }
 

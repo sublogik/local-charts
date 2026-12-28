@@ -137,7 +137,7 @@ impl ChartWorkspace {
             .map(|range| (range.from_ms, range.to_ms));
         let mut logs_picked: Option<(i64, i64)> = None;
         let shared_timeframe = self.shared_timeframe;
-        let closable = self.charts.len() > 1;
+        let beside_others = self.charts.len() > 1;
         let replay_active = self.replay.is_active();
         let mut replay_picked: Option<(u64, i64)> = None;
         // Linked navigation needs another chart to follow.
@@ -440,7 +440,7 @@ impl ChartWorkspace {
                             ),
                         );
                         chart.chart.set_top_inset(padding + header_rect.height());
-                        chart.chart.set_closable(closable);
+                        chart.chart.set_beside_others(beside_others);
                         let selected = selected_drawing
                             .as_ref()
                             .filter(|(chart, _)| *chart == chart_id)

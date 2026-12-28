@@ -412,7 +412,7 @@ impl ChartCard {
                 }
             }
             let corner = if self.scale_menu {
-                scale_menu::width(painter)
+                scale_menu::WIDTH
                     + self
                         .session_button(data.symbol, data.source)
                         .map_or(0.0, |button| session_menu::width(painter, &button) + 2.0)

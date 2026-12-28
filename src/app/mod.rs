@@ -108,6 +108,8 @@ enum AppAction {
     /// Open Settings on the Pine Studio page, where the editor's themes are.
     OpenEditorThemeSettings,
     OpenAlerts,
+    /// "Edit alert" on the card of a price alert that fired.
+    EditPriceAlert(crate::model::alert::AlertId),
     /// Show a stock's financials.
     OpenFinancials(
         local_charts_market_core::InstrumentId,

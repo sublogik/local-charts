@@ -21878,11 +21878,7 @@ msgid "Search fonts"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
 msgstr ""
 
 #: src/ui/workspace/help/navigation.rs
@@ -25191,10 +25187,12 @@ msgid "The corner the arc is centred on"
 msgstr ""
 
 #: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr ""
+
+#: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
+msgid "Follows the front contract through each roll"
 msgstr ""
 
 #: src/ui/settings/data_sources/mod.rs
@@ -32510,10 +32508,22 @@ msgid "{symbol} on {venue}"
 msgstr ""
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
+msgid "Crossed above {price}"
 msgstr ""
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr ""
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr ""
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr ""
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr ""
 

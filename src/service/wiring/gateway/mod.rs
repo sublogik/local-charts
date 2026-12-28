@@ -28,8 +28,12 @@ mod options;
 mod pacing;
 mod recovery;
 mod scanner;
+mod ticks;
 
 pub(crate) use recovery::ChartLink;
+pub(crate) use ticks::LiveFeed;
+#[cfg(test)]
+pub(crate) use ticks::LivePrice;
 use recovery::Stamp;
 
 pub use activity::Activity;
@@ -87,6 +91,7 @@ pub struct TwsGateway {
     directory: Mutex<lookup::Directory>,
     daily: daily::Pages,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
+    lines: ticks::Lines,
     meter: Meter,
     // Serialize chains separately from watchlists and live chart requests.
     option_batch: Mutex<()>,
@@ -113,6 +118,7 @@ impl TwsGateway {
 
     fn stop_live(&self) {
         self.daily.clear();
+        self.lines.stop();
         for (_, live) in lock(&self.live).drain() {
             live.stop();
         }
@@ -154,6 +160,16 @@ impl TwsGateway {
 
     fn wanted(&self) -> Connection {
         self.pinned.clone().unwrap_or_else(config::current)
+    }
+
+    /// The live price of `ticker` for the tab `reader`; see [`ticks::feed`].
+    pub(crate) fn live_feed(
+        self: &Arc<Self>,
+        ticker: &str,
+        reader: u64,
+        wake: impl FnOnce() -> crate::service::notify::Notify,
+    ) -> LiveFeed {
+        ticks::feed(self, ticker, reader, wake)
     }
 
     /// The connection, made if there is none or the setting changed.

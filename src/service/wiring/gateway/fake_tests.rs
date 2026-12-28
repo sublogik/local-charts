@@ -919,7 +919,10 @@ fn repeated_requests_for_the_same_intraday_window_are_spaced_apart() {
     let (fake, gateway) = rig();
     for _ in 0..3 {
         gateway
-            .bars(&BarsRequest { before_ms: Some(MIDSESSION * 1_000), ..newest("AAPL", Timeframe::MINUTE_30, 5) })
+            .bars(&BarsRequest {
+                before_ms: Some(MIDSESSION * 1_000),
+                ..newest("AAPL", Timeframe::MINUTE_30, 5)
+            })
             .expect("bars");
     }
     let asked = fake.requests_of("historical");
@@ -1530,30 +1533,47 @@ fn eight_daily_charts(latency: Duration) {
     gateway.patience.now_ms = || MIDSESSION * 1_000;
     let gateway = Arc::new(gateway);
     let symbols = [
-        "AAPL", "MSFT", "BRK.B", "SPY",
-        "000660@KRX.KRW.135790", "RY@TSE.CAD.135791",
-        "AAPL@MEXI.MXN.38709041", "ZQXH7@IBIS.EUR.986456",
+        "AAPL",
+        "MSFT",
+        "BRK.B",
+        "SPY",
+        "000660@KRX.KRW.135790",
+        "RY@TSE.CAD.135791",
+        "AAPL@MEXI.MXN.38709041",
+        "ZQXH7@IBIS.EUR.986456",
     ];
     let run = |phase: &str, symbols: &[&'static str], tf: Timeframe| {
         let before = fake.requests_of("historical").len();
         let start = Instant::now();
-        let jobs: Vec<_> = symbols.iter().map(|&symbol| {
-            let gateway = gateway.clone();
-            start_for(DataSource::Ibkr, None, move || {
-                let scheduled = start.elapsed();
-                let bars = gateway.bars(&newest(symbol, tf, 300))
-                    .unwrap_or_else(|e| panic!("{symbol}: {e:?}"));
-                assert!(!bars.is_empty(), "{symbol}");
-                assert!(bars.windows(2).all(|w| start_ms(&w[0]) < start_ms(&w[1])));
-                (start.elapsed(), scheduled)
+        let jobs: Vec<_> = symbols
+            .iter()
+            .map(|&symbol| {
+                let gateway = gateway.clone();
+                start_for(DataSource::Ibkr, None, move || {
+                    let scheduled = start.elapsed();
+                    let bars = gateway
+                        .bars(&newest(symbol, tf, 300))
+                        .unwrap_or_else(|e| panic!("{symbol}: {e:?}"));
+                    assert!(!bars.is_empty(), "{symbol}");
+                    assert!(bars.windows(2).all(|w| start_ms(&w[0]) < start_ms(&w[1])));
+                    (start.elapsed(), scheduled)
+                })
             })
-        }).collect();
-        let mut times: Vec<_> = jobs.into_iter().map(|job| job.wait().expect("history")).collect();
+            .collect();
+        let mut times: Vec<_> = jobs
+            .into_iter()
+            .map(|job| job.wait().expect("history"))
+            .collect();
         times.sort();
-        let calls = fake.requests_of("historical").len()-before;
-        eprintln!("charts {phase}: n={} first={:.2?} median={:.2?} last={:.2?} latest_start={:.2?} wire={calls}",
-            times.len(), times[0].0, times[(times.len()-1)/2].0, times.last().unwrap().0,
-            times.iter().map(|x| x.1).max().unwrap());
+        let calls = fake.requests_of("historical").len() - before;
+        eprintln!(
+            "charts {phase}: n={} first={:.2?} median={:.2?} last={:.2?} latest_start={:.2?} wire={calls}",
+            times.len(),
+            times[0].0,
+            times[(times.len() - 1) / 2].0,
+            times.last().unwrap().0,
+            times.iter().map(|x| x.1).max().unwrap()
+        );
         calls
     };
     assert_eq!(run("cold", &symbols, Timeframe::DAY_1), 8);
@@ -1561,4 +1581,71 @@ fn eight_daily_charts(latency: Duration) {
     assert_eq!(run("change", &symbols[..1], Timeframe::MINUTE_5), 1);
     assert_eq!(run("second change", &symbols[1..2], Timeframe::MINUTE_5), 1);
     assert_eq!(run("shared", &["SPY"; 8], Timeframe::MINUTE_5), 1);
+}
+
+#[test]
+fn every_chart_of_a_market_shares_one_live_price_and_a_continuous_future_follows_its_front_contract()
+ {
+    use crate::service::notify::Notify;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    const ROOT: &str = "MES@CME.USD.CONTFUT.711280073";
+    let (fake, gateway) = rig();
+    let gateway = Arc::new(gateway);
+    let told = Arc::new(AtomicUsize::new(0));
+    let ask = |ticker: &str, reader: u64| {
+        let told = Arc::clone(&told);
+        gateway.live_feed(ticker, reader, move || {
+            Notify::new(move || {
+                told.fetch_add(1, Ordering::SeqCst);
+            })
+        })
+    };
+    // It never makes the connection itself.
+    assert_eq!(ask("AAPL", 1), super::LiveFeed::default());
+    assert!(fake.requests_of("market-data").is_empty());
+    gateway.check().expect("connected");
+    for ticker in ["AAPL", ROOT] {
+        let begun = Instant::now();
+        let feed = loop {
+            // Two tabs, one line.
+            let _ = ask(ticker, 1);
+            let feed = ask(ticker, 2);
+            if feed.price.is_some() || begun.elapsed() > Duration::from_secs(10) {
+                break feed;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(feed.price.is_some_and(|live| live.price > 0.0), "{ticker}");
+        assert!(!feed.delayed);
+    }
+    assert_eq!(fake.requests_of("market-data").len(), 2);
+    assert_eq!(gateway.lines.open(), 2);
+    assert!(told.load(Ordering::SeqCst) >= 2, "both tabs are told");
+    // The bars' connection going away takes the lines with it.
+    gateway.stop_live();
+    let begun = Instant::now();
+    while fake.requests_of("cancel-market-data").len() < 2 {
+        assert!(begun.elapsed() < Duration::from_secs(10), "lines close");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_market_without_live_data_is_said_to_be_late_and_gives_no_live_price() {
+    use crate::service::notify::Notify;
+    let (fake, gateway) = rig();
+    fake.options().delayed_only = true;
+    let gateway = std::sync::Arc::new(gateway);
+    gateway.check().expect("connected");
+    let begun = Instant::now();
+    loop {
+        let feed = gateway.live_feed("AAPL", 1, || Notify::new(|| {}));
+        assert_eq!(feed.price, None);
+        if feed.delayed && begun.elapsed() > Duration::from_millis(500) {
+            break;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(10), "it says so");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }

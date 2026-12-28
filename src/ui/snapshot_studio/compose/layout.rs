@@ -8,7 +8,7 @@
 //! what lies outside.
 
 use super::super::capture::LayoutCapture;
-use super::{Cards, chart, styled};
+use super::{Cards, chart, styled, title};
 use crate::model::chart::snapshot::framing::Framing;
 use crate::model::chart::snapshot::studio::StudioConfig;
 use crate::ui::chart::canvas::{CanvasStyle, Fill, paint_background};
@@ -46,11 +46,21 @@ pub fn paint<'c>(
     paint_background(&clipped, body, Fill::Solid(styled::top_color(style.fill)));
     let mut shown = Vec::new();
     for (capture, rect) in &layout.charts {
+        // The title's strip is the header's, above the chart.
+        let strip = place(Rect::from_min_max(
+            rect.min - Vec2::new(0.0, capture.title_strip()),
+            rect.right_top(),
+        ));
         let rect = place(*rect);
-        if !rect.intersects(body) {
+        let whole = strip.union(rect);
+        if !whole.intersects(body) {
             continue;
         }
         let card = cards(capture.chart_id()).ok_or(SnapshotError::Empty)?;
+        if strip.is_positive() {
+            let scale = strip.height() / capture.title_strip();
+            title::paint(&clipped, strip, scale, capture, card);
+        }
         // A label that reaches past its chart's edge is cut there, as it is on screen.
         chart::paint(
             &clipped.with_clip_rect(rect),
@@ -60,7 +70,7 @@ pub fn paint<'c>(
             config,
             &Framing::default(),
         )?;
-        shown.push(rect);
+        shown.push(whole);
     }
     dividers(&clipped, &shown, style);
     Ok(())

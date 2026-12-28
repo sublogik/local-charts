@@ -22361,10 +22361,22 @@ msgid "{symbol} on {venue}"
 msgstr "{venue} 上的 {symbol}"
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
-msgstr "{symbol} 价格提醒"
+msgid "Crossed above {price}"
+msgstr "已上穿 {price}"
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr "已下穿 {price}"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr "{symbol} 已上穿 {price}"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr "{symbol} 已下穿 {price}"
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr "{symbol} 触及 {price}"
 
@@ -29209,19 +29221,17 @@ msgid "Periodic updates"
 msgstr "定期更新"
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
-msgstr "搜索 MES 并按 Enter 打开连续合约图表。最新 K 线会定期更新。点击图表中的“连续合约”查看到期日，或输入 MESH7 选择特定合约。能否接收流式报价取决于你的 IBKR 权限。"
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgstr "搜索 MES 并按 Enter 打开连续合约图表。点击图表中的“连续合约”查看到期日，或输入 MESH7 选择特定合约。能否接收流式报价取决于你的 IBKR 权限。"
+
+#: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr "你的 Interactive Brokers 登录没有此市场的实时数据。添加对应的行情订阅即可获得实时价格。"
 
 #: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
-msgstr "当前 K 线会定期更新。如需流式报价，请选择有到期日的合约。"
+msgid "Follows the front contract through each roll"
+msgstr "每次换月时跟随近月合约"
 
 #: src/ui/chart/card/error_state.rs
 msgid "24-hour data unavailable"

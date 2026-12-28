@@ -22536,10 +22536,22 @@ msgid "{symbol} on {venue}"
 msgstr "{symbol} auf {venue}"
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
-msgstr "Preisalarm für {symbol}"
+msgid "Crossed above {price}"
+msgstr "Hat {price} überschritten"
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr "Hat {price} unterschritten"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr "{symbol} hat {price} überschritten"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr "{symbol} hat {price} unterschritten"
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr "{symbol} hat {price} erreicht"
 
@@ -29503,19 +29515,17 @@ msgid "Periodic updates"
 msgstr "Regelmäßige Aktualisierung"
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
-msgstr "Suche nach MES und drücke die Eingabetaste für den fortlaufenden Chart. Die letzte Kerze wird regelmäßig aktualisiert. Klicke im Chart auf „Fortlaufend“, um die Verfallstermine zu sehen, oder gib MESH7 für einen bestimmten Kontrakt ein. Streaming-Kurse hängen von deinen IBKR-Berechtigungen ab."
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgstr "Suche nach MES und drücke die Eingabetaste für den fortlaufenden Chart. Klicke im Chart auf „Fortlaufend“, um die Verfallstermine zu sehen, oder gib MESH7 für einen bestimmten Kontrakt ein. Streaming-Kurse hängen von deinen IBKR-Berechtigungen ab."
+
+#: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr "Dein Interactive-Brokers-Login hat für diesen Markt keine Live-Daten. Füge das passende Marktdaten-Abo hinzu, um Live-Preise zu erhalten."
 
 #: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
-msgstr "Die aktuelle Kerze wird regelmäßig aktualisiert. Wähle für Streaming-Kurse einen Kontrakt mit Verfallsdatum."
+msgid "Follows the front contract through each roll"
+msgstr "Folgt bei jedem Rollen dem Frontkontrakt"
 
 #: src/ui/chart/card/error_state.rs
 msgid "24-hour data unavailable"

@@ -304,9 +304,9 @@ impl ChartCard {
             .then_some(Calendar { grid, timeframe })
     }
 
-    /// Whether the header has a cross that asks to remove the chart.
-    pub fn set_closable(&mut self, closable: bool) {
-        self.closable = closable;
+    /// Whether the chart shares its tab with others, which its menus can then act on too.
+    pub fn set_beside_others(&mut self, beside_others: bool) {
+        self.beside_others = beside_others;
     }
 
     /// Tells the card how much of the plot's top the header covers (zero when there is none). The

@@ -934,10 +934,10 @@ fn a_stock_headers_suffix_gives_way_before_its_name_is_cut() {
 }
 
 #[test]
-fn the_headers_change_follows_the_title_and_wraps_under_it_on_a_narrow_card() {
+fn the_headers_change_stays_beside_the_title_and_shortens_on_a_narrow_card() {
     use crate::ui::render_tests::Screen;
-    // How far down the header the change stands.
-    let change_at = |width: f32| {
+    // The change as written in a card this wide, and how far down it stands.
+    let change = |width: f32| {
         let (_, output) = stock_header_frame(width, "MSFT", "Microsoft Corporation");
         assert!(
             !Screen::words(&output)
@@ -945,14 +945,24 @@ fn the_headers_change_follows_the_title_and_wraps_under_it_on_a_narrow_card() {
                 .any(|word| word.contains("266.10") && !word.contains('%')),
             "no price under the title at {width}"
         );
-        Screen::position_of(&output, "+7.60 (+2.94%)")
-            .unwrap_or_else(|| panic!("the change is lost at {width}"))
-            .y
+        ["+7.60 (+2.94%)", "+2.94%"]
+            .into_iter()
+            .find_map(|text| Some((text, Screen::position_of(&output, text)?.y)))
     };
-    assert!(
-        change_at(360.0) - change_at(900.0) > 8.0,
-        "beside the title where it fits, else on a row under it"
-    );
+    let (whole, row) = change(900.0).expect("room for all of it");
+    assert_eq!(whole, "+7.60 (+2.94%)");
+    let mut shortened = false;
+    for width in (200..900).rev().step_by(10) {
+        let Some((text, y)) = change(width as f32) else {
+            continue;
+        };
+        assert!(
+            (y - row).abs() < 0.6,
+            "{text} left the title row at {width}"
+        );
+        shortened |= text == "+2.94%";
+    }
+    assert!(shortened, "the percent alone shows at some width");
 }
 
 #[test]
@@ -1311,11 +1321,9 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
     let _restore = theme::RestoreDefaultTheme;
     let bar = candle(64_000.0, 64_348.0);
     let mut card = ChartCard::default();
-    card.set_closable(true);
     card.bar_change = BarChange::new(&bar, Some(64_000.0), theme::up());
     let candles = [bar];
-    // A wide card's header is one row; a narrow one wraps the change under the name.
-    for (width, rows) in [(500.0, 1), (230.0, 2)] {
+    for (width, whole) in [(500.0, true), (230.0, false)] {
         let mut screen = Screen::new(egui::vec2(width, 60.0));
         let mut output = None;
         for _ in 0..4 {
@@ -1341,7 +1349,7 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
                     });
             }));
         }
-        assert_eq!(card.header_wraps.get(), rows == 2, "at {width}");
+        assert_eq!(card.header_height(), HEADER_HEIGHT, "at {width}");
         let (mut handle, mut name, mut glyphs) = (Vec::new(), None, Vec::new());
         let (mut name_end, mut change_start) = (0.0_f32, None);
         for clipped in output.expect("ran").shapes {
@@ -1370,7 +1378,7 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
                 "the {what} is at {at} at {width}"
             );
         }
-        // The star follows the title; only the cross is in the corner.
+        // The star follows the title.
         let star = glyphs
             .iter()
             .min_by(|a, b| a.left().total_cmp(&b.left()))
@@ -1380,9 +1388,45 @@ fn the_headers_handle_name_and_buttons_stand_on_one_line() {
             star.right() < width - 40.0,
             "{star:?} in the corner at {width}"
         );
-        if rows == 1 {
+        if whole {
             let change = change_start.expect("the change on the title row");
             assert!(star.right() < change.x, "{star:?} after the change");
+        }
+    }
+}
+
+/// The change follows the crosshair, so its length must never decide how tall the header is: a
+/// second row that came and went moved the whole chart under the pointer.
+#[test]
+fn the_header_keeps_its_height_whatever_bar_the_pointer_is_on() {
+    use crate::ui::render_tests::Screen;
+    let _restore = theme::RestoreDefaultTheme;
+    let bars = [
+        candle(100.0, 100.0),
+        candle(100.0, 100.01),
+        candle(100.0, 23_456.78),
+    ];
+    for width in [150.0, 230.0, 280.0, 330.0, 380.0, 500.0] {
+        let mut card = ChartCard::default();
+        for change in [None].into_iter().chain(
+            bars.iter()
+                .map(|bar| BarChange::new(bar, Some(100.0), theme::up())),
+        ) {
+            card.bar_change = change;
+            Screen::new(egui::vec2(width, 60.0)).run(Vec::new(), |ui| {
+                card.header(
+                    ui,
+                    "BTC-USD",
+                    DataSource::Coinbase,
+                    &bars,
+                    false,
+                    false,
+                    &[],
+                    &mut ChartCardAction::default(),
+                    1,
+                );
+            });
+            assert_eq!(card.header_height(), HEADER_HEIGHT, "{change:?} at {width}");
         }
     }
 }

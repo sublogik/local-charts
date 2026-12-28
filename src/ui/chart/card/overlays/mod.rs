@@ -504,7 +504,8 @@ impl ChartCard {
                 _ => inside.push((y, line.color(), AxisLabel::Inside(text))),
             }
         }
-        let room = TagBand::room(plot, style, last_price_tag);
+        let labels = plot.with_min_y(self.axis_labels_top(plot, &view.scale));
+        let room = TagBand::room(labels, style, last_price_tag);
         if style.indicator_price_names || style.indicator_price_values {
             let share_edge =
                 style.indicator_price_names || axis.iter().any(|(_, _, label)| label.beside());
@@ -525,7 +526,13 @@ impl ChartCard {
         let in_the_way =
             delayed_tag.or_else(|| last_price_tag.filter(|tag| plot.x_range().contains(tag.inner)));
         let column = price_text::PriceAxis::new(plot, rect);
-        let axis = place(axis, plot, style, last_price_tag);
+        let mut axis = place(axis, labels, style, last_price_tag);
+        // Tags left where their prices are still stay out from under the currency button.
+        if labels.top() > plot.top() {
+            for tag in &mut axis {
+                tag.0 = tag.0.max(labels.top() + half);
+            }
+        }
         let inside = place(inside, plot, style, in_the_way);
         for (y, fill, label) in axis.into_iter().chain(inside) {
             let (price, name, delayed) = match label {

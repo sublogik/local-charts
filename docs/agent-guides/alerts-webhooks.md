@@ -48,7 +48,7 @@
   the sender quit; the new process raises the running window and leaves
   (`service::system::window_activation`), or starts the app.
 - Unseen count comes from `alerts.lastSeenAt`, never an event flag (snapshot replacement rewrites
-  events). `ui::alert::banner` shows over every workspace: the state is one shared `SharedAlertBanner` and each tab window paints it (an egui area stays in the viewport that drew it, and the root viewport is hidden, so painting from `update` shows nothing).
+  events). `ui::alert::banner` shows over every workspace: the state is one shared `SharedAlertBanner` and each tab window paints it (an egui area stays in the viewport that drew it, and the root viewport is hidden, so painting from `update` shows nothing). It is a card at the bottom left: a price alert's names the market, what it crossed (`notification::crossing`, read from the trigger's own price and level) and the price now, and its links go back as `BannerAction`s. Its line is `app::alert::trail`, a quarter of an hour of quotes the app already had, kept in memory and left out where there are too few or the alert is in a converted currency. The pointer on the card holds its six seconds.
 - Pine snapshots are local. Only the worker holding the Pine lease evaluates them. Use
   `PineSubscriptionHost::failure` and `data_status` on its status mirror for diagnostics.
   A stopped run retries on replay, restart or a new execution configuration. The chart and

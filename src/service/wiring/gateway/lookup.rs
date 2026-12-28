@@ -148,7 +148,7 @@ const DIRECT_TTL: Duration = Duration::from_secs(15 * 60);
 /// `DelayedLastTimestamp` string tick before finishing the quote without blocking the batch.
 const TIMESTAMP_GRACE: Duration = Duration::from_millis(150);
 /// IBKR data-advisory code indicating delayed market data is being delivered.
-const DELAYED_DATA_NOTICE: i32 = 10167;
+pub(super) const DELAYED_DATA_NOTICE: i32 = 10167;
 
 /// What the program says of a contract besides where it trades.
 #[derive(Clone)]

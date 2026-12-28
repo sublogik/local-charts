@@ -9,6 +9,7 @@ use crate::workspace::ChartWorkspace;
 use crate::workspace::chart::Chart;
 use eframe::egui;
 use local_charts_market_core::market;
+use local_charts_market_core::market::ibkr_listing;
 use local_charts_market_core::market::live::LiveMark;
 use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
@@ -106,6 +107,7 @@ impl ChartWorkspace {
         self.update_live_feeds(ctx);
         self.update_trade_feeds(ctx);
         self.apply_trades();
+        self.follow_gateway_prices(ctx);
         let now = Instant::now();
         for chart in &mut self.charts {
             let timeframe = chart.timeframe_in(shared);
@@ -329,6 +331,21 @@ impl ChartWorkspace {
         }
     }
 
+    /// Moves the forming candle of each Interactive Brokers chart with the Gateway's live price: its
+    /// bars are updated every five seconds, and a continuous future's only when asked for again.
+    fn follow_gateway_prices(&mut self, ctx: &egui::Context) {
+        let (shared, reader, now_ms) = (self.shared_timeframe, self.id, crate::clock::now_ms());
+        for chart in &mut self.charts {
+            if chart.source != DataSource::Ibkr || !chart.is_market() || chart.is_unlisted() {
+                continue;
+            }
+            let market = InstrumentId::new(chart.source, chart.symbol.as_str()).venue_symbol();
+            let feed = service::ibkr::live_feed(market.as_str(), reader, || ctx.into());
+            let timeframe = chart.timeframe_in(shared);
+            chart.follow_gateway(market.as_str(), timeframe, feed, now_ms);
+        }
+    }
+
     /// Extends the forming candle of each chart from the trades of its market, where the bar is one
     /// the venue gives in real time: a stock's IEX bar inside its regular session, never Alpaca's
     /// days, extended hours or options, whose SIP bars are delayed on a Basic account and stay
@@ -399,7 +416,75 @@ impl ChartWorkspace {
     }
 }
 
+/// How long a live price is drawn over what a refresh brings. The bars trail it by some seconds,
+/// so each refresh would step the candle back; after this they have had time to hold it too.
+const GATEWAY_PRICE_HOLDS_MS: i64 = 10_000;
+/// The same for a continuous future, whose bars are an answer that can be reused for 30 s.
+const CONTINUOUS_PRICE_HOLDS_MS: i64 = 40_000;
+
+/// Whether a trade at `at_ms` belongs to a candle of `timeframe` of the Gateway's `market`. A
+/// stock's candles of a day and longer hold its regular session alone, and the live line also
+/// brings the trades around it; a shorter candle's own grid leaves those out.
+fn counts_in_candle(market: &str, timeframe: Timeframe, at_ms: i64) -> bool {
+    use local_charts_market_core::market::bucket::Grid;
+    let regular = match ibkr_listing::parse(market).map(|listing| listing.grid()) {
+        None | Some(Grid::CboeFull) => Grid::UsEquities,
+        Some(grid) => grid,
+    };
+    timeframe.is_intraday() || !regular.is_us_session() || regular.is_trading(at_ms)
+}
+
 impl Chart {
+    fn follow_gateway(
+        &mut self,
+        market: &str,
+        timeframe: Timeframe,
+        feed: service::ibkr::LiveFeed,
+        now_ms: i64,
+    ) {
+        self.chart
+            .set_feed_delay(feed.delayed.then(|| service::ibkr::delay_of(market)));
+        let continuous = ibkr_listing::parse(market)
+            .is_some_and(|listing| listing.kind == ibkr_listing::Kind::ContinuousFuture);
+        let holds = if continuous {
+            CONTINUOUS_PRICE_HOLDS_MS
+        } else {
+            GATEWAY_PRICE_HOLDS_MS
+        };
+        let Some(live) = feed.price.filter(|live| {
+            self.data_timeframe == Some(timeframe)
+                && (0..holds).contains(&now_ms.saturating_sub(live.at_ms))
+                && counts_in_candle(market, timeframe, live.at_ms)
+        }) else {
+            return;
+        };
+        let Some(open_ms) = self.candles.last().map(|candle| candle.open_time) else {
+            return;
+        };
+        // A wick the prices drew stays when the refresh that comes next does not hold it yet.
+        let same_bar = self.grid().bucket_start_ms(timeframe, live.at_ms)
+            == self.grid().bucket_start_ms(timeframe, open_ms);
+        let (high, low) = match self.gateway_range {
+            Some((of, high, low)) if of == open_ms => (high.max(live.price), low.min(live.price)),
+            _ => (live.price, live.price),
+        };
+        if same_bar {
+            self.gateway_range = Some((open_ms, high, low));
+        }
+        let seen = Kline {
+            open_time: live.at_ms,
+            close_time: live.at_ms,
+            open: live.price,
+            high,
+            low,
+            close: live.price,
+            volume: 0.0,
+        };
+        if market::live::extend_live(self.grid(), timeframe, &mut self.candles, &seen).is_some() {
+            self.note_live_arrival(timeframe, now_ms);
+        }
+    }
+
     /// Whether this chart takes its forming candle from its market's trades on a shared socket: a
     /// stock whose bar is real time at its length (never an option, whose own quotes carry the
     /// delay, nor a crypto source, which has a socket or poll of its own), on a source that has
@@ -428,6 +513,104 @@ mod tests {
     use local_charts_market::error::{ErrorKind, ProviderError};
     use local_charts_market::venue::streams::StreamTick;
     use local_charts_market_core::market::quote::SourceQuote;
+
+    #[test]
+    fn a_gateway_price_moves_the_forming_candle_and_a_late_refresh_does_not_step_it_back() {
+        use crate::service::ibkr::{LiveFeed, LivePrice};
+        const ES: &str = "ES@CME.USD.CONTFUT.1";
+        let tf = Timeframe::MINUTE_30;
+        // Wednesday 2026-12-16, 10:30 in New York.
+        let open = 1_797_435_000_000;
+        let mut chart = Chart::blank(1, ES, DataSource::Ibkr);
+        let bars = vec![candle(open - 1_800_000, 7_440.0), candle(open, 7_445.0)];
+        chart.candles = bars.clone();
+        chart.data_timeframe = Some(tf);
+        let feed = |price: f64, at_ms: i64| LiveFeed {
+            price: Some(LivePrice { price, at_ms }),
+            delayed: false,
+        };
+        let at = open + 60_000;
+        chart.follow_gateway(ES, tf, feed(7_451.25, at), at);
+        assert_eq!(chart.candles[1].close, 7_451.25);
+        assert!(chart.candles[1].high >= 7_451.25);
+        assert_eq!(chart.candles[1].open, bars[1].open);
+        assert_eq!(chart.candles[1].volume, bars[1].volume);
+
+        // A refresh a few seconds behind the price.
+        chart.candles = bars.clone();
+        chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 3_000);
+        assert_eq!(chart.candles[1].close, 7_451.25);
+        // It dips and comes back between two refreshes: the wick stays.
+        chart.follow_gateway(ES, tf, feed(7_440.0, at + 1_000), at + 1_000);
+        chart.candles = bars.clone();
+        chart.follow_gateway(ES, tf, feed(7_451.25, at + 2_000), at + 4_000);
+        assert_eq!(chart.candles[1].low, 7_440.0);
+        assert_eq!(chart.candles[1].close, 7_451.25);
+        // The answer a continuous future's bars come from can be 30 seconds old.
+        chart.candles = bars.clone();
+        chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 29_000);
+        assert_eq!(chart.candles[1].close, 7_451.25);
+        // One long after it holds every trade there was.
+        chart.candles = bars.clone();
+        chart.follow_gateway(ES, tf, feed(7_451.25, at), at + 60_000);
+        assert_eq!(chart.candles, bars);
+        // A price of the next bar neither starts it nor changes this one.
+        let next = open + 1_800_000;
+        chart.follow_gateway(ES, tf, feed(7_460.0, next), next);
+        assert_eq!(chart.candles, bars);
+        assert_eq!(chart.chart.shown_delay(ES, DataSource::Ibkr), None);
+
+        // The account has no live data for it: said on the chart, and nothing is drawn.
+        let late = LiveFeed {
+            price: None,
+            delayed: true,
+        };
+        chart.follow_gateway(ES, tf, late, at);
+        assert_eq!(chart.candles, bars);
+        assert_eq!(
+            chart.chart.shown_delay(ES, DataSource::Ibkr),
+            Some(std::time::Duration::from_secs(600))
+        );
+        // The next market is not late because this one was.
+        chart.forget_candles();
+        assert_eq!(
+            chart.chart.shown_delay("BTCUSDT", DataSource::Binance),
+            None
+        );
+    }
+
+    #[test]
+    fn a_daily_stock_candle_takes_no_price_from_outside_the_regular_session() {
+        use crate::service::ibkr::{LiveFeed, LivePrice};
+        // Wednesday 2026-12-16: the day's candle, 10:30 and 16:30 in New York.
+        const DAY: i64 = 1_797_379_200_000;
+        const OPEN: i64 = 1_797_435_000_000;
+        const AFTER: i64 = 1_797_456_600_000;
+        const BEFORE: i64 = 1_797_427_800_000;
+        for tf in [Timeframe::DAY_1, Timeframe::WEEK_1] {
+            let mut chart = Chart::blank(1, "AAPL", DataSource::Ibkr);
+            let first = if tf == Timeframe::DAY_1 {
+                DAY
+            } else {
+                DAY - 2 * 86_400_000
+            };
+            chart.candles = vec![candle(first, 200.0)];
+            chart.data_timeframe = Some(tf);
+            let at = |at_ms| LiveFeed {
+                price: Some(LivePrice {
+                    price: 194.0,
+                    at_ms,
+                }),
+                delayed: false,
+            };
+            for outside in [BEFORE, AFTER] {
+                chart.follow_gateway("AAPL", tf, at(outside), outside);
+                assert_eq!(chart.candles[0].close, 200.0);
+            }
+            chart.follow_gateway("AAPL", tf, at(OPEN), OPEN);
+            assert_eq!(chart.candles[0].close, 194.0);
+        }
+    }
 
     #[test]
     fn eight_daily_charts_recover_on_the_wire_without_a_user_action() {

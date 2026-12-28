@@ -82,15 +82,42 @@ impl History {
 
 impl Pacing {
     pub(super) fn wait(&self, ticker: &str, length: Timeframe, end: Option<i64>) {
+        #[cfg(test)]
+        let queued = Instant::now();
         loop {
             // Sleep outside the mutex so a page for one repeated contract
             // cannot hold up an unrelated chart.
             let result = lock(&self.0).admit(ticker, length, end, Instant::now());
             match result {
-                Ok(()) => return,
+                Ok(()) => {
+                    #[cfg(test)]
+                    if std::env::var_os("LOCAL_CHARTS_TRACE_PACING").is_some() {
+                        eprintln!("held {:.0?} {ticker} {}", queued.elapsed(), length.label());
+                    }
+                    return;
+                }
                 Err(wait) => std::thread::sleep(wait),
             }
         }
+    }
+}
+
+/// Where the time of a live measurement went, printed when `LOCAL_CHARTS_TRACE_PACING` is set.
+#[cfg(test)]
+pub(super) fn trace(
+    what: &str,
+    request: &local_charts_market::ports::gateway::BarsRequest<'_>,
+    took: Duration,
+) {
+    if std::env::var_os("LOCAL_CHARTS_TRACE_PACING").is_some() {
+        eprintln!(
+            "{what} {took:.0?} {} {} {:?} x{} older={}",
+            request.ticker,
+            request.length.label(),
+            request.feed,
+            request.count,
+            request.before_ms.is_some()
+        );
     }
 }
 

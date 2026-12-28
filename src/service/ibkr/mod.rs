@@ -5,12 +5,38 @@
 //! The program holds the sign-in to Interactive Brokers; the app has no key for it.
 
 pub(crate) mod preview;
-pub(crate) use super::wiring::gateway::ChartLink;
+pub(crate) use super::wiring::gateway::{ChartLink, LiveFeed};
+#[cfg(test)]
+pub(crate) use super::wiring::gateway::LivePrice;
 pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
 use crate::store::Store;
 use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::venue::candles::CandleRequest;
+use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+
+/// The day session of a 24-hour chart. The nights are a second request on another venue, which can
+/// take many seconds to answer or never do, so the chart shows these while it waits for the rest.
+/// The stream this opens is the one the full read uses. `None` where the chart is one read.
+pub(crate) fn day_session_first(
+    symbol: &VenueSymbol,
+    tf: Timeframe,
+    count: u32,
+) -> Option<Result<Vec<Kline>, ProviderError>> {
+    if symbol.source() != DataSource::Ibkr
+        || symbol.session() != SessionMode::Hours24
+        || !tf.is_intraday()
+        || local_charts_market_core::market::ibkr_listing::parse(symbol.as_str()).is_some()
+    {
+        return None;
+    }
+    let day = symbol.clone().in_session(SessionMode::Extended);
+    Some(super::fetch_candles(&CandleRequest::latest(
+        &day,
+        tf,
+        count as usize,
+    )))
+}
 
 /// Paint the newest whole weekly or monthly buckets as soon as one history
 /// page arrives. The normal refresh can reuse this page while filling the
@@ -77,6 +103,24 @@ pub(crate) fn cached_symbols(
 /// Preloading uses an existing socket only, never a connection probe.
 pub(crate) fn connected_generation() -> Option<u64> {
     super::wiring::gateway().connected_generation()
+}
+
+/// What the Gateway sends for a market a chart of the tab `reader` shows, as it comes.
+pub(crate) fn live_feed(
+    symbol: &str,
+    reader: u64,
+    wake: impl FnOnce() -> super::notify::Notify,
+) -> LiveFeed {
+    super::wiring::gateway().live_feed(symbol, reader, wake)
+}
+
+/// How late a price is that the account has no live data for: a quarter of an hour, and ten
+/// minutes from the futures exchanges.
+pub(crate) fn delay_of(symbol: &str) -> std::time::Duration {
+    use local_charts_market_core::market::ibkr_listing::{self, Kind};
+    let futures = ibkr_listing::parse(symbol)
+        .is_some_and(|listing| matches!(listing.kind, Kind::Future | Kind::ContinuousFuture));
+    std::time::Duration::from_secs(if futures { 600 } else { 900 })
 }
 
 /// All tabs and windows share this one observation and one possible probe.

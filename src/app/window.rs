@@ -23,7 +23,8 @@ use crate::model::tab::windows::WindowId;
 use crate::native_bridge;
 use crate::service::alert::background_service::BackgroundAlertService;
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
-use crate::ui::alert::banner::SharedAlertBanner;
+use crate::model::watchlist::WatchlistInstrument;
+use crate::ui::alert::banner::{BannerAction, SharedAlertBanner};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::settings::mcp::McpSettingsInput;
@@ -255,7 +256,17 @@ fn show_window(
         env.updates.activate(&ctx);
     }
     update_sheet::show_review(&ctx, &env.updates, &update);
-    env.alert_banner.show(&ctx, super::now_ms());
+    if let Some(action) = env.alert_banner.show(&ctx, super::now_ms())
+        && let Ok(mut pending) = env.app_actions.lock()
+    {
+        pending.push(match action {
+            BannerAction::OpenChart(asset) => AppAction::OpenWatchlistInNewTab(
+                WatchlistInstrument::new(asset.instrument, asset.name, asset.symbol),
+            ),
+            BannerAction::EditAlert(id) => AppAction::EditPriceAlert(id),
+        });
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
     if focused {
         // First, so what the app has to say (a restart, a failed save, a question from a client)
         // is drawn above it.

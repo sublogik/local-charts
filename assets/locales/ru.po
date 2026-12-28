@@ -24097,10 +24097,22 @@ msgid "{symbol} on {venue}"
 msgstr "{symbol} на {venue}"
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
-msgstr "Ценовой алерт {symbol}"
+msgid "Crossed above {price}"
+msgstr "Пересечение {price} вверх"
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr "Пересечение {price} вниз"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr "{symbol}: пересечение {price} вверх"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr "{symbol}: пересечение {price} вниз"
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr "{symbol} достиг {price}"
 
@@ -31134,19 +31146,17 @@ msgid "Periodic updates"
 msgstr "Периодическое обновление"
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
-msgstr "Найдите MES и нажмите Enter, чтобы открыть непрерывный график. Последняя свеча периодически обновляется. Нажмите «Непрерывный» на графике, чтобы увидеть даты экспирации, или введите MESH7 для выбора конкретного контракта. Потоковые котировки зависят от ваших разрешений IBKR."
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgstr "Найдите MES и нажмите Enter, чтобы открыть непрерывный график. Нажмите «Непрерывный» на графике, чтобы увидеть даты экспирации, или введите MESH7 для выбора конкретного контракта. Потоковые котировки зависят от ваших разрешений IBKR."
+
+#: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr "У вашего логина Interactive Brokers нет данных в реальном времени для этого рынка. Добавьте подписку на рыночные данные, чтобы получать живые цены."
 
 #: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
-msgstr "Текущая свеча периодически обновляется. Для потоковых котировок выберите контракт с датой экспирации."
+msgid "Follows the front contract through each roll"
+msgstr "Следует за ближайшим контрактом при каждом переходе"
 
 #: src/ui/chart/card/error_state.rs
 msgid "24-hour data unavailable"

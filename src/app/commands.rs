@@ -263,6 +263,7 @@ impl LocalChartsApp {
                         host.open_webhooks();
                     }
                 }
+                AppAction::EditPriceAlert(id) => self.alerts.edit(ctx, id),
                 AppAction::OpenWatchlistInNewTab(item) => self.add_watchlist_tab(item, ctx),
                 AppAction::AddPineScript {
                     update,

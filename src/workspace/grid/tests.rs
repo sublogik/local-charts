@@ -394,17 +394,9 @@ fn removing_the_focused_chart_turns_to_the_one_beside_it() {
 }
 
 #[test]
-fn only_a_chart_with_company_has_a_cross_to_remove_it() {
-    let alone = rig(&["BTCUSDT"]);
-    assert!(!alone.labels.contains_key("Remove Chart"));
-
-    let mut beside = rig(&["BTCUSDT", "ETHUSDT"]);
-    let cross = beside.label_at("Remove Chart");
-    // Level with the star, which is where it is on a chart with no cross.
-    let star = beside.label_at("Add to watchlist");
-    assert!((cross.y - star.y).abs() < 0.1, "{cross:?} {star:?}");
-    assert!((star.y - alone.label_at("Add to watchlist").y).abs() < 0.1);
-    beside.press(cross);
-    beside.release(cross);
-    assert!(beside.workspace.removing_chart.is_some());
+fn a_market_chart_has_no_cross_alone_or_in_company() {
+    for symbols in [&["BTCUSDT"][..], &["BTCUSDT", "ETHUSDT"]] {
+        let rig = rig(symbols);
+        assert!(!rig.labels.contains_key("Remove Chart"), "{symbols:?}");
+    }
 }

@@ -95,6 +95,8 @@ pub struct ChartCapture {
     session: SessionMode,
     /// The capture's size in points: the chart's own, or the selection's.
     size: Vec2,
+    /// How tall the header over the chart was, in points: where a layout puts its title.
+    title_strip: f32,
     base: Base,
 }
 
@@ -155,6 +157,7 @@ impl ChartCapture {
             outputs,
             session: card.session(),
             size,
+            title_strip: card.title_strip(),
             base,
         })
     }
@@ -171,6 +174,11 @@ impl ChartCapture {
     /// The capture's size in points.
     pub fn size(&self) -> Vec2 {
         self.size
+    }
+
+    /// The height of the strip its title takes above it in a layout.
+    pub fn title_strip(&self) -> f32 {
+        self.title_strip
     }
 
     /// The view the capture started with.

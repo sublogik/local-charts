@@ -10,6 +10,7 @@
 
 use crate::host::snapshot::{Hosting, SnapshotHost, turn_on_a_host};
 use crate::i18n::tr;
+use crate::model::chart::snapshot::studio::StudioConfig;
 use crate::model::chart::snapshot::{self, SnapshotAction, SnapshotDimensions, SnapshotRequest};
 use crate::service::snapshot::job::{self, Outcome, Retry, SystemBackend};
 use crate::service::snapshot::providers::Destination;
@@ -18,6 +19,7 @@ use crate::service::{system::timezone, work_queue};
 use crate::ui::icons::Icon;
 use crate::ui::kit;
 use crate::ui::snapshot_studio::capture::ChartParts;
+use crate::ui::snapshot_studio::compose;
 use crate::ui::snapshot_studio::window::Export;
 use crate::ui::{SnapshotError, SnapshotFrame};
 use crate::workspace::drawing::content::snapshot_images;
@@ -310,6 +312,29 @@ impl ChartWorkspace {
             .map_err(CaptureError::Scene)
     }
 
+    /// Freezes chart `chart_id` into a scene as [`Self::capture_scene`] does, under the title its
+    /// header shows: a picture that is kept or shared says what it is of.
+    fn titled_scene(
+        &self,
+        ctx: &Context,
+        chart_id: u64,
+        options: snapshot::SnapshotOptions,
+    ) -> Result<raster::Scene, CaptureError> {
+        let index = self.chart_index(chart_id).ok_or(CaptureError::NoChart)?;
+        let capture = self.capture_titled(ctx, index, options)?;
+        compose::scene(
+            &capture,
+            &|id| self.card_of(id),
+            &StudioConfig::plain(),
+            compose::Target::Export(options.scale),
+        )
+        .map(|(scene, _)| scene)
+        .map_err(|error| match error {
+            compose::ComposeError::Chart(error) => CaptureError::Scene(error),
+            compose::ComposeError::TooLarge => CaptureError::NotLaidOut,
+        })
+    }
+
     /// Starts a picture of chart `chart_id` for an agent: the scene is frozen now, on the UI
     /// thread, and the rasterizing and PNG run on the snapshot worker. The PNG comes back through
     /// the receiver; nothing is saved, copied or uploaded, and no notice is shown. It is drawn
@@ -355,8 +380,8 @@ impl ChartWorkspace {
             action,
             options,
         } = request;
-        let (scene, _) = match self.capture_scene(ctx, chart_id, options) {
-            Ok(captured) => captured,
+        let scene = match self.titled_scene(ctx, chart_id, options) {
+            Ok(scene) => scene,
             Err(error) => {
                 // An unknown chart was always silent; the rest is worth saying.
                 if self.chart_index(chart_id).is_some() {

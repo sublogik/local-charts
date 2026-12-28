@@ -141,8 +141,11 @@ pub(super) struct Chart {
     /// The timeframe the candles held were fetched for. A timeframe chosen since is not theirs
     /// until its answer arrives, and nothing counts down a bar of a length the candles are not.
     data_timeframe: Option<Timeframe>,
+    /// The open time of the candle live Gateway prices last moved, and the highest and lowest of
+    /// them.
+    gateway_range: Option<(i64, f64, f64)>,
     /// The candles held are a first look at the history (see [`Opening`]).
-    partial: bool,
+    partial: Option<Opening>,
     /// Session restore creates every tab, but a hidden tab should not request
     /// its entire history before a frame or another consumer actually needs it.
     history_pending: bool,
@@ -282,7 +285,8 @@ impl Chart {
             data_as_of_ms: None,
             fetch_began_ms: 0,
             data_timeframe: None,
-            partial: false,
+            gateway_range: None,
+            partial: None,
             history_pending: false,
             series_publisher: None,
             series_gap_since_ms: None,
@@ -460,6 +464,8 @@ impl Chart {
         self.chart.opening_preview = None;
         self.chart.set_extended_quote(None);
         self.chart.set_broker_levels(None);
+        self.chart.set_feed_delay(None);
+        self.gateway_range = None;
         self.candles.clear();
         self.adjustment.clear();
         self.chart.set_adjusted_history(None, false);
@@ -474,7 +480,7 @@ impl Chart {
         self.loading = false;
         self.last_data_ms = None;
         self.data_timeframe = None;
-        self.partial = false;
+        self.partial = None;
         self.forget_live();
         self.reset_history();
     }
@@ -595,11 +601,12 @@ impl Chart {
         let choices = self.pm_series.clone();
         let repaint = ctx.clone();
         let holds_none = self.candles.is_empty();
-        let preview = if source == DataSource::Ibkr && choices.is_empty() && !self.adjustment.requested {
-            service::ibkr::preview::Ticket::new(&market, timeframe)
-        } else {
-            None
-        };
+        let preview =
+            if source == DataSource::Ibkr && choices.is_empty() && !self.adjustment.requested {
+                service::ibkr::preview::Ticket::new(&market, timeframe)
+            } else {
+                None
+            };
         self.chart.opening_preview = if holds_none && reload.is_none() {
             preview.as_ref().and_then(|key| key.lookup(ctx.into()))
         } else {
@@ -608,7 +615,8 @@ impl Chart {
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
-        service::work_queue::submit_for_market(source, &self.symbol, move || {
+        let awaits_nights = self.partial == Some(Opening::DaySession);
+        let job = move || {
             if !current
                 .upgrade()
                 .is_some_and(|state| state.load(Ordering::Acquire) == generation)
@@ -625,6 +633,14 @@ impl Chart {
                     && let Some(first) = service::ibkr::first_history(&market, timeframe, count)
                 {
                     first.map(|candles| (candles.into(), Some(Opening::Newest)))
+                } else if holds_none
+                    && reload.is_none()
+                    // A day session that cannot be read says nothing about the nights.
+                    && let Some(Ok(day)) =
+                        service::ibkr::day_session_first(&market, timeframe, count)
+                    && !day.is_empty()
+                {
+                    Ok((day.into(), Some(Opening::DaySession)))
                 } else {
                     fetch(count).map(|live| (live, None))
                 };
@@ -645,13 +661,21 @@ impl Chart {
             };
             if let (Some(key), Ok(fetched)) = (preview, &result)
                 && !fetched.borrowed
-                && current.upgrade().is_some_and(|state| state.load(Ordering::Acquire) == generation)
+                && fetched.opening != Some(Opening::DaySession)
+                && current
+                    .upgrade()
+                    .is_some_and(|state| state.load(Ordering::Acquire) == generation)
             {
                 key.save(&fetched.candles, fetched.provided_ms);
             }
             let _ = sender.send(result);
             repaint.request_repaint();
-        });
+        };
+        if awaits_nights {
+            service::work_queue::submit_for_nights(job);
+        } else {
+            service::work_queue::submit_for_market(source, &self.symbol, job);
+        }
 
         self.inbox = Some(receiver);
         self.loading = true;
@@ -676,7 +700,10 @@ impl Chart {
                 market, timeframe, now,
             ));
         }
-        let bars = if self.data_timeframe == Some(timeframe) {
+        // A live tick can arrive before the nights do; alerts still wait for the whole series.
+        let bars = if self.data_timeframe == Some(timeframe)
+            && self.partial != Some(Opening::DaySession)
+        {
             self.candles.as_slice()
         } else {
             &[]
@@ -802,7 +829,7 @@ impl Chart {
             && self.inbox.is_none()
             && (self.history_pending
                 || self.has_news()
-                || (self.partial && self.error.is_none())
+                || (self.partial.is_some() && self.error.is_none())
                 || self.last_fetch.elapsed() >= self.refresh_after(crate::clock::now_ms()))
             && !self.error.as_ref().is_some_and(|error| {
                 error.is_unsupported_interval() || error.kind == ErrorKind::OvernightUnavailable
@@ -893,7 +920,7 @@ impl Chart {
         // The history behind a first look is on its way: a page asked now would hold it up.
         if !self.is_market()
             || !self.pm_series.is_empty()
-            || self.partial
+            || self.partial.is_some()
             || self
                 .error
                 .as_ref()
@@ -1023,7 +1050,10 @@ impl Chart {
                         self.source.opening_candles(CANDLE_LIMIT),
                     ) as usize,
                 );
-                let rewritten = self.data_version.restated != self.candles_restated;
+                // The nights belong between the candles held, so the full answer replaces them:
+                // merged, whatever lies before it would keep its holes.
+                let rewritten = self.data_version.restated != self.candles_restated
+                    || self.partial == Some(Opening::DaySession);
                 let refreshed =
                     market::history::refreshed(self.source, &self.candles, fresh, rewritten);
                 if refreshed.restarted || rewritten {
@@ -1039,10 +1069,10 @@ impl Chart {
                         .set_series(SeriesLine::build(&self.pm_series, fetched.series));
                 }
                 self.error = None;
-                self.partial = fetched.opening.is_some();
-                // Candles from an earlier run are shown and nothing more: they are not current,
-                // so no alert reads them and no countdown runs on them.
-                if fetched.opening == Some(Opening::Kept) {
+                self.partial = fetched.opening;
+                // Candles from an earlier run, or without their nights, are shown and nothing
+                // more: no alert reads them and no countdown runs on them.
+                if matches!(fetched.opening, Some(Opening::Kept | Opening::DaySession)) {
                     return;
                 }
                 // A REST snapshot accounts for the candles a reconnect missed only if it was
@@ -1064,6 +1094,15 @@ impl Chart {
                 if self.source.restates_history(&self.symbol) && error.kind == ErrorKind::NoData {
                     self.candles.clear();
                     self.reset_history();
+                }
+                // Without the nights this is not the chart that was asked for. The card says so
+                // and offers the sessions there are, as it does with nothing loaded.
+                if error.kind == ErrorKind::OvernightUnavailable
+                    && self.partial == Some(Opening::DaySession)
+                {
+                    self.candles.clear();
+                    self.reset_history();
+                    self.partial = None;
                 }
                 self.error = Some(error);
             }
@@ -1356,6 +1395,77 @@ mod tests {
             chart.request_older(Timeframe::HOUR_1, None, &egui::Context::default());
             assert!(chart.older_inbox.is_none(), "{opening:?}");
         }
+    }
+
+    #[test]
+    fn the_nights_of_a_24_hour_chart_arrive_behind_its_day_session() {
+        let ctx = egui::Context::default();
+        let answer = |chart: &mut Chart, times: &[u64], opening| {
+            let (sender, receiver) = mpsc::channel();
+            sender
+                .send(Ok(Fetched {
+                    candles: times.iter().map(|&at| candle(at as _, 1.0)).collect(),
+                    bars: Vec::new(),
+                    series: Vec::new(),
+                    opening,
+                    borrowed: false,
+                    provided_ms: crate::clock::now_ms(),
+                }))
+                .unwrap();
+            chart.inbox = Some(receiver);
+            chart.receive_fetch(Timeframe::MINUTE_30);
+        };
+        let day = |chart: &mut Chart| answer(chart, &[1, 2, 5, 6], Some(Opening::DaySession));
+        let mut chart = Chart::blank(1, "NIGHTS", DataSource::Ibkr);
+        day(&mut chart);
+        assert_eq!(open_times(&chart), [1, 2, 5, 6], "drawn without the nights");
+        assert!(chart.refresh_due(), "the nights are asked for at once");
+        chart.request_older(Timeframe::MINUTE_30, None, &ctx);
+        assert!(chart.older_inbox.is_none());
+
+        // A live tick makes them no more complete: an alert is still given nothing.
+        chart.note_live_arrival(Timeframe::MINUTE_30, crate::clock::now_ms());
+        let market = chart.venue_symbol();
+        let mut alert = service::chart_series::Reader::new(&market, Timeframe::MINUTE_30);
+        let mut given = || {
+            let chart = alert.chart(Instant::now()).expect("a chart publishes");
+            chart.snapshot.bars.len()
+        };
+        chart.publish_series(Timeframe::MINUTE_30, Instant::now());
+        assert_eq!(given(), 0);
+
+        // The whole answer starts later than the day session did. Nothing before it is kept,
+        // for that has holes where its nights were.
+        answer(&mut chart, &[2, 3, 4, 5, 6], None);
+        assert_eq!(open_times(&chart), [2, 3, 4, 5, 6]);
+        assert!(!chart.refresh_due());
+        chart.publish_series(Timeframe::MINUTE_30, Instant::now());
+        assert_eq!(given(), 5);
+
+        // The nights refused: the card with the sessions there are, not a day chart called 24-hour.
+        let mut refused = Chart::blank(2, "NIGHTS", DataSource::Ibkr);
+        day(&mut refused);
+        let (sender, receiver) = mpsc::channel();
+        sender
+            .send(Err(ProviderError::new(
+                DataSource::Ibkr,
+                ErrorKind::OvernightUnavailable,
+            )))
+            .unwrap();
+        refused.inbox = Some(receiver);
+        refused.receive_fetch(Timeframe::MINUTE_30);
+        assert!(refused.candles.is_empty() && refused.error.is_some());
+
+        // Late nights are another matter: the day stays, and they are asked for again.
+        let mut late = Chart::blank(3, "NIGHTS", DataSource::Ibkr);
+        day(&mut late);
+        let (sender, receiver) = mpsc::channel();
+        sender
+            .send(Err(ProviderError::interrupted(DataSource::Ibkr)))
+            .unwrap();
+        late.inbox = Some(receiver);
+        late.receive_fetch(Timeframe::MINUTE_30);
+        assert_eq!(open_times(&late), [1, 2, 5, 6]);
     }
 
     #[test]

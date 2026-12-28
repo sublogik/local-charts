@@ -24253,10 +24253,22 @@ msgid "{symbol} on {venue}"
 msgstr "{venue} पर {symbol}"
 
 #: src/model/alert/notification.rs
-msgid "{symbol} price alert"
-msgstr "{symbol} कीमत अलर्ट"
+msgid "Crossed above {price}"
+msgstr "{price} के ऊपर गया"
 
-#: src/ui/alert/banner.rs
+#: src/model/alert/notification.rs
+msgid "Crossed below {price}"
+msgstr "{price} के नीचे गया"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed above {price}"
+msgstr "{symbol} {price} के ऊपर गया"
+
+#: src/model/alert/notification.rs
+msgid "{symbol} crossed below {price}"
+msgstr "{symbol} {price} के नीचे गया"
+
+#: src/model/alert/notification.rs
 msgid "{symbol} reached {price}"
 msgstr "{symbol} {price} पर पहुँचा"
 
@@ -29523,19 +29535,17 @@ msgid "Periodic updates"
 msgstr "समय-समय पर अपडेट"
 
 #: src/ui/workspace/help/topics.rs
-msgid ""
-"Search for MES and press Enter for the continuous chart. Its latest candle "
-"refreshes periodically. Click Continuous on the chart to see expiries, or type"
-" MESH7 for a specific contract. Streaming quotes depend on your IBKR "
-"permissions."
-msgstr "निरंतर चार्ट खोलने के लिए MES खोजें और Enter दबाएँ। आखिरी कैंडल समय-समय पर अपडेट होती है। एक्सपायरी देखने के लिए चार्ट पर निरंतर पर क्लिक करें या किसी खास अनुबंध के लिए MESH7 टाइप करें। स्ट्रीमिंग भाव आपकी IBKR अनुमतियों पर निर्भर हैं।"
+msgid "Search for MES and press Enter for the continuous chart. Click Continuous on the chart to see expiries, or type MESH7 for a specific contract. Streaming quotes depend on your IBKR permissions."
+msgstr "निरंतर चार्ट खोलने के लिए MES खोजें और Enter दबाएँ। एक्सपायरी देखने के लिए चार्ट पर निरंतर पर क्लिक करें या किसी खास अनुबंध के लिए MESH7 टाइप करें। स्ट्रीमिंग भाव आपकी IBKR अनुमतियों पर निर्भर हैं।"
+
+#: src/ui/chart/card/header.rs
+msgid "Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."
+msgstr "आपके Interactive Brokers लॉगिन में इस मार्केट का लाइव डेटा नहीं है। लाइव कीमतों के लिए इसका मार्केट डेटा सब्सक्रिप्शन जोड़ें।"
 
 #: src/ui/chart/card/header.rs
 #: src/ui/chart/card/market_hours.rs
-msgid ""
-"The current candle refreshes periodically. For streaming quotes, choose a "
-"dated contract."
-msgstr "मौजूदा कैंडल समय-समय पर अपडेट होती है। स्ट्रीमिंग भाव देखने के लिए एक्सपायरी वाला अनुबंध चुनें।"
+msgid "Follows the front contract through each roll"
+msgstr "हर रोल पर फ़्रंट कॉन्ट्रैक्ट के साथ चलता है"
 
 #: src/ui/chart/card/error_state.rs
 msgid "24-hour data unavailable"

@@ -76,13 +76,20 @@ click / shortcut ─► ChartWorkspace::begin_snapshot(chart_id, action)        
   top-left fill rule, 8-bit rounding per draw). No window, GPU or readback is involved, so it works
   anywhere, at any scale, in tests. Text and lines are laid out at the image's scale: 2× is drawn
   again, not enlarged.
-- **Sizes.** The image is the chart's plot area (what the card drew last frame, less the strip the
-  header covers, `ChartCard::snapshot_size`) at 1× or 2×
+- **Sizes.** The image is the chart's plot area (what the card drew last frame, plus the
+  title strip where it has one, `ChartCard::snapshot_size`) at 1× or 2×
   (Settings, default 2×). At most 8192 px a side and 32 Mi pixels (128 MiB RGBA); a larger chart
   is drawn at a smaller scale, and one too large for ¼× is refused. Custom export sizes are not
   offered.
 
 ## What is in the image
+
+**The title.** The strip the header takes on screen carries the market's logo, name, interval and
+last change, and how late the data is (`snapshot_studio::compose::title`, words from
+`ChartCard::snapshot_title`, which follows Settings ▸ Status line). Every picture of a layout has
+one over each chart. Copy, Download and the hosted actions of one chart are a layout of that one
+chart, so they have it too. The Studio's single chart has none in the Chart look (the Styled look
+has its title block), and neither do pictures made for an agent.
 
 Everything the chart draws: canvas background (solid or gradient), grid, watermark (including
 " · Replay"), the main series of all 18 chart types (constructed bars for price-based ones),
@@ -98,7 +105,7 @@ painted as the placeholder the chart shows. A snapshot never reads the store or 
 
 Left out: crosshair, hover, selection and drag previews, tooltips, the selection toolbar, pane
 buttons, the navigation pill, the replay badge and pick marker, the locked cursor line, the "refresh
-failed" warning, the header, and everything outside the chart (title bar, sidebars, menus, the
+failed" warning, the header's buttons, and everything outside the chart (title bar, sidebars, menus, the
 camera menu itself). Replay draws only the revealed candles.
 
 Not supported: the CoinMarketCap "Latest" gauges (not a plot) and portfolio cards.

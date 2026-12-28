@@ -778,6 +778,8 @@ fn the_live_pills_can_be_pressed_and_the_star_stays_by_the_title() {
     let _restore = theme::RestoreDefaultTheme;
     let width = 520.0;
     let mut card = ChartCard::default();
+    // Its popup, opened by a press along the way, would cover the pills.
+    card.appearance_mut().canvas.status_line.market_session = false;
     card.live.order_entry = Some(Ok(()));
     card.live.broker_name = "Coinbase".to_owned();
     card.live.bid = Some("74,380.32".to_owned());

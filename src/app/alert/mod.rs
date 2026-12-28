@@ -5,6 +5,7 @@
 mod fx;
 mod local;
 mod registration;
+mod trail;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -26,7 +27,7 @@ use crate::service::fx::FxRateService;
 use crate::service::sound::SystemSounder;
 use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordinator};
 use crate::store::SharedStore;
-use crate::ui::alert::banner::{self, SharedAlertBanner};
+use crate::ui::alert::banner::{self, MarketContext, SharedAlertBanner};
 use eframe::egui;
 use fx::AlertFxFeed;
 use local_charts_market_core::lock::lock;
@@ -45,6 +46,7 @@ pub(super) struct AlertCoordinator {
     window: AlertsWindow,
     banner: SharedAlertBanner,
     local: local::LocalAlerts,
+    trails: trail::PriceTrails,
     script_cursor: Option<(i64, i64)>,
     last_script_poll: i64,
     /// Keeps the system from napping this app while it has price alerts to judge.
@@ -77,6 +79,7 @@ impl AlertCoordinator {
             window: AlertsWindow::default(),
             banner: SharedAlertBanner::default(),
             local: local::LocalAlerts::default(),
+            trails: trail::PriceTrails::default(),
             script_cursor: None,
             last_script_poll: i64::MIN / 2,
             activity: AlertActivity::default(),
@@ -110,6 +113,20 @@ impl AlertCoordinator {
             "Could not save alert. {error}",
             error = error.to_string()
         ));
+        self.window.open(ctx);
+    }
+
+    /// Opens the Alerts window on the editor of alert `id`, or on the list when it is gone.
+    pub(super) fn edit(&self, ctx: &egui::Context, id: crate::model::alert::AlertId) {
+        let alert = lock(&self.host)
+            .snapshot()
+            .alerts
+            .iter()
+            .find(|alert| alert.id == id)
+            .cloned();
+        if let Some(alert) = alert {
+            self.window.edit(alert);
+        }
         self.window.open(ctx);
     }
 
@@ -212,8 +229,29 @@ impl AlertCoordinator {
             && let Ok(host) = self.host.lock()
         {
             for event in &events {
-                self.banner.show_price(event, host.settings(), now);
+                let key = event.asset.key();
+                let market = MarketContext {
+                    change_percent: quote_book
+                        .get_by_key(&key)
+                        .and_then(|quote| quote.shown().change_percent),
+                    trail: self.trails.of(&key, event.observed_value),
+                };
+                self.banner.show_price(event, market, host.settings(), now);
             }
+        }
+        // After the cards: an alert that fires once is no longer watched from here on.
+        if self.trails.is_due(now)
+            && let Ok(host) = self.host.lock()
+        {
+            let watched = host
+                .snapshot()
+                .alerts
+                .iter()
+                .filter(|alert| alert.state == AlertState::Active)
+                .map(|alert| alert.asset.key());
+            self.trails.record(now, watched, |key| {
+                quote_book.get_by_key(key).and_then(|quote| quote.last)
+            });
         }
     }
 }

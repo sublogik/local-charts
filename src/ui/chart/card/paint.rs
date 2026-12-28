@@ -59,6 +59,7 @@ impl ChartCard {
     ) {
         let AxisTicks { prices, bold, step } = scale.axis_ticks(style.price_label_gap());
         let half = style.tag_half_height();
+        let labels_top = self.axis_labels_top(plot, scale);
         for (price, bold) in prices.into_iter().zip(bold) {
             let y = scale.y(price);
             if !y.is_finite() || y < plot.top() || y > plot.bottom() {
@@ -68,7 +69,9 @@ impl ChartCard {
                 canvas::horizontal(painter, (plot.left(), plot.right()), y, grid);
             }
             // A label that would hang over the plot's edge waits for the scale to move.
-            if y - half >= plot.top() - half && y + half <= plot.bottom() + half {
+            if (labels_top == plot.top() || y - half >= labels_top)
+                && y + half <= plot.bottom() + half
+            {
                 let (position, align) = price_text::PriceAxis::new(plot, rect).tick(y);
                 price_text::paint_weighted(
                     painter,

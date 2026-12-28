@@ -104,3 +104,165 @@ fn verify_local_gateway_equity_sessions() {
         );
     }
 }
+
+/// Times the switch people feel: eight 24-hour US stock charts with the desk studies go from
+/// daily to 30 minutes together, through the app's own chart workers. Prints times and counts
+/// only, never prices. Read-only. Run alone, with `LOCAL_CHARTS_GATEWAY_PORT` if it is not 4002.
+#[test]
+#[ignore = "requires an authenticated local IB Gateway with US stock data"]
+fn measure_eight_charts_switching_from_daily_to_thirty_minutes() {
+    use crate::host::pine::chart::{ChartFrame, ChartRuns, Series};
+    use crate::model::study_templates::Starter;
+    use crate::service::work_queue::start_for;
+    use local_charts_pine::compiler::program::SymbolInfo;
+    use std::time::{Duration, Instant};
+
+    let port = std::env::var("LOCAL_CHARTS_GATEWAY_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(4002);
+    crate::service::ibkr::apply(Connection {
+        host: "127.0.0.1".into(),
+        port: Some(port),
+        reserved_lines: 0,
+    });
+    let tickers = [
+        "AAPL", "MSFT", "NVDA", "HOOD", "PLTR", "AMD", "TSLA", "QCOM",
+    ];
+    let load = |phase: &str, tf: Timeframe| {
+        let before = crate::service::ibkr::activity();
+        let start = Instant::now();
+        let mut times: Vec<(Duration, Duration, Duration)> = std::thread::scope(|scope| {
+            let panes: Vec<_> = tickers
+                .iter()
+                .map(|&ticker| {
+                    scope.spawn(move || {
+                        let market = VenueSymbol::new(DataSource::Ibkr, ticker)
+                            .in_session(SessionMode::Hours24)
+                            .for_timeframe(tf);
+                        let wanted = market.clone();
+                        let bars = start_for(DataSource::Ibkr, None, move || {
+                            crate::service::ibkr::day_session_first(&wanted, tf, 500)
+                                .unwrap_or_else(|| {
+                                    crate::service::fetch_klines_live(&wanted, tf, 500)
+                                        .map(|live| live.candles)
+                                })
+                        })
+                        .wait()
+                        .expect("a chart worker answers")
+                        .unwrap_or_else(|e| panic!("{ticker}: {e:?}"));
+                        assert!(bars.len() > 100, "{ticker}: {} bars", bars.len());
+                        let candles = start.elapsed();
+                        // The nights, as the chart asks for them once its day session is drawn.
+                        let (sender, nights) = std::sync::mpsc::channel();
+                        let whole = market.clone();
+                        crate::service::work_queue::submit_for_nights(move || {
+                            let read = crate::service::fetch_klines_live(&whole, tf, 500);
+                            let _ = sender.send((read.map(|_| ()), start.elapsed()));
+                        });
+                        let chart = ChartFrame {
+                            series: Series {
+                                adjusted_history: None,
+                                symbol: SymbolInfo::of_market(
+                                    DataSource::Ibkr,
+                                    ticker,
+                                    market.session(),
+                                ),
+                                timeframe: Some(tf),
+                                construction: None,
+                                bar_seconds: None,
+                            },
+                            bars: &bars,
+                            theme: Default::default(),
+                            visible_range: None,
+                        };
+                        let ctx = eframe::egui::Context::default();
+                        let studies = Starter::Desk.studies(tf).scripts;
+                        let mut runs = ChartRuns::default();
+                        while !studies
+                            .iter()
+                            .filter(|s| s.visible)
+                            .all(|s| runs.output(s.id).is_some() || runs.error(s.id).is_some())
+                        {
+                            runs.update(&ctx, &chart, &studies);
+                            assert!(start.elapsed() < Duration::from_secs(90), "{ticker}");
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        let failed = studies.iter().filter(|s| runs.error(s.id).is_some());
+                        assert_eq!(failed.count(), 0, "{ticker}: a study failed");
+                        let studies = start.elapsed();
+                        let (read, whole) = nights.recv().expect("a night worker answers");
+                        read.unwrap_or_else(|e| panic!("{ticker}: {e:?}"));
+                        (candles, studies, whole)
+                    })
+                })
+                .collect();
+            panes.into_iter().map(|p| p.join().unwrap()).collect()
+        });
+        let after = crate::service::ibkr::activity();
+        times.sort();
+        let studies = times.iter().map(|t| t.1).max().unwrap();
+        let whole = times.iter().map(|t| t.2).max().unwrap();
+        eprintln!(
+            "{phase}: first={:.2?} median={:.2?} last={:.2?} studies={studies:.2?} nights={whole:.2?} streams={} pages={} refused={}",
+            times[0].0,
+            times[3].0,
+            times[7].0,
+            after.live - before.live,
+            after.pages - before.pages,
+            after.refused - before.refused,
+        );
+        assert_eq!(
+            after.refused, before.refused,
+            "the Gateway refused a request"
+        );
+    };
+    load("daily, cold", Timeframe::DAY_1);
+    std::thread::sleep(Duration::from_secs(8));
+    load("switch to 30m", Timeframe::MINUTE_30);
+    std::thread::sleep(Duration::from_secs(8));
+    load("switch to 15m", Timeframe::MINUTE_15);
+}
+
+/// How often a chart's live price really moves. Read only: market data lines, closed at the end.
+#[test]
+#[ignore = "requires a signed-in local Gateway during market hours"]
+fn measure_how_often_live_prices_arrive() {
+    use crate::service::notify::Notify;
+    use local_charts_market::ports::gateway::Gateway;
+    use std::time::{Duration, Instant};
+    const MARKETS: [&str; 5] = [
+        "ES@CME.USD.CONTFUT.1",
+        "NQ@CME.USD.CONTFUT.1",
+        "CL@NYMEX.USD.CONTFUT.1",
+        "AAPL",
+        "VIX@CBOE.USD.IND.13455763",
+    ];
+    let gateway = Arc::new(TwsGateway::at(Connection {
+        host: "127.0.0.1".to_owned(),
+        port: None,
+        reserved_lines: 0,
+    }));
+    gateway.check().expect("a signed-in Gateway");
+    let start = Instant::now();
+    let mut seen = MARKETS.map(|_| (None, 0_usize, start, Duration::ZERO));
+    while start.elapsed() < Duration::from_secs(40) {
+        for (ticker, held) in MARKETS.iter().zip(&mut seen) {
+            let feed = gateway.live_feed(ticker, 1, || Notify::new(|| {}));
+            if feed.price.is_some() && feed.price != held.0 {
+                if held.1 > 0 {
+                    held.3 = held.3.max(held.2.elapsed());
+                }
+                *held = (feed.price, held.1 + 1, Instant::now(), held.3);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for (ticker, held) in MARKETS.iter().zip(&seen) {
+        let delayed = gateway.live_feed(ticker, 1, || Notify::new(|| {})).delayed;
+        eprintln!(
+            "{ticker}: prices={} longest_gap={:.1?} delayed={delayed}",
+            held.1, held.3
+        );
+    }
+}

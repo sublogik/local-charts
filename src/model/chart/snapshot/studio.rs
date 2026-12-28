@@ -287,6 +287,13 @@ impl StudioConfig {
         Self::remembering(area, &StudioPrefs::default())
     }
 
+    /// The charts as they are on screen, with no Studio styling: what a direct copy or save makes.
+    pub fn plain() -> Self {
+        let mut config = Self::new(Area::EntireLayout);
+        config.set_style(Style::Chart);
+        config
+    }
+
     /// A capture of `area` in the remembered `look`, at the default framing.
     pub fn remembering(area: Area, look: &StudioPrefs) -> Self {
         Self {

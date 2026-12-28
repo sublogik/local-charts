@@ -110,7 +110,7 @@ impl ChartWorkspace {
     }
 
     /// The card that paints a chart of a capture, for the composer.
-    fn card_of(&self, chart_id: u64) -> Option<&ChartCard> {
+    pub(super) fn card_of(&self, chart_id: u64) -> Option<&ChartCard> {
         self.charts
             .iter()
             .find(|chart| chart.id == chart_id)
@@ -365,8 +365,7 @@ impl ChartWorkspace {
         }
         match self.capture_layout(ctx) {
             Ok(layout) => {
-                let mut config = StudioConfig::new(Area::EntireLayout);
-                config.set_style(crate::model::chart::snapshot::studio::Style::Chart);
+                let config = StudioConfig::plain();
                 self.export_capture(ctx, &layout, &config, window::Export::CopyImage, false);
             }
             Err(error) => self.say(error.to_string(), true),
