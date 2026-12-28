@@ -8,27 +8,43 @@ use crate::ports::gateway::Share;
 use crate::venue::search::{Cut, Found, NAME_SEPARATOR, SearchResult, SymbolSearch};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::market::asset_name::company_name;
-use local_charts_market_core::market::{ibkr_listing::Listing, option};
+use local_charts_market_core::market::{
+    ibkr_listing::{Kind, Listing},
+    option,
+};
 
 /// Existing US SMART watchlists and archives keep their original ids. All other listings
-/// use the broker's own contract identity, never a guess based on the spelling of a ticker.
+/// (international stocks and all non-stock asset classes) use the broker's own contract identity,
+/// never a guess based on the spelling of a ticker.
 fn hit(share: &Share) -> Option<SearchResult> {
     let ticker = wire::id(&share.ticker);
     let name = company_name(&share.name);
     let primary = share.exchange.to_uppercase();
-    let domestic = share.currency.eq_ignore_ascii_case("USD")
-        && matches!(
-            primary.as_str(),
-            "NASDAQ" | "NYSE" | "AMEX" | "ARCA" | "NYSEARCA" | "BATS" | "IEX" | "ISLAND"
-        );
-    let (id, label) = if domestic {
-        (ticker.clone(), format!("{ticker}{NAME_SEPARATOR}{name}"))
+    let (id, label) = if share.kind == Kind::Stock {
+        let domestic = share.currency.eq_ignore_ascii_case("USD")
+            && matches!(
+                primary.as_str(),
+                "NASDAQ" | "NYSE" | "AMEX" | "ARCA" | "NYSEARCA" | "BATS" | "IEX" | "ISLAND"
+            );
+        if domestic {
+            (ticker.clone(), format!("{ticker}{NAME_SEPARATOR}{name}"))
+        } else {
+            let id = Listing::id(&ticker, &primary, &share.currency, share.con_id)?;
+            (
+                id,
+                format!(
+                    "{ticker}{NAME_SEPARATOR}{name} · {primary} · {}",
+                    share.currency
+                ),
+            )
+        }
     } else {
-        let id = Listing::id(&ticker, &primary, &share.currency, share.con_id)?;
+        let id = Listing::id_for(share.kind, &ticker, &primary, &share.currency, share.con_id)?;
         (
             id,
             format!(
-                "{ticker}{NAME_SEPARATOR}{name} · {primary} · {}",
+                "{ticker}{NAME_SEPARATOR}{name} · {} · {primary} · {}",
+                share.kind.label(),
                 share.currency
             ),
         )

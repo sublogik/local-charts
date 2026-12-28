@@ -14,6 +14,7 @@ pub mod biquote;
 mod bitpanda;
 mod bitstamp;
 mod bitvavo;
+mod broker;
 mod cmc;
 mod coinbase;
 mod coingecko;
@@ -181,7 +182,9 @@ pub fn of(source: DataSource) -> &'static dyn SymbolGrammar {
         DataSource::Formula => &formula::Grammar,
         DataSource::Gate => &gate::Grammar,
         DataSource::Hyperliquid => &hyperliquid::Grammar,
-        DataSource::Ibkr | DataSource::Massive | DataSource::Schwab => &ibkr::Grammar,
+        DataSource::Ibkr => &ibkr::Grammar,
+        DataSource::Schwab => &broker::SchwabGrammar,
+        DataSource::Massive => &broker::MassiveGrammar,
         DataSource::Kalshi => &kalshi::Grammar,
         DataSource::Kraken => &kraken::Grammar,
         DataSource::KuCoin => &kucoin::Grammar,

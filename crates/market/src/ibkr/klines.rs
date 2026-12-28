@@ -57,22 +57,29 @@ impl KlineEndpoint for Session<'_> {
         let ticker = wire::ticker(id);
         let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
+        let extended_rth_off = listing.is_some_and(|l| l.uses_extended_rth_off());
         let hours = if foreign {
-            SessionMode::Regular
+            if extended_rth_off {
+                SessionMode::Extended
+            } else {
+                SessionMode::Regular
+            }
         } else {
             self.hours
         };
         // A live request is sliced by count before it reaches the session filter.
         // SMART trades an extra seven hours each day, including immediately before
         // 04:00. Reach past that night even on a one-bar refresh.
-        let count = if hours == SessionMode::Extended && before.is_none() {
+        let count = if !foreign && hours == SessionMode::Extended && before.is_none() {
             let per_hour = (3_600_000 / base.nominal_ms()) as usize;
             limit + 7 * per_hour * limit.div_ceil(16 * per_hour)
         } else {
             limit
         };
         let request = BarsRequest {
-            feed: if hours.is_regular() {
+            feed: if extended_rth_off {
+                BarFeed::Extended
+            } else if hours.is_regular() {
                 BarFeed::Regular
             } else {
                 BarFeed::Extended

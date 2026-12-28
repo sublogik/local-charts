@@ -779,6 +779,12 @@ impl DataSource {
         {
             return listing.grid();
         }
+        if self == Self::Schwab {
+            return crate::market::broker_asset::schwab_grid(symbol);
+        }
+        if self == Self::Massive {
+            return crate::market::broker_asset::massive_grid(symbol);
+        }
         if self == Self::Yahoo
             && let Some(listing) = crate::market::yahoo_listing::find(symbol)
         {
@@ -975,7 +981,16 @@ impl DataSource {
         !matches!(
             self,
             Self::Formula | Self::Custom | Self::TwelveData | Self::DxFeed
-        ) && self.market_grid(symbol) == Grid::UsEquities
+        ) && !(self == Self::Ibkr
+            && crate::market::ibkr_listing::parse(symbol)
+                .is_some_and(|l| l.kind != crate::market::ibkr_listing::Kind::Stock))
+            && !(self == Self::Schwab
+                && crate::market::broker_asset::schwab_asset(symbol)
+                    != crate::market::broker_asset::BrokerAsset::Stock)
+            && !(self == Self::Massive
+                && crate::market::broker_asset::massive_asset(symbol)
+                    != crate::market::broker_asset::BrokerAsset::Stock)
+            && self.market_grid(symbol) == Grid::UsEquities
             && self.index(symbol).is_none()
             && self.option(symbol).is_none()
     }

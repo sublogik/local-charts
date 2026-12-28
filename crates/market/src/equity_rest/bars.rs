@@ -1,10 +1,10 @@
-use super::{Equities, valid_ticker, wire};
+use super::{Equities, encode_schwab_symbol, valid_ticker_for, wire};
 use crate::candles::market_plan;
 use crate::error::{ErrorKind, ProviderError};
 use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::venue::candles::{CandleRequest, CandleSource};
-use local_charts_market_core::market::bucket::FoldPlan;
+use local_charts_market_core::market::bucket::{FoldPlan, Grid};
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
@@ -41,15 +41,26 @@ impl<const MASSIVE: bool> KlineEndpoint for History<'_, MASSIVE> {
         limit: usize,
         before: Option<i64>,
     ) -> Result<Vec<Kline>, ProviderError> {
-        if !valid_ticker(id) {
+        if !valid_ticker_for(MASSIVE, id) {
             return Err(Equities::<MASSIVE>::error(ErrorKind::UnknownSymbol));
         }
         let end = before.unwrap_or_else(|| self.venue.clock.now_ms() + 1);
         if end <= 0 || limit == 0 {
             return Ok(Vec::new());
         }
+        let is_stock = Self::SOURCE.is_stock(id);
+        let grid = if is_stock {
+            self.session.grid()
+        } else {
+            Self::SOURCE.market_grid(id)
+        };
         let minutes = base.nominal_ms() / 60_000;
-        let minutes_per_day = if self.session.is_regular() { 390 } else { 960 };
+        let minutes_per_day = match grid {
+            Grid::Globex => 1_380,
+            Grid::Forex | Grid::Utc => 1_440,
+            _ if self.session.is_regular() => 390,
+            _ => 960,
+        };
         let needed = if base.is_intraday() {
             (minutes * limit as i64 + minutes_per_day - 1) / minutes_per_day
         } else {
@@ -88,16 +99,15 @@ impl<const MASSIVE: bool> KlineEndpoint for History<'_, MASSIVE> {
             } else {
                 ("year", "daily", 1)
             };
-            let extended = !self.session.is_regular();
-            // Class shares are named with a slash by Schwab, e.g. BRK/B.
-            let stock = id.replace('.', "%2F");
+            let extended = !is_stock || !self.session.is_regular();
+            let encoded = encode_schwab_symbol(id);
             format!(
-                "https://api.schwabapi.com/marketdata/v1/pricehistory?symbol={stock}&periodType={period}&frequencyType={unit}&frequency={freq}&startDate={start}&endDate={}&needExtendedHoursData={extended}&needPreviousClose=false",
+                "https://api.schwabapi.com/marketdata/v1/pricehistory?symbol={encoded}&periodType={period}&frequencyType={unit}&frequency={freq}&startDate={start}&endDate={}&needExtendedHoursData={extended}&needPreviousClose=false",
                 end - 1
             )
         };
         let answer = self.venue.get(&url)?;
-        wire::decode(Self::SOURCE, &answer, base, self.session, start, end)
+        wire::decode_on_grid(Self::SOURCE, &answer, base, grid, start, end)
     }
 }
 

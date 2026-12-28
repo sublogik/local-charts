@@ -83,15 +83,31 @@ impl Patience {
 /// extended (`Hours23`), and overnight (`Hours24` outside `Hours23`) sessions.
 pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
     if let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker) {
-        if let Some(schedule) = listing.schedule() {
-            return schedule.is_open(now_ms);
+        use local_charts_market_core::market::ibkr_listing::Kind;
+        match listing.kind {
+            Kind::Crypto => return true,
+            Kind::Future | Kind::Forex | Kind::Commodity => {
+                return listing.grid().is_market_open(now_ms);
+            }
+            Kind::Index => {
+                if let Some(schedule) = listing.schedule() {
+                    return schedule.is_open(now_ms);
+                }
+                return listing.grid().is_market_open(now_ms);
+            }
+            _ => {
+                if let Some(schedule) = listing.schedule() {
+                    return schedule.is_open(now_ms);
+                }
+                if listing.grid() == local_charts_market_core::market::bucket::Grid::Toronto {
+                    return local_charts_market_core::market::bucket::Grid::Toronto
+                        .is_trading(now_ms);
+                }
+                return local_charts_market_core::market::session::is_weekday(
+                    now_ms.div_euclid(86_400_000),
+                );
+            }
         }
-        if listing.grid() == local_charts_market_core::market::bucket::Grid::Toronto {
-            return local_charts_market_core::market::bucket::Grid::Toronto.is_trading(now_ms);
-        }
-        return local_charts_market_core::market::session::is_weekday(
-            now_ms.div_euclid(86_400_000),
-        );
     }
     let exchange = SessionMode::Hours23.grid().is_trading(now_ms);
     match feed {
@@ -109,6 +125,8 @@ pub(super) struct Live {
     /// How many bars the first answer held at most: a chart asking for more asks again.
     held: usize,
     feed: BarFeed,
+    /// Only US equities apply the `Hours23`/`Hours24` weekend filter inside `put`.
+    is_us_equity: bool,
     touched: std::sync::Mutex<Instant>,
     /// When the program last sent a bar.
     heard: std::sync::Mutex<Instant>,
@@ -145,7 +163,9 @@ impl Live {
         *lock(&self.heard) = Instant::now();
         // EARLY keeps trading on the weekend. Filter before counting back from the
         // newest bar or Saturday can evict the whole of Friday from a short tail.
-        if self.feed != BarFeed::Regular
+        // Non-US-equity listings (Globex futures, forex, 24/7 crypto) manage their own sessions.
+        if self.is_us_equity
+            && self.feed != BarFeed::Regular
             && let Stamp::Instant(at) = bar.stamp
         {
             let hours = if self.feed == BarFeed::Overnight {
@@ -175,7 +195,9 @@ fn key(stamp: Stamp) -> i64 {
 pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
     let size = bar_size(request.length)?;
     let mut contract = contract(request.ticker);
-    if request.feed == BarFeed::Overnight {
+    if request.feed == BarFeed::Overnight
+        && local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_none()
+    {
         // Server 228 returns 10375 for the former OVERNIGHT route. Earlier
         // servers use that name for the off-exchange session.
         contract.exchange = if gateway.connected_client()?.server_version() >= 228 {
@@ -206,18 +228,92 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
     }
 }
 
-/// What `ticker` names to the program: an option contract by its OCC symbol, which is the
-/// program's local symbol with the root padded to six, else a share.
+/// What `ticker` names to the program: any qualified IBKR listing (stock, future, index, forex,
+/// commodity, crypto, CFD, mutual fund, bond), an option contract by its OCC symbol, else a US
+/// SMART share.
 pub(super) fn contract(ticker: &str) -> Contract {
     if let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker) {
-        return Contract {
-            contract_id: listing.con_id,
-            security_type: Some(SecurityType::Stock),
-            symbol: listing.ticker.replace('.', " ").into(),
-            exchange: "SMART".into(),
-            primary_exchange: listing.exchange.into(),
-            currency: listing.currency.into(),
-            ..Contract::default()
+        use local_charts_market_core::market::ibkr_listing::Kind;
+        return match listing.kind {
+            Kind::Stock => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Stock),
+                symbol: listing.ticker.replace('.', " ").into(),
+                exchange: "SMART".into(),
+                primary_exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Future => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Future),
+                local_symbol: listing.ticker.to_owned(),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Index => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Index),
+                symbol: listing.ticker.into(),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Forex => {
+                let base = listing
+                    .ticker
+                    .split_once('.')
+                    .map_or(listing.ticker, |(base, _)| base);
+                Contract {
+                    contract_id: listing.con_id,
+                    security_type: Some(SecurityType::ForexPair),
+                    symbol: base.into(),
+                    exchange: listing.exchange.into(),
+                    currency: listing.currency.into(),
+                    ..Contract::default()
+                }
+            }
+            Kind::Commodity => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Commodity),
+                symbol: listing.ticker.into(),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Crypto => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Crypto),
+                symbol: listing.ticker.into(),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Cfd => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::CFD),
+                symbol: listing.ticker.into(),
+                exchange: "SMART".into(),
+                primary_exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::MutualFund => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::MutualFund),
+                symbol: listing.ticker.into(),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
+            Kind::Bond => Contract {
+                contract_id: listing.con_id,
+                security_type: Some(SecurityType::Bond),
+                exchange: listing.exchange.into(),
+                currency: listing.currency.into(),
+                ..Contract::default()
+            },
         };
     }
     if option::parse(ticker).is_some() {
@@ -234,6 +330,26 @@ pub(super) fn contract(ticker: &str) -> Contract {
         .on_exchange("SMART")
         .in_currency("USD")
         .build()
+}
+
+pub(super) fn what_to_show(ticker: &str) -> WhatToShow {
+    if local_charts_market_core::market::ibkr_listing::parse(ticker)
+        .is_some_and(|l| l.uses_midpoint())
+    {
+        WhatToShow::MidPoint
+    } else {
+        WhatToShow::Trades
+    }
+}
+
+fn trading_hours_for(ticker: &str, feed: BarFeed) -> TradingHours {
+    if local_charts_market_core::market::ibkr_listing::parse(ticker)
+        .is_some_and(|l| l.uses_extended_rth_off())
+    {
+        TradingHours::Extended
+    } else {
+        trading_hours(feed)
+    }
 }
 
 fn bar_size(length: Timeframe) -> Result<BarSize, Error> {
@@ -257,6 +373,30 @@ fn bar_size(length: Timeframe) -> Result<BarSize, Error> {
 
 /// How far back the program is asked for `count` bars: whole days, with two to spare for the
 /// holidays and half days that hold fewer.
+fn duration_for(
+    ticker: &str,
+    length: Timeframe,
+    count: usize,
+    feed: BarFeed,
+) -> ibapi::market_data::historical::Duration {
+    if length != Timeframe::DAY_1
+        && let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker)
+    {
+        use local_charts_market_core::market::ibkr_listing::Kind;
+        let session = match listing.kind {
+            Kind::Future | Kind::Commodity => Some(23 * 3600),
+            Kind::Forex | Kind::Crypto => Some(24 * 3600),
+            _ => None,
+        };
+        if let Some(session) = session {
+            let seconds = count as u64 * (length.nominal_ms() as u64 / 1000);
+            let days = seconds.div_ceil(session) + 2;
+            return (days.min(MOST_DAYS) as i32).days();
+        }
+    }
+    duration(length, count, feed)
+}
+
 fn duration(
     length: Timeframe,
     count: usize,
@@ -362,13 +502,14 @@ fn ask(
     let ((subscription, owner), request_guard) = gateway.dispatch(Kind::Live, |client| {
         client
             .historical_data(contract, size)
-            .duration(duration(
+            .duration(duration_for(
+                request.ticker,
                 request.length,
                 reach(request.ticker, wanted),
                 request.feed,
             ))
-            .what_to_show(WhatToShow::Trades)
-            .trading_hours(trading_hours(request.feed))
+            .what_to_show(what_to_show(request.ticker))
+            .trading_hours(trading_hours_for(request.ticker, request.feed))
             .subscribe_with_updates()
             .map(|stream| (stream, client.clone()))
     })?;
@@ -394,6 +535,8 @@ fn ask(
         bars: std::sync::Mutex::new(BTreeMap::new()),
         held: wanted,
         feed: request.feed,
+        is_us_equity: local_charts_market_core::market::ibkr_listing::parse(request.ticker)
+            .is_none(),
         touched: std::sync::Mutex::new(Instant::now()),
         heard: std::sync::Mutex::new(Instant::now()),
         stopped: AtomicBool::new(false),
@@ -532,14 +675,15 @@ fn older(
     let (data, _count) = gateway.dispatch(Kind::History, |client| {
         client
             .historical_data(contract, size)
-            .duration(duration(
+            .duration(duration_for(
+                request.ticker,
                 request.length,
                 reach(request.ticker, request.count.max(1)),
                 request.feed,
             ))
             .ending(end)
-            .what_to_show(WhatToShow::Trades)
-            .trading_hours(trading_hours(request.feed))
+            .what_to_show(what_to_show(request.ticker))
+            .trading_hours(trading_hours_for(request.ticker, request.feed))
             .fetch()
     })?;
     Ok(data.bars.iter().filter_map(bar).collect())

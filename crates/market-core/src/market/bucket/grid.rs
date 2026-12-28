@@ -266,6 +266,21 @@ impl Grid {
         self.is_open(t_ms) && self.exchanges().is_trading_day(self.session_day(t_ms))
     }
 
+    /// Whether the market trades at `t_ms` across any grid kind: Globex/Grains/Forex use
+    /// [`Self::trades_at`], UTC markets are open continuously, weekday UTC markets check weekdays,
+    /// and US/Toronto/CBOE session grids delegate to [`Self::is_trading`].
+    pub fn is_market_open(self, t_ms: i64) -> bool {
+        if self.is_forex_day() {
+            self.trades_at(t_ms)
+        } else if self == Self::Utc {
+            true
+        } else if self == Self::WeekdayUtc {
+            session::is_weekday(t_ms.div_euclid(DAY_MS))
+        } else {
+            self.is_trading(t_ms)
+        }
+    }
+
     /// Whether a candle that opens at `t_ms`, of a day or shorter, falls on a holiday this grid
     /// leaves out. Its date is the UTC one, for a day's candle and an intraday one alike.
     fn on_holiday(self, t_ms: i64) -> bool {

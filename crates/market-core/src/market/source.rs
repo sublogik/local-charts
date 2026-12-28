@@ -1,3 +1,4 @@
+use crate::market::broker_asset::{self, BrokerAsset};
 use crate::market::bucket::Grid;
 use crate::market::contract::{self, Contract, ContractKind};
 use crate::market::crypto_cap::{self, CryptoCap, Unit};
@@ -8,6 +9,7 @@ use crate::market::grammar::biquote;
 use crate::market::grammar::dxfeed;
 use crate::market::grammar::perpetual;
 use crate::market::grammar::twelvedata;
+use crate::market::ibkr_listing::{self, Kind as IbkrKind};
 use crate::market::index::{self, StockIndex};
 use crate::market::metatrader;
 use crate::market::option::{self, OptionContract};
@@ -377,8 +379,39 @@ impl DataSource {
         if let Some(market) = self.synthetic(symbol) {
             return Some(market.decimals);
         }
-        if self.index(symbol).is_some() {
+        if self.index(symbol).is_some()
+            || (self == Self::Ibkr
+                && ibkr_listing::parse(symbol).is_some_and(|l| l.kind == IbkrKind::Index))
+            || (self == Self::Schwab && broker_asset::schwab_asset(symbol) == BrokerAsset::Index)
+            || (self == Self::Massive && broker_asset::massive_asset(symbol) == BrokerAsset::Index)
+        {
             return Some(index::DECIMALS);
+        }
+        if self == Self::Ibkr
+            && let Some(listing) = ibkr_listing::parse(symbol)
+            && listing.kind == IbkrKind::Forex
+        {
+            return Some(if listing.currency == "JPY" || listing.currency == "HUF" {
+                3
+            } else if listing.ticker.starts_with("JPY.") {
+                7
+            } else {
+                5
+            });
+        }
+        if (self == Self::Schwab && broker_asset::schwab_asset(symbol) == BrokerAsset::Forex)
+            || (self == Self::Massive && broker_asset::massive_asset(symbol) == BrokerAsset::Forex)
+        {
+            let base = self.base_asset(symbol);
+            let quote = self.quote_asset(symbol)?;
+            return Some(match (base.as_str(), quote.as_str()) {
+                ("XAU" | "XPT" | "XPD", _) => 3,
+                ("XAG", _) => 5,
+                (_, "JPY" | "HUF") => 3,
+                ("JPY", _) => 7,
+                ("MXN", "USD") => 6,
+                _ => 5,
+            });
         }
         if self
             .crypto_cap(symbol)
@@ -561,6 +594,10 @@ impl DataSource {
     /// index.
     pub fn is_index(self, symbol: &str) -> bool {
         self.index(symbol).is_some()
+            || (self == Self::Ibkr
+                && ibkr_listing::parse(symbol).is_some_and(|l| l.kind == IbkrKind::Index))
+            || (self == Self::Schwab && broker_asset::schwab_asset(symbol) == BrokerAsset::Index)
+            || (self == Self::Massive && broker_asset::massive_asset(symbol) == BrokerAsset::Index)
             || self == Self::Deriv
             || self.is_vci_index(symbol)
             || self.crypto_cap(symbol).is_some()
@@ -612,6 +649,18 @@ impl DataSource {
         }
         self.reports_volume()
             && self.open_interest_of(symbol).is_none()
+            && !(self == Self::Ibkr
+                && ibkr_listing::parse(symbol).is_some_and(|l| !l.has_volume()))
+            && !(self == Self::Schwab
+                && matches!(
+                    broker_asset::schwab_asset(symbol),
+                    BrokerAsset::Index | BrokerAsset::Forex
+                ))
+            && !(self == Self::Massive
+                && matches!(
+                    broker_asset::massive_asset(symbol),
+                    BrokerAsset::Index | BrokerAsset::Forex
+                ))
             // Its currency pairs, metals and coins carry no traded amount.
             && !(self == Self::TwelveData
                 && self.market_class(symbol) != Some(biquote::Class::Stock))
@@ -716,6 +765,11 @@ impl DataSource {
             && !self.is_index(symbol)
             && self.contract(symbol).is_none()
             && self.option(symbol).is_none()
+            && !(self == Self::Ibkr
+                && ibkr_listing::parse(symbol)
+                    .is_some_and(|l| !matches!(l.kind, IbkrKind::Stock | IbkrKind::MutualFund)))
+            && !(self == Self::Schwab && broker_asset::schwab_asset(symbol) != BrokerAsset::Stock)
+            && !(self == Self::Massive && broker_asset::massive_asset(symbol) != BrokerAsset::Stock)
     }
 
     /// Whether `symbol` is a share or fund listed in the US, on the New York session: what US
@@ -739,6 +793,39 @@ impl DataSource {
         }
         if self == Self::MetaTrader {
             return metatrader::find(symbol).map_or("cfd", |market| market.kind.syminfo());
+        }
+        if self == Self::Ibkr
+            && let Some(listing) = ibkr_listing::parse(symbol)
+        {
+            return match listing.kind {
+                IbkrKind::Stock => "stock",
+                IbkrKind::Future => "futures",
+                IbkrKind::Index => "index",
+                IbkrKind::Forex => "forex",
+                IbkrKind::Commodity => "commodity",
+                IbkrKind::Crypto => "crypto",
+                IbkrKind::Cfd => "cfd",
+                IbkrKind::MutualFund => "fund",
+                IbkrKind::Bond => "bond",
+            };
+        }
+        if self == Self::Schwab {
+            return match broker_asset::schwab_asset(symbol) {
+                BrokerAsset::Future => "futures",
+                BrokerAsset::Index => "index",
+                BrokerAsset::Forex => "forex",
+                BrokerAsset::Crypto => "crypto",
+                BrokerAsset::Stock => "stock",
+            };
+        }
+        if self == Self::Massive {
+            return match broker_asset::massive_asset(symbol) {
+                BrokerAsset::Future => "futures",
+                BrokerAsset::Index => "index",
+                BrokerAsset::Forex => "forex",
+                BrokerAsset::Crypto => "crypto",
+                BrokerAsset::Stock => "stock",
+            };
         }
         if self == Self::DxFeed && dxfeed::is_future(symbol) {
             return "futures";
@@ -969,6 +1056,16 @@ impl DataSource {
         if let Some(contract) = self.contract(symbol) {
             return contract.currency.to_owned();
         }
+        if self == Self::Schwab
+            && let Some(currency) = broker_asset::schwab_currency(symbol)
+        {
+            return currency.to_ascii_uppercase();
+        }
+        if self == Self::Massive
+            && let Some(currency) = broker_asset::massive_currency(symbol)
+        {
+            return currency.to_ascii_uppercase();
+        }
         if self == Self::Yahoo
             && let Some(currency) = crate::market::yahoo_listing::currency(symbol)
         {
@@ -1066,6 +1163,11 @@ impl DataSource {
             .crypto_cap(symbol)
             .is_some_and(|cap| cap.unit == Unit::Percent);
         (self.index(symbol).is_none()
+            && !(self == Self::Ibkr
+                && ibkr_listing::parse(symbol).is_some_and(|l| l.kind == IbkrKind::Index))
+            && !(self == Self::Schwab && broker_asset::schwab_asset(symbol) == BrokerAsset::Index)
+            && !(self == Self::Massive
+                && broker_asset::massive_asset(symbol) == BrokerAsset::Index)
             && self != Self::Deriv
             && !self.is_vci_index(symbol)
             && !self.contract(symbol).is_some_and(|c| c.in_points)

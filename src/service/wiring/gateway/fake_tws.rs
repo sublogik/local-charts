@@ -622,6 +622,47 @@ const STOCKS: &[Stock] = &[
         stock_type: "COMMON",
         base: 2.0,
     },
+    // Multi-asset contracts: future, index, forex pair, and crypto.
+    Stock {
+        con_id: 711_280_073,
+        symbol: "MES",
+        name: "MICRO E-MINI S&P 500 FUTURES",
+        primary: "CME",
+        currency: "USD",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 6_050.0,
+    },
+    Stock {
+        con_id: 416_904,
+        symbol: "SPX",
+        name: "S&P 500 INDEX",
+        primary: "CBOE",
+        currency: "USD",
+        sec_type: "IND",
+        stock_type: "",
+        base: 6_020.0,
+    },
+    Stock {
+        con_id: 12_087_792,
+        symbol: "EUR",
+        name: "EUR/USD",
+        primary: "IDEALPRO",
+        currency: "USD",
+        sec_type: "CASH",
+        stock_type: "",
+        base: 1.0850,
+    },
+    Stock {
+        con_id: 479_624_278,
+        symbol: "BTC",
+        name: "BITCOIN",
+        primary: "PAXOS",
+        currency: "USD",
+        sec_type: "CRYPTO",
+        stock_type: "",
+        base: 95_000.0,
+    },
 ];
 
 fn price_at(base: f64, secs: f64) -> f64 {
@@ -1092,24 +1133,42 @@ fn find(contract: &wire::Contract) -> Vec<&'static Stock> {
             if wanted != 0 {
                 return stock.con_id == wanted;
             }
+            let type_match = sec_type.is_empty()
+                || stock.sec_type == sec_type
+                || (sec_type == "CONTFUT" && stock.sec_type == "FUT");
+            let local_match = contract.local_symbol.as_deref().is_some_and(|local| {
+                !local.is_empty() && local == "MESM6" && stock.symbol == "MES"
+            });
+            let exch_match = primary.is_empty() || stock.primary == primary;
             (stock.symbol.eq_ignore_ascii_case(&symbol)
-                || stock.local().eq_ignore_ascii_case(&symbol))
-                && (sec_type.is_empty() || stock.sec_type == sec_type)
-                && (primary.is_empty() || stock.primary == primary)
+                || stock.local().eq_ignore_ascii_case(&symbol)
+                || local_match)
+                && type_match
+                && exch_match
                 && (currency.is_empty() || stock.currency == currency)
         })
         .collect()
 }
 
 fn contract_of(stock: &Stock) -> wire::Contract {
+    let exchange = if matches!(stock.sec_type, "FUT" | "IND" | "CASH" | "CRYPTO") {
+        stock.primary
+    } else {
+        "SMART"
+    };
+    let local_symbol = if stock.sec_type == "FUT" && stock.symbol == "MES" {
+        "MESM6"
+    } else {
+        stock.symbol
+    };
     wire::Contract {
         con_id: Some(stock.con_id),
         symbol: Some(stock.symbol.to_owned()),
         sec_type: Some(stock.sec_type.to_owned()),
-        exchange: Some("SMART".to_owned()),
+        exchange: Some(exchange.to_owned()),
         primary_exch: Some(stock.primary.to_owned()),
         currency: Some(stock.currency.to_owned()),
-        local_symbol: Some(stock.symbol.to_owned()),
+        local_symbol: Some(local_symbol.to_owned()),
         trading_class: Some(stock.symbol.replace(' ', "")),
         ..Default::default()
     }
@@ -1299,16 +1358,22 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     continue;
                 }
                 for stock in found {
+                    let mut out_contract = contract_of(stock);
+                    if asked.sec_type.as_deref() == Some("CONTFUT") {
+                        out_contract.sec_type = Some("CONTFUT".to_owned());
+                    }
                     send(
                         &writer,
                         CONTRACT_DATA,
                         &wire::ContractData {
                             req_id: Some(req_id),
-                            contract: Some(contract_of(stock)),
+                            contract: Some(out_contract),
                             contract_details: Some(wire::ContractDetails {
                                 market_name: Some(stock.symbol.replace(' ', "")),
                                 min_tick: Some("0.01".to_owned()),
-                                valid_exchanges: Some("SMART,NYSE,NASDAQ,ARCA".to_owned()),
+                                valid_exchanges: Some(
+                                    "SMART,NYSE,NASDAQ,ARCA,CME,CBOE,IDEALPRO,PAXOS".to_owned(),
+                                ),
                                 long_name: Some(stock.name.to_owned()),
                                 time_zone_id: Some("US/Eastern".to_owned()),
                                 market_rule_ids: Some("26".to_owned()),
@@ -1359,10 +1424,11 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                 let size_text = request.bar_size_setting.clone().unwrap_or_default();
                 let duration_text = request.duration.clone().unwrap_or_default();
                 let keep = request.keep_up_to_date.unwrap_or(false);
+                let what = request.what_to_show.clone().unwrap_or_default();
                 shared.note(
                     "historical",
                     format!(
-                        "{} {size_text} {duration_text} end={:?} keep={keep} via={} rth={}",
+                        "{} {size_text} {duration_text} end={:?} keep={keep} what={what} via={} rth={}",
                         contract.symbol.clone().unwrap_or_default(),
                         request.end_date_time.clone().unwrap_or_default(),
                         contract.exchange.as_deref().unwrap_or_default(),
@@ -1417,6 +1483,16 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     )?;
                     continue;
                 };
+                if stock.sec_type == "CASH" && what.eq_ignore_ascii_case("TRADES") {
+                    send_error(
+                        &writer,
+                        &shared,
+                        req_id,
+                        PACING_VIOLATION,
+                        "Historical Market Data Service error message:TRADES is not supported for CASH",
+                    )?;
+                    continue;
+                }
                 let now = shared.now();
                 let end = request
                     .end_date_time
@@ -1603,6 +1679,33 @@ fn send_ticks(
         },
     )?;
     if close_only {
+        return Ok(());
+    }
+    if stock.sec_type == "CASH" {
+        let mid = price_at(stock.base, seen as f64);
+        let (bid_tick, ask_tick) = if delayed { (66, 67) } else { (1, 2) };
+        send(
+            writer,
+            TICK_PRICE,
+            &wire::TickPrice {
+                req_id: Some(req_id),
+                tick_type: Some(bid_tick),
+                price: Some(mid - 0.0002),
+                size: Some("100000".to_owned()),
+                attr_mask: Some(0),
+            },
+        )?;
+        send(
+            writer,
+            TICK_PRICE,
+            &wire::TickPrice {
+                req_id: Some(req_id),
+                tick_type: Some(ask_tick),
+                price: Some(mid + 0.0002),
+                size: Some("100000".to_owned()),
+                attr_mask: Some(0),
+            },
+        )?;
         return Ok(());
     }
     send(

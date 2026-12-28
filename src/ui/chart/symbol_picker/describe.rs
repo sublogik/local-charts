@@ -11,8 +11,18 @@ pub(super) fn listing(result: &SearchResult) -> Option<String> {
     let id = &result.full_symbol;
     match result.source {
         DataSource::Ibkr => {
-            let l = local_charts_market_core::market::ibkr_listing::parse(id)?;
-            Some(format!("{} · {}", l.exchange, l.currency))
+            use local_charts_market_core::market::ibkr_listing::{self, Kind};
+            let l = ibkr_listing::parse(id)?;
+            if l.kind == Kind::Stock {
+                Some(format!("{} · {}", l.exchange, l.currency))
+            } else {
+                Some(format!(
+                    "{} · {} · {}",
+                    l.kind.label(),
+                    l.exchange,
+                    l.currency
+                ))
+            }
         }
         DataSource::Yahoo => {
             let l = local_charts_market_core::market::yahoo_listing::find(id)?;

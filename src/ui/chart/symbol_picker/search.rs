@@ -181,6 +181,25 @@ impl Scope {
         if matches!(source, DataSource::MetaTrader | DataSource::DxFeed) {
             return !matches!(self, Self::Options | Self::Predictions | Self::Dashboards);
         }
+        // IBKR serves stocks, ETFs, indices, forex, futures, commodities, crypto, CFDs, bonds, and
+        // options; [`Self::shows`] sorts each contract to its matching tab.
+        if source == DataSource::Ibkr {
+            return !matches!(self, Self::Predictions | Self::Dashboards);
+        }
+        // Schwab serves stocks, ETFs, indices, forex, and futures.
+        if source == DataSource::Schwab {
+            return !matches!(
+                self,
+                Self::Crypto | Self::Options | Self::Predictions | Self::Dashboards
+            );
+        }
+        // Massive serves stocks, ETFs, indices, forex, and crypto.
+        if source == DataSource::Massive {
+            return !matches!(
+                self,
+                Self::Futures | Self::Options | Self::Predictions | Self::Dashboards
+            );
+        }
         // Twelve Data lists shares and funds, pairs and coins: everything but indices, futures and
         // options, which [`Self::shows`] sorts.
         if source == DataSource::TwelveData {
@@ -226,6 +245,44 @@ impl Scope {
     pub fn shows(self, result: &SearchResult) -> bool {
         if is_dxfeed_future(result) {
             return matches!(self, Self::All | Self::Watchlists | Self::Futures);
+        }
+        if result.source == DataSource::Ibkr {
+            use local_charts_market_core::market::ibkr_listing::{self, Kind as IbkrKind};
+            if let Some(listing) = ibkr_listing::parse(&result.full_symbol) {
+                return match (self, listing.kind) {
+                    (Self::All | Self::Watchlists, _) => true,
+                    (Self::Futures, IbkrKind::Future) => true,
+                    (Self::Indices, IbkrKind::Index) => true,
+                    (Self::Forex, IbkrKind::Forex | IbkrKind::Commodity) => true,
+                    (Self::Crypto, IbkrKind::Crypto) => true,
+                    (
+                        Self::Stocks,
+                        IbkrKind::Stock | IbkrKind::MutualFund | IbkrKind::Cfd | IbkrKind::Bond,
+                    ) => !result.etf,
+                    (Self::Etfs, IbkrKind::Stock) => result.etf,
+                    _ => false,
+                };
+            }
+        }
+        if matches!(result.source, DataSource::Schwab | DataSource::Massive) {
+            use local_charts_market_core::market::broker_asset::{
+                BrokerAsset, massive_asset, schwab_asset,
+            };
+            let asset = if result.source == DataSource::Schwab {
+                schwab_asset(&result.full_symbol)
+            } else {
+                massive_asset(&result.full_symbol)
+            };
+            return match self {
+                Self::All | Self::Watchlists => true,
+                Self::Stocks => asset == BrokerAsset::Stock && !result.etf,
+                Self::Etfs => asset == BrokerAsset::Stock && result.etf,
+                Self::Indices => asset == BrokerAsset::Index,
+                Self::Forex => asset == BrokerAsset::Forex,
+                Self::Futures => asset == BrokerAsset::Future,
+                Self::Crypto => asset == BrokerAsset::Crypto,
+                Self::Options | Self::Predictions | Self::Dashboards => false,
+            };
         }
         if let Some(class) = result.source.market_class(&result.full_symbol) {
             return match self {
@@ -483,6 +540,37 @@ fn is_contract_of(result: &SearchResult, kind: ContractKind) -> bool {
 fn contract_kind(result: &SearchResult) -> Option<&'static str> {
     if result.source.option(&result.full_symbol).is_some() {
         return Some(tr_c!("market kind", "Option"));
+    }
+    if result.source == DataSource::Ibkr
+        && let Some(listing) =
+            local_charts_market_core::market::ibkr_listing::parse(&result.full_symbol)
+    {
+        use local_charts_market_core::market::ibkr_listing::Kind;
+        return match listing.kind {
+            Kind::Future | Kind::Commodity => Some(tr!("Futures")),
+            Kind::Index => Some(tr!("Index")),
+            Kind::Forex | Kind::Cfd => Some(tr!("Forex")),
+            Kind::Crypto => Some(tr!("Crypto")),
+            Kind::MutualFund => Some(tr!("ETF")),
+            Kind::Stock | Kind::Bond => None,
+        };
+    }
+    if matches!(result.source, DataSource::Schwab | DataSource::Massive) {
+        use local_charts_market_core::market::broker_asset::{
+            BrokerAsset, massive_asset, schwab_asset,
+        };
+        let asset = if result.source == DataSource::Schwab {
+            schwab_asset(&result.full_symbol)
+        } else {
+            massive_asset(&result.full_symbol)
+        };
+        return match asset {
+            BrokerAsset::Future => Some(tr!("Futures")),
+            BrokerAsset::Index => Some(tr!("Index")),
+            BrokerAsset::Forex => Some(tr!("Forex")),
+            BrokerAsset::Crypto => Some(tr!("Crypto")),
+            BrokerAsset::Stock => None,
+        };
     }
     let contract = result.source.contract(&result.full_symbol)?;
     Some(match contract.kind {
@@ -1144,12 +1232,21 @@ mod tests {
             Scope::Forex.venues(),
             [
                 DataSource::Yahoo,
+                DataSource::Ibkr,
+                DataSource::Schwab,
+                DataSource::Massive,
                 DataSource::Tiingo,
                 DataSource::Oanda,
                 DataSource::TwelveData,
                 DataSource::Biquote,
             ]
         );
+        assert!(Scope::Futures.venues().contains(&DataSource::Ibkr));
+        assert!(Scope::Futures.venues().contains(&DataSource::Schwab));
+        assert!(!Scope::Futures.venues().contains(&DataSource::Massive));
+        assert!(Scope::Crypto.venues().contains(&DataSource::Ibkr));
+        assert!(Scope::Crypto.venues().contains(&DataSource::Massive));
+        assert!(!Scope::Crypto.venues().contains(&DataSource::Schwab));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Alpaca));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Oanda));
         assert!(!Scope::Crypto.venues().contains(&DataSource::Vci));
@@ -1163,6 +1260,9 @@ mod tests {
             [
                 DataSource::CryptoCap,
                 DataSource::Yahoo,
+                DataSource::Ibkr,
+                DataSource::Schwab,
+                DataSource::Massive,
                 DataSource::Vci,
                 DataSource::Tiingo,
                 DataSource::Oanda,
@@ -1200,6 +1300,33 @@ mod tests {
         assert!(Scope::Forex.shows(&hit("TABPAIR")));
         assert!(!Scope::Stocks.shows(&hit("TABPAIR")));
         assert!(Scope::All.shows(&hit("TABPAIR")));
+    }
+
+    #[test]
+    fn broker_multi_asset_results_sort_into_their_matching_tabs() {
+        let hit = |source: DataSource, id: &str| SearchResult::new(source, id, id);
+        let ibkr_fut = hit(DataSource::Ibkr, "MESM6@CME.USD.FUT.711280073");
+        let ibkr_ind = hit(DataSource::Ibkr, "SPX@CBOE.USD.IND.416904");
+        let ibkr_fx = hit(DataSource::Ibkr, "EUR.USD@IDEALPRO.USD.CASH.12087792");
+        let ibkr_crypto = hit(DataSource::Ibkr, "BTC@PAXOS.USD.CRYPTO.479624278");
+        assert!(Scope::Futures.shows(&ibkr_fut) && !Scope::Stocks.shows(&ibkr_fut));
+        assert!(Scope::Indices.shows(&ibkr_ind) && !Scope::Stocks.shows(&ibkr_ind));
+        assert!(Scope::Forex.shows(&ibkr_fx) && !Scope::Stocks.shows(&ibkr_fx));
+        assert!(Scope::Crypto.shows(&ibkr_crypto) && !Scope::Stocks.shows(&ibkr_crypto));
+
+        let schwab_fut = hit(DataSource::Schwab, "/MES");
+        let schwab_ind = hit(DataSource::Schwab, "$SPX");
+        let schwab_fx = hit(DataSource::Schwab, "EUR/USD");
+        assert!(Scope::Futures.shows(&schwab_fut) && !Scope::Stocks.shows(&schwab_fut));
+        assert!(Scope::Indices.shows(&schwab_ind) && !Scope::Stocks.shows(&schwab_ind));
+        assert!(Scope::Forex.shows(&schwab_fx) && !Scope::Stocks.shows(&schwab_fx));
+
+        let massive_ind = hit(DataSource::Massive, "I:SPX");
+        let massive_fx = hit(DataSource::Massive, "C:EURUSD");
+        let massive_crypto = hit(DataSource::Massive, "X:BTCUSD");
+        assert!(Scope::Indices.shows(&massive_ind) && !Scope::Stocks.shows(&massive_ind));
+        assert!(Scope::Forex.shows(&massive_fx) && !Scope::Stocks.shows(&massive_fx));
+        assert!(Scope::Crypto.shows(&massive_crypto) && !Scope::Stocks.shows(&massive_crypto));
     }
 
     #[test]

@@ -54,16 +54,19 @@ pub struct BarsRequest<'a> {
     pub count: usize,
 }
 
-/// A share or fund the program lists.
+/// A chartable instrument the program lists (stock, ETF, future, index, forex, commodity, crypto,
+/// CFD, mutual fund or bond).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Share {
     /// Stable IB contract identifier, distinct even for listings with the same ticker.
     pub con_id: i32,
-    /// As the program writes it (`BRK B`).
+    /// Asset class of the contract.
+    pub kind: local_charts_market_core::market::ibkr_listing::Kind,
+    /// As the program writes it (`BRK B`, `MESM6`, `EUR.USD`).
     pub ticker: String,
-    /// The company or fund.
+    /// The company, fund, or contract description.
     pub name: String,
-    /// The exchange the share is primarily listed on, as the program names it (`NASDAQ`, `NYSE`).
+    /// The exchange the instrument is listed or routed on (`NASDAQ`, `CME`, `CBOE`, `IDEALPRO`).
     pub exchange: String,
     /// What it is priced in (`USD`).
     pub currency: String,

@@ -2,7 +2,10 @@
 //! Unix milliseconds and the same open/high/low/close/volume semantics.
 use crate::candles::normalize;
 use crate::error::{ErrorKind, ProviderError};
-use local_charts_market_core::market::session::{self, SessionMode};
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::market::session;
+#[cfg(test)]
+use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe};
 use serde::Deserialize;
 
@@ -30,8 +33,8 @@ struct Bar {
     low: f64,
     #[serde(alias = "c")]
     close: f64,
-    #[serde(alias = "v")]
-    volume: f64,
+    #[serde(default, alias = "v")]
+    volume: Option<f64>,
 }
 
 pub(super) fn check_status(source: DataSource, status: &str) -> Result<(), ProviderError> {
@@ -45,11 +48,23 @@ pub(super) fn check_status(source: DataSource, status: &str) -> Result<(), Provi
     Err(ProviderError::new(source, kind))
 }
 
+#[cfg(test)]
 pub(super) fn decode(
     source: DataSource,
     body: &str,
     base: Timeframe,
     hours: SessionMode,
+    start: i64,
+    end: i64,
+) -> Result<Vec<Kline>, ProviderError> {
+    decode_on_grid(source, body, base, hours.grid(), start, end)
+}
+
+pub(super) fn decode_on_grid(
+    source: DataSource,
+    body: &str,
+    base: Timeframe,
+    grid: Grid,
     start: i64,
     end: i64,
 ) -> Result<Vec<Kline>, ProviderError> {
@@ -67,7 +82,6 @@ pub(super) fn decode(
             Err(malformed())
         };
     };
-    let grid = hours.grid();
     let mut rows = Vec::with_capacity(bars.len());
     for bar in bars {
         let open_time = if base.is_intraday() {
@@ -79,15 +93,20 @@ pub(super) fn decode(
                 .checked_mul(86_400_000)
                 .ok_or_else(malformed)?
         };
-        if !(start..end).contains(&open_time) || (base.is_intraday() && !grid.is_trading(open_time))
+        if !(start..end).contains(&open_time)
+            || (base.is_intraday() && !grid.is_market_open(open_time))
         {
             continue;
         }
-        if ![bar.open, bar.high, bar.low, bar.close, bar.volume]
+        let volume = match bar.volume {
+            Some(v) if v.is_finite() && v >= 0.0 => v,
+            Some(_) => return Err(malformed()),
+            None => f64::NAN,
+        };
+        if ![bar.open, bar.high, bar.low, bar.close]
             .iter()
             .all(|v| v.is_finite())
             || bar.low <= 0.0
-            || bar.volume < 0.0
             || !(bar.low..=bar.high).contains(&bar.open)
             || !(bar.low..=bar.high).contains(&bar.close)
         {
@@ -102,7 +121,7 @@ pub(super) fn decode(
             high: bar.high,
             low: bar.low,
             close: bar.close,
-            volume: bar.volume,
+            volume,
         });
     }
     Ok(normalize(rows))

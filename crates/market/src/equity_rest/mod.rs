@@ -141,3 +141,57 @@ fn valid_ticker(ticker: &str) -> bool {
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
         && !ticker.contains("..")
 }
+
+fn valid_ticker_for(massive: bool, ticker: &str) -> bool {
+    if valid_ticker(ticker) {
+        return true;
+    }
+    if massive {
+        if let Some(rest) = ticker.strip_prefix("I:") {
+            return (1..=14).contains(&rest.len())
+                && rest.bytes().all(|b| {
+                    b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+                });
+        }
+        if let Some(rest) = ticker.strip_prefix("C:") {
+            return rest.len() == 6 && rest.bytes().all(|b| b.is_ascii_uppercase());
+        }
+        if let Some(rest) = ticker.strip_prefix("X:") {
+            return (4..=12).contains(&rest.len())
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+        }
+        false
+    } else {
+        if let Some(rest) = ticker.strip_prefix('/') {
+            return (1..=10).contains(&rest.len())
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+        }
+        if let Some(rest) = ticker.strip_prefix('$') {
+            return (1..=12).contains(&rest.len())
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'.');
+        }
+        if let Some((base, quote)) = ticker.split_once('/') {
+            return base.len() == 3
+                && quote.len() == 3
+                && base.bytes().all(|b| b.is_ascii_uppercase())
+                && quote.bytes().all(|b| b.is_ascii_uppercase());
+        }
+        false
+    }
+}
+
+fn encode_schwab_symbol(symbol: &str) -> String {
+    use local_charts_market_core::market::broker_asset::{BrokerAsset, schwab_asset};
+    match schwab_asset(symbol) {
+        BrokerAsset::Stock => symbol.replace('.', "%2F"),
+        BrokerAsset::Future | BrokerAsset::Index | BrokerAsset::Forex | BrokerAsset::Crypto => {
+            symbol.replace('/', "%2F").replace('$', "%24")
+        }
+    }
+}

@@ -126,6 +126,124 @@ fn a_search_keeps_multiple_venues_with_their_names_and_kinds() {
 }
 
 #[test]
+fn multi_asset_search_bars_and_quotes_work_across_futures_indices_forex_and_crypto() {
+    use local_charts_market_core::market::ibkr_listing::{Kind as AssetKind, Listing};
+    let (fake, gateway) = rig();
+
+    // Search with leading `/` or bare root resolves the active front-month future.
+    let found = gateway.search("/MES").expect("search /MES");
+    let mes = found
+        .iter()
+        .find(|s| s.kind == AssetKind::Future && s.ticker == "MESM6")
+        .expect("front month MES future");
+    assert_eq!(mes.exchange, "CME");
+    assert_eq!(mes.currency, "USD");
+    let mes_id = Listing::id_for(
+        mes.kind,
+        &mes.ticker,
+        &mes.exchange,
+        &mes.currency,
+        mes.con_id,
+    )
+    .unwrap();
+
+    // Index search returns SPX on CBOE.
+    let found = gateway.search("SPX").expect("search SPX");
+    let spx = found
+        .iter()
+        .find(|s| s.kind == AssetKind::Index && s.ticker == "SPX")
+        .expect("SPX index");
+    assert_eq!(spx.exchange, "CBOE");
+    let spx_id = Listing::id_for(
+        spx.kind,
+        &spx.ticker,
+        &spx.exchange,
+        &spx.currency,
+        spx.con_id,
+    )
+    .unwrap();
+
+    // Forex search returns EUR.USD on IDEALPRO.
+    let found = gateway.search("EURUSD").expect("search EURUSD");
+    let eur = found
+        .iter()
+        .find(|s| s.kind == AssetKind::Forex && s.ticker == "EUR.USD")
+        .expect("EUR.USD forex");
+    assert_eq!(eur.exchange, "IDEALPRO");
+    let eur_id = Listing::id_for(
+        eur.kind,
+        &eur.ticker,
+        &eur.exchange,
+        &eur.currency,
+        eur.con_id,
+    )
+    .unwrap();
+
+    // Crypto search returns BTC on PAXOS.
+    let found = gateway.search("BTC").expect("search BTC");
+    let btc = found
+        .iter()
+        .find(|s| s.kind == AssetKind::Crypto && s.ticker == "BTC")
+        .expect("BTC crypto");
+    assert_eq!(btc.exchange, "PAXOS");
+    let btc_id = Listing::id_for(
+        btc.kind,
+        &btc.ticker,
+        &btc.exchange,
+        &btc.currency,
+        btc.con_id,
+    )
+    .unwrap();
+
+    // Historical & live bars use each asset's real exchange, RTH flag, and WhatToShow.
+    gateway
+        .bars(&newest(&mes_id, Timeframe::MINUTE_5, 10))
+        .expect("MES bars");
+    gateway
+        .bars(&newest(&spx_id, Timeframe::MINUTE_5, 10))
+        .expect("SPX bars");
+    gateway
+        .bars(&newest(&eur_id, Timeframe::MINUTE_5, 10))
+        .expect("EUR.USD bars");
+    gateway
+        .bars(&newest(&btc_id, Timeframe::MINUTE_5, 10))
+        .expect("BTC bars");
+    let sent = fake.requests_of("historical");
+    assert_eq!(sent.len(), 4);
+    assert!(
+        sent[0].detail.contains("what=TRADES via=CME rth=false"),
+        "{}",
+        sent[0].detail
+    );
+    assert!(
+        sent[1].detail.contains("what=TRADES via=CBOE rth=true"),
+        "{}",
+        sent[1].detail
+    );
+    assert!(
+        sent[2]
+            .detail
+            .contains("what=MIDPOINT via=IDEALPRO rth=false"),
+        "{}",
+        sent[2].detail
+    );
+    assert!(
+        sent[3].detail.contains("what=TRADES via=PAXOS rth=false"),
+        "{}",
+        sent[3].detail
+    );
+
+    // Watchlist quotes resolve midpoint for EUR.USD from Bid/Ask and trade prices for MES/SPX.
+    let quotes = gateway
+        .prices(&[mes_id.as_str(), spx_id.as_str(), eur_id.as_str()])
+        .expect("multi-asset prices");
+    assert_eq!(quotes.len(), 3);
+    let eur_quote = quotes.iter().find(|p| p.ticker == eur_id).unwrap();
+    assert_eq!(eur_quote.basis, PriceBasis::Trade);
+    assert!(eur_quote.last > 0.5 && eur_quote.last < 2.0);
+}
+
+#[test]
 fn a_share_and_size_keep_separate_regular_extended_and_overnight_streams() {
     let (fake, gateway) = rig();
     for _ in 0..2 {

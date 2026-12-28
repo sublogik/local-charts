@@ -4,6 +4,16 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.5.0 (2026-12-27)
+
+### New
+
+- Connected brokers now support every chartable asset class they offer instead of only stocks and options: Interactive Brokers adds futures (with automatic front-month resolution for queries like /MES, MES or MES1!), indices, forex (IDEALPRO midpoint data), commodities, crypto (PAXOS), CFDs, mutual funds and bonds; Charles Schwab adds futures, indices and forex; Massive (Polygon) adds indices, forex and crypto.
+
+### Fixed
+
+- Fixed session-open checks for Globex futures, grains, forex and 24/7 crypto grids so overnight futures bars and live market-open status are no longer clipped to regular US stock hours.
+
 ## 1.4.2 (2026-12-27)
 
 ### Fixed

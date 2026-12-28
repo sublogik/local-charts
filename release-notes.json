@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "version": "1.5.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 10,
+          "text": {
+            "en": "Connected brokers now support every chartable asset class they offer instead of only stocks and options: Interactive Brokers adds futures (with automatic front-month resolution for queries like /MES, MES or MES1!), indices, forex (IDEALPRO midpoint data), commodities, crypto (PAXOS), CFDs, mutual funds and bonds; Charles Schwab adds futures, indices and forex; Massive (Polygon) adds indices, forex and crypto.",
+            "de": "Verbundene Broker unterstützen jetzt alle chartfähigen Anlageklassen statt nur Aktien und Optionen: Interactive Brokers ergänzt Futures (mit automatischer Front-Month-Auflösung für Suchen wie /MES, MES oder MES1!), Indizes, Forex (IDEALPRO-Midpoint-Daten), Rohstoffe, Krypto (PAXOS), CFDs, Investmentfonds und Anleihen; Charles Schwab ergänzt Futures, Indizes und Forex; Massive (Polygon) ergänzt Indizes, Forex und Krypto.",
+            "es": "Los brókeres conectados ahora admiten todas las clases de activos graficables que ofrecen, en lugar de solo acciones y opciones: Interactive Brokers añade futuros (con resolución automática del mes frontal para búsquedas como /MES, MES o MES1!), índices, forex (datos midpoint de IDEALPRO), materias primas, cripto (PAXOS), CFDs, fondos mutuos y bonos; Charles Schwab añade futuros, índices y forex; Massive (Polygon) añade índices, forex y cripto.",
+            "hi": "कनेक्ट किए गए ब्रोकर अब केवल स्टॉक और ऑप्शन के बजाय अपने सभी चार्ट किए जा सकने वाले एसेट क्लास का समर्थन करते हैं: Interactive Brokers में फ़्यूचर्स (/MES, MES या MES1! जैसी क्वेरी के लिए ऑटोमैटिक फ्रंट-मंथ रिज़ॉल्यूशन के साथ), इंडेक्स, फ़ॉरेक्स (IDEALPRO मिडपॉइंट डेटा), कमोडिटी, क्रिप्टो (PAXOS), CFD, म्यूचुअल फ़ंड और बॉन्ड जुड़ गए हैं; Charles Schwab में फ़्यूचर्स, इंडेक्स और फ़ॉरेक्स; Massive (Polygon) में इंडेक्स, फ़ॉरेक्स और क्रिप्टो जुड़े हैं।",
+            "pl": "Połączeni brokerzy obsługują teraz wszystkie klasy aktywów możliwe do wyświetlenia na wykresie zamiast wyłącznie akcji i opcji: Interactive Brokers dodaje kontrakty futures (z automatycznym wyborem najbliższej serii dla zapytań takich jak /MES, MES czy MES1!), indeksy, forex (dane midpoint IDEALPRO), surowce, krypto (PAXOS), kontrakty CFD, fundusze i obligacje; Charles Schwab dodaje futures, indeksy i forex; Massive (Polygon) dodaje indeksy, forex i krypto.",
+            "ru": "Подключённые брокеры теперь поддерживают все доступные для графиков классы активов, а не только акции и опционы: Interactive Brokers добавляет фьючерсы (с автоматическим выбором ближайшего контракта по запросам вроде /MES, MES или MES1!), индексы, форекс (средние цены IDEALPRO), сырьё, криптовалюты (PAXOS), CFD, фонды и облигации; Charles Schwab добавляет фьючерсы, индексы и форекс; Massive (Polygon) добавляет индексы, форекс и криптовалюты.",
+            "zh-Hant": "已連線券商現已支援其提供的所有可繪圖資產類別，不再僅限股票與選擇權：Interactive Brokers 新增期貨（支援 /MES、MES 或 MES1! 等查詢自動解析近月合約）、指數、外匯（IDEALPRO 中價資料）、大宗商品、加密貨幣（PAXOS）、差價合約、共同基金與債券；Charles Schwab 新增期貨、指數與外匯；Massive (Polygon) 新增指數、外匯與加密貨幣。",
+            "zh": "已连接券商现已支持其提供的所有可绘图资产类别，不再仅限股票与期权：Interactive Brokers 新增期货（支持 /MES、MES 或 MES1! 等查询自动解析近月合约）、指数、外汇（IDEALPRO 中价数据）、大宗商品、加密货币（PAXOS）、差价合约、共同基金与债券；Charles Schwab 新增期货、指数与外汇；Massive (Polygon) 新增指数、外汇与加密货币。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Fixed session-open checks for Globex futures, grains, forex and 24/7 crypto grids so overnight futures bars and live market-open status are no longer clipped to regular US stock hours.",
+            "de": "Handelszeitprüfungen für Globex-Futures, Agrarfutures, Forex und 24/7-Krypto korrigiert, damit nächtliche Futures-Kerzen und der Live-Status nicht mehr auf reguläre US-Aktienzeiten beschränkt werden.",
+            "es": "Se corrigieron las comprobaciones de sesión para futuros Globex, granos, forex y cripto 24/7 para que las velas nocturnas de futuros y el estado de mercado abierto no se recorten al horario regular de acciones de EE. UU.",
+            "hi": "Globex फ़्यूचर्स, अनाज, फ़ॉरेक्स और 24/7 क्रिप्टो के लिए सेशन-ओपन जाँच ठीक की गई है ताकि ओवरनाइट फ़्यूचर्स बार और लाइव मार्केट-ओपन स्थिति नियमित अमेरिकी स्टॉक समय तक सीमित न रहें।",
+            "pl": "Poprawiono sprawdzanie godzin sesji dla kontraktów Globex futures, zbóż, rynku forex oraz krypto 24/7, aby nocne świece futures i status otwarcia rynku nie były przycinane do regularnych godzin akcji USA.",
+            "ru": "Исправлена проверка торговых сессий для фьючерсов Globex, зерновых, форекс и криптовалют 24/7, чтобы ночные бары фьючерсов и статус открытого рынка больше не обрезались по часам торгов акциями США.",
+            "zh-Hant": "修正 Globex 期貨、穀物期貨、外匯與 24/7 加密貨幣的開市檢查，使夜盤期貨 K 線與即時開市狀態不再被美股常規時段截斷。",
+            "zh": "修复 Globex 期货、谷物期货、外汇与 24/7 加密货币的开市检查，使夜盘期货 K 线与实时开市状态不再被美股常规时段截断。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.4.2",
       "date": "2026-12-27",
       "changes": [

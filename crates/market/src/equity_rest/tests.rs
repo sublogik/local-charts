@@ -588,3 +588,139 @@ fn quotes_skip_invalid_tickers_and_record_schwab_invalid_symbols_without_abortin
         ErrorKind::UnknownSymbol
     );
 }
+
+#[test]
+fn schwab_and_massive_support_futures_indices_forex_and_crypto() {
+    let (rig, schwab, massive, open) = feeds();
+    rig.credentials
+        .save_equity_token(DataSource::Schwab, "test-schwab");
+    rig.credentials
+        .save_equity_token(DataSource::Massive, "test-massive");
+
+    // Search finds futures (with or without `/`), indices, forex, and crypto.
+    assert_eq!(
+        schwab.search_tickers("/mes").unwrap().hits[0].full_symbol,
+        "/MES"
+    );
+    assert_eq!(
+        schwab.search_tickers("mes").unwrap().hits[0].full_symbol,
+        "/MES"
+    );
+    assert_eq!(
+        schwab.search_tickers("mes1!").unwrap().hits[0].full_symbol,
+        "/MES"
+    );
+    assert_eq!(
+        schwab.search_tickers("$spx").unwrap().hits[0].full_symbol,
+        "$SPX"
+    );
+    assert_eq!(
+        schwab.search_tickers("EUR/USD").unwrap().hits[0].full_symbol,
+        "EUR/USD"
+    );
+    assert_eq!(
+        massive.search_tickers("I:SPX").unwrap().hits[0].full_symbol,
+        "I:SPX"
+    );
+    assert_eq!(
+        massive.search_tickers("C:EURUSD").unwrap().hits[0].full_symbol,
+        "C:EURUSD"
+    );
+    assert_eq!(
+        massive.search_tickers("X:BTCUSD").unwrap().hits[0].full_symbol,
+        "X:BTCUSD"
+    );
+
+    // Schwab /MES bars encode `%2FMES`, pass `needExtendedHoursData=true`, and keep overnight bars.
+    let overnight = open - 6 * 60 * MINUTE;
+    rig.http.on(
+        "pricehistory?symbol=%2FMES",
+        &json!({
+            "empty": false,
+            "candles": [
+                {"datetime": overnight, "open": 6050.0, "high": 6055.0, "low": 6048.0, "close": 6052.0, "volume": 1200}
+            ]
+        })
+        .to_string(),
+    );
+    let mes = VenueSymbol::new(DataSource::Schwab, "/MES");
+    let mes_bars = schwab
+        .fetch_candles(&CandleRequest::between(
+            &mes,
+            Timeframe::MINUTE_5,
+            overnight,
+            overnight + 5 * MINUTE,
+            1,
+        ))
+        .unwrap();
+    assert_eq!(mes_bars.len(), 1);
+    assert_eq!(mes_bars[0].open_time, overnight);
+    assert!(
+        rig.http
+            .sent()
+            .last()
+            .unwrap()
+            .url
+            .contains("needExtendedHoursData=true")
+    );
+
+    // Schwab quotes preserve `/MES` and `EUR/USD` and support bid/ask midpoint fallback.
+    rig.http.on(
+        "quotes?symbols=%2FMES,EUR%2FUSD",
+        &json!({
+            "/MES": {"quote": {"lastPrice": 6052.5, "closePrice": 6040.0, "tradeTime": open}},
+            "EUR/USD": {"quote": {"bidPrice": 1.0848, "askPrice": 1.0852, "closePrice": 1.0830, "quoteTime": open}}
+        })
+        .to_string(),
+    );
+    let sq = schwab
+        .fetch_quotes(
+            Market::Spot,
+            &["/MES", "EUR/USD"].map(|s| QuoteRequest::plain(DataSource::Schwab, s)),
+        )
+        .unwrap()
+        .outcome
+        .quotes;
+    assert_eq!(sq["/MES"].price, 6052.5);
+    assert!((sq["EUR/USD"].price - 1.0850).abs() < 1e-6);
+
+    // Massive index bars omit volume (`None` -> `NaN`) and quotes route per asset class.
+    rig.http.on(
+        "/aggs/ticker/I:SPX/range/1/day/",
+        &json!({
+            "status": "OK",
+            "results": [{"t": open, "o": 6000.0, "h": 6020.0, "l": 5990.0, "c": 6010.0}]
+        })
+        .to_string(),
+    );
+    let spx = VenueSymbol::new(DataSource::Massive, "I:SPX");
+    let spx_bars = massive
+        .fetch_candles(&CandleRequest::latest(&spx, Timeframe::DAY_1, 1))
+        .unwrap();
+    assert_eq!(spx_bars.len(), 1);
+    assert!(spx_bars[0].volume.is_nan());
+
+    rig.http.on(
+        "markets/forex/tickers?tickers=C:EURUSD",
+        &json!({"tickers": [{"ticker": "C:EURUSD", "lastQuote": {"b": 1.0848, "a": 1.0852, "t": open * 1_000_000}, "prevDay": {"c": 1.0830}}]}).to_string(),
+    );
+    rig.http.on(
+        "markets/crypto/tickers?tickers=X:BTCUSD",
+        &json!({"tickers": [{"ticker": "X:BTCUSD", "lastTrade": {"p": 95000.0, "t": open * 1_000_000}, "prevDay": {"c": 94000.0}}]}).to_string(),
+    );
+    rig.http.on(
+        "/v3/snapshot/indices?ticker.any_of=I:SPX",
+        &json!({"results": [{"ticker": "I:SPX", "value": 6012.5, "session": {"previous_close": 6000.0}}]}).to_string(),
+    );
+    let mq = massive
+        .fetch_quotes(
+            Market::Spot,
+            &["C:EURUSD", "X:BTCUSD", "I:SPX"].map(|s| QuoteRequest::plain(DataSource::Massive, s)),
+        )
+        .unwrap()
+        .outcome
+        .quotes;
+    assert!((mq["C:EURUSD"].price - 1.0850).abs() < 1e-6);
+    assert_eq!(mq["X:BTCUSD"].price, 95000.0);
+    assert_eq!(mq["I:SPX"].price, 6012.5);
+}

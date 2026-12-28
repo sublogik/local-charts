@@ -23,9 +23,17 @@ pub(super) fn ticker(id: &str) -> String {
 }
 
 /// What a person typed in a search, as the app spells a class share: `BRK-B` and `BRK/B`, the
-/// spellings of other sites, are `BRK.B`.
+/// spellings of other sites, are `BRK.B`. A leading `/` (futures prefix such as `/MES`) is kept
+/// so the gateway knows to prioritize futures.
 pub(super) fn typed(text: &str) -> String {
-    text.trim().replace(['-', '/'], ".")
+    let trimmed = text.trim();
+    if let Some(rest) = trimmed.strip_prefix('/') {
+        return format!("/{}", rest.trim());
+    }
+    if trimmed.ends_with('!') || trimmed.contains(':') {
+        return trimmed.to_owned();
+    }
+    trimmed.replace(['-', '/'], ".")
 }
 
 /// The id of a share TWS writes as `ticker`: the app's one spelling of the market.

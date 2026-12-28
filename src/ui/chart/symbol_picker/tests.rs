@@ -1026,7 +1026,7 @@ fn a_missing_oanda_login_prompts_only_where_oanda_is_the_venue() {
     let shown = texts(&mut rig);
     assert!(
         shown.iter().any(|text| text
-            == "Nothing matches “zzz”. Searched: Yahoo Finance, Tiingo, Oanda, Twelve Data, and biquote."),
+            == "Nothing matches “zzz”. Searched: Yahoo Finance, Interactive Brokers, Charles Schwab, Massive, Tiingo, Oanda, Twelve Data, and biquote."),
         "{shown:?}"
     );
 
@@ -2526,7 +2526,12 @@ fn listed_futures_are_under_futures_and_yahoos_pairs_under_forex() {
     assert!(!Scope::Futures.shows(&oanda));
     assert_eq!(
         Scope::Futures.venues(),
-        [DataSource::Yahoo, DataSource::Vci]
+        [
+            DataSource::Yahoo,
+            DataSource::Ibkr,
+            DataSource::Schwab,
+            DataSource::Vci
+        ]
     );
     assert_eq!(search::hit_kind(&vn30), "Futures");
     assert_eq!(search::hit_kind(&gold), "Futures");

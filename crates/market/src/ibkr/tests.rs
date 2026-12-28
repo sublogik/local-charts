@@ -55,6 +55,7 @@ fn minute_bars(first_ms: i64, step_minutes: i64, count: usize) -> Vec<Bar> {
 fn share(ticker: &str, name: &str, exchange: &str, currency: &str, fund: bool) -> Share {
     Share {
         con_id: 101,
+        kind: local_charts_market_core::market::ibkr_listing::Kind::Stock,
         ticker: ticker.to_owned(),
         name: name.to_owned(),
         exchange: exchange.to_owned(),
