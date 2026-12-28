@@ -43,6 +43,7 @@ impl Editor {
                     CopyEffect::Update => tr!("Update"),
                 };
                 Some(Choice {
+                    market: None,
                     id: Some(entry.id),
                     index: i + 1,
                     symbol: entry.name.clone(),

@@ -1,6 +1,82 @@
 {
   "versions": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Workspaces with many saved layouts open faster. Charts spend less time drawing time labels as prices update or you zoom.",
+            "de": "Arbeitsbereiche mit vielen gespeicherten Layouts öffnen sich schneller. Bei Kursänderungen und beim Zoomen brauchen Charts weniger Zeit für die Beschriftung der Zeitachse.",
+            "es": "Los espacios de trabajo con muchos diseños guardados se abren más rápido. Los gráficos tardan menos en dibujar las etiquetas de tiempo al actualizarse los precios o al hacer zoom.",
+            "hi": "कई सहेजे गए लेआउट वाले कार्यस्थान तेज़ी से खुलते हैं। भाव बदलने या ज़ूम करने पर चार्ट में समय के लेबल दिखाने में कम समय लगता है।",
+            "pl": "Obszary robocze z wieloma zapisanymi układami otwierają się szybciej. Wykresy potrzebują mniej czasu na rysowanie etykiet osi czasu przy zmianach cen i powiększenia.",
+            "ru": "Рабочие области с большим числом сохранённых макетов открываются быстрее. При обновлении цен и изменении масштаба графики тратят меньше времени на отрисовку меток времени.",
+            "zh": "保存了许多布局的工作区打开更快。更新价格或缩放图表时，绘制时间标签所需的时间更短。",
+            "zh-Hant": "儲存了許多版面的工作區開啟更快。更新價格或縮放圖表時，繪製時間標籤所需的時間更短。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Select charts by symbol, interval or data feed. Shift-click to select a range, or invert your selection before applying a change.",
+            "de": "Wähle Charts nach Symbol, Intervall oder Datenfeed aus. Mit Umschalt und Klick wählst du einen Bereich aus. Vor dem Anwenden kannst du die Auswahl umkehren.",
+            "es": "Selecciona gráficos por símbolo, intervalo o fuente de datos. Usa Mayús y clic para seleccionar un rango o invierte la selección antes de aplicar un cambio.",
+            "hi": "सिंबल, अंतराल या डेटा फ़ीड के अनुसार चार्ट चुनें। एक साथ कई पंक्तियाँ चुनने के लिए Shift दबाकर क्लिक करें या बदलाव लागू करने से पहले चयन उलटें।",
+            "pl": "Wybieraj wykresy według symbolu, interwału lub źródła danych. Kliknij z wciśniętym klawiszem Shift, aby zaznaczyć zakres, lub odwróć zaznaczenie przed zastosowaniem zmiany.",
+            "ru": "Выбирайте графики по символу, интервалу или источнику данных. Выделяйте диапазон щелчком с зажатой клавишей Shift или инвертируйте выбор перед применением изменений.",
+            "zh": "按代码、周期或数据源选择图表。按住 Shift 并点击即可选择连续多行，也可以在应用更改前反选。",
+            "zh-Hant": "依代號、週期或資料來源選取圖表。按住 Shift 並點擊即可選取連續多列，也可以在套用變更前反向選取。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Large portfolio imports and history updates finish sooner. Pine replays with long Hull averages or many closed trades also run faster.",
+            "de": "Der Import großer Portfolios und die Aktualisierung ihres Verlaufs dauern kürzer. Auch Pine-Skripte mit langen Hull-Durchschnitten oder vielen abgeschlossenen Trades laufen bei der Wiedergabe schneller.",
+            "es": "Los portafolios grandes se importan más rápido y su historial tarda menos en actualizarse. Las reproducciones de Pine con medias de Hull de periodos largos o muchas operaciones cerradas también son más rápidas.",
+            "hi": "बड़े पोर्टफ़ोलियो इम्पोर्ट करने और उनका इतिहास अपडेट करने में कम समय लगता है। लंबी अवधि के Hull औसत या कई बंद ट्रेड वाले Pine रीप्ले भी तेज़ चलते हैं।",
+            "pl": "Import dużych portfeli i aktualizacja ich historii zajmują mniej czasu. Szybciej działają też powtórki Pine z długimi średnimi Hulla lub wieloma zamkniętymi transakcjami.",
+            "ru": "Импорт крупных портфелей и обновление их истории занимают меньше времени. Ускорено и воспроизведение Pine с длинными скользящими средними Халла или большим числом закрытых сделок.",
+            "zh": "导入大型投资组合和更新历史记录更加快捷。使用长周期赫尔移动平均线或包含大量已平仓交易的 Pine 回放也更快。",
+            "zh-Hant": "匯入大型投資組合和更新歷史記錄更加快速。使用長週期赫爾移動平均線或包含大量已平倉交易的 Pine 重播也更快。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Custom data feeds remove expired ticks faster, even in series with millions of rows.",
+            "de": "Eigene Datenfeeds entfernen abgelaufene Ticks schneller, selbst bei Zeitreihen mit Millionen von Zeilen.",
+            "es": "Las fuentes de datos personalizadas eliminan los ticks caducados más rápido, incluso en series con millones de filas.",
+            "hi": "कस्टम डेटा फ़ीड में पुराने टिक अब तेज़ी से हटते हैं, भले ही सीरीज़ में लाखों पंक्तियाँ हों।",
+            "pl": "Własne źródła danych szybciej usuwają przeterminowane ticki, nawet w seriach liczących miliony wierszy.",
+            "ru": "Пользовательские источники данных быстрее удаляют устаревшие тики даже в рядах с миллионами строк.",
+            "zh": "自定义数据源可以更快地删除过期的逐笔数据，即使序列中有数百万行。",
+            "zh-Hant": "自訂資料來源能更快地刪除過期的逐筆資料，即使序列中有數百萬列。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "Large watchlists show the error sooner when a provider rejects your API key.",
+            "de": "Große Watchlists zeigen die Fehlermeldung früher an, wenn ein Anbieter Ihren API-Schlüssel ablehnt.",
+            "es": "Las listas de seguimiento grandes muestran el error antes cuando un proveedor rechaza tu clave de API.",
+            "hi": "जब कोई डेटा प्रदाता आपकी API कुंजी अस्वीकार करता है, तो बड़ी वॉचलिस्ट में त्रुटि का संदेश अब जल्दी दिखता है।",
+            "pl": "Na dużych listach obserwowanych komunikat o błędzie pojawia się szybciej, gdy dostawca odrzuci Twój klucz API.",
+            "ru": "Если поставщик данных отклоняет ваш API-ключ, в больших списках наблюдения сообщение об ошибке появляется быстрее.",
+            "zh-Hant": "當資料供應商拒絕您的 API 金鑰時，大型自選清單會更快顯示錯誤訊息。",
+            "zh": "当数据提供商拒绝你的 API 密钥时，大型自选列表会更快显示错误信息。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.8.0",
       "date": "2026-12-28",
       "changes": [

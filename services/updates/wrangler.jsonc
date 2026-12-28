@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "local-charts-updates",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-28",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "CHANNELS",
+        "class_name": "ReleaseChannel"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ReleaseChannel"
+      ]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "CONNECT_LIMIT",
+      "namespace_id": "1861248809",
+      "simple": {
+        "limit": 12,
+        "period": 60
+      }
+    },
+    {
+      "name": "ANNOUNCE_LIMIT",
+      "namespace_id": "1861248810",
+      "simple": {
+        "limit": 8,
+        "period": 60
+      }
+    }
+  ]
+}

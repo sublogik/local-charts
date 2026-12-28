@@ -31009,3 +31009,15 @@ msgstr "Beim Laden eines Charts bis zu 300 der letzten Kerzen zeigen. Vorschauen
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "Die Charts haben sich geändert. Öffne „Handelssitzung“ erneut, um sie auszuwählen."
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "Auswahl umkehren"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "Gruppe auswählen"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "Gruppen"

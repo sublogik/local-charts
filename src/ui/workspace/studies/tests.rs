@@ -163,6 +163,7 @@ fn applying_a_template_names_the_selected_charts_and_requires_confirmation_for_g
     let mut editor = new_editor();
     let choices = (1..=3)
         .map(|index| Destination {
+            market: None,
             id: index as u64,
             index,
             symbol: "AMD".to_owned(),
@@ -205,6 +206,7 @@ fn indicator_templates_choose_destination_charts_in_compact_and_desktop_footers(
         editor.current = Some(Studies::default());
         let choices = (1..=3)
             .map(|index| Destination {
+                market: None,
                 id: index as u64,
                 index,
                 symbol: "AMD".to_owned(),

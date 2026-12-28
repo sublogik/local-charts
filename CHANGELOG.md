@@ -4,6 +4,19 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.9.0 (2026-12-28)
+
+### New
+
+- Select charts by symbol, interval or data feed. Shift-click to select a range, or invert your selection before applying a change.
+
+### Fixed
+
+- Workspaces with many saved layouts open faster. Charts spend less time drawing time labels as prices update or you zoom.
+- Large portfolio imports and history updates finish sooner. Pine replays with long Hull averages or many closed trades also run faster.
+- Custom data feeds remove expired ticks faster, even in series with millions of rows.
+- Large watchlists show the error sooner when a provider rejects your API key.
+
 ## 1.8.0 (2026-12-28)
 
 ### New

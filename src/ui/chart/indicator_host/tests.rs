@@ -16,6 +16,7 @@ fn chart(id: u64) -> Candidate {
 fn destinations() -> Destinations {
     let choices = (1..=3)
         .map(|index| Choice {
+            market: None,
             id: index as u64,
             index,
             symbol: "SPY".to_owned(),

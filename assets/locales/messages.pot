@@ -7636,6 +7636,7 @@ msgstr ""
 msgid "Data"
 msgstr ""
 
+#: src/ui/chart/scope/groups.rs
 #: src/ui/chart/symbol_info.rs
 msgid "Data feed"
 msgstr ""
@@ -11203,6 +11204,10 @@ msgstr ""
 msgid "Group {number}"
 msgstr ""
 
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr ""
+
 #: src/workspace/chart/context/mod.rs
 msgid "Groups nest up to {number} deep."
 msgstr ""
@@ -12499,6 +12504,7 @@ msgid "Interruptions"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/ui/chart/scope/groups.rs
 #: src/ui/chart/settings/status_line.rs
 #: src/ui/window/tab_link_menu/mod.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
@@ -12534,6 +12540,10 @@ msgstr ""
 #: src/ui/chart/settings/appearance.rs
 #: src/ui/shortcut/custom.rs
 msgid "Invert scale"
+msgstr ""
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
 msgstr ""
 
 #: src/ui/workspace/help/topics.rs
@@ -22104,6 +22114,10 @@ msgid ""
 " delayed. For overnight hours, choose a feed with overnight coverage."
 msgstr ""
 
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr ""
+
 #: src/ui/pine/settings_popover/presets/mod.rs
 msgid "Select a preset to load it. Star one for new copies of this indicator."
 msgstr ""
@@ -24133,6 +24147,7 @@ msgstr ""
 #: src/model/chart/object_tree/mod.rs
 #: src/model/watchlist/mod.rs
 #: src/ui/chart/object_tree/mod.rs
+#: src/ui/chart/scope/groups.rs
 #: src/ui/chart/symbol_info.rs
 #: src/ui/chart/symbol_picker/futures.rs
 #: src/ui/chart/symbol_picker/results.rs

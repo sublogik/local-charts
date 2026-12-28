@@ -3,6 +3,7 @@
 use super::Chart;
 use crate::ui::chart::scope::{Choice, Selection};
 use crate::workspace::ChartWorkspace;
+use local_charts_market_core::InstrumentId;
 
 impl ChartWorkspace {
     /// The index identifies a chart visually. The key identifies the actual object
@@ -14,11 +15,13 @@ impl ChartWorkspace {
         id: K,
         detail: String,
     ) -> Choice<K> {
+        let timeframe = chart.timeframe_in(self.shared_timeframe);
         Choice {
+            market: Some((InstrumentId::new(chart.source, &chart.symbol), timeframe)),
             id,
             index,
             symbol: chart.source.display_symbol(&chart.symbol),
-            interval: chart.timeframe_in(self.shared_timeframe).label().to_owned(),
+            interval: timeframe.label(),
             detail,
         }
     }

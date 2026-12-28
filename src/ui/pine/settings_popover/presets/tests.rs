@@ -33,6 +33,7 @@ plot(ta.sma(close, length))"#;
 fn stale_choices_cannot_add_targets_and_live_mode_preserves_current() {
     let mut p = sample();
     let choice = |index: usize| Choice {
+        market: None,
         id: (index as u64, 11),
         index,
         symbol: format!("S{index}"),
@@ -164,6 +165,7 @@ fn indicator_presets_gallery() {
             ]
             .into_iter()
             .map(|(index, id, symbol, interval, length)| Choice {
+                market: None,
                 id: (index as u64, id),
                 index,
                 symbol: symbol.into(),

@@ -1,19 +1,24 @@
 //! A chart destination chooser shared by chart settings, indicators and the legend.
 //! Indices and labels tell copies apart. Only stable chart or instance keys leave here.
 
+mod groups;
+
 use crate::i18n::tr;
 use crate::ui::accessibility;
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, dialog, scroll, size};
 use crate::ui::theme;
 use eframe::egui::{self, Id, Rect, Role, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use local_charts_market_core::{InstrumentId, Timeframe};
 
 const ROW_HEIGHT: f32 = 32.0;
-const LIST_HEIGHT: f32 = 240.0;
+const LIST_HEIGHT: f32 = 8. * ROW_HEIGHT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice<K = u64> {
     pub id: K,
+    /// Stable group keys. Template destinations have no market.
+    pub market: Option<(InstrumentId, Timeframe)>,
     /// One-based position in the complete layout, including charts not eligible here.
     pub index: usize,
     pub symbol: String,
@@ -28,6 +33,9 @@ pub struct Selection<K = u64> {
     checked: Vec<bool>,
     current: Option<usize>,
     keep_current: bool,
+    /// The last direct toggle anchors Shift selection, including its on/off value.
+    anchor: Option<(usize, bool)>,
+    groups: Vec<groups::Group>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -45,12 +53,16 @@ impl<K: Copy + Eq> Selection<K> {
         if let Some(index) = current {
             checked[index] = true;
         }
-        Self {
+        let mut picker = Self {
             choices,
             checked,
             current,
             keep_current: false,
-        }
+            anchor: None,
+            groups: Vec::new(),
+        };
+        picker.groups = picker.groups();
+        picker
     }
 
     /// A live setting already changed the source. Only additional targets are optional.
@@ -58,6 +70,7 @@ impl<K: Copy + Eq> Selection<K> {
         if let Some(index) = self.current {
             self.checked[index] = true;
             self.keep_current = true;
+            self.groups = self.groups();
         }
         self
     }
@@ -91,12 +104,14 @@ impl<K: Copy + Eq> Selection<K> {
     }
 
     pub fn set_selected(&mut self, id: K, active: bool) {
+        self.anchor = None;
         if let Some(index) = self.choices.iter().position(|choice| choice.id == id) {
             self.checked[index] = active || self.locked(index);
         }
     }
 
     pub fn select_all(&mut self) {
+        self.anchor = None;
         self.checked.fill(true);
     }
 
@@ -105,6 +120,7 @@ impl<K: Copy + Eq> Selection<K> {
     }
 
     fn pick(&mut self, pick: Pick) {
+        self.anchor = None;
         match pick {
             Pick::All => self.select_all(),
             Pick::Current | Pick::None => {
@@ -140,7 +156,20 @@ impl<K: Copy + Eq> Selection<K> {
             options.push(kit::Segment::new(Pick::None, tr!("None")).tooltip(tr!("Select none")));
         }
         let width = ui.available_width();
-        if kit::segments_width(ui, &options) > width && self.current.is_some() && !self.keep_current
+        // Reserve enough room for the largest count so controls don't jump as rows change.
+        let reserve = kit::galley(
+            ui,
+            &format!("{total} / {total}"),
+            size::CALLOUT,
+            kit::MEDIUM,
+            theme::text_secondary(),
+            f32::INFINITY,
+        )
+        .size()
+        .x + 8.;
+        if kit::segments_width(ui, &options) + 34. + reserve > width
+            && self.current.is_some()
+            && !self.keep_current
         {
             // The current destination remains individually selectable in the list.
             options.remove(0);
@@ -150,6 +179,10 @@ impl<K: Copy + Eq> Selection<K> {
             if let Some(pick) = kit::segments(ui, id, &options, selected, total != 0) {
                 self.pick(pick);
                 ui.ctx().request_repaint();
+            }
+            if total > 1 && ui.available_width() >= 34. {
+                ui.add_space(8.);
+                self.group_menu(ui, reserve);
             }
             let count = kit::galley(
                 ui,
@@ -177,19 +210,33 @@ impl<K: Copy + Eq> Selection<K> {
             ui.add_space(8.);
             scroll::keep_bars_visible(ui);
             let max_height = ui.available_height().clamp(ROW_HEIGHT, LIST_HEIGHT);
+            let columns = Columns::measure(ui, &self.choices);
             let response = egui::ScrollArea::vertical()
                 .id_salt("chart-choices")
                 .max_height(max_height)
+                .min_scrolled_height(ROW_HEIGHT)
                 .auto_shrink([false, true])
                 .show_rows(ui, ROW_HEIGHT, self.choices.len(), |ui, range| {
                     for index in range {
-                        if row(
+                        let locked = self.locked(index);
+                        let response = row(
                             ui,
                             &self.choices[index],
                             self.checked[index],
-                            self.locked(index),
-                        ) {
-                            self.checked[index] = !self.checked[index];
+                            locked,
+                            columns,
+                        );
+                        if response.clicked() && !locked {
+                            self.toggle(index, ui.input(|i| i.modifiers.shift));
+                            response.request_focus();
+                            ui.ctx().request_repaint();
+                        }
+                        if response.has_focus()
+                            && ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::COMMAND, egui::Key::A)
+                            })
+                        {
+                            self.select_all();
                             ui.ctx().request_repaint();
                         }
                     }
@@ -235,7 +282,45 @@ impl<K: Copy + Eq> Selection<K> {
     }
 }
 
-fn row<K>(ui: &mut Ui, choice: &Choice<K>, checked: bool, locked: bool) -> bool {
+#[derive(Clone, Copy, Default)]
+struct Columns {
+    symbol: f32,
+    interval: f32,
+}
+
+impl Columns {
+    fn measure<K>(ui: &Ui, choices: &[Choice<K>]) -> Self {
+        let mut columns = Self::default();
+        let measure = |value: &str, font_size| {
+            kit::galley(
+                ui,
+                value,
+                font_size,
+                kit::MEDIUM,
+                theme::text_secondary(),
+                f32::INFINITY,
+            )
+            .size()
+            .x
+            .ceil()
+        };
+        for row in choices {
+            columns.interval = columns.interval.max(measure(&row.interval, size::CALLOUT));
+            if !row.detail.is_empty() {
+                columns.symbol = columns.symbol.max(measure(&row.symbol, size::BODY));
+            }
+        }
+        columns
+    }
+}
+
+fn row<K>(
+    ui: &mut Ui,
+    choice: &Choice<K>,
+    checked: bool,
+    locked: bool,
+    columns: Columns,
+) -> egui::Response {
     let sense = if locked {
         Sense::hover()
     } else {
@@ -327,26 +412,41 @@ fn row<K>(ui: &mut Ui, choice: &Choice<K>, checked: bool, locked: bool) -> bool 
         interval,
         secondary,
     );
-    let available = (right - 10. - left).max(0.);
+    let available = (end - columns.interval - 10. - left).max(0.);
     let ceiling = if detail.is_empty() {
         available
     } else {
-        available * 0.48
+        columns.symbol.min(available * 0.48)
     };
     let name = kit::galley(ui, symbol, size::BODY, kit::MEDIUM, primary, ceiling);
     cut |= name.elided;
-    let detail_left = left + name.size().x + 10.;
+    let detail_left = left + ceiling + 10.;
     painter.galley(pos2(left, middle - name.size().y / 2.), name, primary);
-    if !detail.is_empty() && detail_left < right - 6. {
-        let value = kit::galley(
-            ui,
-            detail,
-            size::CALLOUT,
-            kit::REGULAR,
-            secondary,
-            right - 6. - detail_left,
-        );
+    let detail_width = end - columns.interval - 6. - detail_left;
+    if !detail.is_empty() && detail_width > 0. {
+        let fit = |text: &str| {
+            kit::galley(
+                ui,
+                text,
+                size::CALLOUT,
+                kit::REGULAR,
+                secondary,
+                detail_width,
+            )
+        };
+        let mut value = fit(detail);
         cut |= value.elided;
+        // Keep the full accessible name and hover label. A known feed prefix
+        // is easier to recognise than half a word in a narrow chooser.
+        if value.elided
+            && let Some((market, _)) = &choice.market
+            && detail == market.source.display_name()
+        {
+            let short = fit(market.source.watchlist_slug());
+            if !short.elided {
+                value = short;
+            }
+        }
         painter.galley(
             pos2(detail_left, middle - value.size().y / 2.),
             value,
@@ -355,11 +455,11 @@ fn row<K>(ui: &mut Ui, choice: &Choice<K>, checked: bool, locked: bool) -> bool 
     } else {
         cut |= !detail.is_empty();
     }
-    let clicked = response.clicked() && !locked;
     if cut && !locked {
-        response.on_hover_text(label);
+        response.on_hover_text(label)
+    } else {
+        response
     }
-    clicked
 }
 
 #[cfg(test)]

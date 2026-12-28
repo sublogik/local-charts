@@ -31029,3 +31029,15 @@ msgstr "चार्ट लोड होते समय हाल की 300 �
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "चार्ट बदल गए हैं। दोबारा चुनने के लिए ट्रेडिंग सत्र फिर से खोलें।"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "चयन उलटें"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "समूह चुनें"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "समूह"

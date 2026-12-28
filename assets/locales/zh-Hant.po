@@ -30868,3 +30868,15 @@ msgstr "載入圖表時最多顯示最近的 300 根 K 線。預覽會在三天�
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "圖表已變更。請重新開啟交易時段並再次選取圖表。"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "反向選取"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "選取群組"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "群組"

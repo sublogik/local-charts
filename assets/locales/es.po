@@ -30947,3 +30947,15 @@ msgstr "Muestra hasta 300 velas recientes mientras se carga el gráfico. Las vis
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "Los gráficos han cambiado. Vuelve a abrir la sesión de negociación para seleccionarlos de nuevo."
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "Invertir selección"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "Seleccionar un grupo"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "Grupos"

@@ -162,6 +162,10 @@ pub fn show(
                 ui.vertical(|ui| {
                     // Room left of the close button, so a long title never runs under it.
                     ui.set_width(width - BADGE - GAP - CLOSE);
+                    // Scrollable bodies need the actual budget inside the floating
+                    // window, including room for both buttons and the frame.
+                    let reserved = (f32::from(MARGIN) + EDGE) * 2.0 + FOOTER_GAP + BUTTON_HEIGHT;
+                    ui.set_max_height((ctx.content_rect().height() - reserved).max(BADGE));
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     ui.add(
                         egui::Label::new(kit::text(

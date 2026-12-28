@@ -94,6 +94,8 @@ In **Search → Feeds**, select a **Primary feed** and up to two backups. An exp
 
 On an intraday chart, click **RTH**, **ETH** or the current session beside **Auto**. Choose the hours directly for just that chart. For several charts, use **Change multiple charts…**, pick the hours, select the charts or use **All**, then **Apply**. The same choice is in the chart's session menu on right-click. Only charts in this tab whose feed supports the selected hours are eligible. Daily and longer intervals are unaffected. **Ctrl+Z** undoes the group change.
 
+Use the filter beside **All** in a chart list to pick a group in one step. For instance, choose the five-minute interval to change only the five-minute charts in a mixed layout. A symbol group matches the same contract and feed. To include a second feed, also check its row. Click a row and Shift-click another to select or clear the whole range. **Ctrl+A** selects all while a row has focus. Use **Invert selection** to choose everything except the checked rows. Pinned charts keep their current changes. Check the selection count before applying or clearing.
+
 ## Connect your own Gateway
 
 1. Sign in to your local IB Gateway or Trader Workstation. Enable socket API access on localhost and use the read-only API setting. Do not forward the port.

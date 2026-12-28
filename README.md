@@ -41,6 +41,7 @@ No Local Charts account is required. Market data availability, delays and fees d
 - **Inspect a listing.** Right-click the chart heading or its values to open **Symbol info** and customize the status line. Hover over a wide heading and click **…** for symbol actions. Click the currency above the price scale for available conversions.
 - **Pan and zoom.** With **Auto** on, drag horizontally. Drag the price scale to pan freely. Double-click it or click **Auto** to fit the visible bars again. For the former behavior, right-click the price scale and choose **Panning → Always allow free panning**. Use **Apply to charts…** for any selection.
 - **Edit indicators together.** In **Indicators**, search for **VRVP** to add Visible Range Volume Profile. Open its settings from the legend, select the destination charts and apply your changes. Use the menu beside the legend arrow to collapse, expand or clear indicators. Clearing asks for confirmation.
+- **Pick a group.** In a chart destination list, use the filter to select a symbol on one feed, an interval or a data feed. Shift-click a second row to extend a selection. **Invert selection** swaps checked and unchecked rows. A pinned row keeps the change you already made. Review the count before confirming.
 - **Copy drawings.** Focus a chart, press **Ctrl+A** then **Ctrl+C**. Click another chart and press **Ctrl+V**. For precise control, right-click the destination and choose **Paste drawings at → Original dates and prices**. The globe on the drawing toolbar controls synchronization.
 
 [Windows walkthrough](WINDOWS.md#work-with-charts) · [Indicator presets and templates](docs/indicator-templates.md) · [Drawing sync](docs/drawing-tools.md)
@@ -160,6 +161,10 @@ API keys, OAuth tokens, emails and local file paths are stripped automatically b
 ## Privacy
 
 **The developers run no application backend and receive no keys, charts, watchlists or usage analytics.** Layouts and preferences stay in your Windows profile. Saved stock API credentials use Windows Credential Manager. Your provider receives the information it needs to serve your requests. External features such as public post previews may contact other services. [See what connects and how to verify it](docs/privacy.md).
+
+## Performance and release notices
+
+[Timing results and repeatable tests](docs/performance-results.md) cover chart loading, session restore, indicator replays, portfolio imports and local storage. [The release notification guide](services/updates/README.md) describes the optional Live channel and how to run its tests locally.
 
 ## Build from source
 

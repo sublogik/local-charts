@@ -1,5 +1,7 @@
 # Resource use
 
+[Chart loading and other timing results](performance-results.md) include the Gateway tests, the eight measured runtime changes and commands to repeat them.
+
 When a session reopens, only visible chart tabs request their history. Hidden tabs retain their symbols and settings and load history on first use. Tab headings can still request shared quotes, and alerts have separate workers. Exiting saves the session on this PC.
 
 ## Check the desktop app

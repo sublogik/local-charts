@@ -33499,3 +33499,15 @@ msgstr "Podczas ładowania wykresu pokazuj do 300 ostatnich świec. Podglądy wy
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "Wykresy uległy zmianie. Otwórz ponownie sesję giełdową i wybierz wykresy."
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "Odwróć zaznaczenie"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "Wybierz grupę"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "Grupy"

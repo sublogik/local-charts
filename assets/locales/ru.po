@@ -32640,3 +32640,15 @@ msgstr "Показывать до 300 последних свечей, пока 
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
 msgstr "Графики изменились. Снова откройте торговую сессию и выберите графики."
+
+#: src/ui/chart/scope/groups.rs
+msgid "Invert selection"
+msgstr "Инвертировать выбор"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Select a group"
+msgstr "Выбрать группу"
+
+#: src/ui/chart/scope/groups.rs
+msgid "Groups"
+msgstr "Группы"
