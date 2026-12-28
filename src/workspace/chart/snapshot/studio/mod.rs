@@ -206,6 +206,7 @@ impl ChartWorkspace {
             max_px: output.preview_pixels,
             coarse: output.interacting,
             theme: crate::ui::theme::worn(),
+            name_mark: crate::model::chart::name_mark::shown(),
         });
         self.tick_previews(ctx, &mut session);
         self.snapshot.studio = Some(session);

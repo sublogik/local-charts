@@ -169,7 +169,8 @@ macro_rules! settings {
         #[derive(Serialize,Deserialize)]
         #[serde(deny_unknown_fields)]
         struct Choices{
-            $( $name:Option<$ty>, )*
+            // Left out when never chosen: a version that does not know a choice refuses its name.
+            $( #[serde(skip_serializing_if="Option::is_none")] $name:Option<$ty>, )*
         }
         impl Choices{
             fn read(store:&Store)->Result<Self,Problem>{
@@ -196,6 +197,7 @@ settings! {
     slots:AppThemeSlots=>SLOTS_KEY,
     timezone:ChartTimezone=>super::timezone::KEY,
     date:MomentFormat=>super::moment_format::KEY,
+    name_mark:bool=>super::name_mark::KEY,
     candles:CandlePreset=>CANDLES,
     timeframes:Vec<String> => super::timeframe_picker::PINNED_KEY,
     favorites:Vec<String> => super::timeframe_picker::FAVORITES_KEY,
@@ -377,6 +379,7 @@ mod tests {
         from.set_setting("sec.contact", &"PRIVATE_ADDRESS").unwrap();
         from.set_setting("api_key", &"PRIVATE_CREDENTIAL").unwrap();
         from.set_chart_timezone(ChartTimezone::Tokyo).unwrap();
+        from.set_name_mark(true).unwrap();
         let bindings = Overrides::from([(
             "COPY_WINDOW".into(),
             Some(Stroke {
@@ -446,6 +449,7 @@ mod tests {
         assert_ne!(to.chart_timezone(), ChartTimezone::Tokyo);
         apply_pending(&to, take_window_shortcut).unwrap();
         assert_eq!(to.setting::<Overrides>(SETTING), Some(bindings));
+        assert!(to.name_mark());
         assert_eq!(*to.calendar_filters(), calendar);
         assert_eq!(to.chart_timezone(), ChartTimezone::Tokyo);
         assert!(!pending(&to));
@@ -469,6 +473,8 @@ mod tests {
             assert!(Backup::decode(bad, take_window_shortcut).is_err())
         }
         let json = Backup::capture(&store).unwrap().encode().unwrap();
+        // A version from before a choice existed still reads a file that does not make it.
+        assert!(!json.contains("name_mark"));
         let mut unknown: serde_json::Value = serde_json::from_str(&json).unwrap();
         unknown["api_key"] = "any".into();
         assert!(Backup::decode(&unknown.to_string(), take_window_shortcut).is_err());

@@ -21,6 +21,7 @@ fn key(background: Background) -> Key {
     config.background = background;
     Key {
         theme: crate::ui::theme::worn(),
+        name_mark: false,
         config,
         max_px: (800, 600),
         coarse: false,

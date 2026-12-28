@@ -173,6 +173,8 @@ pub enum SettingsAction {
     SetLanguage(crate::i18n::Preference),
     /// A chart time zone on the Appearance page was picked.
     SetChartTimezone(crate::model::timezone::ChartTimezone),
+    /// Show the app's name on every chart, or hide it.
+    SetNameMark(bool),
     /// What a market's change is measured from, picked on the Appearance page.
     SetDailyChange(crate::model::watchlist::daily_change::DailyChange),
     /// The language prompt's Restart Now: quit and open the app again.
@@ -516,6 +518,12 @@ pub fn show(
                         crate::model::timezone::active_timezone(),
                     ) {
                         actions.push(SettingsAction::SetChartTimezone(timezone));
+                    }
+                    if let Some(shown) = crate::ui::settings::appearance::name_mark(
+                        ui,
+                        crate::model::chart::name_mark::shown(),
+                    ) {
+                        actions.push(SettingsAction::SetNameMark(shown));
                     }
                     if let Some(choice) = crate::ui::settings::appearance::daily_change(
                         ui,
@@ -1243,7 +1251,8 @@ mod tests {
         use crate::ui::theme::AppTheme;
         let _theme = crate::ui::theme::RestoreDefaultTheme;
         for (name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(WINDOW_SIZE - Vec2::new(SIDEBAR_WIDTH, 0.0));
+            // Taller than the window, so the cards under the tabs are in the picture.
+            let mut screen = Screen::new(WINDOW_SIZE - Vec2::new(SIDEBAR_WIDTH, -320.0));
             theme::apply(&screen.ctx, app_theme);
             let mut last = None;
             for _ in 0..3 {
@@ -1259,6 +1268,7 @@ mod tests {
                                 ui,
                                 crate::model::tab::title::TabTitleStyle::SymbolOnly,
                             );
+                            crate::ui::settings::appearance::name_mark(ui, name == "light");
                         },
                     );
                 }));
@@ -1311,6 +1321,7 @@ mod tests {
                                 ui,
                                 crate::model::tab::title::TabTitleStyle::Full,
                             );
+                            crate::ui::settings::appearance::name_mark(ui, true);
                             chosen = crate::ui::settings::appearance::language(
                                 ui,
                                 Preference::Fixed(locale),
@@ -1357,6 +1368,39 @@ mod tests {
         theme::apply(&screen.ctx, crate::ui::theme::AppTheme::Dark);
         let (_, last) = draw_appearance_page(&mut screen, Locale::ENGLISH);
         assert_eq!(Screen::truncated_text(&last), Vec::<String>::new());
+    }
+
+    /// The switch for the name on charts asks for the other choice when clicked, once.
+    #[test]
+    fn the_name_on_charts_is_switched_from_the_appearance_page() {
+        use crate::ui::render_tests::Clicker;
+        let mut clicker = Clicker::new(Vec2::new(600.0, 200.0));
+        let mut asked = Vec::new();
+        let mut shown = false;
+        let mut body = |ui: &mut egui::Ui| {
+            if let Some(on) = crate::ui::settings::appearance::name_mark(ui, shown) {
+                shown = on;
+                asked.push(on);
+            }
+        };
+        let name = format!(
+            "Show the {} name on charts",
+            crate::build_info::PICTURE_NAME
+        );
+        clicker.frame(Vec::new(), &mut body);
+        // The title beside the switch has the same words: the switch is at the row's right end,
+        // level with the middle of its text.
+        let title = clicker.rects_of(&name)[0];
+        let hint = clicker
+            .words()
+            .into_iter()
+            .find(|text| text.starts_with("The icon and name"))
+            .expect("the hint");
+        let text = title.union(clicker.rects_of(&hint)[0]);
+        let at = Pos2::new(600.0 - 31.0, text.center().y);
+        clicker.click_at(at, &mut body);
+        clicker.click_at(at, &mut body);
+        assert_eq!(asked, [true, false]);
     }
 
     /// One frame of the restart question, with `events` arriving in it.

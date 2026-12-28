@@ -20737,6 +20737,18 @@ msgstr "資料的時區"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "圖表刻度和提示中顯示的時區。"
 
+msgid "Show the {app} name on charts"
+msgstr "在圖表上顯示 {app} 名稱"
+
+msgid "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+msgstr "顯示在每個圖表左下角的圖示和名稱，適用於所有分頁和視窗。"
+
+msgid "Hide the {app} name"
+msgstr "隱藏 {app} 名稱"
+
+msgid "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again."
+msgstr "所有圖表上的 {app} 名稱均已隱藏。可在「設定 ▸ 外觀」中重新顯示。"
+
 #: src/ui/chart/table_view.rs
 msgid "Time, {order}"
 msgstr "時間，{order}"

@@ -19939,6 +19939,18 @@ msgstr "डेटा का समय क्षेत्र"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "चार्ट के स्केल और टूलटिप पर दिखने वाला समय क्षेत्र।"
 
+msgid "Show the {app} name on charts"
+msgstr "चार्ट पर {app} नाम दिखाएँ"
+
+msgid "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+msgstr "सभी टैब और विंडो में हर चार्ट के निचले बाएँ कोने में आइकन और नाम।"
+
+msgid "Hide the {app} name"
+msgstr "{app} नाम छिपाएँ"
+
+msgid "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again."
+msgstr "{app} नाम सभी चार्ट पर छिपा है। इसे सेटिंग ▸ दिखावट में फिर से दिखाया जा सकता है।"
+
 #: src/ui/chart/table_view.rs
 msgid "Time, {order}"
 msgstr "समय, {order}"

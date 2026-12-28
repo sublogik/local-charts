@@ -6,6 +6,7 @@ use crate::model::pine::command::NewScript;
 use crate::model::{Anchor, IndicatorKey, Tool};
 use eframe::egui::{OutputCommand, pos2, vec2};
 use local_charts_market_core::Kline;
+use local_charts_market_core::lock::lock;
 
 struct Rig {
     workspace: ChartWorkspace,
@@ -656,6 +657,22 @@ fn table_and_tree_follow_their_chart_and_close_with_it() {
     rig.workspace.charts.retain(|chart| chart.id != second);
     rig.workspace.sync_context_panels();
     assert_eq!(rig.workspace.context.tree_chart, None);
+}
+
+#[test]
+fn hiding_the_apps_name_from_one_chart_hides_it_everywhere_and_is_remembered() {
+    use crate::model::chart::name_mark;
+    let _shown = name_mark::set_for_test(true);
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    let context = rig.open(chart, 1.0);
+    let store = rig.workspace.store.clone();
+    lock(&store).set_name_mark(true).unwrap();
+    let seen = name_mark::revision();
+    rig.run(context, Command::HideNameMark);
+    assert!(!name_mark::shown());
+    assert_ne!(name_mark::revision(), seen, "every window repaints");
+    assert!(!lock(&store).name_mark());
 }
 
 #[test]

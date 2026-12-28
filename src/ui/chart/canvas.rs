@@ -11,6 +11,7 @@ use crate::model::ChartCanvas;
 use crate::model::app_theme::AppColor;
 use crate::model::chart::canvas::{BackgroundMode, ButtonVisibility, LineAppearance};
 use crate::model::chart::kind::{LineDash, Rgba};
+use crate::model::chart::name_mark;
 use crate::model::editor_theme::{Rgba as AppRgba, contrast::contrast_ratio};
 use crate::ui::theme;
 use eframe::egui::{Color32, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke};
@@ -93,7 +94,8 @@ pub struct CanvasStyle {
     pub separator: Option<LineStyle>,
     pub crosshair: LineStyle,
     pub watermark: Color32,
-    /// Whether the DegenView mark stands in the corner of the lowest pane.
+    /// Whether the DegenView mark stands in the corner of the lowest pane: the app-wide choice
+    /// (`name_mark`), not the canvas's.
     pub brand_mark: bool,
     pub text_color: Color32,
     /// The price axis' size in points; the time axis reads one smaller.
@@ -250,7 +252,7 @@ impl CanvasStyle {
             )
             .expect("a crosshair is always drawn"),
             watermark: canvas.watermark.color.map_or(colors.watermark, rgba),
-            brand_mark: true,
+            brand_mark: name_mark::shown(),
             text_color: canvas.scales.text_color.map_or(colors.text, rgba),
             price_size: size.points(),
             time_size: size.time_points(),
@@ -1096,7 +1098,10 @@ mod tests {
     }
 
     #[test]
-    fn the_brand_mark_is_on_until_a_picture_that_carries_its_own_leaves_it_out() {
+    fn the_brand_mark_follows_the_app_until_a_picture_that_carries_its_own_leaves_it_out() {
+        let hidden = CanvasStyle::resolve_with(&ChartCanvas::default(), dark());
+        assert!(!hidden.brand_mark, "off by default");
+        let _shown = name_mark::set_for_test(true);
         let style = CanvasStyle::resolve_with(&ChartCanvas::default(), dark());
         assert!(style.brand_mark);
         assert!(style.restyled(Restyle::default()).brand_mark);

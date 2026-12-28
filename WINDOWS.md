@@ -123,6 +123,8 @@ If Gateway disconnects, sign back in to Gateway if needed. Local Charts checks f
 - 8, 12 and 21 EMAs use the current interval. Simple averages use 20 (purple), 50 (yellow), 100 (white) and 200 (green) closes on each fixed daily, weekly and monthly interval. A monthly 200 needs at least 200 monthly bars. Insufficient history leaves a missing value. A distant average may be outside the zoomed price range. Turn off **Scale price chart only** to fit all overlays.
 - Session VWAP uses HLC3 and a 20:00 New York trading-day boundary. The visible profile spreads each bar's volume across the price levels in its range, split by candle direction. Its 24 rows are an estimate from bars, not tick-by-tick trade classification. Find **VRVP** in **Indicators**. Use the settings button on its legend row to adjust it.
 
+The Local Charts icon and name in the corner of charts are off. **Settings → Appearance → Charts** shows them on every chart, and right-clicking a chart hides them again.
+
 ## Screen stocks
 
 Open **Screener** next to **Indicators**. Choose **KK_6M**, **KK_3M**, **KK_1M** or another preset and press **Run**. The first screen defaults to the chart's feed. After that it remembers its own source. Search the results by ticker or company name without fetching again. Select a result to open it with the screen's source in the focused chart. [Preset rules, formulas and data limits](docs/stock-screener.md) explain what is covered. A Gateway screen can return up to 50 candidates before the local tests.

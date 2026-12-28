@@ -174,6 +174,7 @@ fn mark_and_navigation(harness: &mut Harness) -> (Pos2, Rect) {
 
 #[test]
 fn the_mark_and_the_navigation_group_stay_put_when_events_are_marked() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut canvas = ChartCanvas::default();
     canvas.buttons.navigation = ButtonVisibility::Always;
     let (mut harness, actions) = stock(canvas);
@@ -193,6 +194,7 @@ fn the_mark_and_the_navigation_group_stay_put_when_events_are_marked() {
 
 #[test]
 fn a_press_on_the_navigation_group_is_not_taken_by_a_marker_under_it() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut canvas = ChartCanvas::default();
     canvas.buttons.navigation = ButtonVisibility::Always;
     canvas.events.economic_only_future = false;

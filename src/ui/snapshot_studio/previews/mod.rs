@@ -30,6 +30,8 @@ pub struct Key {
     pub coarse: bool,
     /// The app theme it is drawn in.
     pub theme: crate::ui::theme::Colors,
+    /// Whether charts carry the app's name, which the Chart look draws as the screen does.
+    pub name_mark: bool,
 }
 
 impl Key {

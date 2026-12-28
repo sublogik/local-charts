@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 4,
+    "text": {
+      "en": "Charts no longer show the Local Charts icon and name in the bottom left corner. To bring them back on every chart, open Settings ▸ Appearance.",
+      "de": "Charts zeigen das Symbol und den Namen Local Charts unten links nicht mehr an. Unter Einstellungen ▸ Erscheinungsbild lassen sie sich auf allen Charts wieder einblenden.",
+      "es": "Los gráficos ya no muestran el icono y el nombre Local Charts en la esquina inferior izquierda. Para volver a verlos en todos los gráficos, abre Ajustes ▸ Apariencia.",
+      "hi": "चार्ट के निचले बाएँ कोने में अब Local Charts का आइकन और नाम नहीं दिखता। इन्हें सभी चार्ट पर फिर से दिखाने के लिए सेटिंग ▸ दिखावट खोलें।",
+      "pl": "Wykresy nie pokazują już ikony i nazwy Local Charts w lewym dolnym rogu. Aby przywrócić je na wszystkich wykresach, otwórz Ustawienia ▸ Wygląd.",
+      "ru": "На графиках больше нет значка и названия Local Charts в левом нижнем углу. Вернуть их на все графики можно в Настройки ▸ Вид.",
+      "zh": "图表左下角不再显示 Local Charts 图标和名称。如需在所有图表上重新显示，请打开“设置 ▸ 外观”。",
+      "zh-Hant": "圖表左下角不再顯示 Local Charts 圖示和名稱。如需在所有圖表上重新顯示，請開啟「設定 ▸ 外觀」。"
+    }
+  }
+]

@@ -395,6 +395,7 @@ pub(super) struct TabState {
     quote_revision: u64,
     /// The title style's revision they were last repainted for.
     title_revision: u64,
+    name_mark_revision: u64,
     /// The broker host's revision they were last repainted for.
     broker_revision: u64,
     /// The interface language's revision they were last repainted for.
@@ -441,6 +442,7 @@ impl TabState {
             quote_keys: Vec::new(),
             quote_revision: 0,
             title_revision: 0,
+            name_mark_revision: crate::model::chart::name_mark::revision(),
             broker_revision: 0,
             language_revision: 0,
             timezone_revision: 0,
@@ -680,12 +682,14 @@ impl TabState {
         let language_revision = crate::i18n::revision();
         let timezone_revision = crate::model::timezone::revision();
         let moment_revision = crate::model::chart::moment_format::revision();
+        let name_mark_revision = crate::model::chart::name_mark::revision();
         if revision != self.quote_revision
             || style_revision != self.title_revision
             || broker_revision != self.broker_revision
             || language_revision != self.language_revision
             || timezone_revision != self.timezone_revision
             || moment_revision != self.moment_revision
+            || name_mark_revision != self.name_mark_revision
         {
             self.quote_revision = revision;
             self.title_revision = style_revision;
@@ -693,6 +697,7 @@ impl TabState {
             self.language_revision = language_revision;
             self.timezone_revision = timezone_revision;
             self.moment_revision = moment_revision;
+            self.name_mark_revision = name_mark_revision;
             self.repaint_windows(ctx);
         }
     }

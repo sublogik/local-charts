@@ -1,5 +1,5 @@
 //! Settings ▸ Appearance, under the theme (see [`super::app_themes`]): tab titles, language, time
-//! zone and the watchlist's daily change.
+//! zone, the app's name on charts and the watchlist's daily change.
 
 use crate::i18n::{Locale, Preference, tr};
 use crate::model::tab::title::TabTitleStyle;
@@ -146,6 +146,30 @@ pub fn timezone(ui: &mut egui::Ui, current: ChartTimezone) -> Option<ChartTimezo
         );
     });
     picked.filter(|choice| *choice != current)
+}
+
+/// The app's icon and name in the corner of every chart. Returns the choice made this frame.
+pub fn name_mark(ui: &mut egui::Ui, shown: bool) -> Option<bool> {
+    ui.add_space(22.0);
+    let mut on = shown;
+    super::window::section(ui, tr!("Charts"), None, |ui| {
+        let title = tr!(
+            "Show the {app} name on charts",
+            app = crate::build_info::PICTURE_NAME
+        );
+        super::card::card(
+            ui,
+            Icon::ChartLine,
+            &title,
+            Some(tr!(
+                "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+            )),
+            |ui| {
+                kit::switch(ui, &mut on, &title);
+            },
+        );
+    });
+    (on != shown).then_some(on)
 }
 
 /// Room kept for the Daily change picker: its longest choice, "Since the previous close".

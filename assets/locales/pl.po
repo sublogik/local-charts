@@ -21991,6 +21991,18 @@ msgstr "Strefa czasowa danych"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "Strefa czasowa wyświetlana na skalach i podpowiedziach wykresu."
 
+msgid "Show the {app} name on charts"
+msgstr "Pokazuj nazwę {app} na wykresach"
+
+msgid "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+msgstr "Ikona i nazwa w lewym dolnym rogu każdego wykresu, we wszystkich kartach i oknach."
+
+msgid "Hide the {app} name"
+msgstr "Ukryj nazwę {app}"
+
+msgid "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again."
+msgstr "Nazwa {app} jest ukryta na wszystkich wykresach. Możesz ją przywrócić w Ustawienia ▸ Wygląd."
+
 #: src/ui/chart/table_view.rs
 msgid "Time, {order}"
 msgstr "Czas, {order}"

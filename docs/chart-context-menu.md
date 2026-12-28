@@ -78,6 +78,7 @@ are on the market's price only, so a pane has none.
 | Indicators ▸ | Collapses or expands [legends](indicator-legend.md) or clears indicators on the selected charts. Includes charts hidden by the maximized view. | `Target::Legends`, `LegendAction`, `Selection` |
 | Remove *N* indicators | Opens the chart chooser with this chart selected. Confirmation removes native indicators, Pine studies and strategies. | `remove_studies`, `Snapshot::BuiltIns` and `Snapshot::Scripts` |
 | Remove indicators and comparisons… | Shown in place of the previous entry when there are comparisons. Confirms the removal of indicators and compared symbols from this chart. The Indicators submenu still offers a study-only clear. | `remove_all_indicators`, `Snapshot::All` including `Snapshot::Overlays` |
+| Hide the Local Charts name | Only while charts show [the name](chart-canvas.md#degenview-mark). Hides it on every chart, tab and window; Settings ▸ Appearance shows it again. | `host::settings::apply_name_mark` |
 | Settings… | Opens the settings sheet of the clicked chart on Appearance. | `chart_settings` |
 
 Groups are separated as in the reference screenshot; a group with nothing in it is left out, and
