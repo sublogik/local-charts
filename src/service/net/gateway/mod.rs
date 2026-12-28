@@ -93,6 +93,15 @@ fn connect_timeout_for(target: SocketAddr) -> Duration {
     }
 }
 
+/// The signed-in program of whoever runs the tests listens on the usual ports, and a personal
+/// build saves one of them on an empty profile. Only a live test run by hand may go there, with
+/// `LOCAL_CHARTS_TEST_REAL_GATEWAY=1`.
+#[cfg(test)]
+fn test_may_reach(target: &SocketAddr) -> bool {
+    !matches!(target.port(), 7496 | 7497 | 4001 | 4002)
+        || std::env::var_os("LOCAL_CHARTS_TEST_REAL_GATEWAY").is_some_and(|v| v == "1")
+}
+
 pub(in crate::service) fn open(address: &str) -> io::Result<impl BlockingStream + use<>> {
     super::stock_activity::gateway();
     // Resolve hostnames (including "localhost") up front and apply an explicit connect timeout so
@@ -104,6 +113,10 @@ pub(in crate::service) fn open(address: &str) -> io::Result<impl BlockingStream 
             io::ErrorKind::InvalidInput,
             "Gateway address resolved to no socket addresses",
         ));
+    }
+    #[cfg(test)]
+    if !targets.iter().all(test_may_reach) {
+        return Err(io::ErrorKind::ConnectionRefused.into());
     }
     let mut last_error = None;
     let mut socket = None;

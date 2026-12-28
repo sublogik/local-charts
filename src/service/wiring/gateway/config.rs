@@ -58,7 +58,22 @@ static IN_FORCE: Mutex<Option<Connection>> = Mutex::new(None);
 pub fn current() -> Connection {
     local_charts_market_core::lock::lock(&IN_FORCE)
         .clone()
-        .unwrap_or_default()
+        .unwrap_or_else(unset)
+}
+
+#[cfg(not(test))]
+fn unset() -> Connection {
+    Connection::default()
+}
+
+/// A test that names no program reaches none: the usual ports may well have the signed-in one
+/// of whoever runs the tests. Port 1 refuses at once.
+#[cfg(test)]
+fn unset() -> Connection {
+    Connection {
+        port: Some(1),
+        ..Connection::default()
+    }
 }
 
 /// Makes `connection` the one in force; returns whether it changed.

@@ -78,3 +78,14 @@ fn shutdown_on_a_sibling_interrupts_even_a_buffered_read() {
         ErrorKind::ConnectionAborted
     );
 }
+
+#[test]
+fn tests_never_reach_a_real_gateway_unasked() {
+    if std::env::var_os("LOCAL_CHARTS_TEST_REAL_GATEWAY").is_some() {
+        return;
+    }
+    for port in [7496, 7497, 4001, 4002] {
+        let refused = open(&format!("127.0.0.1:{port}")).err().map(|e| e.kind());
+        assert_eq!(refused, Some(std::io::ErrorKind::ConnectionRefused), "{port}");
+    }
+}
