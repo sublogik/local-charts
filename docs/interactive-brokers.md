@@ -307,6 +307,11 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 - **A market the account has no live data for is sent late, and the chart says so** with the D badge
   (`ChartCard::set_feed_delay`). The program says it only on the market data line (notice 10167 and
   the data type), never on the bars. Its price is not drawn: it belongs to a bar that has closed.
+- A page that ends now is sent without an end date. A real Gateway answered decades of days that way in
+  about a second and took 5 to 17 with an end date (measured 2026-12-29), so a page of days that does
+  end at a date gets 45 seconds for its first bars instead of 15.
+- A script that failed because a series did not come starts over by itself after 10 seconds, then ever
+  later (at most 320), in `host::pine::chart`. Any other error stops it until its bars or inputs change.
 - Older pages of dated contracts use one request per feed, `ending` where the chart's oldest bar
   begins. Continuous contracts use the blank end described above.
 - The reader releases its cached bars on idle expiry, error or replacement. A change

@@ -541,6 +541,44 @@ fn output_stays_on_its_candles_when_others_appear_among_them() {
 }
 
 #[test]
+fn a_script_whose_series_did_not_come_starts_over_by_itself_ever_later() {
+    let ctx = egui::Context::default();
+    let bars = hourly(20);
+    let chart = frame(&bars, &symbol());
+    let source = "//@version=6\nindicator(\"Lost\")\nplot(request.security(\"NOWHERE:NOTHING\", \"D\", close))\n";
+    let instances = [PineInstance::new(1, None, "Lost", source)];
+    let mut runs = ChartRuns::default();
+    let fail = |runs: &mut ChartRuns| {
+        wait_until("the script failed", || {
+            runs.update(&ctx, &chart, &instances);
+            !runs.pending(1) && runs.error(1).is_some()
+        });
+        let run = &runs.runs[&1];
+        assert_eq!(run.error.as_ref().unwrap().code, NO_SERIES);
+        (run.epoch, run.unserved.expect("it starts over"))
+    };
+    let (first, (failures, due)) = fail(&mut runs);
+    assert_eq!(failures, 1);
+    runs.update(&ctx, &chart, &instances);
+    assert_eq!(runs.runs[&1].epoch, first, "not before its time");
+    assert!(due > Instant::now());
+    runs.runs.get_mut(&1).unwrap().unserved = Some((failures, Instant::now()));
+    let (second, (failures, later)) = fail(&mut runs);
+    assert!(second > first);
+    assert_eq!(failures, 2);
+    assert!(later > due, "it asks less often each time");
+
+    // One that failed by itself stays stopped.
+    let broken = "//@version=6\nindicator(\"Broken\")\nif bar_index == 3\n    runtime.error(\"no\")\nplot(close)\n";
+    let instances = [PineInstance::new(1, None, "Broken", broken)];
+    wait_until("the script failed", || {
+        runs.update(&ctx, &chart, &instances);
+        !runs.pending(1) && runs.error(1).is_some_and(|error| error.code != NO_SERIES)
+    });
+    assert!(runs.runs[&1].unserved.is_none());
+}
+
+#[test]
 fn a_run_releases_its_series_when_its_script_or_chart_goes() {
     let cache = SeriesCache::default();
     let ctx = egui::Context::default();

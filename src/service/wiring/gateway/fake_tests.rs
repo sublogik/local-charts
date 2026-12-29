@@ -2115,7 +2115,10 @@ fn a_charts_older_days_and_its_studies_share_one_read() {
     let oldest = start_ms(&study[6_000 - 500]);
     assert_eq!(page(oldest, 5_000), study[500..5_500]);
     assert_eq!(page(now + 1, 200), study[5_800..]);
-    assert_eq!(fake.requests_of("historical").len(), 1);
+    let sent = fake.requests_of("historical");
+    assert_eq!(sent.len(), 1);
+    // With an end, even one of this moment, a real Gateway takes up to 17 seconds for these days.
+    assert!(sent[0].detail.contains("end=\"\""), "{}", sent[0].detail);
     // A replay cut inside a session reads its own day, up to there.
     let cut = session::open_ms(DAY - 1) + 3_600_000;
     let replayed = page(cut, 200);
