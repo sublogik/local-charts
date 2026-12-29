@@ -261,12 +261,18 @@ impl Running {
         self.restated = Some(market.restated);
         let constructed;
         let bars = if let Some(construction) = self.key.construction {
-            constructed = synthetic::build_with(
+            let as_of = market.freshness.as_of_ms.unwrap_or(now_ms).min(now_ms);
+            let mut series = synthetic::build_with(
                 construction,
                 &market.bars,
-                self.key.symbol().market_time_ms(now_ms),
-            )
-            .klines();
+                self.key.symbol().market_time_ms(as_of),
+            );
+            // The controller closes a bar when its successor arrives. A turn or several
+            // bricks from one forming candle can still disappear. Keep just the first
+            // unsettled bar live until the source confirms the rest together.
+            let confirmed = series.bars.partition_point(|bar| bar.confirmed);
+            series.bars.truncate(confirmed + 1);
+            constructed = series.klines();
             &constructed
         } else {
             &market.bars
