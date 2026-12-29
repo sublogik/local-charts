@@ -1103,13 +1103,18 @@ fn history_follows_orders_that_finish_while_the_panel_is_open() {
     });
     assert_eq!(state.history_len(), 0, "nothing has finished yet");
 
+    // The two nothing has filled of. The third is partly filled, and a venue never takes a fill
+    // back: ending that one with none filled is an old message, which the connection drops. Which
+    // comes first in the list depends on whether the orders were read again since its fill.
     let ids: Vec<_> = rig
         .host
         .snapshot(ID)
         .unwrap()
         .working_orders()
-        .map(|v| v.order.id.as_str().to_owned())
+        .filter(|view| view.order.filled_size.is_zero())
+        .map(|view| view.order.id.as_str().to_owned())
         .collect();
+    assert_eq!(ids.len(), 2);
     let working = |rig: &Rig| rig.host.snapshot(ID).unwrap().working_orders().count();
     rig.exchange.change_order(&ids[0], "CANCELLED", "0", true);
     wait("History to list the cancelled order", || {
