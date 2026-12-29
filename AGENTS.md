@@ -199,7 +199,8 @@ On Windows use `tools/fast.ps1`; one call per step, no separate runs per package
   more), the edited module's neighbours first; `-Near` stops after those. For iterating only.
 - `full`: every test of every workspace package, once, before a release. It compares the tests each
   program lists with those that ran, and records a pass for the commit, so asking again for the same
-  commit answers at once (`-Again` repeats it). With uncommitted changes it says it proves nothing.
+  commit answers at once (`-Again` repeats it). It records nothing, and does not end with code 0, when
+  something is uncommitted or a file was touched while it ran. `tools/ship.ps1` runs it by itself.
 
 `full` runs what `cargo test --workspace --features share-desktop` runs, with the test programs side by
 side. A test must therefore stand other tests, and other processes, beside it. Split one that takes many

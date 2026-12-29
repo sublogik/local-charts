@@ -93,8 +93,8 @@ function Invoke-Changelog([string] $Folder, [string[]] $Arguments) {
 
 # ---------------------------------------------------------------- proofs
 
-# A proof says that a step passed for one source tree, compiler and set of features. The tree holds
-# this script and every other tool, so a change to a check asks for the check again.
+# A proof says that a step passed for one source tree, compiler, Cargo configuration and set of
+# features. The tree holds this script and every other tool, so a change to a check asks for the check again.
 function Get-Proof([string] $Step) {
     $path = Join-Path $proofs "$Step.json"
     if (-not (Test-Path -LiteralPath $path)) { return $null }
@@ -162,6 +162,14 @@ function Confirm-Results {
     $null = & (Join-Path $checkout 'packaging/windows/Test-LocalPayload.ps1') -Binary $exe -SourceArchive $sourceZip `
         -AdditionalFiles $setup, $page, $sums -PrivateWords @($settings.privateWords | Where-Object { $_ })
 }
+
+# A push makes public every commit since the last public one, and what a later commit removed.
+function Confirm-History([string] $Public, [string] $Commit) {
+    $checked = & (Join-Path $source 'packaging/windows/Test-LocalHistory.ps1') -Repository $source -Public $Public -Commit $Commit `
+        -PrivateWords @($settings.privateWords | Where-Object { $_ })
+    Say "history: $checked"
+}
+
 # ---------------------------------------------------------------- steps that run beside each other
 
 function Start-Step($Step) {
@@ -267,7 +275,9 @@ if ($Intro) { $Intro = (Resolve-Path -LiteralPath $Intro).Path }
 if ($Publish) {
     $gh = Find-Tool '' 'gh.exe'
     if (-not $Publisher) { throw 'Name the publisher script in local/ship.json to publish.' }
+    if (-not $settings.privateWords) { throw 'Name the words no public file or commit may hold (privateWords in local/ship.json) to publish.' }
 }
+if (-not $settings.privateWords) { Write-Warning 'local/ship.json names no privateWords: only the paths and names of this computer are looked for.' }
 
 $current = Invoke-Git $source rev-parse --abbrev-ref HEAD
 if ($current -cne $Branch) { throw "Releases are cut from '$Branch', and '$current' is checked out." }
@@ -287,6 +297,8 @@ try {
     if ($public -and $public -cne (Invoke-Git $source rev-parse HEAD) -and (git -C $source show "${public}:packaging/windows/VERSION") -ceq $Version) {
         throw "$Version is already on the public main. A published version is never built again: choose the next one."
     }
+    # Now rather than when publishing: the history has to be written anew if this finds something.
+    if ($public) { Confirm-History $public 'HEAD' } else { Write-Warning 'The public main is not known here, so the commits a release makes public are not looked through.' }
     $before = [IO.File]::ReadAllText($versionFile).Trim()
     $archive = Get-Content -LiteralPath (Join-Path $source 'release-notes.json') -Raw | ConvertFrom-Json
     # A tag on this very commit is a release whose announcement is still to be made.
@@ -364,7 +376,13 @@ try {
     Remove-Item -LiteralPath (Join-Path $checkout 'target/installer-verification') -Recurse -Force -ErrorAction SilentlyContinue
     $times.checkout = [math]::Round($clock.Elapsed.TotalSeconds - $start, 1)
 
-    $compilerFacts = @(rustc -Vv; & $cargo -V) -join "`n"
+    $cargoFolder = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+    $compilerFacts = @(
+        rustc -Vv; & $cargo -V
+        # This computer's own Cargo settings reach every build.
+        'config.toml', 'config' | ForEach-Object { Join-Path $cargoFolder $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { Get-Sha $_ }
+    ) -join "`n"
+    $packers = @($compilerPath, (Join-Path (Split-Path $compilerPath) 'ISCmplr.dll'), $unpackerPath | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Sha $_ }) -join ' '
     $keyText = "$tree`n$features`n$compilerFacts"
     $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($keyText))).ToLowerInvariant()
     $results = (New-Item -ItemType Directory -Force -Path (Join-Path $Work "releases/$Version-$($key.Substring(0, 12))")).FullName
@@ -379,16 +397,14 @@ try {
 
     # ------------------------------------------------------------ 3 to 6. tests, build, checks, smoke
 
-    # A test build is a development build, and no test may reach a real Gateway. Nothing of the
-    # caller's own setup changes what is tested or built.
+    # A test build is a development build, and no test may reach a real Gateway. Nothing the caller
+    # set for this app, Cargo, the compilers or SQLite's build changes what is tested or built.
+    $callers = '^(DEGENVIEW_|LOCAL_CHARTS_|SOURCE_DATE_EPOCH$|CARGO_(PROFILE|BUILD|TARGET|UNSTABLE)_|CARGO_(INCREMENTAL|TARGET_DIR|ENCODED_\w+)$|RUSTC|RUST(DOC)?FLAGS$|RUST_TEST_|(HOST_|TARGET_)?(CC|CXX|AR|CFLAGS|CXXFLAGS|ARFLAGS)(_|$)|_?CL_?$|_?LINK_?$|(LIB)?SQLITE3?_)'
     $clean = @{}
-    foreach ($name in (Get-ChildItem Env:).Name) { if ($name -match '^(DEGENVIEW_|LOCAL_CHARTS_|SOURCE_DATE_EPOCH$)') { $clean[$name] = $null } }
+    foreach ($name in (Get-ChildItem Env:).Name) { if ($name -match $callers) { $clean[$name] = $null } }
     $testing = $clean.Clone()
     $testing.DEGENVIEW_BUILD_ID = 'development'
-    $testing.CARGO_BUILD_JOBS = "$Jobs"
-    $fast = Join-Path $checkout 'tools/fast.ps1'
-    $tests = if (Test-Path -LiteralPath $fast) { @{ program = $pwsh; arguments = @('-NoProfile', '-File', $fast, 'full') } }
-    else { @{ program = $cargo; arguments = @('test', '--locked', '--workspace', '--features', $features, '--jobs', "$Jobs") } }
+    $testResult = Join-Path $checkout "target/fast/passed-$commit.json"
     $payload = Join-Path $checkout 'target/share-payload'
     $built = Join-Path $payload 'Local Charts.exe'
     $builtSetup = Join-Path $checkout "target/installer-output/$installerName"
@@ -396,7 +412,7 @@ try {
     $buildProof = Get-Proof 'build'
     if ($buildProof -and -not (Confirm-Files $buildProof)) { $buildProof = $null }
     $packageProof = if ($buildProof) { Get-Proof 'installer' }
-    if ($packageProof -and ($packageProof.application -cne $buildProof.files.'Local Charts.exe' -or -not (Confirm-Files $packageProof))) { $packageProof = $null }
+    if ($packageProof -and ($packageProof.application -cne $buildProof.files.'Local Charts.exe' -or $packageProof.packers -cne $packers -or -not (Confirm-Files $packageProof))) { $packageProof = $null }
     $smokeProof = if ($buildProof) { Get-Proof 'smoke' }
     if ($smokeProof -and $smokeProof.application -cne $buildProof.files.'Local Charts.exe') { $smokeProof = $null }
 
@@ -414,17 +430,14 @@ try {
     Invoke-Steps @(
         @{
             name = 'tests'; after = @(); proven = [bool](Get-Proof 'tests'); environment = $testing
-            program = $tests.program; arguments = $tests.arguments
+            program = $pwsh; arguments = @('-NoProfile', '-File', (Join-Path $checkout 'tools/fast.ps1'), 'full', '-Jobs', "$Jobs")
             finish = {
-                param($step)
                 Confirm-Checkout
-                # An exit code of 0 with no test run is not a pass.
-                $count = 0
-                foreach ($path in $step.log, $step.errors) {
-                    foreach ($match in Select-String -LiteralPath $path -Pattern '(\d+) (?:tests? )?passed' -AllMatches) { $match.Matches | ForEach-Object { $count += [int]$_.Groups[1].Value } }
-                }
-                if (-not $count) { throw 'The test step ended without a passed test.' }
-                return @{ command = (Split-Path $tests.program -Leaf) + ' ' + (($tests.arguments | Split-Path -Leaf) -join ' '); passed_count = $count }
+                # An exit code of 0 is not enough: the pass must be written down, for this commit.
+                $result = if (Test-Path -LiteralPath $testResult) { Get-Content -LiteralPath $testResult -Raw | ConvertFrom-Json }
+                if ($result.commit -cne $commit -or -not ($result.passed -gt 0)) { throw 'The test step ended without a recorded pass for this commit.' }
+                Say "tests: $($result.summary)"
+                return @{ command = 'fast.ps1 full'; passed_count = $result.passed; ignored_count = $result.ignored; programs = $result.programs }
             }
         },
         @{
@@ -458,7 +471,7 @@ try {
                 Copy-Item -LiteralPath (Join-Path $payload 'Local-Charts-Source.zip') -Destination $results -Force
                 # Now rather than after the tests: a wrong word stops the run minutes earlier.
                 Confirm-Results
-                return @{ application = $application; files = @{ $installerName = Get-Sha $builtSetup; 'Local-Charts-Source.zip' = Get-Sha (Join-Path $payload 'Local-Charts-Source.zip') } }
+                return @{ application = $application; packers = $packers; files = @{ $installerName = Get-Sha $builtSetup; 'Local-Charts-Source.zip' = Get-Sha (Join-Path $payload 'Local-Charts-Source.zip') } }
             }
         }
     )
@@ -476,7 +489,7 @@ try {
         version = $Version; commit = $commit; tree = $tree; previous = $previous; sha256 = $packageProof.files.$installerName
         installer_bytes = (Get-Item -LiteralPath $setup).Length; application = $buildProof.files.'Local Charts.exe'
         application_bytes = (Get-Item -LiteralPath $exe).Length; archive = $packageProof.files.'Local-Charts-Source.zip'
-        tests = $testProof.command; seconds = $times; total_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+        tests = $testProof.command; tests_passed = $testProof.passed_count; tests_ignored = $testProof.ignored_count; seconds = $times; total_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $results 'release.json')
     # Each release keeps about 240 MB. The newest five stay.
     Get-ChildItem -LiteralPath (Split-Path $results) -Directory | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 |
@@ -488,6 +501,7 @@ try {
     $sum = $packageProof.files.$installerName
     Write-Host "  SHA-256    $sum"
     Write-Host "  commit     $commit on $Branch"
+    Write-Host "  tests      $($testProof.passed_count) passed, $($testProof.ignored_count) ignored"
     Write-Host "  notes      $page"
     Write-Host ('  seconds    ' + (($times.GetEnumerator() | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '))
     Write-Host ''
@@ -511,6 +525,7 @@ try {
     $null = Invoke-Git $source fetch -q --no-tags origin main
     git -C $source merge-base --is-ancestor FETCH_HEAD $commit
     if ($LASTEXITCODE -ne 0) { throw 'The public main has commits this release lacks. Bring them in first.' }
+    Confirm-History 'FETCH_HEAD' $commit
     function Get-Release {
         $answer = & $gh release view "v$Version" --repo $repository --json 'isDraft,isPrerelease,targetCommitish,assets' 2>&1
         if ($LASTEXITCODE -eq 0) { return $answer | ConvertFrom-Json }

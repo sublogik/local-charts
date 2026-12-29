@@ -15,16 +15,18 @@ version and a candidate included. Clippy, formatting and `cargo deny` are not pa
 run them before it.
 
 It stops at the first failure and ends whatever else it had started. The same command goes on from
-there: a passed step leaves a proof for that source tree, compiler and set of features, and is not
-repeated. A changed file, tool or compiler asks for every step again. There is no switch that leaves
-out a test or a check.
+there: a passed step leaves a proof for that source tree, compiler, `~/.cargo/config.toml` and set of
+features, and is not repeated. A change to one of them asks for every step again; another Inno Setup or
+unpacker asks for the installer again. Environment variables of the caller that would change a build
+(`RUSTFLAGS`, `CARGO_PROFILE_*` and the like) are not passed on. There is no switch that leaves out a
+test or a check.
 
 | Step | What must hold |
 | --- | --- |
-| Preflight | The tree is clean, the branch is right, the version is newer than the last one and not public, `changes/` holds valid notes in every language, the tools are there, 20 GB are free |
+| Preflight | The tree is clean, the branch is right, the version is newer than the last one and not public, `changes/` holds valid notes in every language, the tools are there, 20 GB are free. No commit since the public main holds private text (below) |
 | Version and notes | `packaging/windows/VERSION` is set, `tools/changelog.sh insert` writes the notes, and both are committed as `Local Charts <version>` |
 | Build | `Build-LocalCharts.ps1 -Share`: the optimised program with build id `desktop` |
-| Tests | The complete suite: `tools/fast.ps1 full` when it exists, else `cargo test --locked --workspace --features share-desktop`. No passed test is a failure |
+| Tests | The complete suite: `tools/fast.ps1 full`, which must have recorded its pass for this commit |
 | Smoke test | `tools/ship-smoke.ps1`: the program draws its first frame, answers, closes itself with code 0 and names the right version and build. Empty profile, separate Windows desktop (no focus taken), notifications and sign-ins off, no network, no registry change |
 | Installer | `Build-Installer.ps1`: packs, unpacks again, and compares every file with its source |
 | Checks | Version and product name of program and installer, no path or name of this computer in the program, installer, source or notes, SHA-256 |
@@ -37,6 +39,12 @@ program is built.
 The results are in `target/ship/releases/<version>-<key>/`: the installer, `SHA256SUMS.txt`, the
 release page, `release.json` with the time of each step, and `logs/`. A file that no longer matches
 its proof stops the command. The five newest are kept.
+
+Publishing pushes every commit since the last public one, and what a later commit removed stays
+readable in the ones before. `packaging/windows/Test-LocalHistory.ps1` therefore looks through all their
+messages, file names and file versions for this computer's paths and names and for `privateWords`, and
+refuses an author the public history does not name. It runs before the build, and again before the push
+against the public main as it is then. `-Publish` needs `privateWords`; without them the rest only warns.
 
 If a test fails, commit the fix and run the command again. If the fix brings a new note in
 `changes/`, first revert the commit that set the version (`git revert`), so that the notes are
