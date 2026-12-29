@@ -71,6 +71,14 @@ fn build_id() {
         println!("cargo:rustc-env=DEGENVIEW_BUILD_ID=dev");
         return;
     }
+    // A given id says what the build is, so no commit is followed either.
+    if let Ok(id) = std::env::var("DEGENVIEW_BUILD_ID") {
+        let id = id.trim();
+        if !id.is_empty() && !id.contains(char::is_whitespace) {
+            println!("cargo:rustc-env=DEGENVIEW_BUILD_ID={id}");
+            return;
+        }
+    }
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
@@ -89,16 +97,13 @@ fn build_id() {
     {
         println!("cargo:rerun-if-changed={path}");
     }
-    let id = std::env::var("DEGENVIEW_BUILD_ID")
-        .ok()
-        .map(|id| id.trim().to_owned())
-        .filter(|id| !id.is_empty() && !id.contains(char::is_whitespace))
-        .or_else(|| {
-            let hash = git(&["rev-parse", "--short=9", "HEAD"]).filter(|hash| !hash.is_empty())?;
+    let id = git(&["rev-parse", "--short=9", "HEAD"])
+        .filter(|hash| !hash.is_empty())
+        .map(|hash| {
             // Untracked files (docs scratch, build output) do not change what was compiled.
             let dirty = git(&["status", "--porcelain", "--untracked-files=no"])
                 .is_some_and(|status| !status.is_empty());
-            Some(if dirty { format!("{hash}-dirty") } else { hash })
+            if dirty { format!("{hash}-dirty") } else { hash }
         })
         .unwrap_or_else(|| "unknown".to_owned());
     println!("cargo:rustc-env=DEGENVIEW_BUILD_ID={id}");
