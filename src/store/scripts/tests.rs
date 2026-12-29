@@ -340,15 +340,18 @@ fn claiming_a_name_never_takes_a_file_that_is_there() {
     let (store, root) = temp_store("claim");
     let folder = root.join("Scripts");
     std::fs::create_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(&store.meta_root).unwrap();
     std::fs::write(folder.join("Mine.pine"), "// mine\n").unwrap();
     // Even when the list of names in use does not know of it.
     assert!(matches!(
-        store.claim("Mine", Default::default(), false),
+        store.claim("id", "Mine", Default::default(), false, false),
         Err(ScriptStoreError::NameConflict)
     ));
     assert_eq!(
-        store.claim("Mine", Default::default(), true).unwrap(),
-        "Mine 2"
+        store
+            .claim("id", "Mine", Default::default(), true, false)
+            .unwrap(),
+        "Mine 2.pine"
     );
     assert_eq!(
         std::fs::read_to_string(folder.join("Mine.pine")).unwrap(),
