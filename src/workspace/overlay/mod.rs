@@ -106,15 +106,8 @@ impl OverlayBackend for ServiceBackend {
         timeframe: Timeframe,
         end_ms: i64,
     ) -> Result<Vec<Kline>, ProviderError> {
-        service::fetch_candles(
-            &local_charts_market::venue::candles::CandleRequest::between(
-                market,
-                timeframe,
-                0,
-                end_ms,
-                market::history::page(market.source()),
-            ),
-        )
+        let count = market::history::page(market.source());
+        service::chart_series::older(market, timeframe, end_ms, count)
     }
 }
 

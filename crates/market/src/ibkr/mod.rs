@@ -27,13 +27,16 @@ use super::venue::info::{Caching, VenueInfo};
 use super::venue::options::OptionChains;
 use super::venue::quotes::QuoteSource;
 use super::venue::search::SymbolSearch;
-use local_charts_market_core::DataSource;
-use std::sync::Arc;
+use local_charts_market_core::{DataSource, Timeframe};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub struct Ibkr {
     gateway: Arc<dyn Gateway>,
     clock: Arc<dyn Clock>,
+    /// The series whose long pages failed, and when (`klines`).
+    in_steps: Mutex<HashMap<(String, Timeframe), i64>>,
 }
 
 impl Ibkr {
@@ -41,6 +44,7 @@ impl Ibkr {
         Self {
             gateway: context.gateway.clone(),
             clock: context.clock.clone(),
+            in_steps: Mutex::default(),
         }
     }
 

@@ -130,7 +130,7 @@ pub(super) fn feed(
         .values()
         .filter(|line| lock(&line.ended).is_none())
         .count();
-    if open >= bars::kept_limit(super::config::current().reserved_lines()) {
+    if open >= super::pacing::line_limit(super::config::current().reserved_lines()) {
         return LiveFeed::default();
     }
     let line = Arc::new(Line {

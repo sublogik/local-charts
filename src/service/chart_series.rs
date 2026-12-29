@@ -3,11 +3,11 @@
 
 use crate::service::LiveCandles;
 use crate::service::custom::changes;
-use local_charts_market::error::ProviderError;
+use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::history;
-use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -228,6 +228,47 @@ pub(super) fn fetch(
     result
 }
 
+/// The `count` candles before `end`. Interactive Brokers may not answer for the years before a
+/// stock was listed, and a long page that reaches them would lose the candles it does have: it is
+/// then asked again as a short one. Weeks and months are read in short pages from the start, which
+/// already hold decades of days.
+pub(crate) fn older(
+    market: &VenueSymbol,
+    timeframe: Timeframe,
+    end: i64,
+    count: usize,
+) -> Result<Vec<Kline>, ProviderError> {
+    older_from(market.source(), timeframe, count, |count| {
+        super::fetch_candles(&CandleRequest::between(market, timeframe, 0, end, count))
+    })
+}
+
+fn older_from(
+    source: DataSource,
+    timeframe: Timeframe,
+    count: usize,
+    read: impl Fn(usize) -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
+    if source != DataSource::Ibkr || count <= history::PAGE {
+        return read(count);
+    }
+    if timeframe.nominal_ms() > Timeframe::DAY_1.nominal_ms() {
+        return read(history::PAGE);
+    }
+    match read(count) {
+        // What the depth of the page can be the reason for.
+        Err(error)
+            if matches!(
+                error.kind,
+                ErrorKind::Interrupted | ErrorKind::Refused(_) | ErrorKind::Malformed(_)
+            ) =>
+        {
+            read(history::PAGE)
+        }
+        answer => answer,
+    }
+}
+
 /// A page shared by charts and alerts that already have the same earliest candle.
 pub(crate) fn page(
     market: &VenueSymbol,
@@ -244,13 +285,7 @@ pub(crate) fn page(
     {
         return answer.result.clone();
     }
-    let result = super::fetch_candles(&CandleRequest::between(
-        market,
-        timeframe,
-        0,
-        end,
-        history::page(market.source()),
-    ));
+    let result = older(market, timeframe, end, history::page(market.source()));
     *fetched = Some(FetchedPage {
         end,
         version,
@@ -263,7 +298,6 @@ pub(crate) fn page(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use local_charts_market_core::DataSource;
 
     #[test]
     fn a_reload_skips_a_recent_error_but_coalesces_identical_panes() {
@@ -291,5 +325,31 @@ mod tests {
                 .is_ok()
             );
         }
+    }
+
+    #[test]
+    fn a_long_page_that_fails_for_its_depth_is_read_as_a_short_one_and_a_refusal_is_not() {
+        let asked = |source, timeframe, kind: Option<ErrorKind>| {
+            let counts = std::cell::RefCell::new(Vec::new());
+            let _ = older_from(source, timeframe, 5_000, |count| {
+                counts.borrow_mut().push(count);
+                match &kind {
+                    Some(kind) if count == 5_000 => Err(ProviderError::new(source, kind.clone())),
+                    _ => Ok(Vec::new()),
+                }
+            });
+            counts.into_inner()
+        };
+        let (ibkr, day) = (DataSource::Ibkr, Timeframe::DAY_1);
+        assert_eq!(asked(ibkr, day, None), [5_000]);
+        for kind in [ErrorKind::Interrupted, ErrorKind::Malformed("1970".into())] {
+            assert_eq!(asked(ibkr, day, Some(kind)), [5_000, 1_000]);
+        }
+        assert_eq!(asked(ibkr, day, Some(ErrorKind::RateLimited)), [5_000]);
+        assert_eq!(asked(ibkr, Timeframe::WEEK_1, None), [1_000]);
+        assert_eq!(
+            asked(DataSource::MetaTrader, Timeframe::WEEK_1, None),
+            [5_000]
+        );
     }
 }

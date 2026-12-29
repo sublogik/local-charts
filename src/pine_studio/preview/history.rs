@@ -7,7 +7,6 @@ use crate::service;
 use crate::service::work_queue::{self, Pending};
 use eframe::egui;
 use local_charts_market::error::ProviderError;
-use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::market::history::{
     self, FULL_CANDLES, OlderHistory, PAGE, SCRIPT_DEPTH,
 };
@@ -171,11 +170,7 @@ impl PreviewState {
                 source,
                 &self.market.ticker,
                 Some(ctx.into()),
-                move || {
-                    service::fetch_candles(&CandleRequest::between(
-                        &symbol, timeframe, 0, end, count,
-                    ))
-                },
+                move || service::chart_series::older(&symbol, timeframe, end, count),
             ));
         }
     }

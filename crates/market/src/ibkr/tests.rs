@@ -940,3 +940,67 @@ fn a_regular_korean_session_survives_when_new_york_is_closed() {
         assert_eq!(grid.trading_day(rows[0].open_time), day);
     }
 }
+
+fn day_bars(last: i64, count: i64) -> Vec<Bar> {
+    (last + 1 - count..=last)
+        .map(|day| bar(Stamp::Day(day), 100.0))
+        .collect()
+}
+
+fn counts(rig: &Rig) -> Vec<usize> {
+    rig.gateway
+        .asked()
+        .iter()
+        .map(|asked| match asked {
+            GatewayAsked::Bars { count, .. } => *count,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn years_of_days_are_one_request_and_steps_after_one_that_never_answers() {
+    let market = symbol("AAPL");
+    let request = CandleRequest::between(&market, Timeframe::DAY_1, 0, FRIDAY * DAY_MS, 3_000);
+    let rig = Rig::new();
+    rig.gateway.answer_bars(day_bars(FRIDAY - 1, 3_000));
+    assert_eq!(venue(&rig).fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig), [3_000]);
+
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    let steps = |rig: &Rig| {
+        rig.gateway
+            .answer_bars(day_bars(FRIDAY - 1, 2_000))
+            .answer_bars(day_bars(FRIDAY - 2_001, 1_000));
+    };
+    rig.gateway.fail_bars(Error::TimedOut);
+    steps(&rig);
+    assert_eq!(ibkr.fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig), [3_000, 2_000, 1_000]);
+    // It is not tried again each time.
+    steps(&rig);
+    assert_eq!(ibkr.fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig)[3..], [2_000, 1_000]);
+}
+
+#[test]
+fn a_pacing_refusal_is_not_answered_with_another_request() {
+    let rig = Rig::new();
+    rig.gateway.fail_bars(Error::Refused {
+        code: 162,
+        message: "Historical data request pacing violation".into(),
+    });
+    let market = symbol("AAPL");
+    let error = venue(&rig)
+        .fetch_candles(&CandleRequest::between(
+            &market,
+            Timeframe::DAY_1,
+            0,
+            FRIDAY * DAY_MS,
+            3_000,
+        ))
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::RateLimited);
+    assert_eq!(counts(&rig), [3_000]);
+}

@@ -228,22 +228,54 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   the existing history budget and a separate cache entry. It opens no new quote stream.
   The adjusted window cannot page beyond what IBKR will supply in one request. A missing
   adjusted price never falls back to a TRADES price or a quote tick.
-- The chart queue can start eight workers. The Gateway history scheduler permits an initial
-  group of up to 12 requests and replenishes one slot every 450 ms. A contract gets at most
-  eight requests in two seconds, with at most five for the same interval. Matching windows
-  wait at least 450 ms between sends and distinct pages at least 100 ms at that interval.
-  These local limits are for minute and larger bars only. Keep the [IBKR pacing rules](https://www.interactivebrokers.com/docs/tws-api/doc/md/market-data-limitations)
-  in mind before adding a shorter interval. Actual delays still depend on Gateway.
-  Daily historical pages and continuous windows with
-  matching bounds can share a request. The cache retains up to 8,192 bars per page for 30 seconds
-  on recent windows or three minutes on older history. Larger responses still reach the caller.
+- **One history queue** (`gateway::pacing`) decides which request goes next, how fast, and how many
+  are open. All its figures are choices below what IBKR documents, because other programs share the
+  same allowance:
+
+  | | IBKR | Here |
+  | --- | --- | --- |
+  | Bars of 1 minute and longer | [No fixed limit, a soft slowdown, and a disconnect for "too much"](https://interactivebrokers.github.io/tws-api/historical_limitations.html), with no figure | 12 at once, then 10 a second |
+  | Bars of 30 seconds and shorter | 60 in 10 minutes, fewer than 6 for a contract in 2 seconds, no identical request within 15 seconds (same page) | Never asked for (`bars::bar_size` refuses them) |
+  | Open history requests | 50 (same page) | 40, kept streams included. Kept streams take 32 at the most. |
+  | Messages of any kind | [Half the market data lines a second: 50 for the usual 100](https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction), for all programs together | 40 a second |
+  | One contract | See small bars | 8 in 2 seconds, 5 of them for one interval. The same window waits 450 ms and another page of an interval 100 ms. |
+
+  Before adding a shorter interval, give it the small-bar rules. Checked on December 28, 2026. The
+  history page is IBKR's older documentation, which it marks as deprecated. The message page refuses
+  automated readers, so its rule was read from a search engine's excerpt: check it in a browser
+  before raising a figure.
+- **Order.** The newest candles of charts on screen go first, then their studies and nights, then
+  older candles, then sparklines and scans (`work_queue::Urgency`, set by the worker a job runs on).
+  Four sends of the burst and four open requests are only for the first group. A request moves up a
+  group for every five seconds it waits, so none waits for ever. A daily read that several want is as
+  urgent as the most urgent of them.
+- **Slowing down.** A pacing refusal (162 with that reason, or 100) stops history for 15 seconds. IBKR
+  publishes no recovery time. Fifteen seconds is the longest of its short windows. After that,
+  requests go one at a time at the former rate, one every 450 ms. Each 30 seconds without trouble
+  makes that a quarter faster, so the full rate and its burst return after three minutes. Another
+  refusal before then doubles the pause (two minutes at the most) and the spacing. Three different
+  markets in a row that do not answer bring the same slow rate without a pause. Nothing is retried
+  by the queue itself. During a pause, charts keep their candles or their preview.
+- **Long pages.** A study's daily history is one request for all its days (up to 8,000), and a page of
+  older candles holds 5,000 (4,000 in the regular session, where a year of half hours holds little
+  more). Weeks and months keep pages of 1,000, which are decades of days. Whole days are asked with
+  some to spare, so short pages asked for most days twice. The spare covers half days: a page that
+  comes back short reads as the start of the history. A long page that fails or is not answered is
+  read in steps of 2,000 for the next ten minutes, and a chart then asks for 1,000 candles. IBKR can
+  take very long over the years before a stock was listed, or never answer for them.
+- **Shared days** (`gateway::daily`). A chart's older days, its studies and the first weekly or monthly
+  candles are cut from one read ending now when it reaches far enough. A moment inside a session
+  (bar replay) keeps a read of its own, which stops there. Pages of up to 8,192 bars are kept for
+  30 seconds, or three minutes for older history, and all of them together never hold more than
+  262,144 bars (16 MB). Larger responses still reach the caller. A market whose history ended inside
+  a page is not asked for more.
 - While prices load, a chart can paint a labelled preview from the last successful load.
   Its key includes host, port, contract, session and interval. Up to 64 previews stay in
   memory. **Keep chart previews on this device** also writes them to the local candle cache
   with a 72-hour display limit. Off-thread reads check the key, bounds and cache generation.
   The preview contains no live quote, volume or study inputs. A normal response replaces it.
 - Charts with live history share **one `keepUpToDate` request per symbol, feed and bar size**
-  (`bars::Live`). The app keeps up to 40 readers by default. Reserving lines for another app
+  (`bars::Live`). The app keeps up to 32 readers by default. Reserving lines for another app
   lowers this cap. A reader expires after 45 seconds without a request. A deeper request can
   replace it. These are local limits. Other applications can consume the same account's capacity.
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it
@@ -266,7 +298,7 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   begins. Continuous contracts use the blank end described above.
 - The reader releases its cached bars on idle expiry, error or replacement. A change
   of Gateway endpoint retires old readers. Session counters in Help count this process's
-  requests only. Pacing refusals pause affected calls for 60 s, keeping other feeds available.
+  requests only. Taken market data lines (101) pause quotes for 60 s, keeping other feeds available.
 - The local connector normalizes only numeric HistoricalDataEnd bounds from server
   228. Without this, ibapi 6.2 drops kept subscriptions after the first message.
 - Duration is asked as whole days with two to spare for holidays (`bars::duration`); the venue keeps

@@ -123,7 +123,7 @@ impl TrendLoader {
     ) {
         let loader = self.clone();
         let (source, symbol) = (instrument.source, instrument.symbol.clone());
-        service::work_queue::submit_for_market(source, &symbol, move || {
+        service::work_queue::submit_for_glance(source, &symbol, move || {
             if !wanted() {
                 loader.release(&instrument.key());
                 return;

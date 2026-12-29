@@ -1748,3 +1748,281 @@ fn a_market_without_live_data_is_said_to_be_late_and_gives_no_live_price() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// The gateway as it was read before pages were long and shared: 2,000 bars at the most, each page
+/// a request of its own.
+struct PageByPage {
+    gateway: TwsGateway,
+    /// Nothing is answered, which is how the venue learns to read in short pages.
+    silent: std::sync::atomic::AtomicBool,
+}
+
+impl Gateway for PageByPage {
+    fn check(&self) -> Result<(), Error> {
+        self.gateway.check()
+    }
+    fn bars(&self, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
+        if self.silent.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(Error::TimedOut);
+        }
+        match request.before_ms {
+            Some(_) => {
+                assert!(request.count <= 2_000);
+                super::bars::dated_page(&self.gateway, request)
+            }
+            None => self.gateway.bars(request),
+        }
+    }
+    fn search(&self, _: &str) -> Result<Vec<local_charts_market::ports::gateway::Share>, Error> {
+        unreachable!()
+    }
+    fn prices(&self, _: &[&str]) -> Result<Vec<local_charts_market::ports::gateway::Price>, Error> {
+        unreachable!()
+    }
+    fn option_expiries(&self, _: &str) -> Result<Vec<i64>, Error> {
+        unreachable!()
+    }
+    fn option_contracts(&self, _: &str, _: i64) -> Result<Vec<String>, Error> {
+        unreachable!()
+    }
+    fn option_marks(
+        &self,
+        _: &[&str],
+    ) -> Result<Vec<local_charts_market::ports::gateway::OptionMark>, Error> {
+        unreachable!()
+    }
+}
+
+/// Every chart and study reads the same candles from long, shared pages as from short ones asked
+/// one by one: any session, length and depth, live and cut anywhere in the past.
+#[test]
+fn long_shared_pages_give_the_candles_of_short_ones() {
+    use local_charts_market::ports::fakes::{FixedClock, Rig};
+    use local_charts_market::venue::candles::{CandleRequest, CandleSource};
+    use local_charts_market::venues::Venues;
+    use local_charts_market_core::market::session::SessionMode;
+    use local_charts_market_core::{DataSource, VenueSymbol};
+    use std::sync::Arc;
+    const NAMES: [&str; 6] = ["QAAA", "QAAB", "QAAM", "QAAN", "QAAO", "QAAP"];
+
+    for (moment, seed) in [
+        (MIDSESSION, 1_u64),
+        (AFTER_CLOSE, 2),
+        (MIDSESSION + 43_200, 3),
+    ] {
+        let (fake, mut shared) = rig();
+        fake.set_now(moment);
+        {
+            let mut options = fake.options();
+            options.around_the_clock = true;
+            options.silent_updates = true;
+            for (name, age) in [
+                ("QAAM", 40),
+                ("QAAN", 700),
+                ("QAAO", 2_600),
+                ("QAAP", 6_000),
+            ] {
+                options.listed.insert(name, (age, Some(Duration::ZERO)));
+            }
+        }
+        let clock = match seed {
+            1 => || MIDSESSION * 1_000,
+            2 => || AFTER_CLOSE * 1_000,
+            _ => || (MIDSESSION + 43_200) * 1_000,
+        };
+        shared.patience.now_ms = clock;
+        drop(shared.meter.pace.unpaced());
+        let mut short = TwsGateway::at(shared.pinned.clone().unwrap());
+        short.patience.now_ms = clock;
+        drop(short.meter.pace.unpaced());
+        let venues = |gateway: Arc<dyn Gateway>| {
+            let mut context = Rig::new().context();
+            context.clock = Arc::new(FixedClock::at(moment * 1_000));
+            context.gateway = gateway;
+            Venues::new(&context)
+        };
+        let shared = Arc::new(shared);
+        let new = venues(shared.clone());
+        let short = Arc::new(PageByPage {
+            gateway: short,
+            silent: true.into(),
+        });
+        let old = venues(short.clone());
+        for name in NAMES {
+            for length in [
+                Timeframe::MINUTE_1,
+                Timeframe::MINUTE_5,
+                Timeframe::MINUTE_15,
+                Timeframe::MINUTE_30,
+                Timeframe::DAY_1,
+            ] {
+                let market = VenueSymbol::new(DataSource::Ibkr, name);
+                let page = CandleRequest::between(&market, length, 0, moment * 1_000, 3_000);
+                assert!(old.ibkr.fetch_candles(&page).is_err());
+            }
+        }
+        short
+            .silent
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+
+        let mut state = seed;
+        let mut random = |below: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (state >> 33) % below
+        };
+        let (mut whole, mut empty, mut failed) = (0, 0, 0);
+        for case in 0..120 {
+            let name = NAMES[random(6) as usize];
+            let length = [
+                Timeframe::MINUTE_1,
+                Timeframe::MINUTE_5,
+                Timeframe::MINUTE_15,
+                Timeframe::MINUTE_30,
+                Timeframe::HOUR_1,
+                Timeframe::HOUR_4,
+                Timeframe::DAY_1,
+                Timeframe::DAY_1,
+                Timeframe::WEEK_1,
+                Timeframe::MONTH_1,
+            ][random(10) as usize];
+            let session = [
+                SessionMode::Regular,
+                SessionMode::Extended,
+                SessionMode::Hours23,
+                SessionMode::Hours24,
+            ][random(4) as usize];
+            // Days that hold the extended hours have a stream and pages of their own.
+            let session = if !length.is_intraday() && random(3) == 0 {
+                SessionMode::ExtendedDays
+            } else {
+                session
+            };
+            let market = VenueSymbol::new(DataSource::Ibkr, name).in_session(session);
+            let count = [1, 40, 500, 1_000, 2_300, 5_000][random(6) as usize];
+            let now = moment * 1_000;
+            let days = [2, 30, 900, 4_000][random(4) as usize];
+            let back = random(86_400_000 * days) as i64;
+            let request = match random(4) {
+                0 => CandleRequest::latest(&market, length, count),
+                1 => CandleRequest::between(&market, length, 0, now + 1, count),
+                // Where an oldest candle begins, as a chart pages back, and anywhere at all.
+                2 => {
+                    let end = (now - back).div_euclid(86_400_000) * 86_400_000;
+                    CandleRequest::between(&market, length, 0, end, count)
+                }
+                _ => CandleRequest::between(&market, length, 0, now - back, count),
+            };
+            let label = format!("seed {seed} case {case}: {name} {session:?} {request:?}");
+            let expected = old.ibkr.fetch_candles(&request);
+            let candles = new.ibkr.fetch_candles(&request);
+            match (&candles, &expected) {
+                (Ok(candles), Ok(expected)) => {
+                    let differs = candles.iter().zip(expected).position(|(a, b)| a != b);
+                    assert_eq!(
+                        (candles.len(), differs),
+                        (expected.len(), None),
+                        "{label}: from {:?} instead of {:?}",
+                        candles.first(),
+                        expected.first()
+                    );
+                    if let CandleRequest {
+                        span: local_charts_market::venue::candles::Span::Between { end_ms, .. },
+                        ..
+                    } = request
+                    {
+                        assert!(candles.iter().all(|c| c.open_time < end_ms), "{label}");
+                    }
+                    whole += usize::from(!candles.is_empty());
+                    empty += usize::from(candles.is_empty());
+                }
+                // The client cannot read the first days of 1970, where a very long window can
+                // begin; the message names the day.
+                (Err(error), Err(expected)) => {
+                    assert_eq!(
+                        std::mem::discriminant(&error.kind),
+                        std::mem::discriminant(&expected.kind),
+                        "{label}: {error:?} instead of {expected:?}"
+                    );
+                    failed += 1;
+                }
+                _ => panic!("{label}: {candles:?} instead of {expected:?}"),
+            }
+        }
+        assert!(
+            whole > 80 && failed < 10,
+            "{whole} answers, {empty} empty, {failed} failed"
+        );
+        assert!(shared.activity().reused > 0 || shared.activity().pages > 0);
+    }
+}
+
+/// Ten charts of one stock's days and their studies cost what the longest of them does.
+#[test]
+fn a_charts_older_days_and_its_studies_share_one_read() {
+    use local_charts_market_core::market::session;
+    let (fake, mut gateway) = rig();
+    fake.options().around_the_clock = true;
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let now = MIDSESSION * 1_000;
+    let page = |before_ms, count| {
+        let bars = gateway
+            .bars(&BarsRequest {
+                before_ms: Some(before_ms),
+                ..newest("QAAA", Timeframe::DAY_1, count)
+            })
+            .unwrap();
+        assert_eq!(bars.len(), count);
+        assert!(start_ms(&bars[count - 1]) < before_ms);
+        bars
+    };
+    let study = page(now + 1, 6_000);
+    let oldest = start_ms(&study[6_000 - 500]);
+    assert_eq!(page(oldest, 5_000), study[500..5_500]);
+    assert_eq!(page(now + 1, 200), study[5_800..]);
+    assert_eq!(fake.requests_of("historical").len(), 1);
+    // A replay cut inside a session reads its own day, up to there.
+    let cut = session::open_ms(DAY - 1) + 3_600_000;
+    let replayed = page(cut, 200);
+    assert_eq!(fake.requests_of("historical").len(), 2);
+    assert_eq!(start_ms(&replayed[199]), (DAY - 1) * 86_400_000);
+    assert_ne!(replayed[199], study[6_000 - 2]);
+    assert_eq!(replayed[..199], study[6_000 - 201..6_000 - 2]);
+}
+
+#[test]
+fn a_refusal_stops_what_is_queued_and_history_starts_again_slowly_after_it() {
+    let (fake, gateway) = rig();
+    let gateway = std::sync::Arc::new(gateway);
+    fake.options().refuse_next = 1;
+    let names = [
+        "AAPL", "MSFT", "SPY", "QAAA", "QAAB", "QAAC", "QAAD", "QAAE",
+    ];
+    let ends: Vec<_> = names
+        .into_iter()
+        .map(|name| {
+            let gateway = gateway.clone();
+            std::thread::spawn(move || gateway.bars(&newest(name, Timeframe::MINUTE_5, 10)))
+        })
+        .collect();
+    let refused = ends
+        .into_iter()
+        .map(|end| end.join().unwrap())
+        .filter(Result::is_err)
+        .count();
+    assert!(refused >= 1);
+    let sent = fake.requests_of("historical").len();
+    // Charts keep asking. None of it reaches the program.
+    for _ in 0..50 {
+        for name in names {
+            let _ = gateway.bars(&BarsRequest {
+                before_ms: Some(MIDSESSION * 1_000),
+                ..newest(name, Timeframe::MINUTE_5, 10)
+            });
+        }
+    }
+    assert_eq!(fake.requests_of("historical").len(), sent);
+    assert_eq!(gateway.activity().refused, 1);
+    assert_eq!(gateway.activity().backed_off as usize, 400 + refused - 1);
+}

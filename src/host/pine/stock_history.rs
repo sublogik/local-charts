@@ -96,7 +96,7 @@ pub(super) fn read(
         .ok_or_else(missing)?;
     // A count already bounds the lookback. A simultaneous date bound makes
     // the pager ask again for each holiday it filtered out. Trim dates here
-    // instead. Align long studies to the same Gateway page boundaries.
+    // instead. Round long studies up alike, so one Gateway read serves them all.
     const PAGE: usize = 2_000;
     let count = if max > PAGE {
         max.div_ceil(PAGE) * PAGE

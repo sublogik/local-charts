@@ -1041,7 +1041,10 @@ impl Chart {
 
         self.loading = false;
         self.inbox = None;
-        self.chart.opening_preview = None;
+        // A pause between requests says nothing about the chart: its preview stays until it ends.
+        if !matches!(&result, Err(error) if error.is_rate_limited()) {
+            self.chart.opening_preview = None;
+        }
         match result {
             Ok(fetched) => {
                 let fetched_len = fetched.candles.len();

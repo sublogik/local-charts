@@ -1,9 +1,13 @@
 //! Process-local Gateway activity. This counts calls from this adapter, never
 //! positions, symbols, another application, Gateway RAM or billable lines.
+use super::pacing::Pacing;
 use local_charts_market::ports::gateway::Error;
 use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// How long no quote is asked for once every market data line is taken.
+const LINES_PAUSE: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Activity {
@@ -55,15 +59,19 @@ struct State {
 }
 
 #[derive(Default, Clone)]
-pub(super) struct Meter(Arc<Mutex<State>>);
+pub(super) struct Meter {
+    state: Arc<Mutex<State>>,
+    /// The history queue, which a refusal slows down.
+    pub(super) pace: Pacing,
+}
 
 /// Moves with a subscription, including when a receiving thread ends early.
 pub(super) struct Request(Meter, Kind);
 impl Drop for Request {
     fn drop(&mut self) {
         match self.1 {
-            Kind::Live => lock(&self.0.0).counts.active_live -= 1,
-            Kind::Quote => lock(&self.0.0).counts.active_quotes -= 1,
+            Kind::Live => lock(&self.0.state).counts.active_live -= 1,
+            Kind::Quote => lock(&self.0.state).counts.active_quotes -= 1,
             _ => {}
         }
     }
@@ -71,11 +79,11 @@ impl Drop for Request {
 
 impl Meter {
     pub(super) fn snapshot(&self) -> Activity {
-        lock(&self.0).counts
+        lock(&self.state).counts
     }
 
     pub(super) fn connected(&self) {
-        let mut state = lock(&self.0);
+        let mut state = lock(&self.state);
         state.counts.connections += 1;
         drop(state);
         crate::service::diagnostics::record_provider(
@@ -87,11 +95,11 @@ impl Meter {
     }
 
     pub(super) fn reused(&self) {
-        lock(&self.0).counts.reused += 1;
+        lock(&self.state).counts.reused += 1;
     }
 
     pub(super) fn check(&self, kind: Kind) -> Result<(), Error> {
-        let mut state = lock(&self.0);
+        let mut state = lock(&self.state);
         let now = Instant::now();
         state.paused.retain(|(until, ..)| *until > now);
         if let Some((_, _, error)) = state
@@ -108,7 +116,7 @@ impl Meter {
 
     /// Called just before dispatch. A cached read never passes this point.
     pub(super) fn begin(&self, kind: Kind) -> Request {
-        let c = &mut lock(&self.0).counts;
+        let c = &mut lock(&self.state).counts;
         match kind {
             Kind::Live => {
                 c.live += 1;
@@ -130,9 +138,6 @@ impl Meter {
     /// Only pace/line refusals pause other calls. A historical 162 can also
     /// mean no data or no permission, so the reason matters.
     pub(super) fn refused(&self, code: i32, message: String) -> Error {
-        let mut state = lock(&self.0);
-        state.counts.refused += 1;
-        state.counts.last_code = Some(code);
         let blocked = match code {
             100 => Some(Scope::All),
             101 => Some(Scope::Quotes),
@@ -140,13 +145,20 @@ impl Meter {
             _ => None,
         };
         let error = Error::Refused { code, message };
-        if let Some(kind) = blocked {
-            state.paused.retain(|(_, scope, _)| *scope != kind);
-            state.paused.push((
-                Instant::now() + Duration::from_secs(60),
-                kind,
-                error.clone(),
-            ));
+        let paused = blocked.map(|scope| {
+            let until = match scope {
+                // Lines are freed by whoever holds them, not by time.
+                Scope::Quotes => Instant::now() + LINES_PAUSE,
+                Scope::All | Scope::History => self.pace.refused(),
+            };
+            (until, scope, error.clone())
+        });
+        let mut state = lock(&self.state);
+        state.counts.refused += 1;
+        state.counts.last_code = Some(code);
+        if let Some(paused) = paused {
+            state.paused.retain(|(_, scope, _)| *scope != paused.1);
+            state.paused.push(paused);
         }
         drop(state);
         if let Error::Refused { code, message } = &error {
@@ -192,7 +204,7 @@ mod tests {
         assert!(log.check(Kind::Quote).is_err());
         assert!(log.check(Kind::History).is_err());
         assert!(log.check(Kind::Lookup).is_ok());
-        lock(&log.0)
+        lock(&log.state)
             .paused
             .iter_mut()
             .for_each(|item| item.0 = Instant::now());

@@ -5,7 +5,9 @@
 //! seconds) are answered from what it has streamed since. Older pages are one request each, ending
 //! where the chart's oldest bar begins.
 
-use super::{Kind, Request, TwsGateway, wire_error};
+use super::pacing::{Ask, Slot, kept_limit, open_limit};
+use super::{Kind, Request, TwsGateway, daily, wire_error};
+use crate::service::work_queue::{self, Urgency};
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::TradingHours;
 use ibapi::market_data::historical::{
@@ -45,14 +47,11 @@ const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// program updates one every five seconds, traded or not; without real-time permission it sends
 /// the first bars and then nothing, not even an error.
 const QUIET: Duration = Duration::from_secs(60);
-/// The most requests kept at once: leaves at least ten slots of headroom under Interactive
-/// Brokers' 50 simultaneous historical request cap.
-const KEPT: usize = 40;
-
-/// Effective kept live-stream cap after reserving capacity for another app sharing the IBKR account.
-pub(super) fn kept_limit(reserved_lines: usize) -> usize {
-    KEPT.saturating_sub(reserved_lines / 2).clamp(10, KEPT)
-}
+/// Sessions in a year, at the least. A year holds about nine holidays, so counting five days of
+/// every seven comes short of a long page, which reads as the start of the history.
+const YEAR_OF_SESSIONS: usize = 250;
+/// How many days a page may hold before that matters.
+const FEW_DAYS: usize = 2_000;
 
 /// When a kept request that says nothing is given up on.
 #[derive(Clone, Copy)]
@@ -210,13 +209,6 @@ fn key(stamp: Stamp) -> i64 {
 
 pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
     let size = bar_size(request.length)?;
-    let reserve = || {
-        gateway.meter.check(Kind::History)?;
-        gateway
-            .history_pace
-            .wait(request.ticker, request.length, request.before_ms);
-        Ok(())
-    };
     let mut contract = contract(request.ticker);
     if request.feed == BarFeed::AdjustedLast
         && (request.length != Timeframe::DAY_1
@@ -246,7 +238,7 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
         // Share on-demand history without a quote line or keepUpToDate subscription.
         gateway.connected_client()?;
         let now = (gateway.patience.now_ms)();
-        return blank_end_history(gateway, request, size, &contract, now, reserve);
+        return blank_end_history(gateway, request, size, &contract, now);
     }
     match request.before_ms {
         None => newest(gateway, request, size, &contract),
@@ -255,23 +247,82 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
         {
             // Validate the active endpoint even on a cache hit. Reconnecting clears old slots.
             gateway.connected_client()?;
-            gateway
-                .daily
-                .load(request, (gateway.patience.now_ms)(), reserve, |count| {
+            let now = (gateway.patience.now_ms)();
+            let grid = local_charts_market_core::DataSource::Ibkr.market_grid(request.ticker);
+            let opened_before =
+                |rows: &[Bar]| rows.partition_point(|b| b.stamp.open_ms(grid) < Some(before_ms));
+            let window =
+                match daily::count_from_now(grid, request.feed, before_ms, request.count, now) {
+                    Some(count) => BarsRequest {
+                        before_ms: Some(now.saturating_add(1)),
+                        count,
+                        ..*request
+                    },
+                    None => *request,
+                };
+            let mut rows = gateway.daily.load(
+                &window,
+                now,
+                |urgency| turn(gateway, &window, Kind::History, urgency),
+                |rows| opened_before(rows) >= request.count,
+                |count, slot| {
                     older(
                         gateway,
-                        &BarsRequest { count, ..*request },
+                        &BarsRequest { count, ..window },
                         size,
                         &contract,
-                        before_ms,
+                        slot,
                     )
-                })
+                },
+            )?;
+            rows.truncate(opened_before(&rows));
+            rows.drain(..rows.len().saturating_sub(request.count));
+            Ok(rows)
         }
-        Some(before_ms) => {
-            reserve()?;
-            older(gateway, request, size, &contract, before_ms)
+        Some(_) => {
+            let slot = turn(gateway, request, Kind::History, &work_queue::urgency)?;
+            older(gateway, request, size, &contract, slot)
         }
     }
+}
+
+/// A dated page as one request of its own: no cache, no shared read.
+#[cfg(test)]
+pub(super) fn dated_page(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+) -> Result<Vec<Bar>, Error> {
+    let mut contract = contract(request.ticker);
+    if request.feed == BarFeed::Overnight {
+        contract.exchange = "EARLY".into();
+    }
+    let size = bar_size(request.length)?;
+    older(
+        gateway,
+        request,
+        size,
+        &contract,
+        gateway.meter.pace.unpaced(),
+    )
+}
+
+/// Waits until `request` may go to the program.
+fn turn(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    kind: Kind,
+    urgency: &dyn Fn() -> Urgency,
+) -> Result<Slot, Error> {
+    let ask = Ask {
+        ticker: request.ticker,
+        length: request.length,
+        end: request.before_ms,
+        limit: open_limit(gateway.wanted().reserved_lines()),
+    };
+    gateway
+        .meter
+        .pace
+        .wait(ask, urgency, || gateway.meter.check(kind))
 }
 
 /// What `ticker` names to the program: any qualified IBKR listing (stock, future, index, forex,
@@ -426,8 +477,8 @@ fn bar_size(length: Timeframe) -> Result<BarSize, Error> {
     })
 }
 
-/// How far back the program is asked for `count` bars: whole days, with two to spare for the
-/// holidays and half days that hold fewer.
+/// How far back the program is asked for `count` bars: whole days, with some to spare for the
+/// half days that hold fewer. A page that comes back short reads as the start of the history.
 fn duration_for(
     ticker: &str,
     length: Timeframe,
@@ -470,7 +521,9 @@ fn duration(
         }
         // Calendar days: five of every seven are sessions.
         let days = count * 7 / 5 + 7;
-        return if days > 360 {
+        return if count > FEW_DAYS {
+            (count.div_ceil(YEAR_OF_SESSIONS) as i32).years()
+        } else if days > 360 {
             (days.div_ceil(365) as i32).years()
         } else {
             (days as i32).days()
@@ -485,7 +538,9 @@ fn duration(
         // A shorter duration would look like the start of history after filtering.
         BarFeed::Extended | BarFeed::Overnight => 16 * 3600,
     };
-    let days = seconds.div_ceil(session) + 2;
+    let days = seconds.div_ceil(session);
+    // Up to five half days in a year and a quarter, and today, which may have just begun.
+    let days = days + 2 + days / 40;
     (days.min(MOST_DAYS) as i32).days()
 }
 
@@ -561,10 +616,7 @@ fn ask(
     contract: &Contract,
     live_key: LiveKey,
 ) -> Result<Vec<Bar>, Error> {
-    gateway.meter.check(Kind::Live)?;
-    gateway
-        .history_pace
-        .wait(request.ticker, request.length, request.before_ms);
+    let slot = turn(gateway, request, Kind::Live, &work_queue::urgency)?;
     let wanted = request.count.max(1);
     let opened = Instant::now();
     let ((subscription, owner, owner_stamp), request_guard) =
@@ -583,35 +635,7 @@ fn ask(
                 .subscribe_with_updates()
                 .map(|stream| (stream, client.clone(), owner_stamp))
         })?;
-    let address = gateway.address();
-    let asked = Instant::now();
-    let patience = if request.feed == BarFeed::Overnight {
-        FIRST_NIGHT_WITHIN
-    } else {
-        FIRST_ANSWER_WITHIN
-    };
-    let first = loop {
-        // In slices, so that a program that quits meanwhile is noticed.
-        match subscription.next_timeout(Duration::from_secs(2)) {
-            Some(Ok(SubscriptionItem::Data(HistoricalDataFrame::Bars(bars)))) => break bars,
-            Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
-                return Err(gateway.meter.refused(notice.code, notice.message));
-            }
-            Some(Ok(_)) => {}
-            Some(Err(error)) => {
-                return Err(gateway.meter.record(wire_error(error, || address.clone())));
-            }
-            None if !gateway.is_up() => return Err(Error::NotRunning(address)),
-            None if asked.elapsed() >= patience => {
-                #[cfg(test)]
-                super::pacing::trace("stream SILENT", request, asked.elapsed());
-                return Err(Error::TimedOut);
-            }
-            None => {}
-        }
-    };
-    #[cfg(test)]
-    super::pacing::trace("stream answered", request, asked.elapsed());
+    let first = first_bars(gateway, request, &subscription)?;
     let live = Arc::new(Live {
         opened,
         owner_stamp,
@@ -629,8 +653,66 @@ fn ask(
         live.put(bar);
     }
     let answer = live.newest(request.count);
-    keep(gateway, &owner, live_key, live, subscription, request_guard)?;
+    keep(
+        gateway,
+        &owner,
+        live_key,
+        live,
+        subscription,
+        (request_guard, slot),
+    )?;
     Ok(answer)
+}
+
+/// Waits for the bars that answer `request`, on the overnight venue longer than elsewhere.
+fn first_bars(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    subscription: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
+) -> Result<Vec<ibapi::market_data::historical::Bar>, Error> {
+    let address = gateway.address();
+    let asked = Instant::now();
+    let patience = if request.feed == BarFeed::Overnight {
+        FIRST_NIGHT_WITHIN
+    } else {
+        FIRST_ANSWER_WITHIN
+    };
+    loop {
+        // In slices, so that a program that quits meanwhile is noticed.
+        match subscription.next_timeout(Duration::from_secs(2)) {
+            Some(Ok(SubscriptionItem::Data(HistoricalDataFrame::Bars(bars)))) => {
+                #[cfg(test)]
+                super::pacing::trace("stream answered", request, asked.elapsed());
+                note_answer(gateway, request, true);
+                return Ok(bars);
+            }
+            Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
+                return Err(gateway.meter.refused(notice.code, notice.message));
+            }
+            Some(Ok(_)) => {}
+            Some(Err(error)) => {
+                return Err(gateway.meter.record(wire_error(error, || address.clone())));
+            }
+            None if !gateway.is_up() => return Err(Error::NotRunning(address)),
+            None if asked.elapsed() >= patience => {
+                #[cfg(test)]
+                super::pacing::trace("stream SILENT", request, asked.elapsed());
+                note_answer(gateway, request, false);
+                return Err(Error::TimedOut);
+            }
+            None => {}
+        }
+    }
+}
+
+/// Tells the queue whether Interactive Brokers keeps up. The overnight venue is slow by itself,
+/// so its silence says nothing about the rest.
+fn note_answer(gateway: &TwsGateway, request: &BarsRequest<'_>, answered: bool) {
+    if answered {
+        gateway.meter.pace.answered();
+    } else if request.feed != BarFeed::Overnight {
+        gateway.meter.pace.unanswered(request.ticker);
+    }
 }
 
 /// Eviction and a late exit of the previous stream can race. A reader only
@@ -639,7 +721,7 @@ struct Reader {
     key: LiveKey,
     live: Arc<Live>,
     registry: std::sync::Weak<std::sync::Mutex<std::collections::HashMap<LiveKey, Arc<Live>>>>,
-    _request: Request,
+    _open: (Request, Slot),
 }
 
 impl Drop for Reader {
@@ -664,7 +746,7 @@ fn keep(
     live_key: LiveKey,
     live: Arc<Live>,
     subscription: ibapi::client::blocking::Subscription<HistoricalDataFrame>,
-    request_guard: Request,
+    open: (Request, Slot),
 ) -> Result<(), Error> {
     let subscription = Arc::new(subscription);
     {
@@ -702,7 +784,7 @@ fn keep(
         key: live_key,
         live: live.clone(),
         registry: Arc::downgrade(&gateway.live),
-        _request: request_guard,
+        _open: open,
     };
     let idle = gateway.patience.idle;
     let meter = gateway.meter.clone();
@@ -768,7 +850,6 @@ fn blank_end_history(
     size: BarSize,
     contract: &Contract,
     now: i64,
-    reserve: impl FnOnce() -> Result<(), Error>,
 ) -> Result<Vec<Bar>, Error> {
     let end = request.before_ms.unwrap_or_else(|| now.saturating_add(1));
     let interval = request.length.nominal_ms();
@@ -804,12 +885,12 @@ fn blank_end_history(
         (what_to_show(request.ticker), TradingHours::Extended)
     };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
-    let mut bars = gateway.daily.load_covering(
+    let mut bars = gateway.daily.load(
         &window,
         now,
-        reserve,
+        |urgency| turn(gateway, request, Kind::History, urgency),
         |rows| rows.partition_point(visible) >= request.count,
-        |count| {
+        |count, _slot| {
             let (data, _guard) = gateway.dispatch(Kind::History, |client| {
                 client
                     .historical_data(contract, size)
@@ -839,14 +920,22 @@ fn older(
     request: &BarsRequest<'_>,
     size: BarSize,
     contract: &Contract,
-    before_ms: i64,
+    _slot: Slot,
 ) -> Result<Vec<Bar>, Error> {
+    let before_ms = request
+        .before_ms
+        .ok_or_else(|| Error::Malformed("a dated page needs its end".into()))?;
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
     #[cfg(test)]
     let asked = Instant::now();
+    enum Page {
+        Whole(ibapi::market_data::historical::HistoricalData),
+        /// Read here: the client's own download gives up before the overnight venue answers.
+        Coming(Box<ibapi::client::blocking::Subscription<HistoricalDataFrame>>),
+    }
     let answer = gateway.dispatch(Kind::History, |client| {
-        client
+        let page = client
             .historical_data(contract, size)
             .duration(duration_for(
                 request.ticker,
@@ -856,9 +945,18 @@ fn older(
             ))
             .ending(end)
             .what_to_show(what_to_show(request.ticker))
-            .trading_hours(trading_hours_for(request.ticker, request.feed))
-            .fetch()
+            .trading_hours(trading_hours_for(request.ticker, request.feed));
+        if request.feed == BarFeed::Overnight {
+            page.subscribe().map(Box::new).map(Page::Coming)
+        } else {
+            page.fetch().map(Page::Whole)
+        }
     });
+    match &answer {
+        Ok((Page::Whole(_), _)) => note_answer(gateway, request, true),
+        Err(Error::TimedOut) => note_answer(gateway, request, false),
+        _ => {}
+    }
     #[cfg(test)]
     super::pacing::trace(
         if answer.is_ok() {
@@ -869,8 +967,17 @@ fn older(
         request,
         asked.elapsed(),
     );
-    let (data, _count) = answer?;
-    Ok(data.bars.iter().filter_map(bar).collect())
+    let (page, _count) = answer?;
+    let bars = match page {
+        Page::Whole(data) => data.bars,
+        Page::Coming(subscription) => {
+            let bars = first_bars(gateway, request, &subscription)?;
+            // Its last frame, without which leaving would cancel a finished request.
+            let _ = subscription.next_timeout(Duration::from_secs(2));
+            bars
+        }
+    };
+    Ok(bars.iter().filter_map(bar).collect())
 }
 
 /// A bar of the program as the port has it.
@@ -925,12 +1032,7 @@ mod tests {
     }
 
     #[test]
-    fn daily_duration_rounds_calendar_years_up_without_over_fetching_and_kept_has_headroom() {
-        assert!(KEPT <= 40);
-        assert_eq!(kept_limit(0), 40);
-        assert_eq!(kept_limit(20), 30);
-        assert_eq!(kept_limit(50), 15);
-        assert_eq!(kept_limit(200), 10);
+    fn daily_duration_rounds_calendar_years_up_without_over_fetching() {
         // 250 bars -> 357 calendar days (fits in days).
         assert_eq!(
             duration(Timeframe::DAY_1, 250, BarFeed::Regular).to_string(),
@@ -951,6 +1053,30 @@ mod tests {
             duration(Timeframe::DAY_1, 300, BarFeed::Regular).to_string(),
             "2 Y"
         );
+    }
+
+    #[test]
+    fn a_long_daily_page_is_never_short_for_the_holidays_in_it() {
+        use local_charts_market_core::market::session::is_trading_day;
+        let last = 20_815;
+        for count in [2_000, 2_505, 4_000, 5_502, 6_000, 7_000, 8_000, 8_192] {
+            let text = duration(Timeframe::DAY_1, count, BarFeed::Regular).to_string();
+            let years: i64 = text.strip_suffix(" Y").unwrap().parse().unwrap();
+            let sessions = (last - years * 365..=last)
+                .filter(|day| is_trading_day(*day))
+                .count();
+            assert!(sessions >= count, "{count} asked as {text}: {sessions}");
+            assert!(sessions < count * 9 / 8 + 252, "{count} asked as {text}");
+        }
+    }
+
+    #[test]
+    fn nothing_shorter_than_a_minute_is_asked_for() {
+        // Those keep limits of their own, which the history queue does not know.
+        for text in ["1s", "5s", "15s", "30s"] {
+            let length = Timeframe::parse(text).unwrap();
+            assert!(bar_size(length).is_err(), "{text}");
+        }
     }
 
     #[test]

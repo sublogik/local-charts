@@ -115,6 +115,12 @@ impl ChartCard {
             && (args.candles.is_empty()
                 || error.kind == local_charts_market::error::ErrorKind::OvernightUnavailable)
         {
+            if error.is_rate_limited()
+                && args.source == DataSource::Ibkr
+                && self.paint_history_preview(painter, rect)
+            {
+                return true;
+            }
             // Waiting for the terminal is not a failure: it shows the busy indicator, not an error.
             if matches!(
                 error.kind,
