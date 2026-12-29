@@ -6,6 +6,17 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
+# An edit rebuilds only what it changed: 43 s for the app's tests instead of 200 s. `tools/fast.ps1`
+# keeps the caches bounded. Release builds are not incremental.
+[profile.dev]
+incremental = true
+
+# SQLite counts its memory use under one lock for the whole process, which nothing here reads and which
+# made 32 threads of tests with a database each slower than one. SQLite recommends leaving it out
+# (https://sqlite.org/compile.html, SQLITE_DEFAULT_MEMSTATUS).
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
+
 # When resolving (`cargo update`, adding a dependency), skip crate versions published in the last
 # seven days, the same wait Dependabot keeps (.github/dependabot.yml): a hijacked or malicious
 # release is usually yanked or flagged within days. Builds with `--locked` are not affected. To take
