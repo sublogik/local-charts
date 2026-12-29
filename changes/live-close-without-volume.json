@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "On markets without a volume figure, the newest candle no longer jumps back to an older price when the chart refreshes.",
+      "de": "Bei Märkten ohne Volumenangabe springt die neueste Kerze beim Aktualisieren des Charts nicht mehr auf einen älteren Kurs zurück.",
+      "es": "En los mercados sin dato de volumen, la vela más reciente ya no vuelve a un precio anterior cuando el gráfico se actualiza.",
+      "hi": "जिन बाज़ारों में वॉल्यूम का आँकड़ा नहीं होता, उनमें चार्ट के रीफ़्रेश होने पर सबसे नई कैंडल अब पुरानी कीमत पर वापस नहीं जाती।",
+      "pl": "Na rynkach bez danych o wolumenie najnowsza świeca nie cofa się już do starszej ceny przy odświeżaniu wykresu.",
+      "ru": "На рынках без данных об объёме последняя свеча больше не откатывается к старой цене при обновлении графика.",
+      "zh": "对于没有成交量数据的市场，图表刷新时，最新的K线不再跳回较早的价格。",
+      "zh-Hant": "對於沒有成交量資料的市場，圖表重新整理時，最新的K線不再跳回較早的價格。"
+    }
+  }
+]
