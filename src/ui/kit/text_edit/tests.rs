@@ -264,7 +264,6 @@ fn a_field_is_laid_out_as_egui_lays_it_out() {
     }
 }
 
-/// A field made with `egui::TextEdit` would panic again.
 /// The numbered lines of `source` outside its `#[cfg(test)]` modules. Leans on rustfmt: a module
 /// ends at the first closing brace indented as its `mod` line is.
 fn app_lines(source: &str) -> Vec<(usize, &str)> {
@@ -292,6 +291,7 @@ fn app_lines(source: &str) -> Vec<(usize, &str)> {
     lines
 }
 
+/// A field made with `egui::TextEdit` would panic again.
 #[test]
 fn no_field_is_made_from_egui_s_text_edit_outside_this_module() {
     fn walk(folder: &std::path::Path, found: &mut Vec<String>) {
@@ -306,6 +306,8 @@ fn no_field_is_made_from_egui_s_text_edit_outside_this_module() {
                 && !name.ends_with("kit\\text_edit\\mod.rs")
             {
                 let source = std::fs::read_to_string(&path).expect("source");
+                let imports_egui_s =
+                    source.contains(" TextEdit,") && !source.contains("kit::TextEdit");
                 for (number, line) in app_lines(&source) {
                     // Only the calls that make a field: `TextEdit::load_state` is fine.
                     let makes = [
@@ -314,8 +316,7 @@ fn no_field_is_made_from_egui_s_text_edit_outside_this_module() {
                         ".text_edit_singleline(",
                         ".text_edit_multiline(",
                     ];
-                    let imported = source.contains(" TextEdit,")
-                        && !source.contains("kit::TextEdit")
+                    let imported = imports_egui_s
                         && (line.contains(" TextEdit::singleline(")
                             || line.contains(" TextEdit::multiline("));
                     if imported || makes.iter().any(|call| line.contains(call)) {

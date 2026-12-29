@@ -339,9 +339,24 @@ fn assert_sound(list: &[Drawing], expected: &std::collections::BTreeSet<u64>, co
 }
 
 #[test]
-fn any_run_of_changes_keeps_every_drawing_and_every_group_whole() {
+fn any_run_of_changes_keeps_every_drawing_and_every_group_whole_1() {
+    any_run_of_changes_keeps_every_drawing_and_every_group_whole(0..100);
+}
+
+#[test]
+fn any_run_of_changes_keeps_every_drawing_and_every_group_whole_2() {
+    any_run_of_changes_keeps_every_drawing_and_every_group_whole(100..200);
+}
+
+#[test]
+fn any_run_of_changes_keeps_every_drawing_and_every_group_whole_3() {
+    any_run_of_changes_keeps_every_drawing_and_every_group_whole(200..300);
+}
+
+/// Each range of seeds runs as a test of its own, side by side.
+fn any_run_of_changes_keeps_every_drawing_and_every_group_whole(seeds: std::ops::Range<u64>) {
     use crate::model::drawings::market::MarketDrawings;
-    for seed in 0..300_u64 {
+    for seed in seeds {
         let mut dice = Dice(seed + 1);
         let mut list = lines(8);
         let mut expected: std::collections::BTreeSet<u64> = (1..=8).collect();

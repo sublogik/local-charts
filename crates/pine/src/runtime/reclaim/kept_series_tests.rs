@@ -556,22 +556,48 @@ fn requesters() -> Vec<(String, String)> {
     found
 }
 
-#[test]
-fn an_open_periods_candle_finds_every_series_it_reads_back() {
-    for (name, source) in requesters() {
+fn an_open_periods_candle_finds_every_series_it_reads_back(part: usize, of: usize) {
+    let mut cases = Vec::new();
+    for script in requesters() {
         for chart in OPEN_PERIOD_CHARTS {
-            for shown in SHOWN {
-                let kept = open_period(&source, chart, shown, Keep::Everything);
-                let lean = open_period(&source, chart, shown, Keep::WhatIsRead);
-                let whole = |updates: Vec<ExecutionUpdate>| -> Vec<String> {
-                    let texts = updates.iter().map(|update| format!("{update:?}"));
-                    texts.map(|text| without_clock(&text)).collect()
-                };
-                let name = format!("{name} {chart:?} {shown:?}");
-                assert_same(&name, &whole(kept), &whole(lean));
-            }
+            cases.extend(SHOWN.map(|shown| (script.clone(), chart, shown)));
         }
     }
+    for ((name, source), chart, shown) in cases.into_iter().skip(part).step_by(of) {
+        let kept = open_period(&source, chart, shown, Keep::Everything);
+        let lean = open_period(&source, chart, shown, Keep::WhatIsRead);
+        let whole = |updates: Vec<ExecutionUpdate>| -> Vec<String> {
+            let texts = updates.iter().map(|update| format!("{update:?}"));
+            texts.map(|text| without_clock(&text)).collect()
+        };
+        let name = format!("{name} {chart:?} {shown:?}");
+        assert_same(&name, &whole(kept), &whole(lean));
+    }
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back_1() {
+    an_open_periods_candle_finds_every_series_it_reads_back(0, 5);
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back_2() {
+    an_open_periods_candle_finds_every_series_it_reads_back(1, 5);
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back_3() {
+    an_open_periods_candle_finds_every_series_it_reads_back(2, 5);
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back_4() {
+    an_open_periods_candle_finds_every_series_it_reads_back(3, 5);
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back_5() {
+    an_open_periods_candle_finds_every_series_it_reads_back(4, 5);
 }
 
 /// What each update says of its newest bar, its alerts and its logs. The bars before may differ after
@@ -605,27 +631,56 @@ const AFTER: [i64; 18] = [
 
 /// The run that starts over for an overlooked series, on charts whose requests read the source's
 /// candle of an open period, and together with the one for a source that answers late.
-#[test]
-fn a_restart_reads_an_open_period_as_the_run_did() {
+fn a_restart_reads_an_open_period_as_the_run_did(part: usize, of: usize) {
     let (name, source) = requesters().pop().expect("the open periods");
+    let mut cases = Vec::new();
     for chart in OPEN_PERIOD_CHARTS {
         for shown in SHOWN {
-            for after in AFTER {
-                let source = format!("{source}plot(bar_index >= {after} ? late[2] : 0.0)\n")
-                    .replacen("doubled = ", "late = open * 3\ndoubled = ", 1);
-                // What a request gave on an earlier bar is one of the things that differ, and a
-                // source is read again, which a run that goes on does after a while.
-                let lines = source
-                    .lines()
-                    .filter(|line| !line.ends_with("[2])") && line.matches("request.").count() < 2);
-                let source = lines.collect::<Vec<_>>().join("\n");
-                let kept = open_period(&source, chart, shown, Keep::Everything);
-                let lean = open_period(&source, chart, shown, Keep::AllBut("late"));
-                let name = format!("{name} {chart:?} {shown:?} {after}");
-                assert_same(&name, &newest(kept), &newest(lean));
-            }
+            cases.extend(AFTER.map(|after| (chart, shown, after)));
         }
     }
+    for (chart, shown, after) in cases.into_iter().skip(part).step_by(of) {
+        let source = format!("{source}plot(bar_index >= {after} ? late[2] : 0.0)\n").replacen(
+            "doubled = ",
+            "late = open * 3\ndoubled = ",
+            1,
+        );
+        // What a request gave on an earlier bar is one of the things that differ, and a
+        // source is read again, which a run that goes on does after a while.
+        let lines = source
+            .lines()
+            .filter(|line| !line.ends_with("[2])") && line.matches("request.").count() < 2);
+        let source = lines.collect::<Vec<_>>().join("\n");
+        let kept = open_period(&source, chart, shown, Keep::Everything);
+        let lean = open_period(&source, chart, shown, Keep::AllBut("late"));
+        let name = format!("{name} {chart:?} {shown:?} {after}");
+        assert_same(&name, &newest(kept), &newest(lean));
+    }
+}
+
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did_1() {
+    a_restart_reads_an_open_period_as_the_run_did(0, 5);
+}
+
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did_2() {
+    a_restart_reads_an_open_period_as_the_run_did(1, 5);
+}
+
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did_3() {
+    a_restart_reads_an_open_period_as_the_run_did(2, 5);
+}
+
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did_4() {
+    a_restart_reads_an_open_period_as_the_run_did(3, 5);
+}
+
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did_5() {
+    a_restart_reads_an_open_period_as_the_run_did(4, 5);
 }
 
 /// Two reasons to start over in one update, a source that answers at last and a series overlooked:

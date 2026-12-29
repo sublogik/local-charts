@@ -569,12 +569,15 @@ fn requests_follow_the_proxy_setting_as_it_changes() {
     use crate::service::net::http::{self, Retry};
     let (port, proxy_thread) = fake_http_proxy();
     let _applied = AppliedProxy::new(manual("127.0.0.1", Some(port)));
-    // A host that does not exist can only be reached through the proxy.
-    let body = http::get_text("http://example.test/ping", &[], Retry::Never).unwrap();
+    // A host that cannot exist can only be reached through the proxy. A label of more than 63
+    // characters is refused without asking a DNS server, which may take ten seconds to say no.
+    let host = format!("{}.test", "a".repeat(64));
+    let url = format!("http://{host}/ping");
+    let body = http::get_text(&url, &[], Retry::Never).unwrap();
     assert_eq!(body, "proxy");
     let heads = proxy_thread.join().unwrap();
     assert!(
-        heads[0].starts_with("CONNECT example.test:80 HTTP/1.1"),
+        heads[0].starts_with(&format!("CONNECT {host}:80 HTTP/1.1")),
         "{}",
         heads[0]
     );
@@ -587,7 +590,7 @@ fn requests_follow_the_proxy_setting_as_it_changes() {
         },
         None,
     );
-    let direct = http::get_text("http://example.test/ping", &[], Retry::Never);
+    let direct = http::get_text(&url, &[], Retry::Never);
     assert!(matches!(direct, Err(http::Error::Network(_))), "{direct:?}");
 }
 
