@@ -426,7 +426,13 @@ pub(crate) fn fetch_klines_since(
             &CandleRequest::latest(symbol, timeframe, limit as usize),
             reload.is_some(),
         )?;
-        let age = cache::age(symbol, timeframe).unwrap_or_default();
+        let age = if symbol.source() == DataSource::Ibkr {
+            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
+            wiring::gateway().stale_bars(symbol.as_str(), base)
+        } else {
+            cache::age(symbol, timeframe)
+        }
+        .unwrap_or_default();
         let bars = symbol
             .plan(timeframe)
             .filter(|plan| {

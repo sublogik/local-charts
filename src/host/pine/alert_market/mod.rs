@@ -478,6 +478,8 @@ impl Series {
         }
         match result {
             Ok(fresh) if !fresh.candles.is_empty() => {
+                // An answer from what is held is no newer than the provider gave it.
+                let provided_ms = crate::clock::now_ms() - fresh.age.as_millis() as i64;
                 let count = history::refresh_count(
                     key.market.source(),
                     key.market.as_str(),
@@ -522,7 +524,7 @@ impl Series {
                     .snapshot
                     .freshness
                     .as_of_ms
-                    .max(Some(self.fetch_began_ms));
+                    .max(Some(self.fetch_began_ms.min(provided_ms)));
                 self.retry_at = None;
                 self.update_warmup();
             }

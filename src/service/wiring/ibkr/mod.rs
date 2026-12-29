@@ -253,6 +253,14 @@ impl IbkrGateway {
         }
     }
 
+    /// How old the newest bars of a series are when they are served on after a refresh that failed.
+    pub(crate) fn stale_bars(&self, symbol: &str, length: Timeframe) -> Option<Duration> {
+        match self.road() {
+            Road::Tws => self.0.tws.stale_bars(symbol, length),
+            Road::Desktop => None,
+        }
+    }
+
     pub(crate) fn stock_scan(
         &self,
         preset: Preset,

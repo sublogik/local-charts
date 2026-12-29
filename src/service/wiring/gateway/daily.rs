@@ -18,19 +18,112 @@ const CAP: usize = 128;
 pub(super) const MAX_STORED: usize = 8_192;
 /// The most bars all pages hold together: 16 MB at 64 bytes a bar.
 const MAX_BARS: usize = 32 * MAX_STORED;
-const FRESH: Duration = Duration::from_secs(30);
-const PAST: Duration = Duration::from_secs(180);
+const FRESH: i64 = 30_000;
+const PAST: i64 = 180_000;
+/// How long a page read while its market was shut serves until the market opens.
+const SHUT: i64 = 5 * 60_000;
+/// How long after a close the last bar can still change.
+const SETTLED: i64 = 60_000;
+/// Bars read again with the new ones, to compare with those held.
+const OVERLAP: i64 = 10;
+/// Behind by more than this, a page is read whole: the market was shut or the link was down.
+const MOST_BEHIND: i64 = 6 * 3_600_000;
+/// The first pause after a refresh that failed. Each further one doubles it, three times.
+const RETRY: i64 = 5_000;
 
 type Key = (String, Timeframe, BarFeed, End);
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum End {
-    Recent(i64),
+    Recent,
     Before(i64),
 }
 struct Page {
-    arrived: Instant,
+    /// When it came, on the clock its readers tell the time by.
+    arrived_ms: i64,
+    /// The bucket that was forming: a page of an earlier one lacks a bar.
+    bucket: i64,
+    /// The trading day of its last whole read.
+    day: i64,
+    /// Read with the market shut and its last bar settled.
+    shut: bool,
     count: usize,
     rows: Vec<Bar>,
+}
+
+/// How a page that ends now is kept current with a read of its newest bars. For a series without a
+/// stream of its own.
+pub(super) struct Renewal<'a, T> {
+    /// Whether the market trades at a moment.
+    pub(super) trades: &'a dyn Fn(i64) -> bool,
+    /// Reads about as many of the newest bars as it is told.
+    pub(super) tail: &'a dyn Fn(usize, T) -> Result<Vec<Bar>, Error>,
+}
+
+impl Page {
+    /// How many of the newest bars bring the page up to `now`, `None` when it has to be read whole.
+    fn behind(&self, grid: Grid, length: Timeframe, now: i64) -> Option<usize> {
+        let last = self.rows.last()?.stamp.open_ms(grid)?;
+        let most = if length.is_intraday() {
+            MOST_BEHIND
+        } else {
+            5 * DAY
+        };
+        let gap = now - last;
+        (self.day == grid.bucket_start_ms(Timeframe::DAY_1, now) && (0..most).contains(&gap))
+            .then(|| (gap / length.nominal_ms() + 1 + OVERLAP) as usize)
+    }
+
+    /// Puts `tail` over the newest bars. Only where it is the same series: every bar that had
+    /// closed and that both hold has the same prices. After a contract roll that restates the
+    /// history, or a correction, it says `false` and changes nothing.
+    fn join(&mut self, tail: &[Bar], grid: Grid) -> bool {
+        let open = |bar: &Bar| bar.stamp.open_ms(grid);
+        // A window counted in seconds can begin inside its first bar.
+        let Some((_, tail)) = tail.split_first() else {
+            return false;
+        };
+        let Some(from) = tail.first().and_then(open) else {
+            return false;
+        };
+        if tail.iter().any(|bar| open(bar).is_none())
+            || tail.windows(2).any(|pair| open(&pair[0]) >= open(&pair[1]))
+        {
+            return false;
+        }
+        let at = self.rows.partition_point(|bar| open(bar) < Some(from));
+        let Some((forming, closed)) = self.rows[at..].split_last() else {
+            return false;
+        };
+        let prices = |bar: &Bar| [bar.open, bar.high, bar.low, bar.close];
+        let same = closed.len() >= 2
+            && tail.len() > closed.len()
+            && closed
+                .iter()
+                .zip(tail)
+                .all(|(held, new)| held.stamp == new.stamp && prices(held) == prices(new))
+            && tail[closed.len()].stamp == forming.stamp;
+        if same {
+            self.rows.truncate(at);
+            self.rows.extend_from_slice(tail);
+            let over = self.rows.len().saturating_sub(MAX_STORED);
+            self.rows.drain(..over);
+        }
+        same
+    }
+}
+
+/// Whether a refresh that failed this way leaves the bars there are, as for a stream of a stock
+/// (`bars::newest`).
+fn keeps_the_page(reason: &Error) -> bool {
+    matches!(
+        reason,
+        Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost
+    )
+}
+
+/// The program has no bars in so short a window: the market was shut all along.
+fn is_empty_window(reason: &Error) -> bool {
+    matches!(reason, Error::Refused { message, .. } if message.to_lowercase().contains("no data"))
 }
 
 /// A read that failed. When that can be for its length, it says nothing to a reader who asks for
@@ -47,6 +140,17 @@ struct Answer {
     /// The last failure of a longer read than `page`, or since it.
     failed: Option<Failed>,
     began: Began,
+    /// How many refreshes of `page` failed in a row, and when the next may be tried.
+    misses: u32,
+    retry_ms: i64,
+}
+
+impl Answer {
+    /// `reason` does not take the page away: it is served on while the program is left alone.
+    fn miss(&mut self, now: i64) {
+        self.retry_ms = now + (RETRY << self.misses.min(3));
+        self.misses += 1;
+    }
 }
 
 /// Where the market's days begin, as far as reads told.
@@ -196,6 +300,25 @@ pub(super) struct Pages {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
 }
 impl Pages {
+    /// How old the newest bars of a series are when they are served because a refresh failed.
+    pub(super) fn stale(&self, ticker: &str, length: Timeframe, now: i64) -> Option<i64> {
+        let slots: Vec<_> = lock(&self.slots)
+            .iter()
+            .filter(|((id, frame, _, end), _)| {
+                id == ticker && *frame == length && *end == End::Recent
+            })
+            .map(|(_, (_, slot))| Arc::clone(slot))
+            .collect();
+        slots
+            .iter()
+            .filter_map(|slot| {
+                let answer = slot.answer.try_lock().ok()?;
+                let page = answer.page.as_ref().filter(|_| answer.misses > 0)?;
+                Some((now - page.arrived_ms).max(0))
+            })
+            .max()
+    }
+
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
         lock(&self.slots).retain(|(id, frame, ..), (_, slot)| {
             id != ticker || *frame != length || slot.opened >= since
@@ -239,6 +362,21 @@ impl Pages {
         covers: impl Fn(&[Bar], bool) -> bool,
         fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
     ) -> Result<Vec<Bar>, Error> {
+        self.load_renewed(request, now, None, reserve, covers, fetch)
+    }
+
+    /// [`Self::load`] of a page that `renewal` keeps current: while its market is shut it is seldom
+    /// read, a refresh reads the newest bars alone where they join the ones held, and one that fails
+    /// leaves the page ([`Self::stale`] tells its age).
+    pub(super) fn load_renewed<T>(
+        &self,
+        request: &BarsRequest<'_>,
+        now: i64,
+        renewal: Option<&Renewal<'_, T>>,
+        reserve: impl Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
+        covers: impl Fn(&[Bar], bool) -> bool,
+        fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
+    ) -> Result<Vec<Bar>, Error> {
         let BarsRequest {
             ticker,
             count,
@@ -250,14 +388,15 @@ impl Pages {
         let grid = DataSource::Ibkr.market_grid(ticker);
         // Exact historical boundaries keep replay independent of live data.
         let current = end >= now.saturating_sub(1_000);
+        // A page of the newest bars is over at the instrument's actual rollover. A Globex
+        // trading day can change before UTC midnight.
+        let bucket = grid.bucket_start_ms(length, now);
         let key = (
             ticker.to_owned(),
             length,
             feed,
             if current {
-                // Expire the previous page at the instrument's actual
-                // rollover. A Globex trading day can change before UTC midnight.
-                End::Recent(grid.bucket_start_ms(length, now))
+                End::Recent
             } else {
                 End::Before(end)
             },
@@ -291,19 +430,65 @@ impl Pages {
         let _reading = slot.join(count);
         let mut answer = lock(&slot.answer);
         let first = |rows: &[Bar]| rows.first().and_then(|bar| bar.stamp.open_ms(grid));
-        if let Some(page) = &answer.page
-            && page.arrived.elapsed() < ttl
-            && (page.count >= count
-                || page.rows.len() >= count
-                || covers(
-                    &page.rows,
-                    answer.began.known.is_some() && answer.began.known == first(&page.rows),
-                ))
-        {
-            let bars = &page.rows;
+        let cut = |rows: &[Bar]| {
             let len =
-                bars.partition_point(|b| b.stamp.open_ms(grid).is_some_and(|open| open < end));
-            return Ok(bars[len.saturating_sub(count)..len].to_vec());
+                rows.partition_point(|b| b.stamp.open_ms(grid).is_some_and(|open| open < end));
+            rows[len.saturating_sub(count)..len].to_vec()
+        };
+        let clock = || now.saturating_add(came.elapsed().as_millis() as i64);
+        let known = answer.began.known;
+        let serves = |page: &Page| {
+            page.count >= count
+                || page.rows.len() >= count
+                || covers(&page.rows, known.is_some() && known == first(&page.rows))
+        };
+        let held = answer.page.as_ref().is_some_and(&serves);
+        let is_shut = |at: i64| {
+            renewal.is_some_and(|renewal| {
+                !(renewal.trades)(at) && !(renewal.trades)(at.saturating_sub(SETTLED))
+            })
+        };
+        if held && let Some(page) = &answer.page {
+            let age = now - page.arrived_ms;
+            let fresh = if page.shut && is_shut(now) {
+                (-SHUT..SHUT).contains(&age)
+            } else {
+                (!current || page.bucket >= bucket) && (-ttl..ttl).contains(&age)
+            };
+            if fresh || (answer.misses > 0 && now < answer.retry_ms) {
+                return Ok(cut(&page.rows));
+            }
+        }
+        if held
+            && let Some(renewal) = renewal
+            && let Some(wanted) = answer
+                .page
+                .as_ref()
+                .and_then(|page| page.behind(grid, length, now))
+        {
+            let tail = reserve(&|| slot.urgency()).and_then(|turn| (renewal.tail)(wanted, turn));
+            match tail {
+                Ok(tail) => {
+                    if let Some(page) = &mut answer.page
+                        && page.join(&tail, grid)
+                    {
+                        page.arrived_ms = clock();
+                        page.bucket = bucket;
+                        page.shut = is_shut(now) && !trades_when_shut(page, length, grid, renewal);
+                        slot.held.store(page.rows.len(), Ordering::Relaxed);
+                        let rows = cut(&page.rows);
+                        answer.misses = 0;
+                        answer.failed = None;
+                        return Ok(rows);
+                    }
+                }
+                Err(reason) if is_empty_window(&reason) => {}
+                Err(reason) if keeps_the_page(&reason) => {
+                    answer.miss(clock());
+                    return Ok(answer.page.as_ref().map_or_else(Vec::new, |p| cut(&p.rows)));
+                }
+                Err(reason) => return Err(reason),
+            }
         }
         if let Some(failed) = &answer.failed
             && (count >= failed.count || !failed.reason.is_for_its_length())
@@ -333,9 +518,14 @@ impl Pages {
                         count: requested,
                         reason: reason.clone(),
                     });
-                    if !again {
-                        return Err(reason);
+                    if again {
+                        continue;
                     }
+                    if held && renewal.is_some() && keeps_the_page(&reason) {
+                        answer.miss(clock());
+                        return Ok(answer.page.as_ref().map_or_else(Vec::new, |p| cut(&p.rows)));
+                    }
+                    return Err(reason);
                 }
             }
         };
@@ -363,11 +553,19 @@ impl Pages {
                     .began
                     .learn(end.saturating_sub(back.saturating_mul(DAY)), first);
             }
-            answer.page = Some(Page {
-                arrived: Instant::now(),
+            let mut page = Page {
+                arrived_ms: clock(),
+                bucket,
+                day: grid.bucket_start_ms(Timeframe::DAY_1, now),
+                shut: is_shut(now),
                 count: requested,
                 rows: rows.clone(),
-            });
+            };
+            if let Some(renewal) = renewal {
+                page.shut &= !trades_when_shut(&page, length, grid, renewal);
+            }
+            answer.page = Some(page);
+            answer.misses = 0;
             drop(answer);
             self.bound(&slot);
         }
@@ -377,6 +575,22 @@ impl Pages {
         rows.drain(..rows.len().saturating_sub(count));
         Ok(rows)
     }
+}
+
+/// Whether the newest bar is of an hour the market is thought to be shut in: its calendar is not
+/// the one assumed (a holiday's, or a market that trades at weekends), so it is read on.
+fn trades_when_shut<T>(
+    page: &Page,
+    length: Timeframe,
+    grid: Grid,
+    renewal: &Renewal<'_, T>,
+) -> bool {
+    length.is_intraday()
+        && page
+            .rows
+            .last()
+            .and_then(|bar| bar.stamp.open_ms(grid))
+            .is_some_and(|open| !(renewal.trades)(open))
 }
 
 #[cfg(test)]

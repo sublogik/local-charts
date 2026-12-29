@@ -1106,7 +1106,10 @@ impl Chart {
                 {
                     self.series_gap_since_ms = None;
                 }
-                self.data_as_of_ms = self.data_as_of_ms.max(Some(self.fetch_began_ms));
+                // An answer from what is held is no newer than the provider gave it.
+                self.data_as_of_ms = self
+                    .data_as_of_ms
+                    .max(Some(self.fetch_began_ms.min(fetched.provided_ms)));
                 let now_ms = crate::clock::now_ms();
                 self.note_arrival(timeframe, now_ms);
                 self.provided_ms = Some(fetched.provided_ms);

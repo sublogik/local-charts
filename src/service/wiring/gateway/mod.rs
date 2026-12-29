@@ -22,6 +22,10 @@ mod fake_tests;
 pub(crate) mod fake_tws;
 mod futures;
 #[cfg(test)]
+mod futures_bench;
+#[cfg(test)]
+mod futures_tests;
+#[cfg(test)]
 mod live_tests;
 mod lookup;
 mod options;
@@ -155,6 +159,20 @@ impl TwsGateway {
     /// Drops everything read so far: another program is asked from now on.
     pub(super) fn forget(&self) {
         self.reset();
+    }
+
+    /// How old the newest bars of a series without a stream are, when they are served on because the
+    /// last refresh failed. `None` while they are current.
+    pub(crate) fn stale_bars(
+        &self,
+        symbol: &str,
+        length: local_charts_market_core::Timeframe,
+    ) -> Option<Duration> {
+        let ticker = local_charts_market::ports::gateway::ticker(symbol);
+        let age = self
+            .daily
+            .stale(&ticker, length, (self.patience.now_ms)())?;
+        Some(Duration::from_millis(age.unsigned_abs()))
     }
 
     pub(crate) fn generation(&self) -> u64 {

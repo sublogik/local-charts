@@ -41,6 +41,9 @@ const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// The same of a page of days that ends at a date: decades of them took a real Gateway 17 seconds
 /// (measured 2026-12-29), where the same days up to now took one.
 const FIRST_DATED_DAYS_WITHIN: Duration = Duration::from_secs(45);
+/// The same of a continuous future's whole window. It cannot be asked for in pages, and giving up
+/// sooner would ask for all of it again.
+const FIRST_WINDOW_WITHIN: Duration = FIRST_DATED_DAYS_WITHIN;
 /// The same on the overnight venue. It answers a few requests at a time, so the last of eight
 /// charts waits for the others; giving up sooner loses its place and asks for everything again.
 const FIRST_NIGHT_WITHIN: Duration = Duration::from_secs(45);
@@ -97,7 +100,7 @@ pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, no
         use local_charts_market_core::market::ibkr_listing::Kind;
         match listing.kind {
             Kind::Crypto => return true,
-            Kind::Future | Kind::Forex | Kind::Commodity => {
+            Kind::Future | Kind::ContinuousFuture | Kind::Forex | Kind::Commodity => {
                 return listing.grid().is_market_open(now_ms);
             }
             Kind::Index => {
@@ -532,6 +535,19 @@ fn duration_for(
     duration(length, count, feed)
 }
 
+/// The newest `count` bars and no more than they need, for a series whose older bars are held.
+fn tail_duration(
+    length: Timeframe,
+    count: usize,
+    feed: BarFeed,
+) -> ibapi::market_data::historical::Duration {
+    let seconds = count as i64 * length.nominal_ms() / 1_000;
+    if length == Timeframe::DAY_1 || seconds > 86_400 {
+        return duration(length, count, feed);
+    }
+    (seconds as i32).seconds()
+}
+
 /// How many calendar days before its end a request for `count` daily bars reaches, at the least.
 pub(super) fn days_back(count: usize, feed: BarFeed) -> i64 {
     let text = duration(Timeframe::DAY_1, count, feed).to_string();
@@ -679,7 +695,7 @@ fn ask(
                 .subscribe_with_updates()
                 .map(|stream| (stream, client.clone(), owner_stamp))
         })?;
-    let first = first_bars(gateway, request, &subscription)?;
+    let first = first_bars(gateway, request, &subscription, None)?;
     let live = Arc::new(Live {
         opened,
         owner_stamp,
@@ -708,15 +724,19 @@ fn ask(
     Ok(answer)
 }
 
-/// Waits for the bars that answer `request`, on the overnight venue longer than elsewhere.
+/// Waits for the bars that answer `request`, on the overnight venue longer than elsewhere, or as
+/// long as `within` says.
 fn first_bars(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     subscription: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
+    within: Option<Duration>,
 ) -> Result<Vec<ibapi::market_data::historical::Bar>, Error> {
     let address = gateway.address();
     let asked = Instant::now();
-    let patience = if request.feed == BarFeed::Overnight {
+    let patience = if let Some(within) = within {
+        within
+    } else if request.feed == BarFeed::Overnight {
         FIRST_NIGHT_WITHIN
     } else if request.length == Timeframe::DAY_1
         && request
@@ -939,29 +959,39 @@ fn blank_end_history(
         (what_to_show(request.ticker), TradingHours::Extended)
     };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
-    let mut bars = gateway.daily.load(
+    let read = |duration, within| {
+        let (page, _guard) = gateway.dispatch(Kind::History, |client| {
+            client
+                .historical_data(contract, size)
+                .duration(duration)
+                .what_to_show(what)
+                .trading_hours(hours)
+                .subscribe()
+        })?;
+        whole_page(gateway, request, &page, within)
+    };
+    let continuous = contract.security_type == Some(SecurityType::ContinuousFuture);
+    // Kept current with short reads of its newest bars, as no stream is to be had of it.
+    let trades = |at| is_trading_now(request.ticker, request.feed, at);
+    let tail = |count, _slot| read(tail_duration(request.length, count, request.feed), None);
+    let renewal = daily::Renewal {
+        trades: &trades,
+        tail: &tail,
+    };
+    let mut bars = gateway.daily.load_renewed(
         &window,
         now,
+        continuous.then_some(&renewal),
         |urgency| turn(gateway, request, Kind::History, urgency),
         |rows, whole| {
             let before = rows.partition_point(visible);
             before >= request.count || (whole && before > 0)
         },
         |count, _slot| {
-            let (page, _guard) = gateway.dispatch(Kind::History, |client| {
-                client
-                    .historical_data(contract, size)
-                    .duration(duration_for(
-                        request.ticker,
-                        request.length,
-                        count,
-                        request.feed,
-                    ))
-                    .what_to_show(what)
-                    .trading_hours(hours)
-                    .subscribe()
-            })?;
-            whole_page(gateway, request, &page)
+            read(
+                duration_for(request.ticker, request.length, count, request.feed),
+                continuous.then_some(FIRST_WINDOW_WITHIN),
+            )
         },
     )?;
     // Rows are ordered by the port. Remove only the right edge that has
@@ -1010,7 +1040,7 @@ fn older(
             page.ending(end).subscribe()
         }
     })?;
-    whole_page(gateway, request, &page)
+    whole_page(gateway, request, &page, None)
 }
 
 /// The bars of a dated page. The client's own download would send the request again by itself after
@@ -1019,8 +1049,9 @@ fn whole_page(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     page: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
+    within: Option<Duration>,
 ) -> Result<Vec<Bar>, Error> {
-    let bars = first_bars(gateway, request, page)?;
+    let bars = first_bars(gateway, request, page, within)?;
     // Its last frame, without which leaving would cancel a finished request.
     let _ = page.next_timeout(Duration::from_secs(2));
     Ok(bars.iter().filter_map(bar).collect())
