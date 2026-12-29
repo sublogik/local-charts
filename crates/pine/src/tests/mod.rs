@@ -28,13 +28,15 @@ mod margin;
 #[cfg(test)]
 mod matrix_for_in;
 #[cfg(test)]
+mod memory_limits;
+#[cfg(test)]
 mod nesting;
+#[cfg(test)]
+mod no_volume;
 #[cfg(test)]
 mod random_scripts;
 #[cfg(test)]
 mod recent_bars;
-#[cfg(test)]
-mod no_volume;
 #[cfg(test)]
 pub(crate) mod request_builtin_history;
 #[cfg(test)]

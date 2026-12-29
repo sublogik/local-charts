@@ -2,7 +2,7 @@
 //! control flow (`if`, `once`, `for`, `for ... in`, `while`, `switch`).
 
 use super::{FirstPass, INTERNAL_PREFIX, Session, Step};
-use crate::builtins::array;
+use crate::builtins::{array, strings};
 use crate::runtime::operators;
 use crate::runtime::types::{Flow, RuntimeContext};
 use crate::runtime::value::{RefKind, RuntimeValue};
@@ -349,7 +349,10 @@ impl Session {
             .get(name)
             .cloned()
             .unwrap_or(RuntimeValue::Na);
-        let value = operators::apply_assignment(op, &old, &rhs);
+        let value = strings::bounded(
+            operators::apply_assignment(op, &old, &rhs),
+            expression.range(),
+        )?;
         self.set_variable(name, value.clone());
         self.assigned_slice(name, &value, context);
         if !self.loop_initialized.is_empty() {

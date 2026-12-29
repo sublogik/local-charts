@@ -658,7 +658,7 @@ impl Session {
             AssignmentOperator::Reassign => rhs,
             AssignmentOperator::Compound(_) => {
                 let old = self.read_field(name, RuntimeValue::Ref(RefKind::Object, id), range)?;
-                operators::apply_assignment(op, &old, &rhs)
+                strings::bounded(operators::apply_assignment(op, &old, &rhs), range)?
             }
         };
         if let Some(object) = self.working.instances.get_mut(&id) {

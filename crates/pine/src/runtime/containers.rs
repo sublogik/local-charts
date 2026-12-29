@@ -269,7 +269,19 @@ pub struct Matrix {
     unset: RuntimeValue,
 }
 
+/// The most elements TradingView lets an array or a matrix hold.
+pub const MAX_ELEMENTS: usize = 100_000;
+
 impl Matrix {
+    /// Whether a matrix may have this shape. A matrix without columns holds nothing however many
+    /// rows it has, but their number has to stay one that can still be added to.
+    pub fn may_be(rows: usize, columns: usize) -> bool {
+        rows.max(columns) <= 1 << 40
+            && rows
+                .checked_mul(columns)
+                .is_some_and(|elements| elements <= MAX_ELEMENTS)
+    }
+
     pub fn new(rows: usize, columns: usize, initial: RuntimeValue) -> Self {
         let unset = match initial {
             RuntimeValue::Bool(_) => RuntimeValue::Bool(false),

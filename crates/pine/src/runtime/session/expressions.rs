@@ -14,7 +14,7 @@ use crate::syntax::ast::{
 };
 use crate::syntax::rename;
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
-use crate::{builtins::array, builtins::market_values, strategy::builtins};
+use crate::{builtins::array, builtins::market_values, builtins::strings, strategy::builtins};
 
 /// `(minmove, pricescale)` with `minmove / pricescale = mintick`: the scale is the smallest power of
 /// ten that makes the tick a whole number of units. None while the tick is not a positive number,
@@ -499,7 +499,10 @@ impl Session {
         match op {
             BinaryOperator::And => self.eval_logical(true, lhs, right, range, context),
             BinaryOperator::Or => self.eval_logical(false, lhs, right, range, context),
-            _ => Ok(operators::apply(op, &lhs, &self.eval(right, context)?)),
+            _ => strings::bounded(
+                operators::apply(op, &lhs, &self.eval(right, context)?),
+                range,
+            ),
         }
     }
 

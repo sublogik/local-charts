@@ -5,8 +5,9 @@
 
 use std::cmp::Ordering;
 
-use super::number_format;
-use crate::runtime::arrays::{Array, MAX_SLICE_DEPTH, OutOfBounds, Removal, Window};
+use super::{number_format, strings};
+use crate::runtime::arrays::{Array, MAX_SLICE_DEPTH, Refused, Removal, Window};
+use crate::runtime::containers::MAX_ELEMENTS;
 use crate::runtime::fast_hash::FastMap;
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::{RefKind, RuntimeValue};
@@ -344,6 +345,15 @@ fn out_of_bounds(name: &str, index: &str, size: usize, range: SourceRange) -> Di
     )
 }
 
+/// An array or matrix that grows without end takes all the memory, which ends the app.
+pub(super) fn too_many_elements(name: &str, range: SourceRange) -> Diagnostic {
+    runtime_error(
+        "PINE4047",
+        format!("{name}: an array or matrix can hold at most {MAX_ELEMENTS} elements."),
+        range,
+    )
+}
+
 /// Runs one `array.*` call. `all_arguments` is every evaluated argument in order (for
 /// `array.from`).
 pub fn call(
@@ -364,6 +374,9 @@ pub fn call(
             None | Some(RuntimeValue::Na) if name == "array.new_bool" => RuntimeValue::Bool(false),
             given => given.cloned().unwrap_or(RuntimeValue::Na),
         };
+        if size > MAX_ELEMENTS {
+            return Err(too_many_elements(name, range));
+        }
         return Ok(new_array(state, vec![initial; size]));
     }
     if name == "array.from" {
@@ -473,8 +486,11 @@ impl Context<'_> {
     /// Operations that change the array. None when the call is not one of them.
     fn mutate(&self, state: &mut RuntimeState) -> Result<Option<RuntimeValue>, Diagnostic> {
         let (id, size) = (self.id, self.size);
-        let refused = |error: OutOfBounds| {
-            out_of_bounds(self.name, &error.index.to_string(), error.size, self.range)
+        let refused = |error: Refused| match error {
+            Refused::OutOfBounds { index, size } => {
+                out_of_bounds(self.name, &index.to_string(), size, self.range)
+            }
+            Refused::TooLarge => too_many_elements(self.name, self.range),
         };
         match self.name {
             "array.push" => state
@@ -622,13 +638,18 @@ impl Context<'_> {
                     .get("separator")
                     .and_then(RuntimeValue::text_value)
                     .unwrap_or(",");
-                RuntimeValue::String(
-                    items
-                        .iter()
-                        .map(number_format::message_item)
-                        .collect::<Vec<_>>()
-                        .join(separator),
-                )
+                let mut text = String::new();
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        text.push_str(separator);
+                    }
+                    text.push_str(&number_format::message_item(item));
+                    // Past this it is too long whatever its characters are.
+                    if text.len() > number_format::MAX_STRING_LENGTH * 4 {
+                        break;
+                    }
+                }
+                strings::bounded(RuntimeValue::String(text), self.range)?
             }
             "array.copy" => {
                 if self.past_parent {
