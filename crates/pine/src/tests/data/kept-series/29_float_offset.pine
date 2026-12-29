@@ -1,0 +1,9 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+x = close
+plot(x[2.7])
+plot(x[na])
+i = input.int(4)
+plot(x[i / 2])
+plot(ta.sma(x, 3)[i])
+plot((x > open ? x : open)[i + 1])

@@ -1,0 +1,14 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+x = ta.ema(close, 3)
+up = x > x[1]
+alertcondition(up and not up[1], "t", "{{close}} {{plot_0}} {{volume}}")
+if up and not up[1]
+    alert("cross " + str.tostring(x[2]), alert.freq_once_per_bar)
+log.info("x {0} {1}", x[1], ta.vwap)
+p1 = plot(x)
+p2 = plot(x[4])
+fill(p1, p2, up[2] ? color.red : color.blue)
+bgcolor(up[3] ? color.red : na)
+plotcandle(open[1], high[1], low[1], close[1])
+plotshape(up[1])

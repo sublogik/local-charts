@@ -1,0 +1,14 @@
+//@version=6
+indicator("T", overlay=true)
+type D
+    float z = close[2]
+    float y = ta.obv
+    float n
+c = bar_index % 3 != 1
+f() => D.new()
+plot(c ? request.security(syminfo.tickerid, "240", f().z + D.new().y) : na)
+d = D.new()
+plot(d.z)
+d.z := d.z + 1
+e = d[1]
+plot(na(e) ? na : e.z)

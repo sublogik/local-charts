@@ -1,0 +1,9 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+c = bar_index % 3 != 1
+u = close * 2
+plot(c ? request.security(ticker.heikinashi(syminfo.tickerid), "240", u) : na)
+tf = bar_index >= 0 ? "240" : "D"
+plot(c ? request.security(syminfo.tickerid, input.timeframe("240"), u + math.random(0, 1, 7)) : na)
+sym = "BINANCE:" + "ETHUSDT"
+plot(c ? request.security(sym, "D", u[1]) : na)

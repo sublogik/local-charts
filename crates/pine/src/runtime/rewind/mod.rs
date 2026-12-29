@@ -22,5 +22,6 @@ mod table;
 mod tests;
 
 pub use log::Log;
+pub(crate) use log::append;
 pub use state::{SiteMark, StateMark};
 pub use table::{Lent, Table};

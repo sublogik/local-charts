@@ -1,0 +1,11 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+s = array.new<float>()
+s.push(foreign)
+al = s
+al.push(close)
+tot = s.sum()
+c = bar_index % 3 != 1
+plot(c ? request.security(syminfo.tickerid, "240", tot + s.size()) : na)
+plot(c ? request.security(syminfo.tickerid, "240", s.get(0)) : na)

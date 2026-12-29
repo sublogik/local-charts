@@ -1,0 +1,8 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+x = close * 2
+n = bar_index < 150 ? 0 : bar_index - 5
+plot(x[n])
+y = open - low
+if bar_index > 180
+    label.new(bar_index, high, str.tostring(y[bar_index - 3]))

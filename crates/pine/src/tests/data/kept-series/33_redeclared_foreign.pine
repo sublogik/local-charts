@@ -1,0 +1,12 @@
+//@version=6
+indicator("T", overlay=true)
+float volume = request.security("BINANCE:ETHUSDT", "60", close)
+float hlcc4 = volume + 1
+float bar_index = volume * 3
+c = ta.cum(1) % 3 != 1
+s = input.source(close, "S")
+f() => volume + hlcc4
+plot(c ? request.security(syminfo.tickerid, "240", f()) : na)
+plot(c ? request.security(syminfo.tickerid, "240", volume) : na)
+plot(c ? request.security(syminfo.tickerid, "240", bar_index) : na)
+plot(c ? request.security(syminfo.tickerid, "240", s) : na)

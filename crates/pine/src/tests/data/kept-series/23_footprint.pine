@@ -1,0 +1,7 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+fp = request.footprint(10, 70)
+v = na(fp) ? 0 : fp.buy_volume()
+plot(v[1])
+old = fp[2]
+plot(na(old) ? na : old.sell_volume())

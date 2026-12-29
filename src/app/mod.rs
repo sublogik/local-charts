@@ -592,6 +592,7 @@ impl eframe::App for LocalChartsApp {
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         crate::ui::theme::sync(ctx);
+        crate::graphics::observe_tick();
         self.process_commands(ctx);
         crate::graphics::apply_surface(frame, self.graphics_prefs);
         self.sync_viewports(ctx);

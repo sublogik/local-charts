@@ -1,0 +1,11 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+hid = foreign * 5
+type T
+    float a
+mk(float x) => T.new(x + hid)
+method up(T t) => T.new(t.a + 1)
+method val(T t, float d = 0) => t.a + d + hid
+c = bar_index % 3 != 1
+plot(c ? request.security(syminfo.tickerid, "240", mk(close).up().val(hid)) : na)

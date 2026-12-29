@@ -1,0 +1,27 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+type A
+    float a = hlc3[2]
+    array<float> xs
+    int n = 2
+type B
+    A inner
+    varip int ticks = 0
+var B b = B.new(A.new(xs = array.new<float>()))
+b.inner.xs.push(close)
+b.ticks += 1
+a = A.new(a = close, xs = array.from(open))
+old = a[3]
+plot(na(old) ? na : old.a + old.xs.get(0))
+bb = b[1]
+if not na(bb)
+    label.new(bar_index, bb.inner.xs.size() + b.ticks, "b")
+c = A.new()
+plot(nz(c.a))
+varip vv = 0.0
+vv += volume
+plot(vv + nz(vv[2]))
+var d = 0
+d += 1
+plot(d[1])
+d := d + 1

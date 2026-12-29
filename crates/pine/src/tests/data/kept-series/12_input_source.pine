@@ -1,0 +1,12 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+src = input.source(close, "S")
+src2 = input(hl2, "S2")
+len = input.int(3, "L")
+flag = input.bool(true, "F")
+plot(src[len] + nz(src2[len+1]))
+plot(input.source(ohlc4, "S3")[len])
+m = src * 2
+plot(flag ? m : m[len])
+plot(flag ? na : request.security(syminfo.tickerid, "240", src + len))
+plot(bar_index % 3 == 0 ? request.security(syminfo.tickerid, "240", src[1]) : na)

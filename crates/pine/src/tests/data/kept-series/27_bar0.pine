@@ -1,0 +1,11 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+var float base = close
+var float prev = close[1]
+x = nz(base[1], -1)
+plot(x + (na(prev) ? 0 : 1))
+plot(close[bar_index])
+v = open
+plot(v[bar_index])
+once = bar_index == 0 ? v[1] : v
+plot(once)

@@ -1,0 +1,4 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+if bar_index > 170
+    label.new(bar_index, ta.vwap, "v")

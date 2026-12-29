@@ -78,6 +78,20 @@ workers that fetch candles.
   - A debugging session frees nothing (`keep_everything`). Garbage made inside one bar (a loop
     allocating a million arrays) lives until the bar ends.
   - Check changes with the differential tests in `reclaim/tests.rs` (`collect_every_time`).
+- A series keeps a value per bar only when something can read it back (`reclaim::kept_series`):
+  `name[n]` anywhere, what a `request.*` expression, its slice or a function it may call mentions
+  (a skipped bar is replayed with `variables_as_of`), what a source input is set to, and the candles
+  for `ta.vwap`, `ta.obv` and the like. `close` and `time` are always kept. When in doubt, keep it.
+  - New engine code that reads `RuntimeState::histories` by name must be counted there, and must
+    check `Reclaimer` and call `miss` where the series may have been dropped. A miss panics in tests.
+    In the app the run starts over keeping everything (`load_history`, `Session::execute_after`),
+    without repeating alerts or logs. As after opening the chart again, bars that closed live are
+    then history (`barstate.isrealtime`, the stored alerts' `is_realtime`) and `varip` begins anew.
+  - Debugging and profiling sessions keep every series.
+  - `reclaim/kept_series_tests.rs` runs the scripts in `tests/data/kept-series` and all bundled ones
+    both ways, tick by tick. Add a script there for a new way to read back. A request needs history
+    only for a variable that itself comes from another symbol, read by a call that skips bars.
+  - A long per-bar buffer grows by an eighth (`rewind::append`), not by doubling.
 - `log.*()` goes to `Session.logs`, never `RuntimeState` (rollback would discard it). Opt-in
   (`ExecutionController::with_logs`); readers apply `LogBatch`es in order via `LogHistory`. Limits in
   `pine::logs`; read [Pine Logs](../pine-logs.md) before changing them.

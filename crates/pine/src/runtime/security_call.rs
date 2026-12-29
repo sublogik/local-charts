@@ -257,6 +257,8 @@ struct SeriesFrame {
     /// The chart variables the running expression reads (`Session::security_globals`); none on the
     /// chart itself.
     globals: Option<FastMap<String, RuntimeValue>>,
+    /// Whether `globals` were read out of the histories (`Session::globals_are_replayed`).
+    replayed: bool,
     /// The `varip` values of the series.
     intrabar: FastMap<String, RuntimeValue>,
     bar_seconds: f64,
@@ -2268,6 +2270,7 @@ impl Session {
             // it replays.
             bars: std::mem::take(&mut site.bars),
             globals: Some(globals),
+            replayed,
             // `varip` values are the chart's: the request keeps its own (empty: a `varip` there
             // acts like `var`, which the declaration reads from the site's variables).
             intrabar: FastMap::default(),
@@ -2420,6 +2423,7 @@ impl Session {
             working: std::mem::replace(&mut self.working, frame.working),
             bars: std::mem::replace(&mut self.series_bars, frame.bars),
             globals: std::mem::replace(&mut self.security_globals, frame.globals),
+            replayed: std::mem::replace(&mut self.globals_are_replayed, frame.replayed),
             intrabar: std::mem::replace(&mut self.intrabar, frame.intrabar),
             bar_seconds: std::mem::replace(&mut self.bar_seconds, frame.bar_seconds),
             chart_bar_seconds: std::mem::replace(

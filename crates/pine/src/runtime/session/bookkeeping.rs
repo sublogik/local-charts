@@ -5,11 +5,11 @@ use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::{INTERNAL_PREFIX, IntrabarObject, RunError, STRATEGY_SERIES, Session};
+use super::{BAR_SERIES, INTERNAL_PREFIX, IntrabarObject, RunError, STRATEGY_SERIES, Session};
 use crate::builtins::array;
 use crate::outputs::drawings::CHART_POINT_TYPE;
 use crate::runtime::arrays::Array;
-use crate::runtime::fast_hash::FastMap;
+use crate::runtime::reclaim::Reclaimer;
 use crate::runtime::types::RuntimeContext;
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::strategy::builtins;
@@ -427,54 +427,52 @@ impl Session {
     ) {
         self.mark_parted_slices();
         array::detach_slices(&mut self.working, self.slice_claims.bar().since);
-        let mut series: FastMap<String, RuntimeValue> = FastMap::default();
-        series.insert("open".to_owned(), RuntimeValue::Float(bar.open));
-        series.insert("high".to_owned(), RuntimeValue::Float(bar.high));
-        series.insert("low".to_owned(), RuntimeValue::Float(bar.low));
-        series.insert("close".to_owned(), RuntimeValue::Float(bar.close));
-        series.insert("volume".to_owned(), RuntimeValue::Float(bar.volume));
-        series.insert(
-            "hl2".to_owned(),
-            RuntimeValue::Float((bar.high + bar.low) / 2.0),
-        );
-        series.insert(
-            "hlc3".to_owned(),
-            RuntimeValue::Float((bar.high + bar.low + bar.close) / 3.0),
-        );
-        series.insert(
-            "ohlc4".to_owned(),
-            RuntimeValue::Float((bar.open + bar.high + bar.low + bar.close) / 4.0),
-        );
-        series.insert("time".to_owned(), RuntimeValue::Int(time));
-        series.insert(
-            "time_close".to_owned(),
-            RuntimeValue::Int(self.bar_end(&bar)),
-        );
-        series.insert(
-            "bar_index".to_owned(),
-            RuntimeValue::Int(self.working.bar_index),
-        );
-        if self.program.declaration.script_type == crate::compiler::program::ScriptType::Strategy {
-            for name in STRATEGY_SERIES {
-                if let Some(value) = builtins::strategy_value(name, &self.working.broker, bar.close)
-                {
-                    series.insert(name.to_owned(), value);
-                }
-            }
-        }
-
+        let strategy =
+            self.program.declaration.script_type == crate::compiler::program::ScriptType::Strategy;
         let mut histories = std::mem::take(&mut self.working.histories);
-        let builtin: HashSet<String> = series.keys().cloned().collect();
-        let own = self
-            .working
-            .variables
-            .iter()
-            .filter(|(name, _)| !builtin.contains(*name))
-            .map(|(name, value)| (name.clone(), value.clone()));
-        for (name, value) in series.into_iter().chain(builtins).chain(own) {
-            if !name.starts_with(INTERNAL_PREFIX) {
-                self.reclaim.note(&name, &value);
-                histories.entry(name).or_default().push(value);
+        let mut record = |reclaim: &mut Reclaimer, name: &str, value: RuntimeValue| {
+            reclaim.note(name, &value);
+            match histories.get_mut(name) {
+                Some(history) => history.push(value),
+                None => histories.entry(name.to_owned()).or_default().push(value),
+            }
+        };
+        let own_series = BAR_SERIES
+            .into_iter()
+            .chain(STRATEGY_SERIES.into_iter().filter(|_| strategy));
+        for name in own_series {
+            if !self.reclaim.keeps_market_series(name) {
+                continue;
+            }
+            let value = match name {
+                "open" => RuntimeValue::Float(bar.open),
+                "high" => RuntimeValue::Float(bar.high),
+                "low" => RuntimeValue::Float(bar.low),
+                "close" => RuntimeValue::Float(bar.close),
+                "volume" => RuntimeValue::Float(bar.volume),
+                "hl2" => RuntimeValue::Float((bar.high + bar.low) / 2.0),
+                "hlc3" => RuntimeValue::Float((bar.high + bar.low + bar.close) / 3.0),
+                "ohlc4" => RuntimeValue::Float((bar.open + bar.high + bar.low + bar.close) / 4.0),
+                "time" => RuntimeValue::Int(time),
+                "time_close" => RuntimeValue::Int(self.bar_end(&bar)),
+                "bar_index" => RuntimeValue::Int(self.working.bar_index),
+                _ => match builtins::strategy_value(name, &self.working.broker, bar.close) {
+                    Some(value) => value,
+                    None => continue,
+                },
+            };
+            record(&mut self.reclaim, name, value);
+        }
+        for (name, value) in builtins {
+            record(&mut self.reclaim, &name, value);
+        }
+        for (name, value) in &self.working.variables {
+            if !name.starts_with(INTERNAL_PREFIX)
+                && !BAR_SERIES.contains(&name.as_str())
+                && !(strategy && STRATEGY_SERIES.contains(&name.as_str()))
+                && self.reclaim.keeps_variable(name)
+            {
+                record(&mut self.reclaim, name, value.clone());
             }
         }
         let expression_keys: HashSet<String> = histories

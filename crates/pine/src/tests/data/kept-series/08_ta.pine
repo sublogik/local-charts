@@ -1,0 +1,18 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+if bar_index % 3 == 0
+    label.new(bar_index, ta.vwap, str.tostring(ta.obv + ta.accdist + ta.pvt + ta.nvi + ta.pvi + ta.wad))
+plot(bar_index > 90 ? ta.vwap(high) : na)
+plot(ta.tr + ta.tr(true) + ta.atr(5) + nz(ta.tr[2]))
+plot(ta.pivothigh(3, 3))
+plot(ta.pivotlow(low, 2, 4))
+plot(ta.valuewhen(close > open, close, 2))
+plot(ta.barssince(close > open) + ta.highestbars(5) + ta.lowest(7))
+[mm, up, dn] = ta.vwap(close, timeframe.change("D"), 2)
+plot(up - dn)
+[st, dir] = ta.supertrend(3, 5)
+plot(st * dir + ta.sar(0.02, 0.02, 0.2))
+[p1,p2,p3] = ta.dmi(5, 5)
+plot(p1 + p2 + p3 + ta.mfi(hlc3, 5) + ta.wpr(4) + ta.cum(volume))
+plot(ta.change(close, 3) + ta.mom(open, 4) + ta.roc(high, 5) + ta.iii + ta.wvad)
+plot(ta.vwma(close, 4) + ta.kcw(close, 5, 2) + (ta.rising(close, 3) ? 1 : 0))

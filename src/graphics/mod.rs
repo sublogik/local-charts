@@ -205,7 +205,12 @@ pub fn apply_surface(frame: &mut eframe::Frame, prefs: GraphicsPrefs) {
 /// the session its start works once frames have really reached the screen.
 pub fn observe_frame(ctx: &egui::Context) {
     presentation::observe(ctx, |milestone| match milestone {
-        Milestone::Drawn => note("first tab window drawn"),
+        Milestone::Drawn => {
+            note("first tab window drawn");
+            if let Some(Source::Remembered(session)) = SOURCE.get() {
+                session.resume_current();
+            }
+        }
         Milestone::Presented => note("first frame presented"),
         Milestone::Healthy => {
             if let Some(Source::Remembered(session)) = SOURCE.get() {
@@ -213,6 +218,19 @@ pub fn observe_frame(ctx: &egui::Context) {
             }
         }
     });
+}
+
+/// Called as the app ticks, windows or not. One that opened minimized or hidden draws nothing, and
+/// may be killed so (the PC restarts) with a renderer nobody tried: its start is not held against
+/// the backend until a window draws.
+pub fn observe_tick() {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if presentation::unseen_for_long()
+        && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed)
+        && let Some(Source::Remembered(session)) = SOURCE.get()
+    {
+        session.suspend_current();
+    }
 }
 
 fn drive<T, E>(source: &Source, mut run: impl FnMut(&Selection) -> Outcome<T, E>) -> Result<T, E> {

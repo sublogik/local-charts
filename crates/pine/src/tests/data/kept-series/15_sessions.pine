@@ -1,0 +1,11 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+plot(session.isfirstbar ? 1 : 0)
+plot(session.ismarket[1] ? 1 : 0)
+plot(time[3] - time_close[1] + bar_index[2])
+line.new(time[1], close, time, open, xloc = xloc.bar_time)
+box.new(time - 5*3600000, high, time, low, xloc = xloc.bar_time)
+plot(time("D")[1])
+plot(dayofweek[1] + hour[4] + year[2])
+plot(barstate.isconfirmed[1] ? 1 : 0)
+plot(barstate.islast[1] ? 1 : 0)

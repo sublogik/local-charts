@@ -1,0 +1,13 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+import user/Outer/1 as o
+import user/Inner/1 as inn
+x = close * 3
+plot(o.viaInner(x))
+plot(o.deep(x))
+plot(x.back(2))
+plot(bar_index % 3 != 1 ? o.req("240") : na)
+b = o.mk()
+plot(b.v + b.w)
+plot(bar_index % 3 != 1 ? request.security(syminfo.tickerid, "240", inn.vol() + o.K) : na)
+plot(bar_index > 100 ? inn.vol() : na)

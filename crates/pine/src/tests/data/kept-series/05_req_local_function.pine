@@ -1,0 +1,18 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+ask(s) =>
+    loc = s * 2
+    old = loc[2]
+    request.security(syminfo.tickerid, "240", nz(foreign) + ta.ema(loc, 2) + nz(old))
+c = bar_index % 4 != 1
+if c
+    loc2 = foreign * 3
+    v = request.security(syminfo.tickerid, "240", loc2)
+    label.new(bar_index, v, "a")
+plot(c ? ask(close) : na)
+plot(ask(high))
+for i = 1 to 2
+    w = foreign + i
+    if c
+        label.new(bar_index, request.security(syminfo.tickerid, "240", w + i), "l")

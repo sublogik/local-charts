@@ -1,0 +1,20 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+l = line.new(bar_index, close, bar_index + 1, open)
+line.delete(l[3])
+lb = label.new(bar_index, high, "a")
+if bar_index > 5
+    label.set_text(lb[2], str.tostring(close))
+bx = box.new(bar_index, high, bar_index + 1, low)
+box.delete(bx[1])
+lf = linefill.new(l, l[1], color.red)
+linefill.delete(lf[2])
+var t = table.new(position.top_right, 1, 1)
+table.cell(t[1], 0, 0, str.tostring(close))
+m = map.new<string, float>()
+m.put("a", close)
+om = m[5]
+plot(na(om) ? na : om.get("a"))
+mx = matrix.new<float>(1, 1, close)
+omx = mx[bar_index > 100 ? 60 : 1]
+plot(na(omx) ? na : omx.get(0, 0))

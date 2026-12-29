@@ -1,0 +1,9 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+volume = close * 2
+hl2 = open + 1
+bar_index = 3.0
+plot(volume[1] + hl2[2] + bar_index[1])
+c = ta.cum(1) % 3 != 1
+plot(c ? request.security(syminfo.tickerid, "240", volume) : na)
+plot(c ? request.security(syminfo.tickerid, "240", hl2 + bar_index) : na)

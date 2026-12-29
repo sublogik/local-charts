@@ -1,0 +1,7 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=20)
+x = close + 1
+max_bars_back(x, 10)
+n = bar_index > 200 ? 100 : 5
+plot(x[n])
+plot(close[bar_index > 210 ? 200 : 1])

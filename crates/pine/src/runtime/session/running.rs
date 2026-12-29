@@ -36,17 +36,44 @@ impl Session {
         live: Option<&Kline>,
         seed: Option<f64>,
     ) -> Result<Vec<BarFlags>, RunError> {
+        self.load_history_before(bars, live.map(|bar| bar.open_time), live, seed)
+    }
+
+    /// Loads `bars` as history that goes on with the bar opening at `next`, when there is one: the
+    /// last of them is then not the chart's last. `live` is that bar if it is live.
+    fn load_history_before(
+        &mut self,
+        bars: &[Kline],
+        next: Option<i64>,
+        live: Option<&Kline>,
+        seed: Option<f64>,
+    ) -> Result<Vec<BarFlags>, RunError> {
         if let Some(refusal) = self.refusal() {
             return Err(RunError::Script(refusal));
         }
-        let live_open = live.map(|bar| bar.open_time);
-        let precedes_live_bar = live_open.is_some();
+        let written = self.logs.position();
+        let result = self.run_history(bars, next, live, seed);
+        if self.reclaim.take_missed() {
+            self.logs.take_back(written);
+            return self.run_history(bars, next, live, seed);
+        }
+        result
+    }
+
+    fn run_history(
+        &mut self,
+        bars: &[Kline],
+        next: Option<i64>,
+        live: Option<&Kline>,
+        seed: Option<f64>,
+    ) -> Result<Vec<BarFlags>, RunError> {
+        let goes_on = next.is_some();
         self.reset(None);
         self.start_deadline();
         self.infer_mintick(bars);
         if let Some(seed) = seed.filter(|s| *s > 0.0) {
-            // The seed is the newest bar's length: the live bar's when one follows.
-            let newest = live_open.or_else(|| bars.last().map(|last| last.open_time));
+            // The seed is the newest bar's length: the next bar's when one follows.
+            let newest = next.or_else(|| bars.last().map(|last| last.open_time));
             self.bar_seconds =
                 newest.map_or(seed, |open| crate::time::bucket::nominal_length(open, seed));
         }
@@ -59,15 +86,13 @@ impl Session {
                 (bars[bars.len() - 1].open_time - previous) as f64 / 1000.0,
             );
         }
-        self.last_bar_index = bars.len() as i64 - 1 + (precedes_live_bar as i64);
-        self.last_bar_time = live_open.or_else(|| bars.last().map(|bar| bar.open_time));
-        self.first_bar_time = bars.first().map(|bar| bar.open_time).or(live_open);
+        self.last_bar_index = bars.len() as i64 - 1 + (goes_on as i64);
+        self.last_bar_time = next.or_else(|| bars.last().map(|bar| bar.open_time));
+        self.first_bar_time = bars.first().map(|bar| bar.open_time).or(next);
         if self.keeps_series_bars {
             self.bar_opens = bars.iter().map(|bar| bar.open_time).collect();
             // The live bar that follows the history is the chart's newest, though it has not run.
-            if precedes_live_bar && let Some(live) = self.last_bar_time {
-                self.bar_opens.push(live);
-            }
+            self.bar_opens.extend(live.map(|bar| bar.open_time));
         }
         self.known_bars = self
             .keeps_known_bars
@@ -75,7 +100,7 @@ impl Session {
         self.history_close = bars.last().map(|bar| {
             (
                 self.bucket_end_of(bar.open_time),
-                self.now_ms.filter(|_| precedes_live_bar),
+                self.now_ms.filter(|_| live.is_some()),
             )
         });
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
@@ -83,13 +108,16 @@ impl Session {
         self.chart_now = Some(ChartNow::loaded(bars, live));
         self.bulk_replay = true;
         let mut failed_bar = 0;
-        let result = self.replay_history(bars, bars.len(), precedes_live_bar, &mut failed_bar);
+        let result = self.replay_history(bars, bars.len(), goes_on, &mut failed_bar);
         self.bulk_replay = false;
+        if self.reclaim.has_missed() {
+            return result;
+        }
         if result.is_ok() {
             self.reclaim.collect_all(&mut self.working);
         }
         if matches!(result, Err(RunError::Script(_))) && self.halted.is_some() {
-            self.settle_failed_replay(bars, failed_bar, precedes_live_bar);
+            self.settle_failed_replay(bars, failed_bar, goes_on);
         }
         self.deadline_at = None;
         result
@@ -106,12 +134,12 @@ impl Session {
     }
 
     /// Runs the first `upto` of `bars` as history. `failed_bar` ends up as the index of the bar that
-    /// failed, or of the last one run.
+    /// failed, or of the last one run. With `goes_on` another bar follows all of `bars`.
     fn replay_history(
         &mut self,
         bars: &[Kline],
         upto: usize,
-        precedes_live_bar: bool,
+        goes_on: bool,
         failed_bar: &mut usize,
     ) -> Result<Vec<BarFlags>, RunError> {
         let mut states = Vec::with_capacity(upto);
@@ -124,12 +152,55 @@ impl Session {
                     candle: bar.clone(),
                     phase: BarPhase::Historical,
                 },
-                is_last_history && !precedes_live_bar,
+                is_last_history && !goes_on,
                 Some(is_last_history),
             )?;
             states.push(flags);
+            if self.reclaim.has_missed() {
+                break;
+            }
         }
         Ok(states)
+    }
+
+    /// Runs `event`, and again on a fresh run of `before`, the confirmed bars it follows, should it
+    /// read a series that was not kept (`reclaim::kept_series`). What those bars had to say was
+    /// said, so that run is silent; of the event only what the second time says counts. The
+    /// `varip` values of a forming bar begin anew, as after any load. Says whether the session can
+    /// go on: a fresh run that was interrupted cannot.
+    pub(crate) fn execute_after(
+        &mut self,
+        before: &[Kline],
+        seed: Option<f64>,
+        event: BarEvent,
+        is_last: bool,
+    ) -> (Result<BarFlags, RunError>, bool) {
+        let ledger = self.once_per_bar_ledger.clone();
+        let started = self.last_open_time;
+        let written = self.logs.position();
+        let result = self.execute(event.clone(), is_last, None);
+        if !self.reclaim.take_missed() {
+            return (result, true);
+        }
+        let logs = std::mem::take(&mut self.logs);
+        let next = Some(event.candle.open_time);
+        let live = event.phase.is_realtime().then_some(&event.candle);
+        let loaded = self.load_history_before(before, next, live, seed);
+        self.logs = logs;
+        self.logs.take_back(written);
+        if let Err(error) = loaded {
+            return (Err(error), self.is_halted());
+        }
+        if started == Some(event.candle.open_time) {
+            // A later tick of the bar: what it alerted once stays alerted.
+            self.last_open_time = started;
+            self.once_per_bar_ledger = ledger;
+        }
+        let result = self.execute(event, is_last, None);
+        if let Some(provider) = &self.security_data {
+            provider.replay_finished();
+        }
+        (result, true)
     }
 
     /// A history replay failed on `failed_bar`, which left `working` half run: its labels, drawings,
@@ -146,7 +217,7 @@ impl Session {
         &mut self,
         bars: &[Kline],
         failed_bar: usize,
-        precedes_live_bar: bool,
+        goes_on: bool,
     ) {
         // The error to report is the first run's, whatever the later ones do.
         let Some(error) = self.halted.take() else {
@@ -161,7 +232,7 @@ impl Session {
             self.restart_state();
             let mut reached = 0;
             // A cancelled run leaves no state, and nothing is waiting for what it made.
-            let _ = self.replay_history(bars, upto, precedes_live_bar, &mut reached);
+            let _ = self.replay_history(bars, upto, goes_on, &mut reached);
             if self.halted.is_none() {
                 break;
             }

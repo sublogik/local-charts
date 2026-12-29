@@ -992,7 +992,10 @@ fn evaluating_a_watch_leaves_the_interpreters_state_exactly_as_it_was() {
     let source = with_header(
         "var arr = array.new_float(0)\narray.push(arr, close)\nx = close[1]\nplot(x + array.size(arr))\n",
     );
-    let mut session = run_script(&source, &bars(10), false, |_| {});
+    // As a debugging session, whose watches read any series.
+    let mut session = run_script(&source, &bars(10), false, |session| {
+        session.reclaim.keep_everything();
+    });
     let before = format!("{:?}", session.working);
     let context = crate::runtime::types::RuntimeContext::new(
         bars(1).remove(0),

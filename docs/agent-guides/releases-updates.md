@@ -400,7 +400,7 @@ Not verified on Windows: the `MessageBoxW` path is `main`'s existing startup-err
 `src/crash_report.rs` rewrites `startup.log` in the data directory on launch
 (`%APPDATA%\es.nico.degenview` on Windows). It records version/build/OS, database, adapter/backend,
 first tab drawn and first frame presented. Drawn means the UI callback ran; presented means
-the first screenshot returned. An error adds `failed: ...`; panics go to `crash.log`.
+the first frame's echo came back from the GPU. An error adds `failed: ...`; panics go to `crash.log`.
 
 `smoke-windows` (x64/ARM64) runs a release build under scratch `APPDATA`, waits for presentation
 and checks the process 15 s later. WARP verifies software startup only. For reports, collect
@@ -438,10 +438,20 @@ before a panic or window (observed with Intel UHD in rc.33; GL/DX12 worked).
   that crashes is remembered like any attempt. `startup.log` shows each adapter.
   An API chosen in Settings ▸ Graphics is taken as it is, which is the way back to software
   rendering if a GPU draws wrongly through GL.
-- `graphics::observe_frame`, from every window, confirms when the first screenshot returns or
-  when a render-pass paint callback continues through `presentation::HEALTHY_AFTER` (10 s) for
-  drivers that never finish readback. A normal return also confirms. Running the UI callback
-  alone proves little because egui-wgpu can skip frames without a surface texture.
+- `graphics::observe_frame`, from every window, confirms when a frame's echo returns (256 bytes
+  copied by the frame's own commands and read back with the right content) or when a render-pass
+  paint callback continues through `presentation::HEALTHY_AFTER` (10 s) for drivers that never
+  finish readback. `on_submitted_work_done` is no proof: it also fires on a removed DX12 device.
+  Any window can confirm. A normal return also confirms.
+- With no window drawn after 10 s (started minimized or hidden), `observe_tick` takes the mark off
+  the file until one draws, so a kill or a restart meanwhile is not held against the backend.
+  A window that builds its UI but never gets a surface (a sleeping display) is not told from a blank
+  one: killed so, that start counts as failed and the next one tries another backend.
+- Running the UI callback alone proves little because egui-wgpu can skip frames without a surface
+  texture.
+- The device keeps wgpu's default memory blocks. Smaller ones (`MemoryHints::Manual`, 64 to 256 MB)
+  save about 30 MB with short charts, but egui's per-frame uploads outgrow them: eight charts of a
+  thousand bars then hold 30 to 290 MB more RAM (DirectX 12, three runs each).
 - `WGPU_BACKEND` overrides selection and bypasses persistence and retries. Deleting
   `graphics.json` resets the record. For startup failures collect it with `startup.log` to see
   which rungs failed. Unit tests cover policy and `smoke-windows` covers the search for a GPU

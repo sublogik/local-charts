@@ -19,9 +19,18 @@ struct Mark<T> {
     displaced: Vec<T>,
 }
 
+/// Appends to a series of a value per bar. A long one grows by an eighth instead of doubling: a
+/// chart keeps many for as long as it is open, and what a doubled one has to spare is never used.
+pub(crate) fn append<T>(items: &mut Vec<T>, value: T) {
+    if items.len() == items.capacity() && items.len() >= 1_024 {
+        items.reserve_exact(items.len() / 8);
+    }
+    items.push(value);
+}
+
 impl<T: Clone> Log<T> {
     pub fn push(&mut self, value: T) {
-        self.items.push(value);
+        append(&mut self.items, value);
     }
 
     pub fn pop(&mut self) -> Option<T> {

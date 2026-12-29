@@ -32,6 +32,22 @@ mod scalar;
 pub(crate) mod slice_claims;
 mod statements;
 
+/// The builtin variables `commit_histories` records itself, on every series. A script's variable of
+/// such a name has no history of its own.
+pub(crate) const BAR_SERIES: [&str; 11] = [
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "hl2",
+    "hlc3",
+    "ohlc4",
+    "time",
+    "time_close",
+    "bar_index",
+];
+
 /// The `strategy.*` readings a strategy keeps a history of, so `strategy.position_size[1]` works.
 const STRATEGY_SERIES: [&str; 5] = [
     "strategy.position_size",
@@ -127,6 +143,8 @@ pub struct Session {
     varip_fields: Vec<(String, Vec<String>)>,
     pub last_open_time: Option<i64>,
     pub security_globals: Option<FastMap<String, RuntimeValue>>,
+    /// Whether `security_globals` are `replay_globals`: values out of the histories.
+    pub(crate) globals_are_replayed: bool,
     /// For each `request.security` expression, the statements that compute the script variables it
     /// reads, run on the requested series before it (`security_slice`).
     pub(crate) security_slices: super::security_slice::Slices,
@@ -381,6 +399,7 @@ impl Session {
     pub fn reset(&mut self, inputs: Option<HashMap<String, InputValue>>) {
         if let Some(inputs) = inputs {
             self.inputs = inputs;
+            self.reclaim.read_sources(&self.inputs);
         }
         self.restart_state();
         self.security_series.clear();

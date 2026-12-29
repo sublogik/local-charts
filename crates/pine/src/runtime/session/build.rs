@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
-use super::{DEFAULT_MINTICK, STRATEGY_SERIES, Session};
+use super::{BAR_SERIES, DEFAULT_MINTICK, STRATEGY_SERIES, Session};
 use crate::Limits;
 use crate::builtins::random::Generator;
 use crate::compiler::program::{CompiledProgram, InputValue, SymbolInfo};
@@ -126,7 +126,7 @@ impl Session {
         let history_builtins =
             history_builtin_names(&program.statements, &linkage, &declared_builtins);
         let security_slices = security_slice::build(&program.statements);
-        let reclaim = Reclaimer::new(&program);
+        let reclaim = Reclaimer::new(&program, &security_slices);
         // A call a script skips is replayed from the log (`request.security`), and a stock's periods
         // are named by the first bar the series has in them (`timeframe.change`).
         let keeps_series_bars = calls(&program, "request.security")
@@ -219,6 +219,7 @@ impl Session {
             varip_fields,
             last_open_time: None,
             security_globals: None,
+            globals_are_replayed: false,
             security_slices,
             theme: crate::compiler::program::ChartTheme::DARK,
             security_depth: 0,
@@ -268,6 +269,7 @@ impl Session {
             loop_initialized,
             hooks: None,
         };
+        session.reclaim.read_sources(&session.inputs);
         session.working = session.fresh_state();
         session
     }
@@ -403,23 +405,10 @@ fn history_builtin_names(
     linkage: &LibraryLinkage,
     shadowed: &[String],
 ) -> Vec<String> {
-    const ALWAYS_RECORDED: [&str; 11] = [
-        "open",
-        "high",
-        "low",
-        "close",
-        "volume",
-        "hl2",
-        "hlc3",
-        "ohlc4",
-        "time",
-        "time_close",
-        "bar_index",
-    ];
     let mut names: Vec<String> = Vec::new();
     let mut note = |name: &str| {
         if crate::compiler::symbol_catalog::is_variable(name)
-            && !ALWAYS_RECORDED.contains(&name)
+            && !BAR_SERIES.contains(&name)
             && !STRATEGY_SERIES.contains(&name)
             && !shadowed.iter().any(|shadow| shadow == name)
             && !names.iter().any(|known| known == name)

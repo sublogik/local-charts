@@ -30,20 +30,31 @@
 //! Drawings are not collections: they have limits and `*.delete()` of their own. Of a deleted table
 //! only what its handle can still ask is kept (`DeletedTable`), and only while a handle is left.
 //! They weigh nothing in the schedule, so they go with the next sweep due by bars.
+//!
+//! It also says which series are worth a value per bar at all (`kept_series`).
 
 mod history_reads;
+mod kept_series;
+#[cfg(test)]
+mod kept_series_tests;
 #[cfg(test)]
 mod tests;
 
 use history_reads::HistoryReads;
+use kept_series::KeptSeries;
+pub(crate) use kept_series::missed;
+
+use std::collections::HashMap;
 
 use super::arrays::Array;
 use super::containers::{Map, Matrix, Object};
 use super::fast_hash::{FastMap, FastSet};
 use super::rewind::{Log, Table};
+use super::security_slice::Slices;
+use super::session::BAR_SERIES;
 use super::state::RuntimeState;
 use super::value::{RefKind, RuntimeValue};
-use crate::compiler::program::CompiledProgram;
+use crate::compiler::program::{CompiledProgram, InputValue};
 
 /// The least a state makes between two sweeps for what it made, in elements. At 32 bytes an element
 /// this lets about a megabyte of garbage build up.
@@ -74,11 +85,19 @@ pub(crate) struct Schedule {
 
 pub(crate) struct Reclaimer {
     reads: HistoryReads,
+    kept: KeptSeries,
+    /// A series that is not kept was read, so what the run computed cannot be used.
+    missed: bool,
+    /// Tests only: go on after such a read as a release build does, instead of failing the test.
+    #[cfg(any(test, feature = "test-support"))]
+    tolerant: bool,
     /// The series (history keys) that have held a handle, so a history of plain numbers is never
     /// walked. It only grows: a name a rolled-back bar added costs a walk, nothing else.
     referencing: FastSet<String>,
-    /// Off in a debugging session.
-    enabled: bool,
+    /// Off in a debugging session, and once a series was missed: nothing is freed.
+    frees: bool,
+    /// Off in a debugging or profiling session, and once a series was missed: every one is kept.
+    drops_series: bool,
     /// Tests only: look after every bar, however little there is to free, so a place that was not
     /// traced shows up on the first bar that reads it.
     #[cfg(test)]
@@ -93,11 +112,17 @@ pub(crate) struct Reclaimer {
 
 impl Reclaimer {
     /// For `program` as the session runs it: after its locals are renamed and its calls bound.
-    pub(crate) fn new(program: &CompiledProgram) -> Self {
+    /// `slices` are the statements its requests run.
+    pub(crate) fn new(program: &CompiledProgram, slices: &Slices) -> Self {
         Self {
             reads: HistoryReads::of(program),
+            kept: KeptSeries::of(program, slices),
+            missed: false,
+            #[cfg(any(test, feature = "test-support"))]
+            tolerant: false,
             referencing: FastSet::default(),
-            enabled: true,
+            frees: true,
+            drops_series: true,
             #[cfg(test)]
             eager: false,
             #[cfg(test)]
@@ -108,7 +133,98 @@ impl Reclaimer {
     }
 
     pub(crate) fn keep_everything(&mut self) {
-        self.enabled = false;
+        self.frees = false;
+        self.keep_every_series();
+    }
+
+    /// Keeps a value per bar of every series, read back or not. Before the first bar only.
+    pub(crate) fn keep_every_series(&mut self) {
+        self.drops_series = false;
+    }
+
+    /// Takes in the series the source inputs are set to, which the program does not name.
+    pub(crate) fn read_sources(&mut self, inputs: &HashMap<String, InputValue>) {
+        self.kept.read_sources(inputs);
+    }
+
+    /// Whether the variable `name` of the script needs a value per bar.
+    pub(crate) fn keeps_variable(&self, name: &str) -> bool {
+        !self.drops_series || self.kept.variable(&self.reads, name)
+    }
+
+    /// Whether `name`, a series the engine records itself, needs a value per bar.
+    pub(crate) fn keeps_market_series(&self, name: &str) -> bool {
+        !self.drops_series || self.kept.market_series(&self.reads, name)
+    }
+
+    /// Whether a request that replays a skipped bar finds what the script's variable `name` held on
+    /// it. Under a name the engine records itself lies the engine's series.
+    pub(crate) fn keeps_replayed(&self, name: &str) -> bool {
+        if BAR_SERIES.contains(&name) {
+            self.keeps_market_series(name)
+        } else {
+            self.keeps_variable(name)
+        }
+    }
+
+    /// Whether `name[n]` finds what the bars before left under `name`.
+    pub(crate) fn keeps_history_of(&self, name: &str) -> bool {
+        !self.drops_series || self.reads.depth(name).is_some()
+    }
+
+    /// Whether the bars can be folded into a `ta.*` variable.
+    pub(crate) fn folds_bars(&self) -> bool {
+        !self.drops_series || self.kept.folds_bars()
+    }
+
+    /// Tells that `series`, which is not kept, was read. `KeptSeries` is wrong about the program:
+    /// a test fails here, the app runs the script again keeping everything.
+    #[cold]
+    pub(crate) fn miss(&mut self, series: &str) {
+        #[cfg(any(test, feature = "test-support"))]
+        assert!(
+            self.tolerant,
+            "the history of '{series}' was read but is not kept"
+        );
+        #[cfg(not(any(test, feature = "test-support")))]
+        let _ = series;
+        self.missed = true;
+    }
+
+    pub(crate) fn has_missed(&self) -> bool {
+        self.missed
+    }
+
+    /// Whether a series was missed. From here on every one is kept, so this is true once at most.
+    pub(crate) fn take_missed(&mut self) -> bool {
+        let missed = std::mem::take(&mut self.missed);
+        if missed {
+            // What the program reads is not known then, so nothing is safe to free either.
+            self.keep_everything();
+        }
+        missed
+    }
+
+    /// Tests only: the series the program reads back: what a mistake could take for one it does not.
+    #[cfg(test)]
+    pub(crate) fn read_back(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .reads
+            .names()
+            .chain(self.kept.names())
+            .cloned()
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    /// Tests only: takes `name` for a series nothing reads, as a mistake in `KeptSeries` would.
+    #[cfg(test)]
+    pub(crate) fn forget(&mut self, name: &str) {
+        self.tolerant = true;
+        self.reads.forget(name);
+        self.kept.forget(name);
     }
 
     #[cfg(test)]
@@ -136,7 +252,7 @@ impl Reclaimer {
     /// of the state that owns the site is skipped, so the owner looks again once it has no
     /// checkpoint.
     pub(crate) fn collect(&mut self, state: &mut RuntimeState) {
-        if !self.enabled {
+        if !self.frees {
             return;
         }
         if !state.marks.is_empty() {
@@ -158,7 +274,7 @@ impl Reclaimer {
     /// Frees all that `state` and the states of its requests can no longer reach: what a loaded
     /// history leaves behind, which may be all the script ever runs.
     pub(crate) fn collect_all(&mut self, state: &mut RuntimeState) {
-        if !self.enabled || !state.marks.is_empty() {
+        if !self.frees || !state.marks.is_empty() {
             return;
         }
         weigh_new(state);

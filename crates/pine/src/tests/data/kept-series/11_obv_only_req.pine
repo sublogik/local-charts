@@ -1,0 +1,4 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+f() => ta.obv
+plot(bar_index % 4 == 1 ? request.security(syminfo.tickerid, "240", f()) : na)

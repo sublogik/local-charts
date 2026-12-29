@@ -210,6 +210,9 @@ impl Session {
             .iter()
             .enumerate()
             .find(|(_, candidate)| candidate.name == name)?;
+        if variable.reads_earlier_bars() && !self.reclaim.folds_bars() {
+            self.reclaim.miss(name);
+        }
         let key = usize::MAX - slot;
         // The state leaves the map while it reads the committed history out of `working`.
         let mut state = self.working.ta_states.remove(&key).unwrap_or_default();

@@ -1,0 +1,11 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+if bar_index > 100
+    k = close * 2
+    if bar_index > 150
+        label.new(bar_index, nz(k[1]) + nz(k[60]), "k")
+f() =>
+    var float mem = 0.0
+    mem += close
+    mem[2] + mem
+plot(bar_index % 7 == 0 ? f() : na)

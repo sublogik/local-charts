@@ -52,6 +52,16 @@ impl HistoryReads {
         self.names.get(name).copied()
     }
 
+    #[cfg(test)]
+    pub(super) fn names(&self) -> impl Iterator<Item = &String> {
+        self.names.keys()
+    }
+
+    #[cfg(test)]
+    pub(super) fn forget(&mut self, name: &str) {
+        self.names.remove(name);
+    }
+
     fn program(&mut self, program: &CompiledProgram) {
         self.statements(&program.statements);
         for import in &program.imports {

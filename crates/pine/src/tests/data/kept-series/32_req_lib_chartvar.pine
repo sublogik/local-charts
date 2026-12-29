@@ -1,0 +1,10 @@
+//@version=6
+indicator("T", overlay=true)
+import user/Outer/1 as o
+import user/Inner/1 as inn
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+c = bar_index % 3 != 1
+plot(c ? request.security(syminfo.tickerid, "240", o.deep(foreign)) : na)
+plot(c ? request.security(syminfo.tickerid, "240", foreign.back(1)) : na)
+plot(c ? request.security(syminfo.tickerid, "240", inn.lag(foreign, 1)) : na)
+plot(c ? request.security(syminfo.tickerid, "240", o.mk().w + o.K) : na)

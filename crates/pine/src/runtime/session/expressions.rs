@@ -6,6 +6,7 @@ use crate::check::builtin_overloads;
 use crate::compiler::registry;
 use crate::runtime::fast_hash::FastMap;
 use crate::runtime::operators;
+use crate::runtime::reclaim;
 use crate::runtime::types::{Flow, RuntimeContext};
 use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::syntax::ast::{
@@ -177,7 +178,12 @@ impl Session {
             }
         }
         if let Some(value) = self.security_globals.as_ref().and_then(|g| g.get(name)) {
-            return Ok(value.clone());
+            let value = value.clone();
+            if self.globals_are_replayed && !self.reclaim.keeps_replayed(name) {
+                self.reclaim.miss(name);
+                return Err(reclaim::missed(range));
+            }
+            return Ok(value);
         }
         if let Some(value) = self.market(written, context) {
             return Ok(value);
@@ -555,7 +561,17 @@ impl Session {
         let i = i as usize;
         let past = match self.working.histories.get(&key) {
             Some(history) if i <= history.len() => history[history.len() - i].clone(),
-            _ => RuntimeValue::Na,
+            Some(_) => RuntimeValue::Na,
+            // None yet, or none at all: `na` is the answer only to the first.
+            None => {
+                if let Expression::Identifier(name, _) = base
+                    && !self.reclaim.keeps_history_of(name)
+                {
+                    self.reclaim.miss(name);
+                    return Err(reclaim::missed(range));
+                }
+                RuntimeValue::Na
+            }
         };
         if past != RuntimeValue::Na {
             return Ok(past);

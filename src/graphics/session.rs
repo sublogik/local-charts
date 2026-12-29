@@ -116,6 +116,31 @@ impl Session {
         }
     }
 
+    /// Takes the mark of the attempt in progress off the file, for as long as nothing asks the
+    /// renderer to draw: the end of such a launch says nothing about the driver.
+    pub fn suspend_current(&self) {
+        let current = lock(&self.current).clone();
+        if let (Some(attempt), Some(dir)) = (current, &self.dir) {
+            let mut shared = persist::load(dir);
+            if shared.confirm(&attempt) {
+                persist::save(dir, &shared);
+            }
+        }
+    }
+
+    /// Marks the attempt in progress again, if there still is one. The mark of a launch that began
+    /// meanwhile stays.
+    pub fn resume_current(&self) {
+        let current = lock(&self.current).clone();
+        if let (Some(attempt), Some(dir)) = (current, &self.dir) {
+            let mut shared = persist::load(dir);
+            if shared.attempting.is_none() {
+                shared.attempting = Some(attempt);
+                persist::save(dir, &shared);
+            }
+        }
+    }
+
     fn settle(&self, attempt: &Attempt) {
         let mut current = lock(&self.current);
         if current.as_ref() == Some(attempt) {
@@ -232,6 +257,31 @@ mod tests {
         assert_eq!(shared.attempting.as_ref(), Some(&theirs));
         // So the next launch sees B's failure.
         assert_eq!(open(&dir, "c").select().rung.name, "second");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_launch_that_ends_before_it_shows_a_window_is_no_failure() {
+        let dir = scratch("unseen");
+        let hidden = open(&dir, "hidden");
+        hidden.select();
+        hidden.suspend_current();
+        // Killed here: the next launch still takes the first rung.
+        assert_eq!(open(&dir, "next").select().rung.name, "first");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_suspended_attempt_is_marked_again_before_it_draws() {
+        let dir = scratch("resumed");
+        let launch = open(&dir, "a");
+        let attempt = launch.select().attempt;
+        launch.suspend_current();
+        launch.resume_current();
+        assert_eq!(persist::load(&dir).attempting, Some(attempt));
+        launch.confirm_current();
+        launch.resume_current();
+        assert_eq!(persist::load(&dir).attempting, None, "a settled one is not");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

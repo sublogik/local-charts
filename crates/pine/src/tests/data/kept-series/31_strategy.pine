@@ -1,0 +1,13 @@
+//@version=6
+strategy("S", overlay = true, pyramiding = 2, calc_on_every_tick = true)
+x = ta.ema(close, 4)
+if x > x[2]
+    strategy.entry("L", strategy.long)
+if strategy.position_size[1] > 0 and close < open[1]
+    strategy.close("L")
+strategy.exit("X", "L", stop = low[3], limit = high[1] * 1.02)
+plot(strategy.equity[3] - strategy.equity)
+plot(strategy.closedtrades[1])
+plot(strategy.netprofit)
+c = bar_index % 3 != 1
+pos = strategy.position_size

@@ -93,6 +93,13 @@ pub const VARIABLES: [Variable; 9] = [
     },
 ];
 
+impl Variable {
+    /// Whether it is worked out from the candle histories, not from its own bar alone.
+    pub fn reads_earlier_bars(&self) -> bool {
+        !matches!(self.fold, Fold::PerBar(_))
+    }
+}
+
 /// The variable called `name`, or `None` when `name` is not one of [`VARIABLES`].
 pub fn variable(name: &str) -> Option<&'static Variable> {
     VARIABLES.iter().find(|variable| variable.name == name)

@@ -1,0 +1,8 @@
+//@version=6
+indicator("T", overlay=true, max_bars_back=500)
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+q = foreign - 1
+c = bar_index % 3 != 1
+plot(c ? request.security(syminfo.tickerid, "240", q + close[1], lookahead = barmerge.lookahead_on) : na)
+plot(request.security(syminfo.tickerid, "240", q[1], barmerge.gaps_on, barmerge.lookahead_on))
+plot(c ? request.security(syminfo.tickerid, "240", q, calc_bars_count = 20) : na)

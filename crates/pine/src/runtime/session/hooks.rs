@@ -28,6 +28,8 @@ impl Session {
     /// Makes this session a profiling session: each statement, user function call and bar is
     /// timed. A session is never profiled by accident; nothing but this call installs the hooks.
     pub fn attach_profiler(&mut self, profile: crate::profile::ProfileRuntime) {
+        // A run that starts over (`Reclaimer::miss`) would be measured twice.
+        self.reclaim.keep_every_series();
         self.hooks = Some(Box::new(Hooks::Profile(profile)));
     }
 

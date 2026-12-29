@@ -126,6 +126,11 @@ impl LogBuffer {
         self.historical = 0;
     }
 
+    fn forget_from(&mut self, sequence: u64) {
+        self.events.retain(|event| event.sequence < sequence);
+        self.historical = self.events.iter().filter(|event| !event.realtime).count();
+    }
+
     /// Adds `event` and returns how many older messages the limits pushed out.
     pub fn push(&mut self, event: LogEvent) -> u64 {
         let mut evicted = 0;
@@ -294,6 +299,20 @@ impl LogSink {
             request: active.map(|active| active.request.clone()),
         };
         self.dropped += self.buffer.push(event);
+    }
+
+    /// Where the run's messages stand, for [`take_back`](Self::take_back).
+    pub(crate) fn position(&self) -> (u64, u64) {
+        (self.next_sequence, self.dropped)
+    }
+
+    /// Forgets what was written since `position`: the bar that wrote it runs again.
+    pub(crate) fn take_back(&mut self, (sequence, dropped): (u64, u64)) {
+        self.buffer.forget_from(sequence);
+        self.next_sequence = sequence;
+        self.dropped = dropped;
+        self.muted = 0;
+        self.requests.clear();
     }
 
     /// Hands over what was written since the last call.

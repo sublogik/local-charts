@@ -13,6 +13,7 @@ use super::{
     PlotOutput, PlotStyle, Size,
 };
 use crate::builtins;
+use crate::runtime::rewind::append;
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::{RefKind, RuntimeValue, color_value};
 use crate::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
@@ -188,10 +189,11 @@ fn plot(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
         editable: editable(&b),
         drawn_from: 0,
     });
-    output
-        .values
-        .push(b.get("series").and_then(RuntimeValue::number));
-    output.colors.push(Some(color));
+    append(
+        &mut output.values,
+        b.get("series").and_then(RuntimeValue::number),
+    );
+    append(&mut output.colors, Some(color));
     output.display = display_mask(b.get("display"));
     output.offset = b
         .get("offset")
@@ -313,15 +315,17 @@ fn plot_marker(
         editable: editable(&b),
     });
     let sample = b.get("series").cloned().unwrap_or(RuntimeValue::Na);
-    marker
-        .values
-        .push(sample.bool().unwrap_or(sample.number().is_some()));
-    marker.prices.push(sample.number());
-    marker.colors.push(Some(color));
-    marker
-        .texts
-        .push(text(&b, "text").filter(|text| !text.is_empty()));
-    marker.text_colors.push(text_color);
+    append(
+        &mut marker.values,
+        sample.bool().unwrap_or(sample.number().is_some()),
+    );
+    append(&mut marker.prices, sample.number());
+    append(&mut marker.colors, Some(color));
+    append(
+        &mut marker.texts,
+        text(&b, "text").filter(|text| !text.is_empty()),
+    );
+    append(&mut marker.text_colors, text_color);
     marker.offset = b
         .get("offset")
         .and_then(RuntimeValue::int_value)
@@ -367,16 +371,18 @@ fn plot_arrow(
         display: DISPLAY_ALL,
         force_overlay: false,
     });
-    output
-        .values
-        .push(b.get("series").and_then(RuntimeValue::number));
-    output
-        .up_colors
-        .push(color_value(b.get("colorup"), Some(DEFAULT_COLOR)));
-    output.down_colors.push(color_value(
-        b.get("colordown"),
-        builtins::color("color.red"),
-    ));
+    append(
+        &mut output.values,
+        b.get("series").and_then(RuntimeValue::number),
+    );
+    append(
+        &mut output.up_colors,
+        color_value(b.get("colorup"), Some(DEFAULT_COLOR)),
+    );
+    append(
+        &mut output.down_colors,
+        color_value(b.get("colordown"), builtins::color("color.red")),
+    );
     output.offset = b
         .get("offset")
         .and_then(RuntimeValue::int_value)
@@ -521,13 +527,14 @@ fn fill(args: &[Arg], site: usize, state: &mut RuntimeState) -> Result<RuntimeVa
     // Only the flat fill between plots has the parameter; the other forms bind none.
     output.show_last = last_bars(b.get("show_last"));
     if is_gradient {
-        output.colors.push(None);
-        output.gradients.push(gradient(&b));
+        append(&mut output.colors, None);
+        append(&mut output.gradients, gradient(&b));
     } else {
         let fallback = builtins::with_transparency(DEFAULT_COLOR, DEFAULT_FILL_TRANSPARENCY);
-        output
-            .colors
-            .push(color_value(b.get("color"), Some(fallback)));
+        append(
+            &mut output.colors,
+            color_value(b.get("color"), Some(fallback)),
+        );
     }
     Ok(RuntimeValue::Void)
 }
@@ -642,7 +649,7 @@ fn plot_ohlc(
         }
         _ => None,
     };
-    output.bars.push(bar);
+    append(&mut output.bars, bar);
     Ok(RuntimeValue::Void)
 }
 
@@ -682,7 +689,7 @@ fn color_series(
         .and_then(RuntimeValue::int_value)
         .unwrap_or(0);
     output.show_last = last_bars(b.get("show_last"));
-    output.colors.push(color_value(b.get("color"), None));
+    append(&mut output.colors, color_value(b.get("color"), None));
     Ok(RuntimeValue::Void)
 }
 

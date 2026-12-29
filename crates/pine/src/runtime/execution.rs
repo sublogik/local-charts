@@ -202,6 +202,12 @@ impl ExecutionController {
         self.session.security_retry_after = std::time::Duration::ZERO;
     }
 
+    /// The session, for a test to set up before the first update.
+    #[cfg(test)]
+    pub(crate) fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
     /// How many candles of requests have something kept for their next live tick.
     #[cfg(test)]
     pub(crate) fn carried_candles(&self) -> usize {
@@ -378,14 +384,21 @@ impl ExecutionController {
                 } else {
                     (BarPhase::RealtimeTick { is_new: false }, true)
                 };
-                ran |=
-                    self.execute_event(new_last.clone(), phase, deliver, &mut alerts, &mut error);
+                ran |= self.execute_event(
+                    &bars[..seen - 1],
+                    new_last.clone(),
+                    phase,
+                    deliver,
+                    &mut alerts,
+                    &mut error,
+                );
             }
         } else {
             if self.live_open_time == Some(old_last.open_time) {
                 let closed = bars[seen - 1].clone();
                 let deliver = self.delivers_close(&closed, clock);
                 ran |= self.execute_event(
+                    &bars[..seen - 1],
                     closed,
                     BarPhase::RealtimeClose { is_new: false },
                     deliver,
@@ -393,7 +406,7 @@ impl ExecutionController {
                     &mut error,
                 );
             }
-            for bar in &bars[seen..] {
+            for (index, bar) in bars.iter().enumerate().skip(seen) {
                 if error.is_some() {
                     break;
                 }
@@ -405,8 +418,15 @@ impl ExecutionController {
                 } else {
                     (BarPhase::Historical, false)
                 };
-                ran |=
-                    self.execute_bar(bar.clone(), phase, newest, deliver, &mut alerts, &mut error);
+                ran |= self.execute_bar(
+                    &bars[..index],
+                    bar.clone(),
+                    phase,
+                    newest,
+                    deliver,
+                    &mut alerts,
+                    &mut error,
+                );
             }
         }
         self.note_snapshot(bars, clock.settle_ms);
@@ -437,15 +457,14 @@ impl ExecutionController {
     ) -> (Vec<AlertEvent>, Option<Diagnostic>, bool) {
         let mut alerts = Vec::new();
         let mut error = None;
+        self.partial = false;
         let last_is_live = bars
             .last()
             .is_some_and(|bar| !self.has_settled(bar, settle_ms));
         let history_len = bars.len().saturating_sub(usize::from(last_is_live));
         let live = bars.last().filter(|_| last_is_live);
         let history = &bars[..history_len];
-        let seed = bars
-            .last()
-            .map(|bar| (bar.close_time - bar.open_time).max(0) as f64 / 1000.0);
+        let seed = bars.last().map(bar_length);
         let replayed = self.session.load_history(history, live, seed);
         // A replay interrupted between bars leaves a partial state that only another replay can
         // continue from; one that finished, or stopped the script, takes ticks.
@@ -455,6 +474,7 @@ impl ExecutionController {
             Ok(_) => {
                 if let Some(live) = live {
                     self.execute_event(
+                        history,
                         live.clone(),
                         BarPhase::RealtimeTick { is_new: true },
                         true,
@@ -469,7 +489,7 @@ impl ExecutionController {
         if takes_ticks && let Some(provider) = &self.session.security_data {
             provider.replay_finished();
         }
-        self.partial = !takes_ticks;
+        self.partial |= !takes_ticks;
         self.live_open_time = live.map(|bar| bar.open_time).filter(|_| takes_ticks);
         self.bars = bars.to_vec();
         self.last_error = error.clone();
@@ -545,20 +565,23 @@ impl ExecutionController {
     /// Runs the newest bar's `phase`; see [`Self::execute_bar`].
     fn execute_event(
         &mut self,
+        before: &[Kline],
         candle: Kline,
         phase: BarPhase,
         deliver: bool,
         alerts: &mut Vec<AlertEvent>,
         error: &mut Option<Diagnostic>,
     ) -> bool {
-        self.execute_bar(candle, phase, true, deliver, alerts, error)
+        self.execute_bar(before, candle, phase, true, deliver, alerts, error)
     }
 
     /// Runs one bar's `phase`, and keeps what it emits in `alerts` if it is to be `deliver`ed.
     /// A realtime bar is the last there is as it runs; a bar caught up as history is the last
-    /// only if it is the newest. Says whether the script ran.
+    /// only if it is the newest. `before` are the bars it follows. Says whether the script ran.
+    #[allow(clippy::too_many_arguments)]
     fn execute_bar(
         &mut self,
+        before: &[Kline],
         candle: Kline,
         phase: BarPhase,
         newest: bool,
@@ -570,10 +593,12 @@ impl ExecutionController {
             return false;
         }
         let is_last = newest || phase.is_realtime();
-        match self
-            .session
-            .execute(BarEvent { candle, phase }, is_last, None)
-        {
+        let seed = Some(bar_length(&candle));
+        let (result, goes_on) =
+            self.session
+                .execute_after(before, seed, BarEvent { candle, phase }, is_last);
+        self.partial |= !goes_on;
+        match result {
             Ok(_) if deliver => alerts.extend(self.session.emitted_alerts.clone()),
             Ok(_) => {}
             Err(run_error) => *error = script_error(run_error),
@@ -599,6 +624,11 @@ impl ExecutionController {
             logs: self.session.logs.take(),
         }
     }
+}
+
+/// The seconds from the open of `bar` to its close.
+fn bar_length(bar: &Kline) -> f64 {
+    (bar.close_time - bar.open_time).max(0) as f64 / 1000.0
 }
 
 fn should_execute(session: &Session, phase: BarPhase) -> bool {

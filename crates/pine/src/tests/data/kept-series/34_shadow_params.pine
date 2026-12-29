@@ -1,0 +1,16 @@
+//@version=6
+indicator("T", overlay=true)
+float foreign = request.security("BINANCE:ETHUSDT", "60", close)
+f(float foreign, float high) =>
+    float low = foreign + high
+    low[2] + high[1] + foreign[3]
+if close > open
+    foreign = low * 2
+    if bar_index > 20
+        label.new(bar_index, foreign[1], "s")
+c = bar_index % 3 != 1
+plot(f(close, open))
+plot(c ? request.security(syminfo.tickerid, "240", f(foreign, foreign)) : na)
+for foreign = 0 to 1
+    if c
+        label.new(bar_index, request.security(syminfo.tickerid, "240", foreign + close), "f")
