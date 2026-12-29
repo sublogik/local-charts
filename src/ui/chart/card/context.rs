@@ -223,6 +223,28 @@ impl ChartCard {
         };
     }
 
+    /// The alerts of this chart as laid out this frame, for `ui::alert::lines`.
+    pub(super) fn alert_chart<'a>(
+        &'a self,
+        id: u64,
+        symbol: &'a str,
+        layout: &'a super::frame::FrameLayout,
+        scale: &'a PriceScale,
+    ) -> lines::Chart<'a> {
+        lines::Chart {
+            id,
+            plot: layout.plot,
+            rect: layout.rect,
+            scale,
+            style: &layout.style,
+            symbol,
+            format: self.price_format(),
+            market: self.alert_market,
+            lines: &self.alert_lines,
+            open: &self.alert_open,
+        }
+    }
+
     /// Shows or hides the price-scale menu in the corner of the chart.
     pub fn set_scale_menu(&mut self, shown: bool) {
         self.scale_menu = shown;
@@ -243,7 +265,12 @@ impl ChartCard {
         std::mem::take(&mut self.alert_deletes)
     }
 
-    /// Opens or shuts the pill of alert `id`, for tests.
+    /// The alert whose pill was clicked since the last call, to edit.
+    pub fn take_alert_edit(&mut self) -> Option<crate::model::alert::AlertId> {
+        self.alert_edit.take()
+    }
+
+    /// Pins the pill of alert `id` open or lets it go, for tests.
     #[cfg(test)]
     pub fn set_alert_open(&mut self, id: crate::model::alert::AlertId, open: bool) {
         if open {

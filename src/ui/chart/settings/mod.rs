@@ -252,6 +252,8 @@ pub enum ChartSettingsAction {
     SetScaleInverted(bool),
     /// Write every chart's dates and times this way.
     SetMomentFormat(crate::model::MomentFormat),
+    /// Show every chart's price alerts this way.
+    SetAlertLook(crate::model::chart::alert_look::AlertLook),
     /// Change a compared market.
     Overlay(crate::model::overlay::OverlayCommand),
     /// Pick another market to compare, in the symbol picker.

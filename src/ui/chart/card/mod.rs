@@ -646,10 +646,12 @@ pub struct ChartCard {
     /// The pointer's shape over a marked point this frame.
     marker_cursor: Option<egui::CursorIcon>,
     point_moves: Vec<PointMove>,
-    /// The alerts whose pill is open (the rest show only their arrow), and the ones deleted from
+    /// The alerts pinned open (the rest open under the pointer), and the ones deleted from
     /// their pill since the workspace last took them. Never saved.
     alert_open: std::collections::HashSet<crate::model::alert::AlertId>,
     alert_deletes: Vec<crate::model::alert::AlertId>,
+    /// The alert whose pill was clicked.
+    alert_edit: Option<crate::model::alert::AlertId>,
     /// Script previews have no scale menu.
     scale_menu: bool,
     /// The hours the candles drawn cover, which the workspace sets with each fetch, and the ones
@@ -801,6 +803,7 @@ impl Default for ChartCard {
             point_moves: Vec::new(),
             alert_open: std::collections::HashSet::new(),
             alert_deletes: Vec::new(),
+            alert_edit: None,
             scale_menu: true,
             session: SessionMode::Regular,
             session_request: None,

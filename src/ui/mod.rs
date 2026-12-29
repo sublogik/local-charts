@@ -31,7 +31,7 @@ pub mod webhook;
 pub mod window;
 pub mod workspace;
 
-pub use alert::lines::AlertMove;
+pub use alert::lines::{AlertMove, alerts_color_popover};
 #[cfg(test)]
 pub use chart::card::ChartPointer;
 #[cfg(test)]

@@ -885,6 +885,16 @@ impl ChartCard {
         let symbol = style
             .symbol_price_name
             .then(|| data.source.display_symbol(data.symbol));
+        // Under every label of the axis.
+        lines::paint_marks(
+            &main_painter,
+            &self.alert_chart(
+                decor.chart_id,
+                &data.source.display_symbol(data.symbol),
+                layout,
+                scale,
+            ),
+        );
         let last_price_tag = self.draw_last_price(
             &main_painter,
             plot,

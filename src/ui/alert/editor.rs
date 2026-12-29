@@ -535,6 +535,19 @@ fn value_field(ui: &mut egui::Ui, id: Id, label: &str, content: impl FnOnce(&mut
     }
 }
 
+/// Puts the caret in a number's field with all of it selected, so that typing replaces it.
+fn focus_all(ui: &egui::Ui, field: &egui::Response, value: &str) {
+    field.request_focus();
+    let mut typed = egui::TextEdit::load_state(ui.ctx(), field.id).unwrap_or_default();
+    typed
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(value.chars().count()),
+        )));
+    typed.store(ui.ctx(), field.id);
+}
+
 fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
     let focus = std::mem::take(&mut state.focus_value);
     if state.draft.direction.is_percent() {
@@ -544,7 +557,7 @@ fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
             let response =
                 kit::plain_field(ui, id, &mut state.draft.percent, "0", 15.0, SEMIBOLD, width);
             if focus {
-                response.request_focus();
+                focus_all(ui, &response, &state.draft.percent);
             }
             ui.label(kit::text("%", 15.0, kit::REGULAR, theme::text_secondary()));
         });
@@ -598,7 +611,7 @@ fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
             width,
         );
         if focus {
-            response.request_focus();
+            focus_all(ui, &response, &state.draft.target);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             currency_menu(ui, &asset, &mut unit);

@@ -38,6 +38,7 @@ pub(super) struct OverlayResults {
     pub alert_moves: Vec<lines::AlertMove>,
     pub alert_toggled: Vec<crate::model::alert::AlertId>,
     pub alert_deleted: Vec<crate::model::alert::AlertId>,
+    pub alert_edited: Option<crate::model::alert::AlertId>,
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
@@ -550,6 +551,7 @@ impl ChartCard {
             alert_moves,
             alert_toggled,
             alert_deleted,
+            alert_edited,
             paper,
             live,
             navigation,
@@ -577,6 +579,7 @@ impl ChartCard {
             }
         }
         self.alert_deletes.extend(alert_deleted);
+        self.alert_edit = alert_edited.or(self.alert_edit.take());
         self.live.actions.extend(live);
         self.paper.actions.extend(paper.0);
         self.paper.menu = paper.1.or(self.paper.menu.take());
@@ -993,6 +996,8 @@ impl ChartCard {
             alert_moves: Vec::new(),
             alert_toggled: Vec::new(),
             alert_deleted: Vec::new(),
+            alert_edited: None,
+            on_alert: false,
             paper: (Vec::new(), None),
             live: Vec::new(),
             navigation: None,
@@ -1030,6 +1035,7 @@ impl ChartCard {
             alert_moves,
             alert_toggled,
             alert_deleted,
+            alert_edited,
             paper,
             live,
             navigation,
@@ -1041,6 +1047,7 @@ impl ChartCard {
             raised,
             looked,
             on_overlay_card,
+            on_alert,
             controls,
             events,
             legend,
@@ -1061,6 +1068,7 @@ impl ChartCard {
             && !self.snapshot_select
             && !replay.selecting
             && !placing
+            && !on_alert
             && self.setup.pick.is_none();
         self.paint_plus_button(
             ui, &painter, &data, &layout, &view, crosshair, chart_id, offered, &style,
@@ -1109,6 +1117,7 @@ impl ChartCard {
                 alert_moves,
                 alert_toggled,
                 alert_deleted,
+                alert_edited,
                 paper,
                 live,
                 navigation,

@@ -230,6 +230,8 @@ pub struct Facts {
     pub stats_open: bool,
     /// Whether charts carry the app's name in their corner.
     pub name_mark: bool,
+    /// Whether charts draw a line across the plot at each alert's level.
+    pub alert_lines: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
     pub scale_inverted: bool,
@@ -288,6 +290,7 @@ impl Default for Facts {
             tree_open: false,
             stats_open: false,
             name_mark: false,
+            alert_lines: true,
             scale_mode: PriceScaleMode::Regular,
             scale_inverted: false,
             scale_auto: true,
@@ -434,6 +437,10 @@ pub enum Command {
     EditAlert(AlertId),
     ToggleAlert(AlertId),
     DeleteAlert(AlertId),
+    /// Show or hide the dashed line at every alert's level, on every chart.
+    ToggleAlertLines,
+    /// Choose the one colour of every alert's mark and line.
+    AlertsColor,
     CancelOrder(u64),
     ClosePosition(String),
     ShowPaperPanel,
@@ -1640,17 +1647,22 @@ fn alert(id: AlertId, facts: &Facts) -> Vec<Entry> {
         return Vec::new();
     };
     let toggle = match state {
-        AlertState::Paused => Some((tr!("Resume alert"), Glyph::Play)),
-        AlertState::Active => Some((tr!("Pause alert"), Glyph::Pause)),
+        AlertState::Paused => Some((tr!("Resume"), Glyph::Play)),
+        AlertState::Active => Some((tr!("Pause"), Glyph::Pause)),
         AlertState::Triggered | AlertState::Unsupported => None,
     };
-    let mut first = vec![Item::new(Command::EditAlert(id), tr!("Edit alert…"))];
+    let mut this = Vec::new();
     if let Some((label, glyph)) = toggle {
-        first.push(Item::new(Command::ToggleAlert(id), label).glyph(glyph));
+        this.push(Item::new(Command::ToggleAlert(id), label).glyph(glyph));
     }
+    this.push(Item::new(Command::EditAlert(id), tr!("Edit…")));
+    this.push(Item::new(Command::DeleteAlert(id), tr!("Delete")).destructive());
     grouped(vec![
-        first,
-        vec![Item::new(Command::DeleteAlert(id), tr!("Delete alert")).destructive()],
+        this,
+        vec![
+            Item::new(Command::ToggleAlertLines, tr!("Alert lines")).checked(facts.alert_lines),
+            Item::new(Command::AlertsColor, tr!("Change alerts color…")),
+        ],
     ])
 }
 
