@@ -33,7 +33,8 @@ test or a check.
 | Publish | Only with `-Publish`: fast-forward push to the public `main`, a draft release, GitHub's SHA-256 of both files against ours, then public, then the publisher's own check and the announcement |
 
 With 36 GB of free memory the release build starts together with the tests. With less it starts once
-the tests are compiled, and runs beside them. The smoke test and the installer run as soon as the
+the tests are compiled, and runs beside them. It runs at idle priority, behind the tests and whatever
+else the computer does. The smoke test and the installer run as soon as the
 program is built.
 
 The results are in `target/ship/releases/<version>-<key>/`: the installer, `SHA256SUMS.txt`, the
