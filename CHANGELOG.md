@@ -4,6 +4,16 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.1 (2026-12-29)
+
+### New
+
+- Add an indicator to every chart with one click: the new All button sits beside the chart count in the indicator window and in indicator templates. Click again to go back to the current chart only.
+
+### Fixed
+
+- Live data sources on your own computer or network stay connected when a proxy or DNS setting changes.
+
 ## 1.10.0 (2026-12-28)
 
 ### New

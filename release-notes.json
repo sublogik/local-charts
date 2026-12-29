@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "version": "1.10.1",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Add an indicator to every chart with one click: the new All button sits beside the chart count in the indicator window and in indicator templates. Click again to go back to the current chart only.",
+            "de": "Ein Indikator lässt sich mit einem Klick zu allen Charts hinzufügen: Die neue Schaltfläche „Alle“ steht neben der Chart-Anzahl im Indikatorfenster und in den Indikatorvorlagen. Ein weiterer Klick wählt wieder nur den aktuellen Chart.",
+            "es": "Añade un indicador a todos los gráficos con un clic: el nuevo botón «Todos» está junto al número de gráficos en la ventana de indicadores y en las plantillas de indicadores. Otro clic vuelve a elegir solo el gráfico actual.",
+            "hi": "एक क्लिक से सभी चार्ट पर इंडिकेटर जोड़ें: इंडिकेटर विंडो और इंडिकेटर टेम्पलेट में चार्ट की संख्या के पास सभी चार्ट चुनने का नया बटन है। दोबारा क्लिक करने पर फिर से केवल मौजूदा चार्ट चुना जाता है।",
+            "pl": "Dodaj wskaźnik do wszystkich wykresów jednym kliknięciem: nowy przycisk wyboru wszystkich wykresów znajduje się obok ich liczby w oknie wskaźników i w szablonach wskaźników. Kolejne kliknięcie wybiera znów tylko bieżący wykres.",
+            "ru": "Добавляйте индикатор на все графики одним щелчком: новая кнопка выбора всех графиков находится рядом с их числом в окне индикаторов и в шаблонах индикаторов. Повторный щелчок снова выбирает только текущий график.",
+            "zh": "一键将指标添加到所有图表：指标窗口和指标模板中的图表数量旁新增了选择全部图表的按钮。再次点击即可恢复为仅选择当前图表。",
+            "zh-Hant": "一鍵將指標新增到所有圖表：指標視窗和指標範本中的圖表數量旁新增了選擇全部圖表的按鈕。再按一次即可恢復為僅選擇目前圖表。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "Live data sources on your own computer or network stay connected when a proxy or DNS setting changes.",
+            "de": "Live-Datenquellen auf dem eigenen Computer oder im eigenen Netzwerk bleiben verbunden, wenn sich eine Proxy- oder DNS-Einstellung ändert.",
+            "es": "Las fuentes de datos en vivo de tu propio equipo o red siguen conectadas cuando cambia un ajuste de proxy o DNS.",
+            "hi": "प्रॉक्सी या DNS सेटिंग बदलने पर आपके अपने कंप्यूटर या नेटवर्क के लाइव डेटा स्रोत जुड़े रहते हैं।",
+            "pl": "Źródła danych na żywo na Twoim komputerze lub w Twojej sieci pozostają połączone po zmianie ustawień proxy lub DNS.",
+            "ru": "Источники данных в реальном времени на вашем компьютере или в вашей сети остаются подключёнными при изменении настроек прокси или DNS.",
+            "zh": "更改代理或 DNS 设置时，您自己电脑或网络上的实时数据源会保持连接。",
+            "zh-Hant": "變更代理或 DNS 設定時，您自己電腦或網路上的即時資料來源會保持連線。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.0",
       "date": "2026-12-28",
       "changes": [
