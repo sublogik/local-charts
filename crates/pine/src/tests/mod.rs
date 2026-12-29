@@ -28,6 +28,8 @@ mod margin;
 #[cfg(test)]
 mod matrix_for_in;
 #[cfg(test)]
+mod nesting;
+#[cfg(test)]
 mod random_scripts;
 #[cfg(test)]
 mod recent_bars;
