@@ -184,8 +184,14 @@ function Start-Step($Step) {
     Say "$($Step.name): started"
     $Step.watch = [Diagnostics.Stopwatch]::StartNew()
     $quoted = $Step.arguments | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }
-    $Step.process = Start-Process -FilePath $Step.program -ArgumentList $quoted -WorkingDirectory $checkout -PassThru -NoNewWindow `
-        -RedirectStandardOutput $Step.log -RedirectStandardError $Step.errors -Environment $Step.environment
+    # What is started inherits it.
+    $self = [Diagnostics.Process]::GetCurrentProcess()
+    $usual = $self.PriorityClass
+    try {
+        if ($Step.priority) { $self.PriorityClass = $Step.priority }
+        $Step.process = Start-Process -FilePath $Step.program -ArgumentList $quoted -WorkingDirectory $checkout -PassThru -NoNewWindow `
+            -RedirectStandardOutput $Step.log -RedirectStandardError $Step.errors -Environment $Step.environment
+    } finally { $self.PriorityClass = $usual }
     $null = $Step.process.Handle # keeps the exit code readable
 }
 
@@ -447,7 +453,8 @@ try {
             }
         },
         @{
-            name = 'build'; after = @(); when = $testsCompiled; proven = [bool]$buildProof; environment = $clean
+            # Behind the tests, which run below normal: many of them wait for each other with a limit.
+            name = 'build'; priority = 'Idle'; after = @(); when = $testsCompiled; proven = [bool]$buildProof; environment = $clean
             program = $pwsh; arguments = @('-NoProfile', '-File', (Join-Path $checkout 'Build-LocalCharts.ps1'), '-Share', '-Jobs', "$Jobs")
             finish = {
                 Confirm-Checkout
