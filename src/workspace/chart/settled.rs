@@ -1,10 +1,9 @@
 //! What a chart shows of its connection. A link that comes and goes many times a minute changes the
 //! answer to every request, and a chart that showed each of them would flicker: loading, an error,
 //! loading again, a mark on and off. The chart shows a settled state instead. Nothing here holds
-//! back candles or prices, and alerts and scripts read the chart's real state, not this one.
+//! back a request, candles or prices, and alerts and scripts read the chart's real state, not this one.
 
 use super::Chart;
-use crate::service::chart_series::Reload;
 use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market_core::DataSource;
 use std::time::{Duration, Instant};
@@ -17,11 +16,6 @@ const MOST_CALM: Duration = Duration::from_secs(32);
 const SOON: Duration = Duration::from_secs(60);
 /// How long a chart with nothing to show goes on loading over failures that can pass.
 pub(super) const LASTING: Duration = Duration::from_secs(20);
-/// A link restored again within this long is unstable.
-const UNSTABLE: Duration = Duration::from_secs(30);
-/// The longest pause before a chart of an unstable link asks again.
-const MOST_PAUSE: Duration = Duration::from_secs(8);
-
 /// Whether a chart shows a mark whose cause can come and go.
 #[derive(Default)]
 pub(super) struct Mark {
@@ -33,6 +27,11 @@ pub(super) struct Mark {
 }
 
 impl Mark {
+    /// Whether the mark is still shown though its cause is gone.
+    pub(super) fn is_ending(&self) -> bool {
+        self.shown && self.differs.is_some()
+    }
+
     /// Whether to show the mark at `now`, `cause` being whether it is true. It comes once the cause
     /// has held for `after` and goes once it has been away for a moment, each time for longer where
     /// it soon came back.
@@ -65,7 +64,7 @@ impl Mark {
 #[derive(Default)]
 pub(super) struct Marks {
     pub(super) stale: Mark,
-    delayed: Mark,
+    pub(super) delayed: Mark,
     taken: Mark,
 }
 
@@ -74,26 +73,14 @@ pub(super) struct Marks {
 pub(super) struct Wait {
     /// When the first request went out.
     since: Option<Instant>,
-    /// Since when requests have failed as the last did.
+    /// Since when requests have failed in another way than the error shown.
     failing: Option<Instant>,
     /// The error the chart shows, once it shows one.
     shown: Option<ProviderError>,
     /// The person asked for the request that is out.
     asked: bool,
-}
-
-/// When a restored link has the chart ask again.
-#[derive(Default)]
-pub(super) struct Restores {
-    last: Option<Instant>,
-    /// How many came soon after the one before.
-    soon: u32,
-    due: Option<Instant>,
-}
-
-/// Whether the next attempt can answer though nothing changes in the app.
-fn can_pass(error: &ProviderError) -> bool {
-    error.is_transient() || matches!(error.kind, ErrorKind::Interrupted | ErrorKind::Transport(_))
+    /// When the link to the program was last up.
+    up: Option<Instant>,
 }
 
 fn is_like(one: &ProviderError, other: &ProviderError) -> bool {
@@ -108,17 +95,52 @@ impl Chart {
     }
 
     pub(super) fn wait_failed(&mut self, error: &ProviderError, now: Instant) {
-        self.misses = self.misses.saturating_add(1);
-        self.wait.asked = false;
-        if !self.error.as_ref().is_some_and(|last| is_like(last, error)) {
-            self.wait.failing = None;
+        // What the person did about the error shown was tried: it no longer tells the state.
+        if std::mem::take(&mut self.wait.asked) {
+            self.wait.shown = None;
         }
-        self.wait.failing.get_or_insert(now);
+        if self
+            .wait
+            .shown
+            .as_ref()
+            .is_some_and(|shown| is_like(shown, error))
+        {
+            self.wait.failing = None;
+        } else {
+            self.wait.failing.get_or_insert(now);
+        }
     }
 
     pub(super) fn wait_over(&mut self) {
-        self.misses = 0;
         self.wait = Wait::default();
+    }
+
+    pub(super) fn link_seen(&mut self, up: Option<Instant>) {
+        self.wait.up = self.wait.up.max(up);
+    }
+
+    /// The link came back and the request that was out is asked again. For a chart without candles
+    /// that is a failure, though its answer never came: it must not go on loading for good.
+    pub(super) fn answer_lost(&mut self, now: Instant) {
+        if self.inbox.is_some() && self.candles.is_empty() && self.error.is_none() {
+            let error = ProviderError::interrupted(self.source);
+            self.wait_failed(&error, now);
+            self.error = Some(error);
+        }
+    }
+
+    /// Whether `error` may be gone with an attempt that is made soon. A program that is not there
+    /// or not signed in is one for the person, unless its link was up a moment ago.
+    fn can_pass(&self, error: &ProviderError, now: Instant) -> bool {
+        let passes = match error.kind {
+            ErrorKind::Interrupted => true,
+            ErrorKind::NotListening | ErrorKind::SignedOut => self
+                .wait
+                .up
+                .is_some_and(|up| now.saturating_duration_since(up) < LASTING),
+            _ => error.is_transient(),
+        };
+        passes && (self.loading || self.refresh_after(crate::clock::now_ms()) < LASTING)
     }
 
     /// The person asked for the candles again.
@@ -130,6 +152,7 @@ impl Chart {
     /// not waiting. A refresh is no wait: a market that answered with no candles has answered,
     /// however often it is asked again. The requests that follow a failure go on with the same
     /// wait, and a change of market or timeframe begins another.
+    #[cfg(test)]
     pub(in crate::workspace) fn awaited_for(&self) -> Option<Duration> {
         self.awaited_at(Instant::now())
     }
@@ -162,13 +185,14 @@ impl Chart {
         let lasted = |since: Option<Instant>| {
             since.is_none_or(|since| now.saturating_duration_since(since) >= LASTING)
         };
-        let replaces = !can_pass(error)
+        let replaces = !self.can_pass(error, now)
             || match &self.wait.shown {
                 Some(shown) => is_like(shown, error) || lasted(self.wait.failing),
                 None => lasted(self.wait.since),
             };
         if replaces && self.wait.shown.as_ref() != Some(error) {
             self.wait.shown = Some(error.clone());
+            self.wait.failing = None;
         }
         if self.wait.shown.is_none() {
             return (None, waited);
@@ -197,44 +221,6 @@ impl Chart {
             .set_feed_delay(delayed.then(|| crate::service::ibkr::delay_of(market)));
         let taken = self.marks.taken.show(taken, Duration::ZERO, now);
         self.chart.set_feed_taken(taken);
-    }
-
-    /// Plans the reload for a link restored at `since`. The first goes out at once. On a link that
-    /// keeps dropping they wait ever longer, and not all charts ask in the same moment.
-    pub(super) fn plan_restore(&mut self, since: Instant) {
-        let restores = &mut self.restores;
-        if restores.last == Some(since) {
-            return;
-        }
-        let soon = restores
-            .last
-            .replace(since)
-            .is_some_and(|last| since.saturating_duration_since(last) < UNSTABLE);
-        restores.soon = if soon { restores.soon + 1 } else { 0 };
-        if soon && restores.due.is_none() {
-            let pause = (Duration::from_millis(500) * (1 << restores.soon.min(4))).min(MOST_PAUSE);
-            let spread = Duration::from_millis(self.id % 10 * 120);
-            restores.due = Some(since + pause + spread);
-        }
-    }
-
-    /// Whether the reload that is asked for may go out.
-    pub(super) fn reload_is_due(&self, now: Instant) -> bool {
-        match self.reload {
-            Some(Reload::Restored(_)) => self.restores.due.is_none_or(|due| now >= due),
-            reload => reload.is_some(),
-        }
-    }
-
-    pub(super) fn reload_sent(&mut self) {
-        self.restores.due = None;
-    }
-
-    /// The pause before a chart of the Gateway asks again after its last failures, 20 seconds at
-    /// the most. A restored link does not wait for it.
-    pub(super) fn retry_pause(&self, cadence: Duration) -> Duration {
-        let twice = self.misses.saturating_sub(1).min(2);
-        cadence * (1 << twice) + Duration::from_millis(u64::from(twice) * (self.id % 10) * 60)
     }
 }
 
@@ -291,6 +277,7 @@ mod tests {
             let link = ChartLink {
                 offline: is_down(ms),
                 restored: restored.map(|n| at((n - 1) * cycle + down)),
+                up: (!is_down(ms)).then_some(now),
             };
             chart.observe_ibkr(link, 1_000 + ms as i64);
             if chart.inbox.is_none() {
@@ -319,6 +306,7 @@ mod tests {
                         opening: None,
                         borrowed: false,
                         provided_ms: 1_000 + ms as i64,
+                        stale: false,
                     })
                 };
                 sender.send(answer).unwrap();
@@ -326,7 +314,8 @@ mod tests {
                 chart.receive_fetch_at(Timeframe::MINUTE_1, now);
             }
             let due = if chart.reload.is_some() {
-                chart.reload_is_due(now)
+                // A restored link is asked in the same moment.
+                true
             } else {
                 let pause = chart.refresh_after(crate::clock::now_ms());
                 chart.history_pending || now.saturating_duration_since(chart.last_fetch) >= pause
@@ -335,7 +324,6 @@ mod tests {
                 // As `Chart::fetch`, with the answer above for the worker's.
                 chart.history_pending = false;
                 chart.reload = None;
-                chart.reload_sent();
                 chart.wait_begins(now);
                 let (sender, receiver) = mpsc::channel();
                 chart.inbox = Some(receiver);
@@ -406,10 +394,20 @@ mod tests {
         assert_eq!(chart.shown_state(after(23)).1, None);
         chart.retry_asked();
         assert!(chart.shown_state(after(23)).1.is_some());
-        // Another passing failure takes its place only when it has lasted too.
+        chart.wait.asked = false;
+        // Other passing failures take its place only when they have lasted too, though they take
+        // turns.
+        chart.link_seen(Some(after(24)));
         fail(&mut chart, ErrorKind::NotListening, after(24));
         assert_eq!(kind(&mut chart, after(25)), Some(ErrorKind::Interrupted));
+        fail(&mut chart, ErrorKind::RateLimited, after(35));
+        chart.link_seen(Some(after(43)));
+        fail(&mut chart, ErrorKind::NotListening, after(43));
         assert_eq!(kind(&mut chart, after(45)), Some(ErrorKind::NotListening));
+        // What the person tried again is told as it is now.
+        chart.retry_asked();
+        fail(&mut chart, ErrorKind::RateLimited, after(46));
+        assert_eq!(kind(&mut chart, after(46)), Some(ErrorKind::RateLimited));
         fail(&mut chart, ErrorKind::UnknownSymbol, after(46));
         assert_eq!(kind(&mut chart, after(46)), Some(ErrorKind::UnknownSymbol));
 
@@ -419,38 +417,70 @@ mod tests {
     }
 
     #[test]
-    fn charts_of_an_unstable_link_ask_again_ever_later_and_not_all_at_once() {
-        let began = Instant::now();
-        let mut charts: Vec<_> = (0..8)
-            .map(|id| Chart::blank(id, SYMBOL, DataSource::Ibkr))
-            .collect();
-        let mut waits = Vec::new();
-        for nth in 0..5 {
-            let since = began + Duration::from_secs(10 * nth);
-            let dues: Vec<_> = charts
-                .iter_mut()
-                .map(|chart| {
-                    chart.plan_restore(since);
-                    chart.reload = Some(Reload::Restored(since));
-                    let due = (0..200)
-                        .map(|tenth| since + FRAME * tenth)
-                        .find(|now| chart.reload_is_due(*now))
-                        .unwrap();
-                    chart.reload_sent();
-                    due - since
-                })
-                .collect();
-            if nth > 0 {
-                assert!(dues.iter().collect::<std::collections::HashSet<_>>().len() > 4);
-            }
-            waits.push(dues[0]);
+    fn what_the_person_has_to_act_on_is_drawn_at_once() {
+        use local_charts_market::ports::http;
+        let now = Instant::now();
+        let shown = |symbol: &str, source, kind: ErrorKind, up| {
+            let mut chart = Chart::blank(1, symbol, source);
+            let error = ProviderError::new(source, kind);
+            chart.link_seen(up);
+            chart.wait_begins(now);
+            chart.wait_failed(&error, now);
+            chart.error = Some(error);
+            chart.shown_state(now).0.is_some()
+        };
+        for kind in [ErrorKind::NotListening, ErrorKind::SignedOut] {
+            // The program is not there, or was there a moment ago.
+            assert!(shown(SYMBOL, DataSource::Ibkr, kind.clone(), None));
+            assert!(!shown(SYMBOL, DataSource::Ibkr, kind, Some(now)));
         }
-        assert_eq!(
-            waits[0],
-            Duration::ZERO,
-            "the first restore is acted on at once"
-        );
-        assert!(waits.is_sorted() && waits[4] <= MOST_PAUSE, "{waits:?}");
-        assert!(waits[4] > waits[1]);
+        let status = |code| ErrorKind::Transport(http::Error::Status(code));
+        assert!(shown("BTCUSDT", DataSource::Binance, status(404), None));
+        assert!(!shown("BTCUSDT", DataSource::Binance, status(503), None));
+        // The next attempt is far away: it is not loading.
+        let rationed = ErrorKind::RateLimited;
+        assert!(shown("bitcoin", DataSource::CoinGecko, rationed, None));
+    }
+
+    #[test]
+    fn a_first_answer_that_a_flapping_link_always_takes_ends_in_an_error() {
+        let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
+        let began = Instant::now() + Duration::from_secs(1);
+        for second in 0..25 {
+            let now = began + Duration::from_secs(second);
+            let link = ChartLink {
+                offline: false,
+                restored: Some(now),
+                up: Some(now),
+            };
+            chart.observe_ibkr(link, 1_000);
+            assert!(chart.inbox.is_none() && chart.refresh_due());
+            chart.reload = None;
+            chart.wait_begins(now);
+            chart.inbox = Some(mpsc::channel().1);
+            chart.last_fetch = now;
+            let drawn = chart.shown_state(now);
+            assert_eq!(drawn.0.is_some(), second >= 20, "{second}: {drawn:?}");
+        }
+    }
+
+    #[test]
+    fn a_reload_lets_older_candles_be_asked_for_again() {
+        let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
+        chart.candles = candles(40);
+        chart.older.started();
+        chart.older_inbox = Some(crate::workspace::chart::OlderRequest {
+            receiver: mpsc::channel().1,
+            source: DataSource::Ibkr,
+            symbol: SYMBOL.into(),
+            session: Default::default(),
+            timeframe: Timeframe::MINUTE_1,
+        });
+        let link = ChartLink {
+            restored: Some(Instant::now() + Duration::from_secs(1)),
+            ..ChartLink::default()
+        };
+        chart.observe_ibkr(link, 1_000);
+        assert!(!chart.older.is_loading());
     }
 }

@@ -24,7 +24,9 @@ impl Chart {
             return;
         }
         self.inbox = None;
-        self.older_inbox = None;
+        if self.older_inbox.take().is_some() {
+            self.older.abandoned();
+        }
         self.fetch_generation
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         self.loading = false;
@@ -35,13 +37,14 @@ impl Chart {
         if self.source != DataSource::Ibkr || !self.is_market() {
             return;
         }
+        self.link_seen(link.up);
         if link.offline {
             self.series_gap_since_ms.get_or_insert(now_ms);
         } else if let Some(since) = link.restored
             && self.last_fetch < since
         {
-            self.plan_restore(since);
             if !matches!(self.reload, Some(Reload::Manual(_))) {
+                self.answer_lost(Instant::now());
                 self.request_reload(Reload::Restored(since));
             }
             // No cached price or delayed pre-reconnect answer can bridge
@@ -756,11 +759,11 @@ mod tests {
         let mut other = Chart::blank(10, "YAHOO", DataSource::Yahoo);
         let offline = service::ibkr::ChartLink {
             offline: true,
-            restored: None,
+            ..Default::default()
         };
         let restored = service::ibkr::ChartLink {
-            offline: false,
             restored: Some(Instant::now()),
+            ..Default::default()
         };
         for c in &mut charts {
             c.candles = vec![candle(0, 45.0)];
@@ -868,6 +871,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: crate::clock::now_ms(),
+                stale: false,
             }))
             .expect("send");
         chart.inbox = Some(receiver);
@@ -1364,6 +1368,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: crate::clock::now_ms(),
+                stale: false,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -1430,6 +1435,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: crate::clock::now_ms(),
+                stale: false,
             }))
             .unwrap();
         chart.inbox = Some(receiver);

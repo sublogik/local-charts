@@ -101,11 +101,14 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
     fake.set_now(MIDSESSION / 1_000);
     let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
     let ask = newest(Timeframe::MINUTE_5);
-    let stale = || gateway.stale_bars(MES, Timeframe::MINUTE_5);
+    let stale = || {
+        let age = gateway.bars_age(MES, Some(Timeframe::MINUTE_5), std::time::Instant::now());
+        age.filter(|(_, stale)| *stale).map(|(age, _)| age)
+    };
     let held = gateway.bars(&ask).unwrap();
     assert_eq!(stale(), None);
 
-    fake.options().refuse_market_data = true;
+    fake.options().refuse_history = Some((162, "the farm is resting"));
     NOW.fetch_add(40_000, Ordering::SeqCst);
     fake.set_now(MIDSESSION / 1_000 + 40);
     assert_eq!(gateway.bars(&ask).unwrap(), held);
@@ -121,7 +124,11 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
     });
     assert!(matches!(deeper, Err(Error::Refused { .. })), "{deeper:?}");
 
-    fake.options().refuse_market_data = false;
+    // An answer the person has to act on is one, though there are bars.
+    NOW.fetch_add(6_000, Ordering::SeqCst);
+    fake.options().refuse_history = Some((162, "No market data permissions for CME"));
+    assert!(matches!(gateway.bars(&ask), Err(Error::Refused { .. })));
+    fake.options().refuse_history = None;
     NOW.fetch_add(60_000, Ordering::SeqCst);
     fake.set_now(MIDSESSION / 1_000 + 100);
     let caught_up = gateway.bars(&ask).unwrap();

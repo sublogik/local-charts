@@ -253,10 +253,15 @@ impl IbkrGateway {
         }
     }
 
-    /// How old the newest bars of a series are when they are served on after a refresh that failed.
-    pub(crate) fn stale_bars(&self, symbol: &str, length: Timeframe) -> Option<Duration> {
+    /// See [`TwsGateway::bars_age`](super::gateway::TwsGateway::bars_age).
+    pub(crate) fn bars_age(
+        &self,
+        symbol: &str,
+        length: Option<Timeframe>,
+        since: Instant,
+    ) -> Option<(Duration, bool)> {
         match self.road() {
-            Road::Tws => self.0.tws.stale_bars(symbol, length),
+            Road::Tws => self.0.tws.bars_age(symbol, length, since),
             Road::Desktop => None,
         }
     }

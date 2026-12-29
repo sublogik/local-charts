@@ -88,7 +88,6 @@ impl OlderHistory {
     }
 
     /// Whether a request is out.
-    #[cfg(test)]
     pub fn is_loading(&self) -> bool {
         self.in_flight
     }
@@ -138,6 +137,79 @@ pub fn refresh_count(source: DataSource, symbol: &str, held: usize, newest: u32)
 /// The open time before which a page is wanted: the oldest candle held.
 pub fn page_end(held: &[Kline]) -> Option<i64> {
     held.first().map(|candle| candle.open_time)
+}
+
+/// Candles compared to tell whether two answers are of the same series.
+const COMPARED: usize = 10;
+
+/// [`page_end`] of a market that may [roll](DataSource::rolls): some candles later, so that the
+/// page can be compared with what is held ([`prepend_page`]).
+pub fn page_end_of(source: DataSource, symbol: &str, held: &[Kline]) -> Option<i64> {
+    if source.rolls(symbol) {
+        // The two newest may still change.
+        let later = held.len().saturating_sub(3).min(COMPARED);
+        return held.get(later).map(|candle| candle.open_time);
+    }
+    page_end(held)
+}
+
+/// Whether `other` has the prices of `held` where it begins to cover it. A roll restates every
+/// candle, so what lies before the ones compared goes with `other` only if they agree. The first of
+/// `other` may be cut short, and the two newest held may have come from a live price.
+fn agrees(held: &[Kline], other: &[Kline]) -> bool {
+    let settled = &held[..held.len().saturating_sub(2)];
+    let prices = |candle: &Kline| [candle.open, candle.high, candle.low, candle.close];
+    let mut compared = 0;
+    for candle in other.iter().skip(1) {
+        let Ok(at) = settled.binary_search_by_key(&candle.open_time, |held| held.open_time) else {
+            continue;
+        };
+        if prices(&settled[at]) != prices(candle) {
+            return false;
+        }
+        compared += 1;
+        if compared == COMPARED {
+            break;
+        }
+    }
+    compared > 0
+}
+
+/// [`prepend`] of a page that was asked for up to [`page_end_of`]. `None` when the page is of a
+/// series whose prices were restated since `held` was read: it does not go in front of it, and the
+/// next refresh starts the series again.
+pub fn prepend_page(
+    source: DataSource,
+    symbol: &str,
+    held: &mut Vec<Kline>,
+    page: Vec<Kline>,
+) -> Option<usize> {
+    if source.rolls(symbol) && !page.is_empty() && !held.is_empty() && !agrees(held, &page) {
+        return None;
+    }
+    Some(prepend(held, page))
+}
+
+/// [`refreshed`] of the market `symbol`, which starts again where its prices were restated.
+pub fn refreshed_of(
+    source: DataSource,
+    symbol: &str,
+    held: &[Kline],
+    fresh: Vec<Kline>,
+    rewritten: bool,
+) -> Refreshed {
+    let older = |first: &Kline| held.partition_point(|c| c.open_time < first.open_time) > 0;
+    if !rewritten
+        && source.rolls(symbol)
+        && fresh.first().is_some_and(older)
+        && !agrees(held, &fresh)
+    {
+        return Refreshed {
+            candles: fresh,
+            restarted: true,
+        };
+    }
+    refreshed(source, held, fresh, rewritten)
 }
 
 /// Puts `page` in front of `held`, dropping what `held` already has and anything out of order.

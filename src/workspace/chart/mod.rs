@@ -12,6 +12,8 @@ pub(in crate::workspace) mod listing;
 pub(in crate::workspace) mod live;
 pub(in crate::workspace) mod market_state;
 pub(in crate::workspace) mod price;
+#[cfg(test)]
+mod roll_tests;
 mod scope;
 pub(in crate::workspace) mod session;
 pub(in crate::workspace) mod settings;
@@ -164,9 +166,6 @@ pub(super) struct Chart {
     /// What is shown of an unstable connection ([`settled`]).
     marks: settled::Marks,
     wait: settled::Wait,
-    restores: settled::Restores,
-    /// How many fetches failed in a row.
-    misses: u32,
     /// Whether the provider's latest quote says the market is trading, asked for the sources
     /// that publish no hours ([`market_state`]).
     said_open: bool,
@@ -225,6 +224,8 @@ pub(super) struct Fetched {
     /// When the provider gave the candles, read as the answer reaches the worker (see
     /// [`service::LiveCandles::age`]): a tab that is not drawn may collect it much later.
     provided_ms: i64,
+    /// See [`service::LiveCandles::stale`].
+    stale: bool,
 }
 
 impl Fetched {
@@ -245,6 +246,7 @@ impl Fetched {
         Ok(Self {
             borrowed,
             provided_ms: crate::clock::now_ms(),
+            stale: false,
             candles,
             bars: Vec::new(),
             series: histories,
@@ -308,8 +310,6 @@ impl Chart {
             series_gap_since_ms: None,
             marks: settled::Marks::default(),
             wait: settled::Wait::default(),
-            restores: settled::Restores::default(),
-            misses: 0,
             said_open: false,
             live: None,
             live_fold: LiveFold::default(),
@@ -600,7 +600,6 @@ impl Chart {
         }
         self.history_pending = false;
         let reload = self.reload.take();
-        self.reload_sent();
         self.wait_begins(Instant::now());
         let (sender, receiver) = mpsc::channel();
         let symbol = self.symbol.clone();
@@ -671,6 +670,7 @@ impl Chart {
                     opening,
                     borrowed: false,
                     provided_ms: crate::clock::now_ms() - live.age.as_millis() as i64,
+                    stale: live.stale,
                 })
             } else {
                 Fetched::from_choices(
@@ -760,8 +760,6 @@ impl Chart {
             // requests are rationed it is left alone rather than spending them on retries.
             return if is_rationed(self.source, &self.symbol) {
                 cadence.max(SLOW_RETRY_INTERVAL)
-            } else if self.source == DataSource::Ibkr {
-                self.retry_pause(cadence)
             } else {
                 cadence
             };
@@ -826,7 +824,11 @@ impl Chart {
             session: self.shown_session,
             newest: self.candles.last(),
             now_ms,
-            delay: self.chart.shown_delay(&self.symbol, self.source),
+            // The bars are current again before the mark goes.
+            delay: self
+                .chart
+                .shown_delay(&self.symbol, self.source)
+                .filter(|_| !self.marks.delayed.is_ending()),
             data_age_ms: self.last_data_ms.and_then(|at| now_ms.checked_sub(at)),
             refresh_ms: self.refresh_cadence().as_millis() as i64,
             replay,
@@ -846,7 +848,7 @@ impl Chart {
     /// change. The market and the timeframe are fetched when they change, whatever this says.
     pub(super) fn refresh_due(&self) -> bool {
         if self.reload.is_some() {
-            return self.is_market() && self.inbox.is_none() && self.reload_is_due(Instant::now());
+            return self.is_market() && self.inbox.is_none();
         }
         self.is_market()
             && self.inbox.is_none()
@@ -956,7 +958,8 @@ impl Chart {
         {
             return;
         }
-        let Some(end) = market::history::page_end(&self.candles) else {
+        let Some(end) = market::history::page_end_of(self.source, &self.symbol, &self.candles)
+        else {
             return;
         };
         // Near the oldest candle, ahead of the user once, while the scripts on the chart have
@@ -1026,8 +1029,15 @@ impl Chart {
         }
         match result {
             Ok(page) => {
-                let added = market::history::prepend(&mut self.candles, page);
-                self.older.arrived(added);
+                match market::history::prepend_page(
+                    self.source,
+                    &self.symbol,
+                    &mut self.candles,
+                    page,
+                ) {
+                    Some(added) => self.older.arrived(added),
+                    None => self.older.failed(Instant::now()),
+                }
             }
             Err(error)
                 if matches!(
@@ -1087,8 +1097,13 @@ impl Chart {
                 // merged, whatever lies before it would keep its holes.
                 let rewritten = self.data_version.restated != self.candles_restated
                     || self.partial == Some(Opening::DaySession);
-                let refreshed =
-                    market::history::refreshed(self.source, &self.candles, fresh, rewritten);
+                let refreshed = market::history::refreshed_of(
+                    self.source,
+                    &self.symbol,
+                    &self.candles,
+                    fresh,
+                    rewritten,
+                );
                 if refreshed.restarted || rewritten {
                     self.reset_history();
                 } else if rewritten {
@@ -1110,20 +1125,25 @@ impl Chart {
                 }
                 // A REST snapshot accounts for the candles a reconnect missed only if it was
                 // asked for after the stream broke: an older request can still be answered with
-                // candles that stop short of the break.
+                // candles that stop short of the break. An answer from what is held is no newer
+                // than the provider gave it, and one that a failed refresh left there is a gap.
+                let as_of_ms = self.fetch_began_ms.min(fetched.provided_ms);
                 if self
                     .series_gap_since_ms
-                    .is_some_and(|broke| self.fetch_began_ms > broke)
+                    .is_some_and(|broke| as_of_ms > broke)
                 {
                     self.series_gap_since_ms = None;
                 }
-                // An answer from what is held is no newer than the provider gave it.
-                self.data_as_of_ms = self
-                    .data_as_of_ms
-                    .max(Some(self.fetch_began_ms.min(fetched.provided_ms)));
+                if fetched.stale {
+                    self.series_gap_since_ms.get_or_insert(as_of_ms);
+                }
+                self.data_as_of_ms = self.data_as_of_ms.max(Some(as_of_ms));
                 let now_ms = crate::clock::now_ms();
                 self.note_arrival(timeframe, now_ms);
                 self.provided_ms = Some(fetched.provided_ms);
+                if fetched.stale {
+                    self.last_data_ms = Some(as_of_ms);
+                }
             }
             Err(error) => {
                 // The user's data was cleared or replaced by nothing: what was drawn is gone.
@@ -1468,6 +1488,7 @@ mod tests {
                     opening: Some(opening),
                     borrowed: false,
                     provided_ms: crate::clock::now_ms(),
+                    stale: false,
                 }))
                 .unwrap();
             chart.inbox = Some(receiver);
@@ -1499,6 +1520,7 @@ mod tests {
                     opening,
                     borrowed: false,
                     provided_ms: crate::clock::now_ms(),
+                    stale: false,
                 }))
                 .unwrap();
             chart.inbox = Some(receiver);
@@ -1584,6 +1606,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: crate::clock::now_ms(),
+                stale: false,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -1772,6 +1795,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: crate::clock::now_ms(),
+                stale: false,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -1792,6 +1816,7 @@ mod tests {
                 opening: None,
                 borrowed: false,
                 provided_ms: given_ms,
+                stale: false,
             }))
             .unwrap();
         chart.inbox = Some(receiver);
@@ -1884,6 +1909,7 @@ mod tests {
             opening: None,
             borrowed: false,
             provided_ms: crate::clock::now_ms(),
+            stale: false,
         });
         sender.send(fetched).expect("the chart holds the receiver");
         chart.inbox = Some(receiver);

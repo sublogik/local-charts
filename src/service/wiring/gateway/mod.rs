@@ -72,36 +72,6 @@ pub fn configure(connection: Connection) -> bool {
     config::set(connection)
 }
 
-/// A connection that is lost within this long of being made is unstable.
-const UNSTABLE: Duration = Duration::from_secs(15);
-
-/// How often in a row a connection was made soon after the one before it.
-#[derive(Default)]
-struct Reconnects {
-    made: Option<Instant>,
-    soon: u32,
-}
-
-impl Reconnects {
-    fn made(&mut self, now: Instant) {
-        let soon = self
-            .made
-            .replace(now)
-            .is_some_and(|last| now.saturating_duration_since(last) < UNSTABLE);
-        self.soon = if soon { self.soon + 1 } else { 0 };
-    }
-
-    /// Whether to leave the program alone for now: it takes connections and drops them again. One
-    /// loss is followed by a new connection at once, more of them by ever longer pauses.
-    fn waits(&self, now: Instant) -> bool {
-        let pause = Duration::from_millis(500) * (1 << self.soon.min(4));
-        self.soon > 0
-            && self
-                .made
-                .is_some_and(|last| now.saturating_duration_since(last) < pause)
-    }
-}
-
 enum Link {
     Idle,
     Up {
@@ -134,7 +104,6 @@ pub struct TwsGateway {
     /// A connection fixed for this gateway, which the setting does not change (tests).
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
-    reconnects: Mutex<Reconnects>,
     watch: recovery::Watch,
     taken: recovery::Taken,
     symbol_search: Mutex<lookup::Search>,
@@ -192,18 +161,29 @@ impl TwsGateway {
         self.reset();
     }
 
-    /// How old the newest bars of a series without a stream are, when they are served on because the
-    /// last refresh failed. `None` while they are current.
-    pub(crate) fn stale_bars(
+    /// How old the newest bars of a series are that were read since `since`, and whether that is
+    /// because a refresh failed. `length` is the one asked of the program, `None` for any. `None` for
+    /// a stream that is current.
+    pub(crate) fn bars_age(
         &self,
         symbol: &str,
-        length: local_charts_market_core::Timeframe,
-    ) -> Option<Duration> {
+        length: Option<local_charts_market_core::Timeframe>,
+        since: Instant,
+    ) -> Option<(Duration, bool)> {
         let ticker = local_charts_market::ports::gateway::ticker(symbol);
-        let age = self
-            .daily
-            .stale(&ticker, length, (self.patience.now_ms)())?;
-        Some(Duration::from_millis(age.unsigned_abs()))
+        if local_charts_market_core::DataSource::Ibkr.is_continuous_future(&ticker) {
+            return self
+                .daily
+                .age(&ticker, length, (self.patience.now_ms)(), since);
+        }
+        lock(&self.live)
+            .iter()
+            .filter(|((id, frame, _), _)| {
+                *id == ticker && length.is_none_or(|length| length == *frame)
+            })
+            .filter_map(|(_, live)| live.missing_for())
+            .max()
+            .map(|age| (age, true))
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -288,13 +268,8 @@ impl TwsGateway {
             self.reset();
         }
         *link = Some(Link::Idle);
-        if lock(&self.reconnects).waits(Instant::now()) {
-            self.watch.offline();
-            return Err(Error::Disconnected);
-        }
         match connect(&wanted, &self.messages) {
             Ok((client, address)) => {
-                lock(&self.reconnects).made(Instant::now());
                 self.meter.connected();
                 let client = Arc::new(client);
                 let stamp = Stamp::read(&client);
@@ -302,6 +277,8 @@ impl TwsGateway {
                     self.watch.offline();
                 } else if replacing {
                     self.watch.restored();
+                } else {
+                    self.watch.up();
                 }
                 *link = Some(Link::Up {
                     client: client.clone(),

@@ -958,13 +958,13 @@ fn history_around_the_clock(
 }
 
 /// [`history`] of a future on CME's clock: 18:00 New York to 17:00 the next day, Monday to Friday.
-/// `times` restates every price, as a series does at a contract roll.
+/// `options` tell how its prices are restated, as a series is at a contract roll.
 fn history_on_globex(
     stock: &Stock,
     size: i64,
     (end, now): (i64, i64),
     window: Window,
-    times: f64,
+    options: &Options,
 ) -> Vec<(bool, Candle)> {
     use local_charts_market_core::market::bucket::Grid;
     use local_charts_market_core::market::session::forex;
@@ -972,7 +972,13 @@ fn history_on_globex(
     let day_of = |at: i64| forex::trading_day((at - 3_600) * 1_000);
     let opens = |day: i64| forex::day_open_ms(day) / 1_000 + 3_600;
     let bar = |start: i64, length: i64, stamp: i64| {
-        let at = |secs: i64| price_at(stock.base, secs as f64) * times;
+        let times: f64 = options
+            .corrected
+            .iter()
+            .filter(|(from, to, _)| (*from..*to).contains(&start))
+            .map(|(.., times)| times)
+            .product();
+        let at = |secs: i64| price_at(stock.base, secs as f64) * times * options.restated;
         let (open, close) = (at(start), at((start + length).min(end)));
         let reach = stock.base * 0.0004 * ((start / MINUTE % 7) + 1) as f64;
         Candle {
@@ -1078,6 +1084,10 @@ pub struct Options {
     pub on_globex: bool,
     /// Every price of a future is this many times what it was: its series was restated.
     pub restated: f64,
+    /// The same of the bars from one second to another alone: they were corrected.
+    pub corrected: Vec<(i64, i64, f64)>,
+    /// Every history request is refused with this code and these words.
+    pub refuse_history: Option<(i32, &'static str)>,
     /// Stocks listed this many calendar days ago. A request that reaches more than a year behind
     /// the listing is answered after the delay given, or never when there is none.
     pub listed: HashMap<&'static str, (i64, Option<Duration>)>,
@@ -1113,6 +1123,8 @@ impl Default for Options {
             around_the_clock: false,
             on_globex: false,
             restated: 1.0,
+            corrected: Vec::new(),
+            refuse_history: None,
             listed: HashMap::new(),
             refuse_next: 0,
             no_lines_left: false,
@@ -1717,6 +1729,12 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     )?;
                     continue;
                 }
+                let refused = shared.options.lock().unwrap().refuse_history;
+                if let Some((code, words)) = refused {
+                    shared.note("refused", contract.symbol.clone().unwrap_or_default());
+                    send_error(&writer, &shared, req_id, code, words)?;
+                    continue;
+                }
                 let found = find(&contract);
                 let (Some(stock), Some(size), Some(window)) = (
                     found.first().copied(),
@@ -1758,7 +1776,7 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                 };
                 let bars = match window {
                     _ if options.on_globex && stock.sec_type == "FUT" => {
-                        history_on_globex(stock, size, (end, now), window, options.restated)
+                        history_on_globex(stock, size, (end, now), window, &options)
                     }
                     Window::Days(days) if options.around_the_clock && stock.sec_type == "STK" => {
                         let mut first = i64::MIN;

@@ -154,6 +154,8 @@ pub(super) struct Live {
     touched: std::sync::Mutex<Instant>,
     /// When the program last sent a bar.
     heard: std::sync::Mutex<Instant>,
+    /// Since when it has said nothing, once the program would not answer again.
+    missed: std::sync::Mutex<Option<Instant>>,
     stopped: AtomicBool,
     /// Shared subscription handle so `stop()` sends the TWS cancel frame and wakes `next_timeout`
     /// immediately without polling at a short interval.
@@ -180,6 +182,11 @@ impl Live {
         *touched = touched.checked_sub(by).unwrap();
     }
 
+    /// How old the bars are, where a newer answer was asked for in vain.
+    pub(super) fn missing_for(&self) -> Option<Duration> {
+        lock(&self.missed).map(|since| since.elapsed())
+    }
+
     fn usable_for(&self, count: usize) -> bool {
         !self.stopped.load(Ordering::Acquire) && self.held >= count
     }
@@ -192,6 +199,7 @@ impl Live {
 
     fn put(&self, bar: Bar) {
         *lock(&self.heard) = Instant::now();
+        *lock(&self.missed) = None;
         // EARLY keeps trading on the weekend. Filter before counting back from the
         // newest bar or Saturday can evict the whole of Friday from a short tail.
         // Non-US-equity listings (Globex futures, forex, 24/7 crypto) manage their own sessions.
@@ -659,7 +667,8 @@ fn newest(
         Err(Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost)
             if live.usable_for(request.count) =>
         {
-            *lock(&live.heard) = Instant::now();
+            let heard = std::mem::replace(&mut *lock(&live.heard), Instant::now());
+            lock(&live.missed).get_or_insert(heard);
             gateway.meter.reused();
             Ok(live.newest(request.count))
         }
@@ -706,6 +715,7 @@ fn ask(
             .is_none(),
         touched: std::sync::Mutex::new(Instant::now()),
         heard: std::sync::Mutex::new(Instant::now()),
+        missed: std::sync::Mutex::default(),
         stopped: AtomicBool::new(false),
         cancel: std::sync::Mutex::new(None),
     });
@@ -972,7 +982,11 @@ fn blank_end_history(
     };
     let continuous = contract.security_type == Some(SecurityType::ContinuousFuture);
     // Kept current with short reads of its newest bars, as no stream is to be had of it.
-    let trades = |at| is_trading_now(request.ticker, request.feed, at);
+    // The hours are known of the exchanges on CME's clock and Cboe's. Others are taken for open.
+    let timed = local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_some_and(
+        |listing| matches!(listing.exchange, "CME" | "CBOT" | "COMEX" | "NYMEX" | "CFE"),
+    );
+    let trades = |at| !timed || is_trading_now(request.ticker, request.feed, at);
     let tail = |count, _slot| read(tail_duration(request.length, count, request.feed), None);
     let renewal = daily::Renewal {
         trades: &trades,
