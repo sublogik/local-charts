@@ -4,9 +4,9 @@
 //!
 //! `LC_CHARTS` (10), `LC_LATENCY` and `LC_NIGHT` (ms a reply takes, 350), `LC_PHASES` (`open`),
 //! `LC_LIMIT` (seconds a phase may take, 100), `LC_SILENT` (how many symbols never answer for the
-//! years before they were listed, `LC_AGE` days ago (300); `LC_SILENT_MS` makes them slow instead), `LC_DIGEST` (Unix ms:
-//! prints a digest of every candle and study value before it) and `LC_VERBOSE` change a run. Each
-//! run needs a process of its own.
+//! years before they were listed, `LC_AGE` days ago (300); `LC_SILENT_MS` makes them slow instead),
+//! `LC_DIGEST` (Unix ms: prints a digest of every candle and study value before it, and from
+//! `LC_DIGEST_FROM` on) and `LC_VERBOSE` change a run. Each run needs a process of its own.
 //!
 //! `LC_SET=averages` opens intraday charts with nothing but the daily, weekly and monthly SMAs and
 //! the three EMAs, and tells when each has its longest average on the newest bar.
@@ -484,6 +484,25 @@ impl Desk {
             of_contract.iter().filter(|count| **count >= 6).count(),
             history.len() as f64 + (600.0 - watched).max(0.0) / 60.0 * last_minute as f64,
         );
+        // The desk's one weekly chart, whose oldest page the release repeats for ever.
+        let weekly = format!("{} ", NAMES[3]);
+        let others: Vec<&Request> = history
+            .iter()
+            .copied()
+            .filter(|r| !r.detail.starts_with(&weekly))
+            .collect();
+        let others_between = |from: f64, to: f64| {
+            let inside = others.iter().filter(|r| (from..to).contains(&secs(r)));
+            inside.count()
+        };
+        eprintln!(
+            "[{phase}] others: all_but_weekly={} all_but_weekly_60s={} all_but_weekly_ten_minutes={:.0}",
+            others.len(),
+            others_between(0.0, 60.0),
+            others.len() as f64
+                + (600.0 - watched).max(0.0) / 60.0
+                    * others_between((watched - 60.0).max(0.0), watched) as f64,
+        );
         eprintln!(
             "[{phase}] messages: peak_1s={} peak_2s={} peak_10s={} steps_after_a_long_page={}",
             peak(&sent, second),
@@ -509,8 +528,15 @@ impl Desk {
         }
         for (chart, runs) in self.workspace.charts.iter().zip(&self.runs) {
             let closed = chart.candles.partition_point(|c| c.close_time < until);
+            let from = knob("LC_DIGEST_FROM", 0) as i64;
+            let from = if from > 0 {
+                chart.candles.partition_point(|c| c.open_time < from)
+            } else {
+                0
+            };
+            let hashed = from.min(closed)..closed;
             let mut bars = DefaultHasher::new();
-            for candle in &chart.candles[..closed] {
+            for candle in &chart.candles[hashed.clone()] {
                 candle.open_time.hash(&mut bars);
                 for value in [
                     candle.open,
@@ -528,16 +554,17 @@ impl Desk {
                     continue;
                 };
                 for plot in &output.plots {
-                    for value in plot.values.iter().take(closed) {
+                    for value in plot.values.iter().take(closed).skip(from) {
                         value.map(f64::to_bits).hash(&mut values);
                         count += usize::from(value.is_some());
                     }
                 }
             }
             eprintln!(
-                "[digest] {} bars={closed} from={:?} {:016x} study_values={count} {:016x}",
+                "[digest] {} bars={} from={:?} {:016x} study_values={count} {:016x}",
                 chart.symbol,
-                chart.candles.first().map(|c| c.open_time),
+                hashed.len(),
+                chart.candles.get(hashed.start).map(|c| c.open_time),
                 bars.finish(),
                 values.finish()
             );

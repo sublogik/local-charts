@@ -2018,6 +2018,28 @@ fn a_notice_about_the_series_of_a_crypto_market_does_not_end_its_request() {
     );
 }
 
+/// The frame that closes a page tells where its window starts. In 1970 that is a number of eight
+/// digits, which the connection takes for a calendar date. The bars came before it and are whole.
+#[test]
+fn a_page_whose_window_starts_in_1970_keeps_all_its_bars() {
+    use local_charts_market_core::calendar::days_from_civil;
+    let (fake, gateway) = rig();
+    fake.options().around_the_clock = true;
+    let page = BarsRequest {
+        before_ms: Some(days_from_civil(1974, 5, 10) * 86_400_000),
+        ..newest("QAAD", Timeframe::DAY_1, 1_000)
+    };
+    let bars = gateway.bars(&page).unwrap();
+    let sent = fake.requests_of("sent-bars");
+    assert_eq!(bars.len(), 1_000);
+    // The window starts a few sessions before the first day asked for, still in 1970.
+    let more = sent[0].detail.parse::<i64>().unwrap() - 1_000;
+    let first = start_ms(&bars[0]) / 1_000;
+    let start = first - more * 2 * 86_400;
+    assert!(start >= 10_000_000 && first < 100_000_000, "{start}");
+    assert_ascending(&bars);
+}
+
 /// Only the queue decides what is sent: a page under way when the connection is lost is not sent
 /// again on the next one by the client library.
 #[test]
