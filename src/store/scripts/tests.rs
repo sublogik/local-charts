@@ -101,6 +101,7 @@ fn rename_duplicate_favorite_and_draft_round_trip() {
         source: "draft".into(),
         modified_at_ms: 5,
         based_on_revision_id: None,
+        saved_source: Some(script.source.clone()),
     };
     store.save_draft(&draft).unwrap();
     assert_eq!(store.draft(&script.id).unwrap(), Some(draft));
@@ -367,6 +368,7 @@ fn a_rescan_follows_another_stores_creates_and_renames_with_all_their_history() 
         source: "plot(low)".into(),
         modified_at_ms: 5,
         based_on_revision_id: saved.latest_revision_id.clone(),
+        saved_source: Some(saved.source.clone()),
     };
     other.save_draft(&draft).unwrap();
     for name in ["Second", "Renamed"] {

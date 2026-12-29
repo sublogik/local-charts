@@ -179,6 +179,7 @@ pub fn update_draft(
             source: source.to_owned(),
             modified_at_ms: crate::clock::now_ms(),
             based_on_revision_id: script.latest_revision_id.clone(),
+            saved_source: Some(script.source.clone()),
         })
         .map_err(store_error)?;
     Ok(edit_result(

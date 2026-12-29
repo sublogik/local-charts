@@ -153,6 +153,7 @@ impl EditorState {
         }
     }
 
+    #[cfg(test)]
     pub fn has_pending_draft(&self) -> bool {
         self.last_edit.is_some()
     }

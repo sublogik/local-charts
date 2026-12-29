@@ -1379,8 +1379,12 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   - **Unsaved typing is never overwritten**: banner offers *Reload from disk* (undoable) or *Keep my
     version* (`rebase_saved`: typing stays, file text becomes the saved baseline, so a later Save
     overwrites on purpose); Save held while open.
-  - **Saving checked at the store**: `save_open` uses `ScriptStore::save_if_unchanged(id, source,
-    saved_source)`; a file rewritten since the last look is never silently overwritten (next look
+  - **Missing file**. Close a clean editor. Keep unsaved text open and write its draft immediately.
+    Pine Studio can reopen these drafts after a restart. Only Save recreates the file, preserving
+    its script id. Discard forgets the draft and leaves any moved file alone. A failed draft write
+    blocks switching scripts.
+  - **Saving checked at the store**: `save_editor` and `save_if_unchanged` compare the file with
+    the editor's saved text. A file rewritten since the last look is never silently overwritten (next look
     asks at once, `Watch::force`). Equality ignores a missing final newline (`external::same_text`).
   - Not covered: chart instances keep their added source (as after any Save); outside edits make no
     revision; drafts of non-open scripts are unprotected from outside edits.

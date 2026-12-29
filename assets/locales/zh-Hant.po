@@ -24542,6 +24542,14 @@ msgid "{name} background"
 msgstr "{name} 背景"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "在腳本檔案夾中找不到 {name}"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "儲存即可用你的變更重新建立檔案，也可以放棄變更。"
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} 已在應用程式外被變更"
 

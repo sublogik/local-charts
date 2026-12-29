@@ -23610,6 +23610,14 @@ msgid "{name} background"
 msgstr "Фон {name}"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "В папке скриптов нет файла {name}"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "Сохраните изменения, чтобы создать файл заново, или отмените их."
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} изменён вне приложения"
 

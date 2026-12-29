@@ -1,5 +1,7 @@
 use super::migrate_swift::parse_swift_index;
 use super::*;
+use crate::clock::now_ms;
+use crate::model::pine::script::ScriptDraft;
 use crate::store::Store;
 use crate::store::indicator_picker::PickerPlace;
 use crate::ui::render_tests::{Screen, gallery_dir};
@@ -371,6 +373,56 @@ fn cancel_keeps_the_edits_and_the_window() {
 }
 
 #[test]
+fn switching_scripts_cannot_discard_typing_when_the_draft_cannot_be_written() {
+    let (mut manager, root, first) = edited("blocked-draft");
+    let second = manager.scripts[1].id.clone();
+    let typed = manager.open_text(&first).unwrap();
+    let path = root.join("ScriptMetadata").join(&first).join("draft.json");
+    std::fs::create_dir_all(&path).unwrap();
+    manager.open_script(&second);
+    assert_eq!(manager.open_text(&first), Some(typed.clone()));
+    assert!(manager.error.is_some());
+    std::fs::remove_dir(&path).unwrap();
+    manager.open_script(&second);
+    assert!(manager.open_text(&second).is_some());
+    manager.open_script(&first);
+    assert_eq!(manager.open_text(&first), Some(typed));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_missing_scripts_draft_survives_switching_and_restarting_the_studio() {
+    let (mut manager, root, first) = edited("missing-restart");
+    let second = manager.scripts[1].id.clone();
+    let typed = manager.open_text(&first).unwrap();
+    let path = manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .file_path(&first)
+        .unwrap()
+        .unwrap();
+    std::fs::remove_file(&path).unwrap();
+    manager.refresh();
+    manager.open_script(&second);
+    assert!(manager.open_text(&second).is_some());
+    assert!(manager.unsaved_scripts().iter().any(|s| s.id == first));
+    let shared = manager.shared.clone();
+    drop(manager);
+    let store = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    let mut reopened = PineStudio::with_script_store(2, shared, Some(store));
+    reopened.first_load();
+    reopened.open_script(&first);
+    assert_eq!(reopened.open_text(&first), Some(typed.clone()));
+    assert!(reopened.begin_exit(ExitReason::Quit));
+    let prompt = reopened.exit_prompt.clone().unwrap();
+    reopened.resolve_exit(&prompt, UnsavedChoice::Save);
+    assert!(reopened.take_exit_decision().unwrap().proceed);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), typed);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_script_edited_earlier_is_asked_about_through_its_draft() {
     let (mut manager, root, first) = edited("exit-drafts");
     // Switching away keeps the edit as a draft (typing leaves one behind after a pause).
@@ -380,6 +432,15 @@ fn a_script_edited_earlier_is_asked_about_through_its_draft() {
         source: edited,
         modified_at_ms: now_ms(),
         based_on_revision_id: None,
+        saved_source: Some(
+            manager
+                .open
+                .as_ref()
+                .unwrap()
+                .editor
+                .saved_source()
+                .to_owned(),
+        ),
     };
     manager.with_store(|store| store.save_draft(&draft));
     let second = manager.scripts[1].id.clone();

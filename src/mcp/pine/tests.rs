@@ -212,6 +212,7 @@ fn lists_scripts_with_type_draft_and_compile_state_and_no_paths() {
             source: "//@version=6\nstrategy(\"S2\")\n".into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(strat.source.clone()),
         })
         .unwrap();
     // A draft equal to the saved text is not a draft.
@@ -221,6 +222,7 @@ fn lists_scripts_with_type_draft_and_compile_state_and_no_paths() {
             source: plain.source.clone(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(plain.source.clone()),
         })
         .unwrap();
 
@@ -288,6 +290,7 @@ fn saved_and_draft_are_never_substituted_for_each_other() {
             source: draft_text.into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(script.source.clone()),
         })
         .unwrap();
     let draft = get_script(&mut store, &script.id, Version::Draft).unwrap();
@@ -430,6 +433,7 @@ fn inputs_come_from_the_compilers_own_schema() {
             source: "//@version=6\nindicator(\"D\")\nn = input.int(5, \"N\")\nplot(close)\n".into(),
             modified_at_ms: now_ms(),
             based_on_revision_id: None,
+            saved_source: Some(script.source.clone()),
         })
         .unwrap();
     let draft = script_inputs(&mut store, &script.id, Version::Draft).unwrap();

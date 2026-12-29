@@ -27,13 +27,12 @@ pub(crate) use tabs::{Document, Editors};
 pub mod theme_preview;
 mod workspace;
 
-use crate::clock::now_ms;
 use crate::host::editor_theme::EditorThemeHost;
 use crate::i18n::tr;
 use crate::model::alert::pine::{ChartKey, PineAlertSubscription};
 use crate::model::indicators::catalog::EntryKey;
 use crate::model::pine::instance::PineInstance;
-use crate::model::pine::script::{CompileStatus, LocalScript, ScriptDraft, ScriptId, ScriptType};
+use crate::model::pine::script::{CompileStatus, LocalScript, ScriptId, ScriptType};
 use crate::service::work_queue::Pending;
 use crate::store::SharedStore;
 use crate::store::scripts::ScriptStore;
@@ -379,10 +378,7 @@ impl PineStudio {
     fn resolve_exit(&mut self, prompt: &ExitPrompt, choice: UnsavedChoice) {
         let proceed = match choice {
             UnsavedChoice::Save => self.save_unsaved(&prompt.scripts),
-            UnsavedChoice::Discard => {
-                self.discard_unsaved(&prompt.scripts);
-                true
-            }
+            UnsavedChoice::Discard => self.discard_unsaved(&prompt.scripts),
             UnsavedChoice::Cancel => false,
         };
         self.exit_prompt = None;
@@ -420,15 +416,21 @@ impl PineStudio {
     }
 
     /// Puts each script back to its saved text and forgets the drafts.
-    fn discard_unsaved(&mut self, scripts: &[UnsavedScript]) {
+    fn discard_unsaved(&mut self, scripts: &[UnsavedScript]) -> bool {
         for script in scripts {
-            self.with_store(|store| store.discard_draft(&script.id));
+            if self
+                .with_store(|store| store.discard_draft(&script.id))
+                .is_none()
+            {
+                return false;
+            }
             if let Some(open) = self.open.as_mut().filter(|open| open.id == script.id) {
                 let saved = open.editor.saved_source().to_owned();
                 open.editor.replace_source(&saved, true);
             }
         }
         self.editor_changed();
+        true
     }
 
     /// The window title: the open script's name (and " — Edited" while unsaved).
@@ -582,13 +584,7 @@ impl PineStudio {
         if let Some(open) = self.open.as_mut()
             && open.editor.take_draft_due(Instant::now())
         {
-            let draft = ScriptDraft {
-                script_id: open.id.clone(),
-                source: open.editor.source.clone(),
-                modified_at_ms: now_ms(),
-                based_on_revision_id: None,
-            };
-            self.with_store(|store| store.save_draft(&draft));
+            self.flush_draft();
         }
         // Compile once typing pauses, not on every keystroke.
         if let Some(open) = self.open.as_ref() {
@@ -635,7 +631,7 @@ impl PineStudio {
                 .with_store(|store| {
                     // A user who already has scripts is not offered the examples again; one
                     // coming from the Swift app first gets their own scripts.
-                    if store.all_scripts()?.is_empty() {
+                    if store.editor_scripts()?.is_empty() {
                         let brought = match swift_scripts_dir() {
                             Some(folder) if folder.is_dir() => store.import_folder(&folder)?,
                             _ => 0,
@@ -667,18 +663,21 @@ impl PineStudio {
 
     pub(crate) fn refresh(&mut self) {
         self.last_scan = Instant::now();
-        let Some(scripts) = self.with_store(|store| store.all_scripts()) else {
+        let Some(scripts) = self.with_store(|store| store.editor_scripts()) else {
             return;
         };
         self.scripts = scripts;
-        // The open script vanished (deleted in Finder): close it.
         if let Some(open) = &self.open
-            && !self.scripts.iter().any(|s| s.id == open.id)
+            && self
+                .script_store
+                .as_ref()
+                .is_some_and(|store| store.missing(&open.id))
         {
-            self.close_script();
+            self.file_missing();
         } else if let Some(open) = self.open.as_mut()
             && let Some(script) = self.scripts.iter().find(|s| s.id == open.id)
         {
+            open.watch.missing = false;
             open.name = script.name.clone();
             open.script_type = script.script_type;
         }

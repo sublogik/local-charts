@@ -12,9 +12,11 @@ pub enum BannerAction {
     Reload,
     /// Keep the editor's text; saving will overwrite the file.
     Keep,
+    Save,
+    Discard,
 }
 
-pub fn show(ui: &mut Ui, name: &str) -> Option<BannerAction> {
+pub fn show(ui: &mut Ui, name: &str, missing: bool) -> Option<BannerAction> {
     let mut action = None;
     let tint = kit::ORANGE;
     egui::Frame::new()
@@ -29,7 +31,11 @@ pub fn show(ui: &mut Ui, name: &str) -> Option<BannerAction> {
                     ui.set_max_width((ui.available_width() - 4.0).max(40.0));
                     ui.add(
                         egui::Label::new(kit::text(
-                            tr!("{name} changed outside the app", name = name),
+                            if missing {
+                                tr!("{name} is missing from the scripts folder", name = name)
+                            } else {
+                                tr!("{name} changed outside the app", name = name)
+                            },
                             kit::size::SUBHEADLINE + 0.5,
                             kit::SEMIBOLD,
                             theme::text_primary(),
@@ -38,9 +44,11 @@ pub fn show(ui: &mut Ui, name: &str) -> Option<BannerAction> {
                     );
                     ui.add(
                         egui::Label::new(kit::text(
-                            tr!(
-                                "You have unsaved changes too. Saving is on hold until you choose."
-                            ),
+                            if missing {
+                                tr!("Save to recreate the file with your changes, or discard them.")
+                            } else {
+                                tr!("You have unsaved changes too. Saving is on hold until you choose.")
+                            },
                             kit::size::SUBHEADLINE,
                             kit::REGULAR,
                             theme::text_secondary(),
@@ -49,6 +57,15 @@ pub fn show(ui: &mut Ui, name: &str) -> Option<BannerAction> {
                     );
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
+                        if missing {
+                            if kit::sheet_button(ui, tr!("Save"), true, true).clicked() {
+                                action = Some(BannerAction::Save);
+                            }
+                            if kit::sheet_button(ui, tr!("Discard"), false, true).clicked() {
+                                action = Some(BannerAction::Discard);
+                            }
+                            return;
+                        }
                         if kit::sheet_button(ui, tr!("Reload from disk"), true, true)
                             .on_hover_text(tr!(
                                 "Shows the file's text. Undo brings your changes back."

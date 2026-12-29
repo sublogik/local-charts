@@ -22082,6 +22082,14 @@ msgid "{name} background"
 msgstr "Fondo {name}"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "Falta {name} en la carpeta de scripts"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "Guarda para volver a crear el archivo con tus cambios o descártalos."
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} ha cambiado fuera de la app"
 

@@ -80,6 +80,20 @@ fn gallery_of_outside_edits() {
             outside_edit(&mut rig, &changed, Instant::now() + Duration::from_secs(20));
             let output = frames(&mut rig, &mut screen, 6);
             screen.save(&format!("outside-question-{name}"), output);
+
+            let id = rig.manager.open.as_ref().unwrap().id.clone();
+            let path = rig
+                .manager
+                .script_store
+                .as_mut()
+                .unwrap()
+                .file_path(&id)
+                .unwrap()
+                .unwrap();
+            std::fs::remove_file(path).unwrap();
+            rig.manager.refresh();
+            let output = frames(&mut rig, &mut screen, 6);
+            screen.save(&format!("outside-missing-{name}"), output);
         }
     }
 }

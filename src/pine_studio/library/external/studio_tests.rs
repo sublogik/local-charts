@@ -316,6 +316,75 @@ fn the_cheap_look_only_asks_for_a_scan_when_the_file_moved() {
 }
 
 #[test]
+fn missing_file_keeps_dirty_text_and_save_recovers_the_original_identity() {
+    let mut rig = clean_rig("ext-missing");
+    let original = rig.manager.open.as_ref().unwrap().id.clone();
+    let path = file(&mut rig);
+    let typed = format!("{}// typed\n", source(&rig));
+    rig.set_source(&typed);
+    std::fs::remove_file(&path).unwrap();
+    rig.manager.refresh();
+    assert_eq!(
+        rig.manager.open_text(&original).as_deref(),
+        Some(typed.as_str())
+    );
+    assert!(rig.manager.begin_exit(ExitReason::Quit));
+    rig.manager.cancel_exit();
+    rig.manager.save_open();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), typed);
+    assert!(!is_dirty(&rig));
+    assert_eq!(rig.manager.open.as_ref().unwrap().id, original);
+    assert!(!rig.manager.begin_exit(ExitReason::Quit));
+}
+
+#[test]
+fn a_file_that_returns_during_recovery_is_not_overwritten() {
+    let mut rig = clean_rig("ext-return");
+    let path = file(&mut rig);
+    let typed = format!("{}// typed\n", source(&rig));
+    rig.set_source(&typed);
+    std::fs::remove_file(&path).unwrap();
+    rig.manager.refresh();
+    std::fs::write(&path, NEW).unwrap();
+    rig.manager.save_open();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), NEW);
+    assert_eq!(source(&rig), typed);
+    assert!(is_dirty(&rig));
+    rig.manager.refresh();
+    rig.manager.reconcile_open(&rig.ctx, Instant::now());
+    assert!(conflict(&rig));
+}
+
+#[test]
+fn discarding_a_missing_file_is_explicit_and_never_removes_the_renamed_file() {
+    let mut rig = clean_rig("ext-renamed");
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    let original = source(&rig);
+    let file = file(&mut rig);
+    let moved = file.with_extension("moved");
+    rig.set_source(&format!("{original}// local edit\n"));
+    std::fs::rename(&file, &moved).unwrap();
+    rig.manager.refresh();
+    assert!(rig.manager.begin_exit(ExitReason::CloseTab));
+    let prompt = rig.manager.exit_prompt.clone().unwrap();
+    rig.manager.resolve_exit(&prompt, UnsavedChoice::Discard);
+    assert!(rig.manager.take_exit_decision().unwrap().proceed);
+    rig.manager.refresh();
+    assert!(rig.manager.open.is_none());
+    assert!(
+        rig.manager
+            .script_store
+            .as_mut()
+            .unwrap()
+            .draft(&id)
+            .unwrap()
+            .is_none()
+    );
+    assert!(!file.exists());
+    assert_eq!(std::fs::read_to_string(moved).unwrap(), original);
+}
+
+#[test]
 fn a_script_deleted_outside_closes_in_the_editor() {
     let mut rig = clean_rig("ext-delete");
     std::fs::remove_file(file(&mut rig)).unwrap();

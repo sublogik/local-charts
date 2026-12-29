@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 10,
+    "text": {
+      "en": "Pine Studio keeps your unsaved edits if a script file is moved or deleted. Save to recreate the file, or discard the edits.",
+      "de": "Pine Studio behält deine ungespeicherten Änderungen, wenn eine Skriptdatei verschoben oder gelöscht wird. Du kannst die Datei durch Speichern erneut erstellen oder die Änderungen verwerfen.",
+      "es": "Pine Studio conserva los cambios sin guardar si se mueve o elimina un archivo de script. Puedes guardar para volver a crear el archivo o descartar los cambios.",
+      "hi": "स्क्रिप्ट फ़ाइल को हटाने या दूसरी जगह ले जाने पर Pine Studio आपके बिना सहेजे बदलाव संभालकर रखता है। फ़ाइल दोबारा बनाने के लिए सहेजें या बदलाव खारिज करें।",
+      "pl": "Pine Studio zachowuje niezapisane zmiany po przeniesieniu lub usunięciu pliku skryptu. Możesz zapisać zmiany, aby odtworzyć plik, lub je odrzucić.",
+      "ru": "Pine Studio сохраняет несохранённые правки при перемещении или удалении файла скрипта. Можно создать файл заново с правками или отменить их.",
+      "zh": "移动或删除脚本文件后，Pine Studio 会保留未保存的更改。你可以保存更改以重新创建文件，也可以放弃更改。",
+      "zh-Hant": "移動或刪除腳本檔案後，Pine Studio 會保留尚未儲存的變更。你可以儲存變更來重新建立檔案，也可以放棄變更。"
+    }
+  }
+]

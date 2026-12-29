@@ -40,6 +40,9 @@ impl PineStudio {
         let Some(open) = self.open.as_mut() else {
             return;
         };
+        if open.watch.missing {
+            return;
+        }
         let Some(script) = self.scripts.iter().find(|script| script.id == open.id) else {
             return;
         };
@@ -118,9 +121,10 @@ impl PineStudio {
         if self.open.as_ref().map(|open| open.id.as_str()) != Some(id.as_str()) {
             self.open_script(&id);
         }
-        if let Some(open) = self.open.as_mut().filter(|open| open.id == id) {
-            open.editor.reveal_offset(target.offset);
-        }
+        let Some(open) = self.open.as_mut().filter(|open| open.id == id) else {
+            return;
+        };
+        open.editor.reveal_offset(target.offset);
         if changed {
             self.error = Some(
                 tr!("This script was edited after that message was written, so the line may have moved.")
@@ -130,14 +134,13 @@ impl PineStudio {
     }
 
     pub(crate) fn open_script(&mut self, id: &str) {
-        if self.focus_other_editor(id) {
+        if self.focus_other_editor(id) || !self.flush_draft() {
             return;
         }
-        self.flush_draft();
-        let Some((script, draft)) = self.with_store(|store| {
-            let script = store.script(id)?;
+        let Some((script, draft, missing)) = self.with_store(|store| {
+            let script = store.editor_script(id)?;
             let draft = store.draft(id)?;
-            Ok((script, draft))
+            Ok((script, draft, store.missing(id)))
         }) else {
             return;
         };
@@ -167,38 +170,76 @@ impl PineStudio {
         self.preview.script_changed(&script.id);
         self.debug.script_changed(&script.id);
         self.profiler.script_changed();
+        let mut watch = library::external::Watch::default();
+        watch.missing = missing;
         self.open = Some(OpenScript {
             id: script.id.clone(),
             name: script.name.clone(),
             script_type: script.script_type,
             editor,
             has_alerts: false,
-            watch: library::external::Watch::default(),
+            watch,
         });
         self.prefs.selected_script_id = Some(script.id);
         self.refresh_debug_map();
     }
 
-    pub(super) fn close_script(&mut self) {
-        self.flush_draft();
+    pub(super) fn close_script(&mut self) -> bool {
+        if !self.flush_draft() {
+            return false;
+        }
+        self.clear_editor();
+        true
+    }
+
+    fn clear_editor(&mut self) {
         self.open = None;
         let _ = self.membership.select(None);
         self.prefs.selected_script_id = None;
     }
 
-    /// Writes the pending draft now (switching scripts or closing).
-    pub(super) fn flush_draft(&mut self) {
+    pub(super) fn discard_missing(&mut self, id: &str) {
+        if self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.watch.missing && open.id == id)
+            && self.with_store(|store| store.discard_draft(id)).is_some()
+        {
+            self.clear_editor();
+            self.refresh();
+        }
+    }
+
+    /// A timer expiring does not guarantee its write succeeded. Before changing
+    /// editors, make sure all the typing actually made it into the draft.
+    pub(super) fn flush_draft(&mut self) -> bool {
+        let Some(open) = self.open.as_ref().filter(|open| open.editor.is_dirty()) else {
+            return true;
+        };
+        let draft = ScriptDraft {
+            script_id: open.id.clone(),
+            source: open.editor.source.clone(),
+            modified_at_ms: now_ms(),
+            based_on_revision_id: None,
+            saved_source: Some(open.editor.saved_source().to_owned()),
+        };
+        self.with_store(|store| store.save_draft(&draft)).is_some()
+    }
+
+    pub(super) fn file_missing(&mut self) {
         let Some(open) = self.open.as_mut() else {
             return;
         };
-        if open.editor.has_pending_draft() && open.editor.is_dirty() {
-            let draft = ScriptDraft {
-                script_id: open.id.clone(),
-                source: open.editor.source.clone(),
-                modified_at_ms: now_ms(),
-                based_on_revision_id: None,
-            };
-            self.with_store(|store| store.save_draft(&draft));
+        if !open.editor.is_dirty() {
+            self.close_script();
+        } else if !open.watch.missing {
+            open.watch = library::external::Watch::default();
+            open.watch.missing = true;
+            if self.flush_draft()
+                && let Some(scripts) = self.with_store(|store| store.editor_scripts())
+            {
+                self.scripts = scripts;
+            }
         }
     }
 

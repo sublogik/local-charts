@@ -145,8 +145,27 @@ impl ScriptStore {
     /// Always rescans the folder, so files added, edited or renamed outside the app show up.
     /// Newest first.
     pub fn all_scripts(&mut self) -> Result<Vec<LocalScript>> {
-        self.lock_and_rescan()?;
+        self.list_scripts(false)
+    }
+
+    /// A draft can outlive its file. Only the editor may list that draft as a script.
+    /// Charts, library imports and sync must still see only real files.
+    pub(crate) fn editor_scripts(&mut self) -> Result<Vec<LocalScript>> {
+        self.list_scripts(true)
+    }
+
+    fn list_scripts(&mut self, include_drafts: bool) -> Result<Vec<LocalScript>> {
+        let _lock = self.lock_and_rescan()?;
         let mut scripts: Vec<LocalScript> = self.metadata.values().cloned().collect();
+        if include_drafts {
+            for (id, name) in &self.file_names {
+                if self.missing(id)
+                    && let Some(script) = self.missing_script(id, name)?
+                {
+                    scripts.push(script);
+                }
+            }
+        }
         scripts.sort_by(|a, b| {
             b.modified_at_ms
                 .cmp(&a.modified_at_ms)
@@ -158,6 +177,34 @@ impl ScriptStore {
     pub fn script(&mut self, id: &str) -> Result<Option<LocalScript>> {
         self.lock_and_rescan()?;
         Ok(self.metadata.get(id).cloned())
+    }
+
+    /// Whether the last scan found a file for this id.
+    pub(crate) fn missing(&self, id: &str) -> bool {
+        !self.metadata.contains_key(id)
+    }
+
+    pub(crate) fn editor_script(&mut self, id: &str) -> Result<Option<LocalScript>> {
+        let _lock = self.lock_and_rescan()?;
+        if self.missing(id)
+            && let Some(name) = self.file_names.get(id)
+        {
+            return self.missing_script(id, name);
+        }
+        Ok(self.metadata.get(id).cloned())
+    }
+
+    fn missing_script(&self, id: &str, name: &str) -> Result<Option<LocalScript>> {
+        let Some(draft) = self.read_draft(id)? else {
+            return Ok(None);
+        };
+        let record = read_optional::<Record>(&self.record_path(id))?
+            .filter(|record| record.id == id)
+            .ok_or(ScriptStoreError::UnreadableFile)?;
+        Ok(Some(record.script(
+            stem(name),
+            draft.saved_source.unwrap_or_default(),
+        )))
     }
 
     /// Creates a script. With `disambiguating` a taken name becomes "name 2"; without it a taken
@@ -209,6 +256,16 @@ impl ScriptStore {
         favorite: bool,
     ) -> Result<LocalScript> {
         let _lock = self.lock_and_rescan()?;
+        self.adopt_locked(id, requested, source, favorite)
+    }
+
+    fn adopt_locked(
+        &mut self,
+        id: &str,
+        requested: &str,
+        source: &str,
+        favorite: bool,
+    ) -> Result<LocalScript> {
         if self.metadata.contains_key(id) {
             return Err(ScriptStoreError::NameConflict);
         }
@@ -361,6 +418,47 @@ impl ScriptStore {
         self.save_locked(id, source, Some(expected_disk))
     }
 
+    /// Save an edited buffer, even if an outside rename or delete took its file away.
+    /// A file that came back must pass the usual comparison. Never replace a file
+    /// that arrived between scanning the folder and recreating the missing script.
+    pub(crate) fn save_editor(
+        &mut self,
+        id: &str,
+        name: &str,
+        source: &str,
+        expected_disk: &str,
+    ) -> Result<LocalScript> {
+        let _lock = self.lock_and_rescan()?;
+        if !self.missing(id) {
+            return self.save_locked(id, source, Some(expected_disk));
+        }
+        let Some(path) = self.path_of(id) else {
+            // An explicit deletion in another app window removed even the metadata.
+            return self.adopt_locked(id, name, source, false);
+        };
+        self.assert_inside_library(&path)?;
+        let record = read_optional::<Record>(&self.record_path(id))?
+            .filter(|record| record.id == id)
+            .ok_or(ScriptStoreError::UnreadableFile)?;
+        let mut file = match fs::File::create_new(&path) {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(ScriptStoreError::ChangedOnDisk);
+            }
+            other => other?,
+        };
+        let source = with_trailing_newline(source);
+        std::io::Write::write_all(&mut file, source.as_bytes())?;
+        drop(file);
+        write_id(id, &path);
+        let mut script = record.script(
+            stem(&file_name_of(&path).unwrap_or_default()),
+            source.clone(),
+        );
+        script.latest_revision_id = None;
+        self.metadata.insert(id.to_owned(), script);
+        self.save_locked(id, &source, Some(&source))
+    }
+
     /// Saves new source under the script's current name. The type follows the script's own
     /// declaration; while the source has no single declaration (mid-edit) it keeps the old one.
     pub fn save(&mut self, id: &str, source: &str) -> Result<LocalScript> {
@@ -488,8 +586,8 @@ impl ScriptStore {
     }
 
     pub fn save_draft(&mut self, draft: &ScriptDraft) -> Result<()> {
-        self.load_if_needed()?;
-        if !self.metadata.contains_key(&draft.script_id) {
+        let _lock = self.lock_index()?;
+        if !self.file_names.contains_key(&draft.script_id) {
             return Err(ScriptStoreError::MissingScript);
         }
         let dir = self.dir(&draft.script_id);
@@ -499,12 +597,20 @@ impl ScriptStore {
 
     pub fn draft(&mut self, id: &str) -> Result<Option<ScriptDraft>> {
         self.load_if_needed()?;
-        Ok(read_json(&self.dir(id).join("draft.json")))
+        self.read_draft(id)
+    }
+
+    fn read_draft(&self, id: &str) -> Result<Option<ScriptDraft>> {
+        let draft = read_optional::<ScriptDraft>(&self.dir(id).join("draft.json"))?;
+        if draft.as_ref().is_some_and(|draft| draft.script_id != id) {
+            return Err(ScriptStoreError::UnreadableFile);
+        }
+        Ok(draft)
     }
 
     /// Forgets the unsaved text kept beside a script, so it reopens as saved.
     pub fn discard_draft(&mut self, id: &str) -> Result<()> {
-        self.load_if_needed()?;
+        let _lock = self.lock_index()?;
         match fs::remove_file(self.dir(id).join("draft.json")) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),

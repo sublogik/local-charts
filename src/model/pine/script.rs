@@ -97,6 +97,9 @@ pub struct ScriptDraft {
     pub source: String,
     pub modified_at_ms: i64,
     pub based_on_revision_id: Option<String>,
+    /// The file the editor started from, even if it has since been moved or removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_source: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

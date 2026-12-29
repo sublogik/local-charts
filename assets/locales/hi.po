@@ -23771,6 +23771,14 @@ msgid "{name} background"
 msgstr "{name} बैकग्राउंड"
 
 #: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
+msgstr "स्क्रिप्ट फ़ोल्डर में {name} नहीं है"
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
+msgstr "अपने बदलावों के साथ फ़ाइल फिर से बनाने के लिए सहेजें या बदलाव खारिज करें।"
+
+#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr "{name} ऐप के बाहर बदली गई"
 

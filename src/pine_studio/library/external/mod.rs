@@ -63,6 +63,8 @@ pub enum Verdict {
 
 #[derive(Default)]
 pub struct Watch {
+    /// The editor has typing but its file was missing at the last scan.
+    pub missing: bool,
     stamp: Option<FileStamp>,
     last_poll: Option<Instant>,
     /// A text of the file (by hash) waiting to be seen unchanged for `SETTLE`.
