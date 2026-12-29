@@ -11,16 +11,17 @@
 //! go to the proxy. A request that wants redirects uses [`FollowingAgent::get_following`], which
 //! picks the agent again for each hop.
 
+use super::pinned::PinnedConnector;
 use super::{current, dns};
 use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
 use std::time::Duration;
 use ureq::config::ConfigBuilder;
 use ureq::http::{Response, Uri};
-use ureq::tls::{Certificate, RootCerts, TlsConfig};
+use ureq::tls::Certificate;
 use ureq::typestate::AgentScope;
 use ureq::unversioned::resolver::Resolver;
-use ureq::unversioned::transport::DefaultConnector;
+use ureq::unversioned::transport::{Connector, DefaultConnector, TcpConnector};
 
 /// Redirects a GET follows by hand, as `ureq`'s own limit.
 const MAX_REDIRECTS: usize = 5;
@@ -90,9 +91,9 @@ fn may_reach_locally(port: u16) -> bool {
 }
 
 /// The agent that talks to a program on this computer over HTTPS and to nothing else: the address
-/// is 127.0.0.1 whatever a request says, no proxy is asked, no redirect is followed, and the one
-/// certificate trusted is `pinned`. A status is an answer, not an error. `None` where a test may
-/// not go.
+/// is 127.0.0.1 whatever a request says, no proxy is asked, no redirect is followed, and only
+/// `pinned` proves who answers (see [`super::pinned`]). A status is an answer, not an error. `None`
+/// where a test may not go.
 pub(in crate::service) fn for_pinned_loopback(
     port: u16,
     pinned: &Certificate<'static>,
@@ -100,8 +101,8 @@ pub(in crate::service) fn for_pinned_loopback(
     if !may_reach_locally(port) {
         return None;
     }
+    let tls = PinnedConnector::new(pinned.der()).ok()?;
     super::stock_activity::gateway();
-    let trusted = RootCerts::new_with_certs(std::slice::from_ref(pinned));
     let config = ureq::Agent::config_builder()
         .proxy(None)
         .https_only(true)
@@ -112,9 +113,9 @@ pub(in crate::service) fn for_pinned_loopback(
         // The program itself gives up on an answer after 65 seconds and says so.
         .timeout_global(Some(Duration::from_secs(70)))
         .max_idle_age(Duration::from_secs(5))
-        .tls_config(TlsConfig::builder().root_certs(trusted).build())
         .build();
-    Some(assemble(config, ThisComputer))
+    let connector = ().chain(TcpConnector::default()).chain(tls);
+    Some(ureq::Agent::with_parts(config, connector, ThisComputer))
 }
 
 /// Whether something listens on `port` of this computer.

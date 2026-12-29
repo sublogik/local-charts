@@ -5,7 +5,7 @@
 //! last. It keeps IBKR's limits (a request over them is refused, and an address that keeps asking is
 //! shut out for good), the brokerage session, and the answers nobody waited long enough for.
 
-use super::config::Access;
+use super::config::{Access, Proof};
 use super::endpoint::Endpoint;
 use crate::service::net::agent;
 use crate::service::work_queue::{self, Urgency};
@@ -246,7 +246,7 @@ struct State {
     counts: Counts,
 }
 
-type AccessSource = Box<dyn Fn() -> Result<Access, Error> + Send + Sync>;
+type AccessSource = Box<dyn Fn() -> Access + Send + Sync>;
 
 struct Shared {
     state: Mutex<State>,
@@ -266,10 +266,7 @@ fn too_many() -> Error {
 
 impl Queue {
     /// `access` is asked on the worker, so it may read the system's password storage.
-    pub(super) fn new(
-        limits: Limits,
-        access: impl Fn() -> Result<Access, Error> + Send + Sync + 'static,
-    ) -> Self {
+    pub(super) fn new(limits: Limits, access: impl Fn() -> Access + Send + Sync + 'static) -> Self {
         Self(Arc::new(Shared {
             state: Mutex::new(State {
                 waiting: Vec::new(),
@@ -648,7 +645,7 @@ impl Shared {
             Err(
                 why @ (Error::NotRunning(_)
                 | Error::Disconnected
-                | Error::Desktop(DesktopFault::Certificate)),
+                | Error::Desktop(DesktopFault::Certificate | DesktopFault::NoCertificate)),
             ) => Some((why.clone(), Some(now + self.limits.believed))),
             Err(why @ Error::Refused { code: 100, .. }) => {
                 let why = why.clone();
@@ -677,7 +674,8 @@ impl Shared {
 #[derive(Default)]
 struct Link {
     epoch: u64,
-    agent: Option<(ureq::Agent, Access)>,
+    /// With the port and what the program was told and shown.
+    agent: Option<(ureq::Agent, u16, Proof)>,
     /// The paths are asked without [`PREFIX`].
     bare: bool,
     /// The brokerage session is open, as far as is known.
@@ -710,7 +708,9 @@ impl Link {
             self.open = false;
         }
         if !self.open {
-            self.open_session(shared)?;
+            // A line is closed because nobody asks for it, or because Trader Workstation is asked
+            // instead: no reason to sign in.
+            self.open_session(shared, !matches!(endpoint, Endpoint::Unsubscribe { .. }))?;
         }
         if *endpoint == Endpoint::AuthStatus {
             return Ok(Arc::new(Value::Null));
@@ -727,7 +727,8 @@ impl Link {
         answer
     }
 
-    fn open_session(&mut self, shared: &Shared) -> Result<(), Error> {
+    /// Finds the brokerage session open, or asks for it if it `may_open` one.
+    fn open_session(&mut self, shared: &Shared, may_open: bool) -> Result<(), Error> {
         let status = match self.read(shared, &Endpoint::AuthStatus, false, false) {
             // Whether the paths begin with the prefix is IBKR's to say.
             Err(Error::Refused { code: 404, .. }) if !self.bare => {
@@ -737,11 +738,13 @@ impl Link {
             answer => answer,
         }?;
         let (mut authenticated, competing) = standing(&status)?;
-        let tested = std::mem::take(&mut lock(&shared.state).tested);
-        let may_ask = tested
-            || self
-                .asked_to_open
-                .is_none_or(|at| at.elapsed() >= shared.limits.session_again);
+        let may_ask = may_open && {
+            let tested = std::mem::take(&mut lock(&shared.state).tested);
+            tested
+                || self
+                    .asked_to_open
+                    .is_none_or(|at| at.elapsed() >= shared.limits.session_again)
+        };
         if !authenticated && !competing && may_ask {
             self.asked_to_open = Some(Instant::now());
             self.read(shared, &Endpoint::OpenSession, false, false)?;
@@ -837,30 +840,27 @@ impl Link {
             std::thread::sleep(wait);
         }
         if self.agent.is_none() {
-            let access = (shared.access)()?;
-            let here = || Error::NotRunning(format!("127.0.0.1:{}", access.port));
-            if !agent::listens_locally(access.port) {
+            let Access { port, proof } = (shared.access)();
+            let here = || Error::NotRunning(format!("127.0.0.1:{port}"));
+            if !agent::listens_locally(port) {
                 return Err(here());
             }
-            let agent =
-                agent::for_pinned_loopback(access.port, &access.certificate).ok_or_else(here)?;
-            self.agent = Some((agent, access));
+            let proof = proof.map_err(Error::Desktop)?;
+            let agent = agent::for_pinned_loopback(port, &proof.certificate).ok_or_else(here)?;
+            self.agent = Some((agent, port, proof));
         }
-        let Some((agent, access)) = &self.agent else {
+        let Some((agent, port, proof)) = &self.agent else {
             return Err(Error::ConnectionLost);
         };
         let prefix = if self.bare { "" } else { PREFIX };
-        let mut url = format!(
-            "https://127.0.0.1:{}{prefix}{}",
-            access.port,
-            endpoint.path()
-        );
+        let port = *port;
+        let mut url = format!("https://127.0.0.1:{port}{prefix}{}", endpoint.path());
         let query = endpoint.query();
         if !query.is_empty() {
             url.push('?');
             url.push_str(&query);
         }
-        let token = access.token.header();
+        let token = proof.token.header();
         let sent = match endpoint.body() {
             Some(body) => agent
                 .post(&url)
@@ -869,7 +869,6 @@ impl Link {
                 .send(body),
             None => agent.get(&url).header("Authorization", &token).call(),
         };
-        let port = access.port;
         let reply = sent.and_then(|mut response| {
             Ok(Reply {
                 status: response.status().as_u16(),

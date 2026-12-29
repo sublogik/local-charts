@@ -31375,6 +31375,10 @@ msgstr "Los últimos cambios solo están en esta pestaña. Si la cierras ahora, 
 msgid "Close Without Saving"
 msgstr "Cerrar sin guardar"
 
+#: src/service/provider_message.rs
+msgid "IBKR Desktop is running, but its certificate file is not chosen yet. Choose it in Settings"
+msgstr "IBKR Desktop está en marcha, pero aún no se ha elegido su archivo de certificado. Elígelo en Ajustes"
+
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "El diseño guardado no tiene tus últimos cambios. La pestaña abierta los conserva para cuando vuelvas a abrir Local Charts. Cancela para seguir trabajando.\n\n{error}"

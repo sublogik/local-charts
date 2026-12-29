@@ -4,7 +4,7 @@ use super::*;
 use crate::service::wiring::desktop::fake::FakeDesktop;
 use crate::service::wiring::gateway::Connection;
 use crate::service::wiring::gateway::fake_tws::FakeTws;
-use local_charts_market::ports::gateway::{BarFeed, Stamp};
+use local_charts_market::ports::gateway::{BarFeed, DesktopFault, Stamp};
 use std::sync::atomic::{AtomicI64, Ordering};
 
 /// Wednesday 2026-12-16 10:31:30 in New York.
@@ -191,7 +191,6 @@ fn desktop_closed_and_opened_again_tells_the_charts_to_read_what_they_missed() {
 
 #[test]
 fn what_the_person_can_put_right_in_desktop_is_said_when_nothing_else_runs() {
-    use local_charts_market::ports::gateway::DesktopFault;
     let rig = rig(true);
     rig.desktop.set(|desktop| desktop.token = "y".repeat(43));
     assert_eq!(rig.bars(), Err(Error::Desktop(DesktopFault::Token)));
@@ -199,6 +198,18 @@ fn what_the_person_can_put_right_in_desktop_is_said_when_nothing_else_runs() {
     let _tws = rig.start_tws();
     wait_for("trader workstation", || rig.bars().is_ok());
     assert_eq!(rig.gateway.road(), Road::Tws);
+}
+
+#[test]
+fn what_is_missing_in_settings_is_not_said_of_a_program_that_is_not_running() {
+    let rig = rig_with(true, FakeDesktop::gateway_without_certificate);
+    let missing = Error::Desktop(DesktopFault::NoCertificate);
+    assert_eq!(rig.bars(), Err(missing));
+    assert!(rig.desktop.asked().is_empty());
+    rig.desktop.stop();
+    wait_for("nothing runs", || {
+        matches!(rig.bars(), Err(Error::NotRunning(_)))
+    });
 }
 
 #[test]

@@ -184,13 +184,15 @@ pub enum Error {
 }
 
 /// What keeps IBKR Desktop's API from answering, as far as the person is told them apart. The first
-/// three are put right by the person; asking again changes nothing about the others.
+/// four are put right by the person; asking again changes nothing about the others.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DesktopFault {
     /// The access token is not the one the program holds.
     Token,
-    /// The program did not present the certificate that was chosen, or none was.
+    /// The program did not present the certificate that was chosen.
     Certificate,
+    /// No certificate was chosen yet.
+    NoCertificate,
     /// The account's market data API agreement is not complete.
     Agreement,
     /// It has no dividend-adjusted history.
@@ -204,7 +206,10 @@ pub enum DesktopFault {
 impl DesktopFault {
     /// Whether the person puts it right, in Settings, in IBKR Desktop or at IBKR.
     pub fn is_for_the_person(self) -> bool {
-        matches!(self, Self::Token | Self::Certificate | Self::Agreement)
+        matches!(
+            self,
+            Self::Token | Self::Certificate | Self::NoCertificate | Self::Agreement
+        )
     }
 }
 

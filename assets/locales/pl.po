@@ -33938,6 +33938,10 @@ msgstr "Najnowsze zmiany są tylko w tej zakładce. Jeśli ją teraz zamkniesz, 
 msgid "Close Without Saving"
 msgstr "Zamknij bez zapisywania"
 
+#: src/service/provider_message.rs
+msgid "IBKR Desktop is running, but its certificate file is not chosen yet. Choose it in Settings"
+msgstr "IBKR Desktop działa, ale nie wybrano jeszcze jego pliku certyfikatu. Wybierz go w Ustawieniach"
+
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "W zapisanym układzie brakuje najnowszych zmian. Otwarta zakładka zachowa je, więc będą w niej po ponownym otwarciu Local Charts. Anuluj, aby pracować dalej.\n\n{error}"

@@ -91,7 +91,7 @@ impl Default for DesktopGateway {
 impl DesktopGateway {
     fn new(
         limits: Limits,
-        access: impl Fn() -> Result<Access, Error> + Send + Sync + 'static,
+        access: impl Fn() -> Access + Send + Sync + 'static,
         now_ms: impl Fn() -> i64 + Send + Sync + 'static,
     ) -> Self {
         Self {

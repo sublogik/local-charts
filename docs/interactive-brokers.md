@@ -390,8 +390,9 @@ else runs.
   at most once a minute (`session_again`), as the session ends every night. Test Connection asks at
   once.
 - **`service::net::agent::for_pinned_loopback`** always goes to 127.0.0.1, uses no proxy, follows no
-  redirect and trusts the one saved certificate, with verification on. A test build refuses the real
-  programs' ports.
+  redirect and trusts the one saved certificate (`net::pinned`): the very one, marked as an authority
+  or not, or one it signed. That the program holds its key is checked with every connection. A test
+  build refuses the real programs' ports.
 - **Token**: `ApiKeyStore::ibkr_desktop()`, this computer only, never synced, logged or shown again.
   Port and certificate are the setting `ibkr.desktop`, also local; they stay when the token is
   removed, as a regenerated one goes with them.
@@ -416,6 +417,7 @@ app does with those answers, not what IBKR sends.
 | 50 contracts fit one price request | Prices are refused; split `quotes::BATCH` |
 | The scanner's filters are named as in Trader Workstation | The scan is refused |
 | Desktop's own use counts against the same limits | The margins are already kept |
+| The chosen file is the certificate the program presents, or one that signed it; either may be marked as an authority | "Another certificate" |
 | The server may have to be switched on after each sign-in | Only a sentence in Settings |
 
 **First check with the real program:** Test Connection; a daily chart beside Trader Workstation's

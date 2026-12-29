@@ -685,6 +685,36 @@ fn only_the_saved_certificate_is_trusted_and_no_other_gets_the_token() {
 }
 
 #[test]
+fn a_saved_certificate_is_trusted_whether_or_not_it_is_marked_as_an_authority() {
+    let now = clock(MIDSESSION);
+    let fake = FakeDesktop::start_as(now, 0, Arc::new(Identity::authority()));
+    assert_eq!(fake.gateway().check(), Ok(()));
+    let sent = fake.asked().len();
+    let other = fake.gateway_with(quick(), &fake.token(), &Identity::authority());
+    assert_eq!(
+        other.check(),
+        Err(Error::Desktop(DesktopFault::Certificate))
+    );
+    assert_eq!(fake.asked().len(), sent, "nothing was sent to it");
+}
+
+#[test]
+fn closing_the_lines_of_a_program_no_longer_asked_opens_no_session() {
+    let (_, fake, gateway) = rig(MIDSESSION);
+    gateway.prices(&["AAPL"]).unwrap();
+    assert_eq!(gateway.queue.open_lines(), 1);
+    // Trader Workstation has the session now, and this program says only that it has none.
+    fake.set(|fake| fake.authenticated = false);
+    gateway.forget();
+    wait_for("nothing is left to close", || {
+        gateway.queue.open_lines() == 0
+    });
+    // The line is taken off the list before the program is asked about it.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(fake.asked_of("/ssodh/init").is_empty());
+}
+
+#[test]
 fn the_session_is_opened_once_and_never_taken() {
     let (_, fake, gateway) = rig(MIDSESSION);
     fake.set(|fake| fake.authenticated = false);

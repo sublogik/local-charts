@@ -31457,6 +31457,10 @@ msgstr "इसके नए बदलाव सिर्फ़ इस टैब 
 msgid "Close Without Saving"
 msgstr "सहेजे बिना बंद करें"
 
+#: src/service/provider_message.rs
+msgid "IBKR Desktop is running, but its certificate file is not chosen yet. Choose it in Settings"
+msgstr "IBKR Desktop चल रहा है, लेकिन उसकी प्रमाणपत्र फ़ाइल अभी चुनी नहीं गई है। उसे सेटिंग में चुनें"
+
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "सहेजे गए लेआउट में आपके नए बदलाव नहीं हैं। वे खुले टैब में बने रहते हैं और Local Charts दोबारा खोलने पर मिलेंगे। काम जारी रखने के लिए रद्द करें।\n\n{error}"

@@ -38,11 +38,21 @@ pub(crate) struct Identity {
 
 impl Identity {
     pub(crate) fn new() -> Self {
+        Self::made(rcgen::IsCa::NoCa)
+    }
+
+    /// One marked as an authority of its own, as `openssl req -x509` makes them.
+    pub(crate) fn authority() -> Self {
+        Self::made(rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained))
+    }
+
+    fn made(is_ca: rcgen::IsCa) -> Self {
         let names = ["127.0.0.1".to_owned(), "localhost".to_owned()];
         let mut params = CertificateParams::new(names).unwrap();
         params
             .distinguished_name
             .push(DnType::CommonName, "nTWS Local API");
+        params.is_ca = is_ca;
         let key = KeyPair::generate().unwrap();
         let certificate = params.self_signed(&key).unwrap();
         Self { certificate, key }
@@ -965,15 +975,24 @@ impl FakeDesktop {
         self.gateway_with(limits, &self.token(), &self.identity)
     }
 
+    /// A client no certificate was chosen for.
+    pub(in crate::service::wiring) fn gateway_without_certificate(&self) -> DesktopGateway {
+        self.gateway_saved(quick(), &self.token(), String::new())
+    }
+
     pub(super) fn gateway_with(
         &self,
         limits: Limits,
         token: &str,
         trusts: &Identity,
     ) -> DesktopGateway {
+        self.gateway_saved(limits, token, trusts.pem())
+    }
+
+    fn gateway_saved(&self, limits: Limits, token: &str, certificate: String) -> DesktopGateway {
         let settings = Settings {
             port: Some(self.port),
-            certificate: trusts.pem(),
+            certificate,
         };
         let token = token.to_owned();
         let clock = Arc::clone(&self.shared.now_ms);

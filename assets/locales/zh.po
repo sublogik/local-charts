@@ -31132,6 +31132,10 @@ msgstr "最新的更改只存在于此标签页中。如果现在关闭，这些
 msgid "Close Without Saving"
 msgstr "不保存并关闭"
 
+#: src/service/provider_message.rs
+msgid "IBKR Desktop is running, but its certificate file is not chosen yet. Choose it in Settings"
+msgstr "IBKR Desktop 正在运行，但尚未选择其证书文件。请在设置中选择"
+
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "已保存的布局中没有您最近的更改。打开的标签页会保留这些更改，重新打开 Local Charts 时仍在。取消可继续工作。\n\n{error}"

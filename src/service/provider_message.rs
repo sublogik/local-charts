@@ -162,6 +162,9 @@ fn worded(error: &ProviderError, pause_left: impl Fn(Listing) -> Option<Duration
             DesktopFault::Certificate => tr!(
                 "IBKR Desktop shows another certificate than the saved one. Choose its certificate file again in Settings"
             ),
+            DesktopFault::NoCertificate => tr!(
+                "IBKR Desktop is running, but its certificate file is not chosen yet. Choose it in Settings"
+            ),
             DesktopFault::Agreement => tr!(
                 "Interactive Brokers wants a market data agreement for its API first. Sign it in the account settings on its website"
             ),

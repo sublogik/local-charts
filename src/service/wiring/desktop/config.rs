@@ -4,7 +4,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use local_charts_market::ports::gateway::{DesktopFault, Error};
+use local_charts_market::ports::gateway::DesktopFault;
 use local_charts_market_core::lock::lock;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -125,24 +125,32 @@ impl Token {
 #[derive(Clone, Debug)]
 pub(super) struct Access {
     pub(super) port: u16,
+    /// Or what of it is missing in Settings, which matters only once the program is found running.
+    pub(super) proof: Result<Proof, DesktopFault>,
+}
+
+/// How the program and this app know each other.
+#[derive(Clone, Debug)]
+pub(super) struct Proof {
     pub(super) certificate: Certificate<'static>,
     pub(super) token: Token,
 }
 
 impl Access {
-    pub(super) fn new(settings: &Settings, token: Option<String>) -> Result<Self, Error> {
-        let token = token
-            .as_deref()
-            .and_then(Token::new)
-            .ok_or(Error::Desktop(DesktopFault::Token))?;
-        let der = settings
-            .der()
-            .ok_or(Error::Desktop(DesktopFault::Certificate))?;
-        Ok(Self {
+    pub(super) fn new(settings: &Settings, token: Option<String>) -> Self {
+        let proof = || {
+            let token = token.as_deref().and_then(Token::new);
+            let token = token.ok_or(DesktopFault::Token)?;
+            let der = settings.der().ok_or(DesktopFault::NoCertificate)?;
+            Ok(Proof {
+                certificate: Certificate::from_der(&der).to_owned(),
+                token,
+            })
+        };
+        Self {
             port: settings.port(),
-            certificate: Certificate::from_der(&der).to_owned(),
-            token,
-        })
+            proof: proof(),
+        }
     }
 }
 
@@ -215,15 +223,13 @@ mod tests {
             port: None,
             certificate: Identity::new().pem().to_owned(),
         };
-        let access = Access::new(&settings, Some(text.clone())).unwrap();
-        assert!(!format!("{access:?}").contains(&text));
+        let access = Access::new(&settings, Some(text.clone()));
+        assert!(access.proof.is_ok() && !format!("{access:?}").contains(&text));
+        let missing = |settings, token| Access::new(settings, token).proof.unwrap_err();
+        assert_eq!(missing(&settings, None), DesktopFault::Token);
         assert_eq!(
-            Access::new(&settings, None).unwrap_err(),
-            Error::Desktop(DesktopFault::Token)
-        );
-        assert_eq!(
-            Access::new(&Settings::default(), Some(text)).unwrap_err(),
-            Error::Desktop(DesktopFault::Certificate)
+            missing(&Settings::default(), Some(text)),
+            DesktopFault::NoCertificate
         );
     }
 }

@@ -4,6 +4,7 @@ pub mod dns;
 pub(in crate::service) mod gateway;
 pub mod http;
 pub mod multipart;
+mod pinned;
 pub mod proxy;
 pub(in crate::service) mod rate_limit;
 pub(in crate::service) mod schwab;

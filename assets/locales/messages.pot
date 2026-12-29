@@ -12150,6 +12150,12 @@ msgstr ""
 
 #: src/service/provider_message.rs
 msgid ""
+"IBKR Desktop is running, but its certificate file is not chosen yet. Choose it"
+" in Settings"
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
 "IBKR Desktop refused the access token. Copy it again from IBKR Desktop into "
 "Settings"
 msgstr ""
