@@ -535,24 +535,55 @@ fn a_library_whose_files_are_in_use_for_a_moment_stays_as_it_was() {
         .unwrap();
     store.set_favorite(&script.id, true).unwrap();
     store.save(&script.id, "plot(open)\n").unwrap();
-    let before = store.all_scripts().unwrap();
+    let script_id = script.id.clone();
+    let other = store
+        .create("Other", ScriptType::Indicator, None, true)
+        .unwrap();
+    store.save(&other.id, "plot(low)\n").unwrap();
+    store.save(&script.id, "plot(open)\n").unwrap();
     let metadata = root.join("ScriptMetadata");
     for path in [
         root.join("Scripts/Locked.pine"),
         metadata.join("index.json"),
         metadata.join(&script.id).join("script.json"),
     ] {
+        let index = path.ends_with("index.json");
+        let before = store.all_scripts().unwrap();
         let mut file = fs::OpenOptions::new();
         let held = file.read(true).share_mode(0).open(path).unwrap();
         assert_eq!(store.all_scripts().unwrap(), before);
         assert!(!store.missing(&script.id));
         assert!(store.save(&script.id, "plot(high)\n").is_err());
         assert!(store.set_favorite(&script.id, false).is_err());
-        // One that never read it cannot list it, but does not give its id away.
-        assert!(beside(&root).all_scripts().unwrap_or_default().is_empty());
+        // One that never read it does not give its id away, nor hide the others.
+        let mut cold = beside(&root);
+        let listed = cold.all_scripts();
+        assert_eq!(listed.is_err(), index);
+        for script in listed.unwrap_or_default() {
+            let same = |known: &LocalScript| known.id == script.id && known.source == script.source;
+            assert!(before.iter().any(same));
+        }
+        assert_eq!(cold.save(&other.id, "plot(low)\n").is_err(), index);
+        assert!(!cold.knows_all() || index);
+        assert!(cold.save(&script_id, "plot(high)\n").is_err());
+        assert!(cold.set_favorite(&script_id, false).is_err());
         drop(held);
-        assert_eq!(beside(&root).all_scripts().unwrap(), before);
+        cold.all_scripts().unwrap();
+        assert!(cold.knows_all());
+        assert_eq!(
+            beside(&root).all_scripts().unwrap(),
+            store.all_scripts().unwrap()
+        );
+        assert!(store.script(&script_id).unwrap().unwrap().is_favorite);
     }
+    // A file put there while the index cannot be written has no lasting id yet.
+    let path = metadata.join("index.json");
+    let mut file = fs::OpenOptions::new();
+    let held = file.read(true).share_mode(1).open(path).unwrap();
+    fs::write(root.join("Scripts/New.pine"), "plot(low)\n").unwrap();
+    assert_eq!(beside(&root).all_scripts().unwrap().len(), 2);
+    drop(held);
+    assert_eq!(beside(&root).all_scripts().unwrap().len(), 3);
     fs::remove_dir_all(root).unwrap();
 }
 

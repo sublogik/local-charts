@@ -134,8 +134,12 @@ pub struct ScriptStore {
     metadata: HashMap<ScriptId, LocalScript>,
     /// Script id → file name inside `scripts_dir`; persisted as `index.json`.
     file_names: HashMap<ScriptId, String>,
-    /// The scripts whose files were there at the last scan and could not be read.
+    /// The scripts whose files were there at the last scan and could not be read, the text or the
+    /// record.
     unread: HashSet<ScriptId>,
+    /// Those of them that this store has never read whole: not listed, or with a record made up
+    /// until theirs can be read.
+    guessed: HashSet<ScriptId>,
     /// What each script was read from, so a scan reads only what may have changed. A script without
     /// one is read by the next scan.
     looks: HashMap<ScriptId, Look>,
@@ -152,6 +156,7 @@ impl ScriptStore {
             metadata: HashMap::new(),
             file_names: HashMap::new(),
             unread: HashSet::new(),
+            guessed: HashSet::new(),
             looks: HashMap::new(),
             unrecorded: HashSet::new(),
             loaded: false,
@@ -187,7 +192,8 @@ impl ScriptStore {
         if include_drafts {
             for (id, name) in &self.file_names {
                 if self.missing(id)
-                    && let Some(script) = self.missing_script(id, name)?
+                    // One draft that cannot be read must not hide the other scripts.
+                    && let Ok(Some(script)) = self.missing_script(id, name)
                 {
                     scripts.push(script);
                 }
@@ -204,6 +210,12 @@ impl ScriptStore {
     pub fn script(&mut self, id: &str) -> Result<Option<LocalScript>> {
         self.lock_and_read(id)?;
         Ok(self.metadata.get(id).cloned())
+    }
+
+    /// Whether the last scan could say what every script is. If not, a script it does not list may be
+    /// there, and one without a star may have one.
+    pub(crate) fn knows_all(&self) -> bool {
+        self.guessed.is_empty()
     }
 
     /// Whether the last scan found a file for this id.
@@ -901,7 +913,7 @@ impl ScriptStore {
         type Found = (PathBuf, Option<ScriptId>, Option<Listed>);
         let mut entries =
             fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<fs::DirEntry>>>()?;
-        if self.finish_renames(&entries, &index)? {
+        if self.finish_renames(&entries, &index) {
             entries = fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<_>>>()?;
         }
         let mut files: Vec<Found> = entries
@@ -978,6 +990,7 @@ impl ScriptStore {
         let mut found: Vec<(ScriptId, Option<LocalScript>)> = Vec::new();
         let mut looks: HashMap<ScriptId, Look> = HashMap::new();
         let mut unread: HashSet<ScriptId> = HashSet::new();
+        let mut guessed: HashSet<ScriptId> = HashSet::new();
         for (script_id, path, listed) in identified {
             let listed = listed.zip(records.get(&script_id).copied());
             // A file by another name, if only by its case, is another file.
@@ -994,16 +1007,26 @@ impl ScriptStore {
             }
             // Before the reading, so that an edit during it is seen as one.
             let look = listed.map(|listed| Look::now(listed, last));
-            let Some(source) = read_source(&path) else {
-                // In use by another program, perhaps: it stays as last read, and the next scan
-                // reads it.
-                unread.insert(script_id.clone());
-                if read_before {
-                    found.push((script_id, None));
+            let read = read_source(&path).map(|source| self.read_script(&script_id, &path, source));
+            let mut script = match read {
+                Some((script, true)) => script,
+                in_part => {
+                    // In use by another program, perhaps: it stays as last read, and the next scan
+                    // reads it.
+                    unread.insert(script_id.clone());
+                    if !read_before || self.guessed.contains(&script_id) {
+                        guessed.insert(script_id.clone());
+                    }
+                    let known = read_before && !self.guessed.contains(&script_id);
+                    match in_part {
+                        // Its text can be shown, at least.
+                        Some((script, _)) if !known => found.push((script_id, Some(script))),
+                        _ if read_before => found.push((script_id, None)),
+                        _ => {}
+                    }
+                    continue;
                 }
-                continue;
             };
-            let mut script = self.read_script(&script_id, &path, source)?;
             self.complete_save(&mut script);
             if let Some(look) = look {
                 looks.insert(script_id.clone(), look);
@@ -1016,8 +1039,12 @@ impl ScriptStore {
         for (name, id) in ids_by_name {
             names.entry(id).or_insert(name);
         }
-        if names != index {
-            disk::write_json(&names, &self.index_path(), true)?;
+        if names != index && disk::write_json(&names, &self.index_path(), true).is_err() {
+            // An id that is not kept would be another one next time: files that are new wait until it
+            // can be, and the scripts known already do not wait with them.
+            names.retain(|id, _| index.contains_key(id));
+            found.retain(|(id, _)| index.contains_key(id));
+            looks.retain(|id, _| index.contains_key(id));
         }
         if !self.loaded || names != self.file_names {
             self.back_up_index(&names);
@@ -1032,6 +1059,7 @@ impl ScriptStore {
         self.looks = looks;
         self.file_names = names;
         self.unread = unread;
+        self.guessed = guessed;
         self.loaded = true;
         self.publish();
         Ok(())
@@ -1039,29 +1067,28 @@ impl ScriptStore {
 
     /// Only the case of a name changes in two steps. One that was cut short between them left the
     /// script under a hidden name. `true` if there was one.
-    fn finish_renames(
-        &self,
-        entries: &[fs::DirEntry],
-        index: &HashMap<ScriptId, String>,
-    ) -> Result<bool> {
+    fn finish_renames(&self, entries: &[fs::DirEntry], index: &HashMap<ScriptId, String>) -> bool {
         let mut any = false;
         for entry in entries {
             let hidden = entry.file_name().to_string_lossy().into_owned();
-            if let Some(name) = hidden
-                .strip_prefix(RENAMING)
-                .and_then(|id| index.get(id))
-                .map(|name| self.scripts_dir.join(name))
-                && !name.exists()
-            {
-                disk::rename(&entry.path(), &name)?;
-                any = true;
-            }
+            let Some(id) = hidden.strip_prefix(RENAMING) else {
+                continue;
+            };
+            let name = index
+                .get(id)
+                .map_or_else(|| id.to_owned(), |name| stem(name));
+            // Another file may have the name by now.
+            let name = script_name::numbered(&name, &self.taken_names(Some(id)));
+            let path = self.file_for_name(&name);
+            // One that is in use waits for the next scan, without the others.
+            any |= !path.exists() && disk::rename(&entry.path(), &path).is_ok();
         }
-        Ok(any)
+        any
     }
 
-    /// The script of the file at `path`, whose text is `source`, with its record.
-    fn read_script(&self, id: &str, path: &Path, source: String) -> Result<LocalScript> {
+    /// The script of the file at `path`, whose text is `source`, with its record; `false` if the
+    /// record cannot be read now and one is made up, which is never written.
+    fn read_script(&self, id: &str, path: &Path, source: String) -> (LocalScript, bool) {
         let file = fs::metadata(path);
         let time = |at: fn(&fs::Metadata) -> std::io::Result<std::time::SystemTime>| {
             let time = file.as_ref().ok().and_then(|file| at(file).ok());
@@ -1069,7 +1096,9 @@ impl ScriptStore {
         };
         let modified = time(fs::Metadata::modified).unwrap_or_else(now_ms);
         let created = time(fs::Metadata::created).unwrap_or(modified);
-        let mut record = self.record_or_new(id, &source, created, modified)?;
+        let stored = self.record_or_new(id, &source, created, modified);
+        let read = stored.is_ok();
+        let mut record = stored.unwrap_or_else(|_| self.new_record(id, &source, created, modified));
         // Edited outside the app: the cached diagnostics describe another source.
         if record
             .compile_record
@@ -1080,7 +1109,7 @@ impl ScriptStore {
         }
         record.modified_at_ms = record.modified_at_ms.max(modified);
         let name = file_name_of(path).map(|name| stem(&name));
-        Ok(record.script(name.unwrap_or_default(), source))
+        (record.script(name.unwrap_or_default(), source), read)
     }
 
     /// If the record is not of the text in the file but the newest version is, a save was cut short
@@ -1122,8 +1151,20 @@ impl ScriptStore {
             Stored::Missing => {}
             Stored::Read(_) | Stored::Damaged => disk::set_aside(&path),
         }
-        let record = self
-            .metadata
+        let record = self.new_record(id, source, created_at_ms, modified_at_ms);
+        // The next scan makes it again if it cannot be written now.
+        let _ = self.write_record(&record, false);
+        Ok(record)
+    }
+
+    fn new_record(
+        &self,
+        id: &str,
+        source: &str,
+        created_at_ms: i64,
+        modified_at_ms: i64,
+    ) -> Record {
+        self.metadata
             .get(id)
             .map(Record::of)
             .unwrap_or_else(|| Record {
@@ -1134,10 +1175,7 @@ impl ScriptStore {
                 modified_at_ms,
                 is_favorite: false,
                 compile_record: None,
-            });
-        // The next scan makes it again if it cannot be written now.
-        let _ = self.write_record(&record, false);
-        Ok(record)
+            })
     }
 
     fn publish(&self) {
