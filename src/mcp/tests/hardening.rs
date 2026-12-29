@@ -153,6 +153,32 @@ fn too_many_or_too_large_headers_are_refused_and_the_server_carries_on() {
     assert!(status_line(&ok).contains("200"), "{ok}");
 }
 
+/// A refusal is sent before the body is read. Closing the socket on the unread body would reset the
+/// connection, and Windows then throws the answer away before the client reads it.
+#[test]
+fn a_refusal_reaches_a_client_that_is_still_sending() {
+    let harness = Harness::start(&[("c1", "tok", READ)]);
+    let mut stream = connect_local(harness.port);
+    stream.set_read_timeout(Some(Duration::from_secs(5))).ok();
+    let body = "x".repeat(4096);
+    write!(
+        stream,
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Length: {}\r\n\r\n",
+        harness.port,
+        2 * body.len()
+    )
+    .unwrap();
+    for _ in 0..2 {
+        // Long enough for the server to have answered.
+        std::thread::sleep(Duration::from_millis(150));
+        stream.write_all(body.as_bytes()).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(status_line(&response).contains("401"), "{response}");
+}
+
 /// A server that answers `/` with "ok", behind `serve` with the given limits.
 struct Plain {
     port: u16,

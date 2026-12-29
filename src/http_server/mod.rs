@@ -35,6 +35,9 @@ pub const MAX_CONNECTIONS: usize = 128;
 /// How long a client may take to finish the TLS handshake. It holds a connection slot meanwhile,
 /// so without a bound a client that connects and says nothing would occupy one for good.
 pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a connection the server is done with stays open for the client to finish sending. It holds
+/// its slot meanwhile.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Limits [`serve`] puts on a connection. A struct so tests can shorten the timeout.
 #[derive(Clone, Copy, Debug)]
@@ -167,9 +170,33 @@ async fn serve_connection<S>(
         .max_headers(limits.max_headers)
         .max_header_size(limits.max_header_bytes)
         .max_buf_size(MAX_READ_BUFFER);
-    let connection = builder.serve_connection(TokioIo::new(stream), service);
+    let mut connection = builder.serve_connection(TokioIo::new(stream), service);
+    let serve = async {
+        let ended = std::future::poll_fn(|cx| connection.poll_without_shutdown(cx)).await;
+        // A client that sent nothing for too long is not waited for again.
+        if !ended.is_err_and(|error| error.is_timeout()) {
+            close_gently(connection.into_parts().io.into_inner()).await;
+        }
+    };
     tokio::select! {
-        _ = connection => {}
+        () = serve => {}
         () = cancel.cancelled() => {}
     }
+}
+
+/// Says that nothing more follows, then reads and drops what the client still sends until it closes
+/// too, for at most [`CLOSE_TIMEOUT`]. A request can be refused before its body arrived; closing the
+/// socket on bytes nobody read resets the connection, and the client then loses the answer.
+async fn close_gently<S>(mut stream: S)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
+        stream.shutdown().await?;
+        let mut unread = [0u8; 4096];
+        while stream.read(&mut unread).await? > 0 {}
+        std::io::Result::Ok(())
+    })
+    .await;
 }
