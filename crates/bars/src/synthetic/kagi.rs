@@ -36,7 +36,6 @@ pub(super) fn build(
     price_source: ConstructionSource,
     forming: Option<usize>,
 ) -> Vec<SyntheticBar> {
-    let slack = tolerance(reversal);
     let mut finished: Vec<Segment> = Vec::new();
     let mut current: Option<Segment> = None;
     let mut reference: Option<f64> = None;
@@ -54,6 +53,7 @@ pub(super) fn build(
         }
         let (path, count) = price_path(candle, price_source);
         for &price in &path[..count] {
+            let slack = tolerance(reversal, price);
             let anchor = *reference.get_or_insert(price);
             match current.as_mut() {
                 None => {
@@ -184,6 +184,8 @@ mod tests {
     fn the_first_segment_waits_for_a_reversal_amount_of_movement() {
         assert!(run(&[10.0, 10.5, 9.8], 1.0).is_empty());
         assert_eq!(spans(&run(&[10.0, 10.5, 11.0], 1.0)), vec![(10.0, 11.0)]);
+        assert_eq!(run(&[60_000.0, 60_000.0001], 0.0001).len(), 1);
+        assert!(run(&[60_000.0, 60_000.000099], 0.0001).is_empty());
     }
 
     #[test]
@@ -192,6 +194,10 @@ mod tests {
         let bars = run(&[10.0, 12.0, 14.0, 13.1, 13.0], 1.0);
         assert_eq!(spans(&bars), vec![(10.0, 14.0), (14.0, 13.0)]);
         assert!(bars[0].is_up() && !bars[1].is_up());
+        for sign in [1.0, -1.0] {
+            let prices = [60_000.0, 60_000.0004, 60_000.0002].map(|price| sign * price);
+            assert_eq!(run(&prices, 0.0002).len(), 2);
+        }
     }
 
     #[test]

@@ -16,6 +16,10 @@ use crate::kind::ConstructionSource;
 use local_charts_market_core::Kline;
 
 struct Current {
+    /// `open` is `step` ranges from `anchor`: bars that follow each other share the anchor until
+    /// a new extreme moves the grid, so their levels do not drift.
+    anchor: f64,
+    step: i32,
     open: f64,
     high: f64,
     low: f64,
@@ -29,7 +33,6 @@ pub(super) fn build(
     range: f64,
     forming: Option<usize>,
 ) -> Option<Vec<SyntheticBar>> {
-    let slack = tolerance(range);
     let mut bars: Vec<SyntheticBar> = Vec::new();
     let mut current: Option<Current> = None;
 
@@ -39,34 +42,44 @@ pub(super) fn build(
         }
         let (path, count) = price_path(candle, ConstructionSource::HighLow);
         for &price in &path[..count] {
+            let slack = tolerance(range, price);
             let bar = current.get_or_insert(Current {
+                anchor: price,
+                step: 0,
                 open: price,
                 high: price,
                 low: price,
                 first_source: index,
                 volume: candle.volume,
             });
+            if super::run_too_long(bars.len(), (price - bar.open).abs(), range) {
+                return None;
+            }
             loop {
-                let (high, low) = (bar.high.max(price), bar.low.min(price));
-                if high - low < range - slack {
-                    bar.high = high;
-                    bar.low = low;
+                if (bar.low..=bar.high).contains(&price) || (price - bar.open).abs() <= slack {
                     break;
                 }
                 let up = price > bar.high;
-                let (top, bottom) = if up {
-                    (bar.low + range, bar.low)
+                let edge = if up { bar.low } else { bar.high };
+                let (anchor, step) = if edge == bar.open {
+                    (bar.anchor, bar.step)
                 } else {
-                    (bar.high, bar.high - range)
+                    (edge, 0)
                 };
-                let close = if up { top } else { bottom };
+                let step = step + if up { 1 } else { -1 };
+                let close = f64::from(step).mul_add(range, anchor);
+                if (up && price < close - slack) || (!up && price > close + slack) {
+                    bar.high = bar.high.max(price);
+                    bar.low = bar.low.min(price);
+                    break;
+                }
                 if bars.len() == super::MAX_BARS {
                     return None;
                 }
                 bars.push(SyntheticBar {
                     open: bar.open,
-                    high: top,
-                    low: bottom,
+                    high: edge.max(close),
+                    low: edge.min(close),
                     close,
                     volume: bar.volume,
                     first_source: bar.first_source,
@@ -77,6 +90,8 @@ pub(super) fn build(
                     shape: BarShape::Ohlc,
                 });
                 *bar = Current {
+                    anchor,
+                    step,
                     open: close,
                     high: close,
                     low: close,
@@ -171,6 +186,29 @@ mod tests {
         assert_eq!(bars.len(), 1);
         assert!(!bars[0].confirmed, "the bar short of the range is live");
         assert!(bars[0].high - bars[0].low < 5.0);
+    }
+
+    #[test]
+    fn reaching_a_decimal_range_closes_it_without_a_spurious_partial_bar() {
+        let run = |prices: &[f64], range| build(&closes(prices), range, None).unwrap();
+        let bars = run(&[60_000.0001, 60_000.0002], 0.0001);
+        assert!(bars.len() == 1 && bars[0].confirmed);
+        assert!(!run(&[60_000.0001, 60_000.000199], 0.0001)[0].confirmed);
+        for sign in [1.0, -1.0] {
+            let start = 60_000.0;
+            for steps in [1, 10_000] {
+                let end = start + sign * steps as f64 * 0.0001;
+                let bars = run(&[start, end, start], 0.0001);
+                assert_eq!(bars.len(), 2 * steps);
+                assert!(bars.iter().all(|bar| bar.confirmed));
+                assert_eq!(
+                    (bars[steps - 1].close, bars[2 * steps - 1].close),
+                    (end, start)
+                );
+            }
+        }
+        let bars = run(&[0.1, 0.3, 0.1], 0.2);
+        assert!(bars.len() == 2 && bars.iter().all(|bar| bar.confirmed));
     }
 
     #[test]

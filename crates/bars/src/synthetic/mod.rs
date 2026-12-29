@@ -306,10 +306,25 @@ impl Pending {
     }
 }
 
-/// Relative slack so a price that lands on a threshold in decimal but a hair under it in binary
-/// still counts as reaching it.
-fn tolerance(size: f64) -> f64 {
-    size * 1e-9
+/// Slack so a `price` that lands on a threshold in decimal but a hair under it in binary still
+/// counts as reaching it. The hair is one step between representable prices, which on a
+/// high-priced market is far more than a billionth of a small box.
+fn tolerance(size: f64, price: f64) -> f64 {
+    let magnitude = price.abs();
+    let spacing = magnitude.next_up() - magnitude;
+    // Never round half a box up to a whole one.
+    if spacing < size * 0.5 {
+        (size * 1e-9).max(spacing)
+    } else {
+        size * 1e-9
+    }
+}
+
+/// Whether a price `distance` away needs more bars of `size` than a series that has `made` may
+/// still take, so that it is refused before they are built. Allows for the box a reversal skips,
+/// the bar already started and the partial one; the exact count decides a close call.
+fn run_too_long(made: usize, distance: f64, size: f64) -> bool {
+    distance > ((MAX_BARS - made) as f64 + 3.0) * size
 }
 
 #[cfg(test)]
@@ -426,6 +441,11 @@ mod tests {
         }
         // A column is one bar, however many boxes it spans.
         assert_eq!((figure.bars.len(), figure.too_fine), (79, false));
+        // A single move is refused or built on the same count.
+        for (steps, made) in [(MAX_BARS, MAX_BARS), (MAX_BARS + 1, 0)] {
+            let [renko, range, _] = boxed(fixed(1.0), &testing::closes(&[0.0, steps as f64]));
+            assert_eq!((renko.bars.len(), range.bars.len()), (made, made));
+        }
         let [renko, range, _] = boxed(fixed(1.0), &swings(20));
         for series in [renko, range] {
             assert!(series.bars.len() > 380_000 && !series.too_fine);
