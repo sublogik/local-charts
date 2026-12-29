@@ -852,8 +852,10 @@ impl ScriptStore {
             Stored::Read(names) => names,
             lost => self.recover_index(matches!(lost, Stored::Damaged))?,
         };
-        // What cannot be settled yet is by the next operation.
-        Ok((lock, self.settle(names).0))
+        // What cannot be written yet is by the next operation. A note that cannot be read is an error:
+        // the scan would give the file it tells of to a new script.
+        let (names, _) = self.settle(names)?;
+        Ok((lock, names))
     }
 
     /// The index from its backup and from what this store read earlier. Without either, each file

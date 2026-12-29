@@ -8,6 +8,11 @@
 //! ([`ScriptStore::settle`]), and the note goes. The library lock is held throughout, so there is at
 //! most one note, and no operation begins before the last one is settled.
 //!
+//! What cannot be *written* yet waits, since the names are known all the same. A note that cannot be
+//! *read* stops whatever asked: without it a moved file would be taken for a new script. Only one
+//! that stays unreadable for [`PATIENCE`] is put aside, so that it does not close the library for
+//! good.
+//!
 //! Local Charts 1.10.4 and earlier do not know the note. Its `was` and `over` tell whether the index
 //! has moved on without it; then it says nothing.
 
@@ -16,7 +21,27 @@ use crate::model::pine::script::ScriptId;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// How long a note may be unreadable: far longer than a virus scanner or a backup holds a file.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// The notes that cannot be read, and since when. A library is opened more than once.
+static UNREADABLE: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
+
+/// Notes whether `path` can be read now, and answers for how long it could not.
+fn unreadable_for(path: &Path, readable: bool) -> Duration {
+    let mut notes = UNREADABLE.lock().unwrap_or_else(PoisonError::into_inner);
+    let notes = notes.get_or_insert_default();
+    if readable {
+        notes.remove(path);
+        return Duration::ZERO;
+    }
+    let since = notes.entry(path.to_owned()).or_insert_with(Instant::now);
+    since.elapsed()
+}
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -104,44 +129,55 @@ impl ScriptStore {
                 self.file_names.clone()
             }
         };
-        let (names, settled) = self.settle(names);
+        let (names, settled) = self.settle(names)?;
         settled?;
         self.back_up_index(&names);
         Ok(())
     }
 
-    /// The index with the noted change finished or dropped, as the folder shows it. The error is
-    /// what keeps the note open; the names are right all the same.
+    /// The index with the noted change finished or dropped, as the folder shows it. An error means
+    /// that the note or the folder cannot be read now, so nothing can be said of the names. The
+    /// inner one is what keeps the note open; the names are right all the same.
     pub(super) fn settle(
         &self,
         mut names: HashMap<ScriptId, String>,
-    ) -> (HashMap<ScriptId, String>, Result<()>) {
-        let pending: Pending = match read_stored(&self.pending_path()) {
+    ) -> Result<(HashMap<ScriptId, String>, Result<()>)> {
+        let path = self.pending_path();
+        let read = read_stored::<Pending>(&path);
+        let waited = unreadable_for(&path, read.is_ok());
+        let pending = match read {
             Ok(Stored::Read(pending)) => pending,
-            Ok(Stored::Missing) => return (names, Ok(())),
+            Ok(Stored::Missing) => return Ok((names, Ok(()))),
             // Not one of ours: they are written whole.
             Ok(Stored::Damaged) => {
-                let removed = disk::remove_file(&self.pending_path());
-                return (names, removed.map_err(Into::into));
+                let removed = disk::remove_file(&path);
+                return Ok((names, removed.map_err(Into::into)));
             }
-            Err(error) => return (names, Err(error)),
+            Err(error) if waited < PATIENCE => return Err(error),
+            Err(error) => {
+                let mut aside = path.clone().into_os_string();
+                aside.push(".damaged");
+                let moved = disk::rename(&path, Path::new(&aside));
+                return Ok((names, moved.map_err(|_| error)));
+            }
         };
-        let settled = self.apply(&pending, &mut names);
-        (names, settled)
+        let before = names.clone();
+        let outcome = self.apply(&pending, &mut names)?;
+        let settled = self.settle_files(&pending, &before, &names, &outcome);
+        Ok((names, settled))
     }
 
-    fn apply(&self, pending: &Pending, names: &mut HashMap<ScriptId, String>) -> Result<()> {
+    /// Finishes or drops the change in `names`. Only looks at the disk.
+    fn apply(&self, pending: &Pending, names: &mut HashMap<ScriptId, String>) -> Result<Outcome> {
         // Names exactly as they are spelt: `exists` ignores case.
-        let mut files: HashSet<String> = fs::read_dir(&self.scripts_dir)?
-            .flatten()
-            .filter_map(|entry| file_name_of(&entry.path()))
-            .collect();
+        let mut files: HashSet<String> = HashSet::new();
+        for entry in fs::read_dir(&self.scripts_dir)? {
+            files.extend(file_name_of(&entry?.path()));
+        }
         let id = &pending.id;
         let current = names.get(id) == pending.was.as_ref();
         let was_there = pending.was.as_ref().is_some_and(|was| files.contains(was));
-        let mut leftover = false;
-        let mut unfinished = Ok(());
-        let before = names.clone();
+        let mut outcome = Outcome::default();
         match &pending.change {
             Change::Add {
                 to,
@@ -151,13 +187,13 @@ impl ScriptStore {
             } => {
                 let path = self.scripts_dir.join(to);
                 if !empty && files.contains(to) && fs::metadata(&path)?.len() == 0 {
-                    unfinished = disk::remove_file(&path);
+                    outcome.unfinished = Some(path);
                     files.remove(to);
                 }
                 if files.contains(to) {
                     rename_in(names, id, to, over, current);
                 } else {
-                    leftover = *fresh && !names.contains_key(id);
+                    outcome.leftover = *fresh && !names.contains_key(id);
                 }
             }
             Change::Rename { to, over } => {
@@ -166,22 +202,52 @@ impl ScriptStore {
                 }
             }
             Change::Delete { trash } => {
-                if trash.exists() && !was_there && (current || !names.contains_key(id)) {
+                if !was_there && (current || !names.contains_key(id)) && trash.try_exists()? {
                     names.remove(id);
-                    leftover = true;
+                    outcome.leftover = true;
                 }
             }
         }
-        unfinished?;
-        if *names != before {
+        Ok(outcome)
+    }
+
+    fn settle_files(
+        &self,
+        pending: &Pending,
+        before: &HashMap<ScriptId, String>,
+        names: &HashMap<ScriptId, String>,
+        outcome: &Outcome,
+    ) -> Result<()> {
+        if let Some(file) = &outcome.unfinished {
+            disk::remove_file(file)?;
+        }
+        if names != before {
             disk::write_json(names, &self.index_path(), true)?;
         }
-        if leftover {
-            disk::remove_dir_all(&self.dir(id))?;
+        if outcome.leftover {
+            disk::remove_dir_all(&self.dir(&pending.id))?;
         }
         disk::remove_file(&self.pending_path())?;
         Ok(())
     }
+
+    /// As if the note had been unreadable for [`PATIENCE`] already, if it is unreadable.
+    #[cfg(test)]
+    pub(super) fn lose_patience(&self) {
+        let mut notes = UNREADABLE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(since) = notes.get_or_insert_default().get_mut(&self.pending_path()) {
+            *since = since.checked_sub(PATIENCE).unwrap();
+        }
+    }
+}
+
+/// What a change that was noted leaves to do in the folders.
+#[derive(Default)]
+struct Outcome {
+    /// The file that was claimed and not filled.
+    unfinished: Option<PathBuf>,
+    /// The metadata is of no script.
+    leftover: bool,
 }
 
 /// Gives the file `to` to the script `id`, unless the index has changed since the note was written.

@@ -597,6 +597,67 @@ fn a_library_whose_files_are_in_use_for_a_moment_stays_as_it_was() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// A library whose script was renamed from Foo to Bar just as the app ended: only the note tells.
+fn renamed_and_ended(tag: &str) -> (ScriptStore, PathBuf, LocalScript) {
+    let (mut store, root) = temp_store(tag);
+    let script = store
+        .create("Foo", ScriptType::Indicator, None, true)
+        .unwrap();
+    store.set_favorite(&script.id, true).unwrap();
+    let script = store.save(&script.id, "plot(open)\n").unwrap();
+    let change = Change::Rename {
+        to: "Bar.pine".into(),
+        over: Vec::new(),
+    };
+    store.begin(&script.id, change).unwrap();
+    let scripts = root.join("Scripts");
+    fs::rename(scripts.join("Foo.pine"), scripts.join("Bar.pine")).unwrap();
+    (store, root, script)
+}
+
+#[cfg(windows)]
+#[test]
+fn a_note_that_cannot_be_read_for_a_moment_costs_no_script_its_id() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (mut store, root, script) = renamed_and_ended("held-note");
+    let note = root.join("ScriptMetadata/pending.json");
+    let mut file = fs::OpenOptions::new();
+    let held = file.read(true).share_mode(0).open(&note).unwrap();
+    assert!(beside(&root).all_scripts().is_err());
+    assert_eq!(store.all_scripts().unwrap()[0].name, "Foo");
+    assert!(
+        store
+            .create("New", ScriptType::Indicator, None, true)
+            .is_err()
+    );
+    drop(held);
+    for mut store in [store, beside(&root)] {
+        let listed = store.all_scripts().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!((&listed[0].id, &*listed[0].name), (&script.id, "Bar"));
+        assert!(listed[0].is_favorite);
+    }
+    assert!(!note.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_note_that_can_never_be_read_does_not_close_the_library() {
+    let (store, root, _) = renamed_and_ended("lost-note");
+    // Nobody can read a folder as a file.
+    let note = root.join("ScriptMetadata/pending.json");
+    fs::remove_file(&note).unwrap();
+    fs::create_dir(&note).unwrap();
+    let mut cold = beside(&root);
+    assert!(cold.all_scripts().is_err());
+    store.lose_patience();
+    assert_eq!(cold.all_scripts().unwrap()[0].name, "Bar");
+    cold.create("New", ScriptType::Indicator, None, true)
+        .unwrap();
+    assert_eq!(beside(&root).all_scripts().unwrap().len(), 2);
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// Whoever wrote it: an import, another program, another device.
 #[test]
 fn a_save_keeps_the_text_it_replaces() {
