@@ -87,6 +87,8 @@ workers that fetch candles.
     In the app the run starts over keeping everything (`load_history`, `Session::execute_after`),
     without repeating alerts or logs. As after opening the chart again, bars that closed live are
     then history (`barstate.isrealtime`, the stored alerts' `is_realtime`) and `varip` begins anew.
+    The run stays inside the update it was in: what is known of the chart then (`Loaded::reaches_now`,
+    `ChartNow`, with bars of the update still to run) is handed on, not worked out from the bars so far.
   - Debugging and profiling sessions keep every series.
   - `reclaim/kept_series_tests.rs` runs the scripts in `tests/data/kept-series` and all bundled ones
     both ways, tick by tick. Add a script there for a new way to read back. A request needs history
@@ -1202,7 +1204,8 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   within 2 s of the read settles it; otherwise the provider is asked once more, 30 s after the last
   ask. Until then the volume can be short by what was traded in those seconds. A provider
   that gives nothing at the load is asked again (`Session::history_came`), and the run starts over once
-  it answers, after the update's alerts were delivered. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
+  it answers, after the update's alerts were delivered; so it does on a window that moved on. The forming
+  bar's once-per-bar alerts stay spent across both. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
   at least 500 candles in all) deliberately differs from TradingView, which has none. Fetch depth:
   [Market data](market-data.md).
 - **Returned references.** A result is a `SiteValue` (`runtime/site_value.rs`): arrays, maps,

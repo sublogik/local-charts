@@ -2,7 +2,7 @@
 //! the script and the candles it is served from.
 
 pub(crate) mod conditional;
-mod forming;
+pub(crate) mod forming;
 pub(crate) mod handout;
 pub(crate) mod lookahead;
 pub(crate) mod loops;

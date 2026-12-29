@@ -2523,6 +2523,17 @@ pub(crate) struct Loaded {
     reaches_now: bool,
 }
 
+impl Loaded {
+    /// The same history, loaded again by a run that began with `run`: whether the chart is a live one
+    /// was settled then.
+    pub(super) fn of_run(self, run: Self) -> Self {
+        Self {
+            reaches_now: run.reaches_now,
+            ..self
+        }
+    }
+}
+
 /// How far apart the source's answer and the chart's update may be and still show one market.
 const MATCH_MS: i64 = 2_000;
 

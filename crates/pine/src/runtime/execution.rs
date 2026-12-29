@@ -343,8 +343,13 @@ impl ExecutionController {
             // The window moved on: what fell out of it is no restatement, so the bars that came
             // were run as they came. The run then starts again on the window as it is now, so it
             // holds no more than the window does; that warm-up says nothing. Likewise when a source
-            // that gave a request no history at the load has it by now.
+            // that gave a request no history at the load has it by now. What the forming bar alerted
+            // once was delivered, so it stays alerted.
+            let alerted = std::mem::take(&mut self.session.once_per_bar_ledger);
             let (_, error, _) = self.rebuild(bars, clock.settle_ms);
+            if self.live_open_time.is_some() {
+                self.session.once_per_bar_ledger = alerted;
+            }
             return (alerts, error, false);
         }
         (alerts, error, false)
@@ -828,6 +833,39 @@ mod tests {
                     "{date} {minutes}"
                 );
             }
+        }
+    }
+
+    /// The run starts again on a window that moved on; what its newest bar alerted stays alerted.
+    #[test]
+    fn a_bar_that_moves_the_window_on_alerts_once() {
+        let mut controller = ExecutionController::new(
+            "//@version=6\nindicator(\"T\")\nalert(\"bar\", alert.freq_once_per_bar)\nplot(close)",
+            HashMap::new(),
+            crate::fixtures::symbol(),
+            None,
+            Limits::default(),
+            &NoLibraries,
+            None,
+            None,
+        )
+        .expect("valid controller");
+        let window = |newest: i64, close| {
+            let mut bars: Vec<Kline> = (newest - 4..newest)
+                .map(|at| bar(at * 60_000, 1.0))
+                .collect();
+            bars.push(bar(newest * 60_000, close));
+            bars
+        };
+        controller.update(&window(10, 2.0), None, 601_000);
+        for newest in 11..14 {
+            let ticks = [1.0, 2.0, 3.0].map(|close| {
+                let now = newest * 60_000 + 1_000 * close as i64;
+                let update = controller.update(&window(newest, close), None, now);
+                let of_newest = |alert: &&AlertEvent| alert.time == newest * 60_000;
+                update.alerts.iter().filter(of_newest).count()
+            });
+            assert_eq!(ticks, [1, 0, 0], "{newest}");
         }
     }
 

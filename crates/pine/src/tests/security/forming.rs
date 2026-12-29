@@ -19,11 +19,11 @@ use local_charts_market_core::{Kline, Timeframe};
 
 const DAY: i64 = 24 * HOUR;
 /// Monday 2026-12-07, 00:00 UTC.
-const MONDAY: i64 = 20_794 * DAY;
+pub(crate) const MONDAY: i64 = 20_794 * DAY;
 
 /// Six weeks of hourly bars from [`MONDAY`], no two alike, on the hours `grid` trades. The extremes
 /// of each week lie early in it, before the charts of these tests begin.
-fn market(grid: Grid) -> Vec<Kline> {
+pub(crate) fn market(grid: Grid) -> Vec<Kline> {
     (0..6 * 7 * 24)
         .map(|hour| MONDAY + hour * HOUR)
         .filter(|open| grid.is_market_open(*open))
@@ -46,7 +46,7 @@ fn market(grid: Grid) -> Vec<Kline> {
 }
 
 /// `bar` as it stands `part` of the way through.
-fn part_of(bar: &Kline, part: f64) -> Kline {
+pub(crate) fn part_of(bar: &Kline, part: f64) -> Kline {
     let to = |price: f64| bar.open + (price - bar.open) * part;
     Kline {
         high: to(bar.high),
@@ -61,14 +61,14 @@ fn part_of(bar: &Kline, part: f64) -> Kline {
 /// candle, which is whatever it is now wherever the chart ends; the other kind is folded only as far
 /// as the chart goes.
 #[derive(Clone)]
-struct Source {
-    bars: Arc<Mutex<Vec<Kline>>>,
-    grid: Grid,
-    whole: bool,
+pub(crate) struct Source {
+    pub(crate) bars: Arc<Mutex<Vec<Kline>>>,
+    pub(crate) grid: Grid,
+    pub(crate) whole: bool,
     /// Whether it answers at all.
-    answers: Arc<AtomicBool>,
+    pub(crate) answers: Arc<AtomicBool>,
     /// How old its answers are, in ms; -1 when it cannot say.
-    age: Arc<AtomicI64>,
+    pub(crate) age: Arc<AtomicI64>,
 }
 
 impl SecurityDataProvider for Source {

@@ -8,14 +8,18 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use local_charts_market_core::Kline;
+use local_charts_market_core::market::bucket::Grid;
+use local_charts_market_core::{Kline, Timeframe};
 
 use crate::compiler::program::{InputValue, SymbolInfo};
 use crate::compiler::{self, LibraryResolver};
 use crate::fixtures::{bars, limits, symbol};
 use crate::runtime::execution::{ExecutionController, ExecutionUpdate};
 use crate::runtime::support::{SecurityDataProvider, SecurityKey};
+use crate::tests::security::forming::{MONDAY, Source, market, part_of};
 
 const HOUR_MS: i64 = 3_600_000;
 const BARS: usize = 230;
@@ -407,4 +411,265 @@ fn a_series_nothing_reads_back_is_not_kept() {
     let mut names: Vec<&str> = histories.keys().map(String::as_str).collect();
     names.sort_unstable();
     assert_eq!(names, ["close", "read", "time"]);
+}
+
+/// How the chart of an [`open_period`] run is shown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shown {
+    Live,
+    /// Live, by a source that gives nothing until some bars after the load.
+    LateSource,
+    /// Live, where some bars come at once after a pause.
+    CaughtUp,
+    /// A bar replay's steps, in a market that went on.
+    Replay,
+}
+
+/// All `source` gives on a chart that begins inside a week and a month whose candles are the data
+/// source's: update by update, with the alerts and logs apart.
+fn open_period(
+    source: &str,
+    chart: (Grid, Timeframe),
+    shown: Shown,
+    keep: Keep,
+) -> Vec<ExecutionUpdate> {
+    const HOUR: i64 = HOUR_MS;
+    let (grid, timeframe) = chart;
+    // Without the source a week holds no months: the script would stop there.
+    let nested = |line: &&str| shown != Shown::LateSource || line.matches("request.").count() < 2;
+    let source = &source.lines().filter(nested).collect::<Vec<_>>().join("\n");
+    let all = market(grid);
+    let provider = Source {
+        bars: Arc::default(),
+        grid,
+        whole: true,
+        answers: Arc::new(AtomicBool::new(shown != Shown::LateSource)),
+        age: Arc::default(),
+    };
+    let mut controller = ExecutionController::new(
+        source,
+        Inputs::new(),
+        SymbolInfo {
+            grid,
+            min_tick: Some(0.01),
+            ..symbol()
+        },
+        None,
+        limits(),
+        &Libraries,
+        Some(Box::new(provider.clone())),
+        None,
+    )
+    .unwrap_or_else(|error| panic!("{error:?}\n{source}"))
+    .with_timeframe(timeframe)
+    .with_logs();
+    controller.retry_requests_at_once();
+    controller.set_replayed(shown == Shown::Replay);
+    match keep {
+        Keep::Everything => controller.session_mut().reclaim.keep_everything(),
+        Keep::WhatIsRead => {}
+        Keep::AllBut(name) => controller.session_mut().reclaim.forget(name),
+    }
+    // From the Thursday of the third week on, to the middle of the fifth.
+    let after = |days: i64| all.partition_point(|bar| bar.open_time < MONDAY + days * 24 * HOUR);
+    let from = MONDAY + 17 * 24 * HOUR;
+    let load = after(24) + 3;
+    let bars_of = |known: &[Kline]| {
+        let shown = known.iter().filter(|bar| bar.open_time >= from).cloned();
+        grid.fold(&shown.collect::<Vec<_>>(), timeframe, false)
+    };
+    let mut seen = Vec::new();
+    let steps: Vec<(usize, f64)> = match shown {
+        Shown::CaughtUp => [0, 1, 26, 27, 52, 90].map(|at| (load + at, 0.5)).into(),
+        _ => (0..4)
+            .chain(20..28)
+            .chain(66..70)
+            .flat_map(|at| [(load + at, 0.3), (load + at, 1.0)])
+            .collect(),
+    };
+    // A stock market has fewer bars in the days made up here.
+    let steps = steps.into_iter().filter(|(at, _)| *at < all.len());
+    for (step, (at, part)) in steps.enumerate() {
+        let mut known = all[..at].to_vec();
+        known.push(part_of(&all[at], part));
+        let (bars, now) = if shown == Shown::Replay {
+            *provider.bars.lock().unwrap() = all.clone();
+            (bars_of(&all[..=at]), all[all.len() - 1].close_time + 1)
+        } else {
+            *provider.bars.lock().unwrap() = known.clone();
+            let now = all[at].open_time + (HOUR as f64 * part) as i64;
+            (bars_of(&known), now)
+        };
+        provider
+            .answers
+            .store(shown != Shown::LateSource || step >= 5, Relaxed);
+        seen.push(controller.update(&bars, None, now));
+    }
+    seen
+}
+
+const OPEN_PERIOD_CHARTS: [(Grid, Timeframe); 4] = [
+    (Grid::Utc, Timeframe::HOUR_1),
+    (Grid::UsExtended, Timeframe::HOUR_1),
+    (Grid::UsExtendedDays, Timeframe::DAY_1),
+    (Grid::UsEquities, Timeframe::DAY_1),
+];
+
+const SHOWN: [Shown; 4] = [
+    Shown::Live,
+    Shown::LateSource,
+    Shown::CaughtUp,
+    Shown::Replay,
+];
+
+/// The scripts of `readers` that request another series, and one that asks for the periods a chart
+/// begins inside of in every way: skipping bars, looking ahead, nested, with alerts and logs.
+fn requesters() -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = readers()
+        .into_iter()
+        .filter(|(_, source)| source.contains("request."))
+        .collect();
+    let mut source = String::from(
+        "//@version=6\nindicator(\"T\")\ndoubled = close * 2\nranged = high - low + volume\n\
+         back = ta.sma(doubled, 3)\nvar float total = 0.0\ntotal += volume\n\
+         f(x) =>\n    held = x + ranged\n    held + nz(held[1])\n",
+    );
+    for period in ["1D", "1W", "1M"] {
+        for (at, options) in ["", ", lookahead = barmerge.lookahead_on"]
+            .iter()
+            .enumerate()
+        {
+            let id = format!("{}{at}", &period[1..]);
+            source += &format!(
+                "a{id} = request.security(syminfo.tickerid, \"{period}\", open + f(back) + total{options})\n\
+                 float b{id} = na\nif bar_index % 3 == 1\n    b{id} := request.security(syminfo.tickerid, \
+                 \"{period}\", volume + ranged + total + close[1]{options})\n\
+                 plot(a{id})\nplot(b{id})\nplot(a{id}[2])\n"
+            );
+        }
+    }
+    source += "plot(request.security(syminfo.tickerid, \"1W\", request.security(syminfo.tickerid, \"1M\", ranged + doubled)))\n\
+               alert(\"bar \" + str.tostring(aW1), alert.freq_once_per_bar)\n\
+               if barstate.isconfirmed\n    alert(\"closed \" + str.tostring(aW0), alert.freq_once_per_bar_close)\n\
+               log.info(\"{0} {1}\", bar_index, aW1)\n";
+    found.push(("open periods".to_owned(), source));
+    found
+}
+
+#[test]
+fn an_open_periods_candle_finds_every_series_it_reads_back() {
+    for (name, source) in requesters() {
+        for chart in OPEN_PERIOD_CHARTS {
+            for shown in SHOWN {
+                let kept = open_period(&source, chart, shown, Keep::Everything);
+                let lean = open_period(&source, chart, shown, Keep::WhatIsRead);
+                let whole = |updates: Vec<ExecutionUpdate>| -> Vec<String> {
+                    let texts = updates.iter().map(|update| format!("{update:?}"));
+                    texts.map(|text| without_clock(&text)).collect()
+                };
+                let name = format!("{name} {chart:?} {shown:?}");
+                assert_same(&name, &whole(kept), &whole(lean));
+            }
+        }
+    }
+}
+
+/// What each update says of its newest bar, its alerts and its logs. The bars before may differ after
+/// a restart, as after any load: what was live is history then.
+fn newest(updates: Vec<ExecutionUpdate>) -> Vec<String> {
+    let said = updates.iter().map(|update| {
+        assert!(update.error.is_none(), "{:?}", update.error);
+        let plots = update.output.plots.iter();
+        let values: Vec<_> = plots
+            .map(|plot| {
+                plot.values
+                    .last()
+                    .copied()
+                    .flatten()
+                    .map(|value| (value * 1e6).round())
+            })
+            .collect();
+        let logs = update.logs.events.iter();
+        let logs: Vec<_> = logs.map(|log| (log.bar_index, &log.message)).collect();
+        let alerts: Vec<_> = update.alerts.iter().map(|alert| &alert.message).collect();
+        format!("{values:?}\n{alerts:?}\n{} {logs:?}", update.logs.reset)
+    });
+    said.collect()
+}
+
+/// The bars from which the overlooked series is read: in the load, on the bars that come after it one
+/// by one or several at once, before and after the month ends that the chart began in.
+const AFTER: [i64; 18] = [
+    3, 6, 7, 8, 9, 11, 60, 84, 90, 97, 110, 130, 172, 180, 191, 198, 215, 240,
+];
+
+/// The run that starts over for an overlooked series, on charts whose requests read the source's
+/// candle of an open period, and together with the one for a source that answers late.
+#[test]
+fn a_restart_reads_an_open_period_as_the_run_did() {
+    let (name, source) = requesters().pop().expect("the open periods");
+    for chart in OPEN_PERIOD_CHARTS {
+        for shown in SHOWN {
+            for after in AFTER {
+                let source = format!("{source}plot(bar_index >= {after} ? late[2] : 0.0)\n")
+                    .replacen("doubled = ", "late = open * 3\ndoubled = ", 1);
+                // What a request gave on an earlier bar is one of the things that differ, and a
+                // source is read again, which a run that goes on does after a while.
+                let lines = source
+                    .lines()
+                    .filter(|line| !line.ends_with("[2])") && line.matches("request.").count() < 2);
+                let source = lines.collect::<Vec<_>>().join("\n");
+                let kept = open_period(&source, chart, shown, Keep::Everything);
+                let lean = open_period(&source, chart, shown, Keep::AllBut("late"));
+                let name = format!("{name} {chart:?} {shown:?} {after}");
+                assert_same(&name, &newest(kept), &newest(lean));
+            }
+        }
+    }
+}
+
+/// Two reasons to start over in one update, a source that answers at last and a series overlooked:
+/// each bar alerts once, on its first tick, and what the reader of the logs holds has every bar once.
+#[test]
+fn starting_over_twice_in_an_update_alerts_and_logs_each_bar_once() {
+    let (_, source) = requesters().pop().expect("the open periods");
+    let source = source.replacen("doubled = ", "late = open * 3\ndoubled = ", 1);
+    for chart in OPEN_PERIOD_CHARTS {
+        // The source answers from the sixth update on, a tick of a bar that alerted before.
+        let load = open_period(&source, chart, Shown::LateSource, Keep::Everything);
+        let index = |update: &ExecutionUpdate| update.output.plots[0].values.len() as i64 - 1;
+        let after = index(&load[5]);
+        let source = format!("{source}plot(bar_index >= {after} ? late[2] : 0.0)\n");
+        for keep in [Keep::Everything, Keep::AllBut("late")] {
+            let updates = open_period(&source, chart, Shown::LateSource, keep);
+            let mut alerted = Vec::new();
+            let mut held = Vec::new();
+            for (step, update) in updates.iter().enumerate() {
+                // What a load says is not delivered.
+                let delivered = update.alerts.iter().filter(|_| !update.rebuilt);
+                let said = delivered.filter(|a| a.message.starts_with("bar"));
+                alerted.extend(said.map(|alert| alert.bar as i64));
+                if update.logs.reset {
+                    held.clear();
+                }
+                held.extend(
+                    update
+                        .logs
+                        .events
+                        .iter()
+                        .map(|log| (log.bar_index, log.confirmed)),
+                );
+                let closed = held.iter().filter(|(_, confirmed)| *confirmed);
+                let mut closed: Vec<_> = closed.map(|(bar, _)| *bar).collect();
+                let all = closed.len();
+                closed.sort_unstable();
+                closed.dedup();
+                assert_eq!(closed.len(), all, "{chart:?} {step}");
+            }
+            let mut once = alerted.clone();
+            once.dedup();
+            assert_eq!(once, alerted, "{chart:?}");
+            assert!(alerted.contains(&after), "{chart:?}: {alerted:?}");
+        }
+    }
 }

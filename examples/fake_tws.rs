@@ -43,7 +43,7 @@ fn main() {
             std::process::exit(2);
         }
     }
-    let fake = match fake_tws::FakeTws::start(&format!("0.0.0.0:{port}")) {
+    let fake = match fake_tws::FakeTws::start(&format!("127.0.0.1:{port}")) {
         Ok(fake) => fake,
         Err(error) => {
             eprintln!("cannot listen on port {port}: {error}");

@@ -5,13 +5,20 @@ use super::{Hooks, RunError, Session};
 use crate::compiler::program::{BarEvent, BarPhase, ScriptType, VisualOutput};
 use crate::outputs::drawings;
 use crate::runtime::fast_hash::FastMap;
-use crate::runtime::security_call::ChartNow;
+use crate::runtime::security_call::{ChartNow, Loaded};
 use crate::runtime::state::AlertEvent;
 #[cfg(any(test, feature = "test-support"))]
 use crate::runtime::support::RuntimeResult;
 use crate::runtime::types::{BarFlags, RuntimeContext};
 use crate::{Diagnostic, DiagnosticCategory, SourceRange};
 use local_charts_market_core::Kline;
+
+/// What a run knows of the chart in the update now running, for a load that is part of it.
+#[derive(Clone, Copy)]
+struct Update {
+    loaded: Option<Loaded>,
+    chart_now: Option<ChartNow>,
+}
 
 impl Session {
     /// Runs `bars` as history and returns the output. Tests read a whole run through this; the
@@ -36,26 +43,28 @@ impl Session {
         live: Option<&Kline>,
         seed: Option<f64>,
     ) -> Result<Vec<BarFlags>, RunError> {
-        self.load_history_before(bars, live.map(|bar| bar.open_time), live, seed)
+        self.load_history_before(bars, live.map(|bar| bar.open_time), live, seed, None)
     }
 
     /// Loads `bars` as history that goes on with the bar opening at `next`, when there is one: the
-    /// last of them is then not the chart's last. `live` is that bar if it is live.
+    /// last of them is then not the chart's last. `live` is that bar if it is live. `within` is the
+    /// update this load is part of, if one is running.
     fn load_history_before(
         &mut self,
         bars: &[Kline],
         next: Option<i64>,
         live: Option<&Kline>,
         seed: Option<f64>,
+        within: Option<Update>,
     ) -> Result<Vec<BarFlags>, RunError> {
         if let Some(refusal) = self.refusal() {
             return Err(RunError::Script(refusal));
         }
         let written = self.logs.position();
-        let result = self.run_history(bars, next, live, seed);
+        let result = self.run_history(bars, next, live, seed, within);
         if self.reclaim.take_missed() {
             self.logs.take_back(written);
-            return self.run_history(bars, next, live, seed);
+            return self.run_history(bars, next, live, seed, within);
         }
         result
     }
@@ -66,6 +75,7 @@ impl Session {
         next: Option<i64>,
         live: Option<&Kline>,
         seed: Option<f64>,
+        within: Option<Update>,
     ) -> Result<Vec<BarFlags>, RunError> {
         let goes_on = next.is_some();
         self.reset(None);
@@ -106,6 +116,14 @@ impl Session {
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.loaded = self.loaded_with(bars, live);
         self.chart_now = Some(ChartNow::loaded(bars, live));
+        if let Some(update) = within {
+            // More bars can follow in the update. A source asked now has them in its candles.
+            self.chart_now = update.chart_now;
+            self.loaded = self
+                .loaded
+                .zip(update.loaded)
+                .map(|(now, run)| now.of_run(run));
+        }
         self.bulk_replay = true;
         let mut failed_bar = 0;
         let result = self.replay_history(bars, bars.len(), goes_on, &mut failed_bar);
@@ -182,10 +200,14 @@ impl Session {
         if !self.reclaim.take_missed() {
             return (result, true);
         }
+        let update = Update {
+            loaded: self.loaded,
+            chart_now: self.chart_now,
+        };
         let logs = std::mem::take(&mut self.logs);
         let next = Some(event.candle.open_time);
         let live = event.phase.is_realtime().then_some(&event.candle);
-        let loaded = self.load_history_before(before, next, live, seed);
+        let loaded = self.load_history_before(before, next, live, seed, Some(update));
         self.logs = logs;
         self.logs.take_back(written);
         if let Err(error) = loaded {
