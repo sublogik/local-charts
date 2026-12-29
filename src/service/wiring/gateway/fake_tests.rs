@@ -1007,6 +1007,7 @@ fn option_chains_open_one_probe_then_bounded_batches_and_refusal_stops_at_the_pr
 #[test]
 fn repeated_requests_for_the_same_intraday_window_are_spaced_apart() {
     let (fake, gateway) = rig();
+    let start = Instant::now();
     for _ in 0..3 {
         gateway
             .bars(&BarsRequest {
@@ -1017,12 +1018,11 @@ fn repeated_requests_for_the_same_intraday_window_are_spaced_apart() {
     }
     let asked = fake.requests_of("historical");
     assert_eq!(asked.len(), 3);
-    for pair in asked.windows(2) {
-        assert!(
-            pair[1].at - pair[0].at >= Duration::from_millis(400),
-            "{:?}",
-            pair[1].at - pair[0].at
-        );
+    // Requests are spaced when they are sent; the fake notes when they arrive. A busy computer can
+    // delay one arrival and not the next, so count from before the first was sent.
+    for (n, request) in (0u32..).zip(&asked) {
+        let after = request.at - start;
+        assert!(after >= Duration::from_millis(450) * n, "{n}: {after:?}");
     }
 }
 
