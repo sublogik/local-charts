@@ -960,6 +960,10 @@ impl ScriptStore {
             ids_by_name = by_name(entries);
         }
 
+        let present: HashSet<String> = files
+            .iter()
+            .filter_map(|(path, ..)| file_name_of(path))
+            .collect();
         let mut names: HashMap<ScriptId, String> = HashMap::new();
         let mut identified: Vec<(ScriptId, PathBuf, Option<Listed>)> = Vec::new();
         for (path, attribute_id, listed) in files {
@@ -967,7 +971,16 @@ impl ScriptStore {
                 continue;
             };
             let mut id = attribute_id.clone();
-            let indexed = ids_by_name.remove(&file_name);
+            let indexed = ids_by_name.remove(&file_name).or_else(|| {
+                // Renamed outside the app by its case only: still the same script.
+                let key = script_name::key(&file_name);
+                let respelt = ids_by_name
+                    .keys()
+                    .filter(|name| !present.contains(*name) && script_name::key(name) == key)
+                    .min()
+                    .cloned()?;
+                ids_by_name.remove(&respelt)
+            });
             if id.as_ref().is_none_or(|i| names.contains_key(i)) {
                 id = indexed;
             }
@@ -1399,8 +1412,9 @@ impl ScriptStore {
         self.taken_names(None)
     }
 
-    /// The keys of the names in use: catalog scripts plus every file on disk (files not yet in the
-    /// catalog still occupy their names).
+    /// The keys of the names in use: catalog scripts, those the editor lists for their typed text
+    /// though their files are gone, and every file on disk (files not yet in the catalog still
+    /// occupy their names).
     fn taken_names(&self, excluding: Option<&str>) -> HashSet<String> {
         let mut taken: HashSet<String> = self
             .metadata
@@ -1408,6 +1422,14 @@ impl ScriptStore {
             .filter(|s| Some(s.id.as_str()) != excluding)
             .map(|s| script_name::key(&s.name))
             .collect();
+        // The file of a script with typed text is away, but the script is still there to save.
+        taken.extend(
+            self.file_names
+                .iter()
+                .filter(|(id, _)| Some(id.as_str()) != excluding && self.missing(id))
+                .filter(|(id, _)| !matches!(self.read_draft(id), Ok(None)))
+                .map(|(_, name)| script_name::key(&stem(name))),
+        );
         let own = excluding.and_then(|id| self.file_names.get(id));
         for entry in fs::read_dir(&self.scripts_dir)
             .into_iter()

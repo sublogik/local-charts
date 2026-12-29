@@ -651,6 +651,104 @@ fn replacing_a_file_in_two_steps_does_not_unbind_its_script() {
 }
 
 #[test]
+fn typed_text_whose_file_is_away_keeps_its_script_whatever_takes_the_name() {
+    let (mut store, root) = temp_store("name-of-a-missing-one");
+    let id = store
+        .create("Foo", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    let typed = ScriptDraft {
+        script_id: id.clone(),
+        source: "typed\n".into(),
+        modified_at_ms: 5,
+        based_on_revision_id: None,
+        saved_source: None,
+    };
+    store.save_draft(&typed).unwrap();
+    fs::remove_file(root.join("Scripts/Foo.pine")).unwrap();
+    assert!(matches!(
+        store.create("foo", ScriptType::Indicator, None, false),
+        Err(ScriptStoreError::NameConflict)
+    ));
+    let new = store
+        .create("Foo", ScriptType::Indicator, None, true)
+        .unwrap();
+    assert_eq!(new.name, "Foo 2");
+    assert!(matches!(
+        store.rename(&new.id, "Foo"),
+        Err(ScriptStoreError::NameConflict)
+    ));
+    let adopted = store.adopt(&new_id(), "Foo", "plot(low)\n", false).unwrap();
+    assert_eq!(adopted.name, "Foo 3");
+    let mut cold = beside(&root);
+    assert_eq!(cold.editor_scripts().unwrap().len(), 3);
+    assert_eq!(cold.draft(&id).unwrap(), Some(typed));
+    // The name is free again with the text gone.
+    cold.discard_draft(&id).unwrap();
+    assert_eq!(cold.rename(&new.id, "Foo").unwrap().name, "Foo");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_file_renamed_outside_by_its_case_is_the_same_script() {
+    let (mut store, root) = temp_store("case-outside");
+    let script = store
+        .create("Foo", ScriptType::Indicator, Some("plot(open)\n"), false)
+        .unwrap();
+    store
+        .save_draft(&ScriptDraft {
+            script_id: script.id.clone(),
+            source: "typed\n".into(),
+            modified_at_ms: 5,
+            based_on_revision_id: None,
+            saved_source: Some(script.source.clone()),
+        })
+        .unwrap();
+    let folder = root.join("Scripts");
+    fs::rename(folder.join("Foo.pine"), folder.join("foo.pine")).unwrap();
+    let listed = store.editor_scripts().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(
+        (&listed[0].id, listed[0].name.as_str()),
+        (&script.id, "foo")
+    );
+    store.save_closed_draft(&script.id, "foo").unwrap();
+    assert_eq!(
+        fs::read_to_string(folder.join("foo.pine")).unwrap(),
+        "typed\n"
+    );
+    assert_eq!(beside(&root).all_scripts().unwrap().len(), 1);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// The clock may be set back between two saves.
+#[test]
+fn a_save_never_prunes_what_it_just_kept() {
+    let (mut store, root) = temp_store("clock-set-back");
+    let id = store
+        .create("Kept", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    for index in 0..MAX_REVISIONS as i64 {
+        let version = ScriptVersion {
+            id: new_id(),
+            script_id: id.clone(),
+            created_at_ms: now_ms() + 86_400_000 + index,
+            source: format!("plot({index})\n"),
+            compile_status: CompileStatus::Error,
+        };
+        store.write_revision(&version, false).unwrap();
+    }
+    fs::write(root.join("Scripts/Kept.pine"), "plot(low)\n").unwrap();
+    let saved = store.save(&id, "plot(high)\n").unwrap();
+    let versions = store.revisions(&id).unwrap();
+    assert_eq!(versions.len(), MAX_REVISIONS);
+    assert_eq!(Some(&versions[0].id), saved.latest_revision_id.as_ref());
+    assert_eq!(versions[1].source, "plot(low)\n");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn saving_uses_the_actual_indexed_file_name() {
     let (mut store, root) = temp_store("extension");
     fs::create_dir_all(&store.scripts_dir).unwrap();
