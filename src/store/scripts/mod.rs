@@ -855,6 +855,7 @@ impl ScriptStore {
         // What cannot be written yet is by the next operation. A note that cannot be read is an error:
         // the scan would give the file it tells of to a new script.
         let (names, _) = self.settle(names)?;
+        self.clear_leftovers(&names);
         Ok((lock, names))
     }
 

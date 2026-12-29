@@ -13,6 +13,10 @@
 //! that stays unreadable for [`PATIENCE`] is put aside, so that it does not close the library for
 //! good.
 //!
+//! Once the index is written, the metadata of a deleted script is only rubbish. A folder that is in use
+//! is marked (`<id>.deleted`) and removed later ([`ScriptStore::clear_leftovers`]), and nothing waits
+//! for that.
+//!
 //! Local Charts 1.10.4 and earlier do not know the note. Its `was` and `over` tell whether the index
 //! has moved on without it; then it says nothing.
 
@@ -27,6 +31,9 @@ use std::time::{Duration, Instant};
 
 /// How long a note may be unreadable: far longer than a virus scanner or a backup holds a file.
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// Ends the name of the mark for a folder to remove.
+const DELETED: &str = ".deleted";
 
 /// The notes that cannot be read, and since when. A library is opened more than once.
 static UNREADABLE: Mutex<Option<HashMap<PathBuf, Instant>>> = Mutex::new(None);
@@ -225,10 +232,41 @@ impl ScriptStore {
             disk::write_json(names, &self.index_path(), true)?;
         }
         if outcome.leftover {
-            disk::remove_dir_all(&self.dir(&pending.id))?;
+            self.clear(&pending.id);
         }
         disk::remove_file(&self.pending_path())?;
         Ok(())
+    }
+
+    /// Removes the metadata of a script that is gone, or marks it for later.
+    fn clear(&self, id: &str) {
+        let mark = self.meta_root.join(format!("{id}{DELETED}"));
+        if disk::remove_dir_all(&self.dir(id)).is_err() {
+            if !mark.exists() {
+                // Unmarked, the folder stays: it is of no script and in nobody's way.
+                let _ = disk::write(&mark, b"", false);
+            }
+        } else if mark.exists() {
+            let _ = disk::remove_file(&mark);
+        }
+    }
+
+    /// Tries again to remove what [`Self::clear`] could not, unless its script came back since.
+    pub(super) fn clear_leftovers(&self, names: &HashMap<ScriptId, String>) {
+        for entry in fs::read_dir(&self.meta_root)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let mark = entry.file_name().to_string_lossy().into_owned();
+            match mark.strip_suffix(DELETED) {
+                None | Some("") => {}
+                Some(id) if names.contains_key(id) => {
+                    let _ = disk::remove_file(&entry.path());
+                }
+                Some(id) => self.clear(id),
+            }
+        }
     }
 
     /// As if the note had been unreadable for [`PATIENCE`] already, if it is unreadable.

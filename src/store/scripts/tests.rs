@@ -641,6 +641,44 @@ fn a_note_that_cannot_be_read_for_a_moment_costs_no_script_its_id() {
     fs::remove_dir_all(root).unwrap();
 }
 
+#[cfg(windows)]
+#[test]
+fn a_deleted_scripts_folder_that_is_in_use_blocks_nothing_and_goes_later() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (mut store, root) = temp_store("held-folder");
+    let mut make = |name| {
+        let made = store.create(name, ScriptType::Indicator, None, true);
+        made.unwrap().id
+    };
+    let (gone, back, other) = (make("Gone"), make("Back"), make("Other"));
+    let metadata = root.join("ScriptMetadata");
+    let hold = |id: &str| {
+        let mut file = fs::OpenOptions::new();
+        let record = metadata.join(id).join("script.json");
+        file.read(true).share_mode(1).open(record).unwrap()
+    };
+    let held = [hold(&gone), hold(&back)];
+    store.delete(&gone).unwrap();
+    store.delete(&back).unwrap();
+    for (mut store, name) in [(beside(&root), "Cold"), (store, "Warm")] {
+        store
+            .create(name, ScriptType::Indicator, None, false)
+            .unwrap();
+        store.rename(&other, &format!("Other {name}")).unwrap();
+        assert!(!metadata.join("pending.json").exists());
+    }
+    // The other device had not heard of the deletion.
+    let mut store = beside(&root);
+    store.adopt(&back, "Back", "plot(low)\n", false).unwrap();
+    drop(held);
+    assert_eq!(store.all_scripts().unwrap().len(), 4);
+    assert!(!metadata.join(&gone).exists());
+    assert_eq!(store.revisions(&back).unwrap().len(), 1);
+    let marked = |entry: fs::DirEntry| entry.file_name().to_string_lossy().ends_with(".deleted");
+    assert!(!fs::read_dir(&metadata).unwrap().flatten().any(marked));
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn a_note_that_can_never_be_read_does_not_close_the_library() {
     let (store, root, _) = renamed_and_ended("lost-note");
