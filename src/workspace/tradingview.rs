@@ -35,6 +35,7 @@ impl ChartWorkspace {
             || self.symbol_note.is_some()
             || self.studies.editor.is_some()
             || self.help.is_open()
+            || self.alerts.is_editing()
             || self.layout.is_asking()
     }
 

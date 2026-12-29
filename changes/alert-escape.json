@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "Pressing Esc while typing in the alert editor no longer throws the alert away: the first press ends typing, the next closes the editor.",
+      "de": "Esc beim Tippen im Alarm-Editor verwirft den Alarm nicht mehr: Der erste Druck beendet die Eingabe, der nächste schließt den Editor.",
+      "es": "Pulsar Esc mientras escribes en el editor de alertas ya no descarta la alerta: la primera vez termina la escritura y la siguiente cierra el editor.",
+      "hi": "अलर्ट एडिटर में टाइप करते समय Esc दबाने से अब अलर्ट नहीं मिटता: पहली बार टाइप करना रुकता है, अगली बार एडिटर बंद होता है।",
+      "pl": "Naciśnięcie Esc podczas pisania w edytorze alertów nie odrzuca już alertu: pierwsze kończy pisanie, następne zamyka edytor.",
+      "ru": "Нажатие Esc при вводе в редакторе оповещений больше не отбрасывает оповещение: первое завершает ввод, следующее закрывает редактор.",
+      "zh": "在提醒编辑器中输入时按 Esc 不再丢弃提醒：第一次结束输入，再按一次才关闭编辑器。",
+      "zh-Hant": "在提醒編輯器中輸入時按 Esc 不再捨棄提醒：第一次結束輸入，再按一次才關閉編輯器。"
+    }
+  }
+]

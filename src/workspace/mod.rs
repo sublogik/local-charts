@@ -1415,6 +1415,69 @@ mod tests {
         assert_eq!(workspace.tools.selection().cloned(), selected);
     }
 
+    /// Typing, the sheet and the chart under it are three layers: each Escape is for one.
+    #[test]
+    fn escape_in_the_alert_sheet_takes_one_layer_at_a_time() {
+        use egui::{Event, Key, Modifiers};
+        let ctx = egui::Context::default();
+        let mut workspace = empty_workspace(1);
+        workspace.add_chart_for(&InstrumentId::new(DataSource::Binance, "BTCUSDT"), &ctx);
+        let store: SharedStore = Arc::new(Mutex::new(
+            crate::store::Store::open_in_memory().expect("in-memory store"),
+        ));
+        let paper = Arc::new(Mutex::new(PaperHost::load(store)));
+        workspace.arm_tool(crate::model::Tool::TrendLine);
+        workspace
+            .alerts
+            .request(crate::workspace::alerts::AlertRequest::market(
+                ChartWorkspace::alert_asset_for("BTCUSDT", DataSource::Binance),
+            ));
+        let mut time = 0.0;
+        let mut press = |workspace: &mut ChartWorkspace, key: Option<Key>| {
+            let events = key.map(|key| Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            });
+            workspace_frame(
+                &ctx,
+                workspace,
+                &paper,
+                &mut time,
+                events.into_iter().collect(),
+            );
+            for _ in 0..3 {
+                workspace_frame(&ctx, workspace, &paper, &mut time, Vec::new());
+            }
+            (
+                workspace.help.is_open(),
+                workspace.alerts.editor().is_some(),
+                workspace.tools.active_tool() == crate::model::Tool::TrendLine,
+            )
+        };
+        assert_eq!(press(&mut workspace, None), (false, true, true));
+        let escape = Some(Key::Escape);
+        assert_eq!(
+            press(&mut workspace, escape),
+            (false, true, true),
+            "the first ends typing"
+        );
+        assert_eq!(press(&mut workspace, Some(Key::F1)), (true, true, true));
+        assert_eq!(
+            press(&mut workspace, escape),
+            (false, true, true),
+            "the help over the sheet goes alone"
+        );
+        assert_eq!(
+            press(&mut workspace, escape),
+            (false, false, true),
+            "then the sheet, and the tool stays in hand"
+        );
+        assert_eq!(press(&mut workspace, escape), (false, false, false));
+    }
+
     #[test]
     fn escape_closes_the_question_about_locked_drawings_and_keeps_the_selection() {
         use egui::{Event, Key, Modifiers};

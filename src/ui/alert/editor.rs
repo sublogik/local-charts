@@ -95,6 +95,10 @@ pub fn show(
     let blocked =
         state.delivery.typing || kit::focus::any_menu_open(ctx) || kit::popover::is_open(ctx);
     let submit = !blocked && ctx.input_mut(|i| crate::ui::shortcut::ACCEPT_EDITS.consume_once(i));
+    // As the press found it: drawing the sheet closes what Escape closes.
+    let escape_is_for_the_sheet = !kit::focus::was_typing(ctx, modal_id)
+        && !kit::focus::any_menu_open(ctx)
+        && !kit::popover::is_open(ctx);
     let shown = egui::Modal::new(modal_id)
         .backdrop_color(Color32::from_black_alpha(110))
         .frame(
@@ -146,12 +150,11 @@ pub fn show(
     if shown.backdrop_response.clicked() && !shown.any_popup_open {
         outcome = Some(PriceAlertEditorOutcome::Cancel);
     }
-    let (escape, enter) = ctx.input(|input| {
-        (
-            input.key_pressed(egui::Key::Escape),
-            crate::ui::shortcut::OPEN_ROW.peek(input),
-        )
-    });
+    kit::focus::note_typing(ctx, modal_id);
+    let escape = escape_is_for_the_sheet
+        && shown.is_top_modal
+        && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let enter = ctx.input(|input| crate::ui::shortcut::OPEN_ROW.peek(input));
     let typing_message = ctx.memory(|memory| {
         memory.has_focus(
             Id::unique("price-alert-webhooks")
@@ -863,6 +866,37 @@ mod tests {
         assert!(
             matches!(press(&mut edit),Some(PriceAlertEditorOutcome::Save(saved)) if saved.id==alert.id)
         );
+    }
+
+    /// Escape in the number first ends the typing, then closes the sheet, and each press is spent.
+    #[test]
+    fn escape_ends_typing_before_it_cancels_the_alert() {
+        let store = test_store();
+        let mut screen = Screen::new(egui::vec2(920., 780.));
+        let mut state = PriceAlertEditorState::new(asset(), None);
+        let mut frame = |events: Vec<egui::Event>| {
+            let (mut outcome, mut left_over) = (None, false);
+            let _ = screen.run(events, |ui| {
+                outcome = show(ui.ctx(), &mut state, &[], &store, 5000).or(outcome.take());
+                left_over = ui.input(|input| input.key_pressed(egui::Key::Escape));
+            });
+            (outcome, left_over)
+        };
+        let escape = || {
+            vec![crate::ui::kit::focus::testing::key(
+                egui::Key::Escape,
+                egui::Modifiers::NONE,
+            )]
+        };
+        frame(Vec::new());
+        frame(vec![egui::Event::Text("65000".into())]);
+        assert_eq!(frame(escape()).0, None, "the draft is not thrown away");
+        frame(Vec::new());
+        assert_eq!(
+            frame(escape()),
+            (Some(PriceAlertEditorOutcome::Cancel), false)
+        );
+        assert_eq!(state.draft.target, "65000");
     }
 
     #[test]

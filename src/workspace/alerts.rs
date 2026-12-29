@@ -64,6 +64,11 @@ impl AlertUi {
     }
 
     /// How many alerts fired unseen, for the bell's badge.
+    /// One of the two alert sheets is up.
+    pub(super) fn is_editing(&self) -> bool {
+        self.editor.is_some() || self.pine_editor.is_some()
+    }
+
     pub(super) fn unseen(&self) -> usize {
         self.unseen
     }

@@ -56,6 +56,8 @@
 
 - New-alert sheets opened from charts/watchlists belong to the requesting `ChartWorkspace` and send
   save/webhook actions back as `WorkspaceAction`s; only Alerts-window edits host the sheet there.
+- Escape in either alert editor goes to one layer: an open menu, then the typing, then the sheet,
+  which spends the press. `ChartWorkspace::sheet_over_charts` keeps it from the charts under it.
 - An open sheet holds `alert_editor::quote_owner` demand and gets the current quote each frame,
   converted by app FX when the alert's unit is a conversion.
 - **An alert's prices are in a `model::alert::PriceUnit`.** `Quote` (the default) is the market's
