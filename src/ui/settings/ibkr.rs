@@ -164,7 +164,7 @@ pub fn body(ui: &mut egui::Ui, state: &mut IbkrState, saved: &Connection) -> Opt
     ui.add(
         egui::Label::new(kit::text(
             tr!(
-                "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
+                "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
             ),
             kit::size::CALLOUT,
             kit::REGULAR,
@@ -269,16 +269,23 @@ mod tests {
     #[test]
     fn the_page_draws_in_both_themes_without_cut_text() {
         use crate::ui::render_tests::{Screen, gallery_dir};
+        use crate::ui::settings::ibkr_desktop;
         use crate::ui::settings::window::{
             SIDEBAR_WIDTH, SettingsSection, WINDOW_SIZE, page_shell,
         };
         use crate::ui::theme::{AppTheme, RestoreDefaultTheme, apply};
         let _theme = RestoreDefaultTheme;
         for (name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
-            let mut screen = Screen::new(WINDOW_SIZE - egui::Vec2::new(SIDEBAR_WIDTH, 0.0));
+            let mut screen = Screen::new(WINDOW_SIZE + egui::Vec2::new(-SIDEBAR_WIDTH, 900.0));
             apply(&screen.ctx, app_theme);
             let mut state = IbkrState::default();
             let saved = Connection::default();
+            let mut desktop = ibkr_desktop::IbkrDesktopState::default();
+            // One page shows it empty and the other set up.
+            let set_up = ibkr_desktop::Saved {
+                token: name == "light",
+                ..Default::default()
+            };
             let mut last = None;
             for _ in 0..3 {
                 last = Some(screen.run(Vec::new(), |ui| {
@@ -288,7 +295,10 @@ mod tests {
                         SettingsSection::MarketData,
                         "Chart shares.",
                         |ui| {
-                            body(ui, &mut state, &saved);
+                            if name == "dark" {
+                                body(ui, &mut state, &saved);
+                            }
+                            ibkr_desktop::body(ui, &mut desktop, &set_up);
                         },
                     );
                 }));

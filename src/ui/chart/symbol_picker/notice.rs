@@ -51,6 +51,15 @@ fn nothing_searched(lookup: &Lookup, scope: Scope, listing: &Listing) -> bool {
         })
 }
 
+/// Whether a program on this computer does not answer, or not to this app.
+fn is_program_off(kind: &ErrorKind) -> bool {
+    match kind {
+        ErrorKind::NotListening | ErrorKind::SignedOut => true,
+        ErrorKind::IbkrDesktop(fault) => fault.is_for_the_person(),
+        _ => false,
+    }
+}
+
 /// The failure that says why the list is empty, where no card under it does.
 ///
 /// A missing key is the card's job where the source has one: on a broad search it must not
@@ -67,8 +76,7 @@ pub(super) fn empty_list_failure<'a>(
     }
     listing.errors.iter().find(|(source, error)| {
         let page = SettingsPage::for_source(*source);
-        let unset = matches!(error.kind, ErrorKind::NotListening | ErrorKind::SignedOut)
-            || error.missing_key().is_some();
+        let unset = is_program_off(&error.kind) || error.missing_key().is_some();
         (error.missing_key().is_none() || page.is_none())
             && page.and_then(SettingsPage::search_failure_title).is_none()
             && (!unset || lookup.venue == Some(*source))
@@ -125,8 +133,7 @@ pub(super) fn notice_for(
             Some(Notice {
                 title: source.display_name(),
                 detail: provider_message::message(error),
-                settings: matches!(error.kind, ErrorKind::NotListening | ErrorKind::SignedOut)
-                    .then_some(SettingsPage::Stock(*source)),
+                settings: is_program_off(&error.kind).then_some(SettingsPage::Stock(*source)),
                 dismissible: false,
             })
         })
@@ -368,6 +375,7 @@ pub(super) fn show_notice(ui: &mut Ui, card: Rect, notice: &Notice) -> Option<Pr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use local_charts_market::ports::gateway::DesktopFault;
 
     fn missing(source: DataSource) -> (DataSource, ProviderError) {
         (source, ProviderError::new(source, ErrorKind::MissingKey))
@@ -375,7 +383,11 @@ mod tests {
 
     #[test]
     fn a_program_that_is_not_there_is_only_reported_when_asked_for() {
-        for kind in [ErrorKind::NotListening, ErrorKind::SignedOut] {
+        for kind in [
+            ErrorKind::NotListening,
+            ErrorKind::SignedOut,
+            ErrorKind::IbkrDesktop(DesktopFault::Token),
+        ] {
             let listing = Listing {
                 results: Vec::new(),
                 searching: false,

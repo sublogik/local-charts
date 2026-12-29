@@ -175,6 +175,15 @@ fn form(
                 actions.push(SetupAction::Form(FormAction::SetDxFeed(settings, token)));
             }
         }
+        StepKey::IbkrDesktop => {
+            if let Some(change) = crate::ui::settings::ibkr_desktop::body(
+                ui,
+                &mut forms.ibkr_desktop,
+                &view.inputs.ibkr_desktop,
+            ) {
+                actions.push(SetupAction::Form(FormAction::SetIbkrDesktop(change)));
+            }
+        }
         StepKey::MetaTrader => {
             if let Some(enabled) =
                 crate::ui::settings::metatrader::enable(ui, view.inputs.metatrader.enabled)

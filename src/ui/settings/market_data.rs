@@ -10,7 +10,7 @@ use crate::ui::kit::Tone;
 use crate::ui::settings::api_keys::{self, KeyPage};
 use crate::ui::settings::forms::{FormAction, FormInputs, KeyForms};
 use crate::ui::settings::tiingo::{self, TiingoAction, TiingoState};
-use crate::ui::settings::{dxfeed, fold_card, ibkr, sec_edgar};
+use crate::ui::settings::{dxfeed, fold_card, ibkr, ibkr_desktop, sec_edgar};
 use crate::ui::{kit, theme};
 use eframe::egui;
 use local_charts_market_core::DataSource;
@@ -154,7 +154,7 @@ impl Service {
                 "Connect a Bitpanda Fusion API key to search and chart the crypto markets Bitpanda trades."
             ),
             Self::Ibkr => tr!(
-                "Chart US shares and funds from Trader Workstation or IB Gateway, with the prices your Interactive Brokers account has."
+                "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
             ),
             Self::Schwab => tr!("Chart US stocks with your own approved Schwab Market Data app."),
             Self::Massive => tr!(
@@ -327,6 +327,12 @@ fn unfolded(ui: &mut egui::Ui, page: &mut Page<'_>, service: Service, asked: &mu
         Service::Ibkr => {
             if let Some(connection) = ibkr::body(ui, &mut page.forms.ibkr, &page.inputs.ibkr) {
                 asked.forms.push(FormAction::SetIbkrConnection(connection));
+            }
+            ui.add_space(18.0);
+            if let Some(change) =
+                ibkr_desktop::body(ui, &mut page.forms.ibkr_desktop, &page.inputs.ibkr_desktop)
+            {
+                asked.forms.push(FormAction::SetIbkrDesktop(change));
             }
             let saved = crate::service::ibkr::preview::enabled();
             let mut keep = saved;

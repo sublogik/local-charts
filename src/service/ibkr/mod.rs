@@ -2,13 +2,15 @@
 //! through: where it listens, saved in the store (`ibkr.connection`, this computer only) and kept
 //! in memory for the gateway to read.
 //!
-//! The program holds the sign-in to Interactive Brokers; the app has no key for it.
+//! The program holds the sign-in to Interactive Brokers; the app has no key for it. IBKR Desktop,
+//! which is asked where neither runs, wants an access token of its own ([`desktop`]).
 
+pub mod desktop;
 pub(crate) mod preview;
-pub(crate) use super::wiring::gateway::{ChartLink, LiveFeed};
 #[cfg(test)]
 pub(crate) use super::wiring::gateway::LivePrice;
 pub use super::wiring::gateway::{Activity, CONNECTION_KEY, Connection, MAX_RESERVED_LINES};
+pub(crate) use super::wiring::gateway::{ChartLink, LiveFeed};
 use crate::store::Store;
 use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::venue::candles::CandleRequest;
@@ -67,6 +69,16 @@ pub(crate) fn first_history(
     }))
 }
 
+/// Whether the prices come from IBKR Desktop now. Reads memory only.
+pub(crate) fn reads_desktop() -> bool {
+    super::wiring::gateway().road() == super::wiring::ibkr::Road::Desktop
+}
+
+/// The market of the chart the person works with: its candles are read before the others'.
+pub(crate) fn focus(symbol: &str) {
+    super::wiring::gateway().focus(&local_charts_market::ports::gateway::ticker(symbol));
+}
+
 /// Reading this local meter never connects or requests any data.
 pub fn activity() -> Activity {
     super::wiring::gateway().activity()
@@ -74,6 +86,7 @@ pub fn activity() -> Activity {
 
 /// Reads the saved connection; the one to use from now on. Call at launch.
 pub fn load(store: &Store) {
+    desktop::load(store);
     preview::enable(store.setting(preview::SETTING).unwrap_or(false));
     apply(store.setting(CONNECTION_KEY).unwrap_or_default());
 }

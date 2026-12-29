@@ -28,6 +28,7 @@ pub fn service(step: StepKey) -> Option<Service> {
         StepKey::Schwab => Some(Service::Schwab),
         StepKey::Massive => Some(Service::Massive),
         StepKey::DxFeed => Some(Service::DxFeed),
+        StepKey::IbkrDesktop => Some(Service::Ibkr),
         StepKey::CoinMarketCap => Some(Service::CoinMarketCap),
         StepKey::SecEdgar => Some(Service::SecEdgar),
         StepKey::MetaTrader | StepKey::Sync | StepKey::TradingView => None,
@@ -55,6 +56,7 @@ pub fn mark(step: StepKey) -> Option<Icon> {
         | StepKey::Schwab
         | StepKey::Massive
         | StepKey::DxFeed
+        | StepKey::IbkrDesktop
         | StepKey::CoinMarketCap
         | StepKey::SecEdgar => Some(icon(step)),
         StepKey::MetaTrader | StepKey::Sync | StepKey::TradingView => None,
@@ -71,6 +73,7 @@ pub fn icon(step: StepKey) -> Icon {
 pub fn title(step: StepKey) -> &'static str {
     match step {
         StepKey::TradingView => tr!("Import from TradingView"),
+        StepKey::IbkrDesktop => "IBKR Desktop",
         _ => service(step).map_or_else(
             || section(step).map_or("", SettingsSection::title),
             Service::title,
@@ -87,6 +90,7 @@ pub fn subtitle(step: StepKey) -> &'static str {
         StepKey::Schwab | StepKey::Massive => tr!("US stocks and ETFs"),
         StepKey::DxFeed => tr!("US stocks and indices"),
         StepKey::CoinMarketCap => tr!("Market sentiment charts"),
+        StepKey::IbkrDesktop => tr!("Interactive Brokers without Trader Workstation"),
         StepKey::MetaTrader => tr!("Your broker's markets"),
         StepKey::SecEdgar => tr!("Earnings dates and filings"),
         StepKey::Sync => tr!("The same setup on every Mac"),
@@ -104,6 +108,7 @@ pub fn chips(step: StepKey) -> Vec<&'static str> {
         StepKey::Massive => vec![tr!("Free plan"), tr!("Optional")],
         StepKey::DxFeed => vec![tr!("Free demo"), tr!("Optional")],
         StepKey::CoinMarketCap => vec![tr!("Free Basic plan"), tr!("Optional")],
+        StepKey::IbkrDesktop => vec![tr!("Interactive Brokers account"), tr!("Optional")],
         StepKey::MetaTrader => vec![tr!("Free, no account"), tr!("Optional")],
         StepKey::SecEdgar => vec![tr!("Free, no account")],
         StepKey::Sync => vec![tr!("Free with your Apple Account")],
@@ -130,6 +135,9 @@ pub fn why(step: StepKey) -> &'static str {
         ),
         StepKey::CoinMarketCap => tr!(
             "Sentiment charts such as Fear and Greed and Altcoin Season come from CoinMarketCap. They work without a key; a free one raises the request limits."
+        ),
+        StepKey::IbkrDesktop => tr!(
+            "IBKR Desktop gives its data only to a program that knows its access token, and proves itself with its certificate. Local Charts only reads market data with it and never places orders."
         ),
         StepKey::MetaTrader => tr!(
             "MetaTrader 5 is running on this computer. Local Charts can chart your broker's symbols from it. It only reads: it never signs in or places orders."
@@ -172,6 +180,10 @@ pub fn benefits(step: StepKey) -> Vec<&'static str> {
         StepKey::CoinMarketCap => vec![
             tr!("Fear and Greed and Altcoin Season charts"),
             tr!("Higher request limits with a free Basic plan key"),
+        ],
+        StepKey::IbkrDesktop => vec![
+            tr!("Candles, prices and search from the program you already have open"),
+            tr!("The market data your Interactive Brokers account includes, at no extra cost"),
         ],
         StepKey::MetaTrader => vec![
             tr!("Your broker's prices and history, under its own symbol names"),

@@ -31,9 +31,12 @@ mod scanner;
 mod ticks;
 
 pub(crate) use recovery::ChartLink;
+// What `super::desktop` reads as this gateway does.
+pub(super) use bars::is_trading_now;
+pub(super) use lookup::{Directory, PAXOS_CRYPTO, normalize_search_query, parse_fx_pair};
 use recovery::Stamp;
+pub(super) use scanner::{code as scan_code, spec as scan_spec};
 pub(crate) use ticks::LiveFeed;
-#[cfg(test)]
 pub(crate) use ticks::LivePrice;
 
 pub use activity::Activity;
@@ -149,13 +152,18 @@ impl TwsGateway {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
+    /// Drops everything read so far: another program is asked from now on.
+    pub(super) fn forget(&self) {
+        self.reset();
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation.load(Ordering::Acquire)
     }
 
     /// A gateway that reaches the program by `connection` whatever the setting says.
     #[cfg(test)]
-    fn at(connection: Connection) -> Self {
+    pub(super) fn at(connection: Connection) -> Self {
         let mut gateway = Self::default();
         gateway.pinned = Some(connection);
         gateway

@@ -92,7 +92,7 @@ impl Patience {
 /// Whether `ticker` is trading on `feed` at `now_ms`. Qualified non-US listings follow their own
 /// exchange schedule or grid rather than New York hours; US shares and options keep the regular,
 /// extended (`Hours23`), and overnight (`Hours24` outside `Hours23`) sessions.
-pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
+pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
     if let Some(listing) = local_charts_market_core::market::ibkr_listing::parse(ticker) {
         use local_charts_market_core::market::ibkr_listing::Kind;
         match listing.kind {
@@ -114,8 +114,15 @@ pub(super) fn is_trading_now(ticker: &str, feed: BarFeed, now_ms: i64) -> bool {
                     return local_charts_market_core::market::bucket::Grid::Toronto
                         .is_trading(now_ms);
                 }
+                // Sydney and Auckland open on Monday while it is Sunday in UTC. Their time in
+                // winter is enough to name the day of every session.
+                let ahead = match listing.currency {
+                    "AUD" => 10,
+                    "NZD" => 12,
+                    _ => 0,
+                };
                 return local_charts_market_core::market::session::is_weekday(
-                    now_ms.div_euclid(86_400_000),
+                    (now_ms + ahead * 3_600_000).div_euclid(86_400_000),
                 );
             }
         }
@@ -1202,6 +1209,13 @@ mod tests {
         assert!(is_trading_now(mexico, BarFeed::Regular, krx_open_ny_closed));
         assert!(!is_trading_now(mexico, BarFeed::Regular, saturday_utc));
         assert!(!is_trading_now(krx, BarFeed::Regular, saturday_utc));
+        // Monday 2026-12-21 10:30 in Sydney is Sunday 23:30 UTC, and Saturday begins there at
+        // Friday 13:00 UTC.
+        let sydney = "BHP@ASX.AUD.4036812";
+        assert!(is_trading_now(sydney, BarFeed::Regular, 1_797_809_400_000));
+        assert!(!is_trading_now(mexico, BarFeed::Regular, 1_797_809_400_000));
+        assert!(!is_trading_now(sydney, BarFeed::Regular, 1_797_609_600_000));
+        assert!(!is_trading_now(sydney, BarFeed::Regular, saturday_utc));
         assert!(!is_trading_now(toronto, BarFeed::Regular, saturday_utc));
     }
 }

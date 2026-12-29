@@ -9,12 +9,14 @@
 use crate::i18n::tr;
 use crate::pine_studio::ai::history::History;
 use crate::service::fundamentals;
+use crate::service::ibkr::desktop;
 use crate::service::llm::prefs::AiPrefs;
 use crate::store::Store;
 use crate::store::frame_cache::ChangeCached;
 use crate::ui::settings::ai::AiAction;
 use crate::ui::settings::card::StatusMessage;
 use crate::ui::settings::forms::{FormAction, FormInputs, KeyForms};
+use crate::ui::settings::ibkr_desktop;
 use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -63,6 +65,11 @@ impl SharedForms {
             ai_prefs,
             sec_contact: sec_contact.to_string(),
             ibkr: (*ibkr).clone(),
+            ibkr_desktop: ibkr_desktop::Saved {
+                settings: desktop::settings(),
+                token: desktop::has_token(),
+                source: desktop::source(),
+            },
             metatrader: crate::service::metatrader::bridge().settings(),
             dxfeed: crate::service::dxfeed::link().settings(),
         }
@@ -115,6 +122,39 @@ impl SharedForms {
                         error = error
                     ))),
                 };
+            }
+            FormAction::SetIbkrDesktop(change) => {
+                let form = &mut inner.forms.ibkr_desktop;
+                form.forget_test();
+                let (settings, token) = match change {
+                    ibkr_desktop::Change::Save(settings, token) => (settings, token),
+                    ibkr_desktop::Change::RemoveToken => {
+                        if let Err(error) = desktop::save_token("") {
+                            form.status = Some(StatusMessage::error(tr!(
+                                "The token could not be removed: {error}",
+                                error = error
+                            )));
+                        }
+                        return;
+                    }
+                };
+                if !token.0.is_empty()
+                    && let Err(error) = desktop::save_token(&token.0)
+                {
+                    form.token_not_saved(
+                        token,
+                        tr!("The token could not be saved: {error}", error = error),
+                    );
+                }
+                match store.set_setting(desktop::SETTINGS_KEY, &settings) {
+                    Ok(()) => desktop::apply(settings),
+                    Err(error) => {
+                        form.status = Some(StatusMessage::error(tr!(
+                            "Could not save the settings: {error}",
+                            error = error
+                        )));
+                    }
+                }
             }
             FormAction::SetMetaTrader(enabled) => {
                 let bridge = crate::service::metatrader::bridge();

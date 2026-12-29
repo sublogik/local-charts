@@ -151,6 +151,14 @@ impl TwsGateway {
         pulse.queued = false;
         pulse.sampled = None;
     }
+
+    /// The probe [`Self::chart_link`] asked for is not made: another program is asked now. The next
+    /// look at the link may ask for one again.
+    pub(crate) fn skip_probe(&self) {
+        let mut pulse = lock(&self.watch.0);
+        pulse.queued = false;
+        pulse.sampled = None;
+    }
 }
 
 impl TwsGateway {

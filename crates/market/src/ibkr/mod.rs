@@ -18,6 +18,8 @@ mod search;
 mod tests;
 mod wire;
 
+pub use wire::provider_error;
+
 use super::ports::clock::Clock;
 use super::ports::context::MarketContext;
 use super::ports::gateway::Gateway;
@@ -46,11 +48,6 @@ impl Ibkr {
             clock: context.clock.clone(),
             in_steps: Mutex::default(),
         }
-    }
-
-    /// Settings ▸ Market Data ▸ Interactive Brokers ▸ Test Connection: whether the program answers.
-    pub fn test_connection(&self) -> Result<(), crate::error::ProviderError> {
-        self.gateway.check().map_err(wire::provider_error)
     }
 }
 

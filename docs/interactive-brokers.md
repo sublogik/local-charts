@@ -1,9 +1,10 @@
-# Interactive Brokers (Trader Workstation / IB Gateway)
+# Interactive Brokers (Trader Workstation, IB Gateway, IBKR Desktop)
 
 `DataSource::Ibkr` connects to Trader Workstation (TWS) or IB Gateway over its API socket.
 The market data connector reads shares, funds, US equity options, futures, indices, currency pairs
 and other supported listings. TWS or Gateway handles sign-in. Local Charts keeps **no IBKR key,
-token or password** for this connection and sends no orders through it.
+token or password** for this connection and sends no orders through it. IBKR Desktop is a second road
+with an access token of its own: see [IBKR Desktop](#ibkr-desktop).
 
 The connection requests `DelayedFrozen`. The quote reader preserves the reported mode, including
 real-time, frozen, delayed and delayed frozen. A listing can have history without a current quote.
@@ -65,6 +66,7 @@ delivery while listed. A missing month never selects another delivery.
 | The port: `Gateway { check, bars, search, prices }` and its typed answers | `crates/market/src/ports/gateway.rs`; `FakeGateway` in `ports::fakes` |
 | The venue: candles (paged by `kline_endpoint`), search, quotes, the program's error codes → `ErrorKind` | `crates/market/src/ibkr/` |
 | The real client (`ibapi`, blocking, no async runtime), connection, pacing, kept bars | `src/service/wiring/gateway/` |
+| IBKR Desktop's client, and the choice between the two | `src/service/wiring/desktop/`, `src/service/wiring/ibkr/` |
 | Local `ibkr.connection` settings for the host, port and reserved lines | `service::ibkr`, Settings ▸ Market Data ▸ Interactive Brokers (`ui::settings::ibkr`) |
 
 The market crate has no network: a venue test gives it a `FakeGateway`. Only `service::wiring::gateway`
@@ -327,6 +329,100 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   228. Without this, ibapi 6.2 drops kept subscriptions after the first message.
 - Duration is asked as whole days with two to spare for holidays (`bars::duration`); the venue keeps
   the newest `count`.
+
+## IBKR Desktop
+
+IBKR Desktop has no socket like Trader Workstation's. It has a small HTTPS server on this computer
+that relays requests to IBKR's Web API with the person's own sign-in. Local Charts can read from it
+while neither Trader Workstation nor IB Gateway runs. **It has not been tried against the real
+program**: IBKR shows the server's page (Settings ▸ API) only to accounts it has switched the feature
+on for. Everything here follows IBKR's documentation and the installed program's files; what is
+assumed is listed below.
+
+### The two APIs
+
+| | TWS API (Trader Workstation, IB Gateway) | Web API (IBKR Desktop) |
+| --- | --- | --- |
+| Connection | A socket, `ibapi`, 7496/7497/4001/4002 | HTTPS on `127.0.0.1:8811`, one request at a time |
+| Sign-in | The program's; no key | The program's, plus an access token and the program's own certificate |
+| Prices | Pushed as they change | Asked for, once a second for all charts together |
+| Forming candle | Pushed (`keepUpToDate`) | The newest part of the series is asked again after a candle ends and every 15 s or more; live prices move the candle between |
+| Bars an answer holds | Thousands | 1,000 |
+| Limits | Its own pacing rules (below) | 10 requests a second, 50 of them history in a minute |
+| Trade time of a quote | Sent | Not sent: such a price fires no live alert and is no extended-hours price |
+| Continuous futures, dividend-adjusted history | Yes | No; the chart says so |
+| Options | A whole date at once | The 20 strikes nearest the price |
+
+The TWS API is the better source, so it is always preferred.
+
+### Which program is asked
+
+`wiring::ibkr::IbkrGateway` is what the venue and services hold. Without a saved token it passes every
+call to `wiring::gateway` and nothing else happens. With one, a call that finds Trader Workstation
+not running tries IBKR Desktop. While Desktop is asked, Trader Workstation is looked for every 20 s
+and taken back once it answers. Calls that find neither wait for one look at Desktop together. A change drops everything read through the other program, raises
+`generation()`, tells the charts to read again, and an answer begun before it is `ConnectionLost`. A
+series is one program's: the venue compares `Gateway::program` around its pages, `service::cache` how
+often the source was dropped, and both read once more when it changed. A
+fault only the person can put right in Desktop (token, certificate, agreement) is said when nothing
+else runs.
+
+### The client (`src/service/wiring/desktop/`)
+
+- **`endpoint.rs` is what keeps it read-only.** The program forwards any path and its token could
+  place orders. An `Endpoint` is the only thing that can be sent, and each is market data or contract
+  look-up. Never add an account, order, portfolio or alert path, and never send `compete` as `true`:
+  it would take the session from another program. A test compares the whole list, and the stand-in
+  server refuses anything else.
+- **`queue.rs`** owns the connection: 125 ms between requests, 40 history requests a minute, 25 of
+  them for older candles and background work, one scan and one price read a second. The focused chart
+  goes first. A 429 stops everything for 60 s, then 120, 300, 600 and 900.
+- **`history.rs`** pages backwards. The venue reads a short page as the start of history, so a page is
+  short only there, and an error on the way is an error. Each page ends where the one before was read
+  to. After an empty one, days (half hours for an option, up to 90 days back) say when the market last
+  traded before that. A closed market is stepped over only where the app knows the exchange's hours
+  (`hours_known`); for Sydney, say, they are a guess and only set how often a series is refreshed. The
+  first bar of a page may be cut by where its period begins and is read again with the next page. A
+  US day of all hours is asked for an hour past the UTC midnight that ends it, which in winter cuts
+  it. An answer of 1,000 bars that lacks its newest end is asked again for a shorter period. Closed
+  candles come from history alone.
+- **The session.** `OpenSession` is sent when IBKR says there is none and no other program competes,
+  at most once a minute (`session_again`), as the session ends every night. Test Connection asks at
+  once.
+- **`service::net::agent::for_pinned_loopback`** always goes to 127.0.0.1, uses no proxy, follows no
+  redirect and trusts the one saved certificate, with verification on. A test build refuses the real
+  programs' ports.
+- **Token**: `ApiKeyStore::ibkr_desktop()`, this computer only, never synced, logged or shown again.
+  Port and certificate are the setting `ibkr.desktop`, also local; they stay when the token is
+  removed, as a regenerated one goes with them.
+
+`desktop/fake.rs` is the stand-in the tests use. It answers as IBKR's examples do; it proves what this
+app does with those answers, not what IBKR sends.
+
+### Assumed until the real program is tried
+
+| Assumed | If it is wrong |
+| --- | --- |
+| Paths begin with `/v1/api` | It tries once without; another prefix is one constant |
+| The token comes with an open brokerage session, or asking for one with `compete: false` is enough and harmless | "Not connected": charts stay empty |
+| Prices work without the account request IBKR's text asks for first, which is not on the list | No live prices or watchlist rows from Desktop; candles still come |
+| IBKR accepts each of these paths from Desktop | The one refused says so |
+| `v` × `volumeFactor` is shares | Volumes are wrong by a fixed factor |
+| A day's bar is stamped with its session's opening, in extended hours too, and holds the extended trading then | Extended days are dated or summed wrongly |
+| `exchange=OVERNIGHT` serves the night | The 23-hour session is offered |
+| The periods `16h`, `8h`, `3d` and `2w`, and wider ones than IBKR's older table has | A shorter one is used from then on |
+| At 1,000 bars the newest are kept | The period is halved |
+| The search answer's `opt` lists option dates, `type` says `ETF`, and a class share is found with a space | No option chain, no ETF tag, a second spelling is tried |
+| 50 contracts fit one price request | Prices are refused; split `quotes::BATCH` |
+| The scanner's filters are named as in Trader Workstation | The scan is refused |
+| Desktop's own use counts against the same limits | The margins are already kept |
+| The server may have to be switched on after each sign-in | Only a sentence in Settings |
+
+**First check with the real program:** Test Connection; a daily chart beside Trader Workstation's
+(dates and volume); a one-minute chart over a candle's end; a watchlist price; a dated `ES`
+contract; `EUR.USD`; `BRK.B`; an option chain; the screener; then start Trader Workstation and see it
+take over. Only after that: let the Setup Assistant offer the step (`StepKey::is_held_back`) and add
+the changelog entry.
 
 ## Trying it without an account: the fake Trader Workstation
 

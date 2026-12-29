@@ -13,9 +13,11 @@ pub mod archive;
 mod cache;
 mod clock;
 mod credentials;
+pub mod desktop;
 mod diagnostics;
 pub mod gateway;
 mod http;
+pub(crate) mod ibkr;
 mod legs;
 mod socket;
 
@@ -47,9 +49,9 @@ fn context() -> MarketContext {
     }
 }
 
-/// The one connection to Trader Workstation or IB Gateway.
-pub(super) fn gateway() -> Arc<gateway::TwsGateway> {
-    static GATEWAY: OnceLock<Arc<gateway::TwsGateway>> = OnceLock::new();
+/// The one connection to Interactive Brokers, through whichever of its programs answers.
+pub(super) fn gateway() -> Arc<ibkr::IbkrGateway> {
+    static GATEWAY: OnceLock<Arc<ibkr::IbkrGateway>> = OnceLock::new();
     GATEWAY.get_or_init(Arc::default).clone()
 }
 

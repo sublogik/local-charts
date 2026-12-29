@@ -10,6 +10,7 @@ use crate::ui::settings::ai::{AiAction, AiSettingsState};
 use crate::ui::settings::api_keys::ApiKeysState;
 use crate::ui::settings::dxfeed::DxFeedState;
 use crate::ui::settings::ibkr::IbkrState;
+use crate::ui::settings::ibkr_desktop::{self, IbkrDesktopState};
 use crate::ui::settings::sec_edgar::SecEdgarState;
 
 /// What the key and address forms have typed in them.
@@ -19,6 +20,7 @@ pub struct KeyForms {
     pub ai: AiSettingsState,
     pub sec_edgar: SecEdgarState,
     pub ibkr: IbkrState,
+    pub ibkr_desktop: IbkrDesktopState,
     pub(in crate::ui) schwab: super::equity_access::Form,
     pub(in crate::ui) massive: super::equity_access::Form,
     pub dxfeed: DxFeedState,
@@ -34,6 +36,8 @@ pub enum FormAction {
     /// Where Trader Workstation or IB Gateway listens.
     SetIbkrConnection(crate::service::ibkr::Connection),
     SetIbkrPreviews(bool),
+    /// The port, certificate or access token of IBKR Desktop.
+    SetIbkrDesktop(ibkr_desktop::Change),
     /// MetaTrader was turned on or off.
     SetMetaTrader(bool),
     /// Settings ▸ Market Data ▸ dxFeed, and a token typed there (empty: none).
@@ -49,6 +53,7 @@ pub struct FormInputs {
     pub sec_contact: String,
     /// The saved connection to Trader Workstation or IB Gateway.
     pub ibkr: crate::service::ibkr::Connection,
+    pub ibkr_desktop: ibkr_desktop::Saved,
     pub metatrader: crate::model::metatrader::Settings,
     pub dxfeed: crate::model::dxfeed::Settings,
 }

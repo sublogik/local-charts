@@ -399,6 +399,7 @@ mod tests {
             "tiingo.backgroundFill",
             // Where Trader Workstation listens: a program on this computer.
             "ibkr.connection",
+            "ibkr.desktop",
             "ibkr.saveChartPreviews",
             // Their prompts about their own scripts, and the model's replies.
             "ai.history",

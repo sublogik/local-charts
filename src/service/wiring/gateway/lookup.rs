@@ -18,7 +18,7 @@ use local_charts_market_core::market::ibkr_listing::{self, Kind as AssetKind};
 use local_charts_market_core::market::{broker_asset, session};
 use std::time::{Duration, Instant};
 
-const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
+pub(in crate::service::wiring) const PAXOS_CRYPTO: &[&str] = &["BTC", "ETH", "LTC", "BCH"];
 /// IBKR permits one matching-symbol request per second across this connection.
 /// Duplicate lookups share the answer. Never queue a separate quote for each result.
 #[derive(Default)]
@@ -30,8 +30,8 @@ pub(super) struct Search {
 /// Confirmed definitions, never prices. Keep completed requests out of
 /// the socket lock so every picker can answer even during another search.
 #[derive(Default)]
-pub(super) struct Directory {
-    pub(super) last_sent: Option<Instant>,
+pub(in crate::service::wiring) struct Directory {
+    pub(in crate::service::wiring) last_sent: Option<Instant>,
     responses: std::collections::VecDeque<Symbols>,
 }
 
@@ -47,11 +47,17 @@ impl Directory {
     const CAPACITY: usize = 128;
     const LIFETIME: Duration = Duration::from_secs(15 * 60);
 
-    pub(super) fn clear(&mut self) {
+    pub(in crate::service::wiring) fn clear(&mut self) {
         *self = Self::default();
     }
 
-    fn remember(&mut self, generation: u64, query: &str, rows: &[Share], now: Instant) {
+    pub(in crate::service::wiring) fn remember(
+        &mut self,
+        generation: u64,
+        query: &str,
+        rows: &[Share],
+        now: Instant,
+    ) {
         let query = query.trim();
         if query.len() > 128 || rows.len() > 256 {
             return;
@@ -79,7 +85,12 @@ impl Directory {
         });
     }
 
-    fn exact(&self, generation: u64, query: &str, now: Instant) -> Option<Vec<Share>> {
+    pub(in crate::service::wiring) fn exact(
+        &self,
+        generation: u64,
+        query: &str,
+        now: Instant,
+    ) -> Option<Vec<Share>> {
         let day = session::local_day(now_ms());
         self.responses
             .iter()
@@ -92,7 +103,7 @@ impl Directory {
             .map(|s| s.rows.clone())
     }
 
-    pub(super) fn lookup(
+    pub(in crate::service::wiring) fn lookup(
         &self,
         generation: u64,
         query: &str,
@@ -174,7 +185,7 @@ fn map_security_type(sec_type: Option<&SecurityType>) -> Option<AssetKind> {
     }
 }
 
-fn normalize_search_query(raw: &str) -> (String, bool) {
+pub(in crate::service::wiring) fn normalize_search_query(raw: &str) -> (String, bool) {
     let trimmed = raw.trim();
     let (without_prefix, futures_hint) = match trimmed.strip_prefix('/') {
         Some(rest) => (rest.trim(), true),
@@ -187,7 +198,7 @@ fn normalize_search_query(raw: &str) -> (String, bool) {
     (clean.to_owned(), futures_hint || cont_hint)
 }
 
-fn parse_fx_pair(raw: &str) -> Option<(String, String)> {
+pub(in crate::service::wiring) fn parse_fx_pair(raw: &str) -> Option<(String, String)> {
     let upper = raw.trim().to_ascii_uppercase();
     // The market adapter uses the broker's class-share spelling, converting
     // dots (including the separator in EUR.USD) into spaces.

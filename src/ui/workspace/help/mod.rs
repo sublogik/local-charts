@@ -319,6 +319,20 @@ fn gateway_usage(ui: &mut Ui) {
     ] {
         row(ui, label, count.to_string());
     }
+    if a.desktop {
+        row(
+            ui,
+            tr!("IBKR Desktop history requests · last minute"),
+            a.desktop_pages.to_string(),
+        );
+        if a.desktop_paused_seconds > 0 {
+            row(
+                ui,
+                tr!("IBKR Desktop is asked again in"),
+                tr!("{seconds} s", seconds = a.desktop_paused_seconds),
+            );
+        }
+    }
     if let Some(code) = a.last_code {
         row(
             ui,

@@ -240,7 +240,8 @@ pub(crate) fn older(
 ) -> Result<Vec<Kline>, ProviderError> {
     let short = || {
         let ibkr = &super::wiring::venues().ibkr;
-        ibkr.answers_short_pages(market, timeframe)
+        // IBKR Desktop sends at most a thousand bars an answer, of which there are few a minute.
+        super::ibkr::reads_desktop() || ibkr.answers_short_pages(market, timeframe)
     };
     older_from(market.source(), timeframe, count, short, |count| {
         super::fetch_candles(&CandleRequest::between(market, timeframe, 0, end, count))

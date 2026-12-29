@@ -108,6 +108,7 @@ impl Shelf {
         market: &VenueSymbol,
         tf: Timeframe,
         connection: &Connection,
+        desktop: bool,
         disk: &DiskCache,
     ) -> Option<Ticket> {
         if market.source() != DataSource::Ibkr {
@@ -121,7 +122,11 @@ impl Shelf {
             tf,
         );
         Some(Ticket {
-            key: disk::digest_name(&format!("ibkr-preview-v1:{identity:?}")),
+            // What one program sent is not shown for the other.
+            key: disk::digest_name(&format!(
+                "ibkr-preview-v1:{identity:?}{}",
+                if desktop { ":desktop" } else { "" }
+            )),
             epoch: self.epoch.load(Ordering::Acquire),
             generation: disk.generation(),
             persistent: self.keep.load(Ordering::Acquire) && disk.is_enabled(),
@@ -214,6 +219,7 @@ impl Ticket {
             market,
             tf,
             &crate::service::wiring::gateway::preview_connection(),
+            super::reads_desktop(),
             disk::global(),
         )
     }
@@ -301,7 +307,7 @@ mod tests {
         let d = &temp.cache;
         let shelf = Shelf::default();
         let c = Connection::default();
-        let first = shelf.ticket(&market(), TF, &c, d).unwrap();
+        let first = shelf.ticket(&market(), TF, &c, false, d).unwrap();
         let picture = shelf.remember(d, &first, &samples(), THEN).unwrap();
         assert_eq!(picture.rows.len(), BARS);
         assert_eq!(picture.rows[0].0, 600_000);
@@ -310,7 +316,7 @@ mod tests {
         assert!(!d.directory(Kind::Candles).unwrap().exists());
         shelf.keep.store(true, Ordering::Release);
         shelf.clear();
-        let ticket = shelf.ticket(&market(), TF, &c, d).unwrap();
+        let ticket = shelf.ticket(&market(), TF, &c, false, d).unwrap();
         assert!(shelf.held(d, &ticket, THEN + 1).is_none());
         assert!(shelf.persist(d, &ticket, &picture));
         let read = shelf.restore(d, &ticket, THEN + 2 * DAY).unwrap();
@@ -322,13 +328,21 @@ mod tests {
             ..c.clone()
         };
         for key in [
-            shelf.ticket(&market().in_session(SessionMode::Extended), TF, &c, d),
-            shelf.ticket(&market(), Timeframe::DAY_1, &c, d),
-            shelf.ticket(&market(), TF, &other, d),
+            shelf.ticket(
+                &market().in_session(SessionMode::Extended),
+                TF,
+                &c,
+                false,
+                d,
+            ),
+            shelf.ticket(&market(), Timeframe::DAY_1, &c, false, d),
+            shelf.ticket(&market(), TF, &other, false, d),
+            shelf.ticket(&market(), TF, &c, true, d),
             shelf.ticket(
                 &VenueSymbol::new(DataSource::Ibkr, "AAPL@MEXI.MXN.38709041"),
                 TF,
                 &c,
+                false,
                 d,
             ),
         ] {
@@ -336,12 +350,18 @@ mod tests {
         }
         assert!(
             shelf
-                .ticket(&VenueSymbol::new(DataSource::Yahoo, "AAPL"), TF, &c, d)
+                .ticket(
+                    &VenueSymbol::new(DataSource::Yahoo, "AAPL"),
+                    TF,
+                    &c,
+                    false,
+                    d
+                )
                 .is_none()
         );
         shelf.keep.store(false, Ordering::Release);
         shelf.clear();
-        let disabled = shelf.ticket(&market(), TF, &c, d).unwrap();
+        let disabled = shelf.ticket(&market(), TF, &c, false, d).unwrap();
         assert!(shelf.restore(d, &disabled, THEN).is_none());
         assert!(!shelf.persist(d, &ticket, &picture));
     }
@@ -353,7 +373,7 @@ mod tests {
         let shelf = Shelf::default();
         shelf.keep.store(true, Ordering::Release);
         let ticket = shelf
-            .ticket(&market(), TF, &Connection::default(), d)
+            .ticket(&market(), TF, &Connection::default(), false, d)
             .unwrap();
         let mut broken = samples();
         broken.swap(20, 21);

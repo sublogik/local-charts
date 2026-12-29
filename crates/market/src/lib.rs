@@ -33,6 +33,7 @@ mod gateio;
 mod geckoterminal;
 mod hyperliquid;
 mod ibkr;
+pub use ibkr::provider_error as ibkr_error;
 mod kalshi;
 mod kline_endpoint;
 mod kraken;

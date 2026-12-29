@@ -26,6 +26,7 @@ fn keys_are_stable() {
         "coinmarketcap",
         "schwab",
         "massive",
+        "ibkr-desktop",
         "metatrader",
         "icloud-sync",
         "tradingview",
@@ -112,11 +113,21 @@ fn seen_with_is_a_union() {
 }
 
 #[test]
-fn first_launch_opens_with_every_step() {
+fn first_launch_opens_with_every_step_that_is_not_held_back() {
     let plan = on_launch(&Seen::default(), &all(), &StepSet::new()).unwrap();
     assert_eq!(plan.occasion(), Occasion::First);
-    assert_eq!(plan.steps().collect::<Vec<_>>(), all());
+    let mut offered = all();
+    offered.retain(|step| !step.is_held_back());
+    assert_eq!(plan.steps().collect::<Vec<_>>(), offered);
     assert_eq!(plan.page(), Page::Welcome);
+}
+
+#[test]
+fn a_held_back_step_opens_nothing_and_is_listed_when_the_assistant_is_opened() {
+    let mut known = all();
+    known.retain(|step| *step != IbkrDesktop);
+    assert!(on_launch(&seen(&known), &all(), &StepSet::new()).is_none());
+    assert!(opened(&all()).steps().any(|step| step == IbkrDesktop));
 }
 
 #[test]
@@ -280,7 +291,7 @@ fn position_counts_steps_only() {
     assert_eq!(plan.position(), Some((4, StepKey::ORDER.len())));
     assert_eq!(plan.index_of(SecEdgar), Some(1));
     assert_eq!(plan.index_of(Tiingo), Some(3));
-    assert_eq!(plan.index_of(Sync), Some(9));
+    assert_eq!(plan.index_of(Sync), Some(10));
     while plan.advance(&StepSet::new()) {}
     assert_eq!(plan.page(), Page::Finish);
     assert_eq!(plan.position(), None);

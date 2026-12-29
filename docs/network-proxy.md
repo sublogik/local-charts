@@ -34,6 +34,10 @@ loopback, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, IPv6 `::1`, `fe80::/1
 like an address, `10.example.com`, goes through the proxy. `ureq` can only match the spelling of a
 host, so it cannot make this decision; the agents are picked per request instead (below).
 
+IBKR Desktop's server is the one exception to the shared agents: `agent::for_pinned_loopback` builds one
+that only goes to 127.0.0.1, whatever the settings say, and trusts a single certificate
+([IBKR Desktop](interactive-brokers.md#ibkr-desktop)).
+
 `<local>` is a rule, not an expression: every name **without a dot** (`intranet`, `nas`) connects
 directly. It comes from the typed list, the environment's `NO_PROXY`, Windows' `ProxyOverride` or
 macOS's "Exclude simple hostnames"; `bypass::entries` keeps it out of `ureq`'s list and

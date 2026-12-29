@@ -21,6 +21,7 @@ pub(in crate::ui) mod fold_card;
 pub mod forms;
 pub mod graphics;
 pub mod ibkr;
+pub mod ibkr_desktop;
 pub mod market_data;
 pub mod mcp;
 pub mod metatrader;

@@ -10,7 +10,7 @@ use local_charts_market_core::screener::{Candidate, Cap, Filters, Interval, Metr
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-fn code(preset: Preset) -> &'static str {
+pub(in crate::service::wiring) fn code(preset: Preset) -> &'static str {
     match preset {
         Preset::OneMonth => "SCAN_histPerfRatio1m_DESC",
         Preset::ThreeMonths | Preset::Tight => "SCAN_histPerfRatio3m_DESC",
@@ -23,7 +23,11 @@ fn code(preset: Preset) -> &'static str {
     }
 }
 
-fn spec(preset: Preset, filters: Filters, scan: &str) -> ScannerSubscription {
+pub(in crate::service::wiring) fn spec(
+    preset: Preset,
+    filters: Filters,
+    scan: &str,
+) -> ScannerSubscription {
     let mut sub = ScannerSubscription {
         number_of_rows: Some(50),
         location_code: Some("STK.US.MAJOR".into()),

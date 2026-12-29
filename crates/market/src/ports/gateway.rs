@@ -1,5 +1,5 @@
 //! How a venue asks a program the person runs on this computer: Interactive Brokers' Trader
-//! Workstation or IB Gateway. There is no web address to ask, and the program holds the person's
+//! Workstation, IB Gateway or IBKR Desktop. There is no web address to ask, and the program holds the person's
 //! brokerage session, so the app signs in to nothing: it connects to the port the program listens
 //! on, and everything it knows is what that program answers.
 //!
@@ -178,6 +178,34 @@ pub enum Error {
     /// An answer that is not what the protocol says.
     #[error("{0}")]
     Malformed(String),
+    /// Something of IBKR Desktop's own API: what the person has to put right, or what it lacks.
+    #[error("IBKR Desktop: {0:?}")]
+    Desktop(DesktopFault),
+}
+
+/// What keeps IBKR Desktop's API from answering, as far as the person is told them apart. The first
+/// three are put right by the person; asking again changes nothing about the others.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DesktopFault {
+    /// The access token is not the one the program holds.
+    Token,
+    /// The program did not present the certificate that was chosen, or none was.
+    Certificate,
+    /// The account's market data API agreement is not complete.
+    Agreement,
+    /// It has no dividend-adjusted history.
+    AdjustedHistory,
+    /// It has no continuous futures.
+    ContinuousFuture,
+    /// It did not say which dates the options expire on.
+    OptionDates,
+}
+
+impl DesktopFault {
+    /// Whether the person puts it right, in Settings, in IBKR Desktop or at IBKR.
+    pub fn is_for_the_person(self) -> bool {
+        matches!(self, Self::Token | Self::Certificate | Self::Agreement)
+    }
 }
 
 impl Error {
@@ -208,6 +236,12 @@ pub fn is_history_pacing(code: i32, message: &str) -> bool {
 pub trait Gateway: Send + Sync {
     /// Whether the program can be reached: connects if it is not yet.
     fn check(&self) -> Result<(), Error>;
+
+    /// Which program answers: another number once another does. Answers given under two numbers are
+    /// not of one series.
+    fn program(&self) -> u64 {
+        0
+    }
 
     /// The bars `request` names, oldest first. May answer more than `count`.
     fn bars(&self, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error>;

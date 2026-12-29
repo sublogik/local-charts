@@ -342,7 +342,22 @@ impl CandleSource for Ibkr {
         })
     }
 
+    /// A series is one program's: its pages and nights are separate questions, between which another
+    /// program can take over.
     fn fetch_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
+        for _ in 0..2 {
+            let program = self.gateway.program();
+            let candles = self.read_candles(request);
+            if self.gateway.program() == program {
+                return candles;
+            }
+        }
+        Err(ProviderError::interrupted(DataSource::Ibkr))
+    }
+}
+
+impl Ibkr {
+    fn read_candles(&self, request: &CandleRequest<'_>) -> Result<Vec<Kline>, ProviderError> {
         let symbol = request.symbol.clone().for_timeframe(request.timeframe);
         let hours = symbol.session();
         let now = self.clock.now_ms();
@@ -527,6 +542,37 @@ mod tests {
                 before_ms: Some(end * day),
             }]
         );
+    }
+
+    #[test]
+    fn a_day_and_its_night_come_from_the_same_program() {
+        let minute = 60_000;
+        // Wednesday 2026-12-16, 10:00 and 20:30 the evening before in New York.
+        let day = days_from_civil(2026, 12, 16) * DAY_MS + 15 * 60 * minute;
+        let night = day - 13 * 60 * minute - 30 * minute;
+        let at = |at: i64, price: f64| Bar {
+            stamp: Stamp::Instant(at),
+            ..daily_bar(0, price, Some(1.0))
+        };
+        let symbol = VenueSymbol::new(DataSource::Ibkr, "AAPL").in_session(SessionMode::Hours24);
+        let request = CandleRequest::latest(&symbol, Timeframe::MINUTE_1, 10);
+        let rig = Rig::new();
+        rig.gateway.turn_after_bars(1);
+        for price in [10.0, 20.0, 20.0, 20.0] {
+            rig.gateway
+                .answer_bars(vec![at(day, price), at(night, price)]);
+        }
+        let candles = Ibkr::new(&rig.context()).fetch_candles(&request).unwrap();
+        assert_eq!(candles.len(), 2);
+        assert!(candles.iter().all(|candle| candle.close == 20.0));
+        // They take turns: no series is made of that.
+        let rig = Rig::new();
+        rig.gateway.turn_after_bars(1).turn_after_bars(3);
+        for _ in 0..4 {
+            rig.gateway.answer_bars(vec![at(day, 10.0)]);
+        }
+        let error = Ibkr::new(&rig.context()).fetch_candles(&request);
+        assert_eq!(error.unwrap_err().kind, ErrorKind::Interrupted);
     }
 
     #[test]

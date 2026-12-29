@@ -924,6 +924,10 @@ msgstr ""
 msgid "Access Token"
 msgstr ""
 
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Access token"
+msgstr ""
+
 #: src/service/snapshot/providers/self_hosted.rs
 msgid "Access token (optional)"
 msgstr ""
@@ -1740,6 +1744,7 @@ msgstr ""
 #: src/ui/alert/center.rs
 #: src/ui/broker/panel.rs
 #: src/ui/calendar/panel/filters.rs
+#: src/ui/chart/indicator_host/destinations.rs
 #: src/ui/chart/scope/mod.rs
 #: src/ui/chart/symbol_picker/search.rs
 #: src/ui/tradingview/choose/symbols.rs
@@ -4210,6 +4215,10 @@ msgid ""
 "both fall and blue otherwise."
 msgstr ""
 
+#: src/ui/setup/words.rs
+msgid "Candles, prices and search from the program you already have open"
+msgstr ""
+
 #: src/ui/workspace/screener/controls/criteria/mod.rs
 msgid "Candlestick pattern"
 msgstr ""
@@ -4278,6 +4287,10 @@ msgstr ""
 
 #: src/ui/settings/mcp/security.rs
 msgid "Certificate"
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Certificate file"
 msgstr ""
 
 #: src/model/pine/bundled/mod.rs
@@ -4532,8 +4545,8 @@ msgstr ""
 
 #: src/ui/settings/market_data.rs
 msgid ""
-"Chart US shares and funds from Trader Workstation or IB Gateway, with the "
-"prices your Interactive Brokers account has."
+"Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop,"
+" with the prices your Interactive Brokers account has."
 msgstr ""
 
 #: src/ui/settings/market_data.rs
@@ -4645,8 +4658,8 @@ msgstr ""
 msgid ""
 "Charts and prices come from the program's market data: real-time where your "
 "Interactive Brokers account has the subscription, delayed otherwise. US shares"
-" and funds, regular session. Local Charts holds no key or password for "
-"Interactive Brokers."
+" and funds, regular session. These two programs need no key or password in "
+"Local Charts."
 msgstr ""
 
 #: src/ui/settings/metatrader.rs
@@ -4654,6 +4667,14 @@ msgid ""
 "Charts and prices of your broker's symbols, from the terminal running on this "
 "computer. Local Charts only reads: it never signs in, starts the terminal or "
 "places orders."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid ""
+"Charts can also come from IBKR Desktop. It gives prices about once a second, "
+"where the other two stream them, and is asked only while neither of them runs."
+" Interactive Brokers has not switched this on for every account: until "
+"Settings in IBKR Desktop has an API page, there is nothing to enter here."
 msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
@@ -4701,6 +4722,7 @@ msgstr ""
 
 #: src/native_bridge/mod.rs
 #: src/ui/settings/desktop_preferences.rs
+#: src/ui/window/tab_bar/mod.rs
 msgid "Check for Updates…"
 msgstr ""
 
@@ -6071,6 +6093,10 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Connected to IBKR Desktop."
+msgstr ""
+
 #: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr ""
@@ -6511,6 +6537,12 @@ msgstr ""
 msgid ""
 "Copy the API key, the secret key (shown once) and your passphrase into the "
 "fields below."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid ""
+"Copy the access token and the path of the certificate there, and paste both "
+"below."
 msgstr ""
 
 #: src/ui/settings/api_keys.rs
@@ -7511,6 +7543,7 @@ msgstr ""
 msgid "Current line number"
 msgstr ""
 
+#: src/ui/chart/indicator_host/destinations.rs
 #: src/ui/chart/scope/mod.rs
 msgid "Current only"
 msgstr ""
@@ -9504,6 +9537,7 @@ msgid "Enter a percent, for example 0.5"
 msgstr ""
 
 #: src/ui/settings/ibkr.rs
+#: src/ui/settings/ibkr_desktop.rs
 msgid "Enter a port number between 1 and 65535, or leave it empty."
 msgstr ""
 
@@ -11583,6 +11617,7 @@ msgid "Hide the preview chart"
 msgstr ""
 
 #: src/model/chart/context/mod.rs
+#: src/workspace/screener/dock_settings_tests.rs
 msgid "Hide the {app} name"
 msgstr ""
 
@@ -12061,6 +12096,60 @@ msgstr ""
 msgid "H{part} '{year}"
 msgstr ""
 
+#: src/service/provider_message.rs
+msgid ""
+"IBKR Desktop did not say which option dates there are. Start Trader "
+"Workstation or IB Gateway for the option chain"
+msgstr ""
+
+#: src/ui/setup/words.rs
+msgid ""
+"IBKR Desktop gives its data only to a program that knows its access token, and"
+" proves itself with its certificate. Local Charts only reads market data with "
+"it and never places orders."
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
+"IBKR Desktop has no continuous futures. Open a dated contract, or start Trader"
+" Workstation or IB Gateway"
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
+"IBKR Desktop has no history adjusted for dividends. Turn the adjustment off, "
+"or start Trader Workstation or IB Gateway"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "IBKR Desktop history requests · last minute"
+msgstr ""
+
+#: src/ui/workspace/help/mod.rs
+msgid "IBKR Desktop is asked again in"
+msgstr ""
+
+#: src/service/provider_message.rs
+#: src/ui/settings/ibkr_desktop.rs
+msgid "IBKR Desktop is not connected to Interactive Brokers: sign in there"
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
+"IBKR Desktop refused the access token. Copy it again from IBKR Desktop into "
+"Settings"
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
+"IBKR Desktop shows another certificate than the saved one. Choose its "
+"certificate file again in Settings"
+msgstr ""
+
+#: src/ui/chart/symbol_picker/results.rs
+msgid "IBKR Desktop: only the strikes nearest the price are listed."
+msgstr ""
+
 #: src/service/watchlist_quotes/engine.rs
 msgid ""
 "IBKR continuous charts refresh periodically. Choose a dated contract for "
@@ -12303,6 +12392,10 @@ msgstr ""
 
 #: src/ui/settings/api_keys.rs
 msgid "In Account Management, open Personal Access Tokens and generate a token."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "In IBKR Desktop, open Settings ▸ API and turn on the local API server."
 msgstr ""
 
 #: src/ui/tradingview/done.rs
@@ -12598,6 +12691,27 @@ msgstr ""
 msgid "Integer and decimal literals."
 msgstr ""
 
+#: src/ui/setup/words.rs
+msgid "Interactive Brokers account"
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+msgid ""
+"Interactive Brokers gives its live data to another app signed in with your "
+"login, such as TWS, IBKR Desktop or the phone app. Prices and the candles "
+"missed meanwhile come back by themselves."
+msgstr ""
+
+#: src/service/provider_message.rs
+msgid ""
+"Interactive Brokers wants a market data agreement for its API first. Sign it "
+"in the account settings on its website"
+msgstr ""
+
+#: src/ui/setup/words.rs
+msgid "Interactive Brokers without Trader Workstation"
+msgstr ""
+
 #: src/ui/fundamentals/labels.rs
 #: src/ui/portfolio/transactions.rs
 msgid "Interest"
@@ -12700,6 +12814,10 @@ msgstr ""
 
 #: src/pine_studio/ai/agent.rs
 msgid "It kept repeating the same step."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "It may have to be turned on again each time you sign in there."
 msgstr ""
 
 #: src/pine_studio/profiler/ui.rs
@@ -12975,6 +13093,10 @@ msgstr ""
 #: src/ui/settings/dxfeed.rs
 msgid ""
 "Kept in the system's password storage. Leave empty to keep the saved one."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Kept in this computer's password storage and sent only to IBKR Desktop."
 msgstr ""
 
 #: src/platform.rs
@@ -13310,6 +13432,10 @@ msgstr ""
 msgid ""
 "Leave Read-Only API on: Local Charts only reads prices and never places "
 "orders."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Leave empty for 8811, the one IBKR Desktop uses."
 msgstr ""
 
 #: src/ui/settings/ibkr.rs
@@ -13832,6 +13958,10 @@ msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
 msgid "Live bar, notifies · {frequency}"
+msgstr ""
+
+#: src/ui/chart/card/header.rs
+msgid "Live data in use elsewhere"
 msgstr ""
 
 #: src/ui/portfolio/empty.rs
@@ -15793,6 +15923,10 @@ msgstr ""
 msgid "No Holdings"
 msgstr ""
 
+#: src/ui/settings/ibkr_desktop.rs
+msgid "No Interactive Brokers program is connected now."
+msgstr ""
+
 #: src/ui/watchlist/sidebar/content.rs
 msgid "No Matches"
 msgstr ""
@@ -16518,6 +16652,10 @@ msgstr ""
 msgid "Not available for several charts"
 msgstr ""
 
+#: src/ui/chart/card/error_state.rs
+msgid "Not available from IBKR Desktop"
+msgstr ""
+
 #: src/model/chart/context/mod.rs
 msgid "Not available in this market."
 msgstr ""
@@ -16692,6 +16830,12 @@ msgstr ""
 
 #: src/ui/tradingview/done.rs
 msgid "Nothing Was Added"
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid ""
+"Nothing answers on this port. Sign in to IBKR Desktop and turn on its local "
+"API server."
 msgstr ""
 
 #: src/ui/chart/object_tree/mod.rs
@@ -18776,6 +18920,7 @@ msgstr ""
 #: src/ui/settings/data_sources/push.rs
 #: src/ui/settings/data_sources/sheet/database.rs
 #: src/ui/settings/ibkr.rs
+#: src/ui/settings/ibkr_desktop.rs
 #: src/ui/settings/mcp/server.rs
 #: src/ui/settings/network/mod.rs
 msgid "Port"
@@ -19247,6 +19392,14 @@ msgstr ""
 
 #: src/ui/portfolio/transactions.rs
 msgid "Prices and fees in {currency}"
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Prices come from IBKR Desktop now."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Prices come from Trader Workstation or IB Gateway now."
 msgstr ""
 
 #: src/ui/portfolio/history_notice.rs
@@ -20194,6 +20347,7 @@ msgstr ""
 #: src/ui/drawing/content/post_text.rs
 #: src/ui/kit/timeframe_picker/chip_menu.rs
 #: src/ui/settings/data_sources/mod.rs
+#: src/ui/settings/ibkr_desktop.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
 #: src/ui/workspace/screener/controls/criteria/ribbon.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
@@ -21736,6 +21890,7 @@ msgstr ""
 
 #: src/ui/settings/card.rs
 #: src/ui/settings/equity_access.rs
+#: src/ui/settings/ibkr_desktop.rs
 #: src/ui/settings/market_data.rs
 #: src/ui/workspace/stock_start.rs
 #: src/ui/workspace/studies/view.rs
@@ -21815,6 +21970,10 @@ msgstr ""
 
 #: src/ui/drawing/properties/templates.rs
 msgid "Saved “{name}”"
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "Saved. Its SHA-256 fingerprint begins with {fingerprint}."
 msgstr ""
 
 #: src/ui/workspace/screener/screens.rs
@@ -22336,6 +22495,7 @@ msgstr ""
 msgid "Select a preset to load it. Star one for new copies of this indicator."
 msgstr ""
 
+#: src/ui/chart/indicator_host/destinations.rs
 #: src/ui/chart/object_tree/mod.rs
 #: src/ui/chart/scope/mod.rs
 #: src/ui/tradingview/choose/cards.rs
@@ -22781,6 +22941,7 @@ msgstr ""
 #: src/ui/chart/settings/indicators.rs
 #: src/ui/chart/settings/scripts/rows.rs
 #: src/ui/drawing/layer/menu.rs
+#: src/workspace/screener/dock_settings_tests.rs
 msgid "Settings…"
 msgstr ""
 
@@ -23836,6 +23997,12 @@ msgid ""
 "Brokers charts"
 msgstr ""
 
+#: src/service/provider_message.rs
+msgid ""
+"Start Trader Workstation, IB Gateway or IBKR Desktop, with its API turned on, "
+"to use Interactive Brokers charts"
+msgstr ""
+
 #: src/ui/settings/brokers.rs
 msgid "Start a market buy as an amount to spend"
 msgstr ""
@@ -24732,6 +24899,7 @@ msgstr ""
 #: src/ui/settings/api_keys.rs
 #: src/ui/settings/equity_access.rs
 #: src/ui/settings/ibkr.rs
+#: src/ui/settings/ibkr_desktop.rs
 msgid "Test Connection"
 msgstr ""
 
@@ -25439,6 +25607,7 @@ msgstr ""
 
 #: src/ui/settings/api_keys.rs
 #: src/ui/settings/ibkr.rs
+#: src/ui/settings/ibkr_desktop.rs
 msgid "The connection test stopped unexpectedly."
 msgstr ""
 
@@ -25597,6 +25766,10 @@ msgstr ""
 
 #: src/ui/portfolio/import_preview.rs
 msgid "The file didn't contain any transactions that can be imported."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "The file localApi.cer. Local Charts trusts no other."
 msgstr ""
 
 #: src/model/editor_theme/roles.rs
@@ -25794,6 +25967,11 @@ msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
 msgid "The market and its timeframe, behind the candles."
+msgstr ""
+
+#: src/ui/setup/words.rs
+msgid ""
+"The market data your Interactive Brokers account includes, at no extra cost"
 msgstr ""
 
 #: src/ui/chart/card/market_hours.rs
@@ -26421,6 +26599,10 @@ msgid ""
 msgstr ""
 
 #: src/host/settings/forms.rs
+msgid "The token could not be removed: {error}"
+msgstr ""
+
+#: src/host/settings/forms.rs
 msgid "The token could not be saved: {error}"
 msgstr ""
 
@@ -26796,6 +26978,12 @@ msgstr ""
 msgid "This credential can be used from another machine, so it asks first."
 msgstr ""
 
+#: src/ui/settings/ibkr_desktop.rs
+msgid ""
+"This does not look like IBKR Desktop's access token, which has 43 letters, "
+"digits, - and _."
+msgstr ""
+
 #: src/host/custom/mod.rs
 msgid "This does not look like a CSV, JSON, JSON Lines or Parquet file: {error}"
 msgstr ""
@@ -26804,6 +26992,14 @@ msgstr ""
 msgid ""
 "This edit includes a drawing hidden on another feed. Check your drawing sync "
 "settings."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "This file could not be read."
+msgstr ""
+
+#: src/ui/settings/ibkr_desktop.rs
+msgid "This file does not hold exactly one certificate."
 msgstr ""
 
 #: src/service/tradingview/mod.rs
@@ -27642,6 +27838,7 @@ msgstr ""
 
 #: src/model/chart/context/mod.rs
 #: src/workspace/chart/context/sessions.rs
+#: src/workspace/screener/dock_settings_tests.rs
 msgid "Trading session"
 msgstr ""
 
@@ -29098,7 +29295,7 @@ msgid "Waiting for the chart…"
 msgstr ""
 
 #: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from IB Gateway or TWS."
+msgid "Waiting for the contract list from Interactive Brokers."
 msgstr ""
 
 #: src/ui/settings/sync.rs
@@ -32603,6 +32800,7 @@ msgid "{script}: {plot}"
 msgstr ""
 
 #: src/ui/market_flow/flow.rs
+#: src/ui/workspace/help/mod.rs
 msgid "{seconds} s"
 msgstr ""
 
@@ -34438,12 +34636,4 @@ msgstr ""
 #: src/ui/window/chrome.rs
 msgctxt "window button"
 msgid "Minimize"
-msgstr ""
-
-#: src/ui/chart/card/header.rs
-msgid "Live data in use elsewhere"
-msgstr ""
-
-#: src/ui/chart/card/header.rs
-msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr ""

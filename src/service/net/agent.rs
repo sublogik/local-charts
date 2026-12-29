@@ -14,8 +14,10 @@
 use super::{current, dns};
 use local_charts_market_core::lock::lock;
 use std::sync::Mutex;
+use std::time::Duration;
 use ureq::config::ConfigBuilder;
 use ureq::http::{Response, Uri};
+use ureq::tls::{Certificate, RootCerts, TlsConfig};
 use ureq::typestate::AgentScope;
 use ureq::unversioned::resolver::Resolver;
 use ureq::unversioned::transport::DefaultConnector;
@@ -57,6 +59,69 @@ pub(super) fn for_dns_server(url: &str, resolver: impl Resolver) -> ureq::Agent 
         .https_only(true)
         .build();
     assemble(config, resolver)
+}
+
+/// Every name is this computer: what [`for_pinned_loopback`] resolves with, so that no lookup is
+/// made and no other address can come of one.
+#[derive(Debug)]
+struct ThisComputer;
+
+impl Resolver for ThisComputer {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &ureq::config::Config,
+        _timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let port = uri.port_u16().ok_or(ureq::Error::HostNotFound)?;
+        let here = std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+        dns::socket_addresses(self, config, std::iter::once(here), port)
+    }
+}
+
+/// How long a connection to this computer may take. Windows needs two seconds to say that nothing
+/// listens on a port.
+const LOOPBACK_CONNECT: Duration = Duration::from_millis(1_500);
+
+/// The program of whoever runs the tests may be signed in on its usual port, so a test never goes
+/// there (see also `net::gateway`).
+fn may_reach_locally(port: u16) -> bool {
+    !(cfg!(test) && matches!(port, 8811 | 7496 | 7497 | 4001 | 4002))
+}
+
+/// The agent that talks to a program on this computer over HTTPS and to nothing else: the address
+/// is 127.0.0.1 whatever a request says, no proxy is asked, no redirect is followed, and the one
+/// certificate trusted is `pinned`. A status is an answer, not an error. `None` where a test may
+/// not go.
+pub(in crate::service) fn for_pinned_loopback(
+    port: u16,
+    pinned: &Certificate<'static>,
+) -> Option<ureq::Agent> {
+    if !may_reach_locally(port) {
+        return None;
+    }
+    super::stock_activity::gateway();
+    let trusted = RootCerts::new_with_certs(std::slice::from_ref(pinned));
+    let config = ureq::Agent::config_builder()
+        .proxy(None)
+        .https_only(true)
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .timeout_connect(Some(LOOPBACK_CONNECT))
+        // The program itself gives up on an answer after 65 seconds and says so.
+        .timeout_global(Some(Duration::from_secs(70)))
+        .max_idle_age(Duration::from_secs(5))
+        .tls_config(TlsConfig::builder().root_certs(trusted).build())
+        .build();
+    Some(assemble(config, ThisComputer))
+}
+
+/// Whether something listens on `port` of this computer.
+pub(in crate::service) fn listens_locally(port: u16) -> bool {
+    let here = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    may_reach_locally(port)
+        && std::net::TcpStream::connect_timeout(&here, Duration::from_millis(300)).is_ok()
 }
 
 fn assemble(config: ureq::config::Config, resolver: impl Resolver) -> ureq::Agent {

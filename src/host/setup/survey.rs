@@ -7,6 +7,7 @@ use crate::host::sync::{SyncHost, SyncView};
 use crate::model::setup::{StepKey, StepSet};
 use crate::platform;
 use crate::service::fundamentals;
+use crate::service::ibkr::desktop;
 use crate::service::keychain::api_keys;
 use crate::service::metatrader;
 use crate::service::tradingview;
@@ -90,6 +91,9 @@ impl Survey {
         if dxfeed.enabled && dxfeed.is_ready() {
             done.insert(StepKey::DxFeed);
         }
+        if desktop::sample_token() {
+            done.insert(StepKey::IbkrDesktop);
+        }
         if reads_terminal {
             done.insert(StepKey::MetaTrader);
         }
@@ -150,6 +154,9 @@ pub fn done_now(
         if saved || from_env.contains(&step) {
             done.insert(step);
         }
+    }
+    if inputs.ibkr_desktop.token {
+        done.insert(StepKey::IbkrDesktop);
     }
     if inputs.metatrader.enabled {
         done.insert(StepKey::MetaTrader);

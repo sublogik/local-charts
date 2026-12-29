@@ -432,6 +432,13 @@ pub fn format_markdown_report(
             .map_or_else(|| "none".to_owned(), |c| c.to_string()),
         gateway.backed_off
     );
+    if gateway.desktop {
+        let _ = writeln!(
+            out,
+            "- **IBKR Desktop, counted above:** pages_last_minute={} paused_seconds={}",
+            gateway.desktop_pages, gateway.desktop_paused_seconds
+        );
+    }
     if state.events.is_empty() {
         let _ = writeln!(out, "\n_No events recorded._");
         return out;

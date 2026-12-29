@@ -2,6 +2,7 @@
 //! what kind of failure it was: code decides on the kind, never on a message. The words a person
 //! reads are written where they are shown (`service::provider_message`), in the language in use.
 
+use crate::ports::gateway::DesktopFault;
 use crate::ports::http;
 use local_charts_market_core::{DataSource, Listing, Timeframe};
 
@@ -84,6 +85,8 @@ pub enum ErrorKind {
     NotListening,
     /// The program is running but is not connected to its broker: signed out, or its link down.
     SignedOut,
+    /// What IBKR Desktop's own API needs the person to put right, or does not have.
+    IbkrDesktop(DesktopFault),
     /// The candles kept on this computer could not be read or written (`ports::archive`).
     Archive(String),
 }
@@ -224,6 +227,7 @@ impl ProviderError {
             | ErrorKind::NotListening
             | ErrorKind::SignedOut
             | ErrorKind::TerminalOff => true,
+            ErrorKind::IbkrDesktop(fault) => fault.is_for_the_person(),
             _ => false,
         }
     }

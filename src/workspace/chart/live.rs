@@ -80,6 +80,7 @@ impl ChartWorkspace {
             || self.overlay_hub.shows_ibkr()
         {
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+            self.focus_ibkr();
             service::ibkr::chart_link(|| ctx.into())
         } else {
             service::ibkr::ChartLink::default()
@@ -126,6 +127,22 @@ impl ChartWorkspace {
             chart.publish_series(timeframe, now);
         }
         self.publish_chart_prices();
+    }
+
+    /// IBKR Desktop answers one request after the other, so the chart worked with goes first.
+    fn focus_ibkr(&self) {
+        let focused = self.resolved_focused_id();
+        if let Some(chart) = self
+            .charts
+            .iter()
+            .find(|chart| Some(chart.id) == focused && chart.source == DataSource::Ibkr)
+        {
+            service::ibkr::focus(
+                InstrumentId::new(chart.source, chart.symbol.as_str())
+                    .venue_symbol()
+                    .as_str(),
+            );
+        }
     }
 
     fn update_live_feeds(&mut self, ctx: &egui::Context) {

@@ -532,7 +532,7 @@ fn the_progress_header_lines_up_with_the_body_and_the_footer() {
         let caption = if page == Page::Finish {
             "Summary"
         } else {
-            "Step 1 of 11"
+            "Step 1 of 12"
         };
         let left = scene.rects(caption);
         let right = scene.rects("2 set up");
@@ -681,7 +681,9 @@ pub(super) fn every_page() -> Vec<(String, Plan, StepSet)> {
 }
 
 /// Names that are data or products, which no catalog translates.
-const KNOWN: [&str; 16] = [
+const KNOWN: [&str; 18] = [
+    "IBKR Desktop",
+    "localApi.cer",
     "Alpaca",
     "Charles Schwab",
     "Trader API",

@@ -67,10 +67,15 @@ over, which is best done once the rest is ready.
 | CoinMarketCap | `coinmarketcap` | CoinMarketCap | Everywhere | Same, for CoinMarketCap |
 | Charles Schwab | `schwab` | Charles Schwab | Everywhere | A developer login has been saved |
 | Massive (Polygon) | `massive` | Massive (Polygon) | Everywhere | An API key has been saved |
+| IBKR Desktop | `ibkr-desktop` | Interactive Brokers | Everywhere, but held back (below) | An access token has been saved |
 | MetaTrader 5 | `metatrader` | MetaTrader 5 | Only where a terminal is running (Windows) | The switch is on |
 | SEC EDGAR | `sec-edgar` | SEC EDGAR | Everywhere | A contact address is saved, or the environment gives one |
 | iCloud Sync | `icloud-sync` | iCloud Sync | Only builds with iCloud Sync (`platform::has_icloud_sync`) | The switch is on and no consent prompt waits |
 | TradingView | `tradingview` | none | Only when the TradingView app is on this computer (`tradingview::installed`: its data folder exists; nothing in it is read) | Never (an action) |
+
+**Held back** (`StepKey::is_held_back`): IBKR Desktop's API is not open to everyone yet, so the app
+never opens the assistant for that step. An assistant opened by hand lists it. Once `is_held_back`
+says `false`, people who have not seen the step get it as a new one.
 
 **The keys are stable. Never rename one and never reuse one**, even for a step that is removed: an
 old string in someone's `setup.seen` would mark a new step as seen. `StepKey::parse` reads them

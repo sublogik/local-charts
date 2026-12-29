@@ -167,7 +167,7 @@ pub enum McpSource {
     Dexscreener,
     Alpaca,
     Yahoo,
-    /// Shares from the user's Trader Workstation or IB Gateway. Not searched unless named: it
+    /// Shares from the user's Trader Workstation, IB Gateway or IBKR Desktop. Not searched unless named: it
     /// answers only while that program runs.
     Ibkr,
     Schwab,

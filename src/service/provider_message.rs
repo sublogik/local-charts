@@ -5,6 +5,7 @@
 use crate::i18n::tr;
 use crate::model::labels;
 use local_charts_market::error::{ErrorKind, ProviderError};
+use local_charts_market::ports::gateway::DesktopFault;
 use local_charts_market::ports::http;
 use local_charts_market_core::{DataSource, Listing};
 use std::time::Duration;
@@ -147,6 +148,34 @@ fn worded(error: &ProviderError, pause_left: impl Fn(Listing) -> Option<Duration
             provider = provider
         ),
         ErrorKind::Interrupted => tr!("The request stopped before it answered").to_owned(),
+        ErrorKind::NotListening if super::ibkr::desktop::has_token() => tr!(
+            "Start Trader Workstation, IB Gateway or IBKR Desktop, with its API turned on, to use Interactive Brokers charts"
+        )
+        .to_owned(),
+        ErrorKind::SignedOut if super::ibkr::reads_desktop() => {
+            tr!("IBKR Desktop is not connected to Interactive Brokers: sign in there").to_owned()
+        }
+        ErrorKind::IbkrDesktop(fault) => match fault {
+            DesktopFault::Token => tr!(
+                "IBKR Desktop refused the access token. Copy it again from IBKR Desktop into Settings"
+            ),
+            DesktopFault::Certificate => tr!(
+                "IBKR Desktop shows another certificate than the saved one. Choose its certificate file again in Settings"
+            ),
+            DesktopFault::Agreement => tr!(
+                "Interactive Brokers wants a market data agreement for its API first. Sign it in the account settings on its website"
+            ),
+            DesktopFault::AdjustedHistory => tr!(
+                "IBKR Desktop has no history adjusted for dividends. Turn the adjustment off, or start Trader Workstation or IB Gateway"
+            ),
+            DesktopFault::ContinuousFuture => tr!(
+                "IBKR Desktop has no continuous futures. Open a dated contract, or start Trader Workstation or IB Gateway"
+            ),
+            DesktopFault::OptionDates => tr!(
+                "IBKR Desktop did not say which option dates there are. Start Trader Workstation or IB Gateway for the option chain"
+            ),
+        }
+        .to_owned(),
         ErrorKind::NotListening => tr!(
             "Start Trader Workstation or IB Gateway and turn on its API to use Interactive Brokers charts"
         )

@@ -24,6 +24,11 @@ pub struct Activity {
     pub refused: u64,
     pub last_code: Option<i32>,
     pub backed_off: u64,
+    /// The figures above include what IBKR Desktop was asked, because it is set up.
+    pub desktop: bool,
+    /// Its history requests of the last minute, and for how long nothing is asked of it still.
+    pub desktop_pages: u64,
+    pub desktop_paused_seconds: u64,
 }
 
 #[derive(Clone, Copy)]

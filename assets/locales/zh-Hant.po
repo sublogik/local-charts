@@ -28151,16 +28151,16 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "留空則在 7496、7497、4001 和 4002 上尋找，這是兩個程式使用的連接埠。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
-msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。Local Charts 不儲存 Interactive Brokers 的金鑰或密碼。"
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "圖表和價格來自該程式的行情資料：你的 Interactive Brokers 帳戶有訂閱的顯示即時資料，否則為延遲資料。美國股票和基金，一般交易時段。這兩個程式在 Local Charts 中不需要金鑰或密碼。"
 
 #: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "已連線到 Trader Workstation 或 IB Gateway。"
 
 #: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation or IB Gateway, with the prices your Interactive Brokers account has."
-msgstr "透過 Trader Workstation 或 IB Gateway 查看美國股票和基金的圖表，價格取決於你的 Interactive Brokers 帳戶。"
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "透過 Trader Workstation、IB Gateway 或 IBKR Desktop 查看美國股票和基金的圖表，價格取決於你的 Interactive Brokers 帳戶。"
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -29305,8 +29305,8 @@ msgid ""
 msgstr "Local Charts 開啟時會使用一般交易時段的即時報價和當日均線，不會額外要求資料。"
 
 #: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from IB Gateway or TWS."
-msgstr "正在等候 IB Gateway 或 TWS 傳回合約清單。"
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "正在等候 Interactive Brokers 傳回合約清單。"
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -31156,3 +31156,111 @@ msgstr "即時資料正在別處使用"
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers 正將即時資料提供給以您的帳號登入的另一個應用程式，例如 TWS、IBKR Desktop 或手機應用程式。價格以及期間錯過的 K 線會自動恢復。"
+
+msgid "Access token"
+msgstr "存取權杖"
+
+msgid "Certificate file"
+msgstr "憑證檔案"
+
+msgid "Candles, prices and search from the program you already have open"
+msgstr "K 線、價格和搜尋都來自你已開啟的程式"
+
+msgid "Charts can also come from IBKR Desktop. It gives prices about once a second, where the other two stream them, and is asked only while neither of them runs. Interactive Brokers has not switched this on for every account: until Settings in IBKR Desktop has an API page, there is nothing to enter here."
+msgstr "圖表也可以來自 IBKR Desktop。它大約每秒提供一次價格，而另外兩個程式會持續推送；只有在那兩個程式都未執行時才會使用它。Interactive Brokers 尚未為所有帳戶開啟此功能：在 IBKR Desktop 的設定中出現 API 頁面之前，這裡不需要填寫任何內容。"
+
+msgid "Connected to IBKR Desktop."
+msgstr "已連線到 IBKR Desktop。"
+
+msgid "Copy the access token and the path of the certificate there, and paste both below."
+msgstr "在那裡複製存取權杖和憑證路徑，並將兩者貼到下方。"
+
+msgid "IBKR Desktop is asked again in"
+msgstr "IBKR Desktop 再次請求倒數"
+
+msgid "IBKR Desktop did not say which option dates there are. Start Trader Workstation or IB Gateway for the option chain"
+msgstr "IBKR Desktop 未說明有哪些選擇權到期日。請啟動 Trader Workstation 或 IB Gateway 查看選擇權鏈"
+
+msgid "IBKR Desktop gives its data only to a program that knows its access token, and proves itself with its certificate. Local Charts only reads market data with it and never places orders."
+msgstr "IBKR Desktop 只向知道其存取權杖的程式提供資料，並以憑證證明自己的身分。Local Charts 只透過它讀取行情資料，從不下單。"
+
+msgid "IBKR Desktop has no continuous futures. Open a dated contract, or start Trader Workstation or IB Gateway"
+msgstr "IBKR Desktop 沒有連續期貨合約。請開啟具體到期的合約，或啟動 Trader Workstation 或 IB Gateway"
+
+msgid "IBKR Desktop has no history adjusted for dividends. Turn the adjustment off, or start Trader Workstation or IB Gateway"
+msgstr "IBKR Desktop 沒有按股息調整的歷史資料。請關閉調整，或啟動 Trader Workstation 或 IB Gateway"
+
+msgid "IBKR Desktop history requests · last minute"
+msgstr "IBKR Desktop 歷史資料請求 · 最近一分鐘"
+
+msgid "IBKR Desktop is not connected to Interactive Brokers: sign in there"
+msgstr "IBKR Desktop 未連線到 Interactive Brokers：請在其中登入"
+
+msgid "IBKR Desktop refused the access token. Copy it again from IBKR Desktop into Settings"
+msgstr "IBKR Desktop 拒絕了存取權杖。請從 IBKR Desktop 重新複製到設定中"
+
+msgid "IBKR Desktop shows another certificate than the saved one. Choose its certificate file again in Settings"
+msgstr "IBKR Desktop 出示的憑證與已儲存的不同。請在設定中重新選擇其憑證檔案"
+
+msgid "IBKR Desktop: only the strikes nearest the price are listed."
+msgstr "IBKR Desktop：僅列出最接近價格的履約價。"
+
+msgid "In IBKR Desktop, open Settings ▸ API and turn on the local API server."
+msgstr "在 IBKR Desktop 中開啟 Settings ▸ API，並開啟本機 API 伺服器。"
+
+msgid "Interactive Brokers account"
+msgstr "Interactive Brokers 帳戶"
+
+msgid "Interactive Brokers wants a market data agreement for its API first. Sign it in the account settings on its website"
+msgstr "Interactive Brokers 要求先為其 API 簽署行情資料協議。請在其網站的帳戶設定中簽署"
+
+msgid "Interactive Brokers without Trader Workstation"
+msgstr "無需 Trader Workstation 即可使用 Interactive Brokers"
+
+msgid "It may have to be turned on again each time you sign in there."
+msgstr "每次在其中登入後可能都需要重新開啟。"
+
+msgid "Kept in this computer's password storage and sent only to IBKR Desktop."
+msgstr "儲存在此電腦的密碼儲存區，僅傳送給 IBKR Desktop。"
+
+msgid "Leave empty for 8811, the one IBKR Desktop uses."
+msgstr "留空則使用 8811，即 IBKR Desktop 使用的連接埠。"
+
+msgid "No Interactive Brokers program is connected now."
+msgstr "目前沒有連線任何 Interactive Brokers 程式。"
+
+msgid "Not available from IBKR Desktop"
+msgstr "IBKR Desktop 不提供此資料"
+
+msgid "Nothing answers on this port. Sign in to IBKR Desktop and turn on its local API server."
+msgstr "此連接埠沒有回應。請登入 IBKR Desktop 並開啟其本機 API 伺服器。"
+
+msgid "Prices come from IBKR Desktop now."
+msgstr "目前價格來自 IBKR Desktop。"
+
+msgid "Prices come from Trader Workstation or IB Gateway now."
+msgstr "目前價格來自 Trader Workstation 或 IB Gateway。"
+
+msgid "Saved. Its SHA-256 fingerprint begins with {fingerprint}."
+msgstr "已儲存。其 SHA-256 指紋以 {fingerprint} 開頭。"
+
+msgid "Start Trader Workstation, IB Gateway or IBKR Desktop, with its API turned on, to use Interactive Brokers charts"
+msgstr "請啟動 Trader Workstation、IB Gateway 或 IBKR Desktop 並開啟其 API，以使用 Interactive Brokers 圖表"
+
+msgid "The file localApi.cer. Local Charts trusts no other."
+msgstr "檔案 localApi.cer。Local Charts 不信任其他任何憑證。"
+
+msgid "The market data your Interactive Brokers account includes, at no extra cost"
+msgstr "你的 Interactive Brokers 帳戶所包含的行情資料，無需額外費用"
+
+msgid "The token could not be removed: {error}"
+msgstr "無法移除權杖：{error}"
+
+msgid "This does not look like IBKR Desktop's access token, which has 43 letters, digits, - and _."
+msgstr "這看起來不是 IBKR Desktop 的存取權杖，它由 43 個字母、數字、- 和 _ 組成。"
+
+msgid "This file could not be read."
+msgstr "無法讀取此檔案。"
+
+msgid "This file does not hold exactly one certificate."
+msgstr "此檔案並非剛好包含一個憑證。"

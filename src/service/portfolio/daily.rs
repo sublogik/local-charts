@@ -73,6 +73,7 @@ pub(super) fn gap_of(error: &ProviderError) -> HistoryGap {
         | ErrorKind::NotOnFeed { .. }
         | ErrorKind::Unsupported { .. }
         | ErrorKind::NoTimeRange => HistoryGap::NotListed,
+        ErrorKind::IbkrDesktop(fault) if fault.is_for_the_person() => HistoryGap::Unreachable,
         ErrorKind::Interrupted | ErrorKind::NotListening | ErrorKind::SignedOut => {
             HistoryGap::Unreachable
         }

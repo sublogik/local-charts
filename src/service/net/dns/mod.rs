@@ -118,7 +118,7 @@ const MAX_ADDRESSES: usize = 16;
 
 /// `addresses` as `ureq` wants them: only the families the agent connects with, and no more than
 /// it holds.
-fn socket_addresses(
+pub(super) fn socket_addresses(
     resolver: &impl Resolver,
     config: &Config,
     addresses: impl Iterator<Item = IpAddr>,

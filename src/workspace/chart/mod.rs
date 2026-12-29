@@ -844,7 +844,13 @@ impl Chart {
                 || (self.partial.is_some() && self.error.is_none())
                 || self.last_fetch.elapsed() >= self.refresh_after(crate::clock::now_ms()))
             && !self.error.as_ref().is_some_and(|error| {
-                error.is_unsupported_interval() || error.kind == ErrorKind::OvernightUnavailable
+                error.is_unsupported_interval()
+                    || match &error.kind {
+                        ErrorKind::OvernightUnavailable => true,
+                        // Until Trader Workstation is back, which loads the chart again itself.
+                        ErrorKind::IbkrDesktop(fault) => !fault.is_for_the_person(),
+                        _ => false,
+                    }
             })
     }
 

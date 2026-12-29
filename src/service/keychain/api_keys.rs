@@ -474,6 +474,12 @@ const MASSIVE_KEY: ApiKeyItem = ApiKeyItem(Scope {
     shared_group: false,
 });
 
+/// The access token of the API server inside IBKR Desktop on this computer.
+const IBKR_DESKTOP_KEY: ApiKeyItem = ApiKeyItem(Scope {
+    service: "LocalCharts.IbkrDesktop",
+    shared_group: false,
+});
+
 pub(crate) const SCHWAB_OAUTH: ApiKeyItem = ApiKeyItem(Scope {
     service: "LocalCharts.Schwab",
     shared_group: false,
@@ -557,6 +563,12 @@ impl ApiKeyStore {
     pub fn tiingo() -> &'static Self {
         static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
         STORE.get_or_init(|| Self::with_backend(TIINGO_KEY, default_backend()))
+    }
+
+    /// IBKR Desktop's token, as the app saves it. Nothing outside `service` reads it.
+    pub(in crate::service) fn ibkr_desktop() -> &'static Self {
+        static STORE: OnceLock<ApiKeyStore> = OnceLock::new();
+        STORE.get_or_init(|| Self::with_backend(IBKR_DESKTOP_KEY, default_backend()))
     }
 
     pub fn massive() -> &'static Self {

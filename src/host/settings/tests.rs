@@ -280,6 +280,25 @@ mod shared_forms {
     }
 
     #[test]
+    fn removing_desktops_token_leaves_the_port_and_the_certificate_for_the_next() {
+        use crate::service::ibkr::desktop;
+        use crate::ui::settings::ibkr_desktop::Change;
+        let store = Store::open_in_memory().unwrap();
+        let forms = SharedForms::default();
+        let settings = desktop::Settings {
+            port: Some(9_000),
+            certificate: "a certificate".to_owned(),
+        };
+        let save = Change::Save(settings.clone(), Default::default());
+        forms.apply(&store, FormAction::SetIbkrDesktop(save));
+        forms.apply(&store, FormAction::SetIbkrDesktop(Change::RemoveToken));
+        assert_eq!(store.setting(desktop::SETTINGS_KEY), Some(settings.clone()));
+        assert_eq!(forms.inputs(&store).ibkr_desktop.settings, settings);
+        // The settings are process-wide: leave none behind for other tests.
+        desktop::apply(desktop::Settings::default());
+    }
+
+    #[test]
     fn saved_assistant_prefs_show_at_once_without_waiting_for_the_next_read() {
         let store = Store::open_in_memory().unwrap();
         let forms = SharedForms::default();

@@ -78,6 +78,19 @@ impl SymbolPicker {
         let strikes = Geometry::new(width);
         if self.in_chain() {
             options::rows::header(&mut body, &strikes);
+            if self.options.source() == Some(DataSource::Ibkr)
+                && crate::service::ibkr::reads_desktop()
+            {
+                body.add(
+                    egui::Label::new(kit::text(
+                        tr!("IBKR Desktop: only the strikes nearest the price are listed."),
+                        kit::size::CAPTION,
+                        kit::REGULAR,
+                        theme::text_tertiary(),
+                    ))
+                    .truncate(),
+                );
+            }
         } else if self.shows_header()
             && !rows.items.is_empty()
             && !matches!(rows.items.first(), Some(Item::Family(_)))
@@ -480,7 +493,7 @@ impl SymbolPicker {
             widgets::no_results(
                 ui,
                 tr!("Looking up IBKR futures…"),
-                tr!("Waiting for the contract list from IB Gateway or TWS."),
+                tr!("Waiting for the contract list from Interactive Brokers."),
             );
         } else if listing.searching {
             let rect = ui.available_rect_before_wrap();

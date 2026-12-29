@@ -23,6 +23,7 @@ pub enum StepKey {
     CoinMarketCap,
     Schwab,
     Massive,
+    IbkrDesktop,
     MetaTrader,
     SecEdgar,
     Sync,
@@ -32,7 +33,7 @@ pub enum StepKey {
 impl StepKey {
     /// Every step, in the order the assistant shows them. TradingView is last: it is not a setting
     /// but an offer to bring a whole account over, which is best done once the rest is ready.
-    pub const ORDER: [Self; 11] = [
+    pub const ORDER: [Self; 12] = [
         Self::Alpaca,
         Self::SecEdgar,
         Self::Oanda,
@@ -41,6 +42,7 @@ impl StepKey {
         Self::CoinMarketCap,
         Self::Schwab,
         Self::Massive,
+        Self::IbkrDesktop,
         Self::MetaTrader,
         Self::Sync,
         Self::TradingView,
@@ -56,6 +58,7 @@ impl StepKey {
             Self::CoinMarketCap => "coinmarketcap",
             Self::Schwab => "schwab",
             Self::Massive => "massive",
+            Self::IbkrDesktop => "ibkr-desktop",
             Self::MetaTrader => "metatrader",
             Self::SecEdgar => "sec-edgar",
             Self::Sync => "icloud-sync",
@@ -67,6 +70,15 @@ impl StepKey {
     /// written by a newer build.
     pub fn parse(key: &str) -> Option<Self> {
         Self::ORDER.into_iter().find(|step| step.key() == key)
+    }
+
+    /// Whether the step waits for something most people cannot have yet. The app does not open the
+    /// assistant for it, nor count it as shown; the assistant opened by hand lists it.
+    ///
+    /// Interactive Brokers has not switched on IBKR Desktop's API for everyone. Once it has, this
+    /// says `false` and the assistant opens for the step as for any new one.
+    pub fn is_held_back(self) -> bool {
+        matches!(self, Self::IbkrDesktop)
     }
 
     /// Whether the step is something to do rather than something to configure. It is never done:

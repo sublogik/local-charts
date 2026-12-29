@@ -29,7 +29,7 @@ pub struct Plan {
 pub fn on_launch(seen: &Seen, available: &[StepKey], done: &StepSet) -> Option<Plan> {
     let available: Vec<StepKey> = StepKey::ORDER
         .into_iter()
-        .filter(|step| available.contains(step))
+        .filter(|step| available.contains(step) && !step.is_held_back())
         .collect();
     let unseen: Vec<StepKey> = available
         .iter()

@@ -436,12 +436,21 @@ pub struct FakeGateway {
     options: Mutex<FakeOptions>,
     /// What the next checks of the connection say; reachable while none is given.
     checks: Mutex<VecDeque<Result<(), gateway::Error>>>,
+    /// Before which requests for bars, counted from the first, another program takes over.
+    turns: Mutex<Vec<usize>>,
+    bars_asked: AtomicUsize,
 }
 
 impl FakeGateway {
     /// The next check of the connection fails with `error`.
     pub fn fail_check(&self, error: gateway::Error) -> &Self {
         lock(&self.checks).push_back(Err(error));
+        self
+    }
+
+    /// Another program answers from the request for bars on that comes after `requests` others.
+    pub fn turn_after_bars(&self, requests: usize) -> &Self {
+        lock(&self.turns).push(requests);
         self
     }
 
@@ -518,6 +527,11 @@ impl FakeGateway {
 }
 
 impl Gateway for FakeGateway {
+    fn program(&self) -> u64 {
+        let asked = self.bars_asked.load(Ordering::SeqCst);
+        lock(&self.turns).iter().filter(|at| **at < asked).count() as u64
+    }
+
     fn check(&self) -> Result<(), gateway::Error> {
         lock(&self.checks).pop_front().unwrap_or(Ok(()))
     }
@@ -530,6 +544,7 @@ impl Gateway for FakeGateway {
             before_ms: request.before_ms,
             count: request.count,
         });
+        self.bars_asked.fetch_add(1, Ordering::SeqCst);
         Self::next(&self.bars)
     }
 

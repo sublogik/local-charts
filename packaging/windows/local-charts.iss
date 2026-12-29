@@ -186,6 +186,7 @@ begin
     if not RemoveKey('LocalCharts.Alpaca/sign-in-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Massive/api-key-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Schwab/api-key-v1') then Complete := False;
+    if not RemoveKey('LocalCharts.IbkrDesktop/api-key-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Oanda/credentials-v1') then Complete := False;
     if not RemoveKey('LocalCharts.CoinMarketCap/api-key-v1') then Complete := False;
     if not RemoveKey('LocalCharts.Tiingo/api-key-v1') then Complete := False;

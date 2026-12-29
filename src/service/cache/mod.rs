@@ -58,6 +58,14 @@ struct Entry {
 struct Held {
     entries: HashMap<String, Entry>,
     flights: HashMap<String, Arc<Mutex<()>>>,
+    /// How often each source's series were found wrong ([`forget_source`]).
+    dropped: HashMap<DataSource, u64>,
+}
+
+impl Held {
+    fn dropped(&self, source: DataSource) -> u64 {
+        self.dropped.get(&source).copied().unwrap_or_default()
+    }
 }
 
 fn held() -> &'static Mutex<Held> {
@@ -200,48 +208,60 @@ fn fetch_series(
         .lock()
         .map_err(|_| ProviderError::interrupted(source))?;
 
-    let current = {
-        let held = held()
-            .lock()
-            .map_err(|_| ProviderError::interrupted(source))?;
-        held.entries
-            .get(&key)
-            .filter(|entry| entry.requested >= limit)
-            .map(|entry| {
-                (
-                    entry.fetched.elapsed(),
-                    entry.requested,
-                    Arc::clone(&entry.candles),
-                )
-            })
-    };
-    if let Some((age, requested, candles)) = current {
-        if age < policy.fresh {
-            return Ok(newest(&candles, limit));
-        }
-        if patch_tail && age < MAX_PATCH_AGE {
-            match fetch(TAIL_LIMIT) {
-                Ok(tail) => {
-                    if let Some(merged) = patched(&candles, &tail) {
-                        return Ok(store(&key, requested, merged, limit));
+    // Once more when the source's series are dropped meanwhile: what was held, and what was read
+    // before that, does not go with what comes after.
+    for _ in 0..2 {
+        let (dropped, current) = {
+            let held = held()
+                .lock()
+                .map_err(|_| ProviderError::interrupted(source))?;
+            let current = held
+                .entries
+                .get(&key)
+                .filter(|entry| entry.requested >= limit)
+                .map(|entry| {
+                    (
+                        entry.fetched.elapsed(),
+                        entry.requested,
+                        Arc::clone(&entry.candles),
+                    )
+                });
+            (held.dropped(source), current)
+        };
+        let keep = |requested, candles| store(source, dropped, &key, requested, candles, limit);
+        if let Some((age, requested, candles)) = current {
+            if age < policy.fresh {
+                return Ok(newest(&candles, limit));
+            }
+            if patch_tail && age < MAX_PATCH_AGE {
+                match fetch(TAIL_LIMIT) {
+                    Ok(tail) => {
+                        if let Some(merged) = patched(&candles, &tail) {
+                            match keep(requested, merged) {
+                                Some(shown) => return Ok(shown),
+                                None => continue,
+                            }
+                        }
                     }
+                    // A longer request has the same rate limit and overnight entitlement.
+                    Err(error)
+                        if error.is_rate_limited()
+                            || error.kind
+                                == local_charts_market::error::ErrorKind::OvernightUnavailable =>
+                    {
+                        return Err(error);
+                    }
+                    // A window that holds no bar (a weekend) or a failed short request says nothing
+                    // about the series: the whole fetch decides.
+                    Err(_) => {}
                 }
-                // A longer request has the same rate limit and overnight entitlement.
-                Err(error)
-                    if error.is_rate_limited()
-                        || error.kind
-                            == local_charts_market::error::ErrorKind::OvernightUnavailable =>
-                {
-                    return Err(error);
-                }
-                // A window that holds no bar (a weekend) or a failed short request says nothing
-                // about the series: the whole fetch decides.
-                Err(_) => {}
             }
         }
+        if let Some(shown) = keep(limit, fetch(limit)?) {
+            return Ok(shown);
+        }
     }
-    let candles = fetch(limit)?;
-    Ok(store(&key, limit, candles, limit))
+    Err(ProviderError::interrupted(source))
 }
 
 /// How long ago the provider answered the series held: what a request served from it is as old as.
@@ -251,14 +271,25 @@ pub fn age(symbol: &VenueSymbol, timeframe: Timeframe) -> Option<Duration> {
     Some(entry.fetched.elapsed())
 }
 
-/// Keeps `candles` and returns the newest `limit` of them.
-fn store(key: &str, requested: u32, mut candles: Vec<Kline>, limit: u32) -> Vec<Kline> {
+/// Keeps `candles` and returns the newest `limit` of them. `None` when the series of `source` were
+/// dropped since `dropped` was read.
+fn store(
+    source: DataSource,
+    dropped: u64,
+    key: &str,
+    requested: u32,
+    mut candles: Vec<Kline>,
+    limit: u32,
+) -> Option<Vec<Kline>> {
     // A series stays as long as it was asked for, however many buckets arrived since.
     if candles.len() > requested as usize {
         candles.drain(..candles.len() - requested as usize);
     }
     let shown = newest(&candles, limit);
     if let Ok(mut held) = held().lock() {
+        if held.dropped(source) != dropped {
+            return None;
+        }
         if held.entries.len() >= MAX_ENTRIES
             && !held.entries.contains_key(key)
             && let Some(oldest) = held
@@ -278,13 +309,17 @@ fn store(key: &str, requested: u32, mut candles: Vec<Kline>, limit: u32) -> Vec<
             },
         );
     }
-    shown
+    Some(shown)
 }
 
-/// Forgets every series of `source`: what was held of it is wrong.
-pub fn forget_source(source: local_charts_market_core::DataSource) {
+/// Forgets every series of `source`: what was held of it is wrong, and so is what a fetch that is
+/// under way began with.
+pub fn forget_source(source: DataSource) {
     let prefix = format!("{source:?}:");
-    forget_where(|key| key.starts_with(&prefix));
+    if let Ok(mut held) = held().lock() {
+        *held.dropped.entry(source).or_default() += 1;
+        held.entries.retain(|key, _| !key.starts_with(&prefix));
+    }
 }
 
 /// Forgets every series (the user cleared the cache).
@@ -418,6 +453,43 @@ mod tests {
         // More than was held needs a whole fetch.
         fetch(&symbol, Timeframe::HOUR_1, 50, LONG, provider).unwrap();
         assert_eq!(*asked.lock().unwrap(), [10, TAIL_LIMIT, 50]);
+    }
+
+    #[test]
+    fn a_series_dropped_while_it_is_refreshed_is_read_whole_again() {
+        let source = DataSource::Vci;
+        let symbol = VenueSymbol::new(source, "DROPPED");
+        let ask = |limit, answer: &dyn Fn(u32) -> Vec<Kline>| {
+            fetch(&symbol, Timeframe::HOUR_1, limit, STALE, |count| {
+                Ok(answer(count))
+            })
+        };
+        let of = |price: f64| {
+            let mut rows = series(0..10);
+            rows.iter_mut().for_each(|row| row.close = price);
+            rows
+        };
+        ask(10, &|_| of(1.0)).unwrap();
+        // The tail comes from another program than the series.
+        let asked = Mutex::new(Vec::new());
+        let read = ask(10, &|count| {
+            asked.lock().unwrap().push(count);
+            if count == TAIL_LIMIT {
+                forget_source(source);
+                return of(2.0)[8..].to_vec();
+            }
+            of(2.0)
+        })
+        .unwrap();
+        assert!(read.iter().all(|row| row.close == 2.0));
+        assert_eq!(*asked.lock().unwrap(), [TAIL_LIMIT, 10]);
+        // One that never holds still is a failure, and nothing of it is kept.
+        let error = ask(20, &|_| {
+            forget_source(source);
+            of(3.0)
+        });
+        assert!(error.is_err());
+        assert!(age(&symbol, Timeframe::HOUR_1).is_none());
     }
 
     #[test]

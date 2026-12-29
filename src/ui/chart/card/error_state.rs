@@ -100,6 +100,13 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
         ),
         // A program on this computer (Trader Workstation, IB Gateway) that is not running or not
         // signed in: its message says which, and what to start.
+        ErrorKind::IbkrDesktop(fault) if fault.is_for_the_person() => credentials(
+            tr!("Can't reach {provider}", provider = provider),
+            said(),
+            true,
+        ),
+        // Asking again changes nothing.
+        ErrorKind::IbkrDesktop(_) => gap(tr!("Not available from IBKR Desktop")),
         ErrorKind::Transport(_) | ErrorKind::NotListening | ErrorKind::SignedOut => failure(
             Icon::BoltSlash,
             tr!("Can't reach {provider}", provider = provider),

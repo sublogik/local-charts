@@ -28229,16 +28229,16 @@ msgid "Leave empty to look on 7496, 7497, 4001 and 4002, the ports the two progr
 msgstr "Déjalo vacío para buscar en 7496, 7497, 4001 y 4002, los puertos de los dos programas."
 
 #: src/ui/settings/ibkr.rs
-msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. Local Charts holds no key or password for Interactive Brokers."
-msgstr "Los gráficos y los precios vienen de los datos de mercado del programa: en tiempo real donde tu cuenta de Interactive Brokers tiene la suscripción, con retraso en el resto. Acciones y fondos de EE. UU., sesión regular. Local Charts no guarda ninguna clave ni contraseña de Interactive Brokers."
+msgid "Charts and prices come from the program's market data: real-time where your Interactive Brokers account has the subscription, delayed otherwise. US shares and funds, regular session. These two programs need no key or password in Local Charts."
+msgstr "Los gráficos y los precios vienen de los datos de mercado del programa: en tiempo real donde tu cuenta de Interactive Brokers tiene la suscripción, con retraso en el resto. Acciones y fondos de EE. UU., sesión regular. Estos dos programas no necesitan ninguna clave ni contraseña en Local Charts."
 
 #: src/ui/settings/ibkr.rs
 msgid "Connected to Trader Workstation or IB Gateway."
 msgstr "Conectado a Trader Workstation o IB Gateway."
 
 #: src/ui/settings/ibkr.rs
-msgid "Chart US shares and funds from Trader Workstation or IB Gateway, with the prices your Interactive Brokers account has."
-msgstr "Grafica acciones y fondos de EE. UU. desde Trader Workstation o IB Gateway, con los precios que tiene tu cuenta de Interactive Brokers."
+msgid "Chart US shares and funds from Trader Workstation, IB Gateway or IBKR Desktop, with the prices your Interactive Brokers account has."
+msgstr "Grafica acciones y fondos de EE. UU. desde Trader Workstation, IB Gateway o IBKR Desktop, con los precios que tiene tu cuenta de Interactive Brokers."
 
 #: src/ui/chart/card/error_state.rs
 msgid "{provider} isn't set up"
@@ -29384,8 +29384,8 @@ msgid ""
 msgstr "Mientras Local Charts esté abierto, se usan cotizaciones en tiempo real de la sesión regular y las medias de hoy. Sin solicitudes de datos adicionales."
 
 #: src/ui/chart/symbol_picker/results.rs
-msgid "Waiting for the contract list from IB Gateway or TWS."
-msgstr "Esperando la lista de contratos de IB Gateway o TWS."
+msgid "Waiting for the contract list from Interactive Brokers."
+msgstr "Esperando la lista de contratos de Interactive Brokers."
 
 #: src/ui/workspace/screener/controls/mod.rs
 msgid "Watchlists have no market caps."
@@ -31246,3 +31246,111 @@ msgstr "Datos en vivo en uso en otro lugar"
 #: src/ui/chart/card/header.rs
 msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
 msgstr "Interactive Brokers entrega sus datos en vivo a otra app conectada con tu usuario, como TWS, IBKR Desktop o la app del teléfono. Los precios y las velas perdidas mientras tanto vuelven por sí solos."
+
+msgid "Access token"
+msgstr "Token de acceso"
+
+msgid "Certificate file"
+msgstr "Archivo del certificado"
+
+msgid "Candles, prices and search from the program you already have open"
+msgstr "Velas, precios y búsqueda desde el programa que ya tienes abierto"
+
+msgid "Charts can also come from IBKR Desktop. It gives prices about once a second, where the other two stream them, and is asked only while neither of them runs. Interactive Brokers has not switched this on for every account: until Settings in IBKR Desktop has an API page, there is nothing to enter here."
+msgstr "Los gráficos también pueden venir de IBKR Desktop. Da los precios más o menos una vez por segundo, mientras que los otros dos los transmiten en continuo, y solo se consulta cuando ninguno de ellos está en marcha. Interactive Brokers no lo ha activado para todas las cuentas: mientras los ajustes de IBKR Desktop no tengan una página de API, aquí no hay nada que rellenar."
+
+msgid "Connected to IBKR Desktop."
+msgstr "Conectado a IBKR Desktop."
+
+msgid "Copy the access token and the path of the certificate there, and paste both below."
+msgstr "Copia allí el token de acceso y la ruta del certificado, y pega ambos abajo."
+
+msgid "IBKR Desktop is asked again in"
+msgstr "IBKR Desktop vuelve a consultar en"
+
+msgid "IBKR Desktop did not say which option dates there are. Start Trader Workstation or IB Gateway for the option chain"
+msgstr "IBKR Desktop no ha indicado qué vencimientos de opciones hay. Inicia Trader Workstation o IB Gateway para ver la cadena de opciones"
+
+msgid "IBKR Desktop gives its data only to a program that knows its access token, and proves itself with its certificate. Local Charts only reads market data with it and never places orders."
+msgstr "IBKR Desktop solo da sus datos a un programa que conoce su token de acceso, y se identifica con su certificado. Local Charts solo lee con él datos de mercado y nunca envía órdenes."
+
+msgid "IBKR Desktop has no continuous futures. Open a dated contract, or start Trader Workstation or IB Gateway"
+msgstr "IBKR Desktop no tiene futuros continuos. Abre un contrato con vencimiento, o inicia Trader Workstation o IB Gateway"
+
+msgid "IBKR Desktop has no history adjusted for dividends. Turn the adjustment off, or start Trader Workstation or IB Gateway"
+msgstr "IBKR Desktop no tiene historial ajustado por dividendos. Desactiva el ajuste, o inicia Trader Workstation o IB Gateway"
+
+msgid "IBKR Desktop history requests · last minute"
+msgstr "Solicitudes de historial a IBKR Desktop · último minuto"
+
+msgid "IBKR Desktop is not connected to Interactive Brokers: sign in there"
+msgstr "IBKR Desktop no está conectado a Interactive Brokers: inicia sesión allí"
+
+msgid "IBKR Desktop refused the access token. Copy it again from IBKR Desktop into Settings"
+msgstr "IBKR Desktop ha rechazado el token de acceso. Cópialo de nuevo desde IBKR Desktop en Ajustes"
+
+msgid "IBKR Desktop shows another certificate than the saved one. Choose its certificate file again in Settings"
+msgstr "IBKR Desktop muestra un certificado distinto del guardado. Vuelve a elegir su archivo de certificado en Ajustes"
+
+msgid "IBKR Desktop: only the strikes nearest the price are listed."
+msgstr "IBKR Desktop: solo se muestran los strikes más cercanos al precio."
+
+msgid "In IBKR Desktop, open Settings ▸ API and turn on the local API server."
+msgstr "En IBKR Desktop, abre Settings ▸ API y activa el servidor API local."
+
+msgid "Interactive Brokers account"
+msgstr "Cuenta de Interactive Brokers"
+
+msgid "Interactive Brokers wants a market data agreement for its API first. Sign it in the account settings on its website"
+msgstr "Interactive Brokers pide antes un acuerdo de datos de mercado para su API. Fírmalo en los ajustes de la cuenta en su sitio web"
+
+msgid "Interactive Brokers without Trader Workstation"
+msgstr "Interactive Brokers sin Trader Workstation"
+
+msgid "It may have to be turned on again each time you sign in there."
+msgstr "Puede que haya que activarlo de nuevo cada vez que inicies sesión allí."
+
+msgid "Kept in this computer's password storage and sent only to IBKR Desktop."
+msgstr "Se guarda en el almacén de contraseñas de este ordenador y solo se envía a IBKR Desktop."
+
+msgid "Leave empty for 8811, the one IBKR Desktop uses."
+msgstr "Déjalo vacío para usar 8811, el de IBKR Desktop."
+
+msgid "No Interactive Brokers program is connected now."
+msgstr "Ahora no hay ningún programa de Interactive Brokers conectado."
+
+msgid "Not available from IBKR Desktop"
+msgstr "No disponible en IBKR Desktop"
+
+msgid "Nothing answers on this port. Sign in to IBKR Desktop and turn on its local API server."
+msgstr "Nada responde en este puerto. Inicia sesión en IBKR Desktop y activa su servidor API local."
+
+msgid "Prices come from IBKR Desktop now."
+msgstr "Los precios vienen ahora de IBKR Desktop."
+
+msgid "Prices come from Trader Workstation or IB Gateway now."
+msgstr "Los precios vienen ahora de Trader Workstation o IB Gateway."
+
+msgid "Saved. Its SHA-256 fingerprint begins with {fingerprint}."
+msgstr "Guardado. Su huella SHA-256 empieza por {fingerprint}."
+
+msgid "Start Trader Workstation, IB Gateway or IBKR Desktop, with its API turned on, to use Interactive Brokers charts"
+msgstr "Inicia Trader Workstation, IB Gateway o IBKR Desktop, con su API activada, para usar los gráficos de Interactive Brokers"
+
+msgid "The file localApi.cer. Local Charts trusts no other."
+msgstr "El archivo localApi.cer. Local Charts no confía en ningún otro certificado."
+
+msgid "The market data your Interactive Brokers account includes, at no extra cost"
+msgstr "Los datos de mercado que incluye tu cuenta de Interactive Brokers, sin coste adicional"
+
+msgid "The token could not be removed: {error}"
+msgstr "No se pudo eliminar el token: {error}"
+
+msgid "This does not look like IBKR Desktop's access token, which has 43 letters, digits, - and _."
+msgstr "Esto no parece el token de acceso de IBKR Desktop, que tiene 43 caracteres: letras, cifras, - y _."
+
+msgid "This file could not be read."
+msgstr "No se pudo leer este archivo."
+
+msgid "This file does not hold exactly one certificate."
+msgstr "Este archivo no contiene exactamente un certificado."

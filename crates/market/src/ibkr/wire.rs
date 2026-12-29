@@ -36,13 +36,14 @@ pub(super) fn id(ticker: &str) -> String {
 }
 
 /// What the failure `error` of the program is, to the app.
-pub(super) fn provider_error(error: Error) -> ProviderError {
+pub fn provider_error(error: Error) -> ProviderError {
     let kind = match error {
         Error::NotRunning(_) => ErrorKind::NotListening,
         Error::Disconnected => ErrorKind::SignedOut,
         Error::TimedOut | Error::ConnectionLost => ErrorKind::Interrupted,
         Error::Malformed(detail) => ErrorKind::Malformed(detail),
         Error::Refused { code, message } => refusal(code, message),
+        Error::Desktop(fault) => ErrorKind::IbkrDesktop(fault),
     };
     ProviderError::new(DataSource::Ibkr, kind)
 }

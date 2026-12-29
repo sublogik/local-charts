@@ -158,7 +158,17 @@ pub fn bitpanda_test_connection() -> Result<(), ProviderError> {
 /// Settings ▸ Market Data ▸ Interactive Brokers ▸ Test Connection: whether Trader Workstation or IB Gateway
 /// answers where the saved connection says it listens.
 pub fn ibkr_test_connection() -> Result<(), ProviderError> {
-    wiring::venues().ibkr.test_connection()
+    wiring::gateway()
+        .test_tws()
+        .map_err(local_charts_market::ibkr_error)
+}
+
+/// Settings ▸ Market Data ▸ Interactive Brokers ▸ IBKR Desktop ▸ Test Connection: whether IBKR
+/// Desktop answers with the saved port, token and certificate.
+pub fn ibkr_desktop_test_connection() -> Result<(), ProviderError> {
+    wiring::gateway()
+        .test_desktop()
+        .map_err(local_charts_market::ibkr_error)
 }
 
 /// Settings ▸ Market Data ▸ Twelve Data ▸ Test Connection, with the saved key.
