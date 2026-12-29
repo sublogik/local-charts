@@ -329,6 +329,72 @@ fn live_edits_reach_every_chosen_chart_as_one_step_with_one_joining_midway() {
     assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), original);
 }
 
+/// A row of the screener or other trading hours, right after an edit the other charts still wait
+/// for: the edit is one step on all of them, older than what came after it.
+#[test]
+fn a_market_or_hours_picked_right_after_a_live_edit_comes_after_it_in_undo() {
+    use local_charts_market_core::market::session::SessionMode;
+    let ctx = egui::Context::default();
+    for hours in [false, true] {
+        let mut w = empty_workspace(7);
+        let [a, b] = ["AAPL", "NVDA"].map(|symbol| {
+            let market = InstrumentId::new(DataSource::Ibkr, symbol);
+            let id = w.add_chart_for(&market, &ctx).chart_id;
+            let script = NewScript::new(Some("ma".into()), "SMA", SOURCE);
+            w.insert_script(id, script).unwrap();
+            id
+        });
+        let steps = w.history.steps();
+        let length =
+            |w: &ChartWorkspace, id| scripts(w, id)[0].input_values().get("length").cloned();
+        let original = length(&w, a);
+        open(&mut w, a);
+        frame(&mut w);
+        strip(&mut w).set_reach(Reach::All);
+        let mut popover = w.script_popover.take().unwrap();
+        popover.set_auto_apply_for_test();
+        let applied = scripts(&w, a)[0].clone();
+        let mut inputs = applied.input_values();
+        inputs.insert("length".into(), Int(60));
+        let outcome = Outcome::Live {
+            inputs: Some(inputs),
+            style: None,
+        };
+        w.apply_live(&mut popover, &applied, &outcome);
+        w.script_popover = Some(popover);
+        assert_eq!(length(&w, b), original);
+
+        if hours {
+            w.set_session(a, SessionMode::ExtendedDays, &ctx);
+        } else {
+            let item = crate::model::watchlist::WatchlistInstrument::from_market(
+                DataSource::Ibkr,
+                "MSFT",
+                "MSFT",
+            );
+            w.replace_chart_market(a, &item, None, &ctx);
+        }
+        w.close_script_popover();
+        assert_eq!(
+            [a, b].map(|id| length(&w, id)),
+            [Some(Int(60)), Some(Int(60))]
+        );
+        assert_eq!(w.history.steps(), steps + 2, "hours: {hours}");
+        w.undo(&ctx);
+        assert_eq!(w.charts[0].symbol, "AAPL");
+        assert_eq!(w.charts[0].shown_session, SessionMode::Regular);
+        assert_eq!(
+            [a, b].map(|id| length(&w, id)),
+            [Some(Int(60)), Some(Int(60))]
+        );
+        w.undo(&ctx);
+        assert_eq!(
+            [a, b].map(|id| length(&w, id)),
+            [original.clone(), original]
+        );
+    }
+}
+
 /// Edits waiting for the other charts are older than a template applied meanwhile: they go first.
 #[test]
 fn a_template_applied_right_after_a_live_edit_is_not_changed_by_it() {

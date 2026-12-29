@@ -157,6 +157,7 @@ impl ChartWorkspace {
         session: SessionMode,
         ctx: &egui::Context,
     ) {
+        self.settle_live_settings();
         let mut changes = Vec::new();
         let shared = self.shared_timeframe;
         for chart in &mut self.charts {

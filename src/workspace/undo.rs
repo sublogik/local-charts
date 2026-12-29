@@ -638,6 +638,7 @@ impl ChartWorkspace {
         prediction: Option<&SearchResult>,
         ctx: &egui::Context,
     ) -> bool {
+        self.settle_live_settings();
         let Some(chart) = self.charts.iter().find(|chart| chart.id == chart_id) else {
             return false;
         };
@@ -654,6 +655,7 @@ impl ChartWorkspace {
         session: SessionMode,
         ctx: &egui::Context,
     ) -> bool {
+        self.settle_live_settings();
         let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
             return false;
         };
@@ -715,6 +717,7 @@ impl ChartWorkspace {
     }
 
     fn step_through(&mut self, undoing: bool, ctx: &egui::Context) {
+        self.settle_live_settings();
         self.end_drawing_moves();
         self.follow_shared_drawings();
         loop {

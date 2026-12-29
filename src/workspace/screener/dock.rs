@@ -11,7 +11,7 @@ use crate::i18n::tr;
 use crate::model::screener::SOURCES;
 use crate::model::screener::place::{self, Destination, Docked, Fit, Place};
 use crate::model::tab::choice::ChartTab;
-use crate::ui::kit::{focus, popover, split};
+use crate::ui::kit::{focus, split};
 use crate::ui::theme;
 use crate::ui::workspace::screener::Spot;
 use crate::workspace::{ChartWorkspace, WorkspaceAction};
@@ -169,7 +169,8 @@ impl ChartWorkspace {
         }
         let prompting = self.screener.prompting();
         let modal = ctx.memory(|memory| memory.top_modal_layer().is_some());
-        // A press while a menu is up is the menu's: it may hang out of the dock.
+        // A press beside the dock while a menu is up is the menu's: it may hang out of the dock.
+        // One on the dock itself reaches what it lands on, whatever it also shuts.
         let menu = self.over_charts.menu;
         let pressed = ctx.input(|input| {
             input
@@ -179,10 +180,10 @@ impl ChartWorkspace {
                 .flatten()
         });
         if let Some(at) = pressed
-            && !menu
             && !modal
         {
-            self.screener_dock.keys = self.screener_dock.contains(at, ctx.layer_id_at(at));
+            let inside = self.screener_dock.contains(at, ctx.layer_id_at(at));
+            self.screener_dock.keys = inside || (menu && self.screener_dock.keys);
         }
         // A field takes the keys when it gets the focus. One left by a press elsewhere keeps it
         // until the button is up again, and must not take them back.
@@ -214,9 +215,9 @@ impl ChartWorkspace {
         if self.screener_dock.owns {
             self.watchlist_pane.release_keys();
         }
+        // Settings floating over the charts do not have the keys while the dock does.
         self.screener_dock.escape = self.screener_dock.owns
             && !prompting
-            && !popover::is_open(ctx)
             && !focus::was_typing(ctx, self.typing_id())
             && focus::escape_below_popups(ctx);
     }
@@ -459,6 +460,9 @@ impl ChartWorkspace {
     }
 }
 
+#[cfg(test)]
+#[path = "dock_settings_tests.rs"]
+mod settings_tests;
 #[cfg(test)]
 #[path = "dock_tests.rs"]
 mod tests;

@@ -147,8 +147,8 @@ could take the settings.
   dialog over the settings has both keys to itself (`popover::is_covered`, `focus::any_menu_open`).
 - Open settings follow a change made to their indicator elsewhere (its menu, an undo, MCP): what was
   edited in them stays, the rest is taken over. They close when the indicator is taken off the chart.
-- Apply is one undo step for all charts, and so is one session of live edits. A study template
-  applied meanwhile is a step after it (`settle_live_settings`).
+- Apply is one undo step for all charts, and so is one session of live edits. A study template,
+  market or trading hours picked meanwhile is a step after it (`settle_live_settings`).
 
 ## Visible range volume profile
 

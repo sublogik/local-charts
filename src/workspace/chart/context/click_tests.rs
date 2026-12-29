@@ -6,10 +6,10 @@ use crate::i18n::{Locale, with_locale};
 use crate::model::chart::context::Target;
 use crate::model::pine::command::NewScript;
 use crate::ui::chart::scope::strip::Reach;
-use crate::ui::render_tests::{Screen, gallery_dir};
+use crate::ui::render_tests::{Screen, gallery_dir, nearest_on_line, painted_lines};
 use crate::ui::theme;
 use crate::ui::workspace::studies::ProfilePage;
-use eframe::egui::{Color32, Event, FullOutput, PointerButton, Shape, pos2, vec2};
+use eframe::egui::{Color32, Event, FullOutput, PointerButton, pos2, vec2};
 use local_charts_market_core::Kline;
 use local_charts_pine::compiler::program::InputValue;
 
@@ -215,32 +215,7 @@ impl Stage {
 
     /// The middle of a stretch of a line of `colour`, the one nearest `near`.
     fn on_line(&mut self, colour: Color32, near: Pos2) -> Pos2 {
-        fn points(shape: &Shape, colour: Color32, out: &mut Vec<Pos2>) {
-            match shape {
-                Shape::Vec(all) => all.iter().for_each(|shape| points(shape, colour, out)),
-                Shape::LineSegment { points, stroke } if stroke.color == colour => {
-                    out.push(points[0].lerp(points[1], 0.5));
-                }
-                Shape::Path(path)
-                    if path.stroke.color == egui::epaint::ColorMode::Solid(colour) =>
-                {
-                    out.extend(path.points.windows(2).map(|p| p[0].lerp(p[1], 0.5)));
-                }
-                _ => {}
-            }
-        }
-        let mut found = Vec::new();
-        for clipped in &self.frame(vec![]).shapes {
-            points(&clipped.shape, colour, &mut found);
-        }
-        found
-            .into_iter()
-            .min_by(|a, b| {
-                // Along the line first: how high it runs there is not known.
-                let away = |p: &Pos2| (p.x - near.x).abs() * 20. + (p.y - near.y).abs();
-                away(a).total_cmp(&away(b))
-            })
-            .expect("the line is drawn")
+        nearest_on_line(&painted_lines(&self.frame(vec![])), colour, near)
     }
 
     /// Clicks `times` in a row, from rest, and lets what opens settle.
@@ -521,6 +496,75 @@ fn a_script_that_still_asks_for_its_points_is_not_reported_as_added() {
     stage.workspace.context.notice = None;
     stage.workspace.add_script_copies(1, id, &[2, 3]);
     assert!(stage.workspace.context.notice.is_none());
+}
+
+/// Regular days and days with the extended hours, side by side: an indicator goes to all of them
+/// alike, also while the days are being read again, and the hours stay each chart's own.
+#[test]
+fn an_indicator_reaches_regular_and_extended_days_and_undo_keeps_them_apart() {
+    use local_charts_market_core::market::session::SessionMode::{ExtendedDays, Regular};
+    let mut stage = Stage::empty(WIDE);
+    for id in 1..=3 {
+        stage.chart(id, Timeframe::DAY_1, 86_400_000, 74);
+        stage
+            .workspace
+            .charts
+            .last_mut()
+            .unwrap()
+            .indicators
+            .show_ema = id != 3;
+    }
+    stage.workspace.columns = (1..=3)
+        .map(|id| ChartColumn::new(10 + id, vec![id]))
+        .collect();
+    stage.workspace.focused = Some(1);
+    let ctx = stage.screen.ctx.clone();
+    let hours = |stage: &Stage| {
+        let charts = stage.workspace.charts.iter();
+        charts.map(|chart| chart.shown_session).collect::<Vec<_>>()
+    };
+    let averages = |stage: &Stage| {
+        let charts = stage.workspace.charts.iter();
+        charts
+            .map(|chart| (chart.indicators.show_ema, chart.indicators.ema_period))
+            .collect::<Vec<_>>()
+    };
+    let old = averages(&stage);
+    let workspace = &mut stage.workspace;
+    workspace.apply_session_to(2, &[2], ExtendedDays, &ctx);
+    assert!(workspace.charts[1].candles.is_empty(), "read again");
+    let mixed = [Regular, ExtendedDays, Regular];
+    assert_eq!(hours(&stage), mixed);
+
+    stage.workspace.open_native_settings(1, BuiltIn::Ema, None);
+    let editor = stage.workspace.context.profile_editor.as_mut().unwrap();
+    editor.draft.ema_period = 9;
+    editor.strip.set_reach(Reach::All);
+    editor.strip.set_add(true);
+    stage.idle(2);
+    // The hours change while the settings are up, which leaves them and the charts chosen alone.
+    let workspace = &mut stage.workspace;
+    workspace.apply_session_to(1, &[1, 3], ExtendedDays, &ctx);
+    stage.idle(2);
+    let editor = stage.workspace.context.profile_editor.as_ref().unwrap();
+    assert_eq!(editor.strip.targets().len(), 3);
+    stage.key(egui::Key::Enter);
+    assert!(stage.workspace.context.profile_editor.is_none());
+    assert_eq!(averages(&stage), [(true, 9); 3]);
+    assert_eq!(hours(&stage), [ExtendedDays; 3]);
+
+    stage.workspace.undo(&ctx);
+    assert_eq!(averages(&stage), old);
+    assert_eq!(hours(&stage), [ExtendedDays; 3]);
+    stage.workspace.undo(&ctx);
+    assert_eq!(hours(&stage), mixed);
+    stage.workspace.undo(&ctx);
+    assert_eq!(hours(&stage), [Regular; 3]);
+    for _ in 0..3 {
+        stage.workspace.redo(&ctx);
+    }
+    assert_eq!(averages(&stage), [(true, 9); 3]);
+    assert_eq!(hours(&stage), [ExtendedDays; 3]);
 }
 
 /// Pictures of the menus and the settings over charts with synthetic candles, written when

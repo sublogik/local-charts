@@ -357,8 +357,8 @@ impl ChartWorkspace {
     }
 
     /// Ends the run of live edits, which is one undo step: what the other charts were still to
-    /// take reaches them now. Before something else changes the scripts there, so that the older
-    /// edits do not land on top of it.
+    /// take reaches them now. Before something else changes the charts (their scripts, market or
+    /// hours, an undo), so that the older edits do not land on top of it as a step of their own.
     pub(in crate::workspace) fn settle_live_settings(&mut self) {
         if let Some(mut popover) = self.script_popover.take() {
             self.follow_live(None, &mut popover);

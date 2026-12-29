@@ -78,6 +78,16 @@ impl ContextState {
             .applied_to(chart, config)
             .filter(|preview| preview != config)
     }
+
+    /// What the settings of a built-in hold now, and where they go, for the tests of other parts
+    /// of the tab.
+    #[cfg(test)]
+    pub(in crate::workspace) fn native_settings_for_test(
+        &mut self,
+    ) -> Option<(&mut IndicatorConfig, &mut Strip)> {
+        let editor = self.profile_editor.as_mut()?;
+        Some((&mut editor.draft, &mut editor.strip))
+    }
 }
 
 /// Names the indicator across charts, for what a tab remembers of the charts chosen for it.

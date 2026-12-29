@@ -136,6 +136,8 @@ pub(crate) struct Clicker {
     nodes: AccessNodes,
     /// Every text of the last frame, and where it was painted.
     texts: Vec<(String, egui::Rect)>,
+    /// The middle of every stretch of line of the last frame, with its colour.
+    lines: Vec<(egui::Color32, egui::Pos2)>,
 }
 
 impl Clicker {
@@ -146,6 +148,7 @@ impl Clicker {
             screen,
             nodes,
             texts: Vec::new(),
+            lines: Vec::new(),
         }
     }
 
@@ -168,6 +171,11 @@ impl Clicker {
             .collect()
     }
 
+    /// The middle of a stretch of a line of `colour` on the last frame, the one nearest `near`.
+    pub(crate) fn on_line(&self, colour: egui::Color32, near: egui::Pos2) -> egui::Pos2 {
+        nearest_on_line(&self.lines, colour, near)
+    }
+
     pub(crate) fn popup_open(&self) -> bool {
         egui::Popup::is_any_open(&self.screen.ctx)
     }
@@ -178,6 +186,7 @@ impl Clicker {
             .into_iter()
             .map(|text| (text.galley.text().to_owned(), text.visual_bounding_rect()))
             .collect();
+        self.lines = painted_lines(&output);
         self.nodes.absorb(output);
     }
 
@@ -272,6 +281,47 @@ fn painted_texts(output: &egui::FullOutput) -> Vec<&egui::epaint::TextShape> {
         visit(&clipped.shape, &mut found);
     }
     found
+}
+
+/// The middle of every stretch of line of a frame, with its colour.
+pub(crate) fn painted_lines(output: &egui::FullOutput) -> Vec<(egui::Color32, egui::Pos2)> {
+    use egui::Shape;
+    fn visit(shape: &Shape, found: &mut Vec<(egui::Color32, egui::Pos2)>) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| visit(shape, found)),
+            Shape::LineSegment { points, stroke } => {
+                found.push((stroke.color, points[0].lerp(points[1], 0.5)));
+            }
+            Shape::Path(path) => {
+                if let egui::epaint::ColorMode::Solid(colour) = path.stroke.color {
+                    let middles = path.points.windows(2).map(|p| p[0].lerp(p[1], 0.5));
+                    found.extend(middles.map(|at| (colour, at)));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        visit(&clipped.shape, &mut found);
+    }
+    found
+}
+
+/// The one of `lines` of `colour` nearest `near`, along the line first: how high it runs there is
+/// not known.
+pub(crate) fn nearest_on_line(
+    lines: &[(egui::Color32, egui::Pos2)],
+    colour: egui::Color32,
+    near: egui::Pos2,
+) -> egui::Pos2 {
+    let away = |p: egui::Pos2| (p.x - near.x).abs() * 20.0 + (p.y - near.y).abs();
+    lines
+        .iter()
+        .filter(|(drawn, _)| *drawn == colour)
+        .map(|(_, at)| *at)
+        .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+        .expect("the line is drawn")
 }
 
 impl Drop for Screen {

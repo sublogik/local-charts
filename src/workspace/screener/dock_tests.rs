@@ -47,21 +47,21 @@ pub(super) fn rows(tickers: &[&str]) -> Vec<Row> {
         .collect()
 }
 
-const TICKERS: [&str; 14] = [
+pub(super) const TICKERS: [&str; 14] = [
     "ADBE", "AMD", "AVGO", "CRWD", "DDOG", "GEV", "HOOD", "META", "MSFT", "NET", "NVDA", "PLTR",
     "TSLA", "VRT",
 ];
 
 /// A chart tab as its window draws it, and whatever it asked of the app.
-struct Rig {
-    screen: Clicker,
-    tab: ChartWorkspace,
+pub(super) struct Rig {
+    pub(super) screen: Clicker,
+    pub(super) tab: ChartWorkspace,
     paper: Arc<Mutex<PaperHost>>,
     asked: Vec<WorkspaceAction>,
 }
 
 impl Rig {
-    fn new(size: Vec2) -> Self {
+    pub(super) fn new(size: Vec2) -> Self {
         let mut tab = empty_workspace(1);
         chart_with_drawings_on(&mut tab, &InstrumentId::new(DataSource::Ibkr, "SPY"), &[1]);
         Self::with(tab, size)
@@ -87,7 +87,7 @@ impl Rig {
     }
 
     /// A finished scan with these rows.
-    fn scanned(&mut self, tickers: &[&str]) {
+    pub(super) fn scanned(&mut self, tickers: &[&str]) {
         let mut panel = self.panel();
         panel.loaded = true;
         panel.progress.rows = rows(tickers);
@@ -97,19 +97,19 @@ impl Rig {
         panel.progress.stamp = 1_797_987_600_000;
     }
 
-    fn frame(&mut self, events: Vec<Event>) {
+    pub(super) fn frame(&mut self, events: Vec<Event>) {
         let (tab, paper, asked) = (&mut self.tab, &self.paper, &mut self.asked);
         self.screen
             .frame(events, &mut |ui| asked.extend(tab.ui(ui, paper)));
     }
 
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         for _ in 0..4 {
             self.frame(Vec::new());
         }
     }
 
-    fn click(&mut self, at: Pos2) {
+    pub(super) fn click(&mut self, at: Pos2) {
         let (tab, paper, asked) = (&mut self.tab, &self.paper, &mut self.asked);
         self.screen
             .click_at(at, &mut |ui| asked.extend(tab.ui(ui, paper)));
@@ -120,7 +120,7 @@ impl Rig {
         self.click(at);
     }
 
-    fn key(&mut self, key: Key, modifiers: Modifiers) {
+    pub(super) fn key(&mut self, key: Key, modifiers: Modifiers) {
         self.frame(vec![Event::Key {
             key,
             physical_key: None,
@@ -131,12 +131,12 @@ impl Rig {
         self.settle();
     }
 
-    fn text(&mut self, text: &str) {
+    pub(super) fn text(&mut self, text: &str) {
         self.frame(vec![Event::Text(text.into())]);
         self.settle();
     }
 
-    fn row(&self, ticker: &str) -> Rect {
+    pub(super) fn row(&self, ticker: &str) -> Rect {
         let dock = self.dock();
         self.screen
             .rects_of(ticker)
@@ -145,15 +145,15 @@ impl Rig {
             .unwrap_or_else(|| panic!("no row {ticker}: {:?}", self.screen.words()))
     }
 
-    fn dock(&self) -> Rect {
+    pub(super) fn dock(&self) -> Rect {
         self.tab.screener_dock.rect.expect("docked")
     }
 
-    fn symbol(&self) -> &str {
+    pub(super) fn symbol(&self) -> &str {
         &self.tab.charts[0].symbol
     }
 
-    fn save(&mut self, name: &str) {
+    pub(super) fn save(&mut self, name: &str) {
         let (tab, paper) = (&mut self.tab, &self.paper);
         self.screen.save(name, &mut |ui| {
             tab.ui(ui, paper);
@@ -161,7 +161,7 @@ impl Rig {
     }
 }
 
-fn ctrl() -> Modifiers {
+pub(super) fn ctrl() -> Modifiers {
     Modifiers {
         ctrl: true,
         command: true,
