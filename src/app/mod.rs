@@ -616,7 +616,11 @@ impl eframe::App for LocalChartsApp {
         self.migrate_pine_alerts();
         self.tick_mcp(ctx);
         crate::ingest::follow(&self.store);
+        let mark = self.updates.desktop.mark();
         self.updates.tick(ctx);
+        if mark != self.updates.desktop.mark() {
+            self.tabs.repaint_windows(ctx);
+        }
         if self.setup.poll() {
             self.tabs.repaint_windows(ctx);
         }
