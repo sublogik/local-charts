@@ -493,17 +493,27 @@ fn a_damaged_or_missing_index_costs_no_script_its_id() {
         assert_eq!(ids(&mut store), expected);
         assert_eq!(ids(&mut beside(&root)), expected);
     }
-    // Nobody knows the ids: they are not replaced with guesses.
-    fs::write(&index, b"{").unwrap();
+    // Without a backup, as after 1.10.4, a saved script is known by its text.
+    let saved = store.all_scripts().unwrap().remove(0);
+    let other = store.all_scripts().unwrap().remove(1);
+    store.save(&saved.id, "plot(open)\n").unwrap();
+    fs::rename(
+        root.join(format!("Scripts/{}.pine", saved.name)),
+        root.join("Scripts/Moved.pine"),
+    )
+    .unwrap();
+    fs::write(&index, [0; 64]).unwrap();
     fs::remove_file(&backup).unwrap();
     let mut cold = beside(&root);
-    assert!(cold.all_scripts().is_err());
-    assert!(
-        cold.create("Three", ScriptType::Indicator, None, false)
-            .is_err()
-    );
-    assert_eq!(fs::read(&index).unwrap(), b"{");
-    assert!(!root.join("Scripts/Three.pine").exists());
+    let scripts = cold.all_scripts().unwrap();
+    assert_eq!(scripts.len(), 2);
+    let found = scripts.iter().find(|script| script.name == "Moved");
+    assert_eq!(found.unwrap().id, saved.id);
+    assert!(scripts.iter().any(|script| script.name == other.name));
+    assert!(root.join("ScriptMetadata/index.json.damaged").exists());
+    cold.create("Three", ScriptType::Indicator, None, false)
+        .unwrap();
+    assert_eq!(ids(&mut beside(&root)), ids(&mut cold));
     fs::remove_dir_all(root).unwrap();
 }
 

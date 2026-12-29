@@ -9,7 +9,8 @@
 //! scanning or changing the index, including imports and other running copies of the app.
 //! Each operation has one step that decides it, the move of the `.pine` file; `pending` says how the
 //! index follows that move whatever fails or stops around it.
-//! A damaged or missing file here costs no more than itself: the index is taken from its backup, a
+//! A damaged or missing file here costs no more than itself: the index is taken from its backup, or
+//! else each file is told by its text, which the metadata of its script has too, a
 //! record is made again, and what could not be read is set aside as `<file>.damaged`.
 
 mod disk;
@@ -854,13 +855,13 @@ impl ScriptStore {
         Ok((lock, self.settle(names).0))
     }
 
-    /// The index from its backup and from what this store read earlier. Without either, a damaged
-    /// one stays as it is: a guess would give every script a new id, and charts name scripts by it.
+    /// The index from its backup and from what this store read earlier. Without either, each file
+    /// goes to the script whose metadata has its text, and only the others get new ids.
     fn recover_index(&self, damaged: bool) -> Result<HashMap<ScriptId, String>> {
         let mut names: HashMap<ScriptId, String> = match read_stored(&self.index_backup_path())? {
             Stored::Read(names) => names,
-            _ if damaged && !self.loaded => return Err(ScriptStoreError::UnreadableFile),
-            _ => HashMap::new(),
+            _ if self.loaded => HashMap::new(),
+            _ => self.names_by_text(),
         };
         let taken: HashSet<String> = names.values().cloned().collect();
         for (id, name) in &self.file_names {
@@ -872,9 +873,52 @@ impl ScriptStore {
             disk::set_aside(&self.index_path());
         }
         if damaged || !names.is_empty() {
-            disk::write_json(&names, &self.index_path(), true)?;
+            // The scan goes on with these names if they cannot be written now.
+            let _ = disk::write_json(&names, &self.index_path(), true);
         }
         Ok(names)
+    }
+
+    /// Which file is whose, by the text each script was last saved with. Of two scripts with one
+    /// text, the one last worked on has the first file.
+    fn names_by_text(&self) -> HashMap<ScriptId, String> {
+        let list = |folder: &Path| fs::read_dir(folder).into_iter().flatten().flatten();
+        let mut records: Vec<Record> = list(&self.meta_root)
+            .filter_map(|entry| read_json(&entry.path().join("script.json")))
+            .collect();
+        if records.is_empty() {
+            return HashMap::new();
+        }
+        records.sort_by(|a, b| (b.modified_at_ms, &b.id).cmp(&(a.modified_at_ms, &a.id)));
+        let mut files: Vec<(String, String)> = list(&self.scripts_dir)
+            .filter_map(|entry| {
+                let name = file_name_of(&entry.path())?;
+                let is_script = Path::new(&name)
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(FILE_EXTENSION));
+                let source = is_script.then(|| read_source(&entry.path()))??;
+                Some((name, hash_source(&with_trailing_newline(&source))))
+            })
+            .collect();
+        files.sort();
+        let mut names = HashMap::new();
+        for record in records {
+            let version = record.latest_revision_id.as_ref().and_then(|latest| {
+                let folder = self.dir(&record.id).join("Revisions");
+                read_json::<ScriptVersion>(&folder.join(format!("{latest}.json")))
+            });
+            let texts = [
+                record.compile_record.map(|compiled| compiled.source_hash),
+                version.map(|version| hash_source(&with_trailing_newline(&version.source))),
+            ];
+            let file = files
+                .iter()
+                .position(|(_, text)| texts.iter().flatten().any(|known| known == text));
+            if let Some(file) = file {
+                names.insert(record.id, files.remove(file).0);
+            }
+        }
+        names
     }
 
     /// Creating many new scripts in a row only needs the names, not a reread of every source.
