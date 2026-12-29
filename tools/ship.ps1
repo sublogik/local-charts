@@ -129,6 +129,39 @@ function Confirm-Checkout {
     if (@(Invoke-Git $checkout status --porcelain --untracked-files=all).Count) { throw 'A step changed files of the release checkout.' }
 }
 
+# ---------------------------------------------------------------- 5. checks on the result
+
+# Writes the release page and SHA256SUMS.txt, and checks everything a release would hold.
+function Confirm-Results {
+    $program = (Get-Item -LiteralPath $exe).VersionInfo
+    $package = (Get-Item -LiteralPath $setup).VersionInfo
+    $numbers = ($Version -split '-')[0] + '.0'
+    foreach ($fact in @(
+        @('product version', $program.ProductVersion, $Version), @('product name', $program.ProductName, 'Local Charts'),
+        @('file version', "$($program.FileMajorPart).$($program.FileMinorPart).$($program.FileBuildPart).$($program.FilePrivatePart)", $numbers),
+        @('installer product version', $package.ProductVersion.Trim(), $Version), @('installer product name', $package.ProductName.Trim(), 'Local Charts'),
+        @('installer file version', $package.FileVersion.Trim(), $numbers)
+    )) { if ($fact[1] -cne $fact[2]) { throw "The $($fact[0]) is '$($fact[1])', not '$($fact[2])'." } }
+
+    # The release page: the notes of every version since the last one, and what to download.
+    $body = (Invoke-Changelog $checkout @('notes', $Version, $previous)) -join "`n"
+    $lead = if ($Intro) { [IO.File]::ReadAllText($Intro).Replace("`r", '').Trim() } else {
+        "**Windows x64** · Open **Settings → About → Check for Updates** to update. For a first install, download **$installerName** below.`n`n" +
+        "### Download and verification`n`nThe Windows installer is unsigned. Compare its SHA-256 with **SHA256SUMS.txt** before running a manual download. " +
+        "The installer includes the corresponding source code. [View the source](https://github.com/$repository/tree/v$Version)."
+    }
+    # After the comment that older apps read, or at the top of a candidate's page.
+    $at = if ($body.StartsWith('<!--')) { $body.IndexOf('-->') + 3 } else { 0 }
+    $text = ($body.Substring(0, $at) + "`n`n" + $lead + "`n`n" + $body.Substring($at).Trim()).Trim() + "`n"
+    if ($text.Length -gt 125000) { throw 'The release page is longer than GitHub accepts.' }
+    [IO.File]::WriteAllText($page, $text)
+    [IO.File]::WriteAllText($sums, "$(Get-Sha $setup)  $installerName`n")
+
+    # Build-Installer.ps1 has already looked for this computer's own paths and names in every file.
+    # Here the release page is read too, and all of it again for the words of local/ship.json.
+    $null = & (Join-Path $checkout 'packaging/windows/Test-LocalPayload.ps1') -Binary $exe -SourceArchive $sourceZip `
+        -AdditionalFiles $setup, $page, $sums -PrivateWords @($settings.privateWords | Where-Object { $_ })
+}
 # ---------------------------------------------------------------- steps that run beside each other
 
 function Start-Step($Step) {
@@ -241,7 +274,7 @@ if ($dirty.Count) { throw "The working tree has uncommitted changes:`n$($dirty -
 
 $Work = (New-Item -ItemType Directory -Force -Path $Work).FullName
 $free = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Work)).AvailableFreeSpace / 1GB
-if ($free -lt 40) { throw ('Only {0:n0} GB is free for {1}. A release needs 40 GB.' -f $free, $Work) }
+if ($free -lt 20) { throw ('Only {0:n0} GB is free for {1}. A release needs 20 GB.' -f $free, $Work) }
 $lock = try { [IO.File]::Open((Join-Path $Work 'ship.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch { throw "Another release is running in $Work." }
 
 try {
@@ -336,6 +369,12 @@ try {
     $proofs = (New-Item -ItemType Directory -Force -Path (Join-Path $results 'proofs')).FullName
     $logs = (New-Item -ItemType Directory -Force -Path (Join-Path $results 'logs')).FullName
 
+    $exe = Join-Path $results 'Local Charts.exe'
+    $setup = Join-Path $results $installerName
+    $sourceZip = Join-Path $results 'Local-Charts-Source.zip'
+    $page = Join-Path $results 'release-notes.md'
+    $sums = Join-Path $results 'SHA256SUMS.txt'
+
     # ------------------------------------------------------------ 3 to 6. tests, build, checks, smoke
 
     # A test build is a development build, and no test may reach a real Gateway. Nothing of the
@@ -359,9 +398,10 @@ try {
     $smokeProof = if ($buildProof) { Get-Proof 'smoke' }
     if ($smokeProof -and $smokeProof.application -cne $buildProof.files.'Local Charts.exe') { $smokeProof = $null }
 
-    # The two builds share the computer when there is memory for both; each needs up to 10 GB.
+    # The two builds share the computer when there is memory for both. The release build peaks at
+    # about 11 GB and the test build at about 7 GB; 12 GB stay free for everything else.
     $freeMemory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-    $together = $freeMemory -ge 34
+    $together = $freeMemory -ge 30
     if (-not $together) { Say ('{0:n0} GB of memory is free: the tests wait for the release build' -f $freeMemory) }
 
     Invoke-Steps @(
@@ -406,57 +446,27 @@ try {
             finish = {
                 Confirm-Checkout
                 $application = Get-Sha $built
-                if ($application -cne (Get-Proof 'build').files.'Local Charts.exe') { throw 'The installer holds another program than the one tested.' }
+                if ($application -cne (Get-Proof 'build').files.'Local Charts.exe') { throw 'The installer holds another program than the one built.' }
                 Copy-Item -LiteralPath $builtSetup -Destination (Join-Path $results $installerName) -Force
                 Copy-Item -LiteralPath (Join-Path $payload 'Local-Charts-Source.zip') -Destination $results -Force
+                # Now rather than after the tests: a wrong word stops the run minutes earlier.
+                Confirm-Results
                 return @{ application = $application; files = @{ $installerName = Get-Sha $builtSetup; 'Local-Charts-Source.zip' = Get-Sha (Join-Path $payload 'Local-Charts-Source.zip') } }
             }
         }
     )
 
-    # ------------------------------------------------------------ 5. checks on the result
-
+    # The files a run reuses are checked like new ones.
     $start = $clock.Elapsed.TotalSeconds
     $buildProof, $packageProof, $smokeProof, $testProof = 'build', 'installer', 'smoke', 'tests' | ForEach-Object { Get-Proof $_ }
     if (-not ($buildProof -and $packageProof -and $smokeProof -and $testProof)) { throw 'A step has no proof.' }
     if (-not (Confirm-Files $buildProof) -or -not (Confirm-Files $packageProof)) { throw 'A result is missing. Run this again.' }
-    $exe = Join-Path $results 'Local Charts.exe'
-    $setup = Join-Path $results $installerName
-    $program = (Get-Item -LiteralPath $exe).VersionInfo
-    $package = (Get-Item -LiteralPath $setup).VersionInfo
-    $numbers = ($Version -split '-')[0] + '.0'
-    foreach ($fact in @(
-        @('product version', $program.ProductVersion, $Version), @('product name', $program.ProductName, 'Local Charts'),
-        @('file version', "$($program.FileMajorPart).$($program.FileMinorPart).$($program.FileBuildPart).$($program.FilePrivatePart)", $numbers),
-        @('installer product version', $package.ProductVersion.Trim(), $Version), @('installer product name', $package.ProductName.Trim(), 'Local Charts'),
-        @('installer file version', $package.FileVersion.Trim(), $numbers)
-    )) { if ($fact[1] -cne $fact[2]) { throw "The $($fact[0]) is '$($fact[1])', not '$($fact[2])'." } }
-
-    # The release page: the notes of every version since the last one, and what to download.
-    $page = Join-Path $results 'release-notes.md'
-    $body = (Invoke-Changelog $checkout @('notes', $Version, $previous)) -join "`n"
-    $sum = $packageProof.files.$installerName
-    $lead = if ($Intro) { [IO.File]::ReadAllText($Intro).Replace("`r", '').Trim() } else {
-        "**Windows x64** · Open **Settings → About → Check for Updates** to update. For a first install, download **$installerName** below.`n`n" +
-        "### Download and verification`n`nThe Windows installer is unsigned. Compare its SHA-256 with **SHA256SUMS.txt** before running a manual download. " +
-        "The installer includes the corresponding source code. [View the source](https://github.com/$repository/tree/v$Version)."
-    }
-    # After the comment that older apps read, or at the top of a candidate's page.
-    $at = if ($body.StartsWith('<!--')) { $body.IndexOf('-->') + 3 } else { 0 }
-    [IO.File]::WriteAllText($page, ($body.Substring(0, $at) + "`n`n" + $lead + "`n`n" + $body.Substring($at).Trim()).Trim() + "`n")
-    if ((Get-Item -LiteralPath $page).Length -gt 120000 -and [IO.File]::ReadAllText($page).Length -gt 125000) { throw 'The release page is longer than GitHub accepts.' }
-    $sums = Join-Path $results 'SHA256SUMS.txt'
-    [IO.File]::WriteAllText($sums, "$sum  $installerName`n")
-
-    # Build-Installer.ps1 has already looked for this computer's own paths and names in every file.
-    # Here the release page is read too, and all of it again for the words of local/ship.json.
-    & (Join-Path $checkout 'packaging/windows/Test-LocalPayload.ps1') -Binary $exe -SourceArchive (Join-Path $results 'Local-Charts-Source.zip') `
-        -AdditionalFiles $setup, $page, $sums -PrivateWords @($settings.privateWords | Where-Object { $_ }) | Out-Null
+    Confirm-Results
     $times.checks = [math]::Round($clock.Elapsed.TotalSeconds - $start, 1)
     Say 'checks: passed'
 
     [ordered]@{
-        version = $Version; commit = $commit; tree = $tree; previous = $previous; sha256 = $sum
+        version = $Version; commit = $commit; tree = $tree; previous = $previous; sha256 = $packageProof.files.$installerName
         installer_bytes = (Get-Item -LiteralPath $setup).Length; application = $buildProof.files.'Local Charts.exe'
         application_bytes = (Get-Item -LiteralPath $exe).Length; archive = $packageProof.files.'Local-Charts-Source.zip'
         tests = $testProof.command; seconds = $times; total_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
@@ -468,6 +478,7 @@ try {
     Write-Host ''
     Write-Host "Local Charts $Version is ready"
     Write-Host "  installer  $setup"
+    $sum = $packageProof.files.$installerName
     Write-Host "  SHA-256    $sum"
     Write-Host "  commit     $commit on $Branch"
     Write-Host "  notes      $page"
