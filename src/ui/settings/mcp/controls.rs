@@ -48,6 +48,14 @@ pub(super) fn row(ui: &mut Ui, title: &str, value: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Limit an edited string in characters. A pasted address can still contain non-ASCII text
+/// while the user corrects it.
+pub(super) fn limit_chars(text: &mut String, limit: usize) {
+    if let Some((end, _)) = text.char_indices().nth(limit) {
+        text.truncate(end);
+    }
+}
+
 /// A single-line text field exactly as tall as a button: a rounded capsule with a focus ring.
 pub(super) fn field(
     ui: &mut Ui,

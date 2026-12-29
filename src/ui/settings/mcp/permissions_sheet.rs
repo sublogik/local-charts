@@ -233,7 +233,7 @@ fn client_remote_block(
                         "192.168.1.0/24",
                         width,
                     );
-                    state.range_text.truncate(50);
+                    super::controls::limit_chars(&mut state.range_text, 50);
                     add |= response.lost_focus()
                         && ui.input(|input| input.key_pressed(egui::Key::Enter));
                     if response.changed() {

@@ -362,6 +362,82 @@ fn a_detected_address_is_never_loopback_or_unspecified() {
     }
 }
 
+fn submit_field(
+    state: &mut McpSettingsState,
+    input: &McpSettingsInput,
+    field: &str,
+    paste: String,
+    enter: bool,
+) -> Vec<McpAction> {
+    use crate::ui::kit::focus::testing::{key, type_into};
+    use crate::ui::render_tests::Screen;
+    let mut screen = Screen::new(vec2(520.0, 650.0));
+    let ctx = screen.ctx.clone();
+    let mut actions = vec![];
+    let mut draw = |events| {
+        screen.run(events, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| body(ui, state, input, &mut actions));
+        });
+    };
+    type_into(&ctx, egui::Id::unique(field), None, &mut draw);
+    let mut events = vec![egui::Event::Paste(paste)];
+    if enter {
+        events.push(key(egui::Key::Enter, egui::Modifiers::NONE));
+    }
+    draw(events);
+    actions
+}
+
+#[test]
+fn interface_limits_characters_without_splitting_a_paste() {
+    let settings = McpSettings::default();
+    let global = PermissionSet::read_only();
+    let input = sample(&McpStatus::Disabled, &settings, &[], &global);
+    let mut state = McpSettingsState {
+        remote_editing: true,
+        bind_synced: Some(settings.bind),
+        ..Default::default()
+    };
+    assert!(
+        submit_field(
+            &mut state,
+            &input,
+            "mcp-bind",
+            format!("{}é尾", "a".repeat(44)),
+            false
+        )
+        .is_empty()
+    );
+    assert_eq!(state.bind_text, format!("{}é", "a".repeat(44)));
+    assert!(parse_interface(&state.bind_text).is_err());
+}
+
+#[test]
+fn range_limits_characters_without_splitting_a_paste() {
+    let mut remote = client("r", "Laptop", PermissionSet::read_only());
+    remote.remote_allowed = true;
+    let clients = [remote];
+    let settings = McpSettings::default();
+    let global = PermissionSet::read_only();
+    let input = sample(&McpStatus::Disabled, &settings, &clients, &global);
+    let mut state = McpSettingsState {
+        sheet: Some(Editing::Client("r".into())),
+        ..Default::default()
+    };
+    assert!(
+        submit_field(
+            &mut state,
+            &input,
+            "mcp-range",
+            format!("{}尾é", "a".repeat(49)),
+            false
+        )
+        .is_empty()
+    );
+    assert_eq!(state.range_text, format!("{}尾", "a".repeat(49)));
+    assert!(Cidr::parse(&state.range_text).is_err());
+}
+
 #[test]
 fn remote_access_lays_out_in_every_state_without_acting_on_its_own() {
     let status = McpStatus::Running { port: 8765 };

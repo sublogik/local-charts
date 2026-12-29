@@ -235,7 +235,7 @@ fn bind_control(
         }
     }
     let response = field(ui, id, &mut state.bind_text, "192.168.1.20", 160.0);
-    state.bind_text.truncate(45);
+    super::controls::limit_chars(&mut state.bind_text, 45);
     apply |= response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if apply {
         match parsed {

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Pasting text with accented or non-Latin characters into an MCP address field no longer crashes the app.",
+      "de": "Das Einfügen von Text mit Akzenten oder nichtlateinischen Zeichen in ein MCP-Adressfeld bringt die App nicht mehr zum Absturz.",
+      "es": "La aplicación ya no se cierra al pegar texto con tildes o caracteres no latinos en un campo de dirección de MCP.",
+      "hi": "MCP के पते वाले फ़ील्ड में एक्सेंट वाले या गैर-लैटिन अक्षरों का टेक्स्ट पेस्ट करने पर अब ऐप क्रैश नहीं होता।",
+      "pl": "Wklejenie tekstu ze znakami diakrytycznymi lub spoza alfabetu łacińskiego w polu adresu MCP nie powoduje już awarii aplikacji.",
+      "ru": "Приложение больше не закрывается при вставке текста с диакритическими знаками или нелатинскими буквами в поле адреса MCP.",
+      "zh": "在 MCP 地址栏中粘贴带重音符号或非拉丁字符的文本时，应用不再崩溃。",
+      "zh-Hant": "在 MCP 位址欄中貼上含重音符號或非拉丁字元的文字時，應用程式不再當機。"
+    }
+  }
+]
