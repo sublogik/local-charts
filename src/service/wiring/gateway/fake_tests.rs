@@ -1958,6 +1958,85 @@ fn long_shared_pages_give_the_candles_of_short_ones() {
     }
 }
 
+/// A stock whose years before the listing are never answered still gets the days it has, for one
+/// request more: the shorter one is not given the failure of the longer.
+#[test]
+fn a_long_read_of_days_that_is_never_answered_costs_one_shorter_request() {
+    use local_charts_market::ports::fakes::{FixedClock, Rig};
+    use local_charts_market::venue::candles::{CandleRequest, CandleSource};
+    use local_charts_market::venues::Venues;
+    use local_charts_market_core::{DataSource, VenueSymbol};
+    use std::sync::Arc;
+    let (fake, mut gateway) = rig();
+    fake.options().around_the_clock = true;
+    fake.options().listed.insert("QAAM", (2_600, None));
+    gateway.patience.now_ms = || MIDSESSION * 1_000;
+    let mut context = Rig::new().context();
+    context.clock = Arc::new(FixedClock::at(MIDSESSION * 1_000));
+    context.gateway = Arc::new(gateway);
+    let venues = Venues::new(&context);
+    let market = VenueSymbol::new(DataSource::Ibkr, "QAAM");
+    let study = CandleRequest::between(&market, Timeframe::DAY_1, 0, MIDSESSION * 1_000 + 1, 6_000);
+    let days = venues.ibkr.fetch_candles(&study).map(|days| days.len());
+    let requests = fake.requests_of("historical").len();
+    assert!(
+        days.as_ref().is_ok_and(|days| *days > 1_500) && requests == 2,
+        "{days:?} after {requests} requests"
+    );
+}
+
+/// Only the queue decides what is sent: a page under way when the connection is lost is not sent
+/// again on the next one by the client library.
+#[test]
+fn a_page_lost_with_its_connection_is_not_sent_again_behind_the_queue() {
+    let (fake, gateway) = rig();
+    fake.options().silent_history = true;
+    std::thread::scope(|scope| {
+        let page = scope.spawn(|| {
+            gateway.bars(&BarsRequest {
+                before_ms: Some(MIDSESSION * 1_000 - 86_400_000),
+                ..newest("AAPL", Timeframe::MINUTE_5, 10)
+            })
+        });
+        fake.wait_for("historical", 1);
+        fake.disconnect_all();
+        let error = page.join().unwrap().unwrap_err();
+        assert!(!error.is_for_its_length(), "{error:?}");
+    });
+    // The call is over, and with it whatever would have sent the page again.
+    assert_eq!(fake.requests_of("historical").len(), 1);
+}
+
+/// More charts than were kept while pages had eight requests to themselves.
+#[test]
+fn thirty_four_charts_keep_their_streams_and_leave_room_for_pages() {
+    const NAMES: [&str; 16] = [
+        "QAAA", "QAAB", "QAAC", "QAAD", "QAAE", "QAAF", "QAAG", "QAAH", "QAAI", "QAAJ", "QAAK",
+        "QAAL", "QAAM", "QAAN", "QAAO", "QAAP",
+    ];
+    let (fake, gateway) = rig();
+    fake.options().around_the_clock = true;
+    let lengths = [
+        Timeframe::MINUTE_1,
+        Timeframe::MINUTE_5,
+        Timeframe::MINUTE_15,
+    ];
+    for _ in 0..3 {
+        let charts = lengths
+            .into_iter()
+            .flat_map(|l| NAMES.map(|name| (name, l)));
+        for (name, length) in charts.take(34) {
+            gateway.bars(&newest(name, length, 10)).unwrap();
+        }
+    }
+    assert_eq!(gateway.activity().live, 34);
+    let page = BarsRequest {
+        before_ms: Some(MIDSESSION * 1_000 - 86_400_000),
+        ..newest("QAAA", Timeframe::MINUTE_5, 10)
+    };
+    assert!(gateway.bars(&page).unwrap().len() >= 10);
+}
+
 /// Ten charts of one stock's days and their studies cost what the longest of them does.
 #[test]
 fn a_charts_older_days_and_its_studies_share_one_read() {

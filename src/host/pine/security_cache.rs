@@ -440,7 +440,8 @@ impl<'a> Reader<'a> {
         }
         let came = Instant::now();
         let ask = self.cache.ask(&slot);
-        let mut failed = lock(&ask);
+        // It waits for the source as much as the one that asks it.
+        let mut failed = crate::service::work_queue::while_waiting(|| lock(&ask));
         // The one it waited for was not answered: nor is this, yet.
         if failed.is_some_and(|at| at >= came)
             || self.backs_off
@@ -597,6 +598,64 @@ mod tests {
             .held_by(&hold)
             .candles(&key(), chart(180), SETTLE, SEEDED, all, no_tail);
         (cache, hold)
+    }
+
+    #[test]
+    fn many_scripts_that_read_one_series_all_go_on_when_its_answer_comes() {
+        use crate::service::work_queue::{JOB_DEADLINE, WorkQueue, wait_until, while_waiting};
+        use std::sync::{Arc, mpsc};
+        const SCRIPTS: usize = 9;
+        let queue = WorkQueue::waiting_apart(4, 32);
+        let cache = Arc::new(SeriesCache::default());
+        let (answer, answered) = mpsc::channel::<()>();
+        let answered = Arc::new(Mutex::new(answered));
+        let (asking, asked) = mpsc::channel();
+        let (started, starts) = mpsc::channel();
+        let (ended, ends) = mpsc::channel();
+        let run = || {
+            let (cache, answered) = (cache.clone(), answered.clone());
+            let (asking, started, ended) = (asking.clone(), started.clone(), ended.clone());
+            queue.submit(move || {
+                let _ = started.send(());
+                let hold = SeriesHold::default();
+                let ask = || {
+                    while_waiting(|| {
+                        let _ = asking.send(());
+                        lock(&answered).recv().ok()
+                    })?;
+                    Some(candles(&[0, 60, 120], 1.0))
+                };
+                let rows =
+                    cache
+                        .held_by(&hold)
+                        .candles(&key(), chart(180), SETTLE, SEEDED, ask, no_tail);
+                let _ = ended.send(rows.map(|rows| rows.len()));
+            });
+        };
+        run();
+        asked.recv_timeout(JOB_DEADLINE).expect("the first asks");
+        for _ in 1..SCRIPTS {
+            run();
+        }
+        for _ in 0..5 {
+            starts.recv_timeout(JOB_DEADLINE).expect("every turn taken");
+        }
+        let slot = Slot {
+            key: key(),
+            chart: Some((0, 60)),
+        };
+        wait_until("those that started reach the series", || {
+            Arc::strong_count(&cache.ask(&slot)) > 5
+        });
+        for _ in 0..SCRIPTS {
+            answer.send(()).unwrap();
+        }
+        for n in 0..SCRIPTS {
+            let rows = ends
+                .recv_timeout(JOB_DEADLINE)
+                .unwrap_or_else(|_| panic!("only {n} of {SCRIPTS} scripts ended"));
+            assert_eq!(rows, Some(3));
+        }
     }
 
     #[test]

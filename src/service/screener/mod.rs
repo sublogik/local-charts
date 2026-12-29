@@ -377,9 +377,13 @@ impl Run {
                 }
             }
         };
+        let inherit = work_queue::pass_on_budget_leave();
         std::thread::scope(|scope| {
             for _ in 1..workers {
-                scope.spawn(consume);
+                scope.spawn(|| {
+                    inherit();
+                    consume();
+                });
             }
             consume();
         });

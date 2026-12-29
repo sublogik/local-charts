@@ -55,19 +55,34 @@ pub fn with_urgency<T>(urgency: Urgency, job: impl FnOnce() -> T) -> T {
     job()
 }
 
-/// How many more jobs of a queue may compute now.
+/// How many more jobs of a queue may compute now. Below zero while more do than that.
 struct Permits {
-    free: Mutex<usize>,
+    free: Mutex<isize>,
     freed: Condvar,
 }
 
+/// The most jobs of one queue that computed at once beyond what it lets start.
+#[cfg(test)]
+pub(crate) static MOST_OVER: std::sync::atomic::AtomicIsize =
+    std::sync::atomic::AtomicIsize::new(0);
+
 impl Permits {
+    /// For a job that starts, which holds nothing yet: waits until one is free.
     fn take(&self) {
         let mut free = self
             .freed
-            .wait_while(lock(&self.free), |free| *free == 0)
+            .wait_while(lock(&self.free), |free| *free <= 0)
             .unwrap_or_else(PoisonError::into_inner);
         *free -= 1;
+    }
+
+    /// For a job that goes on after its wait. It never waits here: it can hold a lock that the
+    /// jobs with the other permits wait for. New jobs start again once the count is above zero.
+    fn take_back(&self) {
+        let mut free = lock(&self.free);
+        *free -= 1;
+        #[cfg(test)]
+        MOST_OVER.fetch_max(-*free, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn give_back(&self) {
@@ -77,12 +92,13 @@ impl Permits {
 }
 
 /// Runs `wait`, which mostly waits for a provider, without counting this thread among the jobs
-/// that compute on its queue ([`WorkQueue::waiting_apart`]): another takes its place meanwhile.
+/// that compute on its queue ([`WorkQueue::waiting_apart`]): another may start meanwhile. After it
+/// this thread goes on at once, so for a moment more can compute than may start.
 pub fn while_waiting<T>(wait: impl FnOnce() -> T) -> T {
     struct Resume(Arc<Permits>);
     impl Drop for Resume {
         fn drop(&mut self) {
-            self.0.take();
+            self.0.take_back();
             PERMITS.set(Some(self.0.clone()));
         }
     }
@@ -100,10 +116,13 @@ pub fn may_wait_for_budget() -> bool {
 }
 
 /// For the threads this one starts to do its own work: run on each, it gives them this one's
-/// leave to wait for a budget.
+/// leave to wait for a budget and its urgency.
 pub fn pass_on_budget_leave() -> impl Fn() + Send + Sync {
-    let allowed = may_wait_for_budget();
-    move || SET_ASIDE.set(allowed)
+    let (allowed, urgency) = (may_wait_for_budget(), urgency());
+    move || {
+        SET_ASIDE.set(allowed);
+        URGENCY.set(urgency);
+    }
 }
 
 /// A fixed set of worker threads, started on first use, fed from one queue.
@@ -112,8 +131,8 @@ pub struct WorkQueue {
     /// Its workers may wait for a budget ([`may_wait_for_budget`]).
     set_aside: bool,
     urgency: Urgency,
-    /// Its jobs that may compute at once, when fewer than its workers.
-    computing: Option<usize>,
+    /// While this many of its jobs compute none starts, when fewer than its workers.
+    computing: Option<isize>,
     sender: OnceLock<mpsc::Sender<Job>>,
 }
 
@@ -128,9 +147,9 @@ impl WorkQueue {
         }
     }
 
-    /// A queue of which `computing` jobs run at once, not counting the ones that are waiting for a
-    /// provider ([`while_waiting`]), up to `workers` in all.
-    const fn waiting_apart(computing: usize, workers: usize) -> Self {
+    /// A queue that starts a job while fewer than `computing` run, not counting the ones that are
+    /// waiting for a provider ([`while_waiting`]), up to `workers` in all.
+    pub(crate) const fn waiting_apart(computing: isize, workers: usize) -> Self {
         let mut queue = Self::new(workers);
         queue.computing = Some(computing);
         queue
@@ -445,7 +464,8 @@ pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 pub static SCRIPTS: WorkQueue = WorkQueue::new(2);
 /// A chart script can wait synchronously for request.* candles. Keep at most four such
 /// chart runs computing, the same bound as before the interactive pool was split out. One that
-/// waits for the Gateway does not count: the studies of ten charts can wait for ten answers.
+/// waits for the Gateway does not count: the studies of ten charts can wait for ten answers. The
+/// ones answered together go on together.
 pub static SCRIPT_HISTORY: WorkQueue = WorkQueue::waiting_apart(4, 32).urgency(Urgency::Study);
 
 /// The workers that requests to market providers run on, and everything else without a pool of its
@@ -484,6 +504,9 @@ struct Lanes {
     /// The candles before the ones a chart holds. Each waits for its turn in the Gateway's one
     /// history queue, so as many as the charts of a full layout may.
     ibkr_older: WorkQueue,
+    /// The sparklines of watchlist rows, one job a row: apart from the older candles, which a
+    /// long list would hold up here before the Gateway's queue could order them.
+    ibkr_glance: WorkQueue,
     /// Interactive Brokers screener scans, which can take minutes: one worker, so nothing a chart
     /// needs stalls behind them.
     ibkr_background: WorkQueue,
@@ -528,6 +551,7 @@ impl Lanes {
             ibkr: WorkQueue::set_aside(12),
             ibkr_search: WorkQueue::set_aside(1),
             ibkr_older: WorkQueue::set_aside(8).urgency(Urgency::Older),
+            ibkr_glance: WorkQueue::set_aside(3).urgency(Urgency::Background),
             ibkr_background: WorkQueue::set_aside(1).urgency(Urgency::Background),
             ibkr_nights: WorkQueue::set_aside(8).urgency(Urgency::Study),
             schwab: WorkQueue::set_aside(2),
@@ -599,6 +623,14 @@ impl Lanes {
         }
         if source == DataSource::Ibkr {
             return &self.ibkr_older;
+        }
+        self.of_market(source, symbol)
+    }
+
+    /// [`Self::of_market`] for what nobody is waiting for.
+    fn of_glance(&self, source: DataSource, symbol: &str) -> &WorkQueue {
+        if source == DataSource::Ibkr {
+            return &self.ibkr_glance;
         }
         self.of_market(source, symbol)
     }
@@ -688,11 +720,8 @@ pub fn submit_for_older(source: DataSource, symbol: &str, job: impl FnOnce() + S
 /// [`submit_for_market`] a request nobody is waiting for, such as a row's sparkline: it goes after
 /// what the charts on screen need where a provider takes its requests in order.
 pub fn submit_for_glance(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
-    if source != DataSource::Ibkr {
-        return submit_for_market(source, symbol, job);
-    }
     LANES
-        .ibkr_older
+        .of_glance(source, symbol)
         .submit(move || with_urgency(Urgency::Background, job));
 }
 
@@ -747,6 +776,11 @@ mod tests {
         assert!(!std::ptr::eq(ibkr_older, ibkr_interactive));
         assert!(!std::ptr::eq(ibkr_older, ibkr_background));
         assert!(std::ptr::eq(ibkr_background, &lanes.ibkr_background));
+        // A long watchlist's sparklines hold up neither a page nor a chart.
+        let ibkr_glance = lanes.of_glance(DataSource::Ibkr, "AAPL");
+        for other in [ibkr_older, ibkr_interactive, ibkr_background, search] {
+            assert!(!std::ptr::eq(ibkr_glance, other));
+        }
         assert!(std::ptr::eq(
             lanes.of_background(DataSource::Yahoo),
             lanes.of(DataSource::Yahoo)
@@ -780,7 +814,6 @@ mod tests {
                         let _ = lock(&hold).recv();
                         assert!(n != 0, "a wait that ends in a panic");
                     });
-                    compute(&computing);
                     urgency()
                 })
             })
@@ -796,6 +829,57 @@ mod tests {
         assert!(ended[1..].iter().all(|end| *end == Some(Urgency::Study)));
         for _ in 0..8 {
             assert_eq!(queue.start(None, || 1).wait(), Some(1));
+        }
+    }
+
+    #[test]
+    fn a_thread_a_job_starts_is_as_urgent_as_the_job() {
+        with_urgency(Urgency::Background, || {
+            let inherit = pass_on_budget_leave();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    assert_eq!(urgency(), Urgency::Shown);
+                    inherit();
+                    assert_eq!(urgency(), Urgency::Background);
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn a_job_whose_answer_came_goes_on_though_all_others_wait_for_it() {
+        let queue = WorkQueue::waiting_apart(4, 32);
+        let held = Arc::new(Mutex::new(()));
+        let (answer, answered) = mpsc::channel::<()>();
+        let (started, starts) = mpsc::channel();
+        let (ended, ends) = mpsc::channel();
+        {
+            let (held, started, ended) = (held.clone(), started.clone(), ended.clone());
+            queue.submit(move || {
+                let _held = lock(&held);
+                while_waiting(|| {
+                    let _ = started.send(());
+                    let _ = answered.recv();
+                });
+                let _ = ended.send(());
+            });
+        }
+        starts.recv_timeout(JOB_DEADLINE).expect("the first waits");
+        for _ in 0..5 {
+            let (held, started, ended) = (held.clone(), started.clone(), ended.clone());
+            queue.submit(move || {
+                let _ = started.send(());
+                drop(lock(&held));
+                let _ = ended.send(());
+            });
+        }
+        for _ in 0..4 {
+            starts.recv_timeout(JOB_DEADLINE).expect("every turn taken");
+        }
+        drop(answer);
+        for n in 0..6 {
+            ends.recv_timeout(JOB_DEADLINE)
+                .unwrap_or_else(|_| panic!("only {n} of 6 jobs ended"));
         }
     }
 

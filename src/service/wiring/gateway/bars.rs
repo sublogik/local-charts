@@ -494,13 +494,31 @@ fn duration_for(
             Kind::Forex | Kind::Crypto => Some(24 * 3600),
             _ => None,
         };
+        let seconds = count as u64 * (length.nominal_ms() as u64 / 1000);
         if let Some(session) = session {
-            let seconds = count as u64 * (length.nominal_ms() as u64 / 1000);
             let days = seconds.div_ceil(session) + 2;
             return (days.min(MOST_DAYS) as i32).days();
         }
+        // An exchange that trades less of a day than New York needs more days.
+        let session = listing.schedule().map(|schedule| {
+            let week = schedule.open_week();
+            (week.ms / week.days / 1_000) as u64
+        });
+        if feed == BarFeed::Regular
+            && let Some(session) = session.filter(|session| *session < SESSION_SECONDS)
+        {
+            return sessions(seconds, session);
+        }
     }
     duration(length, count, feed)
+}
+
+/// How many calendar days before its end a request for `count` daily bars reaches, at the least.
+pub(super) fn days_back(count: usize, feed: BarFeed) -> i64 {
+    let text = duration(Timeframe::DAY_1, count, feed).to_string();
+    let (number, unit) = text.split_once(' ').unwrap_or_default();
+    let number: i64 = number.parse().unwrap_or(0);
+    number * if unit == "Y" { 365 } else { 1 }
 }
 
 fn duration(
@@ -538,6 +556,11 @@ fn duration(
         // A shorter duration would look like the start of history after filtering.
         BarFeed::Extended | BarFeed::Overnight => 16 * 3600,
     };
+    sessions(seconds, session)
+}
+
+/// The days that hold `seconds` of trading in sessions of `session` seconds.
+fn sessions(seconds: u64, session: u64) -> ibapi::market_data::historical::Duration {
     let days = seconds.div_ceil(session);
     // Up to five half days in a year and a quarter, and today, which may have just begun.
     let days = days + 2 + days / 40;
@@ -598,7 +621,9 @@ fn newest(
     match ask(gateway, request, size, contract, live_key) {
         // A program that will not answer just now leaves the chart the bars it has, and is asked
         // again after as long a silence.
-        Err(Error::Refused { .. } | Error::TimedOut) if live.usable_for(request.count) => {
+        Err(Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost)
+            if live.usable_for(request.count) =>
+        {
             *lock(&live.heard) = Instant::now();
             gateway.meter.reused();
             Ok(live.newest(request.count))
@@ -891,7 +916,7 @@ fn blank_end_history(
         |urgency| turn(gateway, request, Kind::History, urgency),
         |rows| rows.partition_point(visible) >= request.count,
         |count, _slot| {
-            let (data, _guard) = gateway.dispatch(Kind::History, |client| {
+            let (page, _guard) = gateway.dispatch(Kind::History, |client| {
                 client
                     .historical_data(contract, size)
                     .duration(duration_for(
@@ -902,9 +927,9 @@ fn blank_end_history(
                     ))
                     .what_to_show(what)
                     .trading_hours(hours)
-                    .fetch()
+                    .subscribe()
             })?;
-            Ok(data.bars.iter().filter_map(bar).collect())
+            whole_page(gateway, request, &page)
         },
     )?;
     // Rows are ordered by the port. Remove only the right edge that has
@@ -927,15 +952,8 @@ fn older(
         .ok_or_else(|| Error::Malformed("a dated page needs its end".into()))?;
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
-    #[cfg(test)]
-    let asked = Instant::now();
-    enum Page {
-        Whole(ibapi::market_data::historical::HistoricalData),
-        /// Read here: the client's own download gives up before the overnight venue answers.
-        Coming(Box<ibapi::client::blocking::Subscription<HistoricalDataFrame>>),
-    }
-    let answer = gateway.dispatch(Kind::History, |client| {
-        let page = client
+    let (page, _count) = gateway.dispatch(Kind::History, |client| {
+        client
             .historical_data(contract, size)
             .duration(duration_for(
                 request.ticker,
@@ -945,38 +963,22 @@ fn older(
             ))
             .ending(end)
             .what_to_show(what_to_show(request.ticker))
-            .trading_hours(trading_hours_for(request.ticker, request.feed));
-        if request.feed == BarFeed::Overnight {
-            page.subscribe().map(Box::new).map(Page::Coming)
-        } else {
-            page.fetch().map(Page::Whole)
-        }
-    });
-    match &answer {
-        Ok((Page::Whole(_), _)) => note_answer(gateway, request, true),
-        Err(Error::TimedOut) => note_answer(gateway, request, false),
-        _ => {}
-    }
-    #[cfg(test)]
-    super::pacing::trace(
-        if answer.is_ok() {
-            "page answered"
-        } else {
-            "page FAILED"
-        },
-        request,
-        asked.elapsed(),
-    );
-    let (page, _count) = answer?;
-    let bars = match page {
-        Page::Whole(data) => data.bars,
-        Page::Coming(subscription) => {
-            let bars = first_bars(gateway, request, &subscription)?;
-            // Its last frame, without which leaving would cancel a finished request.
-            let _ = subscription.next_timeout(Duration::from_secs(2));
-            bars
-        }
-    };
+            .trading_hours(trading_hours_for(request.ticker, request.feed))
+            .subscribe()
+    })?;
+    whole_page(gateway, request, &page)
+}
+
+/// The bars of a dated page. The client's own download would send the request again by itself after
+/// a lost connection, past the queue and its pauses, and gives up before the overnight venue answers.
+fn whole_page(
+    gateway: &TwsGateway,
+    request: &BarsRequest<'_>,
+    page: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
+) -> Result<Vec<Bar>, Error> {
+    let bars = first_bars(gateway, request, page)?;
+    // Its last frame, without which leaving would cancel a finished request.
+    let _ = page.next_timeout(Duration::from_secs(2));
     Ok(bars.iter().filter_map(bar).collect())
 }
 
@@ -1020,6 +1022,26 @@ mod tests {
         assert!(!visible(friday_close - 1, false));
         assert!(visible(friday_close, false));
         assert!(visible(friday_close - 1, true));
+    }
+
+    #[test]
+    fn a_shorter_session_is_asked_for_more_days() {
+        for (ticker, session, bars) in [
+            ("2330@TWSE.TWD.12345", 270, 2_000),
+            ("700@SEHK.HKD.12345", 330, 2_000),
+            ("AAPL", 390, 4_000),
+        ] {
+            for length in [
+                Timeframe::MINUTE_1,
+                Timeframe::MINUTE_5,
+                Timeframe::MINUTE_30,
+            ] {
+                let text = duration_for(ticker, length, bars, BarFeed::Regular).to_string();
+                let days: i64 = text.strip_suffix(" D").unwrap().parse().unwrap();
+                let per_day = session * 60_000 / length.nominal_ms();
+                assert!(days * per_day >= bars as i64, "{ticker} {text}");
+            }
+        }
     }
 
     #[test]

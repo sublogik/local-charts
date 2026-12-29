@@ -32,6 +32,8 @@ const LONG_SESSION: usize = 5_000;
 /// The same of regular sessions. The program is asked for whole days and at most a year of them,
 /// which holds this many half hours. A page it cut short would read as the start of the history.
 const REGULAR_SESSION: usize = 4_000;
+/// New York's regular session. A shorter one fills fewer of the days asked for.
+const NEW_YORK_SESSION_MS: i64 = 390 * 60_000;
 /// The most base candles read as a stream the program keeps current. More are read as dated pages,
 /// which a chart's studies share.
 const STREAMED: usize = 2_500;
@@ -67,6 +69,9 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
         market_plan(symbol, timeframe)
     }
 
+    /// Interactive Brokers can take very long over the years before a stock was listed, or never
+    /// answer for them. Shorter pages still get what there is. This is the one place that asks
+    /// again: a page that failed costs one more request, unless that one is answered.
     fn page(
         &self,
         id: &str,
@@ -74,6 +79,56 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
         limit: usize,
         before: Option<i64>,
     ) -> Result<Vec<Kline>, ProviderError> {
+        // A continuous future has no dated pages.
+        let splits = PAGE != MOST_CANDLES && limit > STEP;
+        let now = self.venue.clock.now_ms();
+        if !splits || !self.venue.reads_in_steps(id, base, now) {
+            match self.read(id, base, limit, before) {
+                Err(Failure::Length(_)) if splits => self.venue.read_in_steps(id, base, now),
+                answer => return answer.map_err(Failure::into_error),
+            }
+        }
+        let steps = Paging {
+            page: STEP,
+            ..Self::PAGING
+        };
+        steps.back(0, before.unwrap_or(now + 1), limit, |after, wanted| {
+            self.read(id, base, wanted, Some(after))
+                .map_err(Failure::into_error)
+        })
+    }
+}
+
+/// Why a page was not read.
+enum Failure {
+    /// The day feed did not answer it, or refused it for how far back it reaches.
+    Length(ProviderError),
+    Other(ProviderError),
+}
+
+impl Failure {
+    fn into_error(self) -> ProviderError {
+        match self {
+            Self::Length(error) | Self::Other(error) => error,
+        }
+    }
+}
+
+impl From<ProviderError> for Failure {
+    fn from(error: ProviderError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl<const PAGE: usize> Session<'_, PAGE> {
+    /// A page as one request, and one more for the nights of a day of all hours.
+    fn read(
+        &self,
+        id: &str,
+        base: Timeframe,
+        limit: usize,
+        before: Option<i64>,
+    ) -> Result<Vec<Kline>, Failure> {
         let ticker = wire::ticker(id);
         let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
@@ -123,7 +178,10 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
             Err(error) if hours == SessionMode::Hours24 && is_no_data(&error) => Vec::new(),
             // Nothing before what was held: the start of the history, not a failure.
             Err(error) if before.is_some() && is_no_data(&error) => return Ok(Vec::new()),
-            Err(error) => return Err(provider_error(error)),
+            Err(error) if error.is_for_its_length() => {
+                return Err(Failure::Length(provider_error(error)));
+            }
+            Err(error) => return Err(provider_error(error).into()),
         };
         // The additional venue can include weekend trading as well as the 20:00 ET
         // gap in SMART. Keep only the chart's trading days. In overlapping history
@@ -144,9 +202,10 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
                             return Err(ProviderError::new(
                                 DataSource::Ibkr,
                                 ErrorKind::OvernightUnavailable,
-                            ));
+                            )
+                            .into());
                         }
-                        _ => return Err(error),
+                        _ => return Err(error.into()),
                     }
                 }
             }
@@ -168,7 +227,7 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
         if let Some(before) = before {
             candles.retain(|candle| candle.open_time < before);
         } else if hours == SessionMode::Hours24 && candles.is_empty() {
-            return Err(ProviderError::new(DataSource::Ibkr, ErrorKind::NoData));
+            return Err(ProviderError::new(DataSource::Ibkr, ErrorKind::NoData).into());
         }
         candles.drain(..candles.len().saturating_sub(limit));
         Ok(candles)
@@ -260,13 +319,12 @@ impl CandleSource for Ibkr {
         }
         let plan = market_plan(&symbol, request.timeframe)?;
         let wanted = plan.base_count(request.span.count());
-        let series = (symbol.as_str().to_owned(), plan.base());
         // The newest of a day of all hours begins in the evening before it, which only the stream is
         // known to show.
         let streamed_day = hours == SessionMode::ExtendedDays
             && matches!(request.span, Span::Latest(_))
             && plan.base() == Timeframe::DAY_1;
-        if wanted > STEP && !streamed_day && !self.reads_in_steps(&series, now) {
+        if wanted > STEP && !streamed_day {
             let paged = CandleRequest {
                 span: match request.span {
                     Span::Latest(max) if wanted > STREAMED => Span::Between {
@@ -278,11 +336,30 @@ impl CandleSource for Ibkr {
                 },
                 ..request
             };
-            let regular = hours.is_regular()
-                || local_charts_market_core::market::ibkr_listing::parse(symbol.as_str()).is_some();
-            let read = if plan.base() == Timeframe::DAY_1 {
-                kline_endpoint::candles(&Session::<DAYS> { venue: self, hours }, now, &paged)
-            } else if regular {
+            let listing = local_charts_market_core::market::ibkr_listing::parse(symbol.as_str());
+            // Counted from New York's session, a year of a shorter one would come short of a page
+            // and read as the start of the history.
+            let short = listing.is_some_and(|listing| {
+                listing.schedule().is_some_and(|schedule| {
+                    let week = schedule.open_week();
+                    week.ms < week.days * NEW_YORK_SESSION_MS
+                })
+            });
+            if plan.base() == Timeframe::DAY_1 {
+                return kline_endpoint::candles(
+                    &Session::<DAYS> { venue: self, hours },
+                    now,
+                    &paged,
+                );
+            }
+            if short {
+                return kline_endpoint::candles(
+                    &Session::<STEP> { venue: self, hours },
+                    now,
+                    &paged,
+                );
+            }
+            return if hours.is_regular() || listing.is_some() {
                 kline_endpoint::candles(
                     &Session::<REGULAR_SESSION> { venue: self, hours },
                     now,
@@ -295,32 +372,29 @@ impl CandleSource for Ibkr {
                     &paged,
                 )
             };
-            match read {
-                // Interactive Brokers can take very long over the years before a stock was listed,
-                // or never answer for them. Shorter pages still get what there is.
-                Err(error)
-                    if matches!(
-                        error.kind,
-                        ErrorKind::Interrupted | ErrorKind::Refused(_) | ErrorKind::Malformed(_)
-                    ) =>
-                {
-                    self.read_in_steps(series, now);
-                }
-                answer => return answer,
-            }
         }
         kline_endpoint::candles(&Session::<STEP> { venue: self, hours }, now, &request)
     }
 }
 
 impl Ibkr {
-    fn reads_in_steps(&self, series: &(String, Timeframe), now: i64) -> bool {
+    /// Whether a long page of `timeframe` failed for its length a short while ago: a chart that
+    /// wants any older candles then does better with a short one.
+    pub fn answers_short_pages(&self, symbol: &VenueSymbol, timeframe: Timeframe) -> bool {
+        let symbol = symbol.clone().for_timeframe(timeframe);
+        market_plan(&symbol, timeframe).is_ok_and(|plan| {
+            self.reads_in_steps(symbol.as_str(), plan.base(), self.clock.now_ms())
+        })
+    }
+
+    fn reads_in_steps(&self, id: &str, base: Timeframe, now: i64) -> bool {
         lock(&self.in_steps)
-            .get(series)
+            .get(&(id.to_owned(), base))
             .is_some_and(|since| (0..STEPS_FOR_MS).contains(&(now - since)))
     }
 
-    fn read_in_steps(&self, series: (String, Timeframe), now: i64) {
+    fn read_in_steps(&self, id: &str, base: Timeframe, now: i64) {
+        let series = (id.to_owned(), base);
         let mut in_steps = lock(&self.in_steps);
         in_steps.retain(|_, since| (0..STEPS_FOR_MS).contains(&(now - *since)));
         in_steps.insert(series, now);

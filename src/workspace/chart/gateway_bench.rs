@@ -9,8 +9,10 @@
 //! run needs a process of its own.
 //!
 //! `LC_SET=averages` opens intraday charts with nothing but the daily, weekly and monthly SMAs and
-//! the three EMAs, and tells when each has its longest average on the newest bar. `LC_SESSION`
-//! (`extended`) replaces the desk's 24 hours. `LC_WATCH` (seconds) goes on watching a phase that is
+//! the three EMAs, and tells when each has its longest average on the newest bar.
+//! `LC_SET=stress` opens ten charts of one symbol with five scripts each that read the same
+//! `request.security` series, whose answers arrive together. `LC_SESSION` (`extended`) replaces the
+//! desk's 24 hours. `LC_WATCH` (seconds) goes on watching a phase that is
 //! complete, for what is asked again later.
 use super::Chart;
 use crate::host::pine::chart::{ChartFrame, ChartRuns, Series};
@@ -80,7 +82,7 @@ fn is_set(name: &str, value: &str) -> bool {
 }
 
 fn timeframes() -> &'static [Timeframe; 10] {
-    if is_set("LC_SET", "averages") {
+    if is_set("LC_SET", "averages") || is_set("LC_SET", "stress") {
         &INTRADAY
     } else {
         &DESK
@@ -124,7 +126,24 @@ impl Desk {
         });
         let mut workspace = empty_workspace(1);
         for (index, timeframe) in timeframes().iter().take(charts).enumerate() {
-            let mut saved = ib_desk::chart(index as u64 + 1, NAMES[index].into(), *timeframe, 200);
+            let stress = is_set("LC_SET", "stress");
+            let name = NAMES[if stress { 0 } else { index }];
+            let mut saved = ib_desk::chart(index as u64 + 1, name.into(), *timeframe, 200);
+            if stress {
+                saved.pine_instances.truncate(5);
+                assert_eq!(saved.pine_instances.len(), 5);
+                for (script, study) in saved.pine_instances.iter_mut().enumerate() {
+                    study.script_id = None;
+                    study.inputs.clear();
+                    study.style_overrides.clear();
+                    study.visible = true;
+                    study.source = format!(
+                        "//@version=6\nindicator(\"Same series {script}\", overlay = true)\nplot(request.security(syminfo.tickerid, \"30\", ta.sma(close, {})))\n",
+                        5 + script
+                    )
+                    .into();
+                }
+            }
             if is_set("LC_SET", "averages") {
                 saved
                     .pine_instances
@@ -556,4 +575,8 @@ fn open_a_desk_over_the_fake_gateway() {
         desk.digest(until as i64);
     }
     eprintln!("[activity] {:?}", crate::service::ibkr::activity());
+    eprintln!(
+        "[computing] at once at the most: 4 started and {} more after a wait",
+        crate::service::work_queue::MOST_OVER.load(std::sync::atomic::Ordering::Relaxed)
+    );
 }

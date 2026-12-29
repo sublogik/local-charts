@@ -985,6 +985,71 @@ fn years_of_days_are_one_request_and_steps_after_one_that_never_answers() {
 }
 
 #[test]
+fn one_failed_page_costs_at_most_one_more_request() {
+    let refused = |code, message: &str| Error::Refused {
+        code,
+        message: message.to_owned(),
+    };
+    let asked = |session, first: Error, second: Option<Error>| {
+        let rig = Rig::new();
+        rig.gateway.fail_bars(first);
+        // Never read, unless another request is made.
+        for _ in 0..4 {
+            match &second {
+                Some(error) => rig.gateway.fail_bars(error.clone()),
+                None => rig.gateway.answer_bars(Vec::new()),
+            };
+        }
+        let market = symbol("AAPL").in_session(session);
+        let page = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 5_000);
+        let _ = venue(&rig).fetch_candles(&page);
+        counts(&rig)
+    };
+    let regular = SessionMode::Regular;
+    let too_long = || {
+        refused(
+            162,
+            "Historical Market Data Service error message:Time length exceed max.",
+        )
+    };
+    for error in [
+        refused(
+            162,
+            "Trading TWS session is connected from a different IP address",
+        ),
+        refused(
+            322,
+            "Only 50 simultaneous API historical data requests can be made",
+        ),
+        Error::Malformed("1970".into()),
+        Error::NotRunning(String::new()),
+        Error::Disconnected,
+    ] {
+        assert_eq!(asked(regular, error.clone(), None), [4_000], "{error:?}");
+    }
+    // What a shorter page can help.
+    for error in [Error::TimedOut, too_long()] {
+        assert_eq!(asked(regular, error.clone(), None), [4_000, 2_000]);
+        assert_eq!(asked(regular, error, Some(Error::TimedOut)), [4_000, 2_000]);
+    }
+}
+
+#[test]
+fn a_night_that_does_not_answer_has_no_shorter_day_read_in_its_place() {
+    let rig = Rig::new();
+    rig.gateway
+        .answer_bars(minute_bars(OPEN - 60 * MINUTE, 5, 10))
+        .fail_bars(Error::TimedOut)
+        .answer_bars(Vec::new())
+        .answer_bars(Vec::new());
+    let market = symbol("AAPL").in_session(SessionMode::Hours24);
+    let page = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 5_000);
+    let error = venue(&rig).fetch_candles(&page).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Interrupted);
+    assert_eq!(counts(&rig), [5_000, 5_000]);
+}
+
+#[test]
 fn a_pacing_refusal_is_not_answered_with_another_request() {
     let rig = Rig::new();
     rig.gateway.fail_bars(Error::Refused {

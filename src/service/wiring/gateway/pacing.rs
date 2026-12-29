@@ -49,11 +49,11 @@ const REPEAT_SPACING: Duration = Duration::from_millis(450);
 /// studies time to coalesce their largest windows before sending a request.
 const PAGE_SPACING: Duration = Duration::from_millis(100);
 
-/// The most history requests open at once, kept streams included, of the 50 documented.
-const OPEN: usize = 40;
-/// Of those, how many are never taken by kept streams, so that a page can always be asked for.
-const OPEN_FOR_PAGES: usize = 8;
-/// Of those, how many only what a person waits to see may use.
+/// How many history requests may be open beside the kept streams, so that a page can always be
+/// asked for. With the 40 streams kept at most that is 46 of the 50 documented: 4 are left to
+/// other programs, or more when lines are reserved for them.
+const OPEN_FOR_PAGES: usize = 6;
+/// Of all that may be open, how many only what a person waits to see may use.
 const OPEN_RESERVED: usize = 4;
 
 /// How many live prices may be held open when `reserved_lines` are left to another app on the
@@ -64,12 +64,12 @@ pub(super) fn line_limit(reserved_lines: usize) -> usize {
 
 /// How many requests may be open when `reserved_lines` are left to another app on the account.
 pub(super) fn open_limit(reserved_lines: usize) -> usize {
-    OPEN.saturating_sub(reserved_lines / 2).clamp(18, OPEN)
+    kept_limit(reserved_lines) + OPEN_FOR_PAGES
 }
 
-/// How many of them may be kept streams.
+/// How many of them may be kept streams: as many as live prices.
 pub(super) fn kept_limit(reserved_lines: usize) -> usize {
-    open_limit(reserved_lines) - OPEN_FOR_PAGES
+    line_limit(reserved_lines)
 }
 
 /// What a request is, as far as its turn depends on it.
@@ -258,7 +258,8 @@ impl History {
 
     fn slow_down(&mut self, spacing: Duration, from: Instant) {
         self.spacing = self.spacing.max(spacing);
-        self.stepped = Some(from);
+        // Never earlier: trouble during a pause does not count the pause as recovery.
+        self.stepped = Some(self.stepped.map_or(from, |stepped| stepped.max(from)));
         self.refilled = Some(self.refilled.map_or(from, |refilled| refilled.max(from)));
     }
 
@@ -275,6 +276,15 @@ impl History {
         self.paused_until = Some(until);
         self.refilled = None;
         self.slow_down((SLOW_SPACING * doubled).min(SLOWEST_SPACING), until);
+        until
+    }
+
+    /// The program takes no more messages of any kind for now. The whole pause counts from here,
+    /// also when history is already paused.
+    fn overloaded(&mut self, now: Instant) -> Instant {
+        let until = self.refused(now).max(now + PAUSE);
+        self.paused_until = Some(until);
+        self.slow_down(self.spacing, until);
         until
     }
 
@@ -378,6 +388,13 @@ impl Pacing {
         until
     }
 
+    /// The same after the program said that it is sent too many messages.
+    pub(super) fn overloaded(&self) -> Instant {
+        let until = lock(&self.0.history).overloaded(Instant::now());
+        self.0.changed.notify_all();
+        until
+    }
+
     /// A slot out of turn. Every later request goes at once too: for tests of what is answered.
     #[cfg(test)]
     pub(super) fn unpaced(&self) -> Slot {
@@ -419,6 +436,7 @@ pub(super) fn trace(
 #[cfg(test)]
 mod tests {
     use super::*;
+    const OPEN: usize = 46;
     const DAILY: Timeframe = Timeframe::DAY_1;
     const MS: Duration = Duration::from_millis(1);
 
@@ -619,9 +637,10 @@ mod tests {
 
     #[test]
     fn open_requests_stay_under_the_cap_and_the_last_ones_are_kept_for_charts() {
-        assert_eq!((open_limit(0), kept_limit(0)), (40, 32));
-        assert_eq!((open_limit(20), kept_limit(20)), (30, 22));
-        assert_eq!((open_limit(500), kept_limit(500)), (18, 10));
+        assert_eq!((open_limit(0), kept_limit(0)), (OPEN, 40));
+        assert_eq!((open_limit(20), kept_limit(20)), (36, 30));
+        assert_eq!((open_limit(50), kept_limit(50)), (21, 15));
+        assert_eq!((open_limit(500), kept_limit(500)), (16, 10));
         assert_eq!([0, 50, 200].map(line_limit), [40, 15, 10]);
         let mut pace = History::default();
         let mut at = Instant::now();
@@ -642,6 +661,31 @@ mod tests {
         assert!(!turn(&mut pace, Urgency::Shown));
         pace.open -= 1;
         assert!(turn(&mut pace, Urgency::Shown));
+        // Every stream that is kept leaves room for the least urgent page.
+        pace.open = kept_limit(0);
+        assert!(turn(&mut pace, Urgency::Background));
+    }
+
+    #[test]
+    fn too_many_messages_pause_for_the_whole_time_and_silence_meanwhile_shortens_nothing() {
+        let start = Instant::now();
+        let mut pace = History::default();
+        let first = pace.refused(start);
+        let late = first - MS * 100;
+        assert_eq!(pace.overloaded(late), late + PAUSE);
+        assert_eq!(pace.paused_until, Some(late + PAUSE));
+
+        let mut pace = History::default();
+        let mut now = start;
+        for _ in 0..4 {
+            now = pace.refused(now) + MS;
+        }
+        let until = pace.paused_until.unwrap();
+        for ticker in ["A", "B", "C"] {
+            pace.unanswered(ticker, until - PAUSE * 3);
+        }
+        pace.recover(until);
+        assert_eq!(pace.spacing, SLOWEST_SPACING);
     }
 
     #[test]

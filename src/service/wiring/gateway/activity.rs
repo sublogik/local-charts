@@ -1,7 +1,7 @@
 //! Process-local Gateway activity. This counts calls from this adapter, never
 //! positions, symbols, another application, Gateway RAM or billable lines.
 use super::pacing::Pacing;
-use local_charts_market::ports::gateway::Error;
+use local_charts_market::ports::gateway::{Error, is_history_pacing};
 use local_charts_market_core::lock::lock;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -136,20 +136,21 @@ impl Meter {
 
     /// A permission failure for one symbol must not block unrelated markets.
     /// Only pace/line refusals pause other calls. A historical 162 can also
-    /// mean no data or no permission, so the reason matters.
+    /// mean no data or no permission, so the reason matters. Too many open
+    /// history requests are a refusal for pace as well.
     pub(super) fn refused(&self, code: i32, message: String) -> Error {
         let blocked = match code {
             100 => Some(Scope::All),
             101 => Some(Scope::Quotes),
-            162 if message.to_ascii_lowercase().contains("pacing") => Some(Scope::History),
-            _ => None,
+            _ => is_history_pacing(code, &message).then_some(Scope::History),
         };
         let error = Error::Refused { code, message };
         let paused = blocked.map(|scope| {
             let until = match scope {
                 // Lines are freed by whoever holds them, not by time.
                 Scope::Quotes => Instant::now() + LINES_PAUSE,
-                Scope::All | Scope::History => self.pace.refused(),
+                Scope::History => self.pace.refused(),
+                Scope::All => self.pace.overloaded(),
             };
             (until, scope, error.clone())
         });
@@ -210,7 +211,16 @@ mod tests {
             .for_each(|item| item.0 = Instant::now());
         assert!(log.check(Kind::History).is_ok());
         assert!(log.check(Kind::Quote).is_ok());
+        log.refused(
+            322,
+            "Only 50 simultaneous API historical data requests".into(),
+        );
+        assert!(log.check(Kind::History).is_err());
+        assert!(log.check(Kind::Quote).is_ok());
+        let asked = Instant::now();
         log.refused(100, "slow down".into());
+        let paused = |state: &State| state.paused.iter().map(|(until, ..)| *until).max();
+        assert!(paused(&lock(&log.state)).unwrap() >= asked + Duration::from_secs(15));
         assert!(log.check(Kind::Scan).is_err());
         assert!(log.check(Kind::Lookup).is_err());
         assert!(log.check(Kind::Live).is_err());

@@ -169,12 +169,40 @@ pub enum Error {
     /// The program refused the request with a code of its own.
     #[error("{message} (code {code})")]
     Refused { code: i32, message: String },
-    /// No answer came in time.
+    /// No answer came in time, though the connection stayed.
     #[error("no answer in time")]
     TimedOut,
+    /// The connection was lost before the answer came. It says nothing about the request.
+    #[error("the connection was lost before the answer")]
+    ConnectionLost,
     /// An answer that is not what the protocol says.
     #[error("{0}")]
     Malformed(String),
+}
+
+impl Error {
+    /// Whether a request that reaches less far back may be answered: this one was refused for its
+    /// length, or not answered at all, as Interactive Brokers does for years before a listing.
+    pub fn is_for_its_length(&self) -> bool {
+        match self {
+            Self::TimedOut => true,
+            Self::Refused { message, .. } => {
+                let said = message.to_lowercase();
+                said.contains("time length exceed")
+                    || (said.contains("duration")
+                        && (said.contains("too long") || said.contains("exceed")))
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Whether a refusal is for how many history requests were sent or are open, not for what this one
+/// asked.
+pub fn is_history_pacing(code: i32, message: &str) -> bool {
+    let said = message.to_lowercase();
+    (code == 162 && said.contains("pacing"))
+        || (said.contains("simultaneous") && said.contains("historical"))
 }
 
 pub trait Gateway: Send + Sync {

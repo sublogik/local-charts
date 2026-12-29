@@ -236,7 +236,7 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   | --- | --- | --- |
   | Bars of 1 minute and longer | [No fixed limit, a soft slowdown, and a disconnect for "too much"](https://interactivebrokers.github.io/tws-api/historical_limitations.html), with no figure | 12 at once, then 10 a second |
   | Bars of 30 seconds and shorter | 60 in 10 minutes, fewer than 6 for a contract in 2 seconds, no identical request within 15 seconds (same page) | Never asked for (`bars::bar_size` refuses them) |
-  | Open history requests | 50 (same page) | 40, kept streams included. Kept streams take 32 at the most. |
+  | Open history requests | 50 (same page) | 46, of which kept streams take 40 at the most, so 4 are left to other programs. Reserving lines for another app lowers both (36 and 30 at 20 lines, 21 and 15 at 50). |
   | Messages of any kind | [Half the market data lines a second: 50 for the usual 100](https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction), for all programs together | 40 a second |
   | One contract | See small bars | 8 in 2 seconds, 5 of them for one interval. The same window waits 450 ms and another page of an interval 100 ms. |
 
@@ -245,11 +245,14 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   automated readers, so its rule was read from a search engine's excerpt: check it in a browser
   before raising a figure.
 - **Order.** The newest candles of charts on screen go first, then their studies and nights, then
-  older candles, then sparklines and scans (`work_queue::Urgency`, set by the worker a job runs on).
+  older candles, then sparklines and scans (`work_queue::Urgency`, set by the worker a job runs on
+  and passed to the threads it starts). Sparklines have three workers of their own, so a long
+  watchlist does not hold up older candles before they reach the queue.
   Four sends of the burst and four open requests are only for the first group. A request moves up a
   group for every five seconds it waits, so none waits for ever. A daily read that several want is as
   urgent as the most urgent of them.
-- **Slowing down.** A pacing refusal (162 with that reason, or 100) stops history for 15 seconds. IBKR
+- **Slowing down.** A pacing refusal (162 with that reason, too many open history requests, or 100)
+  stops history for 15 seconds, and 100 stops everything else as long. IBKR
   publishes no recovery time. Fifteen seconds is the longest of its short windows. After that,
   requests go one at a time at the former rate, one every 450 ms. Each 30 seconds without trouble
   makes that a quarter faster, so the full rate and its burst return after three minutes. Another
@@ -260,22 +263,27 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   older candles holds 5,000 (4,000 in the regular session, where a year of half hours holds little
   more). Weeks and months keep pages of 1,000, which are decades of days. Whole days are asked with
   some to spare, so short pages asked for most days twice. The spare covers half days: a page that
-  comes back short reads as the start of the history. A long page that fails or is not answered is
-  read in steps of 2,000 for the next ten minutes, and a chart then asks for 1,000 candles. IBKR can
-  take very long over the years before a stock was listed, or never answer for them.
+  comes back short reads as the start of the history. An exchange with a shorter session than New
+  York's is asked for more days and keeps pages of 2,000. IBKR can take very long over the years
+  before a stock was listed, or never answer for them. A long page the day feed does not answer
+  while the connection stays, or refuses for its length, is therefore read in steps of 2,000 for the
+  next ten minutes, and a chart then asks for 1,000 candles. Nothing else is asked again: a page that
+  failed costs one more request at the most (`ibkr::klines` decides it, nobody else).
 - **Shared days** (`gateway::daily`). A chart's older days, its studies and the first weekly or monthly
   candles are cut from one read ending now when it reaches far enough. A moment inside a session
   (bar replay) keeps a read of its own, which stops there. Pages of up to 8,192 bars are kept for
   30 seconds, or three minutes for older history, and all of them together never hold more than
-  262,144 bars (16 MB). Larger responses still reach the caller. A market whose history ended inside
-  a page is not asked for more.
+  262,144 bars (16 MB). Larger responses still reach the caller. A market whose first bar comes over a
+  month after the first day asked for is not asked for more. A failure answers only readers that
+  want at least as much: a short read that was made longer for another reader and then not answered
+  is made again as its own length.
 - While prices load, a chart can paint a labelled preview from the last successful load.
   Its key includes host, port, contract, session and interval. Up to 64 previews stay in
   memory. **Keep chart previews on this device** also writes them to the local candle cache
   with a 72-hour display limit. Off-thread reads check the key, bounds and cache generation.
   The preview contains no live quote, volume or study inputs. A normal response replaces it.
 - Charts with live history share **one `keepUpToDate` request per symbol, feed and bar size**
-  (`bars::Live`). The app keeps up to 32 readers by default. Reserving lines for another app
+  (`bars::Live`). The app keeps up to 40 readers by default. Reserving lines for another app
   lowers this cap. A reader expires after 45 seconds without a request. A deeper request can
   replace it. These are local limits. Other applications can consume the same account's capacity.
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it

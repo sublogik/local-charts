@@ -6,8 +6,9 @@ use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::{DataSource, Timeframe};
+use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -29,37 +30,96 @@ enum End {
 struct Page {
     arrived: Instant,
     count: usize,
-    rows: Result<Vec<Bar>, Error>,
-}
-struct Slot {
-    opened: Instant,
-    // A request that is waiting for the broker's pacing window can still
-    // grow to serve a longer study. Never hold the slots map while waiting.
-    wanted: AtomicUsize,
-    /// The most urgent of those who wait for it, whoever asked first.
-    urgency: AtomicU8,
-    /// How many bars `answer` holds.
-    held: AtomicUsize,
-    answer: Mutex<Option<Page>>,
+    /// The first moment asked for, where that is known.
+    from_ms: Option<i64>,
+    rows: Vec<Bar>,
 }
 
-impl Slot {
-    fn urgency(&self) -> Urgency {
-        const ORDER: [Urgency; 4] = [
-            Urgency::Shown,
-            Urgency::Study,
-            Urgency::Older,
-            Urgency::Background,
-        ];
-        ORDER[usize::from(self.urgency.load(Ordering::Relaxed)).min(3)]
+/// A read that failed. It says nothing to a reader who asks for less.
+struct Failed {
+    at: Instant,
+    count: usize,
+    reason: Error,
+}
+
+#[derive(Default)]
+struct Answer {
+    page: Option<Page>,
+    /// The last failure of a longer read than `page`, or since it.
+    failed: Option<Failed>,
+}
+
+/// One who waits for a slot's page or reads it.
+struct Reader {
+    id: u64,
+    urgency: Urgency,
+    /// How many bars it asked for, unless its answer is too long to share.
+    count: Option<usize>,
+}
+
+struct Slot {
+    opened: Instant,
+    /// A request that is waiting for the broker's pacing window can still
+    /// grow to serve a longer study, and is as urgent as the most urgent of
+    /// those who wait. Never hold the slots map while waiting.
+    readers: Mutex<(u64, Vec<Reader>)>,
+    /// How many bars `answer` holds.
+    held: AtomicUsize,
+    answer: Mutex<Answer>,
+}
+
+/// Takes its reader off the slot however the read ends.
+struct Reading<'a>(&'a Slot, u64);
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.readers).1.retain(|reader| reader.id != self.1);
     }
 }
 
+impl Slot {
+    fn join(&self, count: usize) -> Reading<'_> {
+        let mut readers = lock(&self.readers);
+        readers.0 += 1;
+        let id = readers.0;
+        readers.1.push(Reader {
+            id,
+            urgency: work_queue::urgency(),
+            // A caller requesting more than the per-page memory limit needs its
+            // own response. Promoting another read to it would only duplicate it.
+            count: (count <= MAX_STORED).then_some(count),
+        });
+        Reading(self, id)
+    }
+
+    fn urgency(&self) -> Urgency {
+        let readers = lock(&self.readers);
+        let most = readers.1.iter().map(|reader| reader.urgency).min();
+        most.unwrap_or(Urgency::Background)
+    }
+
+    /// The most bars anyone here asks for, of those `failed` does not already answer.
+    fn wanted(&self, failed: Option<&Failed>) -> usize {
+        let counts = lock(&self.readers);
+        let asked = counts.1.iter().filter_map(|reader| reader.count);
+        asked
+            .filter(|count| failed.is_none_or(|failed| *count < failed.count))
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+/// Longer than any market stays shut.
+const LONGEST_SHUT: i64 = 30 * DAY;
+
 impl Page {
-    /// Whether the market has no bars before the first: far fewer came than were asked for. A few
-    /// less can be the holidays of an exchange that shuts more often than New York's.
-    fn reaches_the_start(&self, bars: &[Bar]) -> bool {
-        bars.len() + self.count / 10 < self.count
+    /// Whether the market has no bars before the first: it comes much later than the first day
+    /// asked for. How many bars came does not tell: a market can have been halted for a year.
+    fn reaches_the_start(&self, grid: Grid) -> bool {
+        let first = self.rows.first().and_then(|bar| bar.stamp.open_ms(grid));
+        first
+            .zip(self.from_ms)
+            .is_some_and(|(first, from)| first - from > LONGEST_SHUT)
     }
 }
 
@@ -97,8 +157,7 @@ impl Default for Slot {
     fn default() -> Self {
         Self {
             opened: Instant::now(),
-            wanted: AtomicUsize::new(0),
-            urgency: AtomicU8::new(u8::MAX),
+            readers: Mutex::default(),
             held: AtomicUsize::new(0),
             answer: Mutex::default(),
         }
@@ -137,7 +196,8 @@ impl Pages {
     }
 
     /// `reserve` waits for the request's turn, as urgent as its argument says at the time, and
-    /// `fetch` makes it.
+    /// `fetch` makes it. A read made longer for another reader, and failed for its length, is made
+    /// once more as long as this one asked.
     ///
     /// A continuous reader estimates a wider window to reach a date in
     /// the past. If the cache already holds enough *traded* bars at that
@@ -146,9 +206,9 @@ impl Pages {
         &self,
         request: &BarsRequest<'_>,
         now: i64,
-        reserve: impl FnOnce(&dyn Fn() -> Urgency) -> Result<T, Error>,
+        reserve: impl Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
         covers: impl FnOnce(&[Bar]) -> bool,
-        fetch: impl FnOnce(usize, T) -> Result<Vec<Bar>, Error>,
+        fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
     ) -> Result<Vec<Bar>, Error> {
         let BarsRequest {
             ticker,
@@ -198,63 +258,77 @@ impl Pages {
         };
         // Hold only the lock for this symbol and end. The connection lock can
         // invalidate the entire map while a worker is still on the wire.
-        // A caller requesting more than the per-page memory limit needs its
-        // own response. Promoting another read to it would only duplicate it.
-        if count <= MAX_STORED {
-            slot.wanted.fetch_max(count, Ordering::Relaxed);
-        }
-        slot.urgency
-            .fetch_min(work_queue::urgency() as u8, Ordering::Relaxed);
+        let came = Instant::now();
+        let _reading = slot.join(count);
         let mut answer = lock(&slot.answer);
-        // Again, as the read just waited for forgot it.
-        slot.urgency
-            .fetch_min(work_queue::urgency() as u8, Ordering::Relaxed);
-        if let Some(page) = answer.as_ref() {
-            let elapsed = page.arrived.elapsed();
-            match &page.rows {
-                Ok(bars)
-                    if elapsed < ttl
-                        && (page.count >= count
-                            || bars.len() >= count
-                            || (length == Timeframe::DAY_1 && page.reaches_the_start(bars))
-                            || covers(bars)) =>
-                {
-                    // A hit never leaves a large speculative request behind.
-                    let _ = slot.wanted.compare_exchange(
-                        count,
-                        0,
-                        Ordering::Relaxed,
-                        Ordering::Relaxed,
-                    );
-                    let len = bars
-                        .partition_point(|b| b.stamp.open_ms(grid).is_some_and(|open| open < end));
-                    return Ok(bars[len.saturating_sub(count)..len].to_vec());
-                }
-                Err(reason) if elapsed < Duration::from_secs(3) => return Err(reason.clone()),
-                _ => {}
-            }
+        if let Some(page) = &answer.page
+            && page.arrived.elapsed() < ttl
+            && (page.count >= count
+                || page.rows.len() >= count
+                || (length == Timeframe::DAY_1 && page.reaches_the_start(grid))
+                || covers(&page.rows))
+        {
+            let bars = &page.rows;
+            let len =
+                bars.partition_point(|b| b.stamp.open_ms(grid).is_some_and(|open| open < end));
+            return Ok(bars[len.saturating_sub(count)..len].to_vec());
         }
-        let mut requested = count;
-        let mut rows = reserve(&|| slot.urgency()).and_then(|turn| {
-            // Decide the duration only once IBKR is ready. If a new, longer
-            // reader arrives later, it checks the actual coverage when we finish.
-            requested = slot.wanted.swap(0, Ordering::Relaxed).max(count);
-            fetch(requested, turn)
-        });
-        slot.urgency.store(u8::MAX, Ordering::Relaxed);
+        if let Some(failed) = &answer.failed
+            && count >= failed.count
+            && (failed.at >= came || failed.at.elapsed() < Duration::from_secs(3))
+        {
+            return Err(failed.reason.clone());
+        }
+        let mut alone = false;
+        let (requested, mut rows) = loop {
+            let requested = Cell::new(count);
+            let rows = reserve(&|| slot.urgency()).and_then(|turn| {
+                // Decide the duration only once IBKR is ready. If a new, longer
+                // reader arrives later, it checks the actual coverage when we finish.
+                if !alone {
+                    requested.set(slot.wanted(answer.failed.as_ref()).max(count));
+                }
+                fetch(requested.get(), turn)
+            });
+            let requested = requested.get();
+            match rows {
+                Ok(rows) => break (requested, rows),
+                Err(reason) => {
+                    alone = true;
+                    let again = requested > count && reason.is_for_its_length();
+                    answer.failed = Some(Failed {
+                        at: Instant::now(),
+                        count: requested,
+                        reason: reason.clone(),
+                    });
+                    if !again {
+                        return Err(reason);
+                    }
+                }
+            }
+        };
+        if answer
+            .failed
+            .as_ref()
+            .is_some_and(|failed| failed.count <= requested)
+        {
+            answer.failed = None;
+        }
         // Preserve order and place a ceiling on retained memory. Larger windows
         // are still returned intact to the caller. Empty answers can be shared.
-        if rows.as_ref().map_or(true, |r| {
-            r.len() <= MAX_STORED
-                && r.iter().all(|b| b.stamp.open_ms(grid).is_some())
-                && r.windows(2)
-                    .all(|p| p[0].stamp.open_ms(grid) < p[1].stamp.open_ms(grid))
-        }) {
-            slot.held
-                .store(rows.as_ref().map_or(0, Vec::len), Ordering::Relaxed);
-            *answer = Some(Page {
+        if rows.len() <= MAX_STORED
+            && rows.iter().all(|b| b.stamp.open_ms(grid).is_some())
+            && rows
+                .windows(2)
+                .all(|p| p[0].stamp.open_ms(grid) < p[1].stamp.open_ms(grid))
+        {
+            slot.held.store(rows.len(), Ordering::Relaxed);
+            answer.page = Some(Page {
                 arrived: Instant::now(),
                 count: requested,
+                from_ms: (length == Timeframe::DAY_1).then(|| {
+                    end.saturating_sub(super::bars::days_back(requested, feed).saturating_mul(DAY))
+                }),
                 rows: rows.clone(),
             });
             drop(answer);
@@ -262,11 +336,9 @@ impl Pages {
         }
         // A wider answer belongs to the cache. Each reader gets only its
         // own trailing window, with the same boundary on hits and misses.
-        if let Ok(bars) = &mut rows {
-            bars.retain(|bar| bar.stamp.open_ms(grid).is_some_and(|open| open < end));
-            bars.drain(..bars.len().saturating_sub(count));
-        }
-        rows
+        rows.retain(|bar| bar.stamp.open_ms(grid).is_some_and(|open| open < end));
+        rows.drain(..rows.len().saturating_sub(count));
+        Ok(rows)
     }
 }
 
@@ -282,7 +354,7 @@ mod tests {
             end: i64,
             count: usize,
             now: i64,
-            fetch: impl FnOnce() -> Result<Vec<Bar>, Error>,
+            fetch: impl Fn() -> Result<Vec<Bar>, Error>,
         ) -> Result<Vec<Bar>, Error> {
             self.load(
                 &BarsRequest {
@@ -380,7 +452,7 @@ mod tests {
                                 || {
                                     lock(&pages.slots)
                                         .values()
-                                        .any(|(_, s)| s.wanted.load(Ordering::Relaxed) == 180)
+                                        .any(|(_, s)| s.wanted(None) == 180)
                                 },
                             );
                             Ok(())
@@ -456,27 +528,19 @@ mod tests {
         }
         let held: usize = lock(&pages.slots)
             .values()
-            .map(|(_, slot)| {
-                lock(&slot.answer)
-                    .as_ref()
-                    .unwrap()
-                    .rows
-                    .as_ref()
-                    .unwrap()
-                    .len()
-            })
+            .map(|(_, slot)| lock(&slot.answer).page.as_ref().unwrap().rows.len())
             .sum();
         assert_eq!(held, MAX_BARS);
         assert_eq!(size_of::<Bar>(), 64);
         let refetched = |ticker: &str| {
-            let mut asked = false;
+            let asked = Cell::new(false);
             pages
                 .read(ticker, end, 5, end, || {
-                    asked = true;
+                    asked.set(true);
                     Ok(days(last - 4, last))
                 })
                 .unwrap();
-            asked
+            asked.get()
         };
         assert!(!refetched("S0") && !refetched("S39"));
         assert!(refetched("S1"));
@@ -495,16 +559,110 @@ mod tests {
             .read("NEW", end, 5_000, end, || panic!("asked again"))
             .unwrap();
         assert_eq!(more.len(), 200);
-        // One that is a few days short may only shut more often than New York.
-        assert_eq!(pages.read("KRX", end, 205, end, listed).unwrap().len(), 200);
-        let mut asked = false;
-        pages
-            .read("KRX", end, 400, end, || {
-                asked = true;
-                Ok(days(19_601, 20_000))
-            })
+        // Fewer bars than asked for, from where they were asked: a market halted for a year.
+        let halted = || {
+            let mut rows = days(18_550, 18_800);
+            rows.extend(days(19_400, 20_000));
+            Ok(rows)
+        };
+        assert_eq!(
+            pages.read("HALT", end, 1_000, end, halted).unwrap().len(),
+            852
+        );
+        let longer = pages
+            .read("HALT", end, 5_000, end, || Ok(days(16_000, 20_000)))
             .unwrap();
-        assert!(asked);
+        assert_eq!(longer.len(), 4_001);
+    }
+
+    /// Reads `count` bars on a thread whose longer reader `more` joins it once it is on the wire
+    /// or, with `queued`, before. The longer request is never answered; `counts` are the requests.
+    fn joined(count: usize, more: usize, queued: bool) -> (Vec<usize>, [bool; 2]) {
+        let pages = Pages::default();
+        let end = DAY * 201;
+        let request = |count| BarsRequest {
+            ticker: "NEW",
+            feed: BarFeed::Regular,
+            length: Timeframe::DAY_1,
+            before_ms: Some(end),
+            count,
+        };
+        let counts = Mutex::new(Vec::new());
+        let gate = std::sync::Barrier::new(2);
+        let longer_waits = || {
+            gate.wait();
+            work_queue::wait_until("the longer reader joins", || {
+                let slots = lock(&pages.slots);
+                slots.values().any(|(_, slot)| slot.wanted(None) == more)
+            });
+        };
+        let long = count.max(more).min(5_000);
+        let answer = |count: usize| {
+            lock(&counts).push(count);
+            if count >= long {
+                Err(Error::TimedOut)
+            } else {
+                Ok(series())
+            }
+        };
+        let ended = std::thread::scope(|scope| {
+            let first = scope.spawn(|| {
+                let waited = Cell::new(false);
+                let once = |now: bool| {
+                    if now && !waited.replace(true) {
+                        longer_waits();
+                    }
+                };
+                pages.load(
+                    &request(count),
+                    end,
+                    |_| {
+                        once(queued);
+                        Ok(())
+                    },
+                    |_| false,
+                    |count, ()| {
+                        once(!queued);
+                        answer(count)
+                    },
+                )
+            });
+            gate.wait();
+            let second = pages.load(
+                &request(more),
+                end,
+                |_| Ok(()),
+                |_| false,
+                |count, ()| answer(count),
+            );
+            [first.join().unwrap().is_ok(), second.is_ok()]
+        });
+        // The failure leaves nothing behind that makes a short read long.
+        let after = pages
+            .load(
+                &request(2_000),
+                end,
+                |_| Ok(()),
+                |_| false,
+                |count, ()| answer(count),
+            )
+            .unwrap();
+        assert_eq!(after.len(), 200);
+        (counts.into_inner().unwrap(), ended)
+    }
+
+    #[test]
+    fn a_failed_long_read_fails_nobody_who_asked_for_less_and_is_not_repeated() {
+        // The study's own days still come when the backfill that joined it is never answered.
+        assert_eq!(
+            joined(140, 5_000, true),
+            (vec![5_000, 140, 2_000], [true, false])
+        );
+        // Longer than the one that failed: the same answer, without asking.
+        assert_eq!(
+            joined(5_000, 6_000, false),
+            (vec![5_000, 2_000], [false, false])
+        );
     }
 
     #[test]
