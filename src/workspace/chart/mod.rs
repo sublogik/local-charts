@@ -15,6 +15,7 @@ pub(in crate::workspace) mod price;
 mod scope;
 pub(in crate::workspace) mod session;
 pub(in crate::workspace) mod settings;
+mod settled;
 pub(in crate::workspace) mod snapshot;
 pub(in crate::workspace) mod symbol_picker;
 mod symbol_sync;
@@ -160,6 +161,12 @@ pub(super) struct Chart {
     /// When (epoch ms) the live stream last broke. Only an answer whose request began after that
     /// accounts for what the break missed: the gap stands until one arrives.
     series_gap_since_ms: Option<i64>,
+    /// What is shown of an unstable connection ([`settled`]).
+    marks: settled::Marks,
+    wait: settled::Wait,
+    restores: settled::Restores,
+    /// How many fetches failed in a row.
+    misses: u32,
     /// Whether the provider's latest quote says the market is trading, asked for the sources
     /// that publish no hours ([`market_state`]).
     said_open: bool,
@@ -299,6 +306,10 @@ impl Chart {
             history_pending: false,
             series_publisher: None,
             series_gap_since_ms: None,
+            marks: settled::Marks::default(),
+            wait: settled::Wait::default(),
+            restores: settled::Restores::default(),
+            misses: 0,
             said_open: false,
             live: None,
             live_fold: LiveFold::default(),
@@ -481,6 +492,8 @@ impl Chart {
         self.chart.set_adjusted_history(None, false);
         self.series_publisher = None;
         self.series_gap_since_ms = None;
+        self.marks = settled::Marks::default();
+        self.wait_over();
         self.reload = None;
         self.data_as_of_ms = None;
         self.provided_ms = None;
@@ -493,14 +506,6 @@ impl Chart {
         self.partial = None;
         self.forget_live();
         self.reset_history();
-    }
-
-    /// How long the chart has waited for the first answer to what it shows now, `None` when it is
-    /// not waiting. A refresh is no wait: a market that answered with no candles has answered,
-    /// however often it is asked again. Each request begins a wait of its own, so a change of
-    /// market or timeframe starts afresh.
-    pub(super) fn awaited_for(&self) -> Option<Duration> {
-        (self.loading && self.last_data_ms.is_none()).then(|| self.last_fetch.elapsed())
     }
 
     fn clear_market_data(&mut self) {
@@ -595,6 +600,8 @@ impl Chart {
         }
         self.history_pending = false;
         let reload = self.reload.take();
+        self.reload_sent();
+        self.wait_begins(Instant::now());
         let (sender, receiver) = mpsc::channel();
         let symbol = self.symbol.clone();
         let source = self.source;
@@ -619,11 +626,12 @@ impl Chart {
             } else {
                 None
             };
-        self.chart.opening_preview = if holds_none && reload.is_none() {
-            preview.as_ref().and_then(|key| key.lookup(ctx.into()))
-        } else {
-            None
-        };
+        // One that is shown stays through every attempt until the candles come.
+        if !holds_none {
+            self.chart.opening_preview = None;
+        } else if self.chart.opening_preview.is_none() && reload.is_none() {
+            self.chart.opening_preview = preview.as_ref().and_then(|key| key.lookup(ctx.into()));
+        }
 
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
@@ -752,6 +760,8 @@ impl Chart {
             // requests are rationed it is left alone rather than spending them on retries.
             return if is_rationed(self.source, &self.symbol) {
                 cadence.max(SLOW_RETRY_INTERVAL)
+            } else if self.source == DataSource::Ibkr {
+                self.retry_pause(cadence)
             } else {
                 cadence
             };
@@ -836,7 +846,7 @@ impl Chart {
     /// change. The market and the timeframe are fetched when they change, whatever this says.
     pub(super) fn refresh_due(&self) -> bool {
         if self.reload.is_some() {
-            return self.is_market() && self.inbox.is_none();
+            return self.is_market() && self.inbox.is_none() && self.reload_is_due(Instant::now());
         }
         self.is_market()
             && self.inbox.is_none()
@@ -864,9 +874,8 @@ impl Chart {
                 evaluate_freshness((series, DataSource::Custom), known, now_ms) == Freshness::Stale
             })
         });
-        self.chart.set_stale(
-            stale || (self.source == DataSource::Ibkr && self.series_gap_since_ms.is_some()),
-        );
+        let gap = self.shows_gap(Instant::now());
+        self.chart.set_stale(stale || gap);
     }
 
     /// Whether the user's series on the chart changed since it was last read.
@@ -1035,6 +1044,10 @@ impl Chart {
     }
 
     pub(super) fn receive_fetch(&mut self, timeframe: Timeframe) {
+        self.receive_fetch_at(timeframe, Instant::now());
+    }
+
+    fn receive_fetch_at(&mut self, timeframe: Timeframe, now: Instant) {
         if let Some(preview) = &mut self.chart.opening_preview {
             preview.poll();
         }
@@ -1049,12 +1062,10 @@ impl Chart {
 
         self.loading = false;
         self.inbox = None;
-        // A pause between requests says nothing about the chart: its preview stays until it ends.
-        if !matches!(&result, Err(error) if error.is_rate_limited()) {
-            self.chart.opening_preview = None;
-        }
         match result {
             Ok(fetched) => {
+                self.chart.opening_preview = None;
+                self.wait_over();
                 let fetched_len = fetched.candles.len();
                 let live_open = self.live.and_then(|mark| mark.guard_for(self.last_fetch));
                 let grid = self.grid();
@@ -1129,6 +1140,7 @@ impl Chart {
                     self.reset_history();
                     self.partial = None;
                 }
+                self.wait_failed(&error, now);
                 self.error = Some(error);
             }
         }

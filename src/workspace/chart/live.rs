@@ -31,7 +31,7 @@ impl Chart {
         self.reload = Some(reload);
     }
 
-    fn observe_ibkr(&mut self, link: service::ibkr::ChartLink, now_ms: i64) {
+    pub(super) fn observe_ibkr(&mut self, link: service::ibkr::ChartLink, now_ms: i64) {
         if self.source != DataSource::Ibkr || !self.is_market() {
             return;
         }
@@ -40,6 +40,7 @@ impl Chart {
         } else if let Some(since) = link.restored
             && self.last_fetch < since
         {
+            self.plan_restore(since);
             if !matches!(self.reload, Some(Reload::Manual(_))) {
                 self.request_reload(Reload::Restored(since));
             }
@@ -61,6 +62,7 @@ impl ChartWorkspace {
         let reload = Reload::Manual(Instant::now());
         for chart in &mut self.charts {
             chart.request_reload(reload);
+            chart.retry_asked();
         }
         self.overlay_hub.reload(reload);
         self.say(crate::i18n::tr!("Reloading charts in this tab…"), false);
@@ -474,9 +476,7 @@ impl Chart {
         feed: service::ibkr::LiveFeed,
         now_ms: i64,
     ) {
-        self.chart
-            .set_feed_delay(feed.delayed.then(|| service::ibkr::delay_of(market)));
-        self.chart.set_feed_taken(feed.taken);
+        self.show_feed_marks(market, feed.delayed, feed.taken, Instant::now());
         let continuous = ibkr_listing::parse(market)
             .is_some_and(|listing| listing.kind == ibkr_listing::Kind::ContinuousFuture);
         let holds = if continuous {

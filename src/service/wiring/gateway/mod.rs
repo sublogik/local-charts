@@ -72,6 +72,36 @@ pub fn configure(connection: Connection) -> bool {
     config::set(connection)
 }
 
+/// A connection that is lost within this long of being made is unstable.
+const UNSTABLE: Duration = Duration::from_secs(15);
+
+/// How often in a row a connection was made soon after the one before it.
+#[derive(Default)]
+struct Reconnects {
+    made: Option<Instant>,
+    soon: u32,
+}
+
+impl Reconnects {
+    fn made(&mut self, now: Instant) {
+        let soon = self
+            .made
+            .replace(now)
+            .is_some_and(|last| now.saturating_duration_since(last) < UNSTABLE);
+        self.soon = if soon { self.soon + 1 } else { 0 };
+    }
+
+    /// Whether to leave the program alone for now: it takes connections and drops them again. One
+    /// loss is followed by a new connection at once, more of them by ever longer pauses.
+    fn waits(&self, now: Instant) -> bool {
+        let pause = Duration::from_millis(500) * (1 << self.soon.min(4));
+        self.soon > 0
+            && self
+                .made
+                .is_some_and(|last| now.saturating_duration_since(last) < pause)
+    }
+}
+
 enum Link {
     Idle,
     Up {
@@ -104,6 +134,7 @@ pub struct TwsGateway {
     /// A connection fixed for this gateway, which the setting does not change (tests).
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
+    reconnects: Mutex<Reconnects>,
     watch: recovery::Watch,
     taken: recovery::Taken,
     symbol_search: Mutex<lookup::Search>,
@@ -257,8 +288,13 @@ impl TwsGateway {
             self.reset();
         }
         *link = Some(Link::Idle);
+        if lock(&self.reconnects).waits(Instant::now()) {
+            self.watch.offline();
+            return Err(Error::Disconnected);
+        }
         match connect(&wanted, &self.messages) {
             Ok((client, address)) => {
+                lock(&self.reconnects).made(Instant::now());
                 self.meter.connected();
                 let client = Arc::new(client);
                 let stamp = Stamp::read(&client);
