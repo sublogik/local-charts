@@ -522,6 +522,8 @@ pub struct ChartCard {
     stale: bool,
     /// How late the account gets this market, where the source finds out only by asking.
     feed_delay: Option<std::time::Duration>,
+    /// Another session of the same Interactive Brokers login has the live data.
+    feed_taken: bool,
     /// The bars weighed for the time axis and the labels picked at the zooms seen lately.
     time_axis: std::sync::Mutex<TimeAxisCache>,
     /// The width table of the bars measured last (Volume Candles), shared by every pass that
@@ -735,6 +737,7 @@ impl Default for ChartCard {
             market_volume: true,
             stale: false,
             feed_delay: None,
+            feed_taken: false,
             time_axis: Default::default(),
             width_cache: Default::default(),
             indicator_cache: Default::default(),
@@ -1023,6 +1026,15 @@ impl ChartCard {
 
     pub fn set_feed_delay(&mut self, delay: Option<std::time::Duration>) {
         self.feed_delay = delay;
+    }
+
+    pub fn set_feed_taken(&mut self, taken: bool) {
+        self.feed_taken = taken;
+    }
+
+    /// Whether the chart says that its live data went to another session; a replay shows none.
+    fn shows_taken(&self) -> bool {
+        self.feed_taken && self.series_cutoff.is_none()
     }
 
     pub fn set_stale(&mut self, stale: bool) {

@@ -7,6 +7,7 @@
 //! Only a real-time price is kept. A delayed one belongs to a bar that has already closed.
 
 use super::activity::{Kind, Request};
+use super::recovery::{ASK_TAKEN_AGAIN, COMPETING_SESSION};
 use super::{TwsGateway, bars, lookup};
 use crate::service::notify::Notify;
 use ibapi::client::blocking::Subscription;
@@ -40,6 +41,8 @@ pub(crate) struct LiveFeed {
     pub(crate) price: Option<LivePrice>,
     /// The program sends this market late: the account has no live data for it.
     pub(crate) delayed: bool,
+    /// Another session of the login has the live data now, so none comes here.
+    pub(crate) taken: bool,
 }
 
 /// A price as it arrived.
@@ -111,15 +114,22 @@ pub(super) fn feed(
     if gateway.connected_generation().is_none() {
         return LiveFeed::default();
     }
+    let none = LiveFeed {
+        taken: gateway.taken.is_taken(),
+        ..LiveFeed::default()
+    };
     let mut lines = lock(&gateway.lines.0);
     if let Some(line) = lines.get(ticker) {
         let ended = *lock(&line.ended);
         match ended {
             None => {
                 line.ask(reader, wake);
-                return *lock(&line.feed);
+                return LiveFeed {
+                    taken: none.taken,
+                    ..*lock(&line.feed)
+                };
             }
-            Some((at, true)) if at.elapsed() < RETRY_AFTER => return LiveFeed::default(),
+            Some((at, true)) if at.elapsed() < RETRY_AFTER => return none,
             Some(_) => {}
         }
     }
@@ -131,7 +141,7 @@ pub(super) fn feed(
         .filter(|line| lock(&line.ended).is_none())
         .count();
     if open >= super::pacing::line_limit(super::config::current().reserved_lines()) {
-        return LiveFeed::default();
+        return none;
     }
     let line = Arc::new(Line {
         asked: Mutex::new(Instant::now()),
@@ -151,7 +161,7 @@ pub(super) fn feed(
     if started.is_ok() {
         lines.insert(ticker.to_owned(), line);
     }
-    LiveFeed::default()
+    none
 }
 
 /// Opens the line of `ticker` and reads it until nobody asks for it.
@@ -164,6 +174,7 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
         })?;
     let opened = Instant::now();
     let mut tape = Tape::new(midpoint);
+    let mut taken: Option<Instant> = None;
     while !line.stopped.load(Ordering::Acquire)
         && lock(&line.asked).elapsed() < IDLE
         && opened.elapsed() < FRONT_FOR
@@ -175,6 +186,10 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
                     price,
                     at_ms: (gateway.patience.now_ms)(),
                 });
+                if price.is_some() {
+                    taken = None;
+                    gateway.data_may_be_back(true);
+                }
                 if price.is_some() || tape.delayed != was {
                     {
                         let mut feed = lock(&line.feed);
@@ -191,6 +206,14 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
                 lock(&line.feed).delayed = true;
                 line.tell();
             }
+            // The request stays open, for the prices to resume on. The first is the last there was.
+            Some(Ok(SubscriptionItem::Notice(notice))) if notice.code == COMPETING_SESSION => {
+                tape.begun = false;
+                taken = Some(Instant::now());
+                gateway.taken.note();
+                lock(&line.feed).price = None;
+                line.tell();
+            }
             Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
                 return Err(gateway.meter.refused(notice.code, notice.message));
             }
@@ -201,7 +224,9 @@ fn read(gateway: &TwsGateway, ticker: &str, line: &Line) -> Result<(), Error> {
                     .record(super::wire_error(error, || gateway.address())));
             }
             None if stream.is_terminated() => return Err(Error::Disconnected),
-            None => {}
+            // The next ask opens the line again, which finds out whether the data is still away.
+            None if taken.is_some_and(|since| since.elapsed() >= ASK_TAKEN_AGAIN) => break,
+            None => gateway.data_may_be_back(false),
         }
     }
     Ok(())

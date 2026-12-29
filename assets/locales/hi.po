@@ -31320,3 +31320,11 @@ msgstr "रात के सौदे {date} से गिने जाते �
 msgctxt "trading session"
 msgid "Regular + extended"
 msgstr "नियमित + विस्तारित"
+
+#: src/ui/chart/card/header.rs
+msgid "Live data in use elsewhere"
+msgstr "लाइव डेटा कहीं और इस्तेमाल में"
+
+#: src/ui/chart/card/header.rs
+msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
+msgstr "Interactive Brokers अपना लाइव डेटा आपके लॉगिन से साइन इन किसी दूसरे ऐप को दे रहा है, जैसे TWS, IBKR Desktop या फ़ोन ऐप। कीमतें और इस बीच छूटी कैंडल अपने आप लौट आती हैं।"

@@ -32,6 +32,41 @@ impl Stamp {
     }
 }
 
+/// The program's notice that another session has the account's live data: TWS, IBKR Desktop or the
+/// phone app under the same login. It sends the same during a long internet outage.
+pub(super) const COMPETING_SESSION: i32 = 10197;
+/// How long that notice stands without being repeated. A line that hears nothing after it is opened
+/// again every [`ASK_TAKEN_AGAIN`], which repeats it for as long as it is true, so in a quiet market
+/// no price has to come before the data counts as back.
+const TAKEN_STANDS: Duration = Duration::from_secs(90);
+pub(super) const ASK_TAKEN_AGAIN: Duration = Duration::from_secs(30);
+
+/// When the program last said that another session has the live data, until it has it again.
+#[derive(Default)]
+pub(super) struct Taken(Mutex<Option<Instant>>);
+
+impl Taken {
+    pub(super) fn note(&self) {
+        *lock(&self.0) = Some(Instant::now());
+    }
+
+    pub(super) fn is_taken(&self) -> bool {
+        lock(&self.0).is_some()
+    }
+
+    pub(super) fn forget(&self) {
+        *lock(&self.0) = None;
+    }
+
+    /// Whether the data is back with this: `priced` is that a new live price came, else enough time
+    /// has passed. Only the first to ask is told so.
+    fn ends(&self, priced: bool) -> bool {
+        lock(&self.0)
+            .take_if(|said| priced || said.elapsed() >= TAKEN_STANDS)
+            .is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ChartLink {
     pub(crate) offline: bool,
@@ -119,6 +154,19 @@ impl TwsGateway {
 }
 
 impl TwsGateway {
+    /// After another session had the data: the kept candles miss what traded meanwhile, so every
+    /// chart reads them again, as after a lost connection. The price lines stay, being what said so.
+    pub(super) fn data_may_be_back(&self, priced: bool) {
+        if !self.taken.ends(priced) {
+            return;
+        }
+        self.daily.clear();
+        for (_, live) in lock(&self.live).drain() {
+            live.stop();
+        }
+        self.watch.restored();
+    }
+
     /// A manual refresh requests fresh data. A reader can still be
     /// opening when the key is pressed. Join that opening off the UI
     /// thread before retiring it and never cancel a newer sibling.

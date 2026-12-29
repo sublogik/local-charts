@@ -31148,3 +31148,11 @@ msgstr "夜盤成交自 {date} 起計入。"
 msgctxt "trading session"
 msgid "Regular + extended"
 msgstr "一般 + 盤前盤後"
+
+#: src/ui/chart/card/header.rs
+msgid "Live data in use elsewhere"
+msgstr "即時資料正在別處使用"
+
+#: src/ui/chart/card/header.rs
+msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
+msgstr "Interactive Brokers 正將即時資料提供給以您的帳號登入的另一個應用程式，例如 TWS、IBKR Desktop 或手機應用程式。價格以及期間錯過的 K 線會自動恢復。"

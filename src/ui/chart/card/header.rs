@@ -246,23 +246,26 @@ impl ChartCard {
                             .collect();
                         // A late price, or one of the user's series gone quiet, which has no
                         // letter of its own and is always said in words.
-                        let delayed = if continuous {
+                        let taken = self.shows_taken();
+                        let delayed = if continuous || taken {
                             None
                         } else {
                             self.shown_delay(symbol, source)
                         };
                         // A continuous future says what it is, and is marked late beside it.
-                        let late_future = self.shown_delay(symbol, source).filter(|_| continuous);
+                        let late_future = self.shown_delay(symbol, source).filter(|_| continuous && !taken);
                         let no_live_data = |badge: egui::Response| {
-                            if self.feed_delay.is_some() {
+                            if self.feed_delay.is_some() && !taken {
                                 badge.on_hover_text(tr!("Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."));
                             }
                         };
-                        let show_status = continuous || delayed.is_some() || self.shown_stale();
+                        let show_status = continuous || taken || delayed.is_some() || self.shown_stale();
                         let delay = show_status.then(|| {
                             let words = delayed.map_or_else(
                                 || {
-                                    if continuous {
+                                    if taken {
+                                        tr!("Live data in use elsewhere")
+                                    } else if continuous {
                                         tr!("Continuous")
                                     } else {
                                         tr!("Stale")
@@ -367,13 +370,13 @@ impl ChartCard {
                             (Some(DelayMark::Badge), Some((Some(delayed), _, _))) => {
                                 no_live_data(crate::ui::kit::delay_badge(ui, delayed));
                             }
-                            (Some(_), Some((_, words, _))) if choose_contract => {
+                            (Some(_), Some((_, words, _))) if choose_contract && !taken => {
                                 let button = contract_button(ui, words, ink);
                                 controls.push(button.rect);
                                 action.contracts_requested |= button.clicked();
                             }
                             (Some(_), Some((delayed, words, _))) => {
-                                let color = if continuous {
+                                let color = if continuous && !taken {
                                     ink.gamma_multiply(0.86)
                                 } else {
                                     crate::ui::kit::Tone::Warning.text()
@@ -381,6 +384,7 @@ impl ChartCard {
                                 no_live_data(ui.label(egui::RichText::new(words).size(12.0).color(color))
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
+                                    None if taken => tr!("Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."),
                                     None if continuous => {
                                         tr!("Follows the front contract through each roll")
                                     }

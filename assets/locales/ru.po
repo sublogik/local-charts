@@ -32941,3 +32941,11 @@ msgstr "Ночные сделки учитываются с {date}."
 msgctxt "trading session"
 msgid "Regular + extended"
 msgstr "Основная + расширенная"
+
+#: src/ui/chart/card/header.rs
+msgid "Live data in use elsewhere"
+msgstr "Данные в реальном времени заняты"
+
+#: src/ui/chart/card/header.rs
+msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
+msgstr "Interactive Brokers отдаёт данные в реальном времени другому приложению, где выполнен вход под вашим логином, например TWS, IBKR Desktop или приложению на телефоне. Цены и пропущенные за это время свечи вернутся сами."

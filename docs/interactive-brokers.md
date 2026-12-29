@@ -307,6 +307,10 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 - **A market the account has no live data for is sent late, and the chart says so** with the D badge
   (`ChartCard::set_feed_delay`). The program says it only on the market data line (notice 10167 and
   the data type), never on the bars. Its price is not drawn: it belongs to a bar that has closed.
+- **10197, another session has the live data** (`gateway::recovery::Taken`): the price lines stay open, and
+  one that hears nothing for 30 seconds is opened again. A new price, or 90 seconds without the notice,
+  means the data is back: kept candles are dropped once and every chart reads them again. The chart's
+  title says so meanwhile. A paper login shares the live login's data only on the same computer.
 - A page that ends now is sent without an end date. A real Gateway answered decades of days that way in
   about a second and took 5 to 17 with an end date (measured 2026-12-29), so a page of days that does
   end at a date gets 45 seconds for its first bars instead of 15.
