@@ -81,9 +81,12 @@ impl BrokerCardState {
         self.order_entry.is_some()
     }
 
+    /// `chart_id` keeps a line's drag and clicks to the chart they happen on: charts of one market
+    /// show the same orders.
     pub(in crate::ui) fn show_markers(
         &self,
         ui: &mut egui::Ui,
+        chart_id: u64,
         plot: Rect,
         scale: &PriceScale,
     ) -> Vec<BrokerOverlayAction> {
@@ -93,7 +96,7 @@ impl BrokerCardState {
         let mut actions = Vec::new();
         let esc = ui.input(|input| input.key_pressed(egui::Key::Escape));
         for line in &self.lines {
-            let id = egui::Id::unique(("broker-order", line.id.as_str()));
+            let id = egui::Id::unique(("broker-order", chart_id, line.id.as_str()));
             let dragging = ui.ctx().data(|data| data.get_temp::<f32>(id.with("y")));
             let dropped_flag = id.with("dropped-by-escape");
             if dragging.is_some() && esc {
@@ -453,7 +456,7 @@ mod tests {
         let mut asked = Vec::new();
         for events in frames {
             let _ = screen.run(events, |ui| {
-                asked.extend(state.show_markers(ui, plot, &scale));
+                asked.extend(state.show_markers(ui, 1, plot, &scale));
             });
         }
         asked
@@ -494,6 +497,54 @@ mod tests {
     }
 
     #[test]
+    fn a_line_shown_on_two_charts_answers_only_on_the_one_it_is_used_on() {
+        let state = state();
+        // The same order on two charts beside each other, the second at half the zoom.
+        let plots = [0.0, 800.0]
+            .map(|left| Rect::from_min_size(Pos2::new(left, 0.0), Vec2::new(800.0, 400.0)));
+        let scales = [200.0, 400.0].map(|top| PriceScale::linear(0.0, top, 0.0, 400.0));
+        let drive = |frames: Vec<Vec<egui::Event>>| {
+            let mut screen = Screen::new(Vec2::new(1600.0, 400.0));
+            let mut asked = Vec::new();
+            for events in frames {
+                let _ = screen.run(events, |ui| {
+                    for (chart, (plot, scale)) in (1..).zip(plots.iter().zip(&scales)) {
+                        for action in state.show_markers(ui, chart, *plot, scale) {
+                            asked.push((chart, action));
+                        }
+                    }
+                });
+            }
+            asked
+        };
+        // On the second, price 100 sits lower and the same way up is worth twice as much.
+        for (chart, from, price) in [(1, BODY, "125"), (2, Pos2::new(1500.0, 300.0), "150")] {
+            let to = from - Vec2::new(0.0, 50.0);
+            let dragged = drive(vec![
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![egui::Event::PointerMoved(from - Vec2::new(0.0, 20.0))],
+                vec![egui::Event::PointerMoved(to)],
+                vec![button(to, false)],
+                vec![],
+            ]);
+            let edit = BrokerOverlayAction::ProposeEdit {
+                id: "o1".to_owned(),
+                price: d(price),
+            };
+            assert_eq!(dragged, vec![(chart, edit)]);
+            let clicked = drive(vec![
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![button(from, false)],
+                vec![],
+            ]);
+            let open = BrokerOverlayAction::Open("o1".to_owned());
+            assert_eq!(clicked, vec![(chart, open)]);
+        }
+    }
+
+    #[test]
     fn escape_while_dragging_drops_the_proposal() {
         let mut frames = vec![
             vec![egui::Event::PointerMoved(BODY)],
@@ -522,7 +573,7 @@ mod tests {
             escape(),
         ] {
             let _ = screen.run(events, |ui| {
-                state.show_markers(ui, plot, &scale);
+                state.show_markers(ui, 1, plot, &scale);
             });
         }
         assert!(
@@ -621,7 +672,7 @@ mod tests {
                         0.0,
                         crate::ui::kit::window(),
                     );
-                    let _ = state.show_markers(ui, plot, &scale);
+                    let _ = state.show_markers(ui, 1, plot, &scale);
                     let mut header = ui.new_child(
                         egui::UiBuilder::new()
                             .max_rect(Rect::from_min_size(

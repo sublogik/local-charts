@@ -230,6 +230,7 @@ pub struct Facts {
     pub stats_open: bool,
     /// Whether charts carry the app's name in their corner.
     pub name_mark: bool,
+    /// Whether charts draw a line across the plot at each alert's level.
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
     pub scale_inverted: bool,
@@ -387,7 +388,8 @@ pub enum Command {
     ToggleRatio,
     OpenAxisSettings,
     SetFreePan(bool),
-    ApplyPanning,
+    /// Ask which charts take this one's choice.
+    ApplyAxis(AxisOption),
     SetScaleMode(PriceScaleMode),
     /// Turn the price scale over (prices grow downward), or back.
     ToggleInvertedScale,
@@ -434,6 +436,9 @@ pub enum Command {
     EditAlert(AlertId),
     ToggleAlert(AlertId),
     DeleteAlert(AlertId),
+    /// Show or hide the dashed line at every alert's level, on every chart.
+    /// Choose the one colour of every alert's mark and line.
+    AlertsColor,
     CancelOrder(u64),
     ClosePosition(String),
     ShowPaperPanel,
@@ -1494,7 +1499,12 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
         ],
         facts
             .has_other_charts
-            .then(|| Item::new(Command::ApplyPanning, tr!("Apply to charts…")))
+            .then(|| {
+                Item::new(
+                    Command::ApplyAxis(AxisOption::FreePan),
+                    tr!("Apply to charts…"),
+                )
+            })
             .into_iter()
             .collect(),
     ]);
@@ -1640,17 +1650,33 @@ fn alert(id: AlertId, facts: &Facts) -> Vec<Entry> {
         return Vec::new();
     };
     let toggle = match state {
-        AlertState::Paused => Some((tr!("Resume alert"), Glyph::Play)),
-        AlertState::Active => Some((tr!("Pause alert"), Glyph::Pause)),
+        AlertState::Paused => Some((tr!("Resume"), Glyph::Play)),
+        AlertState::Active => Some((tr!("Pause"), Glyph::Pause)),
         AlertState::Triggered | AlertState::Unsupported => None,
     };
-    let mut first = vec![Item::new(Command::EditAlert(id), tr!("Edit alert…"))];
+    let mut this = Vec::new();
     if let Some((label, glyph)) = toggle {
-        first.push(Item::new(Command::ToggleAlert(id), label).glyph(glyph));
+        this.push(Item::new(Command::ToggleAlert(id), label).glyph(glyph));
+    }
+    this.push(Item::new(Command::EditAlert(id), tr!("Edit…")));
+    this.push(Item::new(Command::DeleteAlert(id), tr!("Delete")).destructive());
+    let mut lines = vec![
+        Item::new(
+            Command::ToggleAxis(AxisOption::AlertLines),
+            AxisOption::AlertLines.label(),
+        )
+        .checked(facts.canvas.alert_lines),
+    ];
+    if facts.has_other_charts {
+        lines.push(Item::new(
+            Command::ApplyAxis(AxisOption::AlertLines),
+            tr!("Apply alert lines to charts…"),
+        ));
     }
     grouped(vec![
-        first,
-        vec![Item::new(Command::DeleteAlert(id), tr!("Delete alert")).destructive()],
+        this,
+        lines,
+        vec![Item::new(Command::AlertsColor, tr!("Change alerts color…"))],
     ])
 }
 

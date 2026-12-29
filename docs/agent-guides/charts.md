@@ -276,8 +276,8 @@ Read [chart overlays](../chart-overlays.md) first.
 - Alert tags drag to a new level: the card only reports `AlertMove`, the workspace makes
   `WorkspaceAction::MoveAlert` (`workspace/chart/context/mod.rs`); the card never edits a `PriceAlert`.
   Percentage alerts and replays never drag.
-- Cursor time lock, Table view feed, alert lines: card state, never saved, never in a template or
-  linked navigation. Table and Object Tree read what the chart already draws; the tree is a view
+- Cursor time lock, Table view feed, the alerts drawn on a chart: card state, never saved, never in a
+  template or linked navigation. Whether their lines show is `ChartCanvas::alert_lines`, which is. Table and Object Tree read what the chart already draws; the tree is a view
   over drawings, indicators, scripts, not a store.
 - Pine logs pane: also a view, reads `ChartCard::pine_logs` (run's messages, never saved or
   templated), dropped with its chart. Only level and search options persist (local

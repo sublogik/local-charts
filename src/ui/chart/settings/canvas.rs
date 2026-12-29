@@ -9,6 +9,7 @@
 use super::style::{color_control, int_row, number_field, reset_once_set};
 use crate::i18n::tr;
 use crate::model::ChartCanvas;
+use crate::model::chart::alert_look::{self, AlertLook};
 use crate::model::chart::canvas::{
     BackgroundMode, ButtonVisibility, ChartMargins, LINE_WIDTHS, LineAppearance, ScaleTextSize,
     WatermarkMode,
@@ -446,8 +447,38 @@ pub(super) fn decoration_rows(ui: &mut Ui, canvas: &mut ChartCanvas, labels: boo
         AxisOption::LINES.as_slice()
     };
     for option in group {
-        kit::switch_row(ui, option.label(), option.edit(canvas));
+        let row = kit::switch_row(ui, option.label(), option.edit(canvas));
+        if *option == AxisOption::AlertLines {
+            row.on_hover_text(tr!(
+                "A dashed line across the chart at each alert's price. Off, only its triangle on the price axis shows."
+            ));
+        }
     }
+}
+
+/// The colour of the price alerts' lines and marks. Unlike the rows above, for every chart. Returns the look once it was changed.
+pub(super) fn alert_color_row(ui: &mut Ui, chart: &ChartCard) -> Option<AlertLook> {
+    let before = alert_look::active();
+    let mut look = before;
+    let standard = CanvasStyle::resolve(&chart.appearance().canvas);
+    card::card_reserving(
+        ui,
+        Icon::Palette,
+        tr!("Alerts color"),
+        Some(tr!(
+            "The triangles and lines of all alerts, on every chart."
+        )),
+        WIDE - 90.0,
+        |ui| {
+            color_control(
+                ui,
+                tr!("Alerts color"),
+                &mut look.color,
+                swatch(crate::ui::theme::text_on(standard.fill.foot())),
+            );
+        },
+    );
+    (look != before).then_some(look)
 }
 
 /// What the automatic price range fits. Off, it takes in every indicator and script that is

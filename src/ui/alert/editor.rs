@@ -146,8 +146,10 @@ pub fn show(
                 });
         });
     // A click on the dimmed area around the sheet cancels it, like Escape. A click that only
-    // closed a pop-up (a menu, the date picker) does not.
-    if shown.backdrop_response.clicked() && !shown.any_popup_open {
+    // closed a pop-up (a menu, the date picker) does not, nor does the second click of a double
+    // click whose first one opened the sheet.
+    let outside = &shown.backdrop_response;
+    if outside.clicked() && !outside.double_clicked() && !shown.any_popup_open {
         outcome = Some(PriceAlertEditorOutcome::Cancel);
     }
     kit::focus::note_typing(ctx, modal_id);
@@ -535,6 +537,19 @@ fn value_field(ui: &mut egui::Ui, id: Id, label: &str, content: impl FnOnce(&mut
     }
 }
 
+/// Puts the caret in a number's field with all of it selected, so that typing replaces it.
+fn focus_all(ui: &egui::Ui, field: &egui::Response, value: &str) {
+    field.request_focus();
+    let mut typed = egui::TextEdit::load_state(ui.ctx(), field.id).unwrap_or_default();
+    typed
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(value.chars().count()),
+        )));
+    typed.store(ui.ctx(), field.id);
+}
+
 fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
     let focus = std::mem::take(&mut state.focus_value);
     if state.draft.direction.is_percent() {
@@ -544,7 +559,7 @@ fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
             let response =
                 kit::plain_field(ui, id, &mut state.draft.percent, "0", 15.0, SEMIBOLD, width);
             if focus {
-                response.request_focus();
+                focus_all(ui, &response, &state.draft.percent);
             }
             ui.label(kit::text("%", 15.0, kit::REGULAR, theme::text_secondary()));
         });
@@ -598,7 +613,7 @@ fn value_section(ui: &mut egui::Ui, state: &mut PriceAlertEditorState) {
             width,
         );
         if focus {
-            response.request_focus();
+            focus_all(ui, &response, &state.draft.target);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             currency_menu(ui, &asset, &mut unit);
@@ -897,6 +912,41 @@ mod tests {
             (Some(PriceAlertEditorOutcome::Cancel), false)
         );
         assert_eq!(state.draft.target, "65000");
+    }
+
+    /// The first click of a double click on the chart opens the sheet; its second lands beside it.
+    #[test]
+    fn the_double_click_that_opened_the_sheet_does_not_close_it_and_a_later_click_does() {
+        let store = test_store();
+        let mut screen = Screen::new(egui::vec2(920., 780.));
+        let mut state = PriceAlertEditorState::new(asset(), None);
+        let beside = egui::pos2(900.0, 400.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: beside,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = || vec![button(true), button(false)];
+        let mut frame = |open: bool, events: Vec<egui::Event>| {
+            let mut outcome = None;
+            let _ = screen.run(events, |ui| {
+                if open {
+                    outcome = show(ui.ctx(), &mut state, &[], &store, 5000).or(outcome.take());
+                }
+            });
+            outcome
+        };
+        frame(false, vec![egui::Event::PointerMoved(beside)]);
+        // The sheet opens in the frame of the first click and answers from the second one on.
+        frame(true, click());
+        frame(true, Vec::new());
+        assert_eq!(frame(true, click()), None);
+        // Longer than a double click takes.
+        for _ in 0..10 {
+            assert_eq!(frame(true, Vec::new()), None);
+        }
+        assert_eq!(frame(true, click()), Some(PriceAlertEditorOutcome::Cancel));
     }
 
     #[test]

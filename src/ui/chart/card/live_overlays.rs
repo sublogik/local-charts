@@ -29,6 +29,9 @@ pub(super) struct LiveOverlays<'a> {
     pub alert_moves: Vec<lines::AlertMove>,
     pub alert_toggled: Vec<crate::model::alert::AlertId>,
     pub alert_deleted: Vec<crate::model::alert::AlertId>,
+    pub alert_edited: Option<crate::model::alert::AlertId>,
+    /// The pointer is on an open alert's label or pill.
+    pub on_alert: bool,
     pub paper: (Vec<PaperOverlayAction>, Option<MarkerMenu>),
     pub live: Vec<crate::ui::broker::chart_trading::BrokerOverlayAction>,
     pub navigation: Option<buttons::NavAction>,
@@ -284,47 +287,39 @@ impl Overlays for LiveOverlays<'_> {
         written: Written,
     ) {
         let (plot, scale) = (layout.plot, &view.scale);
+        let symbol = data.source.display_symbol(data.symbol);
+        let alerts = self.card.alert_chart(self.chart_id, &symbol, layout, scale);
         // While a drawing waits for its next point, the lines and their tags only show: a click
         // on one is the drawing's, not a cancel or a delete.
         if self.placing {
-            let painter = self.ui.painter().with_clip_rect(plot);
             let text = self.ui.visuals().text_color();
-            lines::paint(
-                &painter,
-                plot,
-                scale,
-                &self.card.alert_lines,
-                self.card.price_format(),
-                &self.card.alert_open,
-            );
+            lines::paint_open(self.ui.painter(), &alerts);
             let below = self.card.below_header(plot);
             let painter = self.ui.painter().with_clip_rect(below);
             self.card.paper.paint_markers(&painter, below, scale, text);
             self.card.live.paint_markers(&painter, below, scale, text);
         } else {
-            let alerts = lines::show(
-                self.ui,
-                plot,
-                scale,
-                &self.card.alert_lines,
-                self.card.price_format(),
-                self.card.alert_market,
-                &self.card.alert_open,
-            );
+            let alerts = lines::show(self.ui, &alerts);
             if alerts.menu.is_some() {
                 self.alert_menu = alerts.menu;
             }
             self.alert_moves.extend(alerts.moves);
             self.alert_toggled.extend(alerts.toggled);
             self.alert_deleted.extend(alerts.deleted);
-            self.paper = self
-                .card
-                .paper
-                .show_markers(self.ui, self.card.below_header(plot), scale);
-            self.live = self
-                .card
-                .live
-                .show_markers(self.ui, self.card.below_header(plot), scale);
+            self.alert_edited = alerts.edited;
+            self.on_alert = alerts.has_pointer;
+            self.paper = self.card.paper.show_markers(
+                self.ui,
+                self.chart_id,
+                self.card.below_header(plot),
+                scale,
+            );
+            self.live = self.card.live.show_markers(
+                self.ui,
+                self.chart_id,
+                self.card.below_header(plot),
+                scale,
+            );
         }
         // The foot of the lowest pane, as the DegenView mark's. Event markers never lift it.
         let foot = layout.foot(0.0);

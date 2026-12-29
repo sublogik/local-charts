@@ -1,6 +1,7 @@
 //! What one chart is made of: its look, canvas, viewport, price scale, layout, templates, snapshots and the bars it draws.
 
 pub(crate) mod adjusted;
+pub mod alert_look;
 pub(in crate::model) mod appearance;
 pub mod canvas;
 pub mod clipboard;

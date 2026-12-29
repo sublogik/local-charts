@@ -157,7 +157,7 @@ struct SnapshotOverlays<'a> {
 impl Overlays for SnapshotOverlays<'_> {
     fn finish(
         &mut self,
-        _data: &FrameData,
+        data: &FrameData,
         layout: &FrameLayout,
         view: &View,
         _overlays: &OverlayFrame,
@@ -165,13 +165,10 @@ impl Overlays for SnapshotOverlays<'_> {
         _written: Written,
     ) {
         let painter = self.painter.with_clip_rect(layout.plot);
-        lines::paint(
-            &painter,
-            layout.plot,
-            &view.scale,
-            &self.card.alert_lines,
-            self.card.price_format(),
-            &self.card.alert_open,
+        let symbol = data.source.display_symbol(data.symbol);
+        lines::paint_open(
+            &self.painter,
+            &self.card.alert_chart(0, &symbol, layout, &view.scale),
         );
         if self.include_trading {
             self.card.paper.paint_markers(

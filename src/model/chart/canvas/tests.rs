@@ -137,6 +137,27 @@ fn the_last_price_is_written_only_when_a_part_of_it_is_hidden() {
     assert!(canvas.bar_countdown, "the countdown is its own switch");
 }
 
+/// What 1.10.4 writes for a chart nobody changed.
+const CANVAS_OF_1_10_4: &str = r#"{"background":{"mode":"solid","solid":null,"top":null,"bottom":null},"vertical_grid":{"visible":true,"color":null,"dash":"solid","width":1},"horizontal_grid":{"visible":true,"color":null,"dash":"solid","width":1},"pane_separator":{"visible":true,"color":null,"dash":"solid","width":1},"crosshair":{"visible":true,"color":null,"dash":"dashed","width":1},"watermark":{"mode":"hidden","color":null},"scales":{"text_color":null,"text_size":"pt12","line_color":null},"buttons":{"navigation":"on_hover","pane":"on_hover"},"margins":{"top":10,"bottom":8,"right":10},"ohlc_readout":true}"#;
+
+#[test]
+fn alert_lines_show_on_an_older_canvas_which_stays_as_it_was_until_they_are_hidden() {
+    let mut canvas: ChartCanvas = serde_json::from_str(CANVAS_OF_1_10_4).expect("decode");
+    assert!(canvas.alert_lines);
+    let written = |canvas| serde_json::to_string(&canvas).expect("serialize");
+    assert_eq!(written(canvas), CANVAS_OF_1_10_4);
+    canvas.alert_lines = false;
+    let hidden = CANVAS_OF_1_10_4.replace(
+        r#""ohlc_readout":true"#,
+        r#""ohlc_readout":true,"alert_lines":false"#,
+    );
+    assert_eq!(written(canvas), hidden);
+    assert_eq!(
+        serde_json::from_str::<ChartCanvas>(&hidden).expect("decode"),
+        canvas
+    );
+}
+
 #[test]
 fn scaling_the_price_chart_only_is_off_by_default_and_written_only_when_set() {
     let key = |canvas: ChartCanvas| {
