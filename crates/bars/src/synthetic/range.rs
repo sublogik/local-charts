@@ -191,9 +191,9 @@ mod tests {
     #[test]
     fn reaching_a_decimal_range_closes_it_without_a_spurious_partial_bar() {
         let run = |prices: &[f64], range| build(&closes(prices), range, None).unwrap();
-        let bars = run(&[60_000.0001, 60_000.0002], 0.0001);
+        let bars = run(&[60000.0001, 60000.0002], 0.0001);
         assert!(bars.len() == 1 && bars[0].confirmed);
-        assert!(!run(&[60_000.0001, 60_000.000199], 0.0001)[0].confirmed);
+        assert!(!run(&[60000.0001, 60000.000199], 0.0001)[0].confirmed);
         for sign in [1.0, -1.0] {
             let start = 60_000.0;
             for steps in [1, 10_000] {

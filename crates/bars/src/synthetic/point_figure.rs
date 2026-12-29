@@ -222,8 +222,8 @@ mod tests {
         );
         // A decimal edge that is a hair under in binary still lands in the upper box.
         assert_eq!(run(&[0.1, 0.1 + 0.2], 0.1, 3).len(), 1);
-        for (end, boxes) in [(60_000.0007, 4), (60_000.000699, 3)] {
-            let bars = run(&[60_000.0004, end], 0.0001, 3);
+        for (end, boxes) in [(60000.0007, 4), (60000.000699, 3)] {
+            let bars = run(&[60000.0004, end], 0.0001, 3);
             let rising = true;
             assert_eq!(bars[0].shape, BarShape::Column { rising, boxes });
         }

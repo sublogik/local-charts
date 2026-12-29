@@ -118,8 +118,8 @@ mod tests {
         // 0.1 + 0.2 sits a hair under 0.3 in binary; the slack still counts it.
         assert_eq!(run(&[0.1, 0.1 + 0.2], 0.2).len(), 1);
         // On a high price one binary step is more than a billionth of a small box.
-        assert_eq!(run(&[60_000.0001, 59_999.9999], 0.0001).len(), 2);
-        assert_eq!(run(&[60_000.0001, 59_999.999901], 0.0001).len(), 1);
+        assert_eq!(run(&[60000.0001, 59999.9999], 0.0001).len(), 2);
+        assert_eq!(run(&[60000.0001, 59999.999901], 0.0001).len(), 1);
         // Half a step is not a brick, even at the limit of a price's precision.
         assert!(run(&[1.0, 1.0 + f64::EPSILON], 2.0 * f64::EPSILON).is_empty());
         for sign in [1.0, -1.0] {

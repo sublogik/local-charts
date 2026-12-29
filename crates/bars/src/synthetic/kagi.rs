@@ -184,8 +184,8 @@ mod tests {
     fn the_first_segment_waits_for_a_reversal_amount_of_movement() {
         assert!(run(&[10.0, 10.5, 9.8], 1.0).is_empty());
         assert_eq!(spans(&run(&[10.0, 10.5, 11.0], 1.0)), vec![(10.0, 11.0)]);
-        assert_eq!(run(&[60_000.0, 60_000.0001], 0.0001).len(), 1);
-        assert!(run(&[60_000.0, 60_000.000099], 0.0001).is_empty());
+        assert_eq!(run(&[60_000.0, 60000.0001], 0.0001).len(), 1);
+        assert!(run(&[60_000.0, 60000.000099], 0.0001).is_empty());
     }
 
     #[test]
@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(spans(&bars), vec![(10.0, 14.0), (14.0, 13.0)]);
         assert!(bars[0].is_up() && !bars[1].is_up());
         for sign in [1.0, -1.0] {
-            let prices = [60_000.0, 60_000.0004, 60_000.0002].map(|price| sign * price);
+            let prices = [60_000.0, 60000.0004, 60000.0002].map(|price| sign * price);
             assert_eq!(run(&prices, 0.0002).len(), 2);
         }
     }
