@@ -2,6 +2,7 @@
 //! inputs, then run the structural and type checks. Ported from `PineCompiler*.swift` +
 //! `PineLibraryLinker.swift`.
 
+pub(crate) mod argument_order;
 pub mod program;
 pub mod registry;
 pub mod signatures;
@@ -79,7 +80,10 @@ fn compile_internal(
     let overload_calls = if diagnostics.iter().any(is_early_error) {
         HashMap::new()
     } else {
-        super::check::builtin_overloads::mark(&mut statements, !import_aliases.is_empty())
+        let marked =
+            super::check::builtin_overloads::mark(&mut statements, !import_aliases.is_empty());
+        argument_order::settle(&mut statements);
+        marked
     };
 
     let linked = link_imports(&scanned.declarations, libraries, limits, import_stack);

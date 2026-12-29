@@ -1,6 +1,8 @@
 //! End-to-end tests of the engine that belong to no single module.
 
 #[cfg(test)]
+mod argument_order;
+#[cfg(test)]
 mod array_slice;
 #[cfg(test)]
 mod bar_close_bench;
