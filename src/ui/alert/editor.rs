@@ -938,7 +938,8 @@ mod tests {
             outcome
         };
         frame(false, vec![egui::Event::PointerMoved(beside)]);
-        frame(false, click());
+        // The sheet opens in the frame of the first click and answers from the second one on.
+        frame(true, click());
         frame(true, Vec::new());
         assert_eq!(frame(true, click()), None);
         // Longer than a double click takes.

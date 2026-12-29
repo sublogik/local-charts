@@ -308,14 +308,18 @@ impl Overlays for LiveOverlays<'_> {
             self.alert_deleted.extend(alerts.deleted);
             self.alert_edited = alerts.edited;
             self.on_alert = alerts.has_pointer;
-            self.paper = self
-                .card
-                .paper
-                .show_markers(self.ui, self.card.below_header(plot), scale);
-            self.live = self
-                .card
-                .live
-                .show_markers(self.ui, self.card.below_header(plot), scale);
+            self.paper = self.card.paper.show_markers(
+                self.ui,
+                self.chart_id,
+                self.card.below_header(plot),
+                scale,
+            );
+            self.live = self.card.live.show_markers(
+                self.ui,
+                self.chart_id,
+                self.card.below_header(plot),
+                scale,
+            );
         }
         // The foot of the lowest pane, as the DegenView mark's. Event markers never lift it.
         let foot = layout.foot(0.0);
