@@ -243,9 +243,11 @@ pub struct MarkerMenu {
 }
 
 /// Draws the markers over `plot` and returns what the user did to them, and the marker they
-/// right-clicked, if any.
+/// right-clicked, if any. `chart_id` keeps them to the chart they happen on: charts of one market
+/// show the same position and orders.
 pub(in crate::ui) fn show(
     ui: &mut egui::Ui,
+    chart_id: u64,
     plot: Rect,
     scale: &PriceScale,
     input: &PaperOverlayInput,
@@ -259,6 +261,7 @@ pub(in crate::ui) fn show(
         let y = scale.y(entry.position.average_entry_price);
         let id = egui::Id::unique((
             "paper-position",
+            chart_id,
             entry.position.account_id,
             &entry.position.instrument.key,
         ));
@@ -306,7 +309,7 @@ pub(in crate::ui) fn show(
         }
     }
     // Derive previews from the current pointer. Losing capture must not leave a ghost order.
-    let order_id = |order: &PaperOrder| egui::Id::unique(("paper-order", order.id));
+    let order_id = |order: &PaperOrder| egui::Id::unique(("paper-order", chart_id, order.id));
     let preview = ui.ctx().dragged_id().and_then(|dragged| {
         let anchor = input
             .orders
@@ -659,6 +662,7 @@ impl PaperCardState {
     pub(in crate::ui) fn show_markers(
         &self,
         ui: &mut egui::Ui,
+        chart_id: u64,
         plot: Rect,
         scale: &PriceScale,
     ) -> (Vec<PaperOverlayAction>, Option<MarkerMenu>) {
@@ -678,7 +682,7 @@ impl PaperCardState {
             orders: &self.orders,
             currency: self.currency,
         };
-        show(ui, plot, scale, &input)
+        show(ui, chart_id, plot, scale, &input)
     }
 
     /// What a snapshot of the chart shows of the account: the markers, when the chart shows them.
@@ -821,6 +825,65 @@ mod tests {
         assert_eq!(pill.close_label, "Close paper short position, 2");
         let loss = position_pill(&position, -3.0, PaperCurrency::Usd);
         assert_eq!(loss.pnl, Some(("-$3.00".to_owned(), theme::down())));
+    }
+
+    #[test]
+    fn a_position_shown_on_two_charts_closes_once() {
+        use crate::ui::render_tests::Screen;
+        let state = PaperCardState {
+            show_markers: true,
+            positions: vec![(
+                PaperPosition {
+                    account_id: 1,
+                    instrument: instrument(),
+                    signed_quantity: 2.0,
+                    average_entry_price: 100.0,
+                    realized_gross_pnl: 0.0,
+                    commissions: 0.0,
+                    opened_at: 0,
+                    updated_at: 0,
+                },
+                0.0,
+            )],
+            ..Default::default()
+        };
+        let plots = [0.0, 400.0]
+            .map(|left| egui::Rect::from_min_size(Pos2::new(left, 0.0), egui::vec2(400.0, 200.0)));
+        let mut screen = Screen::new(egui::vec2(800.0, 200.0));
+        let mut mark = Pos2::ZERO;
+        let _ = screen.run(vec![], |ui| {
+            let (position, pnl) = &state.positions[0];
+            let pill = position_pill(position, *pnl, state.currency);
+            mark = layout_pill(ui.painter(), plots[0], 100.0, &pill, Color32::WHITE)
+                .close_rect
+                .center();
+        });
+        let mut closed = Vec::new();
+        for events in [
+            vec![],
+            vec![egui::Event::PointerMoved(mark)],
+            vec![press(mark, true)],
+            vec![press(mark, false)],
+            vec![],
+        ] {
+            let _ = screen.run(events, |ui| {
+                for (chart, plot) in (1..).zip(plots) {
+                    for action in state.show_markers(ui, chart, plot, &scale()).0 {
+                        closed.push((chart, action));
+                    }
+                }
+            });
+        }
+        assert_eq!(
+            closed,
+            vec![(
+                1,
+                PaperOverlayAction::ClosePosition {
+                    account_id: 1,
+                    instrument_key: instrument().key.clone(),
+                }
+            )]
+        );
     }
 
     #[test]
