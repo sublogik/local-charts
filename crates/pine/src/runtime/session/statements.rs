@@ -39,6 +39,7 @@ impl Session {
         let mut last = RuntimeValue::Void;
         for statement in statements {
             self.budget()
+                .and_then(|()| self.check_stack(|| statement.range()))
                 .map_err(|error| self.hook_failed(statement, context, error, false))?;
             let hooked = self.hooks.is_some();
             if hooked {

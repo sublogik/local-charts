@@ -41,6 +41,7 @@ impl Session {
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
         self.budget()?;
+        self.check_stack(|| expression.range())?;
         match expression {
             Expression::Literal(value, _) => Ok(match value {
                 Literal::Int(n) => RuntimeValue::Int(*n),

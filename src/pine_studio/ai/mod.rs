@@ -377,6 +377,7 @@ impl Assistant {
         let flag = cancel.clone();
         let spawned = std::thread::Builder::new()
             .name("ai-assistant".to_owned())
+            .stack_size(crate::service::work_queue::SCRIPT_STACK_BYTES)
             .spawn(move || {
                 let progress = sender.clone();
                 let progress_wake = wake.clone();

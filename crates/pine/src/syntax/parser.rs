@@ -16,11 +16,15 @@ use crate::{Diagnostic, DiagnosticCategory, Limits, SourceRange, Token, TokenKin
 const TERNARY_BINDING_POWER: u8 = 5;
 const UNARY_BINDING_POWER: u8 = 80;
 
-/// How deep a script may nest. Everything that follows the tree (this parser, the checks, the
+/// How deep a line or block may nest. Functions that call each other add up when they run, which
+/// `runtime::stack` watches. Everything that follows the tree (this parser, the checks, the
 /// interpreter, even dropping it) goes as deep on the stack, whose end takes the whole app with it.
-/// A level costs what it takes of the 1 MB stack of a Windows app's main thread, measured in a
-/// release build (`tests::nesting`): the limit is about 70% of it.
-const NESTING_LIMIT: usize = 1_200;
+/// The app's threads that read scripts, the main one included, have the 4 MB this takes at most;
+/// it is over what the 1 MB of a Windows app's main thread used to hold.
+const NESTING_LIMIT: usize = 2_500;
+/// What one of the costs below takes of the stack, measured in a release build: the most of any
+/// kind of nesting (`tests::nesting`). A thread with less left than the limit needs has a lower one.
+const BYTES_PER_COST: usize = 860;
 /// An operator, member or `[n]` after a value; `a + b + c` nests to the left.
 const CHAIN_COST: usize = 2;
 const ELSE_IF_COST: usize = 3;
@@ -42,6 +46,8 @@ pub struct Parser {
     limit_hit: bool,
     /// The cost of what is being parsed now, from the script down to here.
     nesting: usize,
+    /// What `nesting` and `height` may come to on this thread.
+    nesting_limit: usize,
     /// The cost of the deepest path within what was parsed last at this level.
     height: usize,
     export_ranges: Vec<SourceRange>,
@@ -71,6 +77,9 @@ impl Parser {
             node_count: 0,
             limit_hit: false,
             nesting: 0,
+            nesting_limit: crate::runtime::stack::left()
+                .map_or(NESTING_LIMIT / 2, |left| left / BYTES_PER_COST)
+                .min(NESTING_LIMIT),
             height: 0,
             export_ranges: Vec::new(),
             user_types,
@@ -186,7 +195,7 @@ impl Parser {
         true
     }
 
-    /// Parses one level of nesting with `parse`, unless that goes past [`NESTING_LIMIT`].
+    /// Parses one level of nesting with `parse`, unless that goes past the limit.
     fn nested<T>(&mut self, cost: usize, parse: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         if self.limit_hit {
             return None;
@@ -201,7 +210,7 @@ impl Parser {
 
     /// Whether the path through here is past the limit, after reporting it the first time.
     fn too_deep(&mut self) -> bool {
-        if self.nesting + self.height > NESTING_LIMIT && !self.limit_hit {
+        if self.nesting + self.height > self.nesting_limit && !self.limit_hit {
             let range = self.current().range;
             self.error("PINE8003", "This is nested too deeply.", range);
             self.limit_hit = true;

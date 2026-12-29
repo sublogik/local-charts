@@ -208,6 +208,8 @@ pub struct Session {
     pub now_ms: Option<i64>,
     pub visible_range: Option<(i64, i64)>,
     pub last_committed_open_time: Option<i64>,
+    /// How low the bar now running may take the stack (`runtime::stack`).
+    pub(super) stack_floor: usize,
     pub once_per_bar_ledger: HashSet<usize>,
     pub emitted_alerts: Vec<AlertEvent>,
     /// The messages of `log.*()` calls. Not part of the rolled-back state: a realtime bar's messages

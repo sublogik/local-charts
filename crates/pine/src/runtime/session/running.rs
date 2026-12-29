@@ -374,6 +374,8 @@ impl Session {
         if owns_deadline {
             self.start_deadline();
         }
+        // Asked every bar: the session may have come to another thread.
+        self.stack_floor = crate::runtime::stack::floor();
         let hooked = self.hooks.is_some();
         let realtime = event.phase.is_realtime();
         if hooked {

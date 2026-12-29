@@ -238,6 +238,7 @@ impl Session {
             now_ms: None,
             visible_range,
             last_committed_open_time: None,
+            stack_floor: 0,
             once_per_bar_ledger: HashSet::new(),
             emitted_alerts: Vec::new(),
             logs: crate::logs::LogSink::default(),
