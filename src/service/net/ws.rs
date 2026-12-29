@@ -24,16 +24,25 @@ const ROUTE_CHECK: Duration = Duration::from_secs(1);
 
 /// The generation of the network settings a connection was made under, to hand to
 /// [`Health::new`]: the feed then reconnects when the proxy or the lookup of names changes instead
-/// of keeping the old route.
+/// of keeping the old route. `None` for a host on this machine or its network, which no setting
+/// reaches ([`proxy::is_local`]): its connections stay.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Route(u64);
+pub struct Route(Option<u64>);
 
 impl Route {
+    /// The route a connection to `host` made now takes.
+    fn to(host: &str) -> Self {
+        Self((!proxy::is_local(host)).then(current::generation))
+    }
+
     /// Whether a connection made now would take this route: not after the proxy or the lookup of
     /// names changed.
     pub fn is_current(self) -> bool {
+        let Some(generation) = self.0 else {
+            return true;
+        };
         current::refresh_if_stale();
-        Route(current::generation()) == self
+        current::generation() == generation
     }
 }
 
@@ -57,7 +66,7 @@ pub fn dial(host: &str, port: u16) -> Result<(TcpStream, Route), String> {
     super::stock_activity::record_host(host);
     // Refreshed and read first: a change while dialling then counts as a change after.
     current::refresh_if_stale();
-    let route = Route(current::generation());
+    let route = Route::to(host);
     let stream = proxy::dial(host, port, CONNECT_TIMEOUT).map_err(|error| error.to_string())?;
     Ok((stream, route))
 }
@@ -207,8 +216,7 @@ impl Health {
             return false;
         }
         self.route_checked = Instant::now();
-        current::refresh_if_stale();
-        Route(current::generation()) != self.route
+        !self.route.is_current()
     }
 
     #[allow(clippy::result_large_err)]
@@ -961,7 +969,7 @@ mod tests {
     /// A feed that was connected under one proxy setting reconnects when it changes, instead of
     /// keeping the route it was dialled with.
     #[test]
-    fn a_feed_notices_that_the_proxy_setting_changed() {
+    fn a_feed_notices_that_the_proxy_setting_changed_unless_its_server_is_local() {
         use crate::service::net::proxy::{ProxyConfig, ProxyMode};
         let _applied = proxy::AppliedProxy::new(ProxyConfig {
             mode: ProxyMode::Off,
@@ -970,8 +978,9 @@ mod tests {
         let mut health = Health::new(
             Duration::from_secs(60),
             Keepalive::Frame,
-            Route(current::generation()),
+            Route::to("feed.example"),
         );
+        let local = Route::to("127.0.0.1");
         let due = |health: &mut Health| health.route_checked -= ROUTE_CHECK * 2;
 
         due(&mut health);
@@ -991,6 +1000,7 @@ mod tests {
         );
         due(&mut health);
         assert!(health.route_changed(), "the proxy changed under the feed");
+        assert!(local.is_current(), "no proxy is asked for a local server");
     }
 
     #[test]

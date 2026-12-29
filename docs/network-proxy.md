@@ -159,7 +159,8 @@ registry call (`os/registry.rs`) is `cfg(windows)`.
   proxies. A feed reconnects when a setting changes: `ws::connect` returns the generation
   it dialled under (`Route`), `Health::new` keeps it, and `Health::read` checks it once a second
   and fails with "the network settings changed", which the feed loops already answer by reconnecting
-  after their backoff.
+  after their backoff. A connection to a local host (`is_local`) takes neither the proxy nor DNS over
+  HTTPS, so its `Route` never changes and it stays open.
 - The Settings host saves the setting on the frame (cheap), then hands it to `proxy::submit`
   (`proxy/applier.rs`). A worker on the `SNAPSHOTS` queue applies it (reading the system proxy and
   the Keychain block): one drain loop, the latest setting wins, and a save that keeps the password
