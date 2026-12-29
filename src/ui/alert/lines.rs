@@ -200,7 +200,13 @@ pub fn alerts_color_popover(ctx: &egui::Context, anchor: Rect, look: &mut AlertL
             let mut color = look
                 .color
                 .unwrap_or_else(|| theme::text_primary().to_srgba_unmultiplied());
-            if color_picker::show(ui, &mut color, egui::color_picker::Alpha::OnlyBlend) {
+            // Of its own ui: the picker places its fields itself and leaves the cursor at them.
+            let picked = ui
+                .vertical(|ui| {
+                    color_picker::show(ui, &mut color, egui::color_picker::Alpha::OnlyBlend)
+                })
+                .inner;
+            if picked {
                 look.color = Some(color);
             }
             ui.add_space(10.0);

@@ -211,6 +211,12 @@ impl ChartCard {
         self.alert_moves.push(lines::AlertMove { id, price });
     }
 
+    /// A click on the pill of alert `id`, as the pointer would report it, for tests.
+    #[cfg(test)]
+    pub fn queue_alert_edit(&mut self, id: u64) {
+        self.alert_edit = Some(id);
+    }
+
     /// Sets the market the alert tags are dragged on: the last price, which decides the side a
     /// moved alert then watches, the tick a drop lands on, and whether a level may be zero or
     /// less.

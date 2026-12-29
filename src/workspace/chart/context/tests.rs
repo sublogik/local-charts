@@ -1884,6 +1884,40 @@ fn alert_lines_are_this_charts_alerts_only() {
 }
 
 #[test]
+fn a_click_on_an_alerts_pill_opens_its_editor_with_the_price_selected() {
+    use crate::model::alert::AlertCondition;
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace.set_price_alerts(&[alert_at(
+        5,
+        "BTCUSDT",
+        AlertCondition::Crosses { target: 120.0 },
+    )]);
+    rig.chart_mut(chart).chart.queue_alert_edit(5);
+    assert!(rig.workspace.apply_alert_moves().is_empty());
+    for _ in 0..3 {
+        let mut output = rig.ctx.run_ui(egui::RawInput::default(), |ui| {
+            rig.workspace.show_alert_editor(ui.ctx());
+        });
+        output.textures_delta.clear();
+    }
+    let editor = rig.workspace.alerts.editor().expect("editor open");
+    let field = egui::Id::unique("price-alert-target");
+    assert!(rig.ctx.memory(|memory| memory.has_focus(field)));
+    let state = egui::TextEdit::load_state(&rig.ctx, field).expect("the field's caret");
+    let selected = state
+        .cursor
+        .char_range()
+        .expect("a selection")
+        .as_sorted_char_range();
+    assert_eq!(
+        selected.end - selected.start,
+        egui::text::CharIndex(editor.draft.target.chars().count())
+    );
+    assert!(!editor.draft.is_new());
+}
+
+#[test]
 fn the_alert_lines_switch_and_colour_are_every_charts_and_are_saved() {
     use crate::model::alert::AlertCondition;
     use crate::model::chart::alert_look::{self, AlertLook};

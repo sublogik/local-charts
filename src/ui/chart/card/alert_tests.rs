@@ -302,3 +302,52 @@ fn gallery_of_the_alerts_on_the_axis() {
     }
     alert_look::set_active(AlertLook::DEFAULT);
 }
+
+/// The alerts' menu and the colour picker behind it, as the gallery above.
+#[test]
+#[ignore = "writes pictures; run by hand"]
+fn gallery_of_the_alerts_menu() {
+    use crate::model::chart::context::{ChartContext, Facts, Target, menu};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let entries = menu(
+        &ChartContext {
+            chart_id: 1,
+            symbol: "BTCUSDT".into(),
+            title: "BTCUSDT".into(),
+            source: DataSource::Binance,
+            time_ms: None,
+            price: None,
+            target: Target::Alert { id: 1 },
+        },
+        &Facts {
+            alert: Some(crate::model::alert::AlertState::Active),
+            ..Default::default()
+        },
+    );
+    let mut screen = Screen::new(vec2(560.0, 420.0));
+    let mut state = crate::ui::chart::context_menu::MenuState::default();
+    let mut look = AlertLook {
+        lines: true,
+        color: Some([255, 149, 0, 255]),
+    };
+    let mut last = None;
+    for _ in 0..4 {
+        last = Some(screen.run(Vec::new(), |ui| {
+            theme::sync(ui.ctx());
+            crate::ui::chart::context_menu::show(
+                ui.ctx(),
+                egui::Id::unique("alerts-menu"),
+                Pos2::new(10.0, 10.0),
+                &entries,
+                &mut state,
+                ui.ctx().content_rect(),
+                None,
+            );
+            let anchor = Rect::from_min_size(Pos2::new(400.0, 20.0), Vec2::ZERO);
+            crate::ui::alerts_color_popover(ui.ctx(), anchor, &mut look);
+        }));
+    }
+    screen.save("alert-axis-menu", last.expect("a frame"));
+}
