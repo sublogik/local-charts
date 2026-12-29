@@ -246,6 +246,12 @@ $lock = try { [IO.File]::Open((Join-Path $Work 'ship.lock'), 'OpenOrCreate', 'Re
 
 try {
     $versionFile = Join-Path $source 'packaging/windows/VERSION'
+    # The last known public main says which version is out, with or without its tag. When it is this
+    # very commit, a publication is being finished.
+    $public = git -C $source rev-parse -q --verify refs/remotes/origin/main
+    if ($public -and $public -cne (Invoke-Git $source rev-parse HEAD) -and (git -C $source show "${public}:packaging/windows/VERSION") -ceq $Version) {
+        throw "$Version is already on the public main. A published version is never built again: choose the next one."
+    }
     $before = [IO.File]::ReadAllText($versionFile).Trim()
     $archive = Get-Content -LiteralPath (Join-Path $source 'release-notes.json') -Raw | ConvertFrom-Json
     # A tag on this very commit is a release whose announcement is still to be made.
