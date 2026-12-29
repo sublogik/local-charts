@@ -24,7 +24,7 @@ Use the desktop script for this edition. Its main Cargo package is named `local-
 
 ## Installer
 
-The release version is in [packaging/windows/VERSION](packaging/windows/VERSION). Follow the [packaging guide](packaging/windows/local-charts.md) to install the compiler and verification tools. The build checks a clean source tree and compares each extracted file to the inputs. The final file is `dist\Local-Charts-Setup.exe`.
+The release version is in [packaging/windows/VERSION](packaging/windows/VERSION). Follow the [packaging guide](packaging/windows/local-charts.md) to install the compiler and verification tools. The build checks a clean source tree and compares each extracted file to the inputs. The final file is `dist\Local-Charts-Setup.exe`. A release goes through [one command](docs/agent-guides/releases-updates.md#local-charts-in-one-command), which also runs the complete tests.
 
 ## Further reading
 

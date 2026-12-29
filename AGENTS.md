@@ -172,8 +172,8 @@ store or use a GitHub token with `admin:ssh_signing_key`,
 
 When a task ends with "should we release this?", or the user asks what to release, check changes
 since the last tag (`git tag --sort=-v:refname | head -3`, then `git log v<last>..HEAD`) and suggest
-one row below with the resulting version. Never run `tools/release.sh` unless the user picked the
-version. Procedure, channels and scheme:
+one row below with the resulting version. Never run `tools/release.sh`, or `tools/ship.ps1 -Publish`
+(Local Charts for Windows), unless the user picked the version. Procedure, channels and scheme:
 [Releases and updates](docs/agent-guides/releases-updates.md).
 
 | Changes since the last release | Suggest |

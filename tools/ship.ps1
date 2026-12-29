@@ -399,9 +399,9 @@ try {
     if ($smokeProof -and $smokeProof.application -cne $buildProof.files.'Local Charts.exe') { $smokeProof = $null }
 
     # The two builds share the computer when there is memory for both. The release build peaks at
-    # about 11 GB and the test build at about 7 GB; 12 GB stay free for everything else.
+    # about 7 GB and the test build at about 17 GB; 12 GB stay free for everything else.
     $freeMemory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
-    $together = $freeMemory -ge 30
+    $together = $freeMemory -ge 36
     if (-not $together) { Say ('{0:n0} GB of memory is free: the tests wait for the release build' -f $freeMemory) }
 
     Invoke-Steps @(
@@ -498,7 +498,7 @@ try {
     }
 
     $start = $clock.Elapsed.TotalSeconds
-    $remote = git -C $source remote get-url origin
+    $remote = git -C $source config --get remote.origin.url
     if ($remote -notmatch "github\.com[/:]$([regex]::Escape($repository))(\.git)?/?$") { throw "origin is not github.com/$repository." }
     $null = Invoke-Git $source fetch -q --no-tags origin main
     git -C $source merge-base --is-ancestor FETCH_HEAD $commit
