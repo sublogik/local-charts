@@ -177,7 +177,8 @@ pub fn show(
     let mut outcome = None;
     let preview = input.preview;
     sheet::show(ctx, Id::unique("portfolio-import-preview"), SIZE.x, |ui| {
-        ui.set_height(SIZE.y);
+        let height = sheet::fit_height(ctx, SIZE.y);
+        ui.set_height(height);
         let top = ui.cursor().top();
         ui.add_space(HEADER_PADDING);
         sheet::inset(ui, |ui| {
@@ -190,11 +191,17 @@ pub fn show(
             ui.add_space(16.0);
             summary_band(ui, preview);
             ui.add_space(12.0);
-            notices(ui, preview, state);
+            // A failed import can have a long explanation as well as warnings. Leave room for
+            // the table and the buttons even when the notices need to scroll.
+            let remaining = height - (ui.cursor().top() - top) - FOOTER_HEIGHT - 16.0;
+            egui::ScrollArea::vertical()
+                .id_salt("import-notices")
+                .max_height((remaining - TABLE_MIN_HEIGHT).max(0.0))
+                .min_scrolled_height(0.0)
+                .show(ui, |ui| notices(ui, preview, state));
         });
-        // `set_height` made the sheet's own rect SIZE.y tall, so measure from the cursor.
         let used = ui.cursor().top() - top;
-        let height = (SIZE.y - used - FOOTER_HEIGHT - 16.0).max(TABLE_MIN_HEIGHT);
+        let height = (height - used - FOOTER_HEIGHT - 16.0).max(TABLE_MIN_HEIGHT);
         sheet::inset(ui, |ui| {
             let (outer, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());

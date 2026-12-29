@@ -20,6 +20,49 @@ use std::collections::HashMap;
 const NOW: i64 = 1_790_000_000_000;
 const DAY: i64 = 86_400_000;
 
+/// Only a pointer inside this window can click a footer label.
+fn press_footer(name: &str, button: &str, mut show: impl FnMut(&egui::Context) -> bool) {
+    let size = vec2(960.0, 620.0);
+    let mut screen = crate::ui::render_tests::Clicker::new(size);
+    let mut pressed = false;
+    let mut body = |ui: &mut egui::Ui| pressed |= show(ui.ctx());
+    for _ in 0..4 {
+        screen.frame(vec![], &mut body);
+    }
+    screen.save(name, &mut body);
+    let label = screen.rects_of(button).pop().expect("footer button");
+    if egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains(label.center()) {
+        screen.click_at(label.center(), &mut body);
+    }
+    assert!(pressed, "{button} did not act");
+}
+
+#[test]
+fn the_short_window_can_retry_an_import_with_warnings() {
+    use super::import_preview::*;
+    let preview = crate::model::portfolio::csv::CsvPreview {
+        transactions: ledger(),
+        warnings: vec!["Price could not be inferred for a fee".into(); 20],
+        ..Default::default()
+    };
+    let mut state = ImportPreviewState::default();
+    state.failed("An imported transfer references a missing instrument. ".repeat(4));
+    let input = ImportPreviewInput {
+        preview: &preview,
+        utc_offset_secs: 0,
+    };
+    press_footer(
+        "min-preview-retry",
+        &import_button_title(preview.transactions.len()),
+        |ctx| {
+            matches!(
+                show(ctx, &mut state, &input),
+                Some(ImportPreviewOutcome::Import)
+            )
+        },
+    );
+}
+
 fn holding(ticker: &str, name: &str, value: f64, cost: f64, allocation: f64) -> PortfolioHolding {
     PortfolioHolding {
         asset: PortfolioAsset {
@@ -1267,4 +1310,82 @@ fn the_pages_draw_in_the_pseudo_locale() {
             },
         );
     });
+}
+
+#[test]
+fn the_short_window_can_finish_reviewing_an_asset() {
+    use super::asset_detail::*;
+    let holding = &holdings()[0];
+    let ledger = ledger();
+    let rows: Vec<_> = ledger
+        .iter()
+        .filter(|tx| tx.asset.display_ticker() == "BTC")
+        .collect();
+    let mut state = AssetDetailState::default();
+    let input = AssetDetailInput {
+        holding: Some(holding),
+        asset: Some(&holding.asset),
+        subtitle: &holding.asset.name,
+        transactions: &rows,
+        price_of: &|tx| tx.price,
+        formatter: PortfolioValueFormatter::new(PortfolioCurrency::Usd, false),
+        utc_offset_secs: 0,
+    };
+    press_footer("min-detail", "Done", |ctx| {
+        matches!(
+            show(ctx, &mut state, &input).as_slice(),
+            [AssetDetailAction::Close]
+        )
+    });
+}
+
+#[test]
+fn the_short_window_can_continue_to_preview() {
+    use super::cmc_import::*;
+    let preview = crate::model::portfolio::csv::preview_coinmarketcap(CMC_SMALL);
+    let mut state = CmcImportState {
+        did_auto_map: true,
+        ..Default::default()
+    };
+    for symbol in preview.symbols() {
+        state.auto_mapped(&symbol, holding(&symbol, &symbol, 1.0, 1.0, 0.0).asset);
+    }
+    for row in &preview.rows {
+        state.fee_rate_resolved(&row.id, Ok(1.08));
+    }
+    assert!(state.can_continue(&preview));
+    let input = CmcImportInput {
+        preview: &preview,
+        portfolio_currency: PortfolioCurrency::Usd,
+    };
+    press_footer("min-cmc", "Continue to Preview", |ctx| {
+        matches!(
+            show(ctx, &mut state, &input).as_slice(),
+            [CmcImportAction::Continue]
+        )
+    });
+}
+
+#[test]
+fn the_short_window_can_import_transactions() {
+    use super::import_preview::*;
+    let preview = crate::model::portfolio::csv::CsvPreview {
+        transactions: ledger(),
+        ..Default::default()
+    };
+    let mut state = ImportPreviewState::default();
+    let input = ImportPreviewInput {
+        preview: &preview,
+        utc_offset_secs: 0,
+    };
+    press_footer(
+        "min-preview",
+        &import_button_title(preview.transactions.len()),
+        |ctx| {
+            matches!(
+                show(ctx, &mut state, &input),
+                Some(ImportPreviewOutcome::Import)
+            )
+        },
+    );
 }
