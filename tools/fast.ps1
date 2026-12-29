@@ -2,7 +2,8 @@
 #   tools/fast.ps1 check   compiles the app and its crates without tests
 #   tools/fast.ps1 quick   tests what your uncommitted edits can affect, the nearest tests first
 #   tools/fast.ps1 full    runs every test of every workspace package and proves that it did
-# Only `full` on a commit counts before a release.
+# Only `full` on a commit counts before a release: exit code 0 with nothing uncommitted, 2 when all
+# passed but something is uncommitted, 1 otherwise.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)] [ValidateSet('check', 'quick', 'full')] [string] $Mode,
@@ -34,10 +35,14 @@ function Get-Workspace {
     $text | ConvertFrom-Json
 }
 
-# Builds the tests cargo's arguments select and returns each test program once.
+# Builds the tests cargo's arguments select and returns each test program once. `$rebuilt` holds what
+# cargo had to build for it.
 function Build-Tests([string[]] $Select) {
-    $found = & cargo test --no-run --locked --jobs $Jobs --message-format json-render-diagnostics @Select |
-        Where-Object { $_.StartsWith('{') -and $_.Contains('"executable":"') } | ForEach-Object { $_ | ConvertFrom-Json }
+    $script:rebuilt = @()
+    $found = & cargo test --no-run --locked --jobs $Jobs --message-format json-render-diagnostics @Select | ForEach-Object {
+        if ($_.StartsWith('{') -and $_.Contains('"fresh":false')) { $script:rebuilt += ($_ | ConvertFrom-Json).target.name }
+        if ($_.StartsWith('{') -and $_.Contains('"executable":"')) { $_ | ConvertFrom-Json }
+    }
     if ($LASTEXITCODE) { throw 'The build failed.' }
     foreach ($unit in $found | Where-Object { $_.profile.test }) {
         $package = $workspace.packages | Where-Object { $_.id -eq $unit.package_id }
@@ -46,6 +51,21 @@ function Build-Tests([string[]] $Select) {
             Target = $unit.target.name; Kind = $unit.target.kind[0]; Exe = $unit.executable
         }
     }
+}
+
+# What git says is changed here, whatever the user's own settings hide.
+function Get-Changes { Invoke-Git status --porcelain --untracked-files=all --ignore-submodules=none }
+
+# Path, size and times of every tracked file. Tests read many of them while they run.
+function Get-FileState {
+    $state = [Text.StringBuilder]::new()
+    foreach ($file in Invoke-Git -c core.quotePath=false ls-files) {
+        $info = [IO.FileInfo]::new((Join-Path $root $file))
+        $null = $state.Append("$file|$($info.Exists)|").Append($info.LastWriteTimeUtc.Ticks).Append('|').Append($info.CreationTimeUtc.Ticks).Append('|')
+        if ($info.Exists) { $null = $state.Append($info.Length) }
+        $null = $state.Append("`n")
+    }
+    "$state"
 }
 
 # The tests `Program` holds, name to whether it is ignored.
@@ -182,7 +202,7 @@ try {
 
     if ($Mode -eq 'full') {
         $commit = Invoke-Git rev-parse HEAD
-        $dirty = @(Invoke-Git status --porcelain).Count -gt 0
+        $dirty = @(Get-Changes).Count -gt 0
         # A pass is worth the same for the same commit, compiler and platform.
         $compiler = (& rustc -vV) -join '|'
         $proof = Join-Path $root "target/fast/passed-$commit.json"
@@ -191,6 +211,7 @@ try {
             if ($before.compiler -eq $compiler) { $before.summary + ' (run before; -Again repeats it)'; exit 0 }
         }
         . $empty
+        $files = Get-FileState
         $programs = @(Build-Tests @('--workspace', '--features', $features))
         $built = $clock.Elapsed.TotalSeconds
         # Cargo must have built a program for every target that has tests switched on.
@@ -207,16 +228,23 @@ try {
         Show-Failures $failed
         $counts.Wrong | Select-Object -First 40 | ForEach-Object { Write-Host $_ -ForegroundColor Red }
         $seconds = $clock.Elapsed.TotalSeconds
-        $same = $commit -eq (Invoke-Git rev-parse HEAD) -and $dirty -eq (@(Invoke-Git status --porcelain).Count -gt 0)
+        if ($failed -or $counts.Wrong) { "FAILED: $($counts.Wrong.Count) of $($said.Count) tests, on commit $($commit.Substring(0, 9))."; exit 1 }
+        # The programs must be the ones these files make: an edit undone before the end, or another
+        # build into the same folder, shows in the files' times or in what cargo now builds again.
+        $still = @(Build-Tests @('--workspace', '--features', $features))
+        $changed = if ($commit -ne (Invoke-Git rev-parse HEAD)) { 'the commit' }
+            elseif ($files -cne (Get-FileState) -or $dirty -ne (@(Get-Changes).Count -gt 0)) { 'the files' }
+            elseif ($rebuilt -or (Compare-Object @($programs.Exe) @($still.Exe))) { 'the programs' }
+        if ($changed) { "NO PROOF: $changed changed meanwhile."; exit 1 }
         $summary = '{0} tests of {1} packages passed, {2} ignored, on commit {3}: build {4:n0} s, tests {5:n0} s.' -f `
             $counts.Passed, @($workspace.packages).Count, $counts.Ignored, $commit.Substring(0, 9), $built, ($seconds - $built)
-        Limit-Cache
-        if ($failed -or $counts.Wrong) { "FAILED: $($counts.Wrong.Count) of $($said.Count) tests, on commit $($commit.Substring(0, 9))."; exit 1 }
-        if (-not $same) { 'NO PROOF: the files or the commit changed meanwhile.'; exit 1 }
-        if ($dirty) { "$summary NO PROOF for a release: there are uncommitted changes."; exit 0 }
-        [pscustomobject]@{ commit = $commit; compiler = $compiler; passed = $counts.Passed; ignored = $counts.Ignored; summary = $summary } |
-            ConvertTo-Json | Set-Content $proof -Encoding utf8
+        if ($dirty) { "$summary NO PROOF for a release: there are uncommitted changes."; exit 2 }
+        # Written aside and moved, so that a crash cannot leave half a proof.
+        [pscustomobject]@{ commit = $commit; compiler = $compiler; passed = $counts.Passed; ignored = $counts.Ignored; programs = $programs.Count; summary = $summary } |
+            ConvertTo-Json | Set-Content "$proof.tmp" -Encoding utf8
+        Move-Item "$proof.tmp" $proof -Force
         $summary
+        try { Limit-Cache } catch { Write-Warning "Old caches stay: $_" }
         exit 0
     }
 
@@ -270,16 +298,21 @@ try {
         $said.Clear(); $answered = $small
     }
     $rest = @($wanted.Keys | Where-Object { $answered -notcontains $_ })
-    if (-not $rest -or ($Near -and -not $touched[$main])) { 'Not a proof for a release: that is `full`.'; exit 0 }
-    # One selection for every run, so that nothing is built twice for other features.
-    $programs = @(Build-Tests @('--workspace', '--lib', '--features', $features) | Where-Object { $rest -contains $_.Package })
+    if (-not $rest -or ($Near -and -not $touched[$main])) {
+        if (-not $answered) { 'No test is near the changes: none ran.' }
+        'Not a proof for a release: that is `full`.'; exit 0
+    }
+    # The selection of `full`, so that nothing is built twice for other features.
+    $programs = @(Build-Tests @('--workspace', '--features', $features) | Where-Object { $rest -contains $_.Package })
     $done = @{}
     $near1 = @($touched[$main] | Where-Object { $_ } | Sort-Object -Unique)
     if ($near1) {
-        $program = $programs | Where-Object { $_.Package -eq $main }
+        $program = $programs | Where-Object { $_.Package -eq $main -and $_.Kind -eq 'lib' }
         $failed = @(Complete-Tests (Start-Tests $program $near1 $Threads))
         if ($failed) { Show-Failures $failed; 'FAILED in the nearest tests.'; exit 1 }
-        'The {0} nearest tests ({1}) passed after {2:n0} s.' -f @($said.Values | Where-Object { $_ -eq 'ok' }).Count, ($near1 -join ' '), $clock.Elapsed.TotalSeconds
+        $count = @($said.Values | Where-Object { $_ -eq 'ok' }).Count
+        if ($count) { 'The {0} nearest tests ({1}) passed after {2:n0} s.' -f $count, ($near1 -join ' '), $clock.Elapsed.TotalSeconds }
+        else { "No test is near ($($near1 -join ' ')): none ran yet." }
         if ($Near) { 'Not a proof for a release: that is `full`.'; exit 0 }
         $done[$program.Exe] = $near1
     }
