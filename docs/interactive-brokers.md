@@ -49,6 +49,15 @@ delivery while listed. A missing month never selects another delivery.
   to reach the cutoff and trim locally, excluding a candle that was still forming at that cutoff.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
+- **Refreshes** (`gateway::daily`, `Renewal`). A continuous series has no stream, so its window is
+  read again every 30 seconds and at each new bar. That read is short: the bars since the last one
+  and ten before them. It is joined only where every closed bar both hold has the same prices, and
+  otherwise the whole window is read: at a roll that restates the series, on a new trading day, after
+  a lost link or when more than six hours behind. A shut market is read every five minutes, unless
+  its newest bar shows that it trades. A refresh that is refused or not answered leaves the bars and
+  is tried again after 5 to 40 seconds. Their age goes with them (`stale_bars`), so an alert does not
+  take them for a closed bar. A whole window may take 45 seconds to answer. A chart of 15 minutes to
+  a day first draws 150 candles (`ibkr::first_history`). `futures_bench.rs` measures it next to stocks.
 - **Current prices.** The forming candle of a continuous chart follows the live price of its front
   contract (see *The forming candle follows a live price* below). Its bars and volume come from IBKR
   history, whose cache can reuse an answer for up to 30 seconds within a bar. The countdown runs
@@ -220,6 +229,14 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   chart whose program was closed spun for minutes (found with the fake, 2026-12-23). The program's
   calls run on a lane of their own (`work_queue`, as MetaTrader's), so waiting for it never holds
   the general workers other providers' charts use.
+- **An unstable link** (`workspace::chart::settled`). What a chart draws follows a settled state.
+  With no candles it goes on loading for 20 seconds over failures that can pass, then shows one error
+  that stays until candles come or another failure has lasted as long. A definite answer (an unknown
+  symbol) shows at once. The Stale, D and other-session marks go once their cause has been away for 2
+  seconds, and later where they soon came back. Stale comes after 2 seconds. The first reload after a
+  loss goes out at once. On a link that keeps dropping, new connections and reloads wait ever longer,
+  8 seconds and a little more at the most, and charts ask at slightly different times. Candles and
+  prices are drawn as they come, and alerts read the real state.
 - The program asks the person to accept a new API client the first time (unless 127.0.0.1 is a trusted
   IP). Leave **Read-Only API** on.
 
