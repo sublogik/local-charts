@@ -382,11 +382,7 @@ mod tests {
 
     #[test]
     fn a_host_that_is_not_there_is_offline() {
-        // A port nothing listens on.
-        let closed = {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.local_addr().unwrap()
-        };
+        let (_held, closed) = crate::service::net::refusing_address();
         let host = SnapshotHost::parse(&format!("http://{closed}/up")).unwrap();
         assert_eq!(
             upload_to(&UreqTransport::default(), &host, None, &png()),

@@ -543,17 +543,12 @@ mod tests {
 
     #[test]
     fn the_real_transport_reports_a_dead_port_as_a_network_failure() {
-        // Bind then drop to find a port nothing listens on.
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let (_held, address) = crate::service::net::refusing_address();
         let result = deliver(
             &UreqTransport::default(),
             &InMemoryWebhookSecretStore::default(),
             "m",
-            &endpoint(&format!("http://127.0.0.1:{port}/")),
+            &endpoint(&format!("http://{address}/")),
             Mode::Production,
         );
         assert_eq!(result.error, Some(WebhookDeliveryError::NetworkFailure));

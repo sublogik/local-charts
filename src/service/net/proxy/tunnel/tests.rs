@@ -313,13 +313,9 @@ fn proxies_the_tunnel_cannot_speak_are_named() {
 
 #[test]
 fn a_proxy_that_is_down_is_an_error_not_a_hang() {
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
+    let (_held, address) = crate::service::net::refusing_address();
     let error = open(
-        &proxy(ProxyProtocol::Http, port, None),
+        &proxy(ProxyProtocol::Http, address.port(), None),
         "a.example",
         443,
         WAIT,
@@ -335,12 +331,8 @@ fn a_direct_connection_that_fails_does_not_blame_a_proxy() {
             mode: crate::service::net::proxy::ProxyMode::Off,
             ..Default::default()
         });
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let error = dial("127.0.0.1", port, WAIT).unwrap_err();
+    let (_held, address) = crate::service::net::refusing_address();
+    let error = dial("127.0.0.1", address.port(), WAIT).unwrap_err();
     assert!(matches!(error, TunnelError::Connect(_)), "{error}");
     assert!(!error.to_string().starts_with("proxy"), "{error}");
 }
