@@ -496,7 +496,8 @@ try {
 
     if (-not $Publish) {
         Write-Host 'Nothing was published. With -Publish this would:'
-        Write-Host "  1. push $($commit.Substring(0, 9)) to main of github.com/$repository (fast-forward only)"
+        $new = if ($public) { @(Invoke-Git $source rev-list "$public..$commit").Count } else { 'unknown number of' }
+        Write-Host "  1. push $($commit.Substring(0, 9)) to main of github.com/$repository (fast-forward only, $new new commits)"
         Write-Host "  2. draft the release v$Version with $installerName, SHA256SUMS.txt and the notes above"
         Write-Host '  3. compare the SHA-256 GitHub reports for both files, then make the release public'
         Write-Host "  4. run the publisher's check of the public release, then announce it to running apps"
