@@ -4,6 +4,12 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.3 (2026-12-29)
+
+### Fixed
+
+- When TWS, IBKR Desktop or the phone app takes Interactive Brokers' live data, charts say so. Prices come back by themselves afterwards, with the candles missed in between.
+
 ## 1.10.2 (2026-12-29)
 
 ### New
