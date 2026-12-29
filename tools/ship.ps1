@@ -64,7 +64,13 @@ function Find-Tool([string] $Given, [string] $Name, [string[]] $Places = @()) {
         throw "$Name is not at the path given for it."
     }
     $command = Get-Command -Name $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($command) { return $command.Source }
+    if ($command) {
+        # Scoop puts a starter on PATH that stays the same when the program behind it changes.
+        $starter = [IO.Path]::ChangeExtension($command.Source, '.shim')
+        if ((Test-Path -LiteralPath $starter) -and (Get-Content -LiteralPath $starter -Raw) -match '(?m)^path\s*=\s*"?([^"\r\n]+)' -and
+            (Test-Path -LiteralPath $Matches[1] -PathType Leaf)) { return (Get-Item -LiteralPath $Matches[1]).FullName }
+        return $command.Source
+    }
     foreach ($place in $Places) { if (Test-Path -LiteralPath $place -PathType Leaf) { return $place } }
     throw "$Name was not found. Name it in local/ship.json."
 }
