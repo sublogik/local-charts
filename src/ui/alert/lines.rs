@@ -433,8 +433,8 @@ fn pill(painter: &egui::Painter, chart: &Chart, line: &AlertLine, y: f32) -> Pil
 
 // MARK: Painting
 
-/// Draws what every alert shows at rest: its triangle, and its line across the plot while "Alert
-/// lines" is on. Before the axis' labels, which lie over the triangles.
+/// Draws what every alert shows at rest: its triangle, and its line across the plot while the
+/// chart's "Alert lines" is on. Before the axis' labels, which lie over the triangles.
 pub(in crate::ui) fn paint_marks(painter: &egui::Painter, chart: &Chart) {
     if chart.lines.is_empty() {
         return;
@@ -444,7 +444,7 @@ pub(in crate::ui) fn paint_marks(painter: &egui::Painter, chart: &Chart) {
     let toward = if axis.on_left() { -1.0 } else { 1.0 };
     for alert in placed(painter.ctx(), chart) {
         let color = ink(&alert.drawn, look, chart.style);
-        if look.lines || alert.dragged {
+        if chart.style.alert_lines || alert.dragged {
             dashes(
                 painter,
                 chart.plot,
@@ -495,7 +495,7 @@ fn paint_one(
     let color = ink(&alert.drawn, look, chart.style);
     let axis = PriceAxis::new(chart.plot, chart.rect);
     // The line across the plot is already there.
-    if !((look.lines || alert.dragged) && (y - alert.y).abs() < 0.5) {
+    if !((chart.style.alert_lines || alert.dragged) && (y - alert.y).abs() < 0.5) {
         let to = if axis.on_left() {
             pill.body.left()
         } else {

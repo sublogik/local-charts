@@ -577,7 +577,6 @@ impl ChartWorkspace {
             tree_open: self.context.tree_chart == Some(chart.id),
             stats_open: self.context.stats_chart == Some(chart.id),
             name_mark: chart::name_mark::shown(),
-            alert_lines: chart::alert_look::active().lines,
             scale_mode: chart.scale_mode,
             scale_inverted: chart.scale_inverted,
             scale_auto: chart.chart.prices_fit_screen(),
@@ -1093,12 +1092,12 @@ impl ChartWorkspace {
                 canvas.status_line.symbol_title = true;
                 self.apply_preference(chart_id, MenuPreference::status(&canvas), &[chart_id]);
             }
-            Command::ApplyStatusLine | Command::ApplyPanning => {
+            Command::ApplyStatusLine | Command::ApplyAxis(_) => {
                 let canvas = self.charts[index].chart.appearance().canvas;
                 let mut targets = self.chart_selection(chart_id, |chart| chart.is_market());
-                let preference = if command == Command::ApplyPanning {
+                let preference = if let Command::ApplyAxis(option) = command {
                     targets.select_all();
-                    MenuPreference::Axis(AxisOption::FreePan, canvas.always_free_pan)
+                    MenuPreference::Axis(option, option.value(&canvas))
                 } else {
                     MenuPreference::status(&canvas)
                 };
@@ -1162,16 +1161,6 @@ impl ChartWorkspace {
             Command::PineLogs(instance) => self.open_pine_logs(chart_id, Some(instance)),
             Command::AddPineAlert(instance) => self.open_pine_alert(chart_id, instance),
             Command::EditAlert(id) => self.edit_alert(id),
-            Command::ToggleAlertLines => {
-                let look = chart::alert_look::active();
-                self.change_alert_look(
-                    ctx,
-                    chart::alert_look::AlertLook {
-                        lines: !look.lines,
-                        ..look
-                    },
-                );
-            }
             Command::AlertsColor => self.context.alerts_color = Some(pointer_anchor(ctx)),
             Command::ToggleAlert(id) => {
                 let next =
@@ -2102,6 +2091,14 @@ impl ChartWorkspace {
             return;
         };
         let (title, description) = match preference {
+            MenuPreference::Axis(AxisOption::AlertLines, on) => (
+                tr!("Apply alert lines"),
+                if on {
+                    tr!("Show the alert lines on the selected charts.")
+                } else {
+                    tr!("Hide the alert lines on the selected charts.")
+                },
+            ),
             MenuPreference::Axis(_, free) => (
                 tr!("Apply panning"),
                 if free {

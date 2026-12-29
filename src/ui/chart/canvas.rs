@@ -125,6 +125,8 @@ pub struct CanvasStyle {
     pub high_low_line: bool,
     pub extended_price_label: bool,
     pub extended_price_line: bool,
+    /// Whether each price alert has its line across the plot.
+    pub alert_lines: bool,
 }
 
 /// What a picture of the chart changes in its canvas without touching the chart's settings.
@@ -277,6 +279,7 @@ impl CanvasStyle {
             high_low_line: canvas.high_low_line,
             extended_price_label: canvas.extended_price_label,
             extended_price_line: canvas.extended_price_line,
+            alert_lines: canvas.alert_lines,
         }
     }
 

@@ -524,7 +524,7 @@ fn axes_get_their_own_menus_not_the_background_one() {
             .unwrap()
             .checked
     );
-    assert!(find_nested(&menu_price, &Command::ApplyPanning).is_none());
+    assert!(find_nested(&menu_price, &Command::ApplyAxis(AxisOption::FreePan)).is_none());
     for option in AxisOption::LABELS.into_iter().chain(AxisOption::LINES) {
         assert_eq!(
             find_nested(&menu_price, &Command::ToggleAxis(option))
@@ -551,7 +551,7 @@ fn axes_get_their_own_menus_not_the_background_one() {
             .unwrap()
             .checked
     );
-    assert!(find_nested(&locked, &Command::ApplyPanning).is_some());
+    assert!(find_nested(&locked, &Command::ApplyAxis(AxisOption::FreePan)).is_some());
     let lock = find(&locked, &Command::ToggleRatio).unwrap();
     assert!(lock.checked && lock.is_enabled());
     assert!(lock.label.contains("1.2500"));
@@ -712,7 +712,8 @@ fn an_alert_line_menu_reflects_its_state() {
     let menu_done = menu(&line, &facts);
     assert!(find(&menu_done, &Command::ToggleAlert(9)).is_none());
     assert!(find(&menu_done, &Command::EditAlert(9)).is_some());
-    // What is every alert's comes last, the lines marked while they show.
+    // After what is this alert's, the chart's lines, marked while they show, and every alert's
+    // colour.
     let labels: Vec<&str> = items(&menu_active)
         .into_iter()
         .map(|item| item.label.as_str())
@@ -727,10 +728,22 @@ fn an_alert_line_menu_reflects_its_state() {
             "Change alerts color…"
         ]
     );
-    let lines = |menu: &[Entry]| find(menu, &Command::ToggleAlertLines).unwrap().checked;
+    let lines = |menu: &[Entry]| {
+        find(menu, &Command::ToggleAxis(AxisOption::AlertLines))
+            .unwrap()
+            .checked
+    };
     assert!(lines(&menu_active));
-    facts.alert_lines = false;
+    facts.canvas.alert_lines = false;
     assert!(!lines(&menu(&line, &facts)));
+    // Beside another chart, it can be given this one's choice.
+    let apply = Command::ApplyAxis(AxisOption::AlertLines);
+    assert!(find(&menu(&line, &facts), &apply).is_none());
+    facts.has_other_charts = true;
+    assert_eq!(
+        find(&menu(&line, &facts), &apply).unwrap().label,
+        "Apply alert lines to charts…"
+    );
 }
 
 #[test]

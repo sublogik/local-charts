@@ -564,7 +564,7 @@ fn panning_targets_only_the_selected_charts_and_undo_keeps_their_scales() {
     let free = |rig: &mut Rig, id| rig.chart_mut(id).chart.appearance().canvas.always_free_pan;
     rig.run(context.clone(), Command::SetFreePan(true));
     assert!(free(&mut rig, first) && !free(&mut rig, second) && !free(&mut rig, third));
-    rig.run(context.clone(), Command::ApplyPanning);
+    rig.run(context.clone(), Command::ApplyAxis(AxisOption::FreePan));
     let (origin, change, mut selection) = rig.workspace.context.apply_targets.take().unwrap();
     assert_eq!(selection.len(), 3);
     let steps = rig.workspace.history.steps();
@@ -1918,32 +1918,127 @@ fn a_click_on_an_alerts_pill_opens_its_editor_with_the_price_selected() {
 }
 
 #[test]
-fn the_alert_lines_switch_and_colour_are_every_charts_and_are_saved() {
-    use crate::model::alert::AlertCondition;
+fn the_alerts_colour_is_every_charts_and_is_saved() {
     use crate::model::chart::alert_look::{self, AlertLook};
     let mut rig = Rig::new();
-    let chart = rig.chart("BTCUSDT", 100.0);
-    rig.workspace.set_price_alerts(&[alert_at(
-        5,
-        "BTCUSDT",
-        AlertCondition::Crosses { target: 120.0 },
-    )]);
-    let context = rig.open(chart, 120.0);
-    rig.run(context, Command::ToggleAlertLines);
-    let saved = |rig: &Rig| local_charts_market_core::lock::lock(&rig.workspace.store).alert_look();
-    let off = AlertLook {
-        lines: false,
-        color: None,
-    };
-    assert_eq!((alert_look::active(), saved(&rig)), (off, off));
     let red = AlertLook {
         color: Some([255, 0, 0, 255]),
-        ..off
     };
     let ctx = rig.ctx.clone();
     rig.workspace.change_alert_look(&ctx, red);
-    assert_eq!((alert_look::active(), saved(&rig)), (red, red));
+    assert_eq!(alert_look::active(), red);
+    assert_eq!(lock(&rig.workspace.store).alert_look(), red);
     alert_look::set_active(AlertLook::DEFAULT);
+}
+
+/// Whether each chart shows its alert lines, in the layout's order.
+fn alert_lines(workspace: &ChartWorkspace) -> Vec<bool> {
+    workspace
+        .charts
+        .iter()
+        .map(|chart| chart.chart.appearance().canvas.alert_lines)
+        .collect()
+}
+
+/// Two charts, the first with its alert lines switched off from an alert's menu.
+fn one_chart_without_alert_lines() -> (Rig, u64, ChartContext) {
+    let mut rig = Rig::new();
+    let first = rig.chart("BTCUSDT", 100.0);
+    rig.another_chart("BTCUSDT", 100.0);
+    let alert = alert_at(
+        5,
+        "BTCUSDT",
+        crate::model::alert::AlertCondition::Crosses { target: 120.0 },
+    );
+    rig.workspace.set_price_alerts(&[alert]);
+    let mut context = rig.open(first, 120.0);
+    context.target = Target::Alert { id: 5 };
+    rig.run(context.clone(), Command::ToggleAxis(AxisOption::AlertLines));
+    (rig, first, context)
+}
+
+#[test]
+fn alert_lines_are_each_charts_through_undo_saving_reopening_a_restart_and_a_copy() {
+    let (mut rig, first, _) = one_chart_without_alert_lines();
+    let ctx = rig.ctx.clone();
+    assert_eq!(alert_lines(&rig.workspace), [false, true]);
+    rig.workspace.undo(&ctx);
+    assert_eq!(alert_lines(&rig.workspace), [true, true]);
+    rig.workspace.redo(&ctx);
+    assert_eq!(alert_lines(&rig.workspace), [false, true]);
+
+    assert!(rig.workspace.save_named("Mixed".to_owned(), None));
+    let saved = rig.workspace.load_saved_views()[0].id;
+    rig.workspace.request_new_layout(&ctx);
+    assert_eq!(rig.workspace.charts.len(), 1);
+    rig.workspace.mark_clean();
+    rig.workspace.request_open_saved_view(saved, &ctx);
+    assert_eq!(alert_lines(&rig.workspace), [false, true]);
+
+    let row = serde_json::to_string(&rig.workspace.persisted()).expect("encode");
+    let restarted = ChartWorkspace::restored(
+        serde_json::from_str(&row).expect("decode"),
+        rig.workspace.watchlist.clone(),
+        rig.workspace.quote_book.clone(),
+        rig.workspace.quote_coordinator.clone(),
+        rig.workspace.store.clone(),
+        &ctx,
+    );
+    assert_eq!(alert_lines(&restarted), [false, true]);
+
+    rig.workspace.duplicate_chart(first, &ctx);
+    assert_eq!(alert_lines(&rig.workspace), [false, true, false]);
+}
+
+#[test]
+fn a_template_carries_the_alert_lines_and_leaves_the_other_charts_alone() {
+    use crate::model::chart::template::ApplyScope;
+    use crate::store::chart::template::ChartTemplateStore;
+    let (mut rig, first, _) = one_chart_without_alert_lines();
+    let third = rig.chart("ETHUSDT", 50.0);
+    let look = rig.chart_mut(first).chart.appearance();
+    ChartTemplateStore::new(rig.workspace.store.clone())
+        .save("Quiet", "", &look)
+        .expect("saved");
+    let templates = lock(&rig.workspace.store)
+        .chart_templates_strict()
+        .expect("read");
+    rig.chart_mut(third)
+        .chart
+        .apply_template(&templates[0].appearance, ApplyScope::ColorsAndCanvas);
+    assert_eq!(alert_lines(&rig.workspace), [false, true, false]);
+}
+
+#[test]
+fn applying_the_alert_lines_changes_them_on_every_chart_and_nothing_else() {
+    let (mut rig, first, context) = one_chart_without_alert_lines();
+    let ctx = rig.ctx.clone();
+    rig.chart("ETHUSDT", 50.0);
+    let canvas = &mut rig.workspace.charts[1].chart.appearance_mut().canvas;
+    canvas.scale_left = true;
+    canvas.last_price_line = false;
+    let before: Vec<_> = rig.workspace.charts.iter().map(Chart::persisted).collect();
+    let steps = rig.workspace.history.steps();
+
+    rig.run(context, Command::ApplyAxis(AxisOption::AlertLines));
+    let (origin, change, targets) = rig.workspace.context.apply_targets.take().unwrap();
+    assert_eq!(origin, first);
+    rig.workspace
+        .finish_preference_targets(origin, change, &targets);
+
+    assert_eq!(alert_lines(&rig.workspace), [false, false, false]);
+    for (chart, mut was) in rig.workspace.charts.iter().zip(before) {
+        was.appearance.canvas.alert_lines = false;
+        let (now, was) = (
+            serde_json::to_value(chart.persisted()),
+            serde_json::to_value(was),
+        );
+        assert_eq!(now.expect("encode"), was.expect("encode"));
+    }
+    // One step back for all of them.
+    assert_eq!(rig.workspace.history.steps(), steps + 1);
+    rig.workspace.undo(&ctx);
+    assert_eq!(alert_lines(&rig.workspace), [false, true, true]);
 }
 
 #[test]

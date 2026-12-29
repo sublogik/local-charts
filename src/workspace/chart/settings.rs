@@ -373,7 +373,9 @@ mod tests {
         };
         let mut after = before;
         after.appearance.canvas.scale_left = !before.appearance.canvas.scale_left;
+        after.appearance.canvas.alert_lines = false;
         let mut selected_look = original;
+        selected_look.canvas.alert_lines = false;
         selected_look.canvas.scale_left = after.appearance.canvas.scale_left;
         choose(&mut workspace, &[]);
         workspace.apply_preference_edit(ids[0], &before, &after);

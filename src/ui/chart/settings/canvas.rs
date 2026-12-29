@@ -447,35 +447,27 @@ pub(super) fn decoration_rows(ui: &mut Ui, canvas: &mut ChartCanvas, labels: boo
         AxisOption::LINES.as_slice()
     };
     for option in group {
-        kit::switch_row(ui, option.label(), option.edit(canvas));
+        let row = kit::switch_row(ui, option.label(), option.edit(canvas));
+        if *option == AxisOption::AlertLines {
+            row.on_hover_text(tr!(
+                "A dashed line across the chart at each alert's price. Off, only its triangle on the price axis shows."
+            ));
+        }
     }
 }
 
-/// How charts show price alerts: the lines across the plot, and the colour of lines and marks.
-/// Unlike the rows above, for every chart. Returns the look once it was changed.
-pub(super) fn alert_rows(ui: &mut Ui, chart: &ChartCard) -> Option<AlertLook> {
+/// The colour of the price alerts' lines and marks. Unlike the rows above, for every chart. Returns the look once it was changed.
+pub(super) fn alert_color_row(ui: &mut Ui, chart: &ChartCard) -> Option<AlertLook> {
     let before = alert_look::active();
     let mut look = before;
-    section_title(
-        ui,
-        tr!("Price alerts"),
-        Some(tr!("How every chart shows its alerts.")),
-    );
-    card::card(
-        ui,
-        Icon::Bell,
-        tr!("Alert lines"),
-        Some(tr!(
-            "A dashed line across the chart at each alert's price. Off, only its triangle on the price axis shows."
-        )),
-        |ui| card::switch(ui, &mut look.lines),
-    );
     let standard = CanvasStyle::resolve(&chart.appearance().canvas);
     card::card_reserving(
         ui,
         Icon::Palette,
         tr!("Alerts color"),
-        Some(tr!("The triangles and lines of all alerts.")),
+        Some(tr!(
+            "The triangles and lines of all alerts, on every chart."
+        )),
         WIDE - 90.0,
         |ui| {
             color_control(

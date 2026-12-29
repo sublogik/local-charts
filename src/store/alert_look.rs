@@ -1,4 +1,4 @@
-//! How charts show their price alerts (the alerts' menu, and a chart's Settings ▸ Scales ▸
+//! The colour of all price alerts (the alerts' menu, and a chart's Settings ▸ Scales ▸
 //! Lines), kept as one `setting` for the whole app. A build that does not know the key leaves it
 //! as it is.
 
@@ -27,16 +27,18 @@ mod tests {
         let store = Store::open_in_memory().expect("store");
         assert_eq!(store.alert_look(), AlertLook::DEFAULT);
         let chosen = AlertLook {
-            lines: false,
             color: Some([255, 0, 0, 255]),
         };
         store.set_alert_look(chosen).expect("save");
         assert_eq!(store.alert_look(), chosen);
         // A field added later is no reason to lose the ones known here.
         store
-            .set_setting(KEY, &serde_json::json!({"lines": false, "width": 3}))
+            .set_setting(
+                KEY,
+                &serde_json::json!({"color": [255, 0, 0, 255], "width": 3}),
+            )
             .expect("save");
-        assert!(!store.alert_look().lines);
+        assert_eq!(store.alert_look(), chosen);
         store.set_setting(KEY, &"dotted").expect("save");
         assert_eq!(store.alert_look(), AlertLook::DEFAULT);
     }

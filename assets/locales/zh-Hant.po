@@ -1262,8 +1262,7 @@ msgstr "提醒"
 msgid "Alert action failed"
 msgstr "提醒操作失敗"
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/canvas.rs
+#: src/model/chart/canvas/axis.rs
 msgid "Alert lines"
 msgstr "提醒線"
 
@@ -7863,10 +7862,6 @@ msgstr "可以使用 Polygon 金鑰嗎？"
 #: src/ui/workspace/help/topics.rs
 msgid "How do I try a chart without a key?"
 msgstr "如何在沒有金鑰的情況下試用圖表？"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "How every chart shows its alerts."
-msgstr "所有圖表顯示提醒的方式。"
 
 #: src/ui/workspace/help/topics.rs
 msgid "How do I show eight different stocks?"
@@ -20065,8 +20060,8 @@ msgid "The top level"
 msgstr "頂層"
 
 #: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts."
-msgstr "所有提醒的三角形和線條。"
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "所有圖表上全部提醒的三角形和線條。"
 
 #: src/ui/chart/session_stats_view/result.rs
 msgid "The two halves' 95% intervals do not overlap: the pattern may have changed."
@@ -26454,10 +26449,6 @@ msgstr "{path} 不是一般檔案，因此未使用"
 msgid "Price Alerts"
 msgstr "價格提醒"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "Price alerts"
-msgstr "價格提醒"
-
 #: src/model/mcp/mod.rs
 msgid "Pine Scripts"
 msgstr "Pine 腳本"
@@ -29521,6 +29512,22 @@ msgstr "套用平移設定"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "選擇「套用」儲存對預設集的變更，選擇「取消」將其捨棄。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "套用提醒線"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "將提醒線套用至圖表…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "在所選圖表上顯示提醒線。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "在所選圖表上隱藏提醒線。"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

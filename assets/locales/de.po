@@ -7156,10 +7156,6 @@ msgstr "Kann ich einen Polygon-Schlüssel nutzen?"
 msgid "How do I try a chart without a key?"
 msgstr "Wie teste ich einen Chart ohne Schlüssel?"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "How every chart shows its alerts."
-msgstr "Wie jeder Chart seine Alarme zeigt."
-
 #: src/ui/workspace/help/topics.rs
 msgid "How do I show eight different stocks?"
 msgstr "Wie zeige ich acht verschiedene Aktien an?"
@@ -17372,8 +17368,8 @@ msgid "The top level"
 msgstr "Oberste Ebene"
 
 #: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts."
-msgstr "Die Dreiecke und Linien aller Alarme."
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "Die Dreiecke und Linien aller Alarme, in jedem Chart."
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -26033,8 +26029,7 @@ msgstr "Experimentell"
 msgid "Alert action failed"
 msgstr "Alarmaktion fehlgeschlagen"
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/canvas.rs
+#: src/model/chart/canvas/axis.rs
 msgid "Alert lines"
 msgstr "Alarmlinien"
 
@@ -26599,10 +26594,6 @@ msgstr "{path} ist keine reguläre Datei und wurde deshalb nicht verwendet"
 
 #: src/model/mcp/mod.rs
 msgid "Price Alerts"
-msgstr "Preisalarme"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Price alerts"
 msgstr "Preisalarme"
 
 #: src/model/mcp/mod.rs
@@ -29662,6 +29653,22 @@ msgstr "Verschiebemodus übernehmen"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Mit „Anwenden“ speicherst du deine Änderungen an den Voreinstellungen. Mit „Abbrechen“ verwirfst du sie."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "Alarmlinien übernehmen"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "Alarmlinien auf Charts anwenden…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "Alarmlinien in den ausgewählten Charts anzeigen."
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "Alarmlinien in den ausgewählten Charts ausblenden."
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

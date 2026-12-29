@@ -231,7 +231,6 @@ pub struct Facts {
     /// Whether charts carry the app's name in their corner.
     pub name_mark: bool,
     /// Whether charts draw a line across the plot at each alert's level.
-    pub alert_lines: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
     pub scale_inverted: bool,
@@ -290,7 +289,6 @@ impl Default for Facts {
             tree_open: false,
             stats_open: false,
             name_mark: false,
-            alert_lines: true,
             scale_mode: PriceScaleMode::Regular,
             scale_inverted: false,
             scale_auto: true,
@@ -390,7 +388,8 @@ pub enum Command {
     ToggleRatio,
     OpenAxisSettings,
     SetFreePan(bool),
-    ApplyPanning,
+    /// Ask which charts take this one's choice.
+    ApplyAxis(AxisOption),
     SetScaleMode(PriceScaleMode),
     /// Turn the price scale over (prices grow downward), or back.
     ToggleInvertedScale,
@@ -438,7 +437,6 @@ pub enum Command {
     ToggleAlert(AlertId),
     DeleteAlert(AlertId),
     /// Show or hide the dashed line at every alert's level, on every chart.
-    ToggleAlertLines,
     /// Choose the one colour of every alert's mark and line.
     AlertsColor,
     CancelOrder(u64),
@@ -1501,7 +1499,12 @@ fn price_axis(facts: &Facts) -> Vec<Entry> {
         ],
         facts
             .has_other_charts
-            .then(|| Item::new(Command::ApplyPanning, tr!("Apply to charts…")))
+            .then(|| {
+                Item::new(
+                    Command::ApplyAxis(AxisOption::FreePan),
+                    tr!("Apply to charts…"),
+                )
+            })
             .into_iter()
             .collect(),
     ]);
@@ -1657,12 +1660,23 @@ fn alert(id: AlertId, facts: &Facts) -> Vec<Entry> {
     }
     this.push(Item::new(Command::EditAlert(id), tr!("Edit…")));
     this.push(Item::new(Command::DeleteAlert(id), tr!("Delete")).destructive());
+    let mut lines = vec![
+        Item::new(
+            Command::ToggleAxis(AxisOption::AlertLines),
+            AxisOption::AlertLines.label(),
+        )
+        .checked(facts.canvas.alert_lines),
+    ];
+    if facts.has_other_charts {
+        lines.push(Item::new(
+            Command::ApplyAxis(AxisOption::AlertLines),
+            tr!("Apply alert lines to charts…"),
+        ));
+    }
     grouped(vec![
         this,
-        vec![
-            Item::new(Command::ToggleAlertLines, tr!("Alert lines")).checked(facts.alert_lines),
-            Item::new(Command::AlertsColor, tr!("Change alerts color…")),
-        ],
+        lines,
+        vec![Item::new(Command::AlertsColor, tr!("Change alerts color…"))],
     ])
 }
 

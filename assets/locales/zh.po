@@ -7122,10 +7122,6 @@ msgstr "可以使用 Polygon 密钥吗？"
 msgid "How do I try a chart without a key?"
 msgstr "如何在没有密钥的情况下试用图表？"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "How every chart shows its alerts."
-msgstr "所有图表显示提醒的方式。"
-
 #: src/ui/workspace/help/topics.rs
 msgid "How do I show eight different stocks?"
 msgstr "如何显示八只不同的股票？"
@@ -17319,8 +17315,8 @@ msgid "The top level"
 msgstr "顶层"
 
 #: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts."
-msgstr "所有提醒的三角形和线条。"
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "所有图表上全部提醒的三角形和线条。"
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -25750,8 +25746,7 @@ msgstr "实验性"
 msgid "Alert action failed"
 msgstr "提醒操作失败"
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/canvas.rs
+#: src/model/chart/canvas/axis.rs
 msgid "Alert lines"
 msgstr "提醒线"
 
@@ -26311,10 +26306,6 @@ msgstr "{path} 不是普通文件，因此未被使用"
 
 #: src/model/mcp/mod.rs
 msgid "Price Alerts"
-msgstr "价格提醒"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Price alerts"
 msgstr "价格提醒"
 
 #: src/model/mcp/mod.rs
@@ -29368,6 +29359,22 @@ msgstr "应用平移设置"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "选择“应用”保存对预设的更改，选择“取消”将其丢弃。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "应用提醒线"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "将提醒线应用到图表…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "在所选图表上显示提醒线。"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "在所选图表上隐藏提醒线。"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

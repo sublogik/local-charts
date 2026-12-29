@@ -1664,8 +1664,7 @@ msgstr ""
 msgid "Alert action failed"
 msgstr ""
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/canvas.rs
+#: src/model/chart/canvas/axis.rs
 msgid "Alert lines"
 msgstr ""
 
@@ -2526,6 +2525,14 @@ msgstr ""
 
 #: src/pine_studio/drawer/intro.rs
 msgid "Apply a strategy to the preview chart."
+msgstr ""
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
 msgstr ""
 
 #: src/pine_studio/ai/panel.rs
@@ -11627,6 +11634,10 @@ msgstr ""
 msgid "Hide settings"
 msgstr ""
 
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr ""
+
 #: src/pine_studio/debug/panel/toolbar.rs
 msgid "Hide the debugger"
 msgstr ""
@@ -11978,10 +11989,6 @@ msgstr ""
 
 #: src/ui/workspace/help/topics.rs
 msgid "How do I try a chart without a key?"
-msgstr ""
-
-#: src/ui/chart/settings/canvas.rs
-msgid "How every chart shows its alerts."
 msgstr ""
 
 #: src/ui/chart/settings/appearance.rs
@@ -19310,10 +19317,6 @@ msgstr ""
 msgid "Price Alerts"
 msgstr ""
 
-#: src/ui/chart/settings/canvas.rs
-msgid "Price alerts"
-msgstr ""
-
 #: src/ui/chart/settings/appearance.rs
 msgid "Price axis"
 msgstr ""
@@ -23315,6 +23318,10 @@ msgstr ""
 msgid "Show text"
 msgstr ""
 
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr ""
+
 #: src/ui/chart/settings/style.rs
 msgid "Show the bars' highs and lows on the bricks."
 msgstr ""
@@ -26656,7 +26663,7 @@ msgid "The top level"
 msgstr ""
 
 #: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts."
+msgid "The triangles and lines of all alerts, on every chart."
 msgstr ""
 
 #: src/ui/chart/session_stats_view/result.rs

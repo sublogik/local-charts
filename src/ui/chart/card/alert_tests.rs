@@ -140,9 +140,9 @@ fn the_line_across_the_plot_follows_the_switch_and_the_triangle_stays() {
     let edge = axis(&harness);
     let mut look = |lines| {
         alert_look::set_active(AlertLook {
-            lines,
             color: Some([1, 200, 3, 255]),
         });
+        harness.card.appearance_mut().canvas.alert_lines = lines;
         harness.clock += 1.0;
         harness.frame();
         let drawn = gather(&harness.frame().0);
@@ -190,11 +190,11 @@ fn gallery_of_the_alerts_on_the_axis() {
                     screen.ctx.set_theme(egui::ThemePreference::Light);
                 }
                 alert_look::set_active(AlertLook {
-                    lines: state != "nolines",
                     color: (state == "color").then_some([255, 149, 0, 255]),
                 });
                 let mut card = ChartCard::default();
                 card.appearance_mut().canvas = canvas.clone();
+                card.appearance_mut().canvas.alert_lines = state != "nolines";
                 card.set_timeframe(Timeframe::HOUR_1);
                 let indicators = IndicatorConfig {
                     show_volume: true,
@@ -323,13 +323,13 @@ fn gallery_of_the_alerts_menu() {
         },
         &Facts {
             alert: Some(crate::model::alert::AlertState::Active),
+            has_other_charts: true,
             ..Default::default()
         },
     );
     let mut screen = Screen::new(vec2(560.0, 420.0));
     let mut state = crate::ui::chart::context_menu::MenuState::default();
     let mut look = AlertLook {
-        lines: true,
         color: Some([255, 149, 0, 255]),
     };
     let mut last = None;

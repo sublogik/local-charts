@@ -104,9 +104,9 @@ pub(super) fn axes(
             if labels {
                 return reset;
             }
-            // Below what "Reset lines" puts back: these are every chart's.
+            // Below what "Reset lines" puts back: this is every chart's.
             ui.add_space(14.);
-            let look = super::canvas::alert_rows(ui, c.card);
+            let look = super::canvas::alert_color_row(ui, c.card);
             reset.or(look.map(ChartSettingsAction::SetAlertLook))
         }
     }

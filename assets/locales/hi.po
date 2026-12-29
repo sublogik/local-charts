@@ -7420,10 +7420,6 @@ msgstr "क्या मैं Polygon की कुंजी इस्तेम
 msgid "How do I try a chart without a key?"
 msgstr "बिना कुंजी के चार्ट कैसे आज़माऊँ?"
 
-#: src/ui/chart/settings/canvas.rs
-msgid "How every chart shows its alerts."
-msgstr "हर चार्ट अपने अलर्ट कैसे दिखाता है।"
-
 #: src/ui/workspace/help/topics.rs
 msgid "How do I show eight different stocks?"
 msgstr "आठ अलग-अलग शेयर कैसे दिखाऊँ?"
@@ -18594,8 +18590,8 @@ msgid "The top level"
 msgstr "सबसे ऊपरी स्तर"
 
 #: src/ui/chart/settings/canvas.rs
-msgid "The triangles and lines of all alerts."
-msgstr "सभी अलर्ट के त्रिकोण और लाइनें।"
+msgid "The triangles and lines of all alerts, on every chart."
+msgstr "हर चार्ट पर सभी अलर्ट के त्रिकोण और लाइनें।"
 
 #: src/host/custom/mod.rs
 msgid "The database refused the sign-in: {error}"
@@ -26053,8 +26049,7 @@ msgstr "प्रायोगिक"
 msgid "Alert action failed"
 msgstr "अलर्ट की कार्रवाई विफल रही"
 
-#: src/model/chart/context/mod.rs
-#: src/ui/chart/settings/canvas.rs
+#: src/model/chart/canvas/axis.rs
 msgid "Alert lines"
 msgstr "अलर्ट लाइनें"
 
@@ -26619,10 +26614,6 @@ msgstr "{path} सामान्य फ़ाइल नहीं है, इस
 
 #: src/model/mcp/mod.rs
 msgid "Price Alerts"
-msgstr "कीमत अलर्ट"
-
-#: src/ui/chart/settings/canvas.rs
-msgid "Price alerts"
 msgstr "कीमत अलर्ट"
 
 #: src/model/mcp/mod.rs
@@ -29682,6 +29673,22 @@ msgstr "पैन सेटिंग लागू करें"
 #: src/ui/workspace/studies/profile/library.rs
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "“लागू करें” से प्रीसेट के बदलाव सहेजे जाएँगे। “रद्द करें” से वे हट जाएँगे।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Apply alert lines"
+msgstr "अलर्ट लाइनें लागू करें"
+
+#: src/model/chart/context/mod.rs
+msgid "Apply alert lines to charts…"
+msgstr "चार्ट पर अलर्ट लाइनें लागू करें…"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Show the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें दिखाएँ।"
+
+#: src/workspace/chart/context/mod.rs
+msgid "Hide the alert lines on the selected charts."
+msgstr "चुने हुए चार्टों पर अलर्ट लाइनें छिपाएँ।"
 
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"

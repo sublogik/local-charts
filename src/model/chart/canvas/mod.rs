@@ -362,6 +362,10 @@ pub struct ChartCanvas {
     pub extended_price_label: bool,
     #[serde(skip_serializing_if = "is_on")]
     pub extended_price_line: bool,
+    /// The dashed line over the plot at each price alert. Off, only the mark at the price axis is
+    /// left. Written only when off: an older build shows the lines and reads the rest.
+    #[serde(skip_serializing_if = "is_on")]
+    pub alert_lines: bool,
     /// TradingView's "Scale price chart only": the automatic price range fits the main series
     /// (and the markets compared with it) and no indicator or script, which are drawn off the
     /// scale where they fall outside it. Written only when set, so a build that predates it
@@ -660,6 +664,7 @@ impl Default for ChartCanvas {
             high_low_line: false,
             extended_price_label: true,
             extended_price_line: true,
+            alert_lines: true,
             scale_chart_only: false,
             always_free_pan: false,
             events: EventMarkers::default(),
