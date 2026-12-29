@@ -451,7 +451,9 @@ fn lan_address() -> Option<std::net::IpAddr> {
     (!address.is_unspecified() && !address.is_loopback()).then_some(address)
 }
 
+/// It listens on the local network, for which Windows adds firewall rules for every new test program.
 #[test]
+#[cfg_attr(windows, ignore = "listens beyond this computer")]
 fn a_connection_to_this_machines_own_address_is_recorded_as_this_machine() {
     use crate::mcp::transport::PeerAddr;
     // Needs an address of its own on a network; a machine without one has nothing to check.
