@@ -4,6 +4,28 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.4 (2026-12-29)
+
+### Fixed
+
+- Closing a tab or a window right after an edit no longer loses it in a layout with Autosave on, and tabs in the background are saved too. If a layout can't be saved, the tab stays open and asks.
+- A layout with Autosave on that is open in two tabs or windows keeps what you changed in each. Before, the tab saved last could undo indicators, charts and settings saved from the other one.
+- A box or range size far too small for the market no longer freezes Renko, Range and Point & Figure charts. The chart says the size is too small instead.
+- Candles and prices are more reliable: trades made while a market is closed no longer change its regular candles, slow or empty answers no longer drop the newest ones, and gaps in Binance history load completely.
+- Pressing Esc while typing in the alert editor no longer throws the alert away: the first press ends typing, the next closes the editor.
+- If a broker refuses to cancel an order from the chart, you now see the reason even with the trading panel closed.
+- Charts no longer pause for a moment every second when many layouts, price alerts or past triggers are saved.
+- Saving, opening or renaming a layout is much quicker when you have many saved layouts or drawings.
+- Pine alerts on Interactive Brokers forex, metals, CFDs and bonds now fire on new prices and closed bars, and indicators on these charts follow the price without recalculating the whole history each time.
+- You can load older fills even when there are no recent ones. Fills and order history now let you retry a failed page and stop at the last one.
+- Pasting text with accented or non-Latin characters into an MCP address field no longer crashes the app.
+- Charts stay responsive while you choose a file for Doji or wait for it to load.
+- Paper trading no longer slows the app down when your trading history is long: waiting for an order to fill, placing one and canceling one are all much quicker.
+- Portfolio cards no longer slow the window down when a portfolio has thousands of transactions.
+- The Financials window no longer keeps the computer busy while nothing on it changes.
+- Long watchlists and a long alert history no longer slow down the window they are in.
+- An open Portfolio tab now shows or drops its "Incomplete" badge right after a trade changes, not only the next time you open the tab.
+
 ## 1.10.3 (2026-12-29)
 
 ### Fixed

@@ -1,6 +1,250 @@
 {
   "versions": [
     {
+      "version": "1.10.4",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Closing a tab or a window right after an edit no longer loses it in a layout with Autosave on, and tabs in the background are saved too. If a layout can't be saved, the tab stays open and asks.",
+            "de": "Wer einen Tab oder ein Fenster direkt nach einer Änderung schließt, verliert sie in einem Layout mit Autosave nicht mehr; auch Tabs im Hintergrund werden gespeichert. Lässt sich ein Layout nicht speichern, bleibt der Tab offen und fragt nach.",
+            "es": "Cerrar una pestaña o una ventana justo después de un cambio ya no lo pierde en un diseño con Autoguardado, y las pestañas en segundo plano también se guardan. Si un diseño no se puede guardar, la pestaña sigue abierta y pregunta.",
+            "hi": "ऑटोसेव वाले लेआउट में बदलाव के तुरंत बाद टैब या विंडो बंद करने पर वह अब नहीं खोता, और पीछे के टैब भी सहेजे जाते हैं। लेआउट सहेजा न जा सके, तो टैब खुला रहता है और पूछता है।",
+            "pl": "Zamknięcie zakładki lub okna tuż po zmianie nie powoduje już jej utraty w układzie z Autozapisem, a zakładki w tle też są zapisywane. Jeśli układu nie da się zapisać, zakładka zostaje otwarta i pyta, co zrobić.",
+            "ru": "Если закрыть вкладку или окно сразу после изменения, оно больше не теряется в макете с автосохранением; вкладки в фоне тоже сохраняются. Если макет не удаётся сохранить, вкладка остаётся открытой и спрашивает, что делать.",
+            "zh": "在开启自动保存的布局中，更改后立即关闭标签页或窗口不再丢失更改，后台标签页也会保存。如果布局无法保存，标签页会保持打开并询问。",
+            "zh-Hant": "在開啟自動儲存的版面配置中，變更後立即關閉分頁或視窗不再遺失變更，背景分頁也會儲存。若版面配置無法儲存，分頁會保持開啟並詢問。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "A layout with Autosave on that is open in two tabs or windows keeps what you changed in each. Before, the tab saved last could undo indicators, charts and settings saved from the other one.",
+            "de": "Ein Layout mit Autosave, das in zwei Tabs oder Fenstern offen ist, behält die Änderungen aus beiden. Bisher konnte der zuletzt gespeicherte Tab Indikatoren, Charts und Einstellungen des anderen rückgängig machen.",
+            "es": "Un diseño con Autoguardado abierto en dos pestañas o ventanas conserva los cambios de ambas. Antes, la última en guardarse podía deshacer indicadores, gráficos y ajustes guardados desde la otra.",
+            "hi": "दो टैब या विंडो में खुला ऑटोसेव वाला लेआउट अब दोनों में किए गए बदलाव रखता है। पहले बाद में सहेजा गया टैब दूसरे से सहेजे गए इंडिकेटर, चार्ट और सेटिंग मिटा सकता था।",
+            "pl": "Układ z Autozapisem otwarty w dwóch zakładkach lub oknach zachowuje zmiany z obu. Wcześniej zakładka zapisana jako ostatnia mogła cofnąć wskaźniki, wykresy i ustawienia zapisane z drugiej.",
+            "ru": "Макет с автосохранением, открытый в двух вкладках или окнах, сохраняет изменения из обеих. Раньше вкладка, сохранённая последней, могла отменить индикаторы, графики и настройки, сохранённые из другой.",
+            "zh": "开启自动保存的布局在两个标签页或窗口中打开时，会保留两边的更改。以前，最后保存的标签页可能会撤销从另一个标签页保存的指标、图表和设置。",
+            "zh-Hant": "開啟自動儲存的版面配置在兩個分頁或視窗中開啟時，會保留兩邊的變更。以前，最後儲存的分頁可能會還原從另一個分頁儲存的指標、圖表和設定。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "A box or range size far too small for the market no longer freezes Renko, Range and Point & Figure charts. The chart says the size is too small instead.",
+            "de": "Eine für den Markt viel zu kleine Box- oder Range-Größe friert Renko-, Range- und Point-&-Figure-Charts nicht mehr ein. Der Chart sagt stattdessen, dass die Größe zu klein ist.",
+            "es": "Un tamaño de caja o de rango demasiado pequeño para el mercado ya no bloquea los gráficos Renko, de rango y de punto y figura. El gráfico avisa de que el tamaño es demasiado pequeño.",
+            "hi": "बाज़ार के लिए बहुत छोटा बॉक्स या रेंज आकार अब Renko, रेंज और पॉइंट एंड फ़िगर चार्ट को फ़्रीज़ नहीं करता। चार्ट बताता है कि आकार बहुत छोटा है।",
+            "pl": "Rozmiar pudełka lub zakresu o wiele za mały dla rynku nie zawiesza już wykresów Renko, zakresowych oraz „Kreski i kropki”. Wykres informuje, że rozmiar jest za mały.",
+            "ru": "Слишком маленький для рынка размер блока или диапазона больше не приводит к зависанию графиков Ренко, диапазонных и «крестики-нолики». График сообщает, что размер слишком мал.",
+            "zh": "对市场来说过小的砖块或区间尺寸不再使砖形图、区间图和点数图卡死，图表会提示尺寸太小。",
+            "zh-Hant": "對市場來說過小的磚塊或區間大小不再使磚形圖、區間圖和點數圖當住，圖表會提示大小太小。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Candles and prices are more reliable: trades made while a market is closed no longer change its regular candles, slow or empty answers no longer drop the newest ones, and gaps in Binance history load completely.",
+            "de": "Kerzen und Kurse sind zuverlässiger: Abschlüsse bei geschlossenem Markt verändern die regulären Kerzen nicht mehr, langsame oder leere Antworten lassen die neuesten nicht mehr verschwinden, und Lücken im Binance-Verlauf werden vollständig geladen.",
+            "es": "Las velas y los precios son más fiables: las operaciones con el mercado cerrado ya no cambian sus velas normales, las respuestas lentas o vacías ya no eliminan las más recientes y los huecos del historial de Binance se cargan por completo.",
+            "hi": "कैंडल और भाव अब ज़्यादा भरोसेमंद हैं: बाज़ार बंद होने पर हुए सौदे अब उसकी सामान्य कैंडल नहीं बदलते, धीमे या खाली जवाब सबसे नई कैंडल नहीं हटाते, और Binance के इतिहास के अंतराल पूरे लोड होते हैं।",
+            "pl": "Świece i ceny są bardziej wiarygodne: transakcje przy zamkniętym rynku nie zmieniają już jego zwykłych świec, wolne lub puste odpowiedzi nie usuwają najnowszych, a luki w historii Binance wczytują się w całości.",
+            "ru": "Свечи и цены стали надёжнее: сделки при закрытом рынке больше не меняют его обычные свечи, медленные или пустые ответы не убирают самые новые, а пропуски в истории Binance загружаются полностью.",
+            "zh": "K线和价格更可靠：休市时的成交不再改变常规K线，缓慢或空白的响应不再丢掉最新的K线，Binance 历史中的缺口也会完整加载。",
+            "zh-Hant": "K線和價格更可靠：休市時的成交不再改變一般K線，緩慢或空白的回應不再丟掉最新的K線，Binance 歷史中的缺口也會完整載入。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Pressing Esc while typing in the alert editor no longer throws the alert away: the first press ends typing, the next closes the editor.",
+            "de": "Esc beim Tippen im Alarm-Editor verwirft den Alarm nicht mehr: Der erste Druck beendet die Eingabe, der nächste schließt den Editor.",
+            "es": "Pulsar Esc mientras escribes en el editor de alertas ya no descarta la alerta: la primera vez termina la escritura y la siguiente cierra el editor.",
+            "hi": "अलर्ट एडिटर में टाइप करते समय Esc दबाने से अब अलर्ट नहीं मिटता: पहली बार टाइप करना रुकता है, अगली बार एडिटर बंद होता है।",
+            "pl": "Naciśnięcie Esc podczas pisania w edytorze alertów nie odrzuca już alertu: pierwsze kończy pisanie, następne zamyka edytor.",
+            "ru": "Нажатие Esc при вводе в редакторе оповещений больше не отбрасывает оповещение: первое завершает ввод, следующее закрывает редактор.",
+            "zh": "在提醒编辑器中输入时按 Esc 不再丢弃提醒：第一次结束输入，再按一次才关闭编辑器。",
+            "zh-Hant": "在提醒編輯器中輸入時按 Esc 不再捨棄提醒：第一次結束輸入，再按一次才關閉編輯器。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "If a broker refuses to cancel an order from the chart, you now see the reason even with the trading panel closed.",
+            "de": "Lehnt der Broker die Stornierung einer Order im Chart ab, siehst du den Grund jetzt auch bei geschlossenem Handelsbereich.",
+            "es": "Si el bróker rechaza una cancelación de orden solicitada desde el gráfico, ahora verás el motivo incluso con el panel de operaciones cerrado.",
+            "hi": "अगर ब्रोकर चार्ट से भेजे गए ऑर्डर रद्द करने के अनुरोध को अस्वीकार करता है, तो अब ट्रेडिंग पैनल बंद होने पर भी कारण दिखता है।",
+            "pl": "Gdy broker odrzuci prośbę o anulowanie zlecenia z wykresu, przyczynę zobaczysz także przy zamkniętym panelu handlu.",
+            "ru": "Если брокер отклонил запрос на отмену заявки с графика, теперь вы увидите причину даже при закрытой торговой панели.",
+            "zh": "如果券商拒绝你在图表上发起的撤单请求，即使交易面板已关闭，现在也能看到原因。",
+            "zh-Hant": "如果券商拒絕你在圖表上提出的刪單要求，即使交易面板已關閉，現在也能看到原因。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Charts no longer pause for a moment every second when many layouts, price alerts or past triggers are saved.",
+            "de": "Charts stocken nicht mehr jede Sekunde kurz, wenn viele Layouts, Preisalarme oder frühere Auslösungen gespeichert sind.",
+            "es": "Los gráficos ya no se detienen un instante cada segundo cuando hay muchos diseños, alertas de precio o activaciones anteriores guardados.",
+            "hi": "बहुत सारे लेआउट, मूल्य अलर्ट या पुराने ट्रिगर सहेजे होने पर चार्ट अब हर सेकंड पल भर के लिए नहीं रुकते।",
+            "pl": "Wykresy nie zacinają się już na chwilę co sekundę, gdy zapisano wiele układów, alarmów cenowych lub wcześniejszych wyzwoleń.",
+            "ru": "Графики больше не замирают на мгновение каждую секунду, когда сохранено много макетов, ценовых оповещений или прошлых срабатываний.",
+            "zh": "保存了大量布局、价格提醒或历史触发记录时，图表不再每秒短暂卡顿。",
+            "zh-Hant": "儲存了大量版面配置、價格提醒或歷史觸發記錄時，圖表不再每秒短暫卡頓。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Saving, opening or renaming a layout is much quicker when you have many saved layouts or drawings.",
+            "de": "Das Speichern, Öffnen oder Umbenennen eines Layouts geht bei vielen gespeicherten Layouts oder Zeichnungen deutlich schneller.",
+            "es": "Guardar, abrir o renombrar un diseño es mucho más rápido cuando tienes muchos diseños guardados o dibujos.",
+            "hi": "बहुत सारे सहेजे गए लेआउट या ड्रॉइंग होने पर लेआउट सहेजना, खोलना या उसका नाम बदलना अब काफ़ी तेज़ है।",
+            "pl": "Zapisywanie, otwieranie i zmiana nazwy układu są znacznie szybsze przy wielu zapisanych układach lub rysunkach.",
+            "ru": "Сохранение, открытие и переименование макета стали намного быстрее, когда сохранённых макетов или рисунков много.",
+            "zh": "保存的布局或绘图较多时，保存、打开或重命名布局的速度大幅提升。",
+            "zh-Hant": "儲存的版面配置或繪圖較多時，儲存、開啟或重新命名版面配置的速度大幅提升。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Pine alerts on Interactive Brokers forex, metals, CFDs and bonds now fire on new prices and closed bars, and indicators on these charts follow the price without recalculating the whole history each time.",
+            "de": "Pine-Alarme auf Devisen, Metalle, CFDs und Anleihen von Interactive Brokers lösen jetzt bei neuen Kursen und geschlossenen Balken aus, und Indikatoren auf diesen Charts folgen dem Kurs, ohne jedes Mal die gesamte Historie neu zu berechnen.",
+            "es": "Las alertas de Pine sobre divisas, metales, CFD y bonos de Interactive Brokers ahora se activan con los precios nuevos y las barras cerradas, y los indicadores de esos gráficos siguen el precio sin recalcular cada vez todo el historial.",
+            "hi": "Interactive Brokers के फ़ॉरेक्स, धातु, CFD और बॉन्ड पर Pine अलर्ट अब नई कीमतों और बंद हुए बार पर सक्रिय होते हैं, और इन चार्ट के इंडिकेटर हर बार पूरा इतिहास दोबारा गिने बिना कीमत के साथ चलते हैं।",
+            "pl": "Alarmy Pine na walutach, metalach, kontraktach CFD i obligacjach z Interactive Brokers działają teraz przy nowych cenach i zamkniętych słupkach, a wskaźniki na tych wykresach podążają za ceną bez przeliczania za każdym razem całej historii.",
+            "ru": "Оповещения Pine по валютам, металлам, CFD и облигациям Interactive Brokers теперь срабатывают при новых ценах и закрытии баров, а индикаторы на этих графиках следуют за ценой, не пересчитывая каждый раз всю историю.",
+            "zh": "Interactive Brokers 的外汇、金属、差价合约和债券上的 Pine 提醒现在会在出现新价格和 K 线收盘时触发，这些图表上的指标也会跟随价格更新，不再每次都重新计算全部历史。",
+            "zh-Hant": "Interactive Brokers 的外匯、金屬、差價合約和債券上的 Pine 提醒現在會在出現新價格和 K 線收盤時觸發，這些圖表上的指標也會跟隨價格更新，不再每次都重新計算全部歷史。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "You can load older fills even when there are no recent ones. Fills and order history now let you retry a failed page and stop at the last one.",
+            "de": "Du kannst ältere Ausführungen laden, auch wenn es keine aktuellen gibt. Bei Ausführungen und im Orderverlauf kannst du fehlgeschlagene Seitenaufrufe wiederholen. Die Liste endet auf der letzten Seite.",
+            "es": "Puedes cargar ejecuciones anteriores aunque no haya ninguna reciente. En las ejecuciones y el historial de órdenes puedes reintentar la carga de una página si falla. La lista se detiene en la última página.",
+            "hi": "हाल में कोई ट्रेड पूरा न हुआ हो तब भी आप पुराने ट्रेड लोड कर सकते हैं। ट्रेड और ऑर्डर इतिहास में अगर कोई पेज लोड न हो तो दोबारा कोशिश कर सकते हैं। सूची आखिरी पेज पर रुक जाती है।",
+            "pl": "Możesz wczytać starsze realizacje, nawet jeśli ostatnio nie było żadnych. W realizacjach i historii zleceń możesz ponowić wczytywanie strony po błędzie. Lista kończy się na ostatniej stronie.",
+            "ru": "Старые сделки можно загрузить, даже если недавних нет. В списке сделок и истории заявок можно повторить загрузку страницы после ошибки. На последней странице загрузка останавливается.",
+            "zh": "即使近期没有成交，也能加载更早的成交记录。成交记录和订单历史中的页面加载失败后可以重试，到达末页后不再重复加载。",
+            "zh-Hant": "即使近期沒有成交，也能載入更早的成交紀錄。成交紀錄和委託歷史中的頁面載入失敗後可以重試，到達最後一頁後不再重複載入。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Pasting text with accented or non-Latin characters into an MCP address field no longer crashes the app.",
+            "de": "Das Einfügen von Text mit Akzenten oder nichtlateinischen Zeichen in ein MCP-Adressfeld bringt die App nicht mehr zum Absturz.",
+            "es": "La aplicación ya no se cierra al pegar texto con tildes o caracteres no latinos en un campo de dirección de MCP.",
+            "hi": "MCP के पते वाले फ़ील्ड में एक्सेंट वाले या गैर-लैटिन अक्षरों का टेक्स्ट पेस्ट करने पर अब ऐप क्रैश नहीं होता।",
+            "pl": "Wklejenie tekstu ze znakami diakrytycznymi lub spoza alfabetu łacińskiego w polu adresu MCP nie powoduje już awarii aplikacji.",
+            "ru": "Приложение больше не закрывается при вставке текста с диакритическими знаками или нелатинскими буквами в поле адреса MCP.",
+            "zh": "在 MCP 地址栏中粘贴带重音符号或非拉丁字符的文本时，应用不再崩溃。",
+            "zh-Hant": "在 MCP 位址欄中貼上含重音符號或非拉丁字元的文字時，應用程式不再當機。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Charts stay responsive while you choose a file for Doji or wait for it to load.",
+            "de": "Charts reagieren weiter, während du eine Datei für Doji auswählst oder auf das Laden wartest.",
+            "es": "Los gráficos siguen respondiendo mientras eliges un archivo para Doji o esperas a que se cargue.",
+            "hi": "Doji के लिए फ़ाइल चुनते समय या उसके लोड होने तक भी चार्ट काम करते रहते हैं।",
+            "pl": "Wykresy reagują na polecenia także podczas wybierania i wczytywania pliku dla Doji.",
+            "ru": "Графики продолжают реагировать на ваши действия, пока вы выбираете файл для Doji или ждёте его загрузки.",
+            "zh": "为 Doji 选择文件或等待文件加载时，图表仍可正常操作。",
+            "zh-Hant": "為 Doji 選擇檔案或等待檔案載入時，圖表仍可正常操作。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Paper trading no longer slows the app down when your trading history is long: waiting for an order to fill, placing one and canceling one are all much quicker.",
+            "de": "Paper-Trading bremst die App bei einem langen Handelsverlauf nicht mehr aus: Das Warten auf eine Ausführung sowie das Aufgeben und Stornieren von Orders gehen deutlich schneller.",
+            "es": "El trading simulado ya no ralentiza la aplicación cuando tu historial de operaciones es largo: esperar a que se ejecute una orden, enviarla y cancelarla es mucho más rápido.",
+            "hi": "ट्रेडिंग इतिहास लंबा होने पर पेपर ट्रेडिंग अब ऐप को धीमा नहीं करती: ऑर्डर पूरा होने का इंतज़ार, ऑर्डर लगाना और रद्द करना, सब काफ़ी तेज़ है।",
+            "pl": "Handel symulowany nie spowalnia już aplikacji przy długiej historii transakcji: oczekiwanie na realizację zlecenia, jego umieszczanie i anulowanie są znacznie szybsze.",
+            "ru": "Демо-торговля больше не замедляет приложение при длинной истории сделок: ожидание исполнения ордера, его размещение и отмена стали намного быстрее.",
+            "zh": "交易历史较长时，模拟交易不再拖慢应用：等待订单成交、下单和取消订单都快得多。",
+            "zh-Hant": "交易歷史較長時，模擬交易不再拖慢應用程式：等待委託單成交、下單和取消委託單都快得多。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Portfolio cards no longer slow the window down when a portfolio has thousands of transactions.",
+            "de": "Portfolio-Karten bremsen das Fenster nicht mehr aus, wenn ein Portfolio Tausende Transaktionen enthält.",
+            "es": "Las tarjetas de cartera ya no ralentizan la ventana cuando una cartera tiene miles de transacciones.",
+            "hi": "जब पोर्टफ़ोलियो में हज़ारों लेन-देन हों, तब भी पोर्टफ़ोलियो कार्ड अब विंडो को धीमा नहीं करते।",
+            "pl": "Karty portfela nie spowalniają już okna, gdy portfel ma tysiące transakcji.",
+            "ru": "Карточки портфеля больше не замедляют окно, когда в портфеле тысячи сделок.",
+            "zh": "当投资组合包含数千笔交易时，投资组合卡片不再拖慢窗口。",
+            "zh-Hant": "當投資組合包含數千筆交易時，投資組合卡片不再拖慢視窗。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "The Financials window no longer keeps the computer busy while nothing on it changes.",
+            "de": "Das Fenster mit den Finanzdaten lastet den Computer nicht mehr aus, wenn sich darin nichts ändert.",
+            "es": "La ventana de datos financieros ya no mantiene ocupado el ordenador cuando nada cambia en ella.",
+            "hi": "वित्तीय आँकड़ों की विंडो में कुछ न बदलने पर वह अब कंप्यूटर को व्यस्त नहीं रखती।",
+            "pl": "Okno danych finansowych nie obciąża już komputera, gdy nic się w nim nie zmienia.",
+            "ru": "Окно финансовых показателей больше не нагружает компьютер, когда в нём ничего не меняется.",
+            "zh": "财务数据窗口在内容没有变化时不再持续占用电脑资源。",
+            "zh-Hant": "財務資料視窗在內容沒有變化時不再持續佔用電腦資源。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 2,
+          "text": {
+            "en": "Long watchlists and a long alert history no longer slow down the window they are in.",
+            "de": "Lange Watchlists und ein langer Alarmverlauf bremsen ihr Fenster nicht mehr aus.",
+            "es": "Las listas de seguimiento largas y un historial de alertas largo ya no ralentizan su ventana.",
+            "hi": "लंबी वॉचलिस्ट और अलर्ट का लंबा इतिहास अब अपनी विंडो को धीमा नहीं करते।",
+            "pl": "Długie listy obserwowanych i długa historia alarmów nie spowalniają już swojego okna.",
+            "ru": "Длинные списки наблюдения и длинная история оповещений больше не замедляют своё окно.",
+            "zh-Hant": "很長的自選清單和提醒紀錄不再拖慢所在的視窗。",
+            "zh": "很长的自选列表和提醒记录不再拖慢所在的窗口。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 2,
+          "text": {
+            "en": "An open Portfolio tab now shows or drops its \"Incomplete\" badge right after a trade changes, not only the next time you open the tab.",
+            "de": "Ein geöffneter Portfolio-Tab zeigt oder entfernt den Hinweis „Unvollständig“ jetzt sofort nach einer geänderten Transaktion, nicht erst beim nächsten Öffnen.",
+            "es": "Una pestaña de cartera abierta ahora muestra o quita la etiqueta «Incompleto» justo después de cambiar una operación, no solo al volver a abrirla.",
+            "hi": "खुला पोर्टफ़ोलियो टैब अब लेन-देन बदलते ही “अधूरा” का निशान दिखाता या हटाता है, टैब दोबारा खोलने पर ही नहीं।",
+            "pl": "Otwarta karta portfela pokazuje lub usuwa teraz oznaczenie „Niekompletne” od razu po zmianie transakcji, a nie dopiero po ponownym otwarciu.",
+            "ru": "Открытая вкладка портфеля теперь показывает или убирает отметку «Неполные данные» сразу после изменения сделки, а не только при следующем открытии.",
+            "zh": "更改交易后，已打开的投资组合标签页现在会立即显示或移除“不完整”标记，无需重新打开。",
+            "zh-Hant": "變更交易後，已開啟的投資組合分頁現在會立即顯示或移除「不完整」標記，無需重新開啟。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.3",
       "date": "2026-12-29",
       "changes": [
