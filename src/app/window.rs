@@ -186,6 +186,12 @@ fn show_window(
         })
         .collect();
     let update = env.updates.view_for(&ctx);
+    // Shown in every window, focused or not: the charts are often only looked at.
+    let mark = crate::paths::PERSONAL.then(|| UpdateView {
+        phase: env.updates.desktop.mark().unwrap_or(Phase::UpToDate),
+        checking: false,
+        checked_ago: None,
+    });
     let output = tab_bar::panel()
         .show(ui, |ui| {
             TabBar {
@@ -197,7 +203,8 @@ fn show_window(
                 other_windows: &others,
                 quotes: &env.quote_book,
                 style: env.tabs.titles().style(),
-                update: Some(&update),
+                update: Some(mark.as_ref().unwrap_or(&update)),
+                version: crate::paths::PERSONAL.then_some(crate::service::update::desktop::VERSION),
                 exits,
             }
             .show(ui)
@@ -255,7 +262,25 @@ fn show_window(
         _ => true,
     });
     if events.contains(&tab_bar::TabBarEvent::UpdateClicked) {
-        env.updates.activate(&ctx);
+        if crate::paths::PERSONAL {
+            // A ready update restarts as the card's own button does; any other state shows the card.
+            if !env.updates.desktop.arm() {
+                env.updates.desktop.recall_notice();
+            } else if let Ok(mut pending) = env.app_actions.lock() {
+                pending.push(AppAction::Quit);
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            } else {
+                env.updates.desktop.disarm();
+            }
+        } else {
+            env.updates.activate(&ctx);
+        }
+    }
+    if events.contains(&tab_bar::TabBarEvent::VersionClicked)
+        && let Ok(mut pending) = env.app_actions.lock()
+    {
+        pending.push(AppAction::OpenDesktopUpdates);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
     update_sheet::show_review(&ctx, &env.updates, &update);
     if let Some(action) = env.alert_banner.show(&ctx, super::now_ms())
@@ -268,6 +293,11 @@ fn show_window(
             BannerAction::EditAlert(id) => AppAction::EditPriceAlert(id),
         });
         ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+    // The window in front last keeps the card while another program has the focus: the charts are
+    // often only looked at, and nobody would see it otherwise.
+    if crate::paths::PERSONAL && env.tabs.windows().focused_window() == Some(window_id) {
+        show_desktop_update(&ctx, env);
     }
     if focused {
         // First, so what the app has to say (a restart, a failed save, a question from a client)
@@ -454,22 +484,26 @@ fn show_session_save_error(ctx: &egui::Context, env: &WindowEnv) {
     }
 }
 
+/// The card about an update to this build, and what its buttons ask for.
+fn show_desktop_update(ctx: &egui::Context, env: &WindowEnv) {
+    use crate::ui::settings::desktop_preferences::{self, UpdateAction};
+    if let Some(action) = desktop_preferences::prompt(ctx, &env.updates.desktop) {
+        if let Ok(mut pending) = env.app_actions.lock() {
+            pending.push(match action {
+                UpdateAction::Review => AppAction::OpenDesktopUpdates,
+                UpdateAction::Restart => AppAction::Quit,
+            });
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        } else {
+            env.updates.desktop.disarm();
+        }
+    }
+}
+
 /// Asks to restart once an update is installed and ready. Only the focused window asks, so one
 /// question shows however many windows are open; "Later" leaves the tab bar's Restart mark.
 fn show_restart_prompt(ctx: &egui::Context, env: &WindowEnv, update: &UpdateView) {
     if crate::paths::PERSONAL {
-        use crate::ui::settings::desktop_preferences::{self, UpdateAction};
-        if let Some(action) = desktop_preferences::prompt(ctx, &env.updates.desktop) {
-            if let Ok(mut pending) = env.app_actions.lock() {
-                pending.push(match action {
-                    UpdateAction::Review => AppAction::OpenDesktopUpdates,
-                    UpdateAction::Restart => AppAction::Quit,
-                });
-                ctx.request_repaint_of(egui::ViewportId::ROOT);
-            } else {
-                env.updates.desktop.disarm();
-            }
-        }
         return;
     }
     let Phase::Ready { version } = &update.phase else {

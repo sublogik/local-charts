@@ -475,6 +475,15 @@ mod tests {
         assert!(host.notice().is_none());
         host.disarm();
         assert!(host.notice().unwrap().ready);
+        // Putting the card away leaves the mark in the tab strip, which brings it back.
+        host.dismiss_notice();
+        assert!(host.notice().is_none());
+        assert!(matches!(
+            host.mark(),
+            Some(crate::host::update::Phase::Ready { .. })
+        ));
+        host.recall_notice();
+        assert!(host.notice().is_some());
     }
     #[test]
     #[ignore = "renders local previews with a simulated release"]

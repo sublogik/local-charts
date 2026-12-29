@@ -1,5 +1,6 @@
 //! All windows share one updater. Background checks, automatic downloads and installation
 //! on a normal exit can be paused separately. Only an explicit restart reopens the app.
+use super::{Phase, Progress, Stage};
 use crate::i18n::tr;
 use crate::service::system::file_dialog;
 use crate::service::update::desktop::{self as update, Installer, Problem, Release};
@@ -19,10 +20,10 @@ use std::time::{Duration, Instant};
 const AUTO: &str = "localCharts.checkForUpdates";
 const LAST: &str = "localCharts.updateCheckTime";
 mod pace;
+use crate::service::update::desktop::notices::Listener;
 pub use pace::Cadence;
 #[cfg(test)]
 use pace::{DAY, HALF_HOUR};
-use crate::service::update::desktop::notices::Listener;
 const DOWNLOAD: &str = "localCharts.downloadUpdates";
 const INSTALL_ON_EXIT: &str = "localCharts.installOnExit";
 
@@ -201,7 +202,9 @@ impl Desktop {
         Display {
             plan: s.plan,
             connected: s.connected,
-            next: s.next.map(|at| at.saturating_duration_since(Instant::now())),
+            next: s
+                .next
+                .map(|at| at.saturating_duration_since(Instant::now())),
             save_failed: s.save_failed,
             checked: s.checked,
             checking: s.check.is_some(),
@@ -320,6 +323,34 @@ impl Desktop {
             return None;
         }
         Some(Self::display(&s))
+    }
+    /// What the tab strip's mark says: a release stays marked after its card was put away, until it
+    /// is installed.
+    pub fn mark(&self) -> Option<Phase> {
+        let s = lock(&self.0);
+        let release = s.release.as_ref().filter(|_| !s.armed)?;
+        let version = release.version.clone();
+        Some(if s.ready.is_some() {
+            Phase::Ready { version }
+        } else if s.download.is_some() {
+            let fraction = s.bytes.load(Ordering::Relaxed) as f32 / release.size.max(1) as f32;
+            Phase::Installing(Progress {
+                stage: Stage::Downloading,
+                fraction: fraction.min(1.0),
+            })
+        } else {
+            Phase::Available {
+                version,
+                url: update::RELEASES.to_owned(),
+                installable: true,
+                note: None,
+                notes: None,
+            }
+        })
+    }
+    /// Shows the card again after it was put away.
+    pub fn recall_notice(&self) {
+        lock(&self.0).dismissed = None;
     }
     pub fn dismiss_notice(&self) {
         let mut s = lock(&self.0);
@@ -738,8 +769,13 @@ mod tests {
         let ctx = egui::Context::default();
         let host = Desktop::default();
         host.connect(&db);
-        let plan = Plan { enabled: true, cadence: Cadence::Live, download: false, install_on_exit: false };
-        host.configure(plan,&ctx);
+        let plan = Plan {
+            enabled: true,
+            cadence: Cadence::Live,
+            download: false,
+            install_on_exit: false,
+        };
+        host.configure(plan, &ctx);
         host.simulate_check(fake_release);
         {
             let _busy = lock(&db);
@@ -748,7 +784,7 @@ mod tests {
             assert!(s.listener.is_none() && s.check.is_none());
         }
         lock(&host.0).listener = Some(Listener::sample("9.1.0"));
-        until(&host,&ctx,|s| s.checked);
+        until(&host, &ctx, |s| s.checked);
         // The hint is never used as a release, URL or download instruction.
         assert_eq!(host.view().available.unwrap().version, "1.2.3");
         assert!(host.view().downloaded.is_none());
@@ -760,7 +796,13 @@ mod tests {
         host.tick(&ctx);
         assert!(!host.view().checking);
         assert!(host.view().next.unwrap() <= Duration::from_secs(60));
-        host.configure(Plan { enabled:false,..plan }, &ctx);
+        host.configure(
+            Plan {
+                enabled: false,
+                ..plan
+            },
+            &ctx,
+        );
         host.tick(&ctx);
         let s = lock(&host.0);
         assert!(s.listener.is_none() && s.hint.is_none() && s.next.is_none());
@@ -772,14 +814,22 @@ mod tests {
         let ctx = egui::Context::default();
         let host = Desktop::default();
         host.connect(&db);
-        host.configure(Plan { enabled:true, cadence:Cadence::Fast, download:false, install_on_exit:false }, &ctx);
+        host.configure(
+            Plan {
+                enabled: true,
+                cadence: Cadence::Fast,
+                download: false,
+                install_on_exit: false,
+            },
+            &ctx,
+        );
         host.simulate_check(|| Err(Problem::Offline));
         host.check(&ctx);
-        until(&host,&ctx,|s| s.checked);
+        until(&host, &ctx, |s| s.checked);
         assert!(host.view().next.unwrap() > Duration::from_secs(590));
         host.simulate_check(fake_release);
         host.check(&ctx);
-        until(&host,&ctx,|s| !s.checking);
+        until(&host, &ctx, |s| !s.checking);
         assert!(host.view().next.unwrap() <= Duration::from_secs(300));
         assert_eq!(lock(&host.0).failures, 0);
         assert!(lock(&host.0).listener.is_none());
