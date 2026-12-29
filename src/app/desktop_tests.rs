@@ -314,10 +314,10 @@ fn a_write_failure_never_pairs_new_tabs_with_previous_windows() {
         .unwrap();
     assert!(!state.save(&db, Ok(after.clone())));
     assert!(state.error().visible_message().is_some());
-    state.error().confirm_exit();
-    assert!(state.error().exit_pending());
+    state.error().confirm_exit(ExitQuestion::Tabs);
+    assert_eq!(state.error().exit_pending(), Some(ExitQuestion::Tabs));
     state.error().dismiss();
-    assert!(!state.error().exit_pending());
+    assert_eq!(state.error().exit_pending(), None);
     assert_eq!(read(&db), before);
     db.lock()
         .unwrap()

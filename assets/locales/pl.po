@@ -33937,3 +33937,7 @@ msgstr "Najnowsze zmiany są tylko w tej zakładce. Jeśli ją teraz zamkniesz, 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Close Without Saving"
 msgstr "Zamknij bez zapisywania"
+
+#: src/app/session.rs
+msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
+msgstr "W zapisanym układzie brakuje najnowszych zmian. Otwarta zakładka zachowa je, więc będą w niej po ponownym otwarciu Local Charts. Anuluj, aby pracować dalej.\n\n{error}"

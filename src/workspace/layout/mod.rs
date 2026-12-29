@@ -11,6 +11,7 @@ use crate::i18n::tr;
 
 use super::{ChartWorkspace, PersistedWorkspace, UnsavedBase};
 use crate::clock::now_ms;
+use crate::model::chart::layout_merge;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::synced::SyncedDrawing;
 use crate::model::watchlist::{WatchlistInstrument, new_id};
@@ -72,7 +73,12 @@ impl ChartWorkspace {
                 .map(|(chart, drawings)| (*chart, drawings.clone()))
                 .collect()
         });
-        (layout.is_some() || drawings.is_some()).then_some(UnsavedBase { layout, drawings })
+        let opened = self.layout.opened.clone();
+        (layout.is_some() || drawings.is_some() || opened.is_some()).then_some(UnsavedBase {
+            layout,
+            drawings,
+            opened,
+        })
     }
 
     /// The baseline of a tab restored from the session. Edits that were not saved stay unsaved,
@@ -83,7 +89,13 @@ impl ChartWorkspace {
         saved: Option<&SavedView>,
     ) {
         self.set_baseline();
-        if let Some(UnsavedBase { layout, drawings }) = unsaved {
+        if let Some(UnsavedBase {
+            layout,
+            drawings,
+            opened,
+        }) = unsaved
+        {
+            self.layout.opened = opened;
             if let Some(mut layout) = layout {
                 self.complete_studies(&mut layout, saved);
                 self.layout.baseline = Some(layout);
@@ -182,6 +194,7 @@ impl ChartWorkspace {
 
     /// Records the layout as saved: its fingerprint, and the drawings it holds.
     pub(super) fn set_baseline(&mut self) {
+        self.layout.opened = None;
         self.layout.baseline = Some(self.layout_snapshot());
         self.layout.saved_drawings = self
             .charts
@@ -214,10 +227,24 @@ impl ChartWorkspace {
     }
 
     fn merge_saved_drawings(&mut self, view: &SavedView) {
+        // What this tab adds from now on takes no number another tab's additions have.
+        self.reserve_ids(view.charts.iter().map(|chart| chart.id));
+        self.reserve_ids(view.columns.iter().flatten().map(|column| column.id));
         for saved in &view.charts {
+            // Added here and added elsewhere under the same number: two charts.
+            let added_here = self
+                .layout
+                .baseline
+                .as_ref()
+                .is_some_and(|base| base.configs.iter().all(|config| config.id != saved.id));
+            if added_here {
+                continue;
+            }
             let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == saved.id) else {
                 continue;
             };
+            let scripts = saved.pine_instances.iter().map(|script| script.id).max();
+            chart.chart.skip_instance_ids(scripts.unwrap_or(0));
             let mut remote = saved.drawings.clone();
             // As the chart will hold them, or rows merged elsewhere would read as an edit here.
             remote.normalize();
@@ -242,12 +269,15 @@ impl ChartWorkspace {
     /// Whether a drawing only this tab holds differs from the last save: one of a chart's own, or,
     /// on a tab with no saved layout, one shared within it.
     fn drawings_dirty(&self) -> bool {
-        let none = MarketDrawings::default();
-        let own = self.charts.iter().any(|chart| {
-            let saved = self.layout.saved_drawings.get(&chart.id).unwrap_or(&none);
-            !chart.stored_drawings_are(saved)
-        });
+        let own = self.charts.iter().any(|chart| self.redrawn(chart));
         own || (self.layout.active_view_id.is_none() && !self.shared.unsaved.is_empty())
+    }
+
+    /// Whether `chart`'s own drawings differ from the last save.
+    fn redrawn(&self, chart: &Chart) -> bool {
+        let none = MarketDrawings::default();
+        let saved = self.layout.saved_drawings.get(&chart.id).unwrap_or(&none);
+        !chart.stored_drawings_are(saved)
     }
 
     pub(super) fn load_saved_views(&self) -> Vec<SavedView> {
@@ -300,6 +330,7 @@ impl ChartWorkspace {
         }
         let view = self.last_saved_view()?;
         self.restore_saved_view(&view, ctx);
+        let opened = self.layout_snapshot();
         let retarget = if instrument.source == DataSource::CoinMarketCap {
             // CoinMarketCap gauges neither lead nor follow normal price charts: only retarget an
             // existing gauge in the layout, never displace a price pane.
@@ -342,6 +373,9 @@ impl ChartWorkspace {
         // Clean baseline so opening an asset in the last layout does not look unsaved or trigger
         // Autosave to overwrite the layout's saved symbol until the user makes a change.
         self.set_baseline();
+        if self.layout.baseline.as_ref() != Some(&opened) {
+            self.layout.opened = Some(opened);
+        }
         self.layout.autosave = AutosaveState::default();
         Some(AddChartOutcome {
             chart_id,
@@ -352,7 +386,7 @@ impl ChartWorkspace {
     /// The toolbar menu's "Save": save in place, or ask for a name the first time.
     pub(super) fn request_save(&mut self, ctx: &egui::Context) {
         if self.layout.active_view_id.is_some() {
-            self.save_active(true);
+            self.save_active();
         } else {
             self.open_name_prompt(NamePrompt::Save { then: None }, ctx);
         }
@@ -383,33 +417,50 @@ impl ChartWorkspace {
         self.layout.prompt_name.clear();
     }
 
-    /// Writes the live layout over the open one, keeping its autosave choice. A failure leaves
-    /// the layout dirty; `report` says whether to interrupt with an alert (autosave only flags it).
-    pub(super) fn save_active(&mut self, report: bool) -> bool {
+    /// Writes the layout over the open one as the user sees it, because they asked for that. A
+    /// failure leaves it dirty and says so.
+    pub(super) fn save_active(&mut self) -> bool {
         let Some(existing) = self.active_view() else {
             return false;
         };
-        match self.write_active(&existing) {
-            Ok(()) => true,
-            Err(error) => {
-                if report {
-                    self.report_unsaved(&error);
-                }
-                false
-            }
+        let view = self.view_over(&existing);
+        let written = self.write_open(view);
+        if let Err(error) = &written {
+            self.report_unsaved(error);
         }
+        written.is_ok()
     }
 
-    /// Writes the live layout over `existing`, the open one as stored.
-    fn write_active(&mut self, existing: &SavedView) -> Result<(), String> {
-        self.merge_saved_drawings(existing);
-        let view = self.build_view(
-            existing.id,
-            existing.name.clone(),
-            existing.created_at_ms,
+    /// Writes this tab's edits into `stored`, the open layout's row. Nobody asked for it, and
+    /// another tab or another computer may have changed the row since this tab read it: what this
+    /// tab did not change stays as stored.
+    fn write_edits(&mut self, stored: &SavedView) -> Result<(), String> {
+        let mut view = self.view_over(stored);
+        if let Some(base) = self
+            .layout
+            .opened
+            .as_ref()
+            .or(self.layout.baseline.as_ref())
+        {
+            let redrawn = |chart: u64| self.charts.iter().any(|c| c.id == chart && self.redrawn(c));
+            view = layout_merge::merged(base, &self.layout_snapshot(), view, stored, redrawn);
+        }
+        self.write_open(view)
+    }
+
+    /// The live layout as the open one's row, with the drawings `stored` gained merged in.
+    fn view_over(&mut self, stored: &SavedView) -> SavedView {
+        self.merge_saved_drawings(stored);
+        self.build_view(
+            stored.id,
+            stored.name.clone(),
+            stored.created_at_ms,
             Some(now_ms()),
-            existing.autosave,
-        );
+            stored.autosave,
+        )
+    }
+
+    fn write_open(&mut self, view: SavedView) -> Result<(), String> {
         self.upsert_view(view)?;
         self.mark_clean();
         self.layout.autosave = AutosaveState::default();
@@ -774,7 +825,7 @@ impl ChartWorkspace {
                         },
                         ctx,
                     );
-                } else if self.save_active(true) {
+                } else if self.save_active() {
                     self.layout.pending = None;
                     self.apply_pending_layout(pending, ctx);
                 }
@@ -1134,6 +1185,118 @@ mod tests {
         assert_eq!(ids.len(), 4, "each under an id of its own: {ids:?}");
     }
 
+    /// Each tab changes something else about the layout, and the one that writes last has not seen
+    /// what the other saved. Whole layouts used to be written, so the last one won everything.
+    #[test]
+    fn a_closing_tab_keeps_what_another_tab_changed_in_the_layout() {
+        let (mut first, mut second, chart) = two_tabs();
+        first.charts[0].indicators.show_ema = true;
+        let script = first.charts[0]
+            .chart
+            .add_pine_instance(None, "Mine", "plot(close)");
+        first.shared_timeframe = Timeframe::HOUR_4;
+        let ctx = egui::Context::default();
+        let added = first
+            .add_chart_for(&InstrumentId::new(DataSource::Binance, "ETHUSDT"), &ctx)
+            .chart_id;
+        assert!(first.flush_autosave());
+
+        second.set_scale_inverted(chart, true);
+        draw(&mut second, chart, 2);
+        assert!(second.begin_close());
+
+        let stored = second.load_saved_views().remove(0);
+        assert!(stored.charts[0].scale_inverted, "its own edit is written");
+        assert_eq!(stored.charts[0].drawings.count(), 2);
+        assert!(stored.charts[0].indicators.show_ema);
+        assert_eq!(stored.charts[0].pine_instances[0].id, script);
+        assert_eq!(stored.timeframe, Timeframe::HOUR_4);
+        assert_eq!(stored.charts[1].id, added);
+        let columns = stored.columns.unwrap();
+        assert!(columns.iter().any(|c| c.chart_ids().contains(&added)));
+
+        // The first tab still shows its own, and its next edit takes nothing of the second's away.
+        first.charts[0].indicators.show_volume = !first.charts[0].indicators.show_volume;
+        assert!(first.flush_autosave());
+        let stored = first.load_saved_views().remove(0);
+        assert!(stored.charts[0].scale_inverted && stored.charts[0].indicators.show_ema);
+    }
+
+    fn add_chart(workspace: &mut ChartWorkspace, symbol: &str) -> u64 {
+        let market = InstrumentId::new(DataSource::Binance, symbol);
+        workspace
+            .add_chart_for(&market, &egui::Context::default())
+            .chart_id
+    }
+
+    #[test]
+    fn charts_two_tabs_added_under_one_number_are_both_kept_with_their_drawings() {
+        let (mut first, mut second, _) = two_tabs();
+        let theirs = add_chart(&mut first, "ETHUSDT");
+        draw(&mut first, theirs, 1);
+        let ours = add_chart(&mut second, "SOLUSDT");
+        assert_eq!(ours, theirs, "neither knew of the other");
+        draw_at(&mut second, ours, 1, 600);
+        draw_at(&mut second, ours, 2, 900);
+        assert!(first.flush_autosave() && second.flush_autosave());
+
+        let stored = second.load_saved_views().remove(0);
+        let mut charts: Vec<(&str, usize)> = stored
+            .charts
+            .iter()
+            .map(|chart| (chart.symbol.as_str(), chart.drawings.count()))
+            .collect();
+        charts.sort_unstable();
+        assert_eq!(charts, [("BTCUSDT", 1), ("ETHUSDT", 1), ("SOLUSDT", 2)]);
+        assert_eq!(live_ids(&second, ours).len(), 2, "nothing came into it");
+
+        // A tab that has seen the row numbers what it adds after everything in it.
+        first.follow_stored_layout();
+        let next = add_chart(&mut first, "XRPUSDT");
+        assert!(stored.charts.iter().all(|chart| chart.id != next));
+    }
+
+    #[test]
+    fn a_chart_closed_in_one_tab_stays_closed_unless_the_other_edited_it() {
+        let (mut first, _, chart) = two_tabs();
+        let other = add_chart(&mut first, "ETHUSDT");
+        assert!(first.flush_autosave());
+        let mut second = restart(&first);
+        let mut third = restart(&first);
+        first.remove_chart(other);
+        assert!(first.flush_autosave());
+
+        second.set_scale_inverted(chart, true);
+        assert!(second.flush_autosave());
+        assert_eq!(second.load_saved_views()[0].charts.len(), 1);
+
+        third.set_scale_inverted(other, true);
+        assert!(third.flush_autosave());
+        let stored = third.load_saved_views().remove(0);
+        assert_eq!(stored.charts.len(), 2);
+        assert!(stored.charts.iter().all(|chart| chart.scale_inverted));
+    }
+
+    /// Opening a market into the last layout is no edit to ask about, but the next one saves it.
+    #[test]
+    fn a_market_opened_into_the_last_layout_is_saved_with_the_next_edit() {
+        let mut first = empty_workspace(8);
+        chart_with_drawings(&mut first, "BTCUSDT", &[]);
+        assert!(first.save_named("Nico".to_owned(), Some(true)));
+        let mut second = empty_workspace(9);
+        second.store = first.store.clone();
+        let chart = add_chart(&mut second, "ETHUSDT");
+        assert!(!second.is_dirty());
+
+        let mut second = restart(&second);
+        assert!(!second.is_dirty());
+        second.set_scale_inverted(chart, true);
+        assert!(second.flush_autosave());
+        let stored = second.load_saved_views().remove(0);
+        assert_eq!(stored.charts[0].symbol, "ETHUSDT");
+        assert!(stored.charts[0].scale_inverted);
+    }
+
     #[test]
     fn a_tab_shows_what_another_tab_saved_to_the_layout() {
         let (mut first, mut second, chart) = two_tabs();
@@ -1367,7 +1530,7 @@ mod tests {
             "still unsaved after a restart"
         );
 
-        assert!(workspace.save_active(true));
+        assert!(workspace.save_active());
         assert!(!workspace.is_dirty());
         assert_eq!(
             workspace.load_saved_views()[1].charts[0].drawings.count(),
@@ -1389,7 +1552,7 @@ mod tests {
         let card = &mut workspace.charts[0].chart;
         let script = card.add_pine_instance(None, "Mine", "plot(close)");
         assert!(workspace.is_dirty(), "a script was added");
-        assert!(workspace.save_active(true));
+        assert!(workspace.save_active());
 
         let card = &mut workspace.charts[0].chart;
         card.set_pine_visible(script, false);

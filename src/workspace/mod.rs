@@ -37,6 +37,7 @@ use drawing::is_lockable;
 use drawing::tools::DrawingTools;
 use eframe::egui;
 use empty_page::EmptyPageCache;
+pub use layout::autosave::UnsavedLayout;
 use layout::session::LayoutSession;
 use local_charts_chart_core::grid::{ChartColumn, resolved as resolved_columns};
 use local_charts_market_core::lock::lock;
@@ -238,6 +239,10 @@ pub struct UnsavedBase {
     /// Each chart's drawings as last saved or opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drawings: Option<BTreeMap<u64, MarketDrawings>>,
+    /// The layout as opened, when a market was put into it since: no edit to ask about, but
+    /// written with the next one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<LayoutSnapshot>,
 }
 
 impl UnsavedBase {

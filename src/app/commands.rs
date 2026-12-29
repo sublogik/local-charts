@@ -368,13 +368,15 @@ impl LocalChartsApp {
                 });
         match asking {
             Some(id) => self.tabs.show(ctx, id),
-            None if self.flush_desktop() => {
-                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
-            }
-            None => {
-                self.session.error().confirm_exit();
-                self.tabs.repaint_windows(ctx);
-            }
+            None => match self.flush_desktop() {
+                Ok(()) => {
+                    ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+                }
+                Err(question) => {
+                    self.session.error().confirm_exit(question);
+                    self.tabs.repaint_windows(ctx);
+                }
+            },
         }
     }
 

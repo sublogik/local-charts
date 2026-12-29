@@ -31,7 +31,7 @@
   or an edit counter: a `LayoutSnapshot` fingerprint (timeframe, chart configs with their indicators and
   Pine scripts, columns, the sizes someone dragged, linking) and each chart's own drawings; not zoom,
   pane heights and folding, replay or market data. Sizes are empty for an even grid, so drawing a tab
-  never changes the fingerprint; with one layout open in two tabs the later save wins, sizes included.
+  never changes the fingerprint; sizes count as one setting with the arrangement.
   Shared drawings are stored as they are made and count only on a tab with no saved layout, which
   alone holds its layout-shared ones. It decides "(unsaved)", the "save changes?" question and what
   Autosave writes. `store::chart::saved_view` owns the library, the workspace the active layout. Named
@@ -40,7 +40,8 @@
   the app's own loop (`TabState::tick_autosave`). Every close of a chart tab goes through
   `TabState::request_close`, never straight to `TabWindowHost::close_tab`: a layout that cannot be
   written keeps the tab open and in front with a question (`ChartWorkspace::begin_close`). A quit asks
-  through the session's exit question.
+  through the session's exit question (`ExitQuestion`), which names the layouts and the reason when
+  the tabs themselves were saved.
 - A tab saves its layout id (`PersistedWorkspace::active_view`). On restore, `Store::saved_view`
   loads just that row once for the name, studies and drawing merge. A deleted or unreadable
   layout restores as Unnamed. Writes still read the whole collection strictly before replacing it.
@@ -52,7 +53,12 @@
 - The same layout can be open in several tabs. A visible tab merges the stored drawings in after
   any database write (`follow_stored_layout`) and every save merges first
   (`merge_stored_layout`), so no tab writes over drawings it never saw. New drawings that took the
-  same id are both kept. Charts added or removed are still the last save's.
+  same id are both kept. Everything else a tab shows stays its own until the layout is opened again,
+  so Autosave never writes the tab's whole layout: `model::chart::layout_merge` puts the tab's edits
+  (now against its baseline) on the row as stored, setting by setting, charts, scripts and compared
+  markets by id. The tab wins where both changed one setting, and an edit beats a removal. Only
+  Save, which the user asks for, writes the layout as the tab shows it. A market opened into the last
+  layout counts as clean but not as stored (`LayoutSession::opened`).
 - Shared drawings are not part of a layout's JSON: each is a row every workspace follows
   (`follow_shared_drawings`: each frame, on a market change, and before saving the layout). See
   [Drawing tools](../drawing-tools.md#shared-drawings).

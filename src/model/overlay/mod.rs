@@ -386,6 +386,12 @@ impl OverlayList {
     }
 }
 
+impl FromIterator<ChartOverlay> for OverlayList {
+    fn from_iter<I: IntoIterator<Item = ChartOverlay>>(overlays: I) -> Self {
+        Self(overlays.into_iter().collect())
+    }
+}
+
 impl<'a> IntoIterator for &'a OverlayList {
     type Item = &'a ChartOverlay;
     type IntoIter = std::slice::Iter<'a, ChartOverlay>;

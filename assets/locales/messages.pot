@@ -4935,6 +4935,10 @@ msgstr ""
 msgid "Choose a different preset name."
 msgstr ""
 
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr ""
+
 #: src/ui/alert/pine_editor.rs
 msgid "Choose a market…"
 msgstr ""
@@ -5498,6 +5502,10 @@ msgstr ""
 #: src/ui/window/tab_bar/menu.rs
 #: src/ui/window/tab_bar/tests.rs
 msgid "Close This Window"
+msgstr ""
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Close Without Saving"
 msgstr ""
 
 #: src/ui/paper/header.rs
@@ -7072,6 +7080,7 @@ msgstr ""
 msgid "Couldn’t Save"
 msgstr ""
 
+#: src/app/session.rs
 #: src/app/window.rs
 msgid "Couldn’t Save Open Tabs"
 msgstr ""
@@ -7106,6 +7115,11 @@ msgstr ""
 
 #: src/workspace/layout/mod.rs
 msgid "Couldn’t save the layout: {error}"
+msgstr ""
+
+#: src/app/session.rs
+#: src/ui/workspace/layout_prompts.rs
+msgid "Couldn’t save “{layout}”"
 msgstr ""
 
 #: src/workspace/layout/mod.rs
@@ -12866,6 +12880,14 @@ msgstr ""
 
 #: src/pine_studio/drawer/intro.rs
 msgid "Its figures, equity curve and every trade appear here."
+msgstr ""
+
+#: src/ui/workspace/layout_prompts.rs
+msgid ""
+"Its latest changes are only in this tab. If you close the tab now, they are "
+"lost.\n"
+"\n"
+"{error}"
 msgstr ""
 
 #: src/pine_studio/debug/panel/lists.rs
@@ -26337,6 +26359,14 @@ msgid ""
 "were changed outside Local Charts. The server stays off."
 msgstr ""
 
+#: src/app/session.rs
+msgid ""
+"The saved layout does not have your latest changes. The open tab keeps them "
+"for when you reopen Local Charts. Cancel to keep working.\n"
+"\n"
+"{error}"
+msgstr ""
+
 #: src/ui/alert/pine_editor.rs
 msgid "The saved script is unavailable."
 msgstr ""
@@ -26532,6 +26562,10 @@ msgstr ""
 
 #: src/trading/edit/mod.rs
 msgid "The size is not a number."
+msgstr ""
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
 msgstr ""
 
 #: src/trading/edit/mod.rs
@@ -30187,7 +30221,7 @@ msgid ""
 "you pasted into them."
 msgstr ""
 
-#: src/app/window.rs
+#: src/app/session.rs
 msgid ""
 "Your latest changes may be missing when you reopen Local Charts. Cancel to "
 "keep working and retry the save."
@@ -34636,24 +34670,4 @@ msgstr ""
 #: src/ui/window/chrome.rs
 msgctxt "window button"
 msgid "Minimize"
-msgstr ""
-
-#: src/ui/chart/card/error_state.rs
-msgid "The size is too small for this market"
-msgstr ""
-
-#: src/ui/chart/card/error_state.rs
-msgid "Choose a larger size in the chart settings, under Style."
-msgstr ""
-
-#: src/ui/workspace/layout_prompts.rs
-msgid "Couldn’t save “{layout}”"
-msgstr ""
-
-#: src/ui/workspace/layout_prompts.rs
-msgid "Its latest changes are only in this tab. If you close the tab now, they are lost.\n\n{error}"
-msgstr ""
-
-#: src/ui/workspace/layout_prompts.rs
-msgid "Close Without Saving"
 msgstr ""

@@ -16,7 +16,7 @@ use crate::service::watchlist_quotes::{WatchlistQuoteBook, WatchlistQuoteCoordin
 use crate::ui::icons::Icon;
 use crate::ui::portfolio::tab::PortfolioTab;
 use crate::ui::window::tab_bar::TabView;
-use crate::workspace::{ChartWorkspace, PersistedWorkspace, WorkspaceAction};
+use crate::workspace::{ChartWorkspace, PersistedWorkspace, UnsavedLayout, WorkspaceAction};
 use eframe::egui;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::Timeframe;
@@ -517,12 +517,12 @@ impl TabState {
         self.each_chart(|workspace| workspace.tick_autosave_unseen(ctx));
     }
 
-    /// Writes every layout Autosave holds edits of, even mid-debounce. False when one could not
-    /// be written.
-    pub(super) fn flush_autosave(&self) -> bool {
-        let mut written = true;
-        self.each_chart(|workspace| written &= workspace.flush_for_exit());
-        written
+    /// Writes every layout Autosave holds edits of, even mid-debounce, and returns those that could
+    /// not be written.
+    pub(super) fn flush_autosave(&self) -> Vec<UnsavedLayout> {
+        let mut unsaved = Vec::new();
+        self.each_chart(|workspace| unsaved.extend(workspace.flush_for_exit().err()));
+        unsaved
     }
 
     /// The id of the open tab `matches` picks, if any.

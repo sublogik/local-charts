@@ -33077,3 +33077,7 @@ msgstr "Последние изменения есть только в этой 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Close Without Saving"
 msgstr "Закрыть без сохранения"
+
+#: src/app/session.rs
+msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
+msgstr "В сохранённом макете нет последних изменений. Они остаются в открытой вкладке и будут там при следующем запуске Local Charts. Нажмите «Отмена», чтобы продолжить работу.\n\n{error}"

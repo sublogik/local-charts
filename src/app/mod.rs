@@ -685,14 +685,15 @@ impl eframe::App for LocalChartsApp {
     }
 
     fn save(&mut self, _storage: &mut dyn eframe::Storage) {
-        self.flush_desktop();
+        // A failure shows by itself, and the edits stay in their tabs.
+        let _ = self.flush_desktop();
     }
 }
 
 impl LocalChartsApp {
     /// Called both by eframe and before our explicit exit command. Saving
     /// must not depend on the timer or on eframe having a storage backend.
-    fn flush_desktop(&mut self) -> bool {
+    fn flush_desktop(&mut self) -> Result<(), session::ExitQuestion> {
         if let Ok(store) = self.store.lock() {
             self.editor_themes.flush(&store);
             self.app_themes.flush(&store);
@@ -700,7 +701,13 @@ impl LocalChartsApp {
         // A layout with Autosave on is written before the session goes, even mid-debounce.
         let layouts = self.tabs.flush_autosave();
         self.save_window_frame(0);
-        self.save_session() && layouts
+        if !self.save_session() {
+            Err(session::ExitQuestion::Tabs)
+        } else if !layouts.is_empty() {
+            Err(session::ExitQuestion::Layouts(layouts))
+        } else {
+            Ok(())
+        }
     }
     /// Writes the window's frame for the next launch once it has held still for `settle_ms`; a
     /// failed write is offered again on the next tick.

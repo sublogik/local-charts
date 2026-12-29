@@ -1,8 +1,9 @@
 use super::LocalChartsApp;
 use super::tabs::{TabContent, TabState};
+use crate::i18n::{join_list, tr};
 use crate::model::tab::desktop::{self, Desktop};
 use crate::store::SharedStore;
-use crate::workspace::PersistedWorkspace;
+use crate::workspace::{PersistedWorkspace, UnsavedLayout};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -91,7 +92,47 @@ pub(super) struct PersistedSession {
 struct SaveFailure {
     message: Option<String>,
     dismissed: bool,
-    exit_pending: bool,
+    exit: Option<ExitQuestion>,
+}
+
+/// What a quit that could not save everything asks about.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum ExitQuestion {
+    /// The session was not written: the open tabs come back as they were before.
+    Tabs,
+    /// The session was, but not these layouts with Autosave on. Their tabs keep the edits.
+    Layouts(Vec<UnsavedLayout>),
+}
+
+impl ExitQuestion {
+    /// The title and the message.
+    pub(super) fn words(&self) -> (String, String) {
+        match self {
+            Self::Tabs => (
+                tr!("Couldn\u{2019}t Save Open Tabs").to_owned(),
+                tr!(
+                    "Your latest changes may be missing when you reopen Local Charts. Cancel to keep working and retry the save."
+                )
+                .to_owned(),
+            ),
+            Self::Layouts(layouts) => {
+                let mut names: Vec<&str> = Vec::new();
+                for layout in layouts {
+                    if !names.contains(&layout.name.as_str()) {
+                        names.push(&layout.name);
+                    }
+                }
+                let error = layouts.first().map_or("", |layout| &layout.error);
+                (
+                    tr!("Couldn’t save “{layout}”", layout = join_list(&names)),
+                    tr!(
+                        "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}",
+                        error = error
+                    ),
+                )
+            }
+        }
+    }
 }
 
 /// Why the session could not be saved last time, if it could not; the focused window shows it
@@ -101,15 +142,15 @@ struct SaveFailure {
 pub(super) struct SessionSaveError(Arc<Mutex<SaveFailure>>);
 
 impl SessionSaveError {
-    pub(super) fn confirm_exit(&self) {
+    pub(super) fn confirm_exit(&self, question: ExitQuestion) {
         if let Ok(mut failure) = self.0.lock() {
             failure.dismissed = false;
-            failure.exit_pending = true;
+            failure.exit = Some(question);
         }
     }
 
-    pub(super) fn exit_pending(&self) -> bool {
-        self.0.lock().is_ok_and(|failure| failure.exit_pending)
+    pub(super) fn exit_pending(&self) -> Option<ExitQuestion> {
+        self.0.lock().ok()?.exit.clone()
     }
 
     /// The failure to show: none once dismissed.
@@ -121,7 +162,7 @@ impl SessionSaveError {
     pub(super) fn dismiss(&self) {
         if let Ok(mut failure) = self.0.lock() {
             failure.dismissed = true;
-            failure.exit_pending = false;
+            failure.exit = None;
         }
     }
 
@@ -161,7 +202,8 @@ impl SessionState {
 
     /// Ten seconds have passed since the last save.
     pub(super) fn is_due(&self) -> bool {
-        self.last_saved_at.elapsed() >= Duration::from_secs(10) && !self.error.exit_pending()
+        self.last_saved_at.elapsed() >= Duration::from_secs(10)
+            && self.error.exit_pending().is_none()
     }
 
     /// Writes `session` unless it is the one written last, and remembers why that failed if it

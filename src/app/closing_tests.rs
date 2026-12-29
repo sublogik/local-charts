@@ -180,12 +180,25 @@ fn quitting_writes_every_tab_and_says_when_one_could_not_be_written() {
     let (db, tabs) = autosaved();
     edit_all(&tabs);
     refuse_writes(&db);
-    assert!(!tabs.flush_autosave(), "the quit has to ask");
+    let unsaved = tabs.flush_autosave();
+    assert_eq!(unsaved.len(), 4, "the quit has to ask");
+    let question = ExitQuestion::Layouts(unsaved);
+    let mut screen = crate::ui::render_tests::Clicker::new(egui::vec2(800.0, 500.0));
+    let mut body = |ui: &mut egui::Ui| {
+        crate::app::window::show_exit_question(ui.ctx(), &question);
+    };
+    for _ in 0..3 {
+        screen.frame(Vec::new(), &mut body);
+    }
+    screen.save("exit-layouts-unsaved", &mut body);
+    let words = screen.words().join(" ");
+    assert!(words.contains("Layout 1, Layout 2"), "{words}");
+    assert!(words.contains("disk full"), "{words}");
     // Quitting all the same loses nothing: the session keeps the edits as unsaved ones.
     let session = persisted_session(&tabs).unwrap();
     accept_writes(&db);
     open(&db, session).each_chart(|workspace| assert!(workspace.is_dirty()));
-    assert!(tabs.flush_autosave());
+    assert_eq!(tabs.flush_autosave(), []);
     assert_eq!(written(&db), [1, 2, 3, 4]);
 }
 

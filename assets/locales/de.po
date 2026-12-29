@@ -31436,3 +31436,7 @@ msgstr "Die letzten Änderungen gibt es nur in diesem Tab. Wenn du ihn jetzt sch
 #: src/ui/workspace/layout_prompts.rs
 msgid "Close Without Saving"
 msgstr "Schließen ohne Speichern"
+
+#: src/app/session.rs
+msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
+msgstr "Im gespeicherten Layout fehlen deine letzten Änderungen. Der offene Tab behält sie, sodass sie beim nächsten Öffnen von Local Charts noch da sind. Brich ab, um weiterzuarbeiten.\n\n{error}"

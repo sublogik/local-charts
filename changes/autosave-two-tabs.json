@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 9,
+    "text": {
+      "en": "A layout with Autosave on that is open in two tabs or windows keeps what you changed in each. Before, the tab saved last could undo indicators, charts and settings saved from the other one.",
+      "de": "Ein Layout mit Autosave, das in zwei Tabs oder Fenstern offen ist, behält die Änderungen aus beiden. Bisher konnte der zuletzt gespeicherte Tab Indikatoren, Charts und Einstellungen des anderen rückgängig machen.",
+      "es": "Un diseño con Autoguardado abierto en dos pestañas o ventanas conserva los cambios de ambas. Antes, la última en guardarse podía deshacer indicadores, gráficos y ajustes guardados desde la otra.",
+      "hi": "दो टैब या विंडो में खुला ऑटोसेव वाला लेआउट अब दोनों में किए गए बदलाव रखता है। पहले बाद में सहेजा गया टैब दूसरे से सहेजे गए इंडिकेटर, चार्ट और सेटिंग मिटा सकता था।",
+      "pl": "Układ z Autozapisem otwarty w dwóch zakładkach lub oknach zachowuje zmiany z obu. Wcześniej zakładka zapisana jako ostatnia mogła cofnąć wskaźniki, wykresy i ustawienia zapisane z drugiej.",
+      "ru": "Макет с автосохранением, открытый в двух вкладках или окнах, сохраняет изменения из обеих. Раньше вкладка, сохранённая последней, могла отменить индикаторы, графики и настройки, сохранённые из другой.",
+      "zh": "开启自动保存的布局在两个标签页或窗口中打开时，会保留两边的更改。以前，最后保存的标签页可能会撤销从另一个标签页保存的指标、图表和设置。",
+      "zh-Hant": "開啟自動儲存的版面配置在兩個分頁或視窗中開啟時，會保留兩邊的變更。以前，最後儲存的分頁可能會還原從另一個分頁儲存的指標、圖表和設定。"
+    }
+  }
+]

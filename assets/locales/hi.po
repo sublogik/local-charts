@@ -31456,3 +31456,7 @@ msgstr "इसके नए बदलाव सिर्फ़ इस टैब 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Close Without Saving"
 msgstr "सहेजे बिना बंद करें"
+
+#: src/app/session.rs
+msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
+msgstr "सहेजे गए लेआउट में आपके नए बदलाव नहीं हैं। वे खुले टैब में बने रहते हैं और Local Charts दोबारा खोलने पर मिलेंगे। काम जारी रखने के लिए रद्द करें।\n\n{error}"

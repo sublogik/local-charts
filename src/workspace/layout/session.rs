@@ -13,6 +13,9 @@ use std::collections::HashMap;
 pub(in crate::workspace) struct LayoutSession {
     /// The layout's fingerprint as last saved or opened; `None` until the tab has one.
     pub(super) baseline: Option<LayoutSnapshot>,
+    /// The layout as opened, when a market was put into it since: `baseline` counts that as clean,
+    /// and the next save has to know that the stored layout does not have it.
+    pub(super) opened: Option<LayoutSnapshot>,
     /// Each chart's own drawings as of the last save or open: what unsaved ones differ from, and
     /// the common ancestor when the stored layout was changed elsewhere (`merge_stored_layout`).
     pub(super) saved_drawings: HashMap<u64, MarketDrawings>,

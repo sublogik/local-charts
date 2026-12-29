@@ -52,6 +52,11 @@ impl ChartCard {
         self.last_instance_id
     }
 
+    /// Leaves the ids up to `used` to scripts another tab put on the chart.
+    pub fn skip_instance_ids(&mut self, used: u64) {
+        self.last_instance_id = self.last_instance_id.max(used);
+    }
+
     /// Puts an instance with its own reserved id on the chart, after the ones already there.
     pub fn insert_pine_instance(&mut self, instance: PineInstance) {
         self.instances.push(instance);

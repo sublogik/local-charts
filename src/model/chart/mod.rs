@@ -12,6 +12,7 @@ pub mod events;
 pub mod ib_desk;
 pub use local_charts_bars::kind;
 pub(in crate::model) mod layout;
+pub mod layout_merge;
 pub mod legend;
 pub mod look;
 pub mod moment_format;

@@ -12,6 +12,13 @@ const AUTOSAVE_DELAY: Duration = Duration::from_secs(2);
 /// How often the app looks at a tab that draws no frames of its own.
 const UNSEEN_INTERVAL: Duration = Duration::from_secs(1);
 
+/// A layout whose edits could not be written, and why.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnsavedLayout {
+    pub name: String,
+    pub error: String,
+}
+
 /// What the debounce wants done this frame.
 #[derive(Debug, Eq, PartialEq)]
 enum AutosaveStep {
@@ -96,7 +103,8 @@ impl ChartWorkspace {
         match step {
             AutosaveStep::Nothing => {}
             AutosaveStep::Wait(remaining) => ctx.request_repaint_after(remaining),
-            AutosaveStep::Save => self.layout.autosave.failed = !self.save_active(false),
+            // Kept as `autosave.failed`: nobody asked for it, so no alert interrupts.
+            AutosaveStep::Save => drop(self.write_waiting()),
         }
     }
 
@@ -125,10 +133,12 @@ impl ChartWorkspace {
         written.is_ok()
     }
 
-    /// Writes a pending autosave as the app quits. False means it could not be written; the app
-    /// asks about that itself.
-    pub fn flush_for_exit(&mut self) -> bool {
-        self.write_waiting().is_ok()
+    /// Writes a pending autosave as the app quits, which asks about a failure itself.
+    pub fn flush_for_exit(&mut self) -> Result<(), UnsavedLayout> {
+        self.write_waiting().map_err(|error| UnsavedLayout {
+            name: self.shown_layout_name(),
+            error,
+        })
     }
 
     /// Writes a pending autosave as the tab closes. False means it could not be written: the tab
@@ -153,7 +163,7 @@ impl ChartWorkspace {
             return Ok(());
         }
         let result = match self.active_view() {
-            Some(view) if view.autosave == Some(true) => self.write_active(&view),
+            Some(view) if view.autosave == Some(true) => self.write_edits(&view),
             Some(_) => Ok(()),
             // Deleted elsewhere, there is no layout to write; one that cannot be read may have
             // Autosave on.
@@ -244,6 +254,42 @@ mod tests {
             state.step(true, true, || snapshot(false), due + Duration::from_secs(6)),
             AutosaveStep::Wait(AUTOSAVE_DELAY)
         );
+    }
+
+    /// Both tabs are on one layout and in one Tab Linking colour: the symbol changed in the tab in
+    /// front follows in the hidden one, which is then written without having been shown.
+    #[test]
+    fn a_hidden_tab_that_follows_keeps_what_the_tab_in_front_saved() {
+        use crate::model::watchlist::WatchlistInstrument;
+        use crate::workspace::test_support::{chart_with_drawings, empty_workspace};
+        let ctx = egui::Context::default();
+        let mut front = empty_workspace(8);
+        let chart = chart_with_drawings(&mut front, "BTCUSDT", &[]);
+        assert!(front.save_named("Nico".to_owned(), Some(true)));
+        let mut hidden = ChartWorkspace::restored(
+            front.persisted(),
+            front.watchlist.clone(),
+            front.quote_book.clone(),
+            front.quote_coordinator.clone(),
+            front.store.clone(),
+            &ctx,
+        );
+        front.charts[0].indicators.show_ema = true;
+        assert!(front.flush_autosave());
+        let other = WatchlistInstrument::from_market(DataSource::Binance, "ETHUSDT", "ETHUSDT");
+        for tab in [&mut front, &mut hidden] {
+            tab.switch_chart(chart, &other, &ctx);
+            assert!(tab.is_dirty());
+            tab.tick_autosave_unseen(&ctx);
+            // Two seconds later.
+            tab.layout.autosave.due = Some(Instant::now());
+            tab.layout.autosave.looked = None;
+            tab.tick_autosave_unseen(&ctx);
+            assert!(!tab.is_dirty(), "it was written");
+        }
+        let stored = front.active_view().unwrap();
+        assert_eq!(stored.charts[0].symbol, "ETHUSDT");
+        assert!(stored.charts[0].indicators.show_ema);
     }
 
     #[test]

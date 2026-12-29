@@ -31374,3 +31374,7 @@ msgstr "Los últimos cambios solo están en esta pestaña. Si la cierras ahora, 
 #: src/ui/workspace/layout_prompts.rs
 msgid "Close Without Saving"
 msgstr "Cerrar sin guardar"
+
+#: src/app/session.rs
+msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
+msgstr "El diseño guardado no tiene tus últimos cambios. La pestaña abierta los conserva para cuando vuelvas a abrir Local Charts. Cancela para seguir trabajando.\n\n{error}"

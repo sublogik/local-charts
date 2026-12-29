@@ -3,7 +3,7 @@ use super::LocalChartsApp;
 use super::alert::SharedFxRates;
 use super::mcp::McpQuestions;
 use super::now_ms;
-use super::session::SessionSaveError;
+use super::session::{ExitQuestion, SessionSaveError};
 use super::tabs::SharedTabs;
 use super::tabs::TabContent;
 use super::tabs::show_tab;
@@ -419,26 +419,33 @@ fn show_window(
     });
 }
 
+/// Asks whether to quit although something was not saved.
+pub(super) fn show_exit_question(
+    ctx: &egui::Context,
+    question: &ExitQuestion,
+) -> Option<kit::ConfirmOutcome> {
+    let (title, message) = question.words();
+    kit::alert(
+        ctx,
+        egui::Id::unique("session-exit-failed"),
+        &kit::Alert {
+            icon: Icon::Triangle,
+            tint: kit::ORANGE,
+            title: &title,
+            message: &message,
+            accept: tr!("Exit without saving"),
+            dismiss: tr!("Cancel"),
+            cautious: true,
+        },
+    )
+}
+
 /// Says the open tabs could not be saved, with the raw error to copy into a bug report. Only the
 /// focused window asks; any dismissal hides it until a different failure comes. Saving goes on.
 fn show_session_save_error(ctx: &egui::Context, env: &WindowEnv) {
     let error = &env.session_save_error;
-    if error.exit_pending() {
-        let answer = kit::alert(
-            ctx,
-            egui::Id::unique("session-exit-failed"),
-            &kit::Alert {
-                icon: Icon::Triangle,
-                tint: kit::ORANGE,
-                title: tr!("Couldn\u{2019}t Save Open Tabs"),
-                message: tr!(
-                    "Your latest changes may be missing when you reopen Local Charts. Cancel to keep working and retry the save."
-                ),
-                accept: tr!("Exit without saving"),
-                dismiss: tr!("Cancel"),
-                cautious: true,
-            },
-        );
+    if let Some(question) = error.exit_pending() {
+        let answer = show_exit_question(ctx, &question);
         match answer {
             Some(kit::ConfirmOutcome::Confirmed) => {
                 error.dismiss();
