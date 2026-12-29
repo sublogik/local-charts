@@ -768,6 +768,10 @@ pub(in crate::ui) fn show(ui: &mut egui::Ui, chart: &Chart) -> Shown {
         if mark.clicked() {
             shown.toggled.push(alert.line.id);
         }
+        // The second click takes back the pin of the first.
+        if mark.double_clicked() {
+            shown.edited = Some(alert.line.id);
+        }
     }
     for (alert, parts) in open.iter().zip(parts) {
         shown.has_pointer |= on(&parts);
@@ -785,7 +789,7 @@ pub(in crate::ui) fn show(ui: &mut egui::Ui, chart: &Chart) -> Shown {
         if parts.label.clicked() {
             shown.toggled.push(alert.line.id);
         }
-        if parts.body.clicked() {
+        if parts.body.clicked() || parts.label.double_clicked() {
             shown.edited = Some(alert.line.id);
         }
         if parts.bin.clicked() {

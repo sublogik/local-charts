@@ -414,6 +414,25 @@ fn a_click_on_the_triangle_or_the_label_pins_it_open_and_another_lets_it_go() {
 }
 
 #[test]
+fn a_double_click_on_the_triangle_the_label_or_the_words_asks_for_the_editor_and_pins_nothing() {
+    for at in [
+        Pointer::mark(100.0),
+        Pos2::new(plot().right() + 40.0, 100.0),
+        Pointer::words(100.0),
+    ] {
+        let mut pointer = Pointer::new(vec![line(true)]);
+        pointer.to(Pointer::mark(100.0));
+        pointer.click(at, PRIMARY);
+        pointer.button(at, PRIMARY, true);
+        pointer.button(at, PRIMARY, false);
+        pointer.frame(Vec::new());
+        assert_eq!(pointer.all.edited, Some(1), "{at:?}");
+        assert!(pointer.pinned.is_empty(), "{at:?}");
+        assert!(pointer.all.moves.is_empty() && pointer.all.deleted.is_empty());
+    }
+}
+
+#[test]
 fn a_click_on_the_words_asks_for_the_editor_and_a_drag_of_them_does_not() {
     let mut pointer = Pointer::new(vec![line(true)]);
     pointer.to(Pointer::mark(100.0));

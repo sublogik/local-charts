@@ -146,8 +146,10 @@ pub fn show(
                 });
         });
     // A click on the dimmed area around the sheet cancels it, like Escape. A click that only
-    // closed a pop-up (a menu, the date picker) does not.
-    if shown.backdrop_response.clicked() && !shown.any_popup_open {
+    // closed a pop-up (a menu, the date picker) does not, nor does the second click of a double
+    // click whose first one opened the sheet.
+    let outside = &shown.backdrop_response;
+    if outside.clicked() && !outside.double_clicked() && !shown.any_popup_open {
         outcome = Some(PriceAlertEditorOutcome::Cancel);
     }
     kit::focus::note_typing(ctx, modal_id);
@@ -910,6 +912,40 @@ mod tests {
             (Some(PriceAlertEditorOutcome::Cancel), false)
         );
         assert_eq!(state.draft.target, "65000");
+    }
+
+    /// The first click of a double click on the chart opens the sheet; its second lands beside it.
+    #[test]
+    fn the_double_click_that_opened_the_sheet_does_not_close_it_and_a_later_click_does() {
+        let store = test_store();
+        let mut screen = Screen::new(egui::vec2(920., 780.));
+        let mut state = PriceAlertEditorState::new(asset(), None);
+        let beside = egui::pos2(900.0, 400.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: beside,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = || vec![button(true), button(false)];
+        let mut frame = |open: bool, events: Vec<egui::Event>| {
+            let mut outcome = None;
+            let _ = screen.run(events, |ui| {
+                if open {
+                    outcome = show(ui.ctx(), &mut state, &[], &store, 5000).or(outcome.take());
+                }
+            });
+            outcome
+        };
+        frame(false, vec![egui::Event::PointerMoved(beside)]);
+        frame(false, click());
+        frame(true, Vec::new());
+        assert_eq!(frame(true, click()), None);
+        // Longer than a double click takes.
+        for _ in 0..10 {
+            assert_eq!(frame(true, Vec::new()), None);
+        }
+        assert_eq!(frame(true, click()), Some(PriceAlertEditorOutcome::Cancel));
     }
 
     #[test]
