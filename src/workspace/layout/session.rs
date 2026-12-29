@@ -31,6 +31,10 @@ pub(in crate::workspace) struct LayoutSession {
     pub(super) start_blank: bool,
     /// Why the last layout operation failed, until the alert is dismissed.
     pub(super) error: Option<String>,
+    /// Why the tab could not save what Autosave held when it was closed, until the user answers.
+    pub(super) close_failed: Option<String>,
+    /// The answer was to close it all the same.
+    pub(super) close_anyway: bool,
     pub(super) autosave: AutosaveState,
 }
 
@@ -64,6 +68,14 @@ impl LayoutSession {
     /// A name prompt is up, which takes the keyboard.
     pub(in crate::workspace) fn is_prompting(&self) -> bool {
         self.prompt.is_some()
+    }
+
+    /// One of the layout sheets is up: a prompt, a question or an alert.
+    pub(in crate::workspace) fn is_asking(&self) -> bool {
+        self.prompt.is_some()
+            || self.pending.is_some()
+            || self.error.is_some()
+            || self.close_failed.is_some()
     }
 
     /// The last autosave did not reach disk.

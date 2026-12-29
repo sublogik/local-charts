@@ -35,7 +35,12 @@
   Shared drawings are stored as they are made and count only on a tab with no saved layout, which
   alone holds its layout-shared ones. It decides "(unsaved)", the "save changes?" question and what
   Autosave writes. `store::chart::saved_view` owns the library, the workspace the active layout. Named
-  layouts autosave after two seconds and flush before switch/quit; Unnamed never autosaves.
+  layouts autosave after two seconds and flush before switch, close and quit; Unnamed never autosaves.
+  A tab that draws no frames (behind another, in a minimized window) is looked at once a second from
+  the app's own loop (`TabState::tick_autosave`). Every close of a chart tab goes through
+  `TabState::request_close`, never straight to `TabWindowHost::close_tab`: a layout that cannot be
+  written keeps the tab open and in front with a question (`ChartWorkspace::begin_close`). A quit asks
+  through the session's exit question.
 - A tab saves its layout id (`PersistedWorkspace::active_view`). On restore, `Store::saved_view`
   loads just that row once for the name, studies and drawing merge. A deleted or unreadable
   layout restores as Unnamed. Writes still read the whole collection strictly before replacing it.

@@ -119,6 +119,10 @@ pub(super) fn show_tab(
             workspace.set_calendar(&env.calendar);
             workspace.set_link_host(env.tabs.links());
             let actions = workspace.ui(ui, &env.paper_host);
+            if workspace.take_close_anyway() {
+                env.tabs.windows().close_tab(id);
+                ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+            }
             if workspace.has_link_signals() {
                 // The root window collects them; it only draws when asked.
                 ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
@@ -508,6 +512,19 @@ impl TabState {
         }
     }
 
+    /// Autosave for the tabs that draw no frames of their own.
+    pub(super) fn tick_autosave(&self, ctx: &egui::Context) {
+        self.each_chart(|workspace| workspace.tick_autosave_unseen(ctx));
+    }
+
+    /// Writes every layout Autosave holds edits of, even mid-debounce. False when one could not
+    /// be written.
+    pub(super) fn flush_autosave(&self) -> bool {
+        let mut written = true;
+        self.each_chart(|workspace| written &= workspace.flush_for_exit());
+        written
+    }
+
     /// The id of the open tab `matches` picks, if any.
     pub(super) fn find(&self, matches: impl Fn(&TabContent) -> bool) -> Option<u64> {
         self.slots.iter().find_map(|tab| {
@@ -556,18 +573,16 @@ impl TabState {
         self.content(saved.id).is_none().then_some(saved)
     }
 
-    /// Closes `tab`, unless it is a Pine Studio with unsaved edits: that one comes to the front
-    /// and asks first (its answer closes it through `TabWindowHost::close_tab`).
+    /// Closes `tab`, unless it has something to ask first: a Pine Studio with unsaved edits, or a
+    /// chart whose layout could not be written. That one comes to the front, and its answer closes
+    /// it through `TabWindowHost::close_tab`.
     pub(super) fn request_close(&self, ctx: &egui::Context, tab: u64) {
-        let asking = self.slots.iter().any(|slot| {
-            slot.content
-                .lock()
-                .is_ok_and(|mut content| match &mut *content {
-                    TabContent::Pine(pine) => {
-                        pine.id() == tab && pine.begin_exit(ExitReason::CloseTab)
-                    }
-                    _ => false,
-                })
+        let asking = self.content(tab).is_some_and(|content| {
+            content.lock().is_ok_and(|mut content| match &mut *content {
+                TabContent::Pine(pine) => pine.begin_exit(ExitReason::CloseTab),
+                TabContent::Chart(workspace) => !workspace.begin_close(),
+                TabContent::Portfolio(_) | TabContent::Screener(_) => false,
+            })
         });
         if asking {
             self.show(ctx, tab);

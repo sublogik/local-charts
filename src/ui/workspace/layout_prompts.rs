@@ -171,6 +171,26 @@ pub fn show_unsaved(ctx: &egui::Context, layout_name: &str) -> Option<UnsavedCho
     })
 }
 
+/// The tab was closed and the edits Autosave held could not be written: whether to close it all
+/// the same. Escape and Return keep it open.
+pub fn show_close_failed(ctx: &egui::Context, layout_name: &str, error: &str) -> Option<bool> {
+    let title = tr!("Couldn’t save “{layout}”", layout = layout_name);
+    let message = tr!(
+        "Its latest changes are only in this tab. If you close the tab now, they are lost.\n\n{error}",
+        error = error
+    );
+    let mut spec = dialog::Dialog::new(
+        Icon::TriangleFill,
+        kit::ORANGE,
+        &title,
+        &message,
+        tr!("Close Without Saving"),
+    );
+    spec.destructive = true;
+    dialog::show(ctx, Id::unique("layout-close-failed"), &spec, |_| {})
+        .map(|outcome| outcome == dialog::Outcome::Accepted)
+}
+
 /// A layout operation failed; true once the alert is dismissed (OK, Return, Escape, the close
 /// button or a click outside).
 pub fn show_error(ctx: &egui::Context, message: &str) -> bool {
@@ -188,6 +208,36 @@ pub fn show_error(ctx: &egui::Context, message: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tab_that_cannot_save_stays_open_unless_told_to_close() {
+        use crate::ui::render_tests::Clicker;
+        let mut screen = Clicker::new(egui::vec2(800.0, 500.0));
+        let mut answer = None;
+        let mut body = |ui: &mut egui::Ui| {
+            answer = show_close_failed(ui.ctx(), "Majors", "disk full").or(answer);
+        };
+        for _ in 0..3 {
+            screen.frame(Vec::new(), &mut body);
+        }
+        screen.save("layout-close-failed", &mut body);
+        let words = screen.words().join(" ");
+        assert!(words.contains("Couldn’t save “Majors”") && words.contains("disk full"));
+        screen.click_text("Close Without Saving", &mut body);
+        assert_eq!(answer, Some(true));
+        // Return is on Cancel.
+        answer = None;
+        let mut body = |ui: &mut egui::Ui| {
+            answer = show_close_failed(ui.ctx(), "Majors", "disk full").or(answer);
+        };
+        let mut screen = Clicker::new(egui::vec2(800.0, 500.0));
+        for _ in 0..3 {
+            screen.frame(Vec::new(), &mut body);
+        }
+        let enter = kit::focus::testing::key(egui::Key::Enter, egui::Modifiers::NONE);
+        screen.frame(vec![enter], &mut body);
+        assert_eq!(answer, Some(false));
+    }
 
     #[test]
     fn a_blank_name_cannot_be_confirmed() {

@@ -31272,3 +31272,15 @@ msgstr "此大小對這個市場來說太小"
 #: src/ui/chart/card/error_state.rs
 msgid "Choose a larger size in the chart settings, under Style."
 msgstr "請在圖表設定的「樣式」中選擇較大的大小。"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Couldn’t save “{layout}”"
+msgstr "無法儲存「{layout}」"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Its latest changes are only in this tab. If you close the tab now, they are lost.\n\n{error}"
+msgstr "最新的變更只存在於此分頁中。若現在關閉，這些變更將會遺失。\n\n{error}"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Close Without Saving"
+msgstr "不儲存並關閉"

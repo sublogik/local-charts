@@ -463,5 +463,7 @@ fn restart_chord_reaches_the_normal_restart_action_once_and_respects_input_captu
     assert!(actions.lock().unwrap().is_empty());
 }
 
+#[path = "closing_tests.rs"]
+mod closing_tests;
 #[path = "screener_tests.rs"]
 mod screener_tests;

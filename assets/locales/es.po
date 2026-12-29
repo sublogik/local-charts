@@ -31362,3 +31362,15 @@ msgstr "El tamaño es demasiado pequeño para este mercado"
 #: src/ui/chart/card/error_state.rs
 msgid "Choose a larger size in the chart settings, under Style."
 msgstr "Elige un tamaño mayor en los ajustes del gráfico, en Estilo."
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Couldn’t save “{layout}”"
+msgstr "No se ha podido guardar “{layout}”"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Its latest changes are only in this tab. If you close the tab now, they are lost.\n\n{error}"
+msgstr "Los últimos cambios solo están en esta pestaña. Si la cierras ahora, se pierden.\n\n{error}"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Close Without Saving"
+msgstr "Cerrar sin guardar"

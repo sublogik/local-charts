@@ -1,13 +1,16 @@
 //! Autosave: the debounce that writes a named layout once it has sat unchanged.
 
 use crate::i18n::tr;
-use crate::model::LayoutSnapshot;
+use crate::model::{LayoutSnapshot, SavedView};
 use crate::workspace::ChartWorkspace;
 use eframe::egui;
 use std::time::{Duration, Instant};
 
 /// How long the layout must sit unchanged before an autosave-enabled layout is written.
 const AUTOSAVE_DELAY: Duration = Duration::from_secs(2);
+
+/// How often the app looks at a tab that draws no frames of its own.
+const UNSEEN_INTERVAL: Duration = Duration::from_secs(1);
 
 /// What the debounce wants done this frame.
 #[derive(Debug, Eq, PartialEq)]
@@ -24,6 +27,9 @@ enum AutosaveStep {
 pub(in crate::workspace) struct AutosaveState {
     armed: Option<LayoutSnapshot>,
     due: Option<Instant>,
+    /// When the layout was last looked at, by the tab's own frame or by the app for a tab that
+    /// draws none.
+    looked: Option<Instant>,
     /// The last autosave did not reach disk; the layout is still dirty.
     pub(in crate::workspace) failed: bool,
 }
@@ -82,8 +88,10 @@ impl ChartWorkspace {
         dirty: bool,
         enabled: bool,
     ) {
+        let now = Instant::now();
         let mut state = std::mem::take(&mut self.layout.autosave);
-        let step = state.step(dirty, enabled, || self.layout_snapshot(), Instant::now());
+        state.looked = Some(now);
+        let step = state.step(dirty, enabled, || self.layout_snapshot(), now);
         self.layout.autosave = state;
         match step {
             AutosaveStep::Nothing => {}
@@ -92,20 +100,78 @@ impl ChartWorkspace {
         }
     }
 
-    /// Writes a pending autosave now, before the layout changes or the app quits. False means
-    /// the layout is still dirty on disk.
+    /// [`Self::tick_autosave`] for a tab that draws no frames: one behind another tab or in a
+    /// minimized window, which Tab Linking, the assistant and scripts change all the same.
+    pub fn tick_autosave_unseen(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.layout.active_view_id else {
+            return;
+        };
+        let looked = self.layout.autosave.looked;
+        if looked.is_some_and(|looked| looked.elapsed() < UNSEEN_INTERVAL) {
+            return;
+        }
+        let enabled = self.layout_index().autosave.contains(&id);
+        let dirty = enabled && self.is_dirty();
+        self.tick_autosave(ctx, dirty, enabled);
+    }
+
+    /// Writes a pending autosave now, before the layout changes. False means the layout is still
+    /// dirty on disk, and an alert says why.
     pub fn flush_autosave(&mut self) -> bool {
+        let written = self.write_waiting();
+        if let Err(error) = &written {
+            self.report_unsaved(error);
+        }
+        written.is_ok()
+    }
+
+    /// Writes a pending autosave as the app quits. False means it could not be written; the app
+    /// asks about that itself.
+    pub fn flush_for_exit(&mut self) -> bool {
+        self.write_waiting().is_ok()
+    }
+
+    /// Writes a pending autosave as the tab closes. False means it could not be written: the tab
+    /// has to stay open, and asks whether to close it all the same
+    /// ([`Self::take_close_anyway`]).
+    pub fn begin_close(&mut self) -> bool {
+        self.layout.close_failed = self.write_waiting().err();
+        self.layout.close_failed.is_none()
+    }
+
+    /// Whether the user chose to close the tab without the edits that could not be saved.
+    pub fn take_close_anyway(&mut self) -> bool {
+        std::mem::take(&mut self.layout.close_anyway)
+    }
+
+    fn write_waiting(&mut self) -> Result<(), String> {
         self.layout.autosave.due = None;
-        let enabled = self.autosave_enabled();
-        if !enabled || !self.is_dirty() {
-            return true;
+        let Some(id) = self.layout.active_view_id else {
+            return Ok(());
+        };
+        if !self.is_dirty() {
+            return Ok(());
         }
-        if self.save_active(true) {
-            true
-        } else {
-            self.layout.autosave.failed = true;
-            false
-        }
+        let result = match self.active_view() {
+            Some(view) if view.autosave == Some(true) => self.write_active(&view),
+            Some(_) => Ok(()),
+            // Deleted elsewhere, there is no layout to write; one that cannot be read may have
+            // Autosave on.
+            None => self
+                .store
+                .lock()
+                .map_err(|error| error.to_string())
+                .and_then(|store| match store.has_saved_view(id) {
+                    Ok(false) => Ok(()),
+                    Ok(true) => store
+                        .documents_strict::<SavedView>("saved_view")
+                        .map(|_| ())
+                        .map_err(|error| error.to_string()),
+                    Err(error) => Err(error.to_string()),
+                }),
+        };
+        self.layout.autosave.failed = result.is_err();
+        result
     }
 }
 

@@ -631,6 +631,7 @@ impl eframe::App for LocalChartsApp {
         // Drawings shared between charts change from any tab, window or Mac.
         self.tabs
             .each_chart(|workspace| workspace.follow_shared_drawings());
+        self.tabs.tick_autosave(ctx);
         self.tabs.tick_quotes(
             ctx,
             &self.quote_book,
@@ -697,11 +698,9 @@ impl LocalChartsApp {
             self.app_themes.flush(&store);
         }
         // A layout with Autosave on is written before the session goes, even mid-debounce.
-        self.tabs.each_chart(|workspace| {
-            workspace.flush_autosave();
-        });
+        let layouts = self.tabs.flush_autosave();
         self.save_window_frame(0);
-        self.save_session()
+        self.save_session() && layouts
     }
     /// Writes the window's frame for the next launch once it has held still for `settle_ms`; a
     /// failed write is offered again on the next tick.

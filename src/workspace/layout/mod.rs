@@ -389,7 +389,20 @@ impl ChartWorkspace {
         let Some(existing) = self.active_view() else {
             return false;
         };
-        self.merge_saved_drawings(&existing);
+        match self.write_active(&existing) {
+            Ok(()) => true,
+            Err(error) => {
+                if report {
+                    self.report_unsaved(&error);
+                }
+                false
+            }
+        }
+    }
+
+    /// Writes the live layout over `existing`, the open one as stored.
+    fn write_active(&mut self, existing: &SavedView) -> Result<(), String> {
+        self.merge_saved_drawings(existing);
         let view = self.build_view(
             existing.id,
             existing.name.clone(),
@@ -397,23 +410,26 @@ impl ChartWorkspace {
             Some(now_ms()),
             existing.autosave,
         );
-        match self.upsert_view(view) {
-            Ok(()) => {
-                self.mark_clean();
-                self.layout.autosave = AutosaveState::default();
-                true
-            }
-            Err(error) => {
-                if report {
-                    self.layout.error = Some(tr!(
-                        "Couldn’t save “{layout}”: {error}",
-                        layout = existing.name,
-                        error = error
-                    ));
-                }
-                false
-            }
-        }
+        self.upsert_view(view)?;
+        self.mark_clean();
+        self.layout.autosave = AutosaveState::default();
+        Ok(())
+    }
+
+    /// The alert that the open layout could not be saved.
+    fn report_unsaved(&mut self, error: &str) {
+        self.layout.error = Some(tr!(
+            "Couldn’t save “{layout}”: {error}",
+            layout = self.shown_layout_name(),
+            error = error
+        ));
+    }
+
+    fn shown_layout_name(&self) -> String {
+        self.layout
+            .active_view_name
+            .clone()
+            .unwrap_or_else(|| tr!("Unnamed").to_owned())
     }
 
     /// First save of an unnamed layout (or a copy): mints a new identity.
@@ -697,8 +713,17 @@ impl ChartWorkspace {
         let _ = self.update_active_view(|opened| opened.last_opened_at_ms = Some(now_ms()));
     }
 
-    /// The name prompt, the "save changes?" question and the error alert, one at a time.
+    /// The question of a tab that could not save before closing, the error alert, the name prompt
+    /// and the "save changes?" question, one at a time.
     pub(super) fn show_layout_sheets(&mut self, ctx: &egui::Context) {
+        if let Some(error) = &self.layout.close_failed {
+            let answer = layout_prompts::show_close_failed(ctx, &self.shown_layout_name(), error);
+            if let Some(close) = answer {
+                self.layout.close_failed = None;
+                self.layout.close_anyway = close;
+            }
+            return;
+        }
         if let Some(message) = self.layout.error.clone() {
             if layout_prompts::show_error(ctx, &message) {
                 self.layout.error = None;
@@ -738,11 +763,7 @@ impl ChartWorkspace {
         let Some(pending) = self.layout.pending else {
             return;
         };
-        let name = self
-            .layout
-            .active_view_name
-            .clone()
-            .unwrap_or_else(|| tr!("Unnamed").to_owned());
+        let name = self.shown_layout_name();
         match layout_prompts::show_unsaved(ctx, &name) {
             Some(UnsavedChoice::Save) => {
                 if self.layout.active_view_id.is_none() {

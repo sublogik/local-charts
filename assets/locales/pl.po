@@ -33925,3 +33925,15 @@ msgstr "Rozmiar jest za mały dla tego rynku"
 #: src/ui/chart/card/error_state.rs
 msgid "Choose a larger size in the chart settings, under Style."
 msgstr "Wybierz większy rozmiar w ustawieniach wykresu, w sekcji „Styl”."
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Couldn’t save “{layout}”"
+msgstr "Nie udało się zapisać układu „{layout}”"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Its latest changes are only in this tab. If you close the tab now, they are lost.\n\n{error}"
+msgstr "Najnowsze zmiany są tylko w tej zakładce. Jeśli ją teraz zamkniesz, przepadną.\n\n{error}"
+
+#: src/ui/workspace/layout_prompts.rs
+msgid "Close Without Saving"
+msgstr "Zamknij bez zapisywania"

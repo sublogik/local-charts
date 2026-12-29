@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 10,
+    "text": {
+      "en": "Closing a tab or a window right after an edit no longer loses it in a layout with Autosave on, and tabs in the background are saved too. If a layout can't be saved, the tab stays open and asks.",
+      "de": "Wer einen Tab oder ein Fenster direkt nach einer Änderung schließt, verliert sie in einem Layout mit Autosave nicht mehr; auch Tabs im Hintergrund werden gespeichert. Lässt sich ein Layout nicht speichern, bleibt der Tab offen und fragt nach.",
+      "es": "Cerrar una pestaña o una ventana justo después de un cambio ya no lo pierde en un diseño con Autoguardado, y las pestañas en segundo plano también se guardan. Si un diseño no se puede guardar, la pestaña sigue abierta y pregunta.",
+      "hi": "ऑटोसेव वाले लेआउट में बदलाव के तुरंत बाद टैब या विंडो बंद करने पर वह अब नहीं खोता, और पीछे के टैब भी सहेजे जाते हैं। लेआउट सहेजा न जा सके, तो टैब खुला रहता है और पूछता है।",
+      "pl": "Zamknięcie zakładki lub okna tuż po zmianie nie powoduje już jej utraty w układzie z Autozapisem, a zakładki w tle też są zapisywane. Jeśli układu nie da się zapisać, zakładka zostaje otwarta i pyta, co zrobić.",
+      "ru": "Если закрыть вкладку или окно сразу после изменения, оно больше не теряется в макете с автосохранением; вкладки в фоне тоже сохраняются. Если макет не удаётся сохранить, вкладка остаётся открытой и спрашивает, что делать.",
+      "zh": "在开启自动保存的布局中，更改后立即关闭标签页或窗口不再丢失更改，后台标签页也会保存。如果布局无法保存，标签页会保持打开并询问。",
+      "zh-Hant": "在開啟自動儲存的版面配置中，變更後立即關閉分頁或視窗不再遺失變更，背景分頁也會儲存。若版面配置無法儲存，分頁會保持開啟並詢問。"
+    }
+  }
+]
