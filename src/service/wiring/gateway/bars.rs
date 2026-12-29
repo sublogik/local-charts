@@ -59,6 +59,8 @@ pub(super) fn kept_limit(reserved_lines: usize) -> usize {
 pub(super) struct Patience {
     pub(super) quiet: Duration,
     pub(super) idle: Duration,
+    /// How long a price may take to arrive.
+    pub(super) price: Duration,
     pub(super) now_ms: fn() -> i64,
 }
 
@@ -67,6 +69,7 @@ impl Default for Patience {
         Self {
             quiet: QUIET,
             idle: KEPT_IDLE,
+            price: super::lookup::PRICE_WITHIN,
             now_ms: super::lookup::now_ms,
         }
     }
@@ -153,6 +156,13 @@ impl Live {
 
     fn touch(&self) {
         *lock(&self.touched) = Instant::now();
+    }
+
+    /// Makes the last ask for these bars `by` older, so that a test need not wait for it to be.
+    #[cfg(test)]
+    pub(super) fn age(&self, by: Duration) {
+        let mut touched = lock(&self.touched);
+        *touched = touched.checked_sub(by).unwrap();
     }
 
     fn usable_for(&self, count: usize) -> bool {

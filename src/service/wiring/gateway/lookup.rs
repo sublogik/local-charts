@@ -129,7 +129,7 @@ impl Directory {
 }
 
 /// How long a price may take to arrive.
-const PRICE_WITHIN: Duration = Duration::from_secs(3);
+pub(super) const PRICE_WITHIN: Duration = Duration::from_secs(3);
 /// How often concurrent quote streams in a batch are polled when multiple remain open.
 const PRICE_READ_EVERY: Duration = Duration::from_millis(20);
 /// Maximum number of simultaneous stock `reqMktData` streams in one `prices()` batch.
@@ -829,7 +829,7 @@ fn read_price_batch(
         if open_indices.is_empty() || refused.is_some() {
             break;
         }
-        let left = PRICE_WITHIN.saturating_sub(asked.elapsed());
+        let left = gateway.patience.price.saturating_sub(asked.elapsed());
         if left.is_zero() {
             break;
         }

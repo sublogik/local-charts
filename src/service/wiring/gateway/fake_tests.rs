@@ -725,6 +725,8 @@ fn delayed_data_serves_prices_to_an_account_without_a_subscription() {
 fn quote_modes_distinguish_realtime_frozen_delayed_untimed_and_close_only() {
     // 1. Real-time trade with timestamp.
     let (fake, mut gateway) = rig();
+    // These answers all come; on a busy computer later than a user would wait.
+    gateway.patience.price = Duration::from_secs(20);
     gateway.patience.now_ms = || MIDSESSION * 1_000;
     let live = gateway.prices(&["AAPL"]).expect("live");
     assert_eq!(live[0].data_kind, MarketDataKind::Realtime);
@@ -772,6 +774,8 @@ fn quote_modes_distinguish_realtime_frozen_delayed_untimed_and_close_only() {
     let (fake, mut gateway) = rig();
     gateway.patience.now_ms = || MIDSESSION * 1_000;
     fake.options().close_only = true;
+    // No trade follows the close, so this one is waited for to the end.
+    gateway.patience.price = super::lookup::PRICE_WITHIN;
     let close_only = gateway.prices(&["AAPL"]).expect("close only");
     assert_eq!(close_only[0].basis, PriceBasis::PreviousClose);
     assert_eq!(close_only[0].previous_close, None);
@@ -893,8 +897,7 @@ fn a_pacing_violation_comes_back_as_the_programs_refusal() {
 
 #[test]
 fn sixteen_panes_reuse_one_stream_and_release_both_subscription_and_bar_memory_when_idle() {
-    let (fake, mut gateway) = rig();
-    gateway.patience.idle = Duration::from_millis(550);
+    let (fake, gateway) = rig();
     let gateway = std::sync::Arc::new(gateway);
     let callers = (0..16)
         .map(|_| {
@@ -911,6 +914,11 @@ fn sixteen_panes_reuse_one_stream_and_release_both_subscription_and_bar_memory_w
         (1, 1, 15)
     );
     assert_eq!(activity.active_live, 1);
+    // Nobody asks for a while. Aged rather than waited for: with a short patience a busy computer
+    // lets the stream go between two of the readers above.
+    for live in gateway.live.lock().unwrap().values() {
+        live.age(gateway.patience.idle);
+    }
     let past = gateway
         .live
         .lock()
@@ -920,7 +928,7 @@ fn sixteen_panes_reuse_one_stream_and_release_both_subscription_and_bar_memory_w
         .map(std::sync::Arc::downgrade)
         .unwrap();
     assert_eq!(fake.wait_for("cancel-historical", 1).len(), 1);
-    let timeout = Instant::now() + Duration::from_secs(2);
+    let timeout = Instant::now() + Duration::from_secs(15);
     while past.upgrade().is_some() || gateway.activity().active_live != 0 {
         assert!(Instant::now() < timeout, "stopped reader still holds bars");
         std::thread::sleep(Duration::from_millis(5));

@@ -558,9 +558,11 @@ mod tests {
     fn the_real_transport_times_out_a_silent_server() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Open until the test is over: a server that hangs up is another failure.
+        let (done, over) = std::sync::mpsc::channel::<()>();
         let holder = std::thread::spawn(move || {
             let (_stream, _) = listener.accept().unwrap();
-            std::thread::sleep(Duration::from_secs(4));
+            let _ = over.recv();
         });
         let started = Instant::now();
         let result = deliver(
@@ -575,7 +577,8 @@ mod tests {
             started.elapsed() < Duration::from_millis(3_800),
             "gave up at ~3 s"
         );
-        drop(holder);
+        drop(done);
+        holder.join().unwrap();
     }
 
     #[test]

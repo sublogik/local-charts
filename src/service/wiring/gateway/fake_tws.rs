@@ -1054,7 +1054,7 @@ impl FakeTws {
     /// The requests of `kind` once `count` of them are in, or those there are after two seconds:
     /// for what the program sends without waiting for an answer.
     pub fn wait_for(&self, kind: &str, count: usize) -> Vec<Request> {
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
         loop {
             let found = self.requests_of(kind);
             if found.len() >= count || std::time::Instant::now() >= deadline {
