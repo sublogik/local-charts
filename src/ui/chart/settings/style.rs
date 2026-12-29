@@ -553,7 +553,9 @@ fn size_rows(ui: &mut Ui, id: Id, rule: &mut SizeRule, title: &str, hint: &str) 
     match rule.method {
         SizeMethod::Traditional => {
             // A tenth of the amount's magnitude per step, so it works from satoshis to indices.
-            let step = 10f64.powf(rule.amount.max(f64::MIN_POSITIVE).log10().floor() - 1.0);
+            let step = 10f64
+                .powf(rule.amount.max(1e-8).log10().floor() - 1.0)
+                .max(1e-8);
             float_row(
                 ui,
                 id.with("amount"),
@@ -562,7 +564,7 @@ fn size_rows(ui: &mut Ui, id: Id, rule: &mut SizeRule, title: &str, hint: &str) 
                 None,
                 &mut rule.amount,
                 step,
-                f64::MIN_POSITIVE..=1e12,
+                1e-8..=1e12,
                 8,
             );
         }

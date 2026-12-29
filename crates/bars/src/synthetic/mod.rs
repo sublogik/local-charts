@@ -27,13 +27,18 @@ mod range;
 mod renko;
 pub mod ticker;
 
-use crate::kind::{ChartStyle, ChartType, ConstructionSource, SizeRule};
+use crate::kind::{ChartStyle, ChartType, ConstructionSource, SizeMethod, SizeRule};
 use local_charts_market_core::Kline;
 use serde::{Deserialize, Serialize};
 
 /// Open time and close time of a bar that can still change: far enough ahead that a script's
 /// runtime treats it as the forming bar.
 pub const UNCONFIRMED_CLOSE_TIME: i64 = i64::MAX / 4;
+
+/// The most bricks or range bars one series may hold, which bounds what a rebuild costs. A size that
+/// would need more makes no bars at all, never the oldest part of the series alone. Point & Figure
+/// has no such limit: a column is one bar however many boxes it spans.
+const MAX_BARS: usize = 500_000;
 
 /// What a bar is drawn as, beyond its open, high, low and close.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +92,9 @@ pub struct SyntheticSeries {
     pub bars: Vec<SyntheticBar>,
     /// The brick, reversal, box or range size the construction resolved, where it has one.
     pub size: Option<f64>,
+    /// The chosen size is too small for these prices, so there are no bars: it does not move the
+    /// price at all, or it would take more than half a million of them.
+    pub too_fine: bool,
     /// How many source candles were read.
     pub source_len: usize,
 }
@@ -199,62 +207,56 @@ impl Construction {
 /// The bars `construction` makes from `source`.
 pub fn build_with(construction: Construction, source: &[Kline], now_ms: i64) -> SyntheticSeries {
     let forming = forming_index(source, now_ms);
-    let (bars, size) = match construction {
-        Construction::HeikinAshi => (heikin_ashi::build(source, forming), None),
+    let sized = |rule: SizeRule, build: &dyn Fn(f64) -> Option<Vec<SyntheticBar>>| {
+        let size = rule.resolve(source);
+        let bars = size.and_then(build);
+        // Without a size, a fixed amount is what was refused; an average or a percentage of a
+        // market that does not move is no choice of anyone's.
+        let too_fine = bars.is_none()
+            && !source.is_empty()
+            && (size.is_some() || rule.method == SizeMethod::Traditional);
+        (bars.unwrap_or_default(), size, too_fine)
+    };
+    let (bars, size, too_fine) = match construction {
+        Construction::HeikinAshi => (heikin_ashi::build(source, forming), None, false),
         Construction::Renko {
             size,
             source: price,
             wicks,
-        } => {
-            let size = size.resolve(source);
-            (
-                size.map(|size| renko::build(source, size, price, wicks, forming))
-                    .unwrap_or_default(),
-                size,
-            )
-        }
+        } => sized(size, &|size| {
+            renko::build(source, size, price, wicks, forming)
+        }),
         Construction::LineBreak { lines } => (
             line_break::build(source, usize::from(lines.max(1)), forming),
             None,
+            false,
         ),
         Construction::Kagi {
             size,
             source: price,
-        } => {
-            let size = size.resolve(source);
-            (
-                size.map(|size| kagi::build(source, size, price, forming))
-                    .unwrap_or_default(),
-                size,
-            )
-        }
+        } => sized(size, &|size| {
+            Some(kagi::build(source, size, price, forming))
+        }),
         Construction::PointFigure {
             size,
             reversal,
             source: price,
-        } => {
-            let size = size.resolve(source);
-            (
-                size.map(|size| {
-                    point_figure::build(source, size, u32::from(reversal.max(1)), price, forming)
-                })
-                .unwrap_or_default(),
+        } => sized(size, &|size| {
+            Some(point_figure::build(
+                source,
                 size,
-            )
-        }
-        Construction::Range { size } => {
-            let size = size.resolve(source);
-            (
-                size.map(|size| range::build(source, size, forming))
-                    .unwrap_or_default(),
-                size,
-            )
-        }
+                u32::from(reversal.max(1)),
+                price,
+                forming,
+            ))
+        }),
+        Construction::Range { size } => sized(size, &|size| range::build(source, size, forming)),
     };
     SyntheticSeries {
         chart_type: construction.chart_type(),
         bars,
         size,
+        too_fine,
         source_len: source.len(),
     }
 }
@@ -371,12 +373,72 @@ mod tests {
         }
     }
 
+    fn fixed(amount: f64) -> SizeRule {
+        SizeRule {
+            method: SizeMethod::Traditional,
+            amount,
+            ..SizeRule::default()
+        }
+    }
+
+    /// Renko, Range and Point & Figure bars of one fixed size.
+    fn boxed(size: SizeRule, source: &[Kline]) -> [SyntheticSeries; 3] {
+        let price = ConstructionSource::Close;
+        [
+            Construction::Renko {
+                size,
+                source: price,
+                wicks: false,
+            },
+            Construction::Range { size },
+            Construction::PointFigure {
+                size,
+                reversal: 3,
+                source: price,
+            },
+        ]
+        .map(|construction| build_with(construction, source, testing::after(source)))
+    }
+
+    #[test]
+    fn a_box_that_cannot_move_the_price_makes_no_bars_and_says_so() {
+        // The last crosses the largest index a box can have.
+        for (prices, amount) in [([100.0, 101.0], f64::MIN_POSITIVE), ([92.0, 93.0], 1e-17)] {
+            for series in boxed(fixed(amount), &testing::closes(&prices)) {
+                assert!(series.bars.is_empty() && series.too_fine);
+            }
+        }
+        // Nothing to draw yet is no fault of the size.
+        for series in boxed(fixed(5.0), &testing::closes(&[100.0, 101.0]))
+            .into_iter()
+            .chain(boxed(fixed(1.0), &[]))
+        {
+            assert!(!series.too_fine);
+        }
+    }
+
+    #[test]
+    fn a_series_past_the_limit_has_no_bars_and_a_long_one_within_it_has_them_all() {
+        let swings = |count: usize| testing::closes(&[1.0, 10_001.0].repeat(count));
+        let [renko, range, figure] = boxed(fixed(1.0), &swings(40));
+        for series in [renko, range] {
+            assert!(series.bars.is_empty() && series.too_fine);
+        }
+        // A column is one bar, however many boxes it spans.
+        assert_eq!((figure.bars.len(), figure.too_fine), (79, false));
+        let [renko, range, _] = boxed(fixed(1.0), &swings(20));
+        for series in [renko, range] {
+            assert!(series.bars.len() > 380_000 && !series.too_fine);
+        }
+    }
+
     #[test]
     fn klines_keep_a_strict_order_when_a_candle_makes_several_bars() {
         let mut series = SyntheticSeries {
             chart_type: ChartType::Renko,
             bars: Vec::new(),
             size: Some(1.0),
+            too_fine: false,
             source_len: 1,
         };
         for index in 0..3 {

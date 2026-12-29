@@ -30,13 +30,14 @@ impl Brick {
     }
 }
 
+/// `None` when the series would need more than [`super::MAX_BARS`] bricks.
 pub(super) fn build(
     source: &[Kline],
     size: f64,
     price_source: ConstructionSource,
     wicks: bool,
     forming: Option<usize>,
-) -> Vec<SyntheticBar> {
+) -> Option<Vec<SyntheticBar>> {
     let slack = tolerance(size);
     let mut bars: Vec<SyntheticBar> = Vec::new();
     let mut last: Option<Brick> = None;
@@ -93,6 +94,9 @@ pub(super) fn build(
                         }
                     }
                 };
+                if bars.len() == super::MAX_BARS {
+                    return None;
+                }
                 let formed = pending.take().unwrap_or(Pending::start(index, candle));
                 let (top, bottom) = (next.open.max(next.close), next.open.min(next.close));
                 bars.push(SyntheticBar {
@@ -124,7 +128,7 @@ pub(super) fn build(
             }
         }
     }
-    bars
+    Some(bars)
 }
 
 #[cfg(test)]
@@ -135,6 +139,7 @@ mod tests {
     fn run(values: &[f64], size: f64) -> Vec<(f64, f64)> {
         let source = closes(values);
         build(&source, size, ConstructionSource::Close, false, None)
+            .unwrap()
             .iter()
             .map(|bar| (bar.open, bar.close))
             .collect()
@@ -179,7 +184,7 @@ mod tests {
     #[test]
     fn a_brick_is_dated_by_the_candle_that_completes_it() {
         let source = closes(&[10.0, 10.2, 13.5, 13.6, 14.0]);
-        let bars = build(&source, 1.0, ConstructionSource::Close, false, None);
+        let bars = build(&source, 1.0, ConstructionSource::Close, false, None).unwrap();
         assert_eq!(
             bars.iter()
                 .map(|bar| (bar.open_time / STEP, bar.first_source))
@@ -202,7 +207,7 @@ mod tests {
     fn the_high_low_source_reads_the_candles_path() {
         // A rising candle is read open, low, high, close: 10 → 9.5 → 12 → 11.5. Up bricks to 12.
         let source = vec![candle(0, 10.0, 12.0, 9.5, 11.5)];
-        let bars = build(&source, 1.0, ConstructionSource::HighLow, false, None);
+        let bars = build(&source, 1.0, ConstructionSource::HighLow, false, None).unwrap();
         assert_eq!(
             bars.iter()
                 .map(|bar| (bar.open, bar.close))
@@ -210,7 +215,7 @@ mod tests {
             vec![(10.0, 11.0), (11.0, 12.0)]
         );
         // The close source sees only 11.5: one brick.
-        let closes_only = build(&source, 1.0, ConstructionSource::Close, false, None);
+        let closes_only = build(&source, 1.0, ConstructionSource::Close, false, None).unwrap();
         assert_eq!(
             closes_only.len(),
             0,
@@ -224,8 +229,8 @@ mod tests {
             candle(0, 10.0, 10.0, 10.0, 10.0),
             candle(1, 10.0, 11.6, 9.4, 11.2),
         ];
-        let plain = build(&source, 1.0, ConstructionSource::Close, false, None);
-        let wicked = build(&source, 1.0, ConstructionSource::Close, true, None);
+        let plain = build(&source, 1.0, ConstructionSource::Close, false, None).unwrap();
+        let wicked = build(&source, 1.0, ConstructionSource::Close, true, None).unwrap();
         assert_eq!((plain[0].high, plain[0].low), (11.0, 10.0));
         assert_eq!((wicked[0].high, wicked[0].low), (11.6, 9.4));
     }
@@ -233,7 +238,7 @@ mod tests {
     #[test]
     fn volume_goes_to_the_brick_the_candles_made() {
         let source = closes(&[10.0, 10.5, 12.5]);
-        let bars = build(&source, 1.0, ConstructionSource::Close, false, None);
+        let bars = build(&source, 1.0, ConstructionSource::Close, false, None).unwrap();
         assert_eq!(bars.len(), 2);
         assert_eq!(bars[0].volume, 30.0);
         assert_eq!(bars[1].volume, 0.0);
@@ -244,7 +249,7 @@ mod tests {
     #[test]
     fn bricks_of_the_forming_candle_are_unconfirmed() {
         let source = closes(&[10.0, 11.0, 12.0]);
-        let bars = build(&source, 1.0, ConstructionSource::Close, false, Some(2));
+        let bars = build(&source, 1.0, ConstructionSource::Close, false, Some(2)).unwrap();
         assert_eq!(bars.len(), 2);
         assert!(bars[0].confirmed);
         assert!(!bars[1].confirmed);

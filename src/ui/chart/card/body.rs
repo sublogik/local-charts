@@ -912,6 +912,18 @@ impl ChartCard {
             ui.ctx().request_repaint();
         }
         let Some(view) = view else {
+            if constructed
+                .as_ref()
+                .is_some_and(|built| built.series.too_fine)
+            {
+                self.paint_error_state(
+                    ui,
+                    full_rect,
+                    &error_state::size_too_small(),
+                    false,
+                    chart_id,
+                );
+            }
             pointer.context = status;
             self.plus = None;
             self.settle_pane_double_click(ui.ctx(), None);

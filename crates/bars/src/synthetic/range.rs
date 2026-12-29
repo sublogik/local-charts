@@ -23,7 +23,12 @@ struct Current {
     volume: f64,
 }
 
-pub(super) fn build(source: &[Kline], range: f64, forming: Option<usize>) -> Vec<SyntheticBar> {
+/// `None` when the series would need more than [`super::MAX_BARS`] bars.
+pub(super) fn build(
+    source: &[Kline],
+    range: f64,
+    forming: Option<usize>,
+) -> Option<Vec<SyntheticBar>> {
     let slack = tolerance(range);
     let mut bars: Vec<SyntheticBar> = Vec::new();
     let mut current: Option<Current> = None;
@@ -55,6 +60,9 @@ pub(super) fn build(source: &[Kline], range: f64, forming: Option<usize>) -> Vec
                     (bar.high, bar.high - range)
                 };
                 let close = if up { top } else { bottom };
+                if bars.len() == super::MAX_BARS {
+                    return None;
+                }
                 bars.push(SyntheticBar {
                     open: bar.open,
                     high: top,
@@ -97,7 +105,7 @@ pub(super) fn build(source: &[Kline], range: f64, forming: Option<usize>) -> Vec
             shape: BarShape::Ohlc,
         });
     }
-    bars
+    Some(bars)
 }
 
 #[cfg(test)]
@@ -107,6 +115,7 @@ mod tests {
 
     fn run(source: &[Kline], range: f64) -> Vec<(f64, f64, f64, f64)> {
         build(source, range, None)
+            .unwrap()
             .iter()
             .map(|bar| (bar.open, bar.high, bar.low, bar.close))
             .collect()
@@ -158,7 +167,7 @@ mod tests {
             candle(0, 10.0, 10.5, 9.8, 10.2),
             candle(1, 10.2, 10.6, 10.0, 10.3),
         ];
-        let bars = build(&source, 5.0, None);
+        let bars = build(&source, 5.0, None).unwrap();
         assert_eq!(bars.len(), 1);
         assert!(!bars[0].confirmed, "the bar short of the range is live");
         assert!(bars[0].high - bars[0].low < 5.0);
@@ -172,7 +181,7 @@ mod tests {
                 candle(index, base, base + 3.0, base - 2.5, base + 1.0)
             })
             .collect();
-        let bars = build(&source, 2.5, None);
+        let bars = build(&source, 2.5, None).unwrap();
         assert!(bars.len() > 4);
         for bar in &bars[..bars.len() - 1] {
             assert!((bar.high - bar.low - 2.5).abs() < 1e-9, "{bar:?}");
@@ -191,7 +200,7 @@ mod tests {
             candle(0, 10.0, 12.0, 10.0, 12.0),
             candle(1, 12.0, 16.0, 12.0, 16.0),
         ];
-        let bars = build(&source, 2.0, Some(1));
+        let bars = build(&source, 2.0, Some(1)).unwrap();
         assert!(bars[0].confirmed, "completed on candle 0, which had closed");
         assert!(bars[1..].iter().all(|bar| !bar.confirmed));
         assert!(bars.len() >= 3);
@@ -205,8 +214,8 @@ mod tests {
                 candle(index, base, base + 2.0, base - 2.0, base - 0.5)
             })
             .collect();
-        let full = build(&source, 1.5, None);
-        let prefix = build(&source[..20], 1.5, None);
+        let full = build(&source, 1.5, None).unwrap();
+        let prefix = build(&source[..20], 1.5, None).unwrap();
         let settled = prefix.len() - 1;
         assert_eq!(&full[..settled], &prefix[..settled]);
     }

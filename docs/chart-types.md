@@ -174,6 +174,12 @@ is claimed for any type.**
 * **Range.** A bar closes when its high-to-low span reaches the range, at `low + range` (up) or
   `high - range` (down); the next bar opens there. The bar short of the range is the live bar.
 
+A size has to move the price: one lost in the rounding of the largest price resolves to none
+(`SizeRule::resolve`), and a Renko or Range series that would pass half a million bars (`MAX_BARS`)
+is refused whole, never cut. Either sets `SyntheticSeries::too_fine`, and the chart says the size is
+too small in place of the bars. Point & Figure needs no such limit, since a column is one bar; its
+painter draws only the boxes on the plot.
+
 Confirmed vs live: a bar made while its candle is still forming is unconfirmed, and so is anything
 that can still grow (the last Kagi segment, the last P&F column, a Range bar short of its range).
 The renderer fades unconfirmed bars; scripts see the last one as the realtime bar (its close time

@@ -34637,3 +34637,11 @@ msgstr ""
 msgctxt "window button"
 msgid "Minimize"
 msgstr ""
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr ""
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr ""

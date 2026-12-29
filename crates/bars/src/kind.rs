@@ -369,12 +369,28 @@ impl SizeRule {
                 (last.close.abs() * self.percent / 100.0).max(span(bars) / MAX_PERCENT_BOXES)
             }
         };
-        (size.is_finite() && size > 0.0).then_some(size)
+        if !size.is_finite() || size <= 0.0 {
+            return None;
+        }
+        // A step must change the price even at the largest magnitude. This also keeps
+        // price / size within the exact integer range for Point & Figure box edges.
+        let mut largest = 0.0_f64;
+        for bar in bars {
+            for price in [bar.open, bar.high, bar.low, bar.close] {
+                if !price.is_finite() {
+                    return None;
+                }
+                largest = largest.max(price.abs());
+            }
+        }
+        (size > largest * f64::EPSILON && (largest + size).is_finite()).then_some(size)
     }
 
     /// Clamps hand-edited or stale values into the range the builders accept.
     pub fn sanitized(mut self) -> Self {
-        self.amount = finite_or(self.amount, 1.0).max(f64::MIN_POSITIVE);
+        if !self.amount.is_finite() || self.amount <= 0.0 {
+            self.amount = Self::default().amount;
+        }
         self.percent = finite_or(self.percent, 1.0).clamp(0.0001, 100.0);
         self.atr_length = self.atr_length.clamp(1, 500);
         self
@@ -1237,6 +1253,47 @@ mod tests {
             None
         );
         assert_eq!(SizeRule::default().resolve(&[]), None);
+        for amount in [0.0, -3.0] {
+            assert_eq!(
+                rule(SizeMethod::Traditional, amount, 1.0)
+                    .sanitized()
+                    .amount,
+                1.0
+            );
+        }
+    }
+
+    #[test]
+    fn a_box_must_move_the_price_even_on_a_flat_market() {
+        let fixed = |amount| SizeRule {
+            method: SizeMethod::Traditional,
+            amount,
+            ..SizeRule::default()
+        };
+        let flat = [bar(100.0, 100.0, 100.0, 100.0)];
+        assert_eq!(fixed(f64::MIN_POSITIVE).resolve(&flat), None);
+        let huge = [bar(0.0, f64::MAX, 0.0, f64::MAX)];
+        assert_eq!(fixed(f64::MAX / 2.0).resolve(&huge), None);
+        let malformed = [bar(1.0, 1.0, 1.0, f64::MAX)];
+        assert_eq!(fixed(1.0).resolve(&malformed), None);
+        assert_eq!(fixed(1.0).resolve(&[bar(f64::NAN, 2.0, 1.0, 1.0)]), None);
+        assert_eq!(
+            fixed(1e-17).resolve(&[bar(1e-15, 2e-15, 1e-15, 2e-15)]),
+            Some(1e-17)
+        );
+    }
+
+    #[test]
+    fn a_decaying_atr_must_still_advance_the_price() {
+        let flat = [bar(100.0, 100.0, 100.0, 100.0)];
+        // Wilder's decay can leave a tiny ATR after a long quiet spell.
+        let mut quiet = vec![flat[0].clone(); 80];
+        quiet[0].low = 90.0;
+        let atr = SizeRule {
+            atr_length: 2,
+            ..SizeRule::default()
+        };
+        assert_eq!(atr.resolve(&quiet), None);
     }
 
     /// A spread between two markets can stand at 0.4 after swinging through tens of thousands;

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 8,
+    "text": {
+      "en": "A box or range size far too small for the market no longer freezes Renko, Range and Point & Figure charts. The chart says the size is too small instead.",
+      "de": "Eine für den Markt viel zu kleine Box- oder Range-Größe friert Renko-, Range- und Point-&-Figure-Charts nicht mehr ein. Der Chart sagt stattdessen, dass die Größe zu klein ist.",
+      "es": "Un tamaño de caja o de rango demasiado pequeño para el mercado ya no bloquea los gráficos Renko, de rango y de punto y figura. El gráfico avisa de que el tamaño es demasiado pequeño.",
+      "hi": "बाज़ार के लिए बहुत छोटा बॉक्स या रेंज आकार अब Renko, रेंज और पॉइंट एंड फ़िगर चार्ट को फ़्रीज़ नहीं करता। चार्ट बताता है कि आकार बहुत छोटा है।",
+      "pl": "Rozmiar pudełka lub zakresu o wiele za mały dla rynku nie zawiesza już wykresów Renko, zakresowych oraz „Kreski i kropki”. Wykres informuje, że rozmiar jest za mały.",
+      "ru": "Слишком маленький для рынка размер блока или диапазона больше не приводит к зависанию графиков Ренко, диапазонных и «крестики-нолики». График сообщает, что размер слишком мал.",
+      "zh": "对市场来说过小的砖块或区间尺寸不再使砖形图、区间图和点数图卡死，图表会提示尺寸太小。",
+      "zh-Hant": "對市場來說過小的磚塊或區間大小不再使磚形圖、區間圖和點數圖當住，圖表會提示大小太小。"
+    }
+  }
+]

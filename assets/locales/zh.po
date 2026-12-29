@@ -31111,3 +31111,11 @@ msgstr "无法读取此文件。"
 
 msgid "This file does not hold exactly one certificate."
 msgstr "此文件不是恰好包含一个证书。"
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr "该尺寸对此市场来说太小"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr "请在图表设置的“样式”中选择更大的尺寸。"

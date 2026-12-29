@@ -131,7 +131,7 @@ pub(super) fn build(
                 confirmed: position + 1 < count && forming != Some(column.last_source),
                 shape: BarShape::Column {
                     rising: column.rising,
-                    boxes: (column.high - column.low + 1) as u32,
+                    boxes: u32::try_from(column.high - column.low + 1).unwrap_or(u32::MAX),
                 },
             }
         })

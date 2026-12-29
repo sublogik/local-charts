@@ -31416,3 +31416,11 @@ msgstr "Diese Datei konnte nicht gelesen werden."
 
 msgid "This file does not hold exactly one certificate."
 msgstr "Diese Datei enthält nicht genau ein Zertifikat."
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr "Die Größe ist für diesen Markt zu klein"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr "Wähle in den Chart-Einstellungen unter „Stil“ eine größere Größe."

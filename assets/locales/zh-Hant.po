@@ -31264,3 +31264,11 @@ msgstr "無法讀取此檔案。"
 
 msgid "This file does not hold exactly one certificate."
 msgstr "此檔案並非剛好包含一個憑證。"
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr "此大小對這個市場來說太小"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr "請在圖表設定的「樣式」中選擇較大的大小。"

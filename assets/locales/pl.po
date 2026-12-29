@@ -33917,3 +33917,11 @@ msgstr "Nie udało się odczytać tego pliku."
 
 msgid "This file does not hold exactly one certificate."
 msgstr "Ten plik nie zawiera dokładnie jednego certyfikatu."
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr "Rozmiar jest za mały dla tego rynku"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr "Wybierz większy rozmiar w ustawieniach wykresu, w sekcji „Styl”."

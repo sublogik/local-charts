@@ -953,7 +953,15 @@ fn point_figure(frame: &SeriesFrame) {
             );
             continue;
         }
-        for step in 0..boxes {
+        // Zoomed into a column of very many boxes, only those on the plot are worth a shape.
+        let (one, other) = (
+            frame.scale.price(frame.plot.top()),
+            frame.scale.price(frame.plot.bottom()),
+        );
+        let step_of = |price: f64| ((price - bar.low) / size).max(0.0);
+        let first = (step_of(one.min(other)) - 1.0).max(0.0) as u32;
+        let last = (step_of(one.max(other)) + 2.0) as u32;
+        for step in first..boxes.min(last) {
             let low = bar.low + f64::from(step) * size;
             let (y_bottom, y_top) = (frame.y(low), frame.y(low + size));
             let centre = Pos2::new(x, (y_bottom + y_top) / 2.0);
@@ -1483,5 +1491,12 @@ mod tests {
         // Columns this tall in boxes this small draw one stroke each, not thousands of Xs.
         let count = shapes(ChartType::PointAndFigure, &style, &candles, &bars);
         assert!(count <= constructed.bars.len() * 2, "{count} shapes");
+
+        // Zoomed into a column of two hundred million boxes, only the ones on the plot are drawn.
+        let far = [100.0, 1e9].map(|price| bar(0, price, price, price, price, 1.0));
+        style.point_figure.size.amount = 5.0;
+        let bars = build_with(Construction::of(&style).unwrap(), &far, i64::MAX / 2).klines();
+        let count = shapes(ChartType::PointAndFigure, &style, &far, &bars);
+        assert!((8..60).contains(&count), "{count} shapes");
     }
 }

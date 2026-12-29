@@ -152,6 +152,18 @@ pub(super) fn notice(error: &ProviderError) -> Notice {
     }
 }
 
+/// A price-based type whose size is too small for the market's prices draws no bars.
+pub(super) fn size_too_small() -> Notice {
+    Notice {
+        icon: Icon::Triangle,
+        title: tr!("The size is too small for this market").to_owned(),
+        detail: tr!("Choose a larger size in the chart settings, under Style.").to_owned(),
+        settings: None,
+        exchange_hours: false,
+        retry: false,
+    }
+}
+
 /// `text` wrapped at words into at most `rows` centred lines, the last cut with an ellipsis.
 fn centered(
     ui: &egui::Ui,

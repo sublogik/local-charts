@@ -31436,3 +31436,11 @@ msgstr "यह फ़ाइल पढ़ी नहीं जा सकी।"
 
 msgid "This file does not hold exactly one certificate."
 msgstr "इस फ़ाइल में ठीक एक प्रमाणपत्र नहीं है।"
+
+#: src/ui/chart/card/error_state.rs
+msgid "The size is too small for this market"
+msgstr "यह आकार इस बाज़ार के लिए बहुत छोटा है"
+
+#: src/ui/chart/card/error_state.rs
+msgid "Choose a larger size in the chart settings, under Style."
+msgstr "चार्ट सेटिंग में “स्टाइल” के नीचे बड़ा आकार चुनें।"

@@ -3627,6 +3627,25 @@ fn a_failed_load_with_no_candles_shows_only_the_error_card() {
 }
 
 #[test]
+fn a_brick_too_small_for_the_market_is_said_in_place_of_an_empty_chart() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    let said = |harness: &mut Harness| {
+        let (drawn, _) = harness.draw();
+        drawn
+            .texts
+            .iter()
+            .any(|(_, text, _)| text == "The size is too small for this market")
+    };
+    let style = harness.card.chart_style_mut();
+    style.chart_type = ChartType::Renko;
+    style.renko.size.method = crate::model::chart::kind::SizeMethod::Traditional;
+    style.renko.size.amount = f64::MIN_POSITIVE;
+    assert!(said(&mut harness));
+    harness.card.chart_style_mut().renko.size.amount = 1.0;
+    assert!(!said(&mut harness));
+}
+
+#[test]
 fn the_try_again_of_an_error_card_asks_for_the_candles_again() {
     let mut harness = Harness::new(ChartCanvas::default());
     harness.candles.clear();
