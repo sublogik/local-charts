@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 3,
+    "text": {
+      "en": "The Financials window no longer keeps the computer busy while nothing on it changes.",
+      "de": "Das Fenster mit den Finanzdaten lastet den Computer nicht mehr aus, wenn sich darin nichts ändert.",
+      "es": "La ventana de datos financieros ya no mantiene ocupado el ordenador cuando nada cambia en ella.",
+      "hi": "वित्तीय आँकड़ों की विंडो में कुछ न बदलने पर वह अब कंप्यूटर को व्यस्त नहीं रखती।",
+      "pl": "Okno danych finansowych nie obciąża już komputera, gdy nic się w nim nie zmienia.",
+      "ru": "Окно финансовых показателей больше не нагружает компьютер, когда в нём ничего не меняется.",
+      "zh": "财务数据窗口在内容没有变化时不再持续占用电脑资源。",
+      "zh-Hant": "財務資料視窗在內容沒有變化時不再持續佔用電腦資源。"
+    }
+  }
+]

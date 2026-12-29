@@ -78,13 +78,14 @@ pub(super) fn grid(
         LABEL_WIDTH + table.columns.len() as f32 * COLUMN_WIDTH,
         HEADER_HEIGHT + shown.len() as f32 * ROW_HEIGHT,
     );
-    // Measured here: on its first, sizing frame the area's own viewport is boundless.
-    let newest = (content.x - ui.available_width()).max(0.0);
+    // The first pass can measure a wider viewport than the real window. Let the area
+    // follow the newest period through a resize until the user scrolls back in time.
     let mut area = egui::ScrollArea::both()
         .id_salt("financials-grid")
+        .stick_to_right(true)
         .auto_shrink([false, false]);
-    if *scroll_to_newest {
-        area = area.horizontal_scroll_offset(newest);
+    if std::mem::take(scroll_to_newest) {
+        area = area.horizontal_scroll_offset((content.x - ui.available_width()).max(0.0));
     }
     area.show_viewport(ui, |ui, viewport| {
         let (rect, _) = ui.allocate_exact_size(
@@ -92,12 +93,6 @@ pub(super) fn grid(
             Sense::hover(),
         );
         let origin = rect.min;
-        // Kept being asked until the area is there: its first frame only measures.
-        if viewport.min.x >= newest - 1.0 && viewport.width() < content.x + newest {
-            *scroll_to_newest = false;
-        } else if *scroll_to_newest {
-            ui.ctx().request_repaint();
-        }
         // The edges of what is visible, in the content's own coordinates.
         let left = origin.x + viewport.min.x;
         let top = origin.y + viewport.min.y;

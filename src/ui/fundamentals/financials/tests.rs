@@ -54,10 +54,7 @@ fn assert_says(page: Page, expected: &[&str]) {
     }
 }
 
-#[test]
-fn a_statement_shows_the_company_its_metrics_and_only_reported_periods() {
-    let (found, output) = words(Page::Statements);
-    let has = |text: &str| found.iter().any(|word| word == text);
+fn assert_newest_period_visible(output: &egui::FullOutput) {
     // The year is written twice: under the chart, then over the table.
     let on_screen: Vec<bool> = output
         .shapes
@@ -76,6 +73,13 @@ fn a_statement_shows_the_company_its_metrics_and_only_reported_periods() {
         [true, true],
         "the newest year's column is on screen"
     );
+}
+
+#[test]
+fn a_statement_shows_the_company_its_metrics_and_only_reported_periods() {
+    let (found, output) = words(Page::Statements);
+    let has = |text: &str| found.iter().any(|word| word == text);
+    assert_newest_period_visible(&output);
     for word in [
         "Apple Inc.",
         "AAPL · Electronic Computers",
@@ -89,6 +93,34 @@ fn a_statement_shows_the_company_its_metrics_and_only_reported_periods() {
     }
     assert!(!has("Quarterly"), "only annual figures were reported");
     assert!(!has("Income taxes"), "no figures, no row");
+}
+
+#[test]
+fn the_grid_stops_requesting_frames_once_the_newest_period_is_visible() {
+    let snapshot = snapshot();
+    for page in [Page::Statements, Page::Statistics] {
+        let mut screen = Screen::new(vec2(1280.0, 480.0));
+        let mut state = FinancialsState {
+            page,
+            ..Default::default()
+        };
+        for width in [1280.0, MIN_WIDTH, 1280.0] {
+            screen.size.x = width;
+            draw_of(&mut screen, &mut state, &snapshot);
+            let frame = draw_of(&mut screen, &mut state, &snapshot);
+            assert_newest_period_visible(&frame);
+            assert!(!state.scroll_to_newest, "{page:?} at {width}");
+            assert!(
+                !frame.viewport_output[&egui::ViewportId::ROOT]
+                    .repaint_delay
+                    .is_zero(),
+                "{page:?} still spinning at {width}"
+            );
+            if width == MIN_WIDTH {
+                screen.save(&format!("financials-min-{page:?}"), frame);
+            }
+        }
+    }
 }
 
 #[test]
@@ -157,7 +189,9 @@ fn earnings_releases_show_though_the_figures_could_not_be_loaded() {
     let mut snapshot = snapshot();
     snapshot.facts.data = None;
     snapshot.facts.loading = false;
-    snapshot.facts.error = Some(degenview_fundamentals::Error::Cache("private/cache.db is full".into()));
+    snapshot.facts.error = Some(degenview_fundamentals::Error::Cache(
+        "private/cache.db is full".into(),
+    ));
     let mut screen = Screen::new(vec2(920.0, 700.0));
     let mut state = FinancialsState {
         page: Page::Earnings,
