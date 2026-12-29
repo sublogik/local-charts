@@ -57,7 +57,9 @@ try {
             $null = $stream.ReadByte()
             if ($reader.Matches([IO.MemoryStream]::new($bytes))) {
                 $where = if ($paths[$id]) { $paths[$id] } else { 'the top folder' }
-                $by = Read-Git log --reverse --format=%h "--find-object=$id" $range | Select-Object -First 1
+                $by = Read-Git log --reverse --format=%h -t "--find-object=$id" $range | Select-Object -First 1
+                # The top folder is part of the commit, not of its changes.
+                if (-not $by) { $by = Read-Git log --reverse '--format=%h %T' $range | Where-Object { $_.EndsWith($id) } | Select-Object -First 1 | ForEach-Object { ($_ -split ' ')[0] } }
                 throw "Private text in $where, as commit $by left it. A later commit does not take it out of the history."
             }
             $count++
