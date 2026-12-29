@@ -231,7 +231,7 @@ pub struct SiteMark {
     is_warmed_up: bool,
     completed_through: Option<i64>,
     window_start: Option<i64>,
-    first_candle: Option<Kline>,
+    first_bucket: Option<i64>,
     ahead: Option<(i64, SiteValue)>,
     known: Option<Arc<Vec<Kline>>>,
     last_result: SiteValue,
@@ -249,7 +249,7 @@ impl SecuritySite {
             is_warmed_up,
             completed_through,
             window_start,
-            first_candle,
+            first_bucket,
             ahead,
             known,
             state,
@@ -268,7 +268,7 @@ impl SecuritySite {
             is_warmed_up: *is_warmed_up,
             completed_through: *completed_through,
             window_start: *window_start,
-            first_candle: first_candle.clone(),
+            first_bucket: *first_bucket,
             ahead: ahead.clone(),
             known: known.clone(),
             last_result: last_result.clone(),
@@ -296,7 +296,7 @@ impl SecuritySite {
             is_warmed_up,
             completed_through,
             window_start,
-            first_candle,
+            first_bucket,
             ahead,
             known,
             last_result,
@@ -311,7 +311,7 @@ impl SecuritySite {
         self.is_warmed_up = is_warmed_up;
         self.completed_through = completed_through;
         self.window_start = window_start;
-        self.first_candle = first_candle;
+        self.first_bucket = first_bucket;
         self.ahead = ahead;
         self.known = known;
         self.last_result = last_result;

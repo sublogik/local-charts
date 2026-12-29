@@ -3,7 +3,9 @@
 //! what came later.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::lookahead::HOUR;
 use crate::compiler::NoLibraries;
@@ -63,6 +65,10 @@ struct Source {
     bars: Arc<Mutex<Vec<Kline>>>,
     grid: Grid,
     whole: bool,
+    /// Whether it answers at all.
+    answers: Arc<AtomicBool>,
+    /// How old its answers are, in ms; -1 when it cannot say.
+    age: Arc<AtomicI64>,
 }
 
 impl SecurityDataProvider for Source {
@@ -71,6 +77,9 @@ impl SecurityDataProvider for Source {
     }
 
     fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
+        if !self.answers.load(Relaxed) {
+            return None;
+        }
         let timeframe = crate::time::bucket::timeframe_of(key.interval)?;
         let mut bars = self.bars.lock().unwrap().clone();
         if !self.whole {
@@ -83,6 +92,11 @@ impl SecurityDataProvider for Source {
 
     fn grid(&self, _symbol: &str) -> Grid {
         self.grid
+    }
+
+    fn answer_age(&self, _key: &SecurityKey) -> Option<Duration> {
+        let age = self.age.load(Relaxed);
+        u64::try_from(age).ok().map(Duration::from_millis)
     }
 }
 
@@ -100,6 +114,10 @@ impl Rig {
     }
 
     fn of(grid: Grid, whole: bool, period: &str) -> Self {
+        Self::running(&Self::script(period), Timeframe::HOUR_1, grid, whole)
+    }
+
+    fn script(period: &str) -> String {
         let mut script = String::from("//@version=6\nindicator(\"T\")\n");
         for (back, options) in [
             ("", ""),
@@ -112,13 +130,19 @@ impl Rig {
                 );
             }
         }
+        script
+    }
+
+    fn running(script: &str, timeframe: Timeframe, grid: Grid, whole: bool) -> Self {
         let source = Source {
             bars: Arc::default(),
             grid,
             whole,
+            answers: Arc::new(AtomicBool::new(true)),
+            age: Arc::default(),
         };
         let controller = ExecutionController::new(
-            &script,
+            script,
             HashMap::new(),
             SymbolInfo { grid, ..symbol() },
             None,
@@ -128,7 +152,7 @@ impl Rig {
             None,
         )
         .expect("valid script")
-        .with_timeframe(Timeframe::HOUR_1);
+        .with_timeframe(timeframe);
         Self { controller, source }
     }
 
@@ -379,4 +403,361 @@ fn bars_a_chart_catches_up_with_are_not_counted_twice() {
     assert_eq!(behind[..3], truth[..3], "the source knows the week by now");
     let shown = rig.show(&known, FROM, to + 1, now);
     assert_eq!(shown.week(true, 0), truth);
+}
+
+/// A request under a condition asks for the source's candle when it is first reached, which holds
+/// the bars that came between the load and then.
+#[test]
+fn a_request_first_reached_after_the_load_counts_each_bar_once() {
+    let all = market(Grid::Utc);
+    let load = FROM + 20;
+    let fields = FIELDS.join(", ");
+    let script = format!(
+        "//@version=6\nindicator(\"T\")\nfloat o = na\nfloat h = na\nfloat l = na\nfloat c = na\n\
+         float v = na\nif time >= {}\n    [a, b, d, e, f] = request.security(syminfo.tickerid, \"1W\", \
+         [{fields}], lookahead = barmerge.lookahead_on)\n    o := a\n    h := b\n    l := d\n    c := e\n    \
+         v := f\nplot(o)\nplot(h)\nplot(l)\nplot(c)\nplot(v)\n",
+        all[load + 5].open_time
+    );
+    let mut rig = Rig::running(&script, Timeframe::HOUR_1, Grid::Utc, true);
+    rig.controller.set_replayed(false);
+    for at in load..load + 9 {
+        for part in [0.5, 1.0] {
+            let mut known = all[..at].to_vec();
+            known.push(part_of(&all[at], part));
+            let now = all[at].open_time + (HOUR as f64 * part) as i64;
+            let shown = rig.show(&known, FROM, known.len(), now);
+            if at >= load + 5 {
+                assert_eq!(
+                    shown.week(false, 0),
+                    week_of(Grid::Utc, &known),
+                    "{at} {part}"
+                );
+            }
+        }
+    }
+}
+
+/// The app draws the bars it kept until the newest come: the newest may be missing then, or be as it
+/// was a while ago, while the source is asked now.
+#[test]
+fn a_chart_loaded_with_older_bars_counts_none_of_the_newest_twice() {
+    for (grid, timeframe) in [
+        (Grid::Utc, Timeframe::HOUR_1),
+        (Grid::Utc, Timeframe::DAY_1),
+        (Grid::UsEquities, Timeframe::DAY_1),
+    ] {
+        let all = grid.fold(&market(grid), timeframe, false);
+        let month = |bar: &Kline| grid.bucket_start_ms(Timeframe::MONTH_1, bar.open_time);
+        let first = (1..all.len())
+            .find(|&at| month(&all[at]) != month(&all[at - 1]))
+            .unwrap();
+        let (from, at) = (first + 3, first + 9);
+        let mut known = all[..at].to_vec();
+        known.push(part_of(&all[at], 0.9));
+        let (opens, lasts) = if grid == Grid::UsEquities {
+            (grid.day_open_ms(all[at].open_time / DAY), 13 * HOUR / 2)
+        } else {
+            (
+                all[at].open_time,
+                all[at].close_time + 1 - all[at].open_time,
+            )
+        };
+        let now = opens + lasts / 10 * 9;
+        let mut old = known.clone();
+        old[at] = part_of(&all[at], 0.1);
+        for kept in [&known[from..at], &old[from..]] {
+            for alert in [false, true] {
+                let script = Rig::script("1M");
+                let mut rig = Rig::running(&script, timeframe, grid, true);
+                if alert {
+                    rig.controller = rig.controller.with_alert_mode();
+                } else {
+                    rig.controller.set_replayed(false);
+                }
+                *rig.source.bars.lock().unwrap() = known.clone();
+                rig.controller.update(kept, None, now);
+                let shown = rig.show(&known, from, known.len(), now + 1);
+                assert_eq!(
+                    shown.week(true, 0),
+                    newest_of(grid, &known, Timeframe::MONTH_1),
+                    "{grid:?} {timeframe} {} {alert}",
+                    kept.len()
+                );
+            }
+        }
+    }
+}
+
+/// A script that starts over is answered from the host's memory, by candles read a while before: what
+/// was traded meanwhile is missing until the source is asked again, and no longer.
+#[test]
+fn trades_since_an_answer_from_memory_was_read_are_counted() {
+    let all = market(Grid::Utc);
+    let at = FROM + 40;
+    let hour = |part: f64| {
+        let mut known = all[..at].to_vec();
+        known.push(part_of(&all[at], part));
+        let now = all[at].open_time + (HOUR as f64 * part) as i64;
+        (known, now)
+    };
+    let mut rig = Rig::new(Grid::Utc, true);
+    rig.controller.set_replayed(false);
+    // Read at 0.500, given at 0.507 (25 s later).
+    let ((read, _), (known, now)) = (hour(0.5), hour(0.507));
+    *rig.source.bars.lock().unwrap() = read;
+    rig.source.age.store(25_000, Relaxed);
+    rig.controller.update(&known[FROM..], None, now);
+    for (part, settled) in [(0.508, false), (0.52, true), (0.9, true)] {
+        let (known, now) = hour(part);
+        rig.source.age.store(0, Relaxed);
+        let shown = rig.show(&known, FROM, known.len(), now).week(true, 0);
+        let truth = week_of(Grid::Utc, &known);
+        assert_eq!(shown[..4], truth[..4], "{part}");
+        if settled {
+            assert_eq!(shown[4], truth[4], "{part}");
+        } else {
+            let missing = truth[4].unwrap() - shown[4].unwrap();
+            let traded = all[at].volume;
+            assert!((0.0..traded * 0.01).contains(&missing), "{missing}");
+        }
+    }
+}
+
+/// One snapshot serves the chart and the source, so both stand as they stood at the load.
+#[test]
+fn a_source_that_is_the_charts_own_snapshot_is_extended_from_the_load_on() {
+    let all = market(Grid::Utc);
+    let at = FROM + 40;
+    let mut rig = Rig::new(Grid::Utc, true);
+    rig.controller.set_replayed(false);
+    rig.source.age.store(-1, Relaxed);
+    let snapshot = all[..at].to_vec();
+    rig.show(&snapshot, FROM, at, all[at].open_time);
+    for part in [0.2, 0.9] {
+        let mut known = snapshot.clone();
+        known.push(part_of(&all[at], part));
+        let now = all[at].open_time + (HOUR as f64 * part) as i64;
+        let shown = Shown(rig.controller.update(&known[FROM..], None, now));
+        assert_eq!(shown.week(true, 0), week_of(Grid::Utc, &known), "{part}");
+    }
+}
+
+/// An alert's chart in a market that trades now and then: open, but hours since the newest bar.
+#[test]
+fn an_alert_loaded_in_a_trading_gap_reads_the_open_week_and_keeps_its_alerts() {
+    let mut all = market(Grid::Utc);
+    let gap = FROM + 20;
+    all.drain(gap + 1..gap + 3);
+    let script = Rig::script("1W") + "alert(\"bar\", alert.freq_once_per_bar)\n";
+    let mut rig = Rig::running(&script, Timeframe::HOUR_1, Grid::Utc, true);
+    rig.controller = rig.controller.with_alert_mode();
+    let now = all[gap].close_time + 1 + 7 * HOUR / 4;
+    let shown = rig.show(&all[..=gap], FROM, gap + 1, now);
+    assert_eq!(shown.week(true, 0), week_of(Grid::Utc, &all[..=gap]));
+    for at in gap + 1..gap + 4 {
+        let mut known = all[..at].to_vec();
+        known.push(part_of(&all[at], 0.5));
+        let shown = rig.show(&known, FROM, known.len(), all[at].open_time + HOUR / 2);
+        assert_eq!(shown.week(true, 0), week_of(Grid::Utc, &known), "{at}");
+        assert_eq!(shown.0.alerts.len(), 1, "{at}");
+    }
+}
+
+#[test]
+fn a_source_that_answers_late_is_read_from_then_on() {
+    let all = market(Grid::Utc);
+    for replayed in [false, true] {
+        let mut rig = Rig::new(Grid::Utc, true);
+        rig.controller.retry_requests_at_once();
+        rig.controller.set_replayed(replayed);
+        rig.source.answers.store(false, Relaxed);
+        let load = FROM + 20;
+        for at in load..load + 4 {
+            let mut known = all[..at].to_vec();
+            known.push(part_of(&all[at], 0.5));
+            rig.source.answers.store(at >= load + 2, Relaxed);
+            let now = all[at].open_time + HOUR / 2;
+            let shown = rig.show(&known, FROM, known.len(), now);
+            if at >= load + 2 {
+                let mut truth = week_of(Grid::Utc, &known);
+                if replayed {
+                    truth = week_of(Grid::Utc, &known[FROM..]);
+                    truth[0] = Some(all[3 * 168].open);
+                }
+                assert_eq!(shown.week(true, 0), truth, "{replayed} {at}");
+                // The weeks before the chart began were in the answer too.
+                assert_eq!(
+                    shown.week_before(),
+                    week_of(Grid::Utc, &all[..3 * 168]),
+                    "{replayed} {at}"
+                );
+            }
+        }
+    }
+}
+
+/// A source that does not know of a split counts in prices the chart does not show.
+#[test]
+fn a_source_on_another_price_basis_is_left_out() {
+    let all = market(Grid::Utc);
+    let to = FROM + 30;
+    let raw: Vec<Kline> = all[..to]
+        .iter()
+        .map(|bar| Kline {
+            open: bar.open * 10.0,
+            high: bar.high * 10.0,
+            low: bar.low * 10.0,
+            close: bar.close * 10.0,
+            ..bar.clone()
+        })
+        .collect();
+    let mut rig = Rig::new(Grid::Utc, true);
+    rig.controller.set_replayed(false);
+    *rig.source.bars.lock().unwrap() = raw;
+    let shown = Shown(rig.controller.update(
+        &all[FROM..to],
+        None,
+        all[to - 1].open_time + HOUR / 2,
+    ));
+    assert_eq!(shown.week(true, 0), week_of(Grid::Utc, &all[FROM..to]));
+}
+
+/// A stock's chart of its extended hours reads the days and weeks of the regular session from the
+/// source, as a request inside another does its own symbol's: neither says what came after the
+/// moment a replay is at.
+#[test]
+fn a_replay_looking_ahead_into_the_sources_own_candles_sees_nothing_later() {
+    #[derive(Clone)]
+    struct Stock(Arc<Mutex<Vec<Kline>>>, Grid);
+    impl SecurityDataProvider for Stock {
+        fn candles(&self, _key: &SecurityKey) -> Option<Vec<Kline>> {
+            None
+        }
+
+        fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
+            let timeframe = crate::time::bucket::timeframe_of(key.interval)?;
+            let grid = self.grid(&key.symbol);
+            let mut bars = self.0.lock().unwrap().clone();
+            bars.retain(|bar| grid.is_market_open(bar.open_time));
+            let mut candles = grid.fold(&bars, timeframe, false);
+            candles.retain(|candle| candle.open_time < chart.end_ms);
+            Some(candles)
+        }
+
+        fn grid(&self, symbol: &str) -> Grid {
+            if symbol.contains('@') || !self.1.is_us_session() {
+                self.1
+            } else {
+                Grid::UsEquities
+            }
+        }
+    }
+    let mut script = String::from("//@version=6\nindicator(\"T\")\n");
+    let on = "lookahead = barmerge.lookahead_on";
+    for period in ["1D", "1W", "1M"] {
+        for field in FIELDS {
+            script +=
+                &format!("plot(request.security(syminfo.tickerid, \"{period}\", {field}, {on}))\n");
+        }
+    }
+    for (outer, inner) in [("1W", "1M"), ("1W", "1D"), ("1W", "240"), ("1D", "1W")] {
+        script += &format!(
+            "plot(request.security(syminfo.tickerid, \"{outer}\", request.security(syminfo.tickerid, \
+             \"{inner}\", high + volume, {on}), {on}))\n"
+        );
+    }
+    for (grid, ticker) in [
+        (Grid::UsExtended, "IBKR:AAPL@extended"),
+        (Grid::Us24h, "IBKR:AAPL@24h"),
+        (Grid::UsEquities, "IBKR:AAPL"),
+        (Grid::Utc, "BINANCE:BTCUSDT"),
+    ] {
+        let all = market(grid);
+        let start = || {
+            let bars = Arc::new(Mutex::new(Vec::new()));
+            let mut controller = ExecutionController::new(
+                &script,
+                HashMap::new(),
+                SymbolInfo {
+                    grid,
+                    ticker_id: ticker.to_owned(),
+                    ..symbol()
+                },
+                None,
+                Limits::default(),
+                &NoLibraries,
+                Some(Box::new(Stock(Arc::clone(&bars), grid))),
+                None,
+            )
+            .expect("valid script")
+            .with_timeframe(Timeframe::HOUR_1);
+            controller.set_replayed(true);
+            (controller, bars)
+        };
+        // The replay at `to`, of a market that goes on in one way or another.
+        let run = |(controller, bars): &mut (ExecutionController, Arc<Mutex<Vec<Kline>>>),
+                   later: f64,
+                   from: usize,
+                   to: usize| {
+            let mut known = all.clone();
+            for bar in &mut known[to..] {
+                bar.high += later;
+                bar.close += later / 50.0;
+                bar.volume *= 1.0 + later;
+            }
+            *bars.lock().unwrap() = known;
+            let now = all.last().unwrap().close_time + 1;
+            let update = controller.update(&all[from..to], None, now);
+            assert!(update.error.is_none(), "{:?}", update.error);
+            let plots = update.output.plots.into_iter();
+            plots.map(|plot| plot.values).collect::<Vec<_>>()
+        };
+        let from = all.len() / 2 + 13;
+        let mut read_open_week = false;
+        let (mut stepped, mut beside) = (start(), start());
+        for to in from + 5..from + 40 {
+            // Loaded there, and stepped to it.
+            let one = run(&mut start(), 0.0, from, to);
+            for (other, how) in [
+                (run(&mut start(), 500.0, from, to), "loaded"),
+                (run(&mut stepped, 500.0, from, to), "stepped"),
+            ] {
+                let expected = if how == "loaded" {
+                    one.clone()
+                } else {
+                    run(&mut beside, 0.0, from, to)
+                };
+                for (plot, (one, other)) in expected.iter().zip(&other).enumerate() {
+                    assert_eq!(one, other, "{ticker} plot {plot} {how} to {to}");
+                }
+            }
+            // What the replay has shown of the week is there.
+            let regular: Vec<Kline> = all[from..to]
+                .iter()
+                .filter(|bar| {
+                    !grid.is_us_session() || Grid::UsEquities.is_market_open(bar.open_time)
+                })
+                .cloned()
+                .collect();
+            let week = |bar: &Kline| {
+                if grid.is_us_session() {
+                    Grid::UsEquities
+                } else {
+                    grid
+                }
+                .bucket_start_ms(Timeframe::WEEK_1, bar.open_time)
+            };
+            let newest = all[to - 1].clone();
+            if let Some(last) = regular.last().filter(|last| week(last) == week(&newest)) {
+                read_open_week = true;
+                assert_eq!(
+                    one[8].last().copied().flatten().map(rounded),
+                    Some(rounded(last.close)),
+                    "{ticker} {to}"
+                );
+            }
+        }
+        assert!(read_open_week, "{ticker}");
+    }
 }

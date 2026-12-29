@@ -122,6 +122,13 @@ impl KlineSecurityDataProvider {
         resolve_symbol(plain)
     }
 
+    /// Whether `market`'s candles are those of the chart's own price snapshot.
+    fn is_adjusted(&self, market: &VenueSymbol) -> bool {
+        self.adjusted_history.as_ref().is_some_and(|history| {
+            market.source() == history.market.source() && market.as_str() == history.market.as_str()
+        })
+    }
+
     pub(super) fn for_alert(hold: SeriesHold) -> Self {
         Self {
             hold,
@@ -161,8 +168,7 @@ impl KlineSecurityDataProvider {
         let timeframe = timeframe_of(key.interval)?;
         let market = self.market(plain)?.for_timeframe(timeframe);
         if let Some(history) = &self.adjusted_history
-            && market.source() == history.market.source()
-            && market.as_str() == history.market.as_str()
+            && self.is_adjusted(&market)
         {
             // A cached split-only answer would make the overlays disagree with their
             // own chart. Use its daily snapshot for every supported interval, never a
@@ -589,6 +595,19 @@ impl SecurityDataProvider for KlineSecurityDataProvider {
 
     fn candles_over(&self, key: &SecurityKey, chart: ChartSpan) -> Option<Vec<Kline>> {
         self.serve(key, Some(chart))
+    }
+
+    fn answer_age(&self, key: &SecurityKey) -> Option<Duration> {
+        let (plain, _) = ticker::split(&key.symbol);
+        let market = self
+            .market(plain)?
+            .for_timeframe(timeframe_of(key.interval)?);
+        if self.is_adjusted(&market) {
+            return None;
+        }
+        // What the cache does not hold was read for this answer.
+        let age = self.hold.age(&raw_security_key(key, &market));
+        Some(age.unwrap_or_default())
     }
 
     fn unserved_reason(&self, key: &SecurityKey) -> Option<String> {
@@ -1284,6 +1303,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(weekly[0].close, 81.);
+        assert_eq!(provider.answer_age(&key), None, "never read again");
         key.interval = 60.;
         assert!(provider.candles(&key).is_none());
         assert!(provider.unserved_reason(&key).is_some());

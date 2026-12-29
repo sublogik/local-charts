@@ -719,7 +719,10 @@ workers that fetch candles.
   one is a request to the venue.
   In a replay `lookahead_on` on another symbol shows the requested candle's final value, as TradingView's
   Bar Replay does (probed 2026-12-04, a `"1W"` request on a 1D chart); the chart's own symbol is cut at the
-  replay position.
+  replay position. That includes its candles that come from the source (a chart of extended hours reads
+  regular days, a request inside another one its own symbol's month): the one the replay is inside of is
+  built from candles of the chart's length up to its last bar, or has only its open
+  (`Session::cut_at_the_replay`).
 - `strategy_builtins::statistic` reads the broker's running totals for `strategy.*` statistics.
   `Broker::close` updates `ClosedStats` in trade order, including partial closes. A trade with a
   zero entry basis contributes to the money averages only. Contract maxima also consider the
@@ -1170,15 +1173,22 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   no window (probes D, E). **Known divergence:** TradingView shares one window per timeframe (the
   largest count wins); here each request has its own.
 - **First candle and warm-up.** A chart opening inside a candle reads it whole from the provider
-  (`SecuritySite::first_candle`, set by `warm_up`) when it completes, and in `ahead_value` when the
-  run has its last bar. While it is still forming, the provider's candle is extended by the chart's
-  bars (`Session::forming_candle`): its high, low and volume count from the load's newest bar on, and
-  volume grows only by what came after the load (`Loaded::added`). That holds only where the
-  candle cannot be ahead of the chart (`Loaded::reaches_now`: the host says it is no replay through
-  `ExecutionController::set_replayed`, or by the clock the market traded nothing since its last bar).
-  Any other chart learns only the candle's open, which came before its first bar; a replay that
-  reaches the candle's end asks the provider for it again. A live chart loaded with old bars
-  (`Loaded::is_behind`) starts over when the newer ones come, or their volume would count twice. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
+  (`Session::first_candle`) when it completes, and in `ahead_value` when the run has its last bar. A
+  candle whose prices never meet the chart's (a source that missed a split) is left out. While it is
+  still forming, the provider's candle is extended by the chart's bars (`Session::forming_candle`): its
+  high, low and volume count from the load's newest bar on. That holds only on a live chart
+  (`Loaded::reaches_now`: the host says so through `ExecutionController::set_replayed`, an alert always
+  is one, or by the clock the market traded nothing since its last bar). Any other chart learns only
+  the candle's open, which came before its first bar; a replay that reaches the candle's end asks the
+  provider for it again.
+  Volume grows by what the chart's bars traded after the provider's candle was read
+  (`Session::match_to_chart`, `Matched`), so both must be of one moment. The bars of a load may be kept
+  ones, older than the answer, and the answer may be up to 30 s old
+  (`SecurityDataProvider::answer_age`, the host's cache). The first update whose bars show the market
+  within 2 s of the read settles it; otherwise the provider is asked once more, 30 s after the last
+  ask. Until then the volume can be short by what was traded in those seconds. A provider
+  that gives nothing at the load is asked again (`Session::history_came`), and the run starts over once
+  it answers, after the update's alerts were delivered. The own-symbol warm-up (`WARM_UP_CANDLES` = 300 in `host::pine`,
   at least 500 candles in all) deliberately differs from TradingView, which has none. Fetch depth:
   [Market data](market-data.md).
 - **Returned references.** A result is a `SiteValue` (`runtime/site_value.rs`): arrays, maps,

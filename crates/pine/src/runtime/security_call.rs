@@ -789,10 +789,19 @@ impl Session {
         } else {
             self.series_grid(&self.series_name(&symbol_name, interval))
         };
-        let data_delay_ms = self.series_delay_ms(&symbol_name);
         let asked_ahead = values.get("lookahead").and_then(RuntimeValue::text_value)
             == Some("barmerge.lookahead_on");
         let lookahead_on = asked_ahead && !self.published_later(&symbol_name, range);
+        let foreign = foreign.map(|candles| {
+            // Only these read a candle that is not over.
+            if lookahead_on || context.flags.is_realtime {
+                let key = self.series_key(&symbol_name, interval, SeriesDepth::of(recent_bars));
+                self.cut_at_the_replay(key, candles, grid)
+            } else {
+                candles
+            }
+        });
+        let data_delay_ms = self.series_delay_ms(&symbol_name);
         Ok(Some(SecurityRequest {
             symbol: if is_chart_symbol {
                 String::new()
@@ -810,6 +819,100 @@ impl Session {
             grid,
             data_delay_ms,
         }))
+    }
+
+    /// Whether `symbol` is the chart's own instrument, in whatever hours and construction.
+    fn is_own_instrument(&self, symbol: &str) -> bool {
+        let plain = |symbol| session_choice::split(ticker::split(symbol).0).0;
+        plain(symbol) == plain(&self.symbol.ticker_id)
+    }
+
+    /// `candles`, the source's of `key`, as a bar replay may read them. The source gives a candle as
+    /// it ended, which for one the replay is inside of is the future. Of the chart's own instrument
+    /// (a chart of extended hours reads the days of the regular ones, and a request inside another its
+    /// symbol's own candles) that one is built from finer candles up to the replay's last bar, and has
+    /// only its open where there are none. Another symbol's stays as it ended, as in TradingView's
+    /// Bar Replay. Unchanged on a live chart.
+    fn cut_at_the_replay(
+        &mut self,
+        key: SecurityKey,
+        candles: Arc<Vec<Kline>>,
+        grid: Grid,
+    ) -> Arc<Vec<Kline>> {
+        let interval = key.interval;
+        // Of finer candles a chart bar reads those that ended inside it. A candle of a request that
+        // another sits in can end after the chart does.
+        let is_inside_a_bar = interval < self.bar_seconds && self.security_depth == 0;
+        if self.replayed != Some(true) || is_inside_a_bar || !self.is_own_instrument(&key.symbol) {
+            return candles;
+        }
+        let Some(last) = self.last_bar_time else {
+            return candles;
+        };
+        let chart_seconds = self.chart_seconds();
+        let cut = |interval| self.chart_end_for(grid, interval, last);
+        let keeps =
+            candles.partition_point(|candle| stamped_end(grid, candle, interval) <= cut(interval));
+        if keeps == candles.len() {
+            return candles;
+        }
+        if let Some(known) = self.replay_cuts.get(&key)
+            && known.last == last
+            && Arc::ptr_eq(&known.of, &candles)
+        {
+            return Arc::clone(&known.cut);
+        }
+        let finer_cut = cut(chart_seconds);
+        let mut shown = candles[..keeps].to_vec();
+        if let Some(open) = candles
+            .get(keeps)
+            .filter(|open| open.open_time < cut(interval))
+        {
+            let is_plain = ticker::split(&key.symbol).1.is_none();
+            let finer = (is_plain && chart_seconds < interval)
+                .then(|| SecurityKey {
+                    interval: chart_seconds,
+                    depth: SeriesDepth::Chart,
+                    ..key.clone()
+                })
+                .and_then(|finer| self.series(finer, false, true));
+            let bucket = |open| time::bucket::start(grid, open, interval);
+            let past: Vec<Kline> = finer
+                .iter()
+                .flat_map(|finer| finer.iter())
+                .filter(|bar| {
+                    bucket(bar.open_time) == bucket(open.open_time)
+                        && stamped_end(grid, bar, chart_seconds) <= finer_cut
+                })
+                .cloned()
+                .collect();
+            let only_open = Kline {
+                high: open.open,
+                low: open.open,
+                close: open.open,
+                volume: 0.0,
+                ..open.clone()
+            };
+            shown.push(if past.is_empty() {
+                only_open
+            } else {
+                Kline {
+                    open_time: open.open_time,
+                    close_time: open.close_time,
+                    ..opened(open, fold_one(grid, &past, interval))
+                }
+            });
+        }
+        let shown = Arc::new(shown);
+        self.replay_cuts.insert(
+            key,
+            ReplayCut {
+                last,
+                of: candles,
+                cut: Arc::clone(&shown),
+            },
+        );
+        shown
     }
 
     /// The provider's candles for `key`: asked once while it answers, and again once
@@ -848,8 +951,18 @@ impl Session {
             previous = known
                 .candles
                 .clone()
-                .map(|candles| (candles, known.reaches));
+                .map(|candles| (candles, known.reaches, known.matched));
         }
+        self.ask(key, forming, previous)
+    }
+
+    /// Asks the provider for `key`'s candles; `previous` is what a failure keeps.
+    fn ask(
+        &mut self,
+        key: SecurityKey,
+        forming: bool,
+        previous: Option<(Arc<Vec<Kline>>, Option<i64>, Matched)>,
+    ) -> Option<Arc<Vec<Kline>>> {
         // The spacing is the nominal length a request's timeframe is compared with.
         let span = match (self.first_bar_time, self.last_bar_time) {
             (Some(start_ms), Some(last)) if self.bar_seconds > 0.0 => Some(ChartSpan {
@@ -873,10 +986,24 @@ impl Session {
             *deadline += asked.elapsed();
         }
         let failed = answer.is_none();
-        let (answer, reaches) = match (answer, previous) {
-            (Some(candles), _) => (Some(candles), self.last_bar_time),
-            (None, Some((kept, reaches))) => (Some(kept), reaches),
-            (None, None) => (None, self.last_bar_time),
+        let waited = asked.elapsed().as_millis() as i64;
+        let (answer, reaches, matched) = match (answer, previous) {
+            (Some(candles), _) => {
+                let matched = self.unmatched(&key, waited);
+                (Some(candles), self.last_bar_time, matched)
+            }
+            (None, Some((kept, reaches, matched))) => {
+                let asked_ms = self.now_ms;
+                (
+                    Some(kept),
+                    reaches,
+                    Matched {
+                        asked_ms,
+                        ..matched
+                    },
+                )
+            }
+            (None, None) => (None, self.last_bar_time, Matched::default()),
         };
         self.security_series.insert(
             key,
@@ -886,6 +1013,7 @@ impl Session {
                 failed,
                 asked: std::time::Instant::now(),
                 read_live: forming,
+                matched,
             },
         );
         answer
@@ -929,9 +1057,8 @@ impl Session {
     /// where its next bar opens ([`time::bucket::next_open`]), or a shorter bar's calendar end where
     /// that is later.
     fn chart_end(&self, last: i64) -> i64 {
-        time::bucket::bar_end(self.symbol.grid, last, self.bar_seconds).max(
-            time::bucket::next_open(self.symbol.grid, last, self.bar_seconds),
-        )
+        let (grid, seconds) = (self.symbol.grid, self.chart_seconds());
+        time::bucket::bar_end(grid, last, seconds).max(time::bucket::next_open(grid, last, seconds))
     }
 
     /// [`Self::chart_end`] by the stamps of a series of `interval` seconds cut on `grid`: what its
@@ -941,9 +1068,15 @@ impl Session {
     /// times they trade at.
     fn chart_end_for(&self, grid: Grid, interval: f64, last: i64) -> i64 {
         if interval >= 86_400.0 && self.symbol.grid == Grid::UsExtendedDays {
-            return time::bucket::next_open(self.symbol.grid, last, self.bar_seconds);
+            return time::bucket::next_open(self.symbol.grid, last, self.chart_seconds());
         }
         stamp_of(grid, self.chart_end(last), interval)
+    }
+
+    /// The length of the chart's own bars, inside a request too, where `bar_seconds` is that of the
+    /// request's.
+    fn chart_seconds(&self) -> f64 {
+        self.chart_bar_seconds.unwrap_or(self.bar_seconds)
     }
 
     /// The index of the first of `candles` that `calc_bars_count` (`recent_bars`) leaves: the
@@ -1113,8 +1246,14 @@ impl Session {
         let key = self.series_key(&self.symbol.ticker_id, request.interval, SeriesDepth::Chart);
         // A stock's bar is stamped before it begins to trade, and the one before it can end since.
         let opens = self.bar_opens(before);
+        // A chart that opens inside a candle holds only the rest of it.
+        let chart_candle = time::bucket::start(request.grid, before, request.interval);
+        site.first_bucket = Some(chart_candle).filter(|start| *start < before);
         // The candles before the chart's first bar are history: never refreshed.
-        let Some(candles) = self.series(key, false, true) else {
+        let Some(candles) = self.series(key.clone(), false, true) else {
+            if self.security_data.is_some() && !self.missed_history.contains(&key) {
+                self.missed_history.push(key);
+            }
             return Ok(());
         };
         for candle in candles.iter() {
@@ -1135,14 +1274,102 @@ impl Session {
                 true,
             )?;
         }
-        // A chart that opens inside a candle holds only the rest of it. The source's candle is the
-        // one of that bucket, however it stamps it (Alpaca opens a day at New York midnight, a
-        // bucket at UTC's), and is kept under the bucket's own times, as the folded one carries.
-        let chart_candle = time::bucket::start(request.grid, before, request.interval);
-        if chart_candle < before {
-            site.first_candle = candle_of(&candles, request, chart_candle);
-        }
         Ok(())
+    }
+
+    /// Whether the source now gives the history a request began without: the candles from before
+    /// the chart, which only a new run can take in.
+    pub(super) fn history_came(&mut self) -> bool {
+        let missed = self.missed_history.clone();
+        missed
+            .into_iter()
+            .any(|key| self.series(key, false, true).is_some())
+    }
+
+    /// What `key`'s candles, just given after `waited` ms, are held to have in common with the chart:
+    /// its bars as they stand.
+    fn unmatched(&self, key: &SecurityKey, waited: i64) -> Matched {
+        let age = self
+            .security_data
+            .as_ref()
+            .and_then(|provider| provider.answer_age(key));
+        Matched {
+            volume: self.chart_now.map_or(0.0, |chart| chart.volume),
+            asked_ms: self.now_ms,
+            read_ms: self
+                .now_ms
+                .zip(age)
+                .map(|(now, age)| now + waited - age.as_millis() as i64),
+            is_counted: false,
+            is_final: age.is_none() || self.now_ms.is_none(),
+        }
+    }
+
+    /// The chart's bars now: `tail` came in place of the newest seen, `last`.
+    pub(super) fn note_update(&mut self, last: &Kline, tail: &[Kline]) {
+        let is_current = tail.last().zip(self.now_ms).is_none_or(|(newest, now)| {
+            let now = self.symbol.market_time_ms(now) - MATCH_MS;
+            !self.trades_between(self.chart_end(newest.open_time), now)
+        });
+        if let Some(chart) = &mut self.chart_now {
+            chart.volume += tail.iter().map(|bar| bar.volume).sum::<f64>() - last.volume;
+            chart.is_updated = true;
+            chart.is_current = is_current;
+        }
+    }
+
+    /// Finds how much of what the chart's bars traded the source's candles of `key` hold, so that
+    /// only what comes later is added to them. The bars of the load do not say: the app draws the
+    /// ones it kept, which can be older than the source's answer, and that answer can come from a
+    /// host's memory and be older than they are. The first update that shows the market of the
+    /// moment the source was read settles it, and the source is read again if it was long ago.
+    fn match_to_chart(&mut self, key: &SecurityKey) {
+        let Some((chart, now)) = self
+            .chart_now
+            .filter(|chart| chart.is_updated)
+            .zip(self.now_ms)
+        else {
+            return;
+        };
+        let Some(answer) = self
+            .security_series
+            .get(key)
+            .filter(|answer| !answer.matched.is_final)
+        else {
+            return;
+        };
+        let refresh = self.security_live_refresh.as_millis() as i64;
+        let asks = answer
+            .matched
+            .asked_ms
+            .is_some_and(|asked| now - asked >= refresh);
+        if asks {
+            let previous = answer
+                .candles
+                .clone()
+                .map(|candles| (candles, answer.reaches, answer.matched));
+            self.ask(key.clone(), answer.read_live, previous);
+        }
+        let Some(answer) = self.security_series.get_mut(key) else {
+            return;
+        };
+        let matched = &mut answer.matched;
+        if !chart.is_current {
+            // The bars on their way are in the candle already.
+            matched.volume = chart.volume;
+            matched.is_counted = false;
+            return;
+        }
+        let read_now = asks && !answer.failed;
+        let is_final = read_now
+            || matched
+                .read_ms
+                .is_some_and(|read| (now - read).abs() <= MATCH_MS);
+        if is_final || !matched.is_counted {
+            matched.volume = chart.volume;
+            matched.is_counted = true;
+            matched.is_final = is_final;
+        }
     }
 
     /// What to remember of a history of `bars`, then `live`, as it is loaded.
@@ -1156,9 +1383,7 @@ impl Session {
         Some(Loaded {
             newest: newest.open_time,
             is_live: live.is_some(),
-            volume: bars.iter().chain(live).map(|bar| bar.volume).sum(),
             reaches_now: !self.replayed.unwrap_or(!up_to_date),
-            is_behind: self.replayed == Some(false) && !up_to_date,
         })
     }
 
@@ -1166,28 +1391,44 @@ impl Session {
     /// `last` does not show: no more than the first moments of its next bar, which opens with the
     /// first trade.
     fn trades_nothing_new(&self, last: i64, now: i64) -> bool {
+        let bar = (self.bar_seconds * 1000.0).round() as i64;
+        !self.trades_between(self.chart_end(last), now - bar)
+    }
+
+    /// Whether the chart's market is open at some time from `start` up to `end`.
+    fn trades_between(&self, start: i64, end: i64) -> bool {
         /// Longer than any market is shut for.
         const LONGEST_PAUSE_MS: i64 = 14 * 86_400_000;
         const PROBE_MS: i64 = 15 * 60_000;
-        let end = self.chart_end(last);
-        let since = now - (self.bar_seconds * 1000.0).round() as i64;
-        since <= end
-            || since - end <= LONGEST_PAUSE_MS
-                && !(end..since)
-                    .step_by(PROBE_MS as usize)
-                    .any(|moment| self.symbol.grid.is_market_open(moment))
+        end - start > LONGEST_PAUSE_MS
+            || (start..end)
+                .step_by(PROBE_MS as usize)
+                .any(|moment| self.symbol.grid.is_market_open(moment))
     }
 
-    /// Whether the chart was loaded with fewer bars than its data source knew of.
-    pub(super) fn loaded_behind(&self) -> bool {
-        self.loaded.is_some_and(|loaded| loaded.is_behind)
-    }
-
-    /// The data source's candle of the bucket the chart opened inside, if `folded` is of it.
-    fn first_candle<'a>(site: &'a SecuritySite, folded: &Kline) -> Option<&'a Kline> {
-        site.first_candle
-            .as_ref()
-            .filter(|whole| whole.open_time == folded.open_time)
+    /// The data source's candle of the bucket the chart opened inside, if `folded` is of it, and what
+    /// the chart's bars had traded when it was read. The source's candle is the one of that bucket,
+    /// however it stamps it (Alpaca opens a day at New York midnight, a bucket at UTC's), and comes
+    /// under the bucket's own times, as the folded one does.
+    fn first_candle(
+        &mut self,
+        site: &SecuritySite,
+        request: &SecurityRequest,
+        folded: &Kline,
+    ) -> Option<(Kline, f64)> {
+        if site.first_bucket != Some(folded.open_time) {
+            return None;
+        }
+        let key = self.series_key(&self.symbol.ticker_id, request.interval, SeriesDepth::Chart);
+        if self.security_depth == 0 && self.loaded.is_some_and(|loaded| loaded.reaches_now) {
+            self.match_to_chart(&key);
+        }
+        let answer = self.security_series.get(&key)?;
+        let whole = candle_of(answer.candles.as_ref()?, request, folded.open_time)?;
+        // It holds the chart's bars, so prices that never meet theirs count on another basis: from
+        // before a split.
+        (whole.high >= folded.low && whole.low <= folded.high)
+            .then_some((whole, answer.matched.volume))
     }
 
     /// `folded`, the finished candle built from the chart's bars, or the data source's of the same
@@ -1198,7 +1439,7 @@ impl Session {
         request: &SecurityRequest,
         folded: Kline,
     ) -> Kline {
-        let Some(whole) = Self::first_candle(site, &folded) else {
+        let Some((whole, matched)) = self.first_candle(site, request, &folded) else {
             return folded;
         };
         let Some(loaded) = self
@@ -1206,14 +1447,15 @@ impl Session {
             .filter(|_| self.security_depth == 0)
             .filter(|loaded| self.was_open(loaded, request, &folded))
         else {
-            return whole.clone();
+            return whole;
         };
         if loaded.reaches_now {
+            let added = traded_since(matched, &folded);
             // Over by the clock since the last bar: a stock's week on Friday evening.
-            if !loaded.is_live && loaded.added(&folded) == 0.0 && whole.close == folded.close {
-                return whole.clone();
+            if !loaded.is_live && added == 0.0 && whole.close == folded.close {
+                return whole;
             }
-            return extended(whole, folded, &loaded);
+            return extended(&whole, folded, added);
         }
         // The chart has all of the bucket now, so the source may tell all of it.
         let key = self.series_key(&self.symbol.ticker_id, request.interval, SeriesDepth::Chart);
@@ -1222,7 +1464,7 @@ impl Session {
         {
             return whole;
         }
-        opened(whole, folded)
+        opened(&whole, folded)
     }
 
     /// Whether the bucket of `candle` was not over yet for the chart as it was `loaded`.
@@ -1240,20 +1482,21 @@ impl Session {
     /// newest bar of the load on, on a chart that ended then with the market. Elsewhere (a bar
     /// replay, an older bar) only its open is known to have come before.
     fn forming_candle(
-        &self,
+        &mut self,
         site: &SecuritySite,
         request: &SecurityRequest,
         folded: Kline,
         (last, end): (i64, i64),
     ) -> Kline {
-        let Some((whole, loaded)) = Self::first_candle(site, &folded)
-            .zip(self.loaded)
-            .filter(|_| self.security_depth == 0)
-        else {
+        let Some(loaded) = self.loaded.filter(|_| self.security_depth == 0) else {
+            return folded;
+        };
+        let Some((whole, matched)) = self.first_candle(site, request, &folded) else {
             return folded;
         };
         if loaded.reaches_now && last >= loaded.newest {
-            return extended(whole, folded, &loaded);
+            let added = traded_since(matched, &folded);
+            return extended(&whole, folded, added);
         }
         // A stock's day opens after a chart of its extended hours does.
         let opens = Some(request.grid)
@@ -1263,7 +1506,7 @@ impl Session {
                 calendar.opens_at(whole.open_time)
             });
         if opens < end {
-            opened(whole, folded)
+            opened(&whole, folded)
         } else {
             folded
         }
@@ -1800,8 +2043,11 @@ impl Session {
         };
         let key = self.series_key(&symbol, seconds, SeriesDepth::of(recent_bars));
         // Asked of the provider once per run, not once per chart bar.
-        self.series(key, flags.is_realtime, flags.is_confirmed)
-            .filter(|candles| !candles.is_empty())
+        let candles = self
+            .series(key.clone(), flags.is_realtime, flags.is_confirmed)
+            .filter(|candles| !candles.is_empty())?;
+        let grid = self.series_grid(&symbol);
+        Some(self.cut_at_the_replay(key, candles, grid))
     }
 
     /// The expression on every intrabar that opens inside the chart bar. `calc_bars_count`
@@ -2242,14 +2488,23 @@ fn fold_one(grid: Grid, candles: &[Kline], interval_seconds: f64) -> Kline {
 /// stamps it, under the bucket's own times, as one folded from the chart's bars carries.
 fn candle_of(candles: &[Kline], request: &SecurityRequest, start: i64) -> Option<Kline> {
     let (grid, interval) = (request.grid, request.interval);
+    let bucket = |candle: &Kline| time::bucket::start(grid, candle.open_time, interval);
     candles
-        .iter()
-        .find(|candle| time::bucket::start(grid, candle.open_time, interval) == start)
+        .get(candles.partition_point(|candle| bucket(candle) < start))
+        .filter(|candle| bucket(candle) == start)
         .map(|candle| Kline {
             open_time: start,
             close_time: time::bucket::end(grid, start, interval),
             ..candle.clone()
         })
+}
+
+/// The candles of a series as a bar replay whose last bar opens at `last` reads them.
+pub(crate) struct ReplayCut {
+    last: i64,
+    /// The source's.
+    of: Arc<Vec<Kline>>,
+    cut: Arc<Vec<Kline>>,
 }
 
 /// The history a run began with: how far the data source's candles, asked for then, can be ahead of
@@ -2260,33 +2515,65 @@ pub(crate) struct Loaded {
     newest: i64,
     /// Whether that bar was still filling.
     is_live: bool,
-    /// What all its bars traded.
-    volume: f64,
-    /// Whether it ended where the market was, so that no candle of the source held more.
+    /// Whether the chart is a live one, so that the source's candles may be read whole.
     reaches_now: bool,
-    /// Whether it ended before that though the chart is a live one: its newest bars are on their
-    /// way.
-    is_behind: bool,
 }
 
-impl Loaded {
-    /// What the chart's bars traded since the load, of `folded`, a candle that holds all of them.
-    fn added(&self, folded: &Kline) -> f64 {
-        let added = folded.volume - self.volume;
-        // Volumes are summed in the same order both times, but a tick rewrites the last of them.
-        if added > self.volume.abs() * 1e-12 {
-            added
-        } else {
-            0.0
+/// How far apart the source's answer and the chart's update may be and still show one market.
+const MATCH_MS: i64 = 2_000;
+
+/// The chart's bars as of an update.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ChartNow {
+    /// What all of them traded.
+    volume: f64,
+    /// Whether they changed since the load: from then on they are the feed's, not ones kept.
+    is_updated: bool,
+    /// Whether the market can have traded nothing since that they do not show.
+    is_current: bool,
+}
+
+impl ChartNow {
+    pub(super) fn loaded(bars: &[Kline], live: Option<&Kline>) -> Self {
+        Self {
+            volume: bars.iter().chain(live).map(|bar| bar.volume).sum(),
+            is_updated: false,
+            is_current: false,
         }
     }
 }
 
-/// `whole`, the source's candle at the load, with what `folded`, the chart's bars of its bucket, says
-/// since. Their volume at the load is in the source's already.
-fn extended(whole: &Kline, folded: Kline, loaded: &Loaded) -> Kline {
+/// How the candles a source gave go with the chart's bars ([`Session::match_to_chart`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Matched {
+    /// What the chart's bars had traded that the candles hold.
+    volume: f64,
+    /// The run's clock when the source was last asked, and when it was read; None when unknown.
+    asked_ms: Option<i64>,
+    read_ms: Option<i64>,
+    /// Whether `volume` is of bars that show the market now, a little after the source was read.
+    is_counted: bool,
+    /// Whether `volume` is of the bars as they were when the source was read.
+    is_final: bool,
+}
+
+/// What the chart's bars traded, of `folded`, a candle that holds all of them, after they had
+/// traded `matched`.
+fn traded_since(matched: f64, folded: &Kline) -> f64 {
+    let added = folded.volume - matched;
+    // Volumes are not always summed in the same order.
+    if added > matched.abs() * 1e-9 {
+        added
+    } else {
+        0.0
+    }
+}
+
+/// `whole`, the source's candle, with what `folded`, the chart's bars of its bucket, says since, in
+/// which they traded `added`.
+fn extended(whole: &Kline, folded: Kline, added: f64) -> Kline {
     Kline {
-        volume: (whole.volume + loaded.added(&folded)).max(folded.volume),
+        volume: (whole.volume + added).max(folded.volume),
         ..opened(
             whole,
             Kline {

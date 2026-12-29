@@ -163,6 +163,13 @@ pub struct Session {
     pub(crate) replayed: Option<bool>,
     /// The history the run began with; None until one is loaded.
     pub(super) loaded: Option<super::security_call::Loaded>,
+    /// The chart's bars as of the update now running; None until a history is loaded.
+    pub(super) chart_now: Option<super::security_call::ChartNow>,
+    /// The series of the chart's own symbol whose candles from before the chart the source did not
+    /// give when a request began ([`Session::history_came`]).
+    pub(super) missed_history: Vec<super::support::SecurityKey>,
+    /// What a bar replay may read of the series that look ahead ([`Session::cut_at_the_replay`]).
+    pub(super) replay_cuts: HashMap<super::support::SecurityKey, super::security_call::ReplayCut>,
     /// The wall-clock time of the run (the app's update), when known. Not reset with the history.
     pub now_ms: Option<i64>,
     pub visible_range: Option<(i64, i64)>,
@@ -392,6 +399,8 @@ impl Session {
         self.history_end = None;
         self.history_close = None;
         self.loaded = None;
+        self.chart_now = None;
+        self.replay_cuts.clear();
         self.mintick = self.supplied_mintick.unwrap_or(DEFAULT_MINTICK);
         self.deadline_at = None;
     }
@@ -414,6 +423,7 @@ impl Session {
         self.emitted_alerts.clear();
         self.footprints.clear();
         self.series_bars.clear();
+        self.missed_history.clear();
         // A rebuild is a new run: what the provider could not give is asked for again, what it
         // gave is kept.
         self.security_series
@@ -442,6 +452,8 @@ pub struct SeriesAnswer {
     /// A tick of a chart bar still forming read `candles`, so the newest of them may be half
     /// formed: the bar's close asks again before it takes them into a request's history.
     pub read_live: bool,
+    /// How `candles` go with the chart's bars, for the one the chart opens inside of.
+    pub(super) matched: super::security_call::Matched,
 }
 
 /// How long a series the provider gave is trusted on a realtime tick before it is asked for again:

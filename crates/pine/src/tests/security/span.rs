@@ -239,7 +239,7 @@ fn a_whole_candle_is_found_by_its_bucket_however_the_source_stamps_it() {
     // The day's candle stamped 04:00, as Alpaca stamps a day at New York midnight, and a chart
     // that opens at 14:00 of it.
     let chart: Vec<Kline> = (14..30).map(hourly_bar).collect();
-    let day = candle(4 * HOUR, 20 * HOUR, 100.0, 105.0, 999.0);
+    let day = candle(4 * HOUR, 20 * HOUR, 100.0, 140.0, 999.0);
     let read = |options: &str| {
         let data = CannedData::default().with(
             &symbol().ticker_id,

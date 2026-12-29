@@ -5,6 +5,7 @@ use super::{Hooks, RunError, Session};
 use crate::compiler::program::{BarEvent, BarPhase, ScriptType, VisualOutput};
 use crate::outputs::drawings;
 use crate::runtime::fast_hash::FastMap;
+use crate::runtime::security_call::ChartNow;
 use crate::runtime::state::AlertEvent;
 #[cfg(any(test, feature = "test-support"))]
 use crate::runtime::support::RuntimeResult;
@@ -79,6 +80,7 @@ impl Session {
         });
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.loaded = self.loaded_with(bars, live);
+        self.chart_now = Some(ChartNow::loaded(bars, live));
         self.bulk_replay = true;
         let mut failed_bar = 0;
         let result = self.replay_history(bars, bars.len(), precedes_live_bar, &mut failed_bar);

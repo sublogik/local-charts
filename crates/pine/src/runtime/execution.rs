@@ -143,9 +143,11 @@ impl ExecutionController {
         self
     }
 
-    /// Makes the run an alert's: `runtime.calculation.mode` reads as the alert mode.
+    /// Makes the run an alert's: `runtime.calculation.mode` reads as the alert mode. It follows a
+    /// market that trades now, however long ago its newest bar was, and is never a bar replay.
     pub fn with_alert_mode(mut self) -> Self {
         self.session.alert_mode = true;
+        self.session.replayed = Some(false);
         self
     }
 
@@ -192,6 +194,12 @@ impl ExecutionController {
         self.session
             .detach_profiler()
             .map(|runtime| runtime.finish(completeness))
+    }
+
+    /// Asks a source that gave nothing again with the next update, not a while later.
+    #[cfg(test)]
+    pub(crate) fn retry_requests_at_once(&mut self) {
+        self.session.security_retry_after = std::time::Duration::ZERO;
     }
 
     /// How many candles of requests have something kept for their next live tick.
@@ -317,17 +325,19 @@ impl ExecutionController {
         let Some(step) = keeps_view
             .then(|| self.continuation(bars, clock.settle_ms))
             .flatten()
-            // A chart loaded with bars that end before what its data source knew catches up with
-            // candles that hold them already.
-            .filter(|step| step.added == 0 || !self.session.loaded_behind())
         else {
             return self.rebuild(bars, clock.settle_ms);
         };
+        let seen = self.bars.len() - step.trimmed;
+        if let Some(last) = self.bars.last() {
+            self.session.note_update(last, &bars[seen - 1..]);
+        }
         let (alerts, error) = self.catch_up(bars, step, clock, live_bar_has_closed);
-        if step.trimmed > 0 {
+        if step.trimmed > 0 || !self.session.is_halted() && self.session.history_came() {
             // The window moved on: what fell out of it is no restatement, so the bars that came
             // were run as they came. The run then starts again on the window as it is now, so it
-            // holds no more than the window does; that warm-up says nothing.
+            // holds no more than the window does; that warm-up says nothing. Likewise when a source
+            // that gave a request no history at the load has it by now.
             let (_, error, _) = self.rebuild(bars, clock.settle_ms);
             return (alerts, error, false);
         }

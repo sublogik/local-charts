@@ -94,6 +94,14 @@ pub trait SecurityDataProvider: Send {
         self.candles(key)
     }
 
+    /// How long ago the candles last given for `key` were read from their source: a host may answer
+    /// from memory. None when they stand as the chart's own bars stood at its load and are never read
+    /// again (one snapshot serves both). Just now unless said.
+    fn answer_age(&self, key: &SecurityKey) -> Option<std::time::Duration> {
+        let _ = key;
+        Some(std::time::Duration::ZERO)
+    }
+
     /// How late the prices of `symbol` are published, as [`SymbolInfo::data_delay_ms`] says of the
     /// chart's own. On time unless said.
     ///

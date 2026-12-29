@@ -80,6 +80,8 @@ struct Held {
     /// Where the chart ended at the last ask.
     end_ms: Option<i64>,
     fetched_at: i64,
+    /// When the source was asked, by a clock that no market's stamps shift.
+    read: Instant,
     /// The open of the first candle that may have changed since it was fetched
     /// ([`first_unsettled`]); None when all are final.
     unsettled_from: Option<i64>,
@@ -231,6 +233,13 @@ impl SeriesHold {
                 version_of(key).is_some_and(|now| now.restated != held.restated)
             })
         })
+    }
+
+    /// How long ago the candles last given for `key` were asked of their source.
+    pub(super) fn age(&self, key: &SecurityKey) -> Option<Duration> {
+        let entry = lock(&self.0).asked.get(key).cloned()?;
+        let read = lock(&entry).read;
+        Some(read.elapsed())
     }
 
     /// The run asks for a series of the user's own data.
@@ -466,6 +475,7 @@ impl<'a> Reader<'a> {
     ) -> Option<Vec<Kline>> {
         // Noted before the source is read, so that what arrives meanwhile is read again.
         let version = version_of(&slot.key);
+        let read = Instant::now();
         let fetched = |candles: Vec<Kline>| Held {
             version,
             unsettled_from: settle_ms
@@ -473,6 +483,7 @@ impl<'a> Reader<'a> {
             candles,
             end_ms,
             fetched_at: now_ms,
+            read,
         };
         // This chart's own series, or the one held for another that this one's is made of.
         let (held, relative) = match self.held(slot) {
@@ -689,6 +700,19 @@ mod tests {
             .candles(&key(), chart(180), SETTLE, SEEDED + 1, never, no_tail)
             .unwrap();
         assert_eq!(answer.len(), 3);
+    }
+
+    #[test]
+    fn an_answer_from_memory_is_as_old_as_when_the_source_was_asked() {
+        let (cache, hold) = seeded();
+        let first = hold.age(&key()).unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        cache
+            .held_by(&hold)
+            .candles(&key(), chart(180), SETTLE, SEEDED + 1, never, no_tail)
+            .unwrap();
+        assert!(hold.age(&key()).unwrap() >= first + Duration::from_millis(5));
+        assert_eq!(SeriesHold::default().age(&key()), None);
     }
 
     #[test]
