@@ -1,6 +1,26 @@
 {
   "versions": [
     {
+      "version": "1.10.3",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "When TWS, IBKR Desktop or the phone app takes Interactive Brokers' live data, charts say so. Prices come back by themselves afterwards, with the candles missed in between.",
+            "de": "Wenn TWS, IBKR Desktop oder die Handy-App die Live-Daten von Interactive Brokers übernimmt, sagen es die Charts. Danach kommen die Kurse von selbst zurück, samt den verpassten Kerzen.",
+            "es": "Cuando TWS, IBKR Desktop o la app del teléfono toma los datos en vivo de Interactive Brokers, los gráficos lo dicen. Después los precios vuelven por sí solos, con las velas perdidas mientras tanto.",
+            "hi": "जब TWS, IBKR Desktop या फ़ोन ऐप Interactive Brokers का लाइव डेटा ले लेता है, तो चार्ट यह बताते हैं। उसके बाद कीमतें अपने आप लौट आती हैं, बीच में छूटी कैंडल के साथ।",
+            "pl": "Gdy TWS, IBKR Desktop lub aplikacja w telefonie przejmie dane na żywo Interactive Brokers, wykresy o tym informują. Potem ceny wracają same, razem z pominiętymi świecami.",
+            "ru": "Когда TWS, IBKR Desktop или приложение на телефоне забирает данные Interactive Brokers в реальном времени, графики сообщают об этом. Затем цены возвращаются сами вместе с пропущенными свечами.",
+            "zh": "当 TWS、IBKR Desktop 或手机应用占用 Interactive Brokers 的实时数据时，图表会给出提示。之后价格会自动恢复，并补上期间错过的 K 线。",
+            "zh-Hant": "當 TWS、IBKR Desktop 或手機應用程式占用 Interactive Brokers 的即時資料時，圖表會給出提示。之後價格會自動恢復，並補上期間錯過的 K 線。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.2",
       "date": "2026-12-29",
       "changes": [
