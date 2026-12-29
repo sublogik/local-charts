@@ -231,10 +231,11 @@ try {
         if ($failed -or $counts.Wrong) { "FAILED: $($counts.Wrong.Count) of $($said.Count) tests, on commit $($commit.Substring(0, 9))."; exit 1 }
         # The programs must be the ones these files make: an edit undone before the end, or another
         # build into the same folder, shows in the files' times or in what cargo now builds again.
-        $still = @(Build-Tests @('--workspace', '--features', $features))
+        $rebuilt = @()
+        $differ = { Compare-Object @($programs.Exe) @((Build-Tests @('--workspace', '--features', $features)).Exe) }
         $changed = if ($commit -ne (Invoke-Git rev-parse HEAD)) { 'the commit' }
             elseif ($files -cne (Get-FileState) -or $dirty -ne (@(Get-Changes).Count -gt 0)) { 'the files' }
-            elseif ($rebuilt -or (Compare-Object @($programs.Exe) @($still.Exe))) { 'the programs' }
+            elseif ((& $differ) -or $rebuilt) { 'the programs' }
         if ($changed) { "NO PROOF: $changed changed meanwhile. $(@($rebuilt | Select-Object -First 5) -join ' ')".Trim(); exit 1 }
         $summary = '{0} tests of {1} packages passed, {2} ignored, on commit {3}: build {4:n0} s, tests {5:n0} s.' -f `
             $counts.Passed, @($workspace.packages).Count, $counts.Ignored, $commit.Substring(0, 9), $built, ($seconds - $built)
