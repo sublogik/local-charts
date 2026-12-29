@@ -334,11 +334,25 @@ fn validated(stored: Overrides) -> Option<Active> {
         return None;
     }
     let catalog = entries();
+    // An action the profile says nothing of may be newer than the profile, with a default that was
+    // free then: the choice that was made keeps the chord, and the action starts without one.
+    let claimed: Vec<Chord> = catalog
+        .iter()
+        .filter_map(|row| stored.get(row.id())?.as_ref().and_then(decode))
+        .collect();
     let mut keys = BTreeMap::new();
     let mut used = Vec::new();
     for row in &catalog {
         let chosen = match stored.get(row.id()) {
-            None => row.shortcut.chords(is_mac()).first().copied(),
+            None => {
+                let default = row.shortcut.chords(is_mac()).first().copied();
+                if default.is_some_and(|c| claimed.iter().any(|&taken| same(taken, c))) {
+                    keys.insert(row.id(), None);
+                    None
+                } else {
+                    default
+                }
+            }
             Some(value) => {
                 let c = match value {
                     Some(stroke) => Some(decode(stroke)?),
@@ -451,5 +465,32 @@ mod tests {
         assert!(!accept_import(&map));
         assert!(!install(map));
         assert!(COPY_SIDEBAR.label().is_empty());
+    }
+    /// A profile saved before an action existed may use the chord that is its default now.
+    #[test]
+    fn a_new_actions_default_gives_way_to_a_chord_the_profile_already_uses() {
+        assert!(install(Overrides::new()));
+        let label = OPEN_SCREENER.label();
+        let stroke = |chord| Some(encode(chord));
+        let older = Overrides::from([
+            (
+                COPY_WINDOW.id.into(),
+                stroke(Chord::new(Key::F).primary().shift()),
+            ),
+            (COPY_SIDEBAR.id.into(), stroke(Chord::new(Key::F8))),
+        ]);
+        assert!(accept_import(&older));
+        assert!(install(older.clone()));
+        assert_eq!(COPY_WINDOW.label(), label);
+        assert_eq!(COPY_SIDEBAR.label(), "F8");
+        assert_eq!(OPEN_SCREENER.label(), "");
+        assert_eq!(current(), older, "the profile is kept as it was saved");
+        // The next edit keeps them too, and the default comes back with the chord.
+        let edit = get(COPY_GRID).record(Key::F9, Modifiers::NONE).unwrap();
+        assert!(install(edit.bindings));
+        assert_eq!(COPY_WINDOW.label(), label);
+        assert!(install(get(COPY_WINDOW).restore().unwrap().bindings));
+        assert_eq!(OPEN_SCREENER.label(), label);
+        assert!(install(Overrides::new()));
     }
 }
