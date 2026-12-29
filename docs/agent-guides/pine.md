@@ -1368,6 +1368,11 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
 
 ## Manager lifecycle
 
+- **A script's id** is what charts refer to. Off macOS only `ScriptMetadata/index.json` knows it. A
+  file that is away, in use or damaged must never cost an id, a star, versions or typed text, nor hide
+  the other scripts. A lost index comes from `index.backup.json` and what the store read before
+  (`ScriptStore::recover_index`), a lost record is made again, and the bad file stays as `.damaged`.
+  Listing keeps what was last read while a file is in use; changing that script fails instead.
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach
   the open editor via `pine_studio::library::external` (pure state machine; `mod.rs` does I/O,
   `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`); the open script's metadata is read every
@@ -1389,7 +1394,8 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   - Drafts carry their original file text in `savedSource`. Reopening and Save All check that same
     baseline. A conflicting closed draft opens in the editor and stops the close. An older draft
     without a baseline needs an explicit choice. Keep updates the draft's baseline immediately.
-    Reload and undo back to the saved text remove the stale draft. Outside edits make no revision.
+    Reload and undo back to the saved text remove the stale draft. Outside edits make no
+    revision by themselves, but a save first keeps the text it replaces as one if none holds it.
 - **A chart script's settings** (`ui::pine::settings_popover`, opened by `ChartWorkspace::toggle_script_popover`)
   are one `PineSettingsPopover` in three places, with TradingView's dialog as the model. A popover on its
   chip: Apply sends the edits and closes; Cancel drops them. *Auto apply* (a `setting`,

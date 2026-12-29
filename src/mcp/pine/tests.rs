@@ -635,14 +635,15 @@ fn saving_promotes_the_reviewed_draft_and_records_a_revision() {
         store.draft(&script.id).unwrap().is_none(),
         "the draft is consumed"
     );
-    // A script has no history until its first save; this save is that first revision.
-    assert_eq!(store.revisions(&script.id).unwrap().len(), 1);
-    assert_eq!(store.revisions(&script.id).unwrap()[0].source, V2);
+    // The first save also keeps the text it replaced, which no version held.
+    let kept: Vec<_> = store.revisions(&script.id).unwrap();
+    let kept: Vec<_> = kept.iter().map(|version| version.source.as_str()).collect();
+    assert_eq!(kept, [V2, V1]);
 
     // Nothing left to save.
     let again = save_script(&mut store, &script.id, &hash_source(V2), None, None).unwrap();
     assert_eq!(again.status, EditStatus::Unchanged);
-    assert_eq!(store.revisions(&script.id).unwrap().len(), 1);
+    assert_eq!(store.revisions(&script.id).unwrap().len(), 2);
     let _ = std::fs::remove_dir_all(root);
 }
 

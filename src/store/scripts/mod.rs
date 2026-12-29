@@ -7,6 +7,8 @@
 //! renames and moves) and falls back to `index.json` (id → file name) for editors whose atomic
 //! saves drop extended attributes. All stores for one library take the same file lock before
 //! scanning or changing the index, including imports and other running copies of the app.
+//! A damaged or missing file here costs no more than itself: the index is taken from its backup, a
+//! record is made again, and what could not be read is set aside as `<file>.damaged`.
 
 pub mod registry;
 pub mod saved;
@@ -24,6 +26,7 @@ use registry::LibraryRegistry;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -31,6 +34,8 @@ pub const COMPILER_VERSION: &str = "pine-local-13";
 #[cfg(target_os = "macos")]
 pub const ID_ATTRIBUTE: &str = "es.nico.degenview.script-id";
 const MAX_REVISIONS: usize = 100;
+/// Begins the hidden name a file has while only the case of its name changes; its id follows.
+const RENAMING: &str = ".renaming-";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ScriptStoreError {
@@ -122,6 +127,8 @@ pub struct ScriptStore {
     metadata: HashMap<ScriptId, LocalScript>,
     /// Script id → file name inside `scripts_dir`; persisted as `index.json`.
     file_names: HashMap<ScriptId, String>,
+    /// The scripts whose files were there at the last scan and could not be read.
+    unread: HashSet<ScriptId>,
     loaded: bool,
 }
 
@@ -132,6 +139,7 @@ impl ScriptStore {
             meta_root,
             metadata: HashMap::new(),
             file_names: HashMap::new(),
+            unread: HashSet::new(),
             loaded: false,
         }
     }
@@ -155,7 +163,12 @@ impl ScriptStore {
     }
 
     fn list_scripts(&mut self, include_drafts: bool) -> Result<Vec<LocalScript>> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = match self.lock_and_rescan() {
+            // A file another program holds for a moment: the library stays as last read. What
+            // changes a script still fails, so nothing is written from an old reading.
+            Err(ScriptStoreError::Io(_)) if self.loaded => None,
+            scanned => Some(scanned?),
+        };
         let mut scripts: Vec<LocalScript> = self.metadata.values().cloned().collect();
         if include_drafts {
             for (id, name) in &self.file_names {
@@ -175,7 +188,7 @@ impl ScriptStore {
     }
 
     pub fn script(&mut self, id: &str) -> Result<Option<LocalScript>> {
-        self.lock_and_rescan()?;
+        self.lock_and_read(id)?;
         Ok(self.metadata.get(id).cloned())
     }
 
@@ -185,7 +198,7 @@ impl ScriptStore {
     }
 
     pub(crate) fn editor_script(&mut self, id: &str) -> Result<Option<LocalScript>> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         if self.missing(id)
             && let Some(name) = self.file_names.get(id)
         {
@@ -198,9 +211,8 @@ impl ScriptStore {
         let Some(draft) = self.read_draft(id)? else {
             return Ok(None);
         };
-        let record = read_optional::<Record>(&self.record_path(id))?
-            .filter(|record| record.id == id)
-            .ok_or(ScriptStoreError::UnreadableFile)?;
+        let at = draft.modified_at_ms;
+        let record = self.record_or_new(id, &draft.source, at, at)?;
         Ok(Some(record.script(
             stem(name),
             draft.saved_source.unwrap_or_default(),
@@ -238,7 +250,7 @@ impl ScriptStore {
             compile_record: None,
         };
         self.write_claimed(&id, &script.name, &script.source)?;
-        self.write_record(&Record::of(&script))?;
+        self.write_record(&Record::of(&script), true)?;
         self.metadata.insert(id, script.clone());
         self.save_index()?;
         self.publish();
@@ -255,7 +267,7 @@ impl ScriptStore {
         source: &str,
         favorite: bool,
     ) -> Result<LocalScript> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.adopt_locked(id, requested, source, favorite)
     }
 
@@ -284,7 +296,7 @@ impl ScriptStore {
             compile_record: None,
         };
         self.write_claimed(id, &script.name, &script.source)?;
-        self.write_record(&Record::of(&script))?;
+        self.write_record(&Record::of(&script), true)?;
         self.metadata.insert(id.to_owned(), script);
         self.save_index()?;
         self.save_locked(id, source, None)
@@ -299,7 +311,7 @@ impl ScriptStore {
         source: &str,
         favorite: bool,
     ) -> Result<()> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         let current = self
             .metadata
             .get(id)
@@ -414,7 +426,7 @@ impl ScriptStore {
         source: &str,
         expected_disk: &str,
     ) -> Result<LocalScript> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.save_locked(id, source, Some(expected_disk))
     }
 
@@ -428,14 +440,14 @@ impl ScriptStore {
         source: &str,
         expected_disk: &str,
     ) -> Result<LocalScript> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.save_editor_locked(id, name, source, expected_disk)
     }
 
     /// Save All must compare with the file the draft was based on, even when
     /// the person hasn't looked at that script in this session.
     pub(crate) fn save_closed_draft(&mut self, id: &str, name: &str) -> Result<()> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         let Some(draft) = self.read_draft(id)? else {
             return Ok(());
         };
@@ -469,9 +481,8 @@ impl ScriptStore {
             return self.adopt_locked(id, name, source, false);
         };
         self.assert_inside_library(&path)?;
-        let record = read_optional::<Record>(&self.record_path(id))?
-            .filter(|record| record.id == id)
-            .ok_or(ScriptStoreError::UnreadableFile)?;
+        let now = now_ms();
+        let record = self.record_or_new(id, source, now, now)?;
         let mut file = match fs::File::create_new(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 return Err(ScriptStoreError::ChangedOnDisk);
@@ -479,7 +490,7 @@ impl ScriptStore {
             other => other?,
         };
         let source = with_trailing_newline(source);
-        std::io::Write::write_all(&mut file, source.as_bytes())?;
+        file.write_all(source.as_bytes())?;
         drop(file);
         write_id(id, &path);
         let mut script = record.script(
@@ -494,7 +505,7 @@ impl ScriptStore {
     /// Saves new source under the script's current name. The type follows the script's own
     /// declaration; while the source has no single declaration (mid-edit) it keeps the old one.
     pub fn save(&mut self, id: &str, source: &str) -> Result<LocalScript> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.save_locked(id, source, None)
     }
 
@@ -522,6 +533,8 @@ impl ScriptStore {
         let compiled = compiler::compile(source, Limits::default(), &LibraryRegistry);
         let status = CompileStatus::of(&compiled.diagnostics);
         let now = now_ms();
+        let newest = script.latest_revision_id.clone();
+        let untouched = template(script.script_type, &script.name);
         if source != script.source || script.latest_revision_id.is_none() {
             let revision = ScriptVersion {
                 id: new_id(),
@@ -530,7 +543,7 @@ impl ScriptStore {
                 source: source.to_owned(),
                 compile_status: status,
             };
-            self.write_revision(&revision)?;
+            self.write_revision(&revision, false)?;
             script.latest_revision_id = Some(revision.id);
         }
         // PINE3001: a missing or duplicated declaration, so `script_type` is only a default.
@@ -552,9 +565,12 @@ impl ScriptStore {
         if read_source(&path).as_deref() != Some(&previous) {
             return Err(ScriptStoreError::ChangedOnDisk);
         }
-        atomic_write(&path, source.as_bytes())?;
+        if previous != untouched {
+            self.keep_replaced(id, &previous, source, newest.as_deref(), now)?;
+        }
+        atomic_write(&path, source.as_bytes(), true)?;
         write_id(id, &path);
-        self.write_record(&Record::of(&script))?;
+        self.write_record(&Record::of(&script), true)?;
         // Only a checked save promotes a draft. An import, sync or another
         // writer updating the file must leave the person's draft intact.
         if expected_disk.is_some() {
@@ -574,9 +590,50 @@ impl ScriptStore {
         Ok(script)
     }
 
+    /// Makes the text a save replaces a version, if none holds it: written outside the app, imported,
+    /// or arrived from another device. `newest` is the last version before this save.
+    fn keep_replaced(
+        &self,
+        id: &str,
+        replaced: &str,
+        source: &str,
+        newest: Option<&str>,
+        now: i64,
+    ) -> Result<()> {
+        let text = with_trailing_newline(replaced);
+        let holds = |version: &ScriptVersion| with_trailing_newline(&version.source) == text;
+        let folder = self.dir(id).join("Revisions");
+        if text.trim().is_empty()
+            || text == source
+            || newest
+                .and_then(|newest| read_json(&folder.join(format!("{newest}.json"))))
+                .is_some_and(|version| holds(&version))
+            || self
+                .read_revisions(id)
+                .iter()
+                // Older ones go at the end of this save.
+                .take(MAX_REVISIONS)
+                .any(holds)
+        {
+            return Ok(());
+        }
+        let compiled = compiler::compile(&text, Limits::default(), &LibraryRegistry);
+        self.write_revision(
+            &ScriptVersion {
+                id: new_id(),
+                script_id: id.to_owned(),
+                // Before the version that replaces it.
+                created_at_ms: now - 1,
+                source: text,
+                compile_status: CompileStatus::of(&compiled.diagnostics),
+            },
+            true,
+        )
+    }
+
     /// Renames the script's file and nothing else: source, revisions and draft are untouched.
     pub fn rename(&mut self, id: &str, new_name: &str) -> Result<LocalScript> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.rename_locked(id, new_name)
     }
 
@@ -600,14 +657,14 @@ impl ScriptStore {
         script.name = clean;
         script.modified_at_ms = now_ms();
         self.save_index()?;
-        self.write_record(&Record::of(&script))?;
+        self.write_record(&Record::of(&script), true)?;
         self.metadata.insert(id.to_owned(), script.clone());
         self.publish();
         Ok(script)
     }
 
     pub fn set_favorite(&mut self, id: &str, favorite: bool) -> Result<()> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         self.set_favorite_locked(id, favorite)
     }
 
@@ -618,7 +675,7 @@ impl ScriptStore {
             .ok_or(ScriptStoreError::MissingScript)?;
         script.is_favorite = favorite;
         let record = Record::of(script);
-        self.write_record(&record)
+        self.write_record(&record, true)
     }
 
     pub fn save_draft(&mut self, draft: &ScriptDraft) -> Result<()> {
@@ -628,7 +685,11 @@ impl ScriptStore {
         }
         let dir = self.dir(&draft.script_id);
         fs::create_dir_all(&dir)?;
-        atomic_write_json(draft, &dir.join("draft.json"))
+        let path = dir.join("draft.json");
+        if matches!(read_stored::<ScriptDraft>(&path)?, Stored::Damaged) {
+            set_aside(&path);
+        }
+        atomic_write_json(draft, &path, true)
     }
 
     pub fn draft(&mut self, id: &str) -> Result<Option<ScriptDraft>> {
@@ -637,11 +698,11 @@ impl ScriptStore {
     }
 
     fn read_draft(&self, id: &str) -> Result<Option<ScriptDraft>> {
-        let draft = read_optional::<ScriptDraft>(&self.dir(id).join("draft.json"))?;
-        if draft.as_ref().is_some_and(|draft| draft.script_id != id) {
-            return Err(ScriptStoreError::UnreadableFile);
-        }
-        Ok(draft)
+        // A damaged draft must not keep the script itself from opening.
+        Ok(match read_stored(&self.dir(id).join("draft.json"))? {
+            Stored::Read(draft) => Some(draft),
+            Stored::Missing | Stored::Damaged => None,
+        })
     }
 
     /// Forgets the unsaved text kept beside a script, so it reopens as saved.
@@ -660,6 +721,10 @@ impl ScriptStore {
     /// Newest first.
     pub fn revisions(&mut self, id: &str) -> Result<Vec<ScriptVersion>> {
         self.load_if_needed()?;
+        Ok(self.read_revisions(id))
+    }
+
+    fn read_revisions(&self, id: &str) -> Vec<ScriptVersion> {
         let mut versions: Vec<ScriptVersion> = fs::read_dir(self.dir(id).join("Revisions"))
             .into_iter()
             .flatten()
@@ -668,12 +733,12 @@ impl ScriptStore {
             .filter_map(|e| read_json(&e.path()))
             .collect();
         versions.sort_by_key(|v| std::cmp::Reverse(v.created_at_ms));
-        Ok(versions)
+        versions
     }
 
     /// Moves the script's file to the Trash (so it can be recovered) and drops its metadata.
     pub fn delete(&mut self, id: &str) -> Result<()> {
-        let _lock = self.lock_and_rescan()?;
+        let _lock = self.lock_and_read(id)?;
         if !self.metadata.contains_key(id) {
             return Ok(());
         }
@@ -693,7 +758,7 @@ impl ScriptStore {
     /// Writes a copy of the script to `destination`. The id attribute does not travel with it.
     pub fn export(&mut self, id: &str, destination: &Path) -> Result<()> {
         let script = self.script(id)?.ok_or(ScriptStoreError::MissingScript)?;
-        atomic_write(destination, script.source.as_bytes())?;
+        atomic_write(destination, script.source.as_bytes(), false)?;
         Ok(())
     }
 
@@ -718,8 +783,34 @@ impl ScriptStore {
             .write(true)
             .open(self.meta_root.join("library.lock"))?;
         lock.lock()?;
-        let names = read_optional(&self.index_path())?.unwrap_or_default();
+        let names = match read_stored(&self.index_path())? {
+            Stored::Read(names) => names,
+            lost => self.recover_index(matches!(lost, Stored::Damaged))?,
+        };
         Ok((lock, names))
+    }
+
+    /// The index from its backup and from what this store read earlier. Without either, a damaged
+    /// one stays as it is: a guess would give every script a new id, and charts name scripts by it.
+    fn recover_index(&self, damaged: bool) -> Result<HashMap<ScriptId, String>> {
+        let mut names: HashMap<ScriptId, String> = match read_stored(&self.index_backup_path())? {
+            Stored::Read(names) => names,
+            _ if damaged && !self.loaded => return Err(ScriptStoreError::UnreadableFile),
+            _ => HashMap::new(),
+        };
+        let taken: HashSet<String> = names.values().cloned().collect();
+        for (id, name) in &self.file_names {
+            if !taken.contains(name) {
+                names.entry(id.clone()).or_insert_with(|| name.clone());
+            }
+        }
+        if damaged {
+            set_aside(&self.index_path());
+        }
+        if damaged || !names.is_empty() {
+            atomic_write_json(&names, &self.index_path(), true)?;
+        }
+        Ok(names)
     }
 
     /// Creating many new scripts in a row only needs the names, not a reread of every source.
@@ -737,8 +828,19 @@ impl ScriptStore {
         Ok(lock)
     }
 
+    /// For what is about one script: it is an error if its file cannot be read now, though the
+    /// library goes on listing it as last read.
+    fn lock_and_read(&mut self, id: &str) -> Result<fs::File> {
+        let lock = self.lock_and_rescan()?;
+        if self.unread.contains(id) {
+            return Err(ScriptStoreError::UnreadableFile);
+        }
+        Ok(lock)
+    }
+
     /// Rebuilds the catalog against the index read after taking the library lock.
     fn rescan(&mut self, index: HashMap<ScriptId, String>) -> Result<()> {
+        self.finish_renames(&index)?;
         let mut files: Vec<(PathBuf, Option<ScriptId>)> = fs::read_dir(&self.scripts_dir)?
             .collect::<std::io::Result<Vec<_>>>()?
             .into_iter()
@@ -767,21 +869,39 @@ impl ScriptStore {
                 .cmp(&known(a))
                 .then_with(|| file_name_of(&a.0).cmp(&file_name_of(&b.0)))
         });
-        let mut ids_by_name: HashMap<String, ScriptId> = index
-            .iter()
-            .map(|(id, name)| (name.clone(), id.clone()))
-            .collect();
+        let by_name = |entries: Vec<(&ScriptId, &String)>| -> HashMap<String, ScriptId> {
+            let entries = entries.into_iter();
+            entries
+                .map(|(id, name)| (name.clone(), id.clone()))
+                .collect()
+        };
+        let mut ids_by_name = by_name(index.iter().collect());
         if ids_by_name.len() != index.len() {
-            return Err(ScriptStoreError::UnreadableFile);
+            // Two ids for one file: it is the script last worked on.
+            let mut entries: Vec<_> = index.iter().collect();
+            entries.sort_by_cached_key(|(id, _)| {
+                let record = read_json::<Record>(&self.record_path(id));
+                (record.map(|record| record.modified_at_ms), (*id).clone())
+            });
+            ids_by_name = by_name(entries);
         }
 
         let mut scripts: HashMap<ScriptId, LocalScript> = HashMap::new();
         let mut names: HashMap<ScriptId, String> = HashMap::new();
+        let mut unread: HashSet<ScriptId> = HashSet::new();
         for (path, attribute_id) in files {
-            let Some(source) = read_source(&path) else {
+            let Some(file_name) = file_name_of(&path) else {
                 continue;
             };
-            let Some(file_name) = file_name_of(&path) else {
+            let Some(source) = read_source(&path) else {
+                // In use by another program, perhaps: it stays as last read.
+                let known = ids_by_name.get(&file_name);
+                if let Some(id) = known.filter(|id| self.file_names.get(*id) == Some(&file_name))
+                    && let Some(script) = self.metadata.get(id)
+                {
+                    scripts.insert(id.clone(), script.clone());
+                }
+                unread.extend(known.cloned());
                 continue;
             };
             let mut id = attribute_id.clone();
@@ -801,27 +921,11 @@ impl ScriptStore {
                 .and_then(|m| m.modified())
                 .map(system_time_ms)
                 .unwrap_or_else(|_| now_ms());
-            let mut record = match read_optional::<Record>(&self.record_path(&script_id))? {
-                Some(existing) if existing.id == script_id => existing,
-                Some(_) => return Err(ScriptStoreError::UnreadableFile),
-                None => {
-                    let created = fs::metadata(&path)
-                        .and_then(|m| m.created())
-                        .map(system_time_ms)
-                        .unwrap_or_else(|_| now_ms());
-                    let fresh = Record {
-                        id: script_id.clone(),
-                        script_type: declared_type(&source),
-                        latest_revision_id: None,
-                        created_at_ms: created,
-                        modified_at_ms: file_modified,
-                        is_favorite: false,
-                        compile_record: None,
-                    };
-                    self.write_record(&fresh)?;
-                    fresh
-                }
-            };
+            let created = fs::metadata(&path)
+                .and_then(|m| m.created())
+                .map(system_time_ms)
+                .unwrap_or(file_modified);
+            let mut record = self.record_or_new(&script_id, &source, created, file_modified)?;
             // Edited outside the app: the cached diagnostics describe another source.
             if record
                 .compile_record
@@ -845,13 +949,67 @@ impl ScriptStore {
             names.entry(id).or_insert(name);
         }
         if names != index {
-            atomic_write_json(&names, &self.index_path())?;
+            atomic_write_json(&names, &self.index_path(), true)?;
+        }
+        if !self.loaded || names != self.file_names {
+            self.back_up_index(&names);
         }
         self.metadata = scripts;
         self.file_names = names;
+        self.unread = unread;
         self.loaded = true;
         self.publish();
         Ok(())
+    }
+
+    /// Only the case of a name changes in two steps. One that was cut short between them left the
+    /// script under a hidden name.
+    fn finish_renames(&self, index: &HashMap<ScriptId, String>) -> Result<()> {
+        for entry in fs::read_dir(&self.scripts_dir)?.flatten() {
+            let hidden = entry.file_name().to_string_lossy().into_owned();
+            if let Some(name) = hidden
+                .strip_prefix(RENAMING)
+                .and_then(|id| index.get(id))
+                .map(|name| self.scripts_dir.join(name))
+                && !name.exists()
+            {
+                fs::rename(entry.path(), name)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The stored record of a script, or a new one if there is none or it is damaged: one bad file
+    /// must not hide the library.
+    fn record_or_new(
+        &self,
+        id: &str,
+        source: &str,
+        created_at_ms: i64,
+        modified_at_ms: i64,
+    ) -> Result<Record> {
+        let path = self.record_path(id);
+        match read_stored::<Record>(&path)? {
+            Stored::Read(record) if record.id == id => return Ok(record),
+            Stored::Missing => {}
+            Stored::Read(_) | Stored::Damaged => set_aside(&path),
+        }
+        let record = self
+            .metadata
+            .get(id)
+            .map(Record::of)
+            .unwrap_or_else(|| Record {
+                id: id.to_owned(),
+                script_type: declared_type(source),
+                latest_revision_id: self.read_revisions(id).first().map(|v| v.id.clone()),
+                created_at_ms,
+                modified_at_ms,
+                is_favorite: false,
+                compile_record: None,
+            });
+        // The next scan makes it again if it cannot be written now.
+        let _ = self.write_record(&record, false);
+        Ok(record)
     }
 
     fn publish(&self) {
@@ -865,6 +1023,19 @@ impl ScriptStore {
 
     fn index_path(&self) -> PathBuf {
         self.meta_root.join("index.json")
+    }
+
+    /// The index as this version of the app last wrote or read it.
+    fn index_backup_path(&self) -> PathBuf {
+        self.meta_root.join("index.backup.json")
+    }
+
+    fn back_up_index(&self, names: &HashMap<ScriptId, String>) {
+        let path = self.index_backup_path();
+        if read_json(&path).as_ref() != Some(names) {
+            // After the index itself is on the disk, so one of the two always is.
+            let _ = atomic_write_json(names, &path, false);
+        }
     }
 
     fn dir(&self, id: &str) -> PathBuf {
@@ -929,7 +1100,7 @@ impl ScriptStore {
     /// fails.
     fn write_claimed(&mut self, id: &str, name: &str, source: &str) -> Result<()> {
         let path = self.file_for_name(name);
-        atomic_write(&path, source.as_bytes()).inspect_err(|_| {
+        atomic_write(&path, source.as_bytes(), true).inspect_err(|_| {
             let _ = fs::remove_file(&path);
         })?;
         write_id(id, &path);
@@ -953,9 +1124,11 @@ impl ScriptStore {
         if script_name::key(&old_name) == script_name::key(&new_file_name) {
             // Only case or the spelling of an accent changes: where the volume takes the two
             // for one file, the destination "exists".
-            let temporary = self.scripts_dir.join(format!(".renaming-{id}"));
+            let temporary = self.scripts_dir.join(format!("{RENAMING}{id}"));
             fs::rename(&source, &temporary)?;
-            fs::rename(&temporary, &destination)?;
+            fs::rename(&temporary, &destination).inspect_err(|_| {
+                let _ = fs::rename(&temporary, &source);
+            })?;
         } else {
             if destination.exists() {
                 return Err(ScriptStoreError::NameConflict);
@@ -967,18 +1140,20 @@ impl ScriptStore {
     }
 
     fn save_index(&self) -> Result<()> {
-        atomic_write_json(&self.file_names, &self.index_path())
+        atomic_write_json(&self.file_names, &self.index_path(), true)?;
+        self.back_up_index(&self.file_names);
+        Ok(())
     }
 
-    fn write_record(&self, record: &Record) -> Result<()> {
+    fn write_record(&self, record: &Record, flush: bool) -> Result<()> {
         fs::create_dir_all(self.dir(&record.id))?;
-        atomic_write_json(record, &self.record_path(&record.id))
+        atomic_write_json(record, &self.record_path(&record.id), flush)
     }
 
-    fn write_revision(&self, revision: &ScriptVersion) -> Result<()> {
+    fn write_revision(&self, revision: &ScriptVersion, flush: bool) -> Result<()> {
         let dir = self.dir(&revision.script_id).join("Revisions");
         fs::create_dir_all(&dir)?;
-        atomic_write_json(revision, &dir.join(format!("{}.json", revision.id)))
+        atomic_write_json(revision, &dir.join(format!("{}.json", revision.id)), flush)
     }
 
     fn prune_revisions(&mut self, id: &str, keeping: usize) {
@@ -1090,24 +1265,44 @@ fn read_source(path: &Path) -> Option<String> {
     })
 }
 
-fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    read_optional(path).ok().flatten()
+/// What a JSON file of the library holds.
+enum Stored<T> {
+    Missing,
+    /// It is there and can be read, but it is not what it should be: a power cut left it empty.
+    Damaged,
+    Read(T),
 }
 
-/// Only a missing index or record is new. A read or decoding error must never reset it.
-fn read_optional<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    match read_stored(path) {
+        Ok(Stored::Read(value)) => Some(value),
+        _ => None,
+    }
+}
+
+/// An error means that the file cannot be read now, which says nothing of what it holds.
+fn read_stored<T: DeserializeOwned>(path: &Path) -> Result<Stored<T>> {
     match fs::read(path) {
-        Ok(data) => serde_json::from_slice(&data)
-            .map(Some)
-            .map_err(|error| ScriptStoreError::Io(error.to_string())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Ok(data) => Ok(serde_json::from_slice(&data).map_or(Stored::Damaged, Stored::Read)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Stored::Missing),
         Err(error) => Err(error.into()),
     }
 }
 
+/// Keeps a copy of a file that is about to be replaced without having been understood.
+fn set_aside(path: &Path) {
+    let mut copy = path.as_os_str().to_owned();
+    copy.push(".damaged");
+    if fs::metadata(path).is_ok_and(|file| file.len() > 0) {
+        let _ = fs::copy(path, copy);
+    }
+}
+
 /// Writes beside `path` and moves over it. Each write has a temporary file of its own: libraries
-/// are opened more than once (a frame's, an import's on a worker), over the same folder.
-fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+/// are opened more than once (a frame's, an import's on a worker), over the same folder. With
+/// `flush` the bytes are on the disk before they replace the old file, which a power cut could
+/// otherwise leave empty.
+fn atomic_write(path: &Path, bytes: &[u8], flush: bool) -> std::io::Result<()> {
     static WRITES: AtomicU64 = AtomicU64::new(0);
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(format!(
@@ -1116,17 +1311,21 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         WRITES.fetch_add(1, Ordering::Relaxed)
     ));
     let temporary = PathBuf::from(temporary);
-    fs::write(&temporary, bytes)
+    fs::File::create(&temporary)
+        .and_then(|mut file| {
+            file.write_all(bytes)?;
+            if flush { file.sync_all() } else { Ok(()) }
+        })
         .and_then(|()| fs::rename(&temporary, path))
         .inspect_err(|_| {
             let _ = fs::remove_file(&temporary);
         })
 }
 
-fn atomic_write_json<T: Serialize>(value: &T, path: &Path) -> Result<()> {
+fn atomic_write_json<T: Serialize>(value: &T, path: &Path, flush: bool) -> Result<()> {
     let bytes =
         serde_json::to_vec_pretty(value).map_err(|e| ScriptStoreError::Io(e.to_string()))?;
-    atomic_write(path, &bytes)?;
+    atomic_write(path, &bytes, flush)?;
     Ok(())
 }
 

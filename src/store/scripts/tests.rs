@@ -14,6 +14,11 @@ fn temp_store(tag: &str) -> (ScriptStore, PathBuf) {
     (store, root)
 }
 
+/// Another store over the same folder, which has read nothing yet.
+fn beside(root: &Path) -> ScriptStore {
+    ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"))
+}
+
 #[test]
 fn create_uses_template_and_disambiguates() {
     let (mut store, root) = temp_store("create");
@@ -457,20 +462,141 @@ fn concurrent_stores_commit_the_union_of_their_creates() {
 }
 
 #[test]
-fn a_damaged_index_is_never_replaced_with_guesses() {
+fn a_damaged_or_missing_index_costs_no_script_its_id() {
     let (mut store, root) = temp_store("corrupt-index");
-    store
-        .create("One", ScriptType::Indicator, None, false)
-        .unwrap();
-    fs::write(store.index_path(), b"{").unwrap();
-    assert!(store.all_scripts().is_err());
+    let mut expected = HashSet::new();
+    for name in ["One", "Two"] {
+        let made = store.create(name, ScriptType::Indicator, None, false);
+        expected.insert(made.unwrap().id);
+    }
+    let ids = |store: &mut ScriptStore| -> HashSet<ScriptId> {
+        let scripts = store.all_scripts().unwrap();
+        scripts.into_iter().map(|script| script.id).collect()
+    };
+    let index = store.index_path();
+    let backup = store.index_backup_path();
+    let damages: [&dyn Fn(&Path); 3] = [
+        &|path| fs::write(path, b"{ half").unwrap(),
+        &|path| fs::write(path, b"").unwrap(),
+        &|path| fs::remove_file(path).unwrap(),
+    ];
+    for damage in damages {
+        // A store that never read the ids has them from the backup.
+        damage(&index);
+        assert_eq!(ids(&mut beside(&root)), expected);
+        // One that has read them needs none.
+        damage(&index);
+        damage(&backup);
+        assert_eq!(ids(&mut store), expected);
+        assert_eq!(ids(&mut beside(&root)), expected);
+    }
+    // Nobody knows the ids: they are not replaced with guesses.
+    fs::write(&index, b"{").unwrap();
+    fs::remove_file(&backup).unwrap();
+    let mut cold = beside(&root);
+    assert!(cold.all_scripts().is_err());
     assert!(
-        store
-            .create("Two", ScriptType::Indicator, None, false)
+        cold.create("Three", ScriptType::Indicator, None, false)
             .is_err()
     );
-    assert_eq!(fs::read(store.index_path()).unwrap(), b"{");
-    assert!(!root.join("Scripts/Two.pine").exists());
+    assert_eq!(fs::read(&index).unwrap(), b"{");
+    assert!(!root.join("Scripts/Three.pine").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn two_ids_for_one_file_are_settled_for_the_script_last_worked_on() {
+    let (mut store, root) = temp_store("two-ids");
+    let id = store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    let mut index: HashMap<ScriptId, String> = read_json(&store.index_path()).unwrap();
+    for _ in 0..8 {
+        index.insert(new_id(), "One.pine".into());
+    }
+    fs::write(store.index_path(), serde_json::to_vec(&index).unwrap()).unwrap();
+    assert_eq!(beside(&root).all_scripts().unwrap()[0].id, id);
+    assert_eq!(store.all_scripts().unwrap()[0].id, id);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// A virus scanner, a backup or another editor may hold a file while it is looked at.
+#[cfg(windows)]
+#[test]
+fn a_library_whose_files_are_in_use_for_a_moment_stays_as_it_was() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (mut store, root) = temp_store("locked");
+    let script = store
+        .create("Locked", ScriptType::Indicator, None, true)
+        .unwrap();
+    store.set_favorite(&script.id, true).unwrap();
+    store.save(&script.id, "plot(open)\n").unwrap();
+    let before = store.all_scripts().unwrap();
+    let metadata = root.join("ScriptMetadata");
+    for path in [
+        root.join("Scripts/Locked.pine"),
+        metadata.join("index.json"),
+        metadata.join(&script.id).join("script.json"),
+    ] {
+        let mut file = fs::OpenOptions::new();
+        let held = file.read(true).share_mode(0).open(path).unwrap();
+        assert_eq!(store.all_scripts().unwrap(), before);
+        assert!(!store.missing(&script.id));
+        assert!(store.save(&script.id, "plot(high)\n").is_err());
+        assert!(store.set_favorite(&script.id, false).is_err());
+        // One that never read it cannot list it, but does not give its id away.
+        assert!(beside(&root).all_scripts().unwrap_or_default().is_empty());
+        drop(held);
+        assert_eq!(beside(&root).all_scripts().unwrap(), before);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Whoever wrote it: an import, another program, another device.
+#[test]
+fn a_save_keeps_the_text_it_replaces() {
+    let (mut store, root) = temp_store("replaced");
+    let imported = "//@version=6\nindicator(\"Imported\")\n";
+    let script = store
+        .create("Kept", ScriptType::Indicator, Some(imported), true)
+        .unwrap();
+    let texts = |store: &mut ScriptStore| -> Vec<String> {
+        let versions = store.revisions(&script.id).unwrap();
+        versions.into_iter().map(|version| version.source).collect()
+    };
+    store.save(&script.id, "plot(open)\n").unwrap();
+    assert_eq!(texts(&mut store), ["plot(open)\n", imported]);
+    // What a version holds is not kept twice.
+    store.save(&script.id, "plot(high)\n").unwrap();
+    store.save(&script.id, "plot(high)\n").unwrap();
+    assert_eq!(texts(&mut store).len(), 3);
+    fs::write(root.join("Scripts/Kept.pine"), "plot(low)").unwrap();
+    store.save(&script.id, "plot(high)\n").unwrap();
+    assert!(texts(&mut store).contains(&"plot(low)\n".to_owned()));
+    // Even if the only version that holds it is the one this save pushes out.
+    for index in 0..MAX_REVISIONS {
+        store.save(&script.id, &format!("plot({index})\n")).unwrap();
+    }
+    fs::write(root.join("Scripts/Kept.pine"), "plot(0)\n").unwrap();
+    store.save(&script.id, "plot(close)\n").unwrap();
+    assert_eq!(texts(&mut store).len(), MAX_REVISIONS);
+    assert!(texts(&mut store).contains(&"plot(0)\n".to_owned()));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_rename_cut_short_between_its_two_steps_is_undone() {
+    let (mut store, root) = temp_store("half-renamed");
+    let script = store
+        .create("ema", ScriptType::Indicator, None, false)
+        .unwrap();
+    fs::rename(
+        root.join("Scripts/ema.pine"),
+        root.join(format!("Scripts/{RENAMING}{}", script.id)),
+    )
+    .unwrap();
+    assert_eq!(beside(&root).all_scripts().unwrap(), [script]);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -555,16 +681,55 @@ fn concurrent_checked_saves_cannot_both_replace_the_same_original() {
 }
 
 #[test]
-fn a_bad_script_record_does_not_reset_its_metadata() {
+fn a_damaged_record_or_draft_hides_no_script() {
     let (mut store, root) = temp_store("bad-record");
-    let id = store
+    let script = store
         .create("One", ScriptType::Indicator, None, false)
-        .unwrap()
-        .id;
-    let path = store.record_path(&id);
-    fs::write(&path, b"{").unwrap();
-    assert!(store.all_scripts().is_err());
-    assert_eq!(fs::read(&path).unwrap(), b"{");
+        .unwrap();
+    store
+        .create("Two", ScriptType::Indicator, None, false)
+        .unwrap();
+    store.set_favorite(&script.id, true).unwrap();
+    let saved = store.save(&script.id, "plot(open)\n").unwrap();
+    let path = store.record_path(&script.id);
+    let draft = store.dir(&script.id).join("draft.json");
+    fs::write(&draft, b"{ typed").unwrap();
+    // A store that never read it has the last version, but not the star.
+    fs::write(&path, b"{ half").unwrap();
+    let mut cold = beside(&root);
+    assert_eq!(cold.all_scripts().unwrap().len(), 2);
+    let found = cold.script(&script.id).unwrap().unwrap();
+    assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+    assert_eq!(
+        fs::read(path.with_extension("json.damaged")).unwrap(),
+        b"{ half"
+    );
+    // One that has read it writes it as it was.
+    store.set_favorite(&script.id, true).unwrap();
+    fs::write(&path, b"").unwrap();
+    assert!(store.script(&script.id).unwrap().unwrap().is_favorite);
+    assert!(
+        beside(&root)
+            .script(&script.id)
+            .unwrap()
+            .unwrap()
+            .is_favorite
+    );
+
+    assert_eq!(store.draft(&script.id).unwrap(), None);
+    let typed = ScriptDraft {
+        script_id: script.id.clone(),
+        source: "typed".into(),
+        modified_at_ms: 5,
+        based_on_revision_id: None,
+        saved_source: None,
+    };
+    store.save_draft(&typed).unwrap();
+    assert_eq!(store.draft(&script.id).unwrap(), Some(typed));
+    assert_eq!(
+        fs::read(draft.with_extension("json.damaged")).unwrap(),
+        b"{ typed"
+    );
     fs::remove_dir_all(root).unwrap();
 }
 
