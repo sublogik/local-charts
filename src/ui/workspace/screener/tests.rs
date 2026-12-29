@@ -719,6 +719,13 @@ fn in_a_tab_or_window_of_its_own_one_click_only_selects_a_row() {
             assert_eq!(rig.frame(hotkey(Key::ArrowDown, M::NONE)), None);
             assert_eq!(rig.frame(hotkey(Key::ArrowUp, M::NONE)), None);
             assert!(rig.view.selection.cursor.is_some() && before.is_some());
+            // Another row takes the place between two quick clicks: the second is on that one.
+            rig.now += 1.0;
+            let at = rig.word("ABC");
+            assert_eq!(rig.click(at), None);
+            rig.rows.retain(|row| row.stock.ticker != "ABC");
+            assert_eq!(rig.click(at), None, "never selected, so not opened");
+            assert_eq!(rig.view.selection.cursor.as_deref(), Some("XYZ"));
         }
         // The rows of a CSV file are the same to use.
         let mut tab = Table::new(["Symbol", "Sector"].map(String::from).into());
@@ -734,6 +741,20 @@ fn in_a_tab_or_window_of_its_own_one_click_only_selects_a_row() {
         assert_eq!(rig.click(rig.word("XYZ")), None);
         assert_eq!(rig.click(rig.word("XYZ")), chart("XYZ"));
         assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), chart("XYZ"));
+        // Any cell selects its row, and the plain arrows move from there.
+        rig.now += 1.0;
+        assert_eq!(rig.click(rig.word("Technology")), None);
+        assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), chart("ABC"));
+        let below = rig.word("XYZ").y > rig.word("ABC").y;
+        let (to, back) = if below {
+            (Key::ArrowDown, Key::ArrowUp)
+        } else {
+            (Key::ArrowUp, Key::ArrowDown)
+        };
+        for (key, row) in [(to, "XYZ"), (to, "XYZ"), (back, "ABC")] {
+            assert_eq!(rig.frame(hotkey(key, M::NONE)), None);
+            assert_eq!(rig.frame(hotkey(Key::Enter, M::NONE)), chart(row));
+        }
     }
 }
 

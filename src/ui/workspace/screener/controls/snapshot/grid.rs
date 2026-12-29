@@ -4,31 +4,61 @@ use super::*;
 pub(super) struct Rows<'a> {
     pub shown: &'a [usize],
     pub current: &'a mut Option<usize>,
-    /// One click on a symbol opens its chart; otherwise it only selects the row.
+    /// One click on a row opens its chart; otherwise it only selects the row.
     pub click_opens: bool,
+    /// The arrow keys open each row they reach.
+    pub follow: bool,
     pub keys: bool,
 }
 
+/// The height of a row.
+const ROW: f32 = 34.;
+
 impl Rows<'_> {
-    /// The row Enter was pressed on, unless the search has put it out of the list.
-    fn opened(&self, ui: &Ui, table: &Table) -> Option<String> {
-        let row = self.current.filter(|row| self.shown.contains(row))?;
+    /// Enter opens the current row, unless the search has put it out of the list, and the arrow keys
+    /// move it: where they moved it to is the second answer.
+    fn keys(&mut self, ui: &Ui, table: &Table) -> (Option<Action>, Option<usize>) {
+        use kit::row_keys::Intent;
         if !self.keys || !kit::focus::chords_reach(ui) || kit::focus::any_menu_open(ui.ctx()) {
-            return None;
+            return (None, None);
         }
-        ui.input_mut(|i| crate::ui::shortcut::OPEN_ROW.consume_once(i))
-            .then(|| table.chart_ticker(row))?
+        let at = self
+            .current
+            .and_then(|current| self.shown.iter().position(|row| *row == current));
+        if at.is_some() && ui.input_mut(|i| crate::ui::shortcut::OPEN_ROW.consume_once(i)) {
+            let ticker = self.current.and_then(|row| table.chart_ticker(row));
+            return (ticker.map(Action::Chart), None);
+        }
+        // One row at a time: neither a range nor all of them can be selected here.
+        let Some(Intent::Move { down, .. }) = Intent::take(ui, false, false) else {
+            return (None, None);
+        };
+        let Some(last) = self.shown.len().checked_sub(1) else {
+            return (None, None);
+        };
+        let to = match at {
+            Some(at) if down => (at + 1).min(last),
+            Some(at) => at.saturating_sub(1),
+            None if down => 0,
+            None => last,
+        };
+        let row = self.shown[to];
+        *self.current = Some(row);
+        let ticker = table
+            .chart_ticker(row)
+            .filter(|_| self.follow && at != Some(to));
+        (ticker.map(Action::Browse), Some(to))
     }
 }
 
 pub(super) fn show(
     ui: &mut Ui,
     table: &Table,
-    rows: Rows,
+    mut rows: Rows,
     order: &mut (usize, bool),
     source: DataSource,
-) -> Option<String> {
-    let mut result = rows.opened(ui, table);
+) -> Option<Action> {
+    let (mut result, scroll_to) = rows.keys(ui, table);
     let Rows {
         shown: rows,
         current,
@@ -145,12 +175,29 @@ pub(super) fn show(
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt("csv-y")
-                .show_rows(ui, 34., rows.len(), |ui, range| {
+                .show_rows(ui, ROW, rows.len(), |ui, range| {
                     let old = ui.clip_rect();
+                    if let Some(index) = scroll_to {
+                        let top = ui.cursor().top() + (index as f32 - range.start as f32) * ROW;
+                        let to = Rect::from_min_size(pos2(pin, top), vec2(frozen, ROW));
+                        ui.scroll_to_rect(to, None);
+                    }
                     for slot in range {
                         let row = rows[slot];
-                        let rect = strip(ui, 34.);
+                        let rect = strip(ui, ROW);
                         let hovered = ui.rect_contains_pointer(rect);
+                        let ticker = table.chart_ticker(row);
+                        let name = ticker.as_deref().unwrap_or_else(|| columns[0].get(row));
+                        let resp = hit(ui, rect, ("row", row), name);
+                        if resp.clicked() {
+                            // A second click on the same row: the table can be sorted in between.
+                            let again = current.replace(row) == Some(row) && resp.double_clicked();
+                            if (click_opens || again)
+                                && let Some(ticker) = &ticker
+                            {
+                                result = Some(Action::Chart(ticker.clone()));
+                            }
+                        }
                         let selected = *current == Some(row);
                         if hovered || selected {
                             let shade = theme::ink(if selected { 27 } else { 11 });
@@ -173,29 +220,24 @@ pub(super) fn show(
                             };
                             if hovered && ui.rect_contains_pointer(cropped) {
                                 if i == 0 {
-                                    if let Some(ticker) = table.chart_ticker(row) {
-                                        let resp = hit(ui, cropped, ("ticker", row), value)
-                                            .on_hover_text(format!(
+                                    let hint = match &ticker {
+                                        Some(ticker) => {
+                                            ink = fg;
+                                            format!(
                                                 "{}  ·  {}  ·  {}",
                                                 tr!("Chart"),
                                                 source.display_name(),
                                                 ticker
-                                            ));
-                                        if resp.clicked() {
-                                            *current = Some(row);
-                                            if click_opens || resp.double_clicked() {
-                                                result = Some(ticker);
-                                            }
+                                            )
                                         }
-                                        ink = fg;
-                                    } else {
-                                        ui.interact(
-                                            cropped,
-                                            ui.scope_id().with(("unsupported", row)),
-                                            Sense::hover(),
-                                        )
-                                        .on_hover_text(tr!("Unavailable"));
-                                    }
+                                        None => tr!("Unavailable").to_owned(),
+                                    };
+                                    ui.interact(
+                                        cropped,
+                                        ui.scope_id().with(("ticker", row)),
+                                        Sense::hover(),
+                                    )
+                                    .on_hover_text(hint);
                                 } else if !value.is_empty() {
                                     ui.interact(
                                         cropped,

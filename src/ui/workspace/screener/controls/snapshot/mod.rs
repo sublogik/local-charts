@@ -497,12 +497,13 @@ impl Browser {
             shown: &self.rows,
             current: &mut self.current,
             click_opens: spot.click_opens(),
+            follow: data.follow,
             keys: !data.quiet,
         };
         let answer = grid::show(ui, &self.table, rows, &mut self.order, feed);
         if old != self.order {
             self.refresh();
         }
-        answer.map(Action::Chart)
+        answer
     }
 }

@@ -800,7 +800,8 @@ impl Selection {
     }
 
     /// A press on a row makes it the current one. It opens the row's chart too where one click
-    /// does that, and on the second click of a double-click anywhere else.
+    /// does that, and on the second click of a double-click anywhere else: a second click on the
+    /// same row, as a live sort can put another one under the pointer in between.
     pub(super) fn click(
         &mut self,
         ui: &Ui,
@@ -816,8 +817,8 @@ impl Selection {
             return None;
         }
         self.group.clear();
-        self.cursor = Some(ticker.clone());
-        (reach.click_opens || response.double_clicked())
+        let was_current = self.cursor.replace(ticker.clone()).as_ref() == Some(ticker);
+        (reach.click_opens || was_current && response.double_clicked())
             .then(|| super::Action::Chart(ticker.clone()))
     }
 

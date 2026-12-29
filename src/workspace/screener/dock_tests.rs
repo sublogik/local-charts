@@ -184,14 +184,12 @@ fn the_sidebar_icon_docks_it_here_and_puts_it_away_with_its_scan_running() {
     assert!(!rig.tab.screener.docked_in(1));
     assert!(!scan.is_stopped(), "putting it away does not end a scan");
     scan.finish();
-    std::thread::sleep(std::time::Duration::from_millis(50));
     rig.tab.dock_or_hide_screener();
-    rig.settle();
+    crate::service::work_queue::wait_until("the scan ended while it was away", || {
+        rig.settle();
+        rig.panel().job.is_none()
+    });
     rig.row("NVDA");
-    assert!(
-        rig.panel().job.is_none(),
-        "the scan ended while it was away"
-    );
     assert!(rig.panel().progress.completed);
     // Its Stop button does end one.
     let (scan, job) = FakeScan::start();
