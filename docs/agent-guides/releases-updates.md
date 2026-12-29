@@ -1,5 +1,72 @@
 # Releases and updates guidance
 
+## Local Charts in one command
+
+The Windows edition is released with one command, run on a clean checkout of the release branch:
+
+```powershell
+pwsh tools/ship.ps1 1.10.0             # up to a checked installer; publishes nothing
+pwsh tools/ship.ps1 1.10.0 -Publish    # the same, then the public release and its announcement
+```
+
+Only the owner decides on a version and on `-Publish`: an agent uses that switch only when the user
+asked for that version to be published. Every rule below still holds, the choice between a stable
+version and a candidate included. Clippy, formatting and `cargo deny` are not part of the command;
+run them before it.
+
+It stops at the first failure and ends whatever else it had started. The same command goes on from
+there: a passed step leaves a proof for that source tree, compiler and set of features, and is not
+repeated. A changed file, tool or compiler asks for every step again. There is no switch that leaves
+out a test or a check.
+
+| Step | What must hold |
+| --- | --- |
+| Preflight | The tree is clean, the branch is right, the version is newer than the last one and not public, `changes/` holds valid notes in every language, the tools are there, 20 GB are free |
+| Version and notes | `packaging/windows/VERSION` is set, `tools/changelog.sh insert` writes the notes, and both are committed as `Local Charts <version>` |
+| Build | `Build-LocalCharts.ps1 -Share`: the optimised program with build id `desktop` |
+| Tests | The complete suite: `tools/fast.ps1 full` when it exists, else `cargo test --locked --workspace --features share-desktop`. No passed test is a failure |
+| Smoke test | `tools/ship-smoke.ps1`: the program draws its first frame, answers, closes itself with code 0 and names the right version and build. Empty profile, separate Windows desktop (no focus taken), notifications and sign-ins off, no network, no registry change |
+| Installer | `Build-Installer.ps1`: packs, unpacks again, and compares every file with its source |
+| Checks | Version and product name of program and installer, no path or name of this computer in the program, installer, source or notes, SHA-256 |
+| Publish | Only with `-Publish`: fast-forward push to the public `main`, a draft release, GitHub's SHA-256 of both files against ours, then public, then the publisher's own check and the announcement |
+
+With 36 GB of free memory the release build starts together with the tests. With less it starts once
+the tests are compiled, and runs beside them. The smoke test and the installer run as soon as the
+program is built.
+
+The results are in `target/ship/releases/<version>-<key>/`: the installer, `SHA256SUMS.txt`, the
+release page, `release.json` with the time of each step, and `logs/`. A file that no longer matches
+its proof stops the command. The five newest are kept.
+
+If a test fails, commit the fix and run the command again. If the fix brings a new note in
+`changes/`, first revert the commit that set the version (`git revert`), so that the notes are
+written once, complete.
+
+**Keep `target/ship` between releases**, or name a permanent folder as `work`: it holds a checkout
+that every release is built in. Its path never changes, so the compiled dependencies are reused, and
+the working tree stays free for other work meanwhile.
+
+Paths of this computer go in `local/ship.json`, which git ignores, or in the file
+`LOCAL_CHARTS_SHIP_SETTINGS` names. All are optional when the tool is on PATH:
+
+```json
+{
+  "branch": "main",
+  "work": "D:/local-charts-ship",
+  "compiler": "D:/tools/inno/ISCC.exe",
+  "unpacker": "D:/tools/innounp.exe",
+  "jq": "D:/tools/jq.exe",
+  "publisher": "D:/updates/publisher/Publish.ps1",
+  "jobs": 10,
+  "privateWords": ["words no public file may hold"]
+}
+```
+
+`-Title` finishes the commit's subject. `-Intro` names a Markdown file for the top of the release page.
+
+Nearly all of the final program step is ThinLTO, which optimises every crate again for each build;
+linking takes 3 s. Do not trade its settings for speed without measuring the app.
+
 ## Release procedure
 
 `Cargo.toml` is the only app-version source (read by About, update checks, `tools/bundle.sh`).

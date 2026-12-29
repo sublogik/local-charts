@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $Binary,
     [Parameter(Mandatory)] [string] $SourceArchive,
     [string[]] $AdditionalFiles = @(),
+    # More words no public file may hold, beside this computer's paths and names.
+    [string[]] $PrivateWords = @(),
     [switch] $Personal
 )
 $ErrorActionPreference = 'Stop'
@@ -78,7 +80,7 @@ if (Test-Path -LiteralPath (Join-Path $root '.git')) {
     $mail = git -C $root config --get user.email
     if ($mail -and $mail -notmatch '@example\.') { $markers += $mail }
 }
-$markers = @($markers | Select-Object -Unique)
+$markers = @($markers + $PrivateWords | Select-Object -Unique)
 $reader = [LocalCharts.PayloadReader]::new([string[]]$markers)
 $exeReader = [LocalCharts.PayloadReader]::new([string[]]($markers + @(':\Users\', ':/Users/', ':\Documents and Settings\')))
 foreach ($item in @($Binary) + $AdditionalFiles) {
