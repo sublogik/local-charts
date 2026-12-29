@@ -2,7 +2,7 @@
 //! Both are checked against the revision the caller read, and a save never overwrites an outside
 //! edit.
 
-use super::{compile_source, count, find_script, real_draft, store_error};
+use super::{compile_source, count, find_script, store_error};
 use crate::mcp::bridge::McpError;
 use crate::mcp::types::{EditAction, EditStatus, PineEditResult};
 use crate::model::pine::script::{LocalScript, ScriptDraft, ScriptType};
@@ -63,6 +63,18 @@ fn working_text(script: &LocalScript, draft: Option<&ScriptDraft>, live: Option<
             origin: "saved source",
         },
     }
+}
+
+/// A draft made before file baselines were recorded needs a choice in the editor.
+/// A draft read error must not silently turn into permission to replace the draft.
+fn read_draft(
+    store: &mut ScriptStore,
+    script: &LocalScript,
+) -> Result<Option<ScriptDraft>, McpError> {
+    Ok(store
+        .draft(&script.id)
+        .map_err(store_error)?
+        .filter(|draft| draft.source != script.source))
 }
 
 /// Optimistic concurrency: the caller must have read the text that is current now.
@@ -155,12 +167,12 @@ pub fn update_draft(
     id: &str,
     expected_revision: &str,
     source: &str,
-    live: Option<&str>,
+    live: Option<(&str, &crate::pine_studio::OpenDiskState)>,
 ) -> Result<PineEditResult, McpError> {
     check_edit_source(source)?;
     let script = find_script(store, id)?;
-    let draft = real_draft(store, &script);
-    let working = working_text(&script, draft.as_ref(), live);
+    let draft = read_draft(store, &script)?;
+    let working = working_text(&script, draft.as_ref(), live.map(|(text, _)| text));
     let previous = check_revision(expected_revision, &working)?;
     if source == working.text {
         return Ok(edit_result(
@@ -179,7 +191,12 @@ pub fn update_draft(
             source: source.to_owned(),
             modified_at_ms: crate::clock::now_ms(),
             based_on_revision_id: script.latest_revision_id.clone(),
-            saved_source: Some(script.source.clone()),
+            saved_source: match (live, draft) {
+                (Some((_, open)), _) if !open.conflict => Some(open.saved_source.clone()),
+                (_, Some(draft)) => draft.saved_source,
+                (Some((_, open)), None) => Some(open.saved_source.clone()),
+                (None, None) => Some(script.source.clone()),
+            },
         })
         .map_err(store_error)?;
     Ok(edit_result(
@@ -199,7 +216,7 @@ pub fn update_draft(
 ///
 /// The write is compared against what the file held when its author last saw it, exactly like the
 /// editor's Save (`ScriptStore::save_if_unchanged`): `open` is the open editor's disk baseline
-/// (`None` when the script is not open, then the file as read at the start of this call). An
+/// or the baseline recorded with a closed draft. An
 /// outside edit the editor has not reconciled yet is therefore never overwritten; the call is a
 /// `CONFLICT` and the editor, draft and file are left as they were.
 pub fn save_script(
@@ -210,7 +227,7 @@ pub fn save_script(
     open: Option<&crate::pine_studio::OpenDiskState>,
 ) -> Result<PineEditResult, McpError> {
     let script = find_script(store, id)?;
-    let draft = real_draft(store, &script);
+    let draft = read_draft(store, &script)?;
     let working = working_text(&script, draft.as_ref(), live);
     let previous = check_revision(expected_revision, &working)?;
     if working.text == script.source {
@@ -245,7 +262,11 @@ pub fn save_script(
     if open.is_some_and(|open| open.conflict) {
         return Err(changed_on_disk());
     }
-    let baseline = open.map_or(script.source.as_str(), |open| open.saved_source.as_str());
+    let baseline = match (open, draft.as_ref()) {
+        (Some(open), _) => &open.saved_source,
+        (None, Some(draft)) => draft.saved_source.as_ref().ok_or_else(changed_on_disk)?,
+        (None, None) => &script.source,
+    };
     let saved = store
         .save_if_unchanged(id, &working.text, baseline)
         .map_err(|error| match error {

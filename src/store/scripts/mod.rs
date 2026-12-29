@@ -429,6 +429,38 @@ impl ScriptStore {
         expected_disk: &str,
     ) -> Result<LocalScript> {
         let _lock = self.lock_and_rescan()?;
+        self.save_editor_locked(id, name, source, expected_disk)
+    }
+
+    /// Save All must compare with the file the draft was based on, even when
+    /// the person hasn't looked at that script in this session.
+    pub(crate) fn save_closed_draft(&mut self, id: &str, name: &str) -> Result<()> {
+        let _lock = self.lock_and_rescan()?;
+        let Some(draft) = self.read_draft(id)? else {
+            return Ok(());
+        };
+        if self
+            .metadata
+            .get(id)
+            .is_some_and(|file| file.source == draft.source)
+        {
+            return self.discard_draft_locked(id);
+        }
+        let expected = draft
+            .saved_source
+            .as_deref()
+            .ok_or(ScriptStoreError::ChangedOnDisk)?;
+        self.save_editor_locked(id, name, &draft.source, expected)?;
+        Ok(())
+    }
+
+    fn save_editor_locked(
+        &mut self,
+        id: &str,
+        name: &str,
+        source: &str,
+        expected_disk: &str,
+    ) -> Result<LocalScript> {
         if !self.missing(id) {
             return self.save_locked(id, source, Some(expected_disk));
         }
@@ -523,7 +555,11 @@ impl ScriptStore {
         atomic_write(&path, source.as_bytes())?;
         write_id(id, &path);
         self.write_record(&Record::of(&script))?;
-        let _ = fs::remove_file(self.dir(id).join("draft.json"));
+        // Only a checked save promotes a draft. An import, sync or another
+        // writer updating the file must leave the person's draft intact.
+        if expected_disk.is_some() {
+            self.discard_draft_locked(id)?;
+        }
         self.metadata.insert(id.to_owned(), script.clone());
         self.prune_revisions(id, MAX_REVISIONS);
         self.publish();
@@ -611,6 +647,10 @@ impl ScriptStore {
     /// Forgets the unsaved text kept beside a script, so it reopens as saved.
     pub fn discard_draft(&mut self, id: &str) -> Result<()> {
         let _lock = self.lock_index()?;
+        self.discard_draft_locked(id)
+    }
+
+    fn discard_draft_locked(&self, id: &str) -> Result<()> {
         match fs::remove_file(self.dir(id).join("draft.json")) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),

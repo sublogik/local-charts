@@ -548,17 +548,21 @@ fn two_clients_editing_the_same_revision_cannot_both_win() {
 fn an_open_editors_text_outranks_what_is_on_disk() {
     let (mut store, script, root) = edit_store("live");
     // The user has typed V3 into the open editor; nothing has reached disk yet.
-    let live = Some(V3);
+    let disk = open_editor(V1, false);
+    let live = Some((V3, &disk));
     // A client that read the saved text is told it is behind, and nothing is written.
     assert!(matches!(
         update_draft(&mut store, &script.id, &hash_source(V1), V2, live),
         Err(McpError::Conflict(_))
     ));
     assert!(store.draft(&script.id).unwrap().is_none());
+    edit_outside(&mut store, &script.id, V3);
     // One that read the editor's text may proceed.
     let result = update_draft(&mut store, &script.id, &hash_source(V3), V2, live).unwrap();
     assert_eq!(result.previous_revision, hash_source(V3));
-    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, V2);
+    let draft = store.draft(&script.id).unwrap().unwrap();
+    assert_eq!(draft.source, V2);
+    assert_eq!(draft.saved_source.as_deref(), Some(V1));
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -685,6 +689,32 @@ fn open_editor(saved: &str, conflict: bool) -> crate::pine_studio::OpenDiskState
 fn edit_outside(store: &mut ScriptStore, id: &str, text: &str) {
     let path = store.file_path(id).unwrap().expect("script has a file");
     std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn saving_a_closed_draft_checks_its_base_even_after_another_draft_edit() {
+    let (mut store, script, root) = edit_store("outside-closed");
+    update_draft(&mut store, &script.id, &hash_source(V1), V2, None).unwrap();
+    edit_outside(&mut store, &script.id, V3);
+    let edited = format!("{V2}// more\n");
+    update_draft(&mut store, &script.id, &hash_source(V2), &edited, None).unwrap();
+    let saved = save_script(&mut store, &script.id, &hash_source(&edited), None, None);
+    assert!(matches!(saved, Err(McpError::Conflict(_))), "{saved:?}");
+    assert_eq!(store.script(&script.id).unwrap().unwrap().source, V3);
+    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, edited);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_unrelated_save_does_not_consume_the_local_draft() {
+    let (mut store, script, root) = edit_store("draft-concurrent");
+    update_draft(&mut store, &script.id, &hash_source(V1), V2, None).unwrap();
+    store.save(&script.id, V3).unwrap();
+    assert_eq!(store.draft(&script.id).unwrap().unwrap().source, V2);
+    let saved = save_script(&mut store, &script.id, &hash_source(V2), None, None);
+    assert!(matches!(saved, Err(McpError::Conflict(_))), "{saved:?}");
+    assert_eq!(store.script(&script.id).unwrap().unwrap().source, V3);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

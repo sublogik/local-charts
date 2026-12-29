@@ -117,6 +117,8 @@ pub(crate) struct OpenScript {
     pub name: String,
     pub script_type: ScriptType,
     pub editor: EditorState,
+    /// The editor has a draft to remove on reload or undo back to the saved text.
+    has_draft: bool,
     pub has_alerts: bool,
     /// Whether the file is being edited outside the app, and the question that raises.
     pub watch: library::external::Watch,
@@ -391,28 +393,36 @@ impl PineStudio {
     /// Saves each script's edited text; false if any could not be written (the error alert says
     /// why, and the window stays).
     fn save_unsaved(&mut self, scripts: &[UnsavedScript]) -> bool {
-        let mut all_saved = true;
         for script in scripts {
             if self.open.as_ref().is_some_and(|open| open.id == script.id) {
                 self.save_open();
-                all_saved &= self
+                if self
                     .open
                     .as_ref()
-                    .is_none_or(|open| !open.editor.is_dirty());
+                    .is_some_and(|open| open.editor.is_dirty())
+                {
+                    return false;
+                }
                 continue;
             }
-            let saved = self
-                .with_store(|store| {
-                    let Some(draft) = store.draft(&script.id)? else {
-                        return Ok(());
-                    };
-                    store.save(&script.id, &draft.source).map(|_| ())
-                })
-                .is_some();
-            all_saved &= saved;
+            let Some(store) = self.script_store.as_mut() else {
+                self.error = Some(tr!("The scripts folder isn't available.").to_owned());
+                return false;
+            };
+            match store.save_closed_draft(&script.id, &script.name) {
+                Ok(()) => {}
+                Err(crate::store::scripts::ScriptStoreError::ChangedOnDisk) => {
+                    self.open_script(&script.id);
+                    return false;
+                }
+                Err(error) => {
+                    self.error = Some(error.to_string());
+                    return false;
+                }
+            }
         }
         self.refresh();
-        all_saved
+        true
     }
 
     /// Puts each script back to its saved text and forgets the drafts.
@@ -427,6 +437,8 @@ impl PineStudio {
             if let Some(open) = self.open.as_mut().filter(|open| open.id == script.id) {
                 let saved = open.editor.saved_source().to_owned();
                 open.editor.replace_source(&saved, true);
+                open.has_draft = false;
+                open.watch.reloaded();
             }
         }
         self.editor_changed();

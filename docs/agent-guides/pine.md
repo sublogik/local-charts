@@ -1386,8 +1386,10 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   - **Saving checked at the store**: `save_editor` and `save_if_unchanged` compare the file with
     the editor's saved text. A file rewritten since the last look is never silently overwritten (next look
     asks at once, `Watch::force`). Equality ignores a missing final newline (`external::same_text`).
-  - Not covered: chart instances keep their added source (as after any Save); outside edits make no
-    revision; drafts of non-open scripts are unprotected from outside edits.
+  - Drafts carry their original file text in `savedSource`. Reopening and Save All check that same
+    baseline. A conflicting closed draft opens in the editor and stops the close. An older draft
+    without a baseline needs an explicit choice. Keep updates the draft's baseline immediately.
+    Reload and undo back to the saved text remove the stale draft. Outside edits make no revision.
 - **A chart script's settings** (`ui::pine::settings_popover`, opened by `ChartWorkspace::toggle_script_popover`)
   are one `PineSettingsPopover` in three places, with TradingView's dialog as the model. A popover on its
   chip: Apply sends the edits and closes; Cancel drops them. *Auto apply* (a `setting`,

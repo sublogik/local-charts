@@ -423,6 +423,138 @@ fn a_missing_scripts_draft_survives_switching_and_restarting_the_studio() {
 }
 
 #[test]
+fn save_all_checks_a_closed_drafts_original_file() {
+    draft_after_outside_edit(false);
+}
+
+#[test]
+fn reopening_a_draft_checks_its_original_file() {
+    draft_after_outside_edit(true);
+}
+
+fn draft_after_outside_edit(reopen: bool) {
+    let (mut manager, root, first) = edited(if reopen { "draft-reopen" } else { "draft-all" });
+    let path = manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .file_path(&first)
+        .unwrap()
+        .unwrap();
+    let original = std::fs::read_to_string(&path).unwrap();
+    let typed = manager.open_text(&first).unwrap();
+    let second = manager.scripts[1].id.clone();
+    manager.open_script(&second);
+    assert!(
+        manager
+            .script_store
+            .as_mut()
+            .unwrap()
+            .draft(&first)
+            .unwrap()
+            .is_some()
+    );
+    let outside = format!("{original}// outside\n");
+    std::fs::write(&path, &outside).unwrap();
+    manager.refresh();
+    if reopen {
+        manager.open_script(&first);
+        manager.save_open();
+    } else {
+        assert!(manager.begin_exit(ExitReason::Quit));
+        let prompt = manager.exit_prompt.clone().unwrap();
+        manager.resolve_exit(&prompt, UnsavedChoice::Save);
+        assert!(!manager.take_exit_decision().unwrap().proceed);
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), outside);
+    assert_eq!(manager.open_text(&first), Some(typed.clone()));
+    assert!(manager.open_disk_state(&first).unwrap().conflict);
+    assert_eq!(
+        manager.open.as_ref().unwrap().editor.saved_source(),
+        original
+    );
+    manager.cmds.push(Cmd::DiskKeep);
+    manager.apply_cmds(&egui::Context::default());
+    manager.save_open();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), typed);
+    assert!(!manager.begin_exit(ExitReason::Quit));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_draft_without_a_known_base_needs_a_choice_even_after_a_second_switch() {
+    let (mut manager, root) = manager("draft-legacy");
+    manager.first_load();
+    let first = manager.scripts[0].id.clone();
+    let second = manager.scripts[1].id.clone();
+    let path = manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .file_path(&first)
+        .unwrap()
+        .unwrap();
+    let original = std::fs::read_to_string(&path).unwrap();
+    let dir = root.join("ScriptMetadata").join(&first);
+    let old = serde_json::json!({
+        "scriptId": first, "source": "// old typing\n", "modifiedAtMs": 123
+    });
+    std::fs::write(dir.join("draft.json"), old.to_string()).unwrap();
+    manager.open_script(&first);
+    manager.open_script(&second);
+    manager.open_script(&first);
+    manager.refresh();
+    manager.reconcile_open(&egui::Context::default(), Instant::now());
+    manager.save_open();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    assert!(manager.open_disk_state(&first).unwrap().conflict);
+    manager.run(Cmd::DiskReload, &egui::Context::default());
+    manager.open_script(&second);
+    manager.open_script(&first);
+    assert_eq!(manager.open_text(&first), Some(original));
+    assert!(!manager.begin_exit(ExitReason::Quit));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn switching_after_an_undo_cannot_resurrect_a_stale_draft() {
+    let (mut manager, root, first) = edited("draft-undo");
+    assert!(manager.flush_draft());
+    let open = manager.open.as_mut().unwrap();
+    let original = open.editor.saved_source().to_owned();
+    open.editor.source.clone_from(&original);
+    let second = manager.scripts[1].id.clone();
+    manager.open_script(&second);
+    assert!(!manager.begin_exit(ExitReason::CloseTab));
+    manager.open_script(&first);
+    assert_eq!(manager.open_text(&first), Some(original));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn save_all_recovers_closed_drafts_even_if_the_file_is_missing() {
+    let (mut manager, root, first) = edited("draft-missing-all");
+    let path = manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .file_path(&first)
+        .unwrap()
+        .unwrap();
+    let typed = manager.open_text(&first).unwrap();
+    let second = manager.scripts[1].id.clone();
+    manager.open_script(&second);
+    std::fs::remove_file(&path).unwrap();
+    manager.refresh();
+    assert!(manager.begin_exit(ExitReason::Quit));
+    let prompt = manager.exit_prompt.clone().unwrap();
+    manager.resolve_exit(&prompt, UnsavedChoice::Save);
+    assert!(manager.take_exit_decision().unwrap().proceed);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), typed);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_script_edited_earlier_is_asked_about_through_its_draft() {
     let (mut manager, root, first) = edited("exit-drafts");
     // Switching away keeps the edit as a draft (typing leaves one behind after a pause).

@@ -184,6 +184,7 @@ impl PineStudio {
                 {
                     open.editor.rebase_saved(&conflict.text);
                     open.watch.keep();
+                    self.flush_draft();
                 }
             }
             Cmd::Reveal(diagnostic) => {
@@ -313,6 +314,8 @@ impl PineStudio {
                 if let Some(open) = self.open.as_mut() {
                     open.editor.source.clone_from(&source);
                     open.editor.mark_saved();
+                    open.has_draft = false;
+                    open.watch.reloaded();
                     open.script_type = script.script_type;
                 }
                 self.refresh();

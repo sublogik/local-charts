@@ -212,6 +212,8 @@ fn reload_takes_the_file_and_undo_brings_the_typing_back() {
     let mut rig = clean_rig("ext-reload");
     let typed = format!("{}// typed\n", source(&rig));
     rig.set_source(&typed);
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    assert!(rig.manager.flush_draft());
     let t0 = Instant::now() + Duration::from_secs(10);
     poll(&mut rig, t0);
     std::fs::write(file(&mut rig), NEW).unwrap();
@@ -223,6 +225,15 @@ fn reload_takes_the_file_and_undo_brings_the_typing_back() {
     assert_eq!(source(&rig), NEW);
     assert!(!is_dirty(&rig));
     assert!(!conflict(&rig));
+    assert!(
+        rig.manager
+            .script_store
+            .as_mut()
+            .unwrap()
+            .draft(&id)
+            .unwrap()
+            .is_none()
+    );
     undo(&mut rig);
     assert_eq!(source(&rig), typed, "the typing is back");
 }
@@ -232,6 +243,8 @@ fn keeping_my_version_closes_the_question_until_the_file_changes_again() {
     let mut rig = clean_rig("ext-keep");
     let typed = format!("{}// typed\n", source(&rig));
     rig.set_source(&typed);
+    let id = rig.manager.open.as_ref().unwrap().id.clone();
+    assert!(rig.manager.flush_draft());
     let t0 = Instant::now() + Duration::from_secs(10);
     poll(&mut rig, t0);
     std::fs::write(file(&mut rig), NEW).unwrap();
@@ -241,6 +254,15 @@ fn keeping_my_version_closes_the_question_until_the_file_changes_again() {
     rig.manager.cmds.push(Cmd::DiskKeep);
     rig.frame();
     assert!(!conflict(&rig));
+    let draft = rig
+        .manager
+        .script_store
+        .as_mut()
+        .unwrap()
+        .draft(&id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(draft.saved_source.as_deref(), Some(NEW));
     // The same file, looked at again and again: no new question. (The full rescan is due too.)
     for step in 2..8 {
         poll(&mut rig, at(t0, step * 500));

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 10,
+    "text": {
+      "en": "Pine Studio now asks which version to keep when a script changes outside the app, even if you reopen a draft or choose Save All.",
+      "de": "Wenn ein Skript außerhalb der App geändert wird, fragt Pine Studio jetzt auch beim erneuten Öffnen eines Entwurfs oder bei „Alle speichern“, welche Version du behalten möchtest.",
+      "es": "Si un script cambia fuera de la aplicación, Pine Studio te pregunta qué versión quieres conservar, incluso al volver a abrir un borrador o elegir Guardar todo.",
+      "hi": "अगर ऐप के बाहर स्क्रिप्ट बदलती है, तो Pine Studio अब पूछता है कि कौन सा संस्करण रखना है। यह ड्राफ़्ट फिर से खोलने या सभी को सहेजने पर भी लागू होता है।",
+      "pl": "Gdy skrypt zmieni się poza aplikacją, Pine Studio pyta teraz, którą wersję zachować, także po ponownym otwarciu szkicu lub wybraniu „Zapisz wszystko”.",
+      "ru": "Если скрипт изменился вне приложения, Pine Studio теперь спрашивает, какую версию оставить, даже при повторном открытии черновика или выборе «Сохранить всё».",
+      "zh": "在应用外修改脚本后，即使你重新打开草稿或选择“全部保存”，Pine Studio 也会询问要保留哪个版本。",
+      "zh-Hant": "在應用程式外修改腳本後，即使你重新開啟草稿或選擇「全部儲存」，Pine Studio 也會詢問要保留哪個版本。"
+    }
+  }
+]

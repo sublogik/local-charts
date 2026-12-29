@@ -65,6 +65,8 @@ pub enum Verdict {
 pub struct Watch {
     /// The editor has typing but its file was missing at the last scan.
     pub missing: bool,
+    /// Older drafts do not say which version of the file the author saw.
+    pub unknown_base: bool,
     stamp: Option<FileStamp>,
     last_poll: Option<Instant>,
     /// A text of the file (by hash) waiting to be seen unchanged for `SETTLE`.
@@ -98,12 +100,13 @@ impl Watch {
     /// to the file, `source` what is in the editor now.
     pub fn observe(&mut self, now: Instant, disk: &str, saved: &str, source: &str) -> Verdict {
         let force = std::mem::take(&mut self.force);
-        if same_text(disk, saved) {
+        if !self.unknown_base && same_text(disk, saved) {
             self.seen = None;
             self.conflict = None;
             return Verdict::Nothing;
         }
         if same_text(disk, source) {
+            self.unknown_base = false;
             self.seen = None;
             self.conflict = None;
             return Verdict::Baseline;
@@ -123,7 +126,7 @@ impl Watch {
             }
         }
         self.seen = None;
-        if same_text(source, saved) {
+        if !self.unknown_base && same_text(source, saved) {
             self.conflict = None;
             Verdict::Reload(disk.to_owned())
         } else {
@@ -139,12 +142,14 @@ impl Watch {
     /// text, so the file and the baseline agree and the question stays closed until the file changes
     /// again.
     pub fn keep(&mut self) {
+        self.unknown_base = false;
         self.conflict = None;
         self.seen = None;
     }
 
     /// The file's text is now the editor's.
     pub fn reloaded(&mut self) {
+        self.unknown_base = false;
         self.conflict = None;
         self.seen = None;
     }

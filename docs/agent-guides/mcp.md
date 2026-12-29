@@ -177,8 +177,9 @@ bridge round trip.
   the template when there is no source.
 - Run revision-checked `mcp::pine::{update_draft, save_script}` on the app thread via
   `McpTabs::find_in_pine_studios`, then `PineStudio::adopt_external_text`. Saves compare
-  `open_disk_state` with disk via `ScriptStore::save_if_unchanged` and refuse unresolved
-  external conflicts. Keep live revision checks and script file writes on the app thread.
+  `open_disk_state` or the draft's original `savedSource` with disk via
+  `ScriptStore::save_if_unchanged` and refuse unresolved external conflicts. A further draft
+  edit retains that baseline. Keep live revision checks and script file writes on the app thread.
 
 - Drawings: a chart's drawings are the set of the market it shows (each market has its own, see
   `docs/drawing-tools.md`), so the tools list, add, edit and remove on that market. Plan from `ChartWorkspace::chart_data` with `mcp::chart::data`, commit via
