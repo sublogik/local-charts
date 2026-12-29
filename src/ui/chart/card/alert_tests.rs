@@ -77,19 +77,17 @@ fn slide(harness: &mut Harness, by: Vec2) {
 fn a_drag_of_the_axis_beside_a_triangle_scales_and_one_on_it_moves_the_alert() {
     let (mut harness, y) = with_alert();
     let edge = axis(&harness);
-    let before = harness.card.saved_viewport();
     press(&mut harness, Pos2::new(edge + 5.0, y));
     slide(&mut harness, vec2(0.0, 60.0));
     assert_eq!(harness.card.take_alert_moves().len(), 1);
-    assert_eq!(harness.card.saved_viewport(), before, "the scale stays");
+    assert!(harness.card.prices_fit_screen(), "the scale stays");
 
     for beside in [Pos2::new(edge + 24.0, y), Pos2::new(edge + 5.0, y - 40.0)] {
         let (mut harness, _) = with_alert();
-        let before = harness.card.saved_viewport();
         press(&mut harness, beside);
         slide(&mut harness, vec2(0.0, 60.0));
         assert!(harness.card.take_alert_moves().is_empty());
-        assert_ne!(harness.card.saved_viewport(), before, "{beside}");
+        assert!(!harness.card.prices_fit_screen(), "{beside}");
     }
 }
 
@@ -204,7 +202,7 @@ fn gallery_of_the_alerts_on_the_axis() {
                     show_bollinger: true,
                     ..IndicatorConfig::default()
                 };
-                let mut run = |screen: &mut Screen, card: &mut ChartCard, events| {
+                let run = |screen: &mut Screen, card: &mut ChartCard, events| {
                     let mut hover = None;
                     let output = screen.run(events, |ui| {
                         theme::sync(ui.ctx());

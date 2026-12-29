@@ -416,6 +416,12 @@ msgstr ""
 msgid "A dash means there is not enough history for that average."
 msgstr ""
 
+#: src/ui/chart/settings/canvas.rs
+msgid ""
+"A dashed line across the chart at each alert's price. Off, only its triangle "
+"on the price axis shows."
+msgstr ""
+
 #: src/ui/settings/data_sources/sheet/request.rs
 msgid ""
 "A date, used for {placeholder} and time windows. Later reads start at the "
@@ -1658,6 +1664,11 @@ msgstr ""
 msgid "Alert action failed"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+#: src/ui/chart/settings/canvas.rs
+msgid "Alert lines"
+msgstr ""
+
 #: src/ui/alert/editor.rs
 msgid "Alert me when the price"
 msgstr ""
@@ -1672,14 +1683,6 @@ msgstr ""
 
 #: src/ui/alert/delivery.rs
 msgid "Alert presets"
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price}"
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Alert {direction} {price} · paused"
 msgstr ""
 
 #: src/app/alert/window.rs
@@ -1699,6 +1702,10 @@ msgstr ""
 
 #: src/ui/alert/center.rs
 msgid "Alerts are only checked while Local Charts is open."
+msgstr ""
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Alerts color"
 msgstr ""
 
 #: src/ui/alert/center.rs
@@ -1742,7 +1749,7 @@ msgid "Alignment"
 msgstr ""
 
 #: src/ui/alert/center.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/calendar/panel/filters.rs
 #: src/ui/chart/indicator_host/destinations.rs
 #: src/ui/chart/scope/mod.rs
@@ -2815,15 +2822,15 @@ msgid ""
 "its columns as the messages do."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Asking the broker to cancel…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Asking the broker to check this change…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/portfolio/charts.rs
 #: src/ui/portfolio/holdings.rs
 #: src/ui/portfolio/import_preview.rs
@@ -2840,7 +2847,7 @@ msgstr ""
 msgid "Assets"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Assets held in this account appear here."
 msgstr ""
 
@@ -2988,7 +2995,7 @@ msgid "Autosave, on"
 msgstr ""
 
 #: src/trading/paper/stats.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/settings/events.rs
 #: src/ui/chart/settings/scripts/mod.rs
 #: src/ui/trade/order_sheet/form.rs
@@ -3085,7 +3092,7 @@ msgstr ""
 msgid "BUY"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/scope/strip.rs
 #: src/ui/chart/symbol_picker/footer.rs
 #: src/ui/pine/settings_popover/presets/mod.rs
@@ -3179,7 +3186,7 @@ msgstr ""
 msgid "Balance sheet"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Balances"
 msgstr ""
 
@@ -3673,7 +3680,7 @@ msgstr ""
 msgid "Broker or API key"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Broker's figure for the changed order: {total}"
 msgstr ""
 
@@ -3681,7 +3688,7 @@ msgstr ""
 msgid "Brokers"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Brokers settings"
 msgstr ""
 
@@ -3994,9 +4001,10 @@ msgstr ""
 #: src/ui/alert/delivery.rs
 #: src/ui/alert/editor.rs
 #: src/ui/alert/pine_editor.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/settings/compare.rs
 #: src/ui/chart/settings/templates/mod.rs
+#: src/ui/doji/composer.rs
 #: src/ui/drawing/content/post_text.rs
 #: src/ui/drawing/content/sheet.rs
 #: src/ui/drawing/properties/mod.rs
@@ -4134,7 +4142,7 @@ msgstr ""
 msgid "Cancel this order"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Cancel this order?"
 msgid_plural "Cancel {count} orders?"
 msgstr[0] ""
@@ -4150,7 +4158,7 @@ msgid_plural "Cancel {count} Orders"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Cancel {count} order"
 msgid_plural "Cancel {count} orders"
 msgstr[0] ""
@@ -4171,7 +4179,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/model/broker/ticket.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Cancelled"
 msgstr ""
 
@@ -4335,6 +4343,10 @@ msgstr ""
 msgid "Change a watchlist"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
+msgid "Change alerts color…"
+msgstr ""
+
 #: src/model/mcp/mod.rs
 msgid "Change an alert's price, direction, currency, frequency or note."
 msgstr ""
@@ -4359,7 +4371,7 @@ msgstr ""
 msgid "Change it and the preview chart updates."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Change live order?"
 msgstr ""
 
@@ -4372,7 +4384,7 @@ msgstr ""
 msgid "Change multiple charts…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Change order"
 msgstr ""
 
@@ -6070,7 +6082,7 @@ msgid ""
 "Connect the services Local Charts reads market data and company filings from."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Connect this broker in Settings ▸ Brokers to trade here."
 msgstr ""
 
@@ -6156,7 +6168,7 @@ msgstr ""
 msgid "Connecting with the saved key…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/settings/brokers.rs
 #: src/ui/trade/venue_pill.rs
 msgid "Connecting…"
@@ -7953,6 +7965,7 @@ msgstr ""
 msgid "Delayed {symbol} price alert"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/delivery.rs
 #: src/ui/chart/object_tree/mod.rs
@@ -8027,7 +8040,6 @@ msgstr ""
 msgid "Delete a watchlist"
 msgstr ""
 
-#: src/model/chart/context/mod.rs
 #: src/ui/alert/lines.rs
 msgid "Delete alert"
 msgstr ""
@@ -8362,6 +8374,7 @@ msgid "Disabled: alerts skip this webhook"
 msgstr ""
 
 #: src/pine_studio/ai/panel.rs
+#: src/pine_studio/library/disk_banner.rs
 #: src/ui/workspace/studies/view.rs
 #: src/workspace/chart/context/profile.rs
 msgid "Discard"
@@ -8753,10 +8766,6 @@ msgstr ""
 
 #: src/ui/watchlist/rows.rs
 msgid "Drag symbols here"
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Drag to change the price · right-click for options"
 msgstr ""
 
 #: src/ui/paper/chart_trading.rs
@@ -9238,7 +9247,10 @@ msgstr ""
 msgid "Edit a row to correct a price or a fee."
 msgstr ""
 
-#: src/model/chart/context/mod.rs
+#: src/ui/alert/lines.rs
+msgid "Edit alert, {caption}"
+msgstr ""
+
 #: src/ui/alert/banner.rs
 msgid "Edit alert…"
 msgstr ""
@@ -9263,7 +9275,7 @@ msgstr ""
 msgid "Edit it; problems are flagged as you type."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Edit order"
 msgstr ""
 
@@ -9330,6 +9342,7 @@ msgstr ""
 msgid "Editor Theme"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 #: src/ui/settings/app_themes/mod.rs
@@ -9944,7 +9957,7 @@ msgstr ""
 msgid "Executions"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Executions of your orders are listed here."
 msgstr ""
 
@@ -10017,7 +10030,7 @@ msgstr ""
 #: src/model/mcp/activity.rs
 #: src/model/paper/format.rs
 #: src/ui/alert/script_list.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/symbol_picker/options/rows.rs
 msgid "Expired"
 msgstr ""
@@ -10276,7 +10289,7 @@ msgstr ""
 msgid "Fed decision"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs
 msgid "Fee"
@@ -10304,7 +10317,7 @@ msgid "Feel"
 msgstr ""
 
 #: src/trading/broker/backend.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/paper/tables.rs
 msgid "Fees"
 msgstr ""
@@ -10474,11 +10487,11 @@ msgstr ""
 
 #: src/model/broker/ticket.rs
 #: src/model/paper/format.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Filled"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/trade/tables.rs
 msgid "Filled / Size"
 msgstr ""
@@ -10487,11 +10500,11 @@ msgstr ""
 msgid "Filled {quantity} {symbol} @ {price} [{source}]; commission {commission}"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Filled, cancelled, expired and rejected orders are listed here."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Fills"
 msgstr ""
 
@@ -11579,14 +11592,6 @@ msgid "Hide contracts"
 msgstr ""
 
 #: src/ui/alert/lines.rs
-msgid "Hide details"
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Hide details · drag to change the price"
-msgstr ""
-
-#: src/ui/alert/lines.rs
 msgid "Hide details, {caption}"
 msgstr ""
 
@@ -11777,7 +11782,7 @@ msgid "Historical replay, {state}"
 msgstr ""
 
 #: src/ui/alert/center.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/paper/tables.rs
 msgid "History"
 msgstr ""
@@ -11973,6 +11978,10 @@ msgstr ""
 
 #: src/ui/workspace/help/topics.rs
 msgid "How do I try a chart without a key?"
+msgstr ""
+
+#: src/ui/chart/settings/canvas.rs
+msgid "How every chart shows its alerts."
 msgstr ""
 
 #: src/ui/chart/settings/appearance.rs
@@ -12964,7 +12973,7 @@ msgstr ""
 msgid "Kalshi cannot list its busiest markets. Search for one, or pick a topic."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Keep"
 msgstr ""
 
@@ -14015,7 +14024,7 @@ msgstr ""
 msgid "Live quotes and candles, searched with DXFEED: before a symbol"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/workspace/help/guide.rs
 msgid "Live trading"
 msgstr ""
@@ -14085,11 +14094,11 @@ msgstr ""
 msgid "Load earnings dates and company filings from the SEC."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Load more"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Load older fills"
 msgstr ""
 
@@ -14107,7 +14116,7 @@ msgstr ""
 msgid "Loading history"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Loading history…"
 msgstr ""
 
@@ -14442,7 +14451,7 @@ msgstr ""
 msgid "Looking for installed fonts…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Looking the order up at the broker…"
 msgstr ""
 
@@ -14687,7 +14696,7 @@ msgstr ""
 #: src/trading/confirm.rs
 #: src/trading/edit/mod.rs
 #: src/ui/alert/pine_editor.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/mod.rs
 #: src/ui/trade/tables.rs
 msgid "Market"
@@ -16047,7 +16056,7 @@ msgstr ""
 msgid "No attempts recorded."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "No balances"
 msgstr ""
 
@@ -16222,11 +16231,11 @@ msgstr ""
 msgid "No figures to show"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "No fills yet"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "No finished orders"
 msgstr ""
 
@@ -17268,7 +17277,7 @@ msgid "On chart"
 msgstr ""
 
 #: src/trading/broker/backend.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "On hold"
 msgstr ""
 
@@ -17645,7 +17654,7 @@ msgstr ""
 #: src/pine_studio/ai/panel.rs
 #: src/pine_studio/preview/chart.rs
 #: src/ui/alert/center.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/card/error_state.rs
 #: src/ui/chart/symbol_picker/notice.rs
 #: src/ui/doji/transcript.rs
@@ -17874,7 +17883,7 @@ msgstr ""
 msgid "Orange"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Order"
 msgstr ""
 
@@ -17898,7 +17907,7 @@ msgstr ""
 msgid "Order filled"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Order not changed"
 msgstr ""
 
@@ -17936,7 +17945,7 @@ msgstr ""
 msgid "Order value"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/paper/tables.rs
 msgid "Orders"
 msgstr ""
@@ -18400,6 +18409,7 @@ msgstr ""
 msgid "Pattern"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 #: src/ui/replay/bar.rs
@@ -18412,10 +18422,6 @@ msgstr ""
 
 #: src/model/mcp/operation.rs
 msgid "Pause a price alert"
-msgstr ""
-
-#: src/model/chart/context/mod.rs
-msgid "Pause alert"
 msgstr ""
 
 #: src/model/mcp/mod.rs
@@ -19274,7 +19280,7 @@ msgstr ""
 
 #: src/trading/confirm.rs
 #: src/trading/edit/mod.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/settings/overlay.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/forecast_pages.rs
@@ -19302,6 +19308,10 @@ msgstr ""
 
 #: src/model/mcp/mod.rs
 msgid "Price Alerts"
+msgstr ""
+
+#: src/ui/chart/settings/canvas.rs
+msgid "Price alerts"
 msgstr ""
 
 #: src/ui/chart/settings/appearance.rs
@@ -20015,7 +20025,7 @@ msgstr ""
 msgid "Reading TradingView’s data…"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Reading finished orders from the broker."
 msgstr ""
 
@@ -20271,7 +20281,7 @@ msgstr ""
 
 #: src/model/broker/ticket.rs
 #: src/model/paper/format.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Rejected"
 msgstr ""
 
@@ -21262,6 +21272,7 @@ msgstr ""
 msgid "Results filed"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/alert/center.rs
 #: src/ui/alert/script_list.rs
 msgid "Resume"
@@ -21269,10 +21280,6 @@ msgstr ""
 
 #: src/model/mcp/operation.rs
 msgid "Resume a price alert"
-msgstr ""
-
-#: src/model/chart/context/mod.rs
-msgid "Resume alert"
 msgstr ""
 
 #: src/ui/calendar/panel/filters.rs
@@ -21405,7 +21412,7 @@ msgstr ""
 msgid "Review buy stop at {price}"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "Review change"
 msgstr ""
 
@@ -21526,10 +21533,6 @@ msgid ""
 "before sharing.\n"
 "Copy image sends the picture to your clipboard. Copy link uploads the chart to"
 " the image host you set up."
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Right-click for options"
 msgstr ""
 
 #: src/ui/watchlist/sidebar/stock.rs
@@ -21755,6 +21758,7 @@ msgid "Saudi exchange days"
 msgstr ""
 
 #: src/native_bridge/mod.rs
+#: src/pine_studio/library/disk_banner.rs
 #: src/pine_studio/library/unsaved.rs
 #: src/pine_studio/menu_bar/file.rs
 #: src/ui/alert/pine_editor.rs
@@ -21914,6 +21918,10 @@ msgstr ""
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Save this chart's look, or give it another."
+msgstr ""
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "Save to recreate the file with your changes, or discard them."
 msgstr ""
 
 #: src/ui/settings/card.rs
@@ -23181,14 +23189,6 @@ msgid "Show contracts"
 msgstr ""
 
 #: src/ui/alert/lines.rs
-msgid "Show details"
-msgstr ""
-
-#: src/ui/alert/lines.rs
-msgid "Show details · drag to change the price"
-msgstr ""
-
-#: src/ui/alert/lines.rs
 msgid "Show details, {caption}"
 msgstr ""
 
@@ -23462,7 +23462,7 @@ msgid "Shuffle"
 msgstr ""
 
 #: src/trading/confirm.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/market_flow/mod.rs
 #: src/ui/paper/tables.rs
@@ -23697,7 +23697,7 @@ msgstr ""
 
 #: src/trading/confirm.rs
 #: src/trading/edit/mod.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/market_flow/mod.rs
 #: src/ui/paper/tables.rs
@@ -23974,6 +23974,10 @@ msgstr ""
 msgid "Standard bars"
 msgstr ""
 
+#: src/ui/alert/lines.rs
+msgid "Standard color"
+msgstr ""
+
 #: src/ui/drawing/properties/forecast_pages.rs
 msgid "Standard deviations"
 msgstr ""
@@ -24160,7 +24164,7 @@ msgid "Stats plate"
 msgstr ""
 
 #: src/model/watchlist/mod.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/settings/mcp/server.rs
 #: src/ui/settings/sync.rs
 #: src/ui/settings/window.rs
@@ -25337,7 +25341,7 @@ msgid ""
 "order again."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "The account orders go to"
 msgstr ""
 
@@ -25427,7 +25431,7 @@ msgid ""
 " automatically and start it while the market is open."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid ""
 "The broker could not preview this change ({error}). It cannot be sent without "
 "that."
@@ -25441,7 +25445,7 @@ msgstr ""
 msgid "The broker gave no answer for this order."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid ""
 "The broker is asked to cancel. An order can still fill before the cancel "
 "reaches it, and it stays listed until the broker confirms."
@@ -26130,7 +26134,7 @@ msgstr ""
 msgid "The order is not complete."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "The order was found and is placed."
 msgstr ""
 
@@ -26183,7 +26187,7 @@ msgstr ""
 msgid "The port must be between 1 and 65535."
 msgstr ""
 
-#: src/host/portfolio/card.rs
+#: src/host/portfolio/card/mod.rs
 msgid "The portfolio database is unavailable."
 msgstr ""
 
@@ -26454,6 +26458,7 @@ msgid ""
 msgstr ""
 
 #: src/pine_studio/commands.rs
+#: src/pine_studio/mod.rs
 #: src/ui/alert/pine_editor.rs
 msgid "The scripts folder isn't available."
 msgstr ""
@@ -26648,6 +26653,10 @@ msgstr ""
 
 #: src/ui/settings/data_sources/sheet/mod.rs
 msgid "The top level"
+msgstr ""
+
+#: src/ui/chart/settings/canvas.rs
+msgid "The triangles and lines of all alerts."
 msgstr ""
 
 #: src/ui/chart/session_stats_view/result.rs
@@ -26946,7 +26955,7 @@ msgstr ""
 msgid "This change has not been checked."
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid ""
 "This changes the order at the broker. A new price may lose your place in the "
 "queue, and the order can fill at its old terms until the change is applied."
@@ -27459,7 +27468,7 @@ msgstr ""
 #: src/model/chart/table.rs
 #: src/pine_studio/debug/panel/bar_break.rs
 #: src/pine_studio/profiler/marks.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/settings/appearance.rs
 #: src/ui/drawing/properties/coordinates.rs
 #: src/ui/drawing/properties/forecast_pages.rs
@@ -27718,7 +27727,7 @@ msgid "Toronto regular hours"
 msgstr ""
 
 #: src/model/forecast/style.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/portfolio/import_preview.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/settings/storage.rs
@@ -28025,7 +28034,7 @@ msgstr ""
 
 #: src/pine_studio/ai/panel.rs
 #: src/pine_studio/profiler/ui.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/card/error_state.rs
 #: src/ui/kit/menu/model.rs
 #: src/ui/settings/ai.rs
@@ -28133,7 +28142,7 @@ msgid "Two columns are named {name}. Give one another name with AS."
 msgstr ""
 
 #: src/trading/confirm.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/chart/symbol_info.rs
 #: src/ui/fundamentals/event_popover.rs
 #: src/ui/fundamentals/financials/dividends.rs
@@ -30397,7 +30406,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: src/pine_studio/ai/panel.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/tradingview/welcome/mod.rs
 msgid "and {count} more"
 msgstr ""
@@ -30978,6 +30987,10 @@ msgstr ""
 #: src/ui/market_flow/flow.rs
 msgid ""
 "{ago} to {next} minutes ago: not observed, the sockets were not connected"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{alert} · paused"
 msgstr ""
 
 #: src/ui/settings/mcp/permissions_sheet.rs
@@ -32464,14 +32477,6 @@ msgid "{name} background"
 msgstr ""
 
 #: src/pine_studio/library/disk_banner.rs
-msgid "{name} is missing from the scripts folder"
-msgstr ""
-
-#: src/pine_studio/library/disk_banner.rs
-msgid "Save to recreate the file with your changes, or discard them."
-msgstr ""
-
-#: src/pine_studio/library/disk_banner.rs
 msgid "{name} changed outside the app"
 msgstr ""
 
@@ -32510,6 +32515,10 @@ msgstr ""
 
 #: src/ui/doji/composer.rs
 msgid "{name} is empty."
+msgstr ""
+
+#: src/pine_studio/library/disk_banner.rs
+msgid "{name} is missing from the scripts folder"
 msgstr ""
 
 #: src/ui/doji/composer.rs
@@ -32938,7 +32947,7 @@ msgstr ""
 msgid "{side} {size} @ {price} · {note}"
 msgstr ""
 
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 msgid "{side} {size} {market}"
 msgstr ""
 
@@ -33033,6 +33042,26 @@ msgstr ""
 
 #: src/ui/chart/card/frame.rs
 msgid "{subtitle} · Replay"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing down {price}"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing up {price}"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Crossing {price}"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Falling to {price}"
+msgstr ""
+
+#: src/ui/alert/lines.rs
+msgid "{symbol} Rising to {price}"
 msgstr ""
 
 #: src/host/mcp/confirmation.rs
@@ -34524,7 +34553,7 @@ msgstr ""
 #: src/model/paper/format.rs
 #: src/trading/draft.rs
 #: src/trading/edit/mod.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs
@@ -34537,7 +34566,7 @@ msgstr ""
 #: src/model/paper/format.rs
 #: src/trading/draft.rs
 #: src/trading/edit/mod.rs
-#: src/ui/broker/panel.rs
+#: src/ui/broker/panel/mod.rs
 #: src/ui/market_flow/book/tape.rs
 #: src/ui/portfolio/transaction_editor.rs
 #: src/ui/portfolio/transactions.rs

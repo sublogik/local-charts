@@ -12,7 +12,7 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | --- | --- |
 | A drawing (Cursor tool, no gesture in progress) | The drawing menu (`ui::drawing::layer::menu`): Settings, Copy, Duplicate, style copy/paste, lock, hide, stacking order, vertices, Delete. |
 | A paper order or position tag | Cancel order / Close position, Show in Paper panel. |
-| A price alert's arrow or pill | Edit, Pause or Resume, Delete (the pause and play icons mark the toggle). |
+| A price alert's triangle, label or pill | Pause or Resume, Edit…, Delete, then what is every alert's: Alert lines (checked while they show) and Change alerts color…. |
 | An indicator's line, mark or table, on the price chart or in a pane, or its legend row | The menu of its [legend row](indicator-legend.md#what-a-row-does): alert, other charts, favorites, order, source, Hide, Remove, Settings. |
 | A script's pane, beside what it draws | Settings, Hide or Show, Visual order, Pine logs, Open Pine Studio, Remove from chart. |
 | The chart heading or its values row | [Status line](indicator-legend.md) switches, a choice of charts to apply them to in a multi-chart layout, and a link to chart settings. The heading remains available even when its title and values are hidden. |
@@ -277,35 +277,32 @@ and cursor locks are not in history. Removing a script from a chart never touche
 or its alert subscriptions; a subscription whose instance is gone is marked changed by the
 existing reconcile, and Undo brings the instance (same id) back.
 
-## Price alerts on the chart: the arrow, the pill and dragging
+## Price alerts on the chart: the triangle, the pill and dragging
 
-`ui::alert::lines` draws each alert as a dashed line ending in a small tab with a triangle, against
-the right edge of the plot. That tab is all a line shows by default: a chart with several alerts
-stays readable. It is modelled on TradingView's small white arrow, from a screenshot of it; what
-TradingView does on hover, with many alerts close together, or after a restart is not known, and
-the choices below are inferred.
+`ui::alert::lines` draws each alert as TradingView does: at rest a small triangle where the plot meets
+the price axis, on the axis' side, and a thin dashed line across the plot while **Alert lines** is on.
+It runs in two passes: `paint_marks` before the axis' labels, which therefore lie over the triangles,
+and `show` after everything else (`paint_open` for a snapshot, and while a drawing is being placed).
 
-- Clicking the arrow opens a pill beside it, and the arrow turns to point at the axis; clicking it
-  again shuts the pill. The pill is a bell (a bell with a slash when the alert is paused, and then
-  the line, bell and price are grey), one of four arrows (slanted up or down for a price that is
-  crossed above or below, straight up or down for a rise or fall by a percentage;
-  `AlertLine::percent`), the
-  level at the chart's price format, a divider and a bin. There is no word "alert" and no "paused"
-  text: the tooltips and the screen-reader labels carry them. The line and bell are the app's
-  yellow on dark and a deeper amber on light (`alert_color`), where yellow is too pale for a thin
-  dashed line. The bin deletes the alert at once (`WorkspaceAction::DeleteAlert`, as the
-  menu's Delete does), and turns red under the pointer.
-- Which pills are open is `ChartCard::alert_open`: card state, never saved, never in a template.
-  Every alert starts shut, also after a restart. It is read by the snapshot painter too, so a
-  snapshot shows the chart as it is. The view only reports `Shown::toggled` and `Shown::deleted`;
-  the card flips its set, and the workspace turns deletes into actions.
-- The arrow and the pill both take the right-click menu and both drag. The cursor is a hand over the
-  arrow and the bin, the vertical resize arrow over the pill and for the whole drag. A click on an
-  arrow that is not a click (the pointer moved) is a drag.
+- The pointer on the triangle opens the alert: its price as a label on the axis, and beside it a pill
+  with what it waits for ("BTCUSDT Crossing 48,784.82", "Crossing up" or "down" for one side, "Rising
+  to" or "Falling to" for a percentage, "· paused") and a bin that deletes it at once. The pointer may
+  go anywhere between the triangle and the end of the pill; the alert closes `LINGER_SECONDS` after
+  leaving, and stays while a chart menu is up. A press that began elsewhere opens nothing.
+- A click on the triangle or the label pins it open, another lets it go; so does Enter on it. Pinned
+  alerts are `ChartCard::alert_open`: card state, never saved, never in a template, and in a snapshot.
+- A click on the pill's words opens the alert editor with the price selected.
+- The triangle answers in a 16-point square on the axis' side of the border; the rest of the axis
+  still scales, and the plus button keeps its place on the dashes between label and pill. Alerts nearer
+  than `NEAR` open together, their pills one under the other, and share the square evenly.
+- The colour is the chart's text colour, or the user's for all alerts; paused alerts are dimmed.
+  Alert lines and the colour are one app-wide setting, `chart.alertLook` (`model::chart::alert_look`),
+  also in a chart's Settings ▸ Scales ▸ Lines. An older build leaves the key alone, and it is not in
+  the exported preferences, whose older readers refuse a field they do not know.
 
 A price alert's tag can be dragged up or down to move its level, as a paper order's can.
 
-- While dragged, the tab and pill, with the dashed line, follow the pointer, clamped to the plot,
+- While dragged, the triangle, label and pill, with the dashed line (also with Alert lines off), follow the pointer, clamped to the plot,
   and the pill shows the level it would land on (on the market's tick). Esc ends the drag, puts the tag back and saves nothing (egui reports that stop like a
   release, so the view checks for the key).
 - The drop is a `WorkspaceAction::MoveAlert`: the alert as it is, with a new `CrossesAbove` or

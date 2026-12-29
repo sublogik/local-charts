@@ -384,16 +384,23 @@ fn stacked(ys: &[f32], top: f32, bottom: f32) -> Vec<f32> {
         .collect()
 }
 
-/// An open alert's label on the axis: across all of it, as every price label is.
+/// An open alert's label on the axis: as every price label, but from the very border of the plot,
+/// so that it takes the place of the triangle.
 fn label_rect(painter: &egui::Painter, chart: &Chart, y: f32, text: &str) -> Rect {
     let half = chart.style.tag_half_height();
-    price_text::axis_tag(
+    let axis = PriceAxis::new(chart.plot, chart.rect);
+    let tag = price_text::axis_tag(
         painter,
-        PriceAxis::new(chart.plot, chart.rect),
+        axis,
         (y - half, y + half),
         &[text],
         &chart.style.price_font(),
-    )
+    );
+    if axis.on_left() {
+        tag.with_max_x(tag.right().max(axis.inner - 0.5))
+    } else {
+        tag.with_min_x(tag.left().min(axis.inner + 0.5))
+    }
 }
 
 fn pill(painter: &egui::Painter, chart: &Chart, line: &AlertLine, y: f32) -> Pill {

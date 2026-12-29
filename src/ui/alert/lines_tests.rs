@@ -455,6 +455,7 @@ fn a_drag_moves_the_level_and_holds_it_there_until_the_list_has_it() {
     let mut pointer = Pointer::new(vec![line(false)]);
     // Taken a little above its level: it keeps that distance.
     pointer.drag(Pointer::mark(97.0), Pointer::mark(157.0));
+    pointer.frame(Vec::new());
     assert_eq!(pointer.cursor, CursorIcon::ResizeVertical);
     assert!(pointer.all.moves.is_empty());
     assert_eq!(pointer.pills(), ["BTCUSD Crossing up 104.00"]);
