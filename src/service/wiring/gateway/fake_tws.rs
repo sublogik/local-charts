@@ -60,6 +60,7 @@ pub const CLIENT_ID_IN_USE: i32 = 326;
 pub const NOT_SUBSCRIBED: i32 = 354;
 pub const DELAYED_INSTEAD: i32 = 10167;
 const NO_LINES_LEFT: i32 = 101;
+const DATA_TAKEN: i32 = 10197;
 pub const PACING_VIOLATION: i32 = 162;
 
 /// The protobuf messages, by the field numbers of IB's `.proto` files, the ones used here only.
@@ -988,6 +989,8 @@ pub struct Options {
     /// History is answered and kept bars never update, without a word: what the program does with
     /// no real-time permission.
     pub silent_updates: bool,
+    /// Another session has the live data: lines get no price, and a new one is told so.
+    pub data_taken: bool,
     /// Accept the request but leave the initial history response unanswered.
     pub silent_history: bool,
     /// No data is served at all, as for an account with no subscription and no delayed data:
@@ -1027,6 +1030,7 @@ impl Default for Options {
             close_only: false,
             untraded_options: false,
             silent_updates: false,
+            data_taken: false,
             silent_history: false,
             refuse_market_data: false,
             pacing_gap: None,
@@ -1782,6 +1786,25 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     continue;
                 };
                 let options = shared.options.lock().unwrap().clone();
+                if options.data_taken {
+                    send_error(
+                        &writer,
+                        &shared,
+                        req_id,
+                        DATA_TAKEN,
+                        "No market data during competing live session",
+                    )?;
+                    subs.lock().unwrap().insert(
+                        req_id,
+                        Sub::Ticks {
+                            stock: stock.clone(),
+                            delayed: false,
+                            close_only: false,
+                            send_last_timestamp: false,
+                        },
+                    );
+                    continue;
+                }
                 if options.no_lines_left {
                     send_error(
                         &writer,
@@ -2048,14 +2071,32 @@ fn ticker(
     closed: Arc<AtomicBool>,
     shared: Arc<Shared>,
 ) {
+    let mut was_taken = false;
     while !closed.load(Ordering::Relaxed) && !shared.stop.load(Ordering::Relaxed) {
         let every = shared.options.lock().unwrap().update_every;
         std::thread::sleep(every);
         let now = shared.now();
         let silent = shared.options.lock().unwrap().silent_updates;
+        let taken = shared.options.lock().unwrap().data_taken;
+        let newly = taken && !std::mem::replace(&mut was_taken, taken);
+        was_taken = taken;
         let mut subs = subs.lock().unwrap();
         for (req_id, sub) in subs.iter_mut() {
             let result = match sub {
+                Sub::Ticks { .. } if taken => {
+                    if newly {
+                        send_error(
+                            &writer,
+                            &shared,
+                            *req_id,
+                            DATA_TAKEN,
+                            "No market data during competing live session",
+                        )
+                    } else {
+                        Ok(())
+                    }
+                }
+                Sub::Bars { .. } if taken => Ok(()),
                 Sub::Bars {
                     stock,
                     size,

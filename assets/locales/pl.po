@@ -33801,3 +33801,11 @@ msgstr "Transakcje nocne są liczone od {date}."
 msgctxt "trading session"
 msgid "Regular + extended"
 msgstr "Regularna + rozszerzona"
+
+#: src/ui/chart/card/header.rs
+msgid "Live data in use elsewhere"
+msgstr "Dane na żywo używane gdzie indziej"
+
+#: src/ui/chart/card/header.rs
+msgid "Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."
+msgstr "Interactive Brokers przekazuje dane na żywo innej aplikacji zalogowanej na twoje konto, na przykład TWS, IBKR Desktop lub aplikacji w telefonie. Ceny i pominięte w tym czasie świece wracają same."

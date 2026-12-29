@@ -852,7 +852,37 @@ fn gallery_of_the_stock_header() {
         let (screen, output) = stock_header_frame(width as f32, "MSFT", "Microsoft Corporation");
         let mut screen = screen;
         screen.save(&format!("stock-header-{width}"), output);
+        let (screen, output) = taken_header_frame(width as f32, |_| {});
+        let mut screen = screen;
+        screen.save(&format!("taken-header-{width}"), output);
     }
+}
+
+#[test]
+fn a_chart_says_that_another_session_has_its_live_data_except_in_a_replay() {
+    use crate::ui::render_tests::Screen;
+    let says = |set: fn(&mut ChartCard)| {
+        let (_, output) = taken_header_frame(900.0, set);
+        let words = Screen::words(&output);
+        assert!(!words.iter().any(|word| word == "Stale"), "{words:?}");
+        words
+            .iter()
+            .any(|word| word == "Live data in use elsewhere")
+    };
+    assert!(says(|_| {}));
+    assert!(says(|card| card.set_stale(true)), "instead of Stale");
+    assert!(!says(|card| card.set_feed_taken(false)));
+    assert!(!says(|card| card.series_cutoff = Some(1)));
+}
+
+fn taken_header_frame(
+    width: f32,
+    set: impl FnOnce(&mut ChartCard),
+) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
+    header_frame(width, "AAPL", "Apple Inc.", DataSource::Ibkr, |card| {
+        card.set_feed_taken(true);
+        set(card);
+    })
 }
 
 /// The words the header paints for a stock whose company is known, in a card `width` wide, and
@@ -873,6 +903,16 @@ fn stock_header_frame(
     ticker: &str,
     company: &str,
 ) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
+    header_frame(width, ticker, company, DataSource::Alpaca, |_| {})
+}
+
+fn header_frame(
+    width: f32,
+    ticker: &str,
+    company: &str,
+    source: DataSource,
+    set: impl FnOnce(&mut ChartCard),
+) -> (crate::ui::render_tests::Screen, egui::FullOutput) {
     use crate::ui::render_tests::Screen;
     use local_charts_market::venue::search::StockListing;
     let mut card = ChartCard::default();
@@ -884,6 +924,7 @@ fn stock_header_frame(
     let bar = candle(258.50, 266.10);
     let candles = [bar.clone()];
     card.bar_change = BarChange::new(&bar, Some(258.50), theme::up());
+    set(&mut card);
     let mut screen = Screen::new(egui::vec2(width, 60.0));
     let mut output = None;
     for _ in 0..3 {
@@ -891,7 +932,7 @@ fn stock_header_frame(
             card.header(
                 ui,
                 ticker,
-                DataSource::Alpaca,
+                source,
                 &candles,
                 false,
                 false,

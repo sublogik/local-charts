@@ -1749,6 +1749,49 @@ fn a_market_without_live_data_is_said_to_be_late_and_gives_no_live_price() {
     }
 }
 
+#[test]
+fn data_taken_by_another_session_is_said_and_comes_back_with_the_candles_it_missed() {
+    use crate::service::notify::Notify;
+    let (fake, gateway) = rig();
+    let gateway = std::sync::Arc::new(gateway);
+    let candles = newest("AAPL", Timeframe::MINUTE_5, 10);
+    gateway.bars(&candles).unwrap();
+    let until = |what: &str, met: &dyn Fn(super::LiveFeed) -> bool| {
+        let begun = Instant::now();
+        while !met(gateway.live_feed("AAPL", 1, || Notify::new(|| {}))) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    until("a price comes", &|feed| feed.price.is_some() && !feed.taken);
+    let generation = gateway.generation();
+    let since = Instant::now();
+    fake.options().data_taken = true;
+    until("it says so", &|feed| feed.taken && feed.price.is_none());
+    // The candles there are stay, and nothing is asked for over and over.
+    gateway.bars(&candles).unwrap();
+    assert_eq!(fake.requests_of("historical").len(), 1);
+    assert_eq!(fake.requests_of("market-data").len(), 1);
+    assert!(
+        gateway
+            .chart_link(Instant::now())
+            .0
+            .restored
+            .is_none_or(|at| at < since)
+    );
+
+    fake.options().data_taken = false;
+    until("prices come back", &|feed| {
+        feed.price.is_some() && !feed.taken
+    });
+    let restored = gateway.chart_link(Instant::now()).0.restored;
+    assert!(restored.is_some_and(|at| at > since), "charts read again");
+    gateway.bars(&candles).unwrap();
+    assert_eq!(fake.requests_of("historical").len(), 2, "once");
+    assert_eq!(gateway.generation(), generation, "over the same connection");
+    assert_eq!(fake.client_ids().len(), 1);
+}
+
 /// The gateway as it was read before pages were long and shared: 2,000 bars at the most, each page
 /// a request of its own.
 struct PageByPage {

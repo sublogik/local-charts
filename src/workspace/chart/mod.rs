@@ -474,6 +474,7 @@ impl Chart {
         self.chart.set_extended_quote(None);
         self.chart.set_broker_levels(None);
         self.chart.set_feed_delay(None);
+        self.chart.set_feed_taken(false);
         self.gateway_range = None;
         self.candles.clear();
         self.adjustment.clear();

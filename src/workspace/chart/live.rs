@@ -459,6 +459,7 @@ impl Chart {
     ) {
         self.chart
             .set_feed_delay(feed.delayed.then(|| service::ibkr::delay_of(market)));
+        self.chart.set_feed_taken(feed.taken);
         let continuous = ibkr_listing::parse(market)
             .is_some_and(|listing| listing.kind == ibkr_listing::Kind::ContinuousFuture);
         let holds = if continuous {
@@ -544,6 +545,7 @@ mod tests {
         let feed = |price: f64, at_ms: i64| LiveFeed {
             price: Some(LivePrice { price, at_ms }),
             delayed: false,
+            taken: false,
         };
         let at = open + 60_000;
         chart.follow_gateway(ES, tf, feed(7_451.25, at), at);
@@ -580,6 +582,7 @@ mod tests {
         let late = LiveFeed {
             price: None,
             delayed: true,
+            taken: false,
         };
         chart.follow_gateway(ES, tf, late, at);
         assert_eq!(chart.candles, bars);
@@ -618,6 +621,7 @@ mod tests {
                     at_ms,
                 }),
                 delayed: false,
+                taken: false,
             };
             for outside in [BEFORE, AFTER] {
                 chart.follow_gateway("AAPL", tf, at(outside), outside);
@@ -648,7 +652,16 @@ mod tests {
                     at_ms,
                 });
                 let delayed = false;
-                chart.follow_gateway("AAPL", tf, LiveFeed { price, delayed }, at_ms);
+                chart.follow_gateway(
+                    "AAPL",
+                    tf,
+                    LiveFeed {
+                        price,
+                        delayed,
+                        taken: false,
+                    },
+                    at_ms,
+                );
                 chart.candles[0].close
             };
             // 21:00 the evening before, 02:00, 08:00, 10:30, 16:30 and 19:30.

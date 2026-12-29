@@ -98,6 +98,7 @@ pub struct TwsGateway {
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
     watch: recovery::Watch,
+    taken: recovery::Taken,
     symbol_search: Mutex<lookup::Search>,
     // Never hold this mutex while using the socket, including on cache misses.
     directory: Mutex<lookup::Directory>,
@@ -142,6 +143,7 @@ impl TwsGateway {
     /// bumped generation instead.
     fn reset(&self) {
         self.stop_live();
+        self.taken.forget();
         lock(&self.details).clear();
         lock(&self.directory).clear();
         self.generation.fetch_add(1, Ordering::AcqRel);
