@@ -17,6 +17,7 @@ fn parameters(function: &str) -> Option<&'static [&'static str]> {
         "str.replace_all" => &["source", "target", "replacement"],
         "str.substring" => &["source", "begin_pos", "end_pos"],
         "str.match" => &["source", "regex"],
+        "str.split" => &["string", "separator"],
         "str.repeat" => &["source", "repeat", "separator"],
         _ => return None,
     })
