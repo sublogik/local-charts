@@ -51,7 +51,10 @@ const QUIET: Duration = Duration::from_secs(60);
 /// every seven comes short of a long page, which reads as the start of the history.
 const YEAR_OF_SESSIONS: usize = 250;
 /// How many days a page may hold before that matters.
-const FEW_DAYS: usize = 2_000;
+pub(super) const FEW_DAYS: usize = 2_000;
+/// Not a refusal, though it comes as an error: the program names another series than the one asked
+/// for (AGGTRADES for a cryptocurrency's TRADES) and then sends its bars.
+const OTHER_SERIES: i32 = 10_299;
 
 /// When a kept request that says nothing is given up on.
 #[derive(Clone, Copy)]
@@ -264,7 +267,10 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
                 &window,
                 now,
                 |urgency| turn(gateway, &window, Kind::History, urgency),
-                |rows| opened_before(rows) >= request.count,
+                |rows, whole| {
+                    let before = opened_before(rows);
+                    before >= request.count || (whole && before > 0)
+                },
                 |count, slot| {
                     older(
                         gateway,
@@ -711,7 +717,9 @@ fn first_bars(
                 note_answer(gateway, request, true);
                 return Ok(bars);
             }
-            Some(Ok(SubscriptionItem::Notice(notice))) if notice.is_error() => {
+            Some(Ok(SubscriptionItem::Notice(notice)))
+                if notice.is_error() && notice.code != OTHER_SERIES =>
+            {
                 return Err(gateway.meter.refused(notice.code, notice.message));
             }
             Some(Ok(_)) => {}
@@ -828,7 +836,9 @@ fn keep(
                             live.put(update);
                         }
                     }
-                    Some(Ok(SubscriptionItem::Notice(n))) if n.is_error() => {
+                    Some(Ok(SubscriptionItem::Notice(n)))
+                        if n.is_error() && n.code != OTHER_SERIES =>
+                    {
                         meter.refused(n.code, n.message);
                         break;
                     }
@@ -914,7 +924,10 @@ fn blank_end_history(
         &window,
         now,
         |urgency| turn(gateway, request, Kind::History, urgency),
-        |rows| rows.partition_point(visible) >= request.count,
+        |rows, whole| {
+            let before = rows.partition_point(visible);
+            before >= request.count || (whole && before > 0)
+        },
         |count, _slot| {
             let (page, _guard) = gateway.dispatch(Kind::History, |client| {
                 client

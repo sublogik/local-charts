@@ -34,6 +34,9 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(120);
 /// Requests that wait longer count as one class more urgent, and again after as long, so nothing
 /// waits for ever behind what keeps arriving.
 const AGES_AFTER: Duration = Duration::from_secs(5);
+/// Charts that keep coming use up the whole rate, which would leave a page behind for ever. After
+/// this long they wait for it, less than half a second.
+const OVERDUE: Duration = Duration::from_secs(30);
 /// This many different markets in a row without an answer is Interactive Brokers falling behind.
 /// Fewer can be stocks that never answer for the years before they were listed.
 const SILENT_MARKETS: usize = 3;
@@ -163,25 +166,60 @@ impl History {
             .retain(|(_, _, _, at)| now.duration_since(*at) < CONTRACT_WINDOW);
         // A contract at its own limit steps aside for the others.
         let mut next: Option<&Waiting> = None;
+        let mut chart: Option<&Waiting> = None;
         let mut soonest = CONTRACT_WINDOW;
         for waiting in &self.waiting {
             let wait = self.contract_wait(waiting, now);
             if !wait.is_zero() {
                 soonest = soonest.min(wait);
-            } else if next.is_none_or(|best| waiting.rank(now) < best.rank(now)) {
+                continue;
+            }
+            let goes_before = |best: &Option<&Waiting>| {
+                best.is_none_or(|best| waiting.rank(now) < best.rank(now))
+            };
+            if goes_before(&next) {
                 next = Some(waiting);
             }
+            if waiting.urgency == Urgency::Shown && goes_before(&chart) {
+                chart = Some(waiting);
+            }
         }
-        let Some(next) = next else {
+        let Some(mut next) = next else {
             return Err(soonest);
         };
-        let first = next.rank(now) == Urgency::Shown as u32;
+        // A page that waited long is first in line, but what is kept for charts stays theirs. One
+        // that is overdue keeps them from the rest of the burst until its own send is earned.
+        if let Err(held) = self.room(next, limit, now)
+            && let Some(chart) = chart
+            && (held.is_none() || now.saturating_duration_since(next.since) < OVERDUE)
+        {
+            next = chart;
+        }
         if next.id != id {
             return Err(soonest);
         }
+        if let Err(wait) = self.room(next, limit, now) {
+            return Err(wait.map_or(soonest, |wait| wait.min(soonest)));
+        }
+        let sent = (next.ticker.clone(), next.length, next.end, now);
+        self.recent.push(sent);
+        self.refilled = Some(self.refilled.unwrap_or(now).max(now) + self.spacing);
+        self.open += 1;
+        self.leave(id);
+        Ok(())
+    }
+
+    /// Whether `ask` may be sent now, by the rate and the open requests. Otherwise how long until
+    /// the rate lets it, or `None` when another must be answered first.
+    fn room(&self, ask: &Waiting, limit: usize, now: Instant) -> Result<(), Option<Duration>> {
+        // Not its rank: waiting long only moves it up.
+        let shown = ask.urgency == Urgency::Shown;
+        if self.open >= limit.saturating_sub(if shown { 0 } else { OPEN_RESERVED }) {
+            return Err(None);
+        }
         let burst = if self.spacing > SPACING {
             1
-        } else if first {
+        } else if shown {
             BURST
         } else {
             BURST - RESERVED
@@ -191,18 +229,11 @@ impl History {
                 .saturating_duration_since(now)
                 .saturating_sub(self.spacing * (burst - 1))
         });
-        if !wait.is_zero() {
-            return Err(soonest.min(wait));
+        if wait.is_zero() {
+            Ok(())
+        } else {
+            Err(Some(wait))
         }
-        if self.open >= limit.saturating_sub(if first { 0 } else { OPEN_RESERVED }) {
-            return Err(soonest);
-        }
-        let sent = (next.ticker.clone(), next.length, next.end, now);
-        self.recent.push(sent);
-        self.refilled = Some(self.refilled.unwrap_or(now).max(now) + self.spacing);
-        self.open += 1;
-        self.leave(id);
-        Ok(())
     }
 
     /// How long `ask` waits for earlier requests of its own contract. Several timeframes of one
@@ -664,6 +695,34 @@ mod tests {
         // Every stream that is kept leaves room for the least urgent page.
         pace.open = kept_limit(0);
         assert!(turn(&mut pace, Urgency::Background));
+    }
+
+    #[test]
+    fn waiting_long_moves_a_page_up_but_not_into_what_is_kept_for_charts() {
+        let mut pace = History::default();
+        let start = Instant::now();
+        pace.open = OPEN - OPEN_RESERVED;
+        let page = pace.join(ask("OLD", DAILY, Some(1)), Urgency::Older, start);
+        let later = start + Duration::from_secs(40);
+        assert!(pace.turn(page, OPEN, later).is_err());
+        // The page stays first in line, but the chart does not wait for it.
+        let chart = pace.join(ask("NEW", DAILY, None), Urgency::Shown, later);
+        assert!(pace.turn(page, OPEN, later).is_err());
+        pace.turn(chart, OPEN, later).unwrap();
+        // With room for it, it goes before a chart that came after it.
+        pace.open = 10;
+        let next = pace.join(ask("NEXT", DAILY, None), Urgency::Shown, later);
+        assert!(pace.turn(next, OPEN, later).is_err());
+        pace.turn(page, OPEN, later).unwrap();
+
+        // Sends of the burst are kept for charts in the same way.
+        let mut pace = History::default();
+        let page = pace.join(ask("OLD", DAILY, Some(1)), Urgency::Older, start);
+        let later = start + Duration::from_secs(20);
+        pace.refilled = Some(later + SPACING * (BURST - RESERVED));
+        assert!(pace.turn(page, OPEN, later).is_err());
+        let chart = pace.join(ask("NEW", DAILY, None), Urgency::Shown, later);
+        pace.turn(chart, OPEN, later).unwrap();
     }
 
     #[test]

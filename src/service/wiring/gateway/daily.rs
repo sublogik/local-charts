@@ -30,12 +30,11 @@ enum End {
 struct Page {
     arrived: Instant,
     count: usize,
-    /// The first moment asked for, where that is known.
-    from_ms: Option<i64>,
     rows: Vec<Bar>,
 }
 
-/// A read that failed. It says nothing to a reader who asks for less.
+/// A read that failed. When that can be for its length, it says nothing to a reader who asks for
+/// less.
 struct Failed {
     at: Instant,
     count: usize,
@@ -47,6 +46,39 @@ struct Answer {
     page: Option<Page>,
     /// The last failure of a longer read than `page`, or since it.
     failed: Option<Failed>,
+    began: Began,
+}
+
+/// Where the market's days begin, as far as reads told.
+#[derive(Default)]
+struct Began {
+    /// The latest first day asked for, of the reads that came with the earliest bar so far.
+    asked: Option<(i64, i64)>,
+    /// The market's first bar.
+    known: Option<i64>,
+}
+
+/// How much further back a second read must have reached to show that nothing is there. A market can
+/// have been halted on the first day one read asked for.
+const FURTHER_BACK: i64 = 365 * DAY;
+
+impl Began {
+    /// Takes in a read that asked for the days from `from` on and came with `first`.
+    fn learn(&mut self, from: i64, first: i64) {
+        self.asked = Some(match self.asked {
+            Some((_, earliest)) if earliest < first => return,
+            Some((other, earliest)) if earliest == first => {
+                if (other - from).abs() >= FURTHER_BACK {
+                    self.known = Some(first);
+                }
+                (other.max(from), first)
+            }
+            _ => {
+                self.known = None;
+                (from, first)
+            }
+        });
+    }
 }
 
 /// One who waits for a slot's page or reads it.
@@ -109,20 +141,6 @@ impl Slot {
     }
 }
 
-/// Longer than any market stays shut.
-const LONGEST_SHUT: i64 = 30 * DAY;
-
-impl Page {
-    /// Whether the market has no bars before the first: it comes much later than the first day
-    /// asked for. How many bars came does not tell: a market can have been halted for a year.
-    fn reaches_the_start(&self, grid: Grid) -> bool {
-        let first = self.rows.first().and_then(|bar| bar.stamp.open_ms(grid));
-        first
-            .zip(self.from_ms)
-            .is_some_and(|(first, from)| first - from > LONGEST_SHUT)
-    }
-}
-
 /// How many of the newest days hold the `count` before `before_ms`, when one read ending now can
 /// serve them: a chart's older days are then the ones its studies read anyway. `None` for a moment
 /// inside a session, whose own day must stop there, and for one so long ago that the read would be
@@ -151,8 +169,17 @@ pub(super) fn count_from_now(
         days + 2
     })
     .ok()?;
-    (since <= count && since + count <= MAX_STORED).then_some(since + count)
+    let days = since + count;
+    // A read of few days is as long as five sessions a week, but for one of its own holidays. This
+    // one ends at another date than it was meant for, so they are counted here.
+    let total = if days <= super::bars::FEW_DAYS {
+        days + days / 10
+    } else {
+        days
+    };
+    (since <= count && total <= MAX_STORED).then_some(total)
 }
+
 impl Default for Slot {
     fn default() -> Self {
         Self {
@@ -202,12 +229,14 @@ impl Pages {
     /// A continuous reader estimates a wider window to reach a date in
     /// the past. If the cache already holds enough *traded* bars at that
     /// date, a weekend or other gap must not trigger a second wire read.
+    /// `covers` says so of a page, and is told whether it begins where
+    /// the market does.
     pub(super) fn load<T>(
         &self,
         request: &BarsRequest<'_>,
         now: i64,
         reserve: impl Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
-        covers: impl FnOnce(&[Bar]) -> bool,
+        covers: impl Fn(&[Bar], bool) -> bool,
         fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
     ) -> Result<Vec<Bar>, Error> {
         let BarsRequest {
@@ -261,12 +290,15 @@ impl Pages {
         let came = Instant::now();
         let _reading = slot.join(count);
         let mut answer = lock(&slot.answer);
+        let first = |rows: &[Bar]| rows.first().and_then(|bar| bar.stamp.open_ms(grid));
         if let Some(page) = &answer.page
             && page.arrived.elapsed() < ttl
             && (page.count >= count
                 || page.rows.len() >= count
-                || (length == Timeframe::DAY_1 && page.reaches_the_start(grid))
-                || covers(&page.rows))
+                || covers(
+                    &page.rows,
+                    answer.began.known.is_some() && answer.began.known == first(&page.rows),
+                ))
         {
             let bars = &page.rows;
             let len =
@@ -274,7 +306,7 @@ impl Pages {
             return Ok(bars[len.saturating_sub(count)..len].to_vec());
         }
         if let Some(failed) = &answer.failed
-            && count >= failed.count
+            && (count >= failed.count || !failed.reason.is_for_its_length())
             && (failed.at >= came || failed.at.elapsed() < Duration::from_secs(3))
         {
             return Err(failed.reason.clone());
@@ -323,12 +355,17 @@ impl Pages {
                 .all(|p| p[0].stamp.open_ms(grid) < p[1].stamp.open_ms(grid))
         {
             slot.held.store(rows.len(), Ordering::Relaxed);
+            if length == Timeframe::DAY_1
+                && let Some(first) = first(&rows)
+            {
+                let back = super::bars::days_back(requested, feed);
+                answer
+                    .began
+                    .learn(end.saturating_sub(back.saturating_mul(DAY)), first);
+            }
             answer.page = Some(Page {
                 arrived: Instant::now(),
                 count: requested,
-                from_ms: (length == Timeframe::DAY_1).then(|| {
-                    end.saturating_sub(super::bars::days_back(requested, feed).saturating_mul(DAY))
-                }),
                 rows: rows.clone(),
             });
             drop(answer);
@@ -366,7 +403,7 @@ mod tests {
                 },
                 now,
                 |_| Ok(()),
-                |_| false,
+                |_, whole| whole,
                 |_, ()| fetch(),
             )
         }
@@ -457,7 +494,7 @@ mod tests {
                             );
                             Ok(())
                         },
-                        |_| false,
+                        |_, whole| whole,
                         |count, ()| {
                             assert_eq!(count, 180);
                             Ok(series())
@@ -474,7 +511,7 @@ mod tests {
                     },
                     end,
                     |_| -> Result<(), Error> { panic!("second pacing slot") },
-                    |_| false,
+                    |_, whole| whole,
                     |_, ()| panic!("second history read"),
                 )
                 .unwrap();
@@ -555,10 +592,32 @@ mod tests {
             pages.read("NEW", end, 1_000, end, listed).unwrap().len(),
             200
         );
-        let more = pages
-            .read("NEW", end, 5_000, end, || panic!("asked again"))
-            .unwrap();
-        assert_eq!(more.len(), 200);
+        // One read that reaches further back shows that nothing is there.
+        let asked = Cell::new(0);
+        for count in [5_000, 6_000, 8_000] {
+            let more = pages.read("NEW", end, count, end, || {
+                asked.set(asked.get() + 1);
+                listed()
+            });
+            assert_eq!(more.unwrap().len(), 200);
+        }
+        assert_eq!(asked.get(), 1);
+        // A page that holds nothing for its reader is not the answer, wherever it begins.
+        let request = BarsRequest {
+            ticker: "NEW",
+            feed: BarFeed::Regular,
+            length: Timeframe::DAY_1,
+            before_ms: Some(end),
+            count: 7_000,
+        };
+        let asked = Cell::new(false);
+        let before = |_: &[Bar], _: bool| false;
+        let read = |_, ()| {
+            asked.set(true);
+            listed()
+        };
+        pages.load(&request, end, |_| Ok(()), before, read).unwrap();
+        assert!(asked.get());
         // Fewer bars than asked for, from where they were asked: a market halted for a year.
         let halted = || {
             let mut rows = days(18_550, 18_800);
@@ -620,7 +679,7 @@ mod tests {
                         once(queued);
                         Ok(())
                     },
-                    |_| false,
+                    |_, whole| whole,
                     |count, ()| {
                         once(!queued);
                         answer(count)
@@ -632,7 +691,7 @@ mod tests {
                 &request(more),
                 end,
                 |_| Ok(()),
-                |_| false,
+                |_, whole| whole,
                 |count, ()| answer(count),
             );
             [first.join().unwrap().is_ok(), second.is_ok()]
@@ -643,7 +702,7 @@ mod tests {
                 &request(2_000),
                 end,
                 |_| Ok(()),
-                |_| false,
+                |_, whole| whole,
                 |count, ()| answer(count),
             )
             .unwrap();
@@ -666,6 +725,65 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_that_is_not_for_the_length_answers_every_reader() {
+        let pages = Pages::default();
+        let refused = || {
+            Err(Error::Refused {
+                code: 162,
+                message: "Trading TWS session is connected from a different IP address".into(),
+            })
+        };
+        let end = DAY * 20_001;
+        let asked = Cell::new(0);
+        for count in [6_000, 1_000, 250] {
+            let answer = pages.read("AAA", end, count, end, || {
+                asked.set(asked.get() + 1);
+                refused()
+            });
+            assert_eq!(answer, refused());
+        }
+        assert_eq!(asked.get(), 1);
+    }
+
+    #[test]
+    fn a_halt_over_the_first_day_asked_for_is_not_the_listing() {
+        let pages = Pages::default();
+        let end = DAY * 20_001;
+        // A thousand days are asked for from day 18,541 on, inside the halt.
+        let read = pages.read("HALT", end, 1_000, end, || Ok(days(18_700, 20_000)));
+        assert_eq!(read.unwrap().len(), 1_000);
+        let longer = pages.read("HALT", end, 5_000, end, || {
+            let mut rows = days(16_000, 18_000);
+            rows.extend(days(18_700, 20_000));
+            Ok(rows)
+        });
+        assert_eq!(longer.unwrap().len(), 2_001 + 1_301);
+        // Two reads that both begin inside it are no proof when they begin close together.
+        let mut began = Began::default();
+        began.learn(18_541 * DAY, 18_700 * DAY);
+        began.learn(18_441 * DAY, 18_700 * DAY);
+        assert_eq!(began.known, None);
+    }
+
+    #[test]
+    fn days_before_a_past_date_are_all_there_in_a_read_that_ends_now() {
+        use local_charts_market_core::market::session::{self, is_trading_day};
+        let today = 20_816;
+        let now = session::open_ms(today) + 3_600_000;
+        for count in [60, 200, 300, 500, 750, 1_000, 1_017, 1_100, 1_900, 2_100] {
+            for back in 1..400 {
+                let date = today - back;
+                let window =
+                    count_from_now(Grid::UsEquities, BarFeed::Regular, date * DAY, count, now);
+                let Some(window) = window else { continue };
+                let from = today - super::super::bars::days_back(window, BarFeed::Regular);
+                let held = (from..date).filter(|day| is_trading_day(*day)).count();
+                assert!(held >= count, "{count} days {back} back: {held}");
+            }
+        }
+    }
+
+    #[test]
     fn older_days_come_from_todays_read_unless_the_moment_cuts_a_session() {
         use local_charts_market_core::market::session;
         let grid = Grid::UsEquities;
@@ -676,7 +794,8 @@ mod tests {
         // A chart asks for what is before its oldest day.
         let hundred_days_ago = (wednesday - 100) * DAY;
         let total = count(hundred_days_ago).unwrap();
-        assert!((1_070..1_085).contains(&total), "{total}");
+        // With the holidays there can be.
+        assert!((1_170..1_195).contains(&total), "{total}");
         assert!(count(session::close_ms(wednesday - 1)).is_some());
         // A replay cut inside yesterday's session must not see how it ended.
         assert_eq!(count(session::close_ms(wednesday - 1) - 1), None);
@@ -717,7 +836,7 @@ mod tests {
                             });
                             Ok(())
                         },
-                        |_| false,
+                        |_, whole| whole,
                         |_, ()| Ok(series()),
                     )
                 })

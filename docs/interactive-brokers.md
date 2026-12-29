@@ -249,7 +249,8 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   and passed to the threads it starts). Sparklines have three workers of their own, so a long
   watchlist does not hold up older candles before they reach the queue.
   Four sends of the burst and four open requests are only for the first group. A request moves up a
-  group for every five seconds it waits, so none waits for ever. A daily read that several want is as
+  group for every five seconds it waits, without a right to what is kept for charts. After 30 seconds
+  charts leave it the next regular send, so none waits for ever. A daily read that several want is as
   urgent as the most urgent of them.
 - **Slowing down.** A pacing refusal (162 with that reason, too many open history requests, or 100)
   stops history for 15 seconds, and 100 stops everything else as long. IBKR
@@ -262,21 +263,25 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 - **Long pages.** A study's daily history is one request for all its days (up to 8,000), and a page of
   older candles holds 5,000 (4,000 in the regular session, where a year of half hours holds little
   more). Weeks and months keep pages of 1,000, which are decades of days. Whole days are asked with
-  some to spare, so short pages asked for most days twice. The spare covers half days: a page that
-  comes back short reads as the start of the history. An exchange with a shorter session than New
-  York's is asked for more days and keeps pages of 2,000. IBKR can take very long over the years
-  before a stock was listed, or never answer for them. A long page the day feed does not answer
-  while the connection stays, or refuses for its length, is therefore read in steps of 2,000 for the
-  next ten minutes, and a chart then asks for 1,000 candles. Nothing else is asked again: a page that
-  failed costs one more request at the most (`ibkr::klines` decides it, nobody else).
+  some to spare, so short pages asked for most days twice. The spare covers half days: a page of
+  2,000 or fewer that comes back short reads as the start of the history. A longer page of minutes
+  that comes back short is first followed by steps of 2,000 until one of them is short too, because
+  some markets trade less than their session. An exchange with a shorter session than New York's is
+  asked for more days and keeps pages of 2,000.
+- **Pages that fail.** IBKR can take very long over the years before a stock was listed, or never
+  answer for them. When the day feed does not answer a page while the connection stays, or refuses it
+  for its length, the series is read in steps of 2,000 for the next ten minutes, and a chart then asks
+  for 1,000 candles. Nothing else is asked again: a page that failed costs one more request at the
+  most (`ibkr::klines` decides it, nobody else).
 - **Shared days** (`gateway::daily`). A chart's older days, its studies and the first weekly or monthly
   candles are cut from one read ending now when it reaches far enough. A moment inside a session
   (bar replay) keeps a read of its own, which stops there. Pages of up to 8,192 bars are kept for
   30 seconds, or three minutes for older history, and all of them together never hold more than
-  262,144 bars (16 MB). Larger responses still reach the caller. A market whose first bar comes over a
-  month after the first day asked for is not asked for more. A failure answers only readers that
-  want at least as much: a short read that was made longer for another reader and then not answered
-  is made again as its own length.
+  262,144 bars (16 MB). Larger responses still reach the caller. A market is asked for no more once
+  two reads that begin at least a year apart came with the same first bar. A failure that can be for
+  the length of a read answers only readers that want at least as much, any other answers them all.
+  A short read that was made longer for another reader and then not answered is made again at its own
+  length.
 - While prices load, a chart can paint a labelled preview from the last successful load.
   Its key includes host, port, contract, session and interval. Up to 64 previews stay in
   memory. **Keep chart previews on this device** also writes them to the local candle cache

@@ -1034,6 +1034,101 @@ fn one_failed_page_costs_at_most_one_more_request() {
     }
 }
 
+/// Bars of `minutes` that end right before `OPEN`, in pages of `sizes`, newest page first.
+fn pages_back(rig: &Rig, minutes: i64, sizes: &[usize]) {
+    let mut end = OPEN;
+    for size in sizes {
+        end -= *size as i64 * minutes * MINUTE;
+        rig.gateway.answer_bars(minute_bars(end, minutes, *size));
+    }
+}
+
+#[test]
+fn a_long_page_that_comes_back_short_is_not_the_start_until_nothing_is_older() {
+    let read = |id: &str, count, sizes: &[usize], then: &[usize]| {
+        let rig = Rig::new();
+        pages_back(&rig, 5, sizes);
+        if !then.is_empty() {
+            rig.gateway.fail_bars(Error::TimedOut);
+            pages_back(&rig, 5, then);
+        }
+        rig.gateway.answer_bars(Vec::new());
+        let market = symbol(id);
+        let request = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, count);
+        let rows = venue(&rig).fetch_candles(&request).unwrap();
+        assert!(
+            rows.windows(2)
+                .all(|two| two[0].open_time < two[1].open_time)
+        );
+        (rows.len(), counts(&rig))
+    };
+    // A share with quiet minutes, listed inside the step that follows.
+    let thin = "000660@KRX.KRW.101";
+    assert_eq!(
+        read(thin, 5_000, &[3_100, 700], &[]),
+        (3_800, vec![4_000, 2_000])
+    );
+    // A liquid one costs nothing more.
+    assert_eq!(read(thin, 4_000, &[4_000], &[]), (4_000, vec![4_000]));
+    // Nothing older is ever answered: short pages find the start as they did before.
+    assert_eq!(
+        read(thin, 4_000, &[3_800], &[2_000, 1_800]),
+        (3_800, vec![4_000, 2_000, 2_000, 2_000])
+    );
+}
+
+#[test]
+fn corn_which_trades_less_than_its_page_is_counted_by_is_read_all_the_way() {
+    let rig = Rig::new();
+    let sizes = [3_587, 2_000, 3_587, 2_000];
+    pages_back(&rig, 5, &sizes);
+    let market = symbol("ZCH7@CBOT.USD.FUT.101");
+    let request = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 11_000);
+    let rows = venue(&rig).fetch_candles(&request).unwrap();
+    assert_eq!(counts(&rig), [4_000, 2_000, 4_000, 2_000]);
+    // The bars here also fill the hours it is shut, which the chart leaves out.
+    let mut end = OPEN;
+    for size in sizes {
+        let start = end - size as i64 * 5 * MINUTE;
+        let held = rows
+            .iter()
+            .filter(|row| (start..end).contains(&row.open_time));
+        assert!(held.count() > size / 2);
+        end = start;
+    }
+}
+
+#[test]
+fn a_later_page_that_is_not_answered_makes_the_next_attempts_short() {
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    let half_hours = Timeframe::MINUTE_30;
+    let market = symbol("000660@KRX.KRW.101");
+    pages_back(&rig, 30, &[4_000]);
+    rig.gateway.fail_bars(Error::TimedOut);
+    let page = CandleRequest::between(&market, half_hours, 0, OPEN, 5_000);
+    assert!(ibkr.fetch_candles(&page).is_err());
+    assert_eq!(counts(&rig), [4_000, 1_000]);
+    assert!(ibkr.answers_short_pages(&market, half_hours));
+    // One short page that does not answer changes nothing by itself.
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    rig.gateway.fail_bars(Error::TimedOut);
+    let page = CandleRequest::between(&market, half_hours, 0, OPEN, 1_000);
+    assert!(ibkr.fetch_candles(&page).is_err());
+    assert!(!ibkr.answers_short_pages(&market, half_hours));
+}
+
+#[test]
+fn a_session_shorter_than_new_yorks_is_read_in_pages_a_year_of_it_fills() {
+    let rig = Rig::new();
+    pages_back(&rig, 30, &[2_000, 2_000, 1_000]);
+    let market = symbol("2330@TWSE.TWD.101");
+    let page = CandleRequest::between(&market, Timeframe::MINUTE_30, 0, OPEN, 5_000);
+    assert_eq!(venue(&rig).fetch_candles(&page).unwrap().len(), 5_000);
+    assert_eq!(counts(&rig), [2_000, 2_000, 1_000]);
+}
+
 #[test]
 fn a_night_that_does_not_answer_has_no_shorter_day_read_in_its_place() {
     let rig = Rig::new();

@@ -16,6 +16,7 @@ use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::history;
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
@@ -50,6 +51,8 @@ const DAY_MS: i64 = 86_400_000;
 struct Session<'a, const PAGE: usize> {
     venue: &'a Ibkr,
     hours: SessionMode,
+    /// How many base candles are wanted in all, over however many pages.
+    whole: usize,
 }
 
 impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
@@ -72,6 +75,10 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
     /// Interactive Brokers can take very long over the years before a stock was listed, or never
     /// answer for them. Shorter pages still get what there is. This is the one place that asks
     /// again: a page that failed costs one more request, unless that one is answered.
+    ///
+    /// A long page of a market that trades less than its session, or not every minute, can come
+    /// back short with years before it. It goes on in steps, whose spare days are a larger part of
+    /// them, until one is short as well. It may so hold more than `limit`.
     fn page(
         &self,
         id: &str,
@@ -83,8 +90,21 @@ impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
         let splits = PAGE != MOST_CANDLES && limit > STEP;
         let now = self.venue.clock.now_ms();
         if !splits || !self.venue.reads_in_steps(id, base, now) {
-            match self.read(id, base, limit, before) {
-                Err(Failure::Length(_)) if splits => self.venue.read_in_steps(id, base, now),
+            let read = self.read(id, base, limit, before);
+            let answer = match read {
+                Ok(held) if splits && base.is_intraday() => self.reach_back(id, base, limit, held),
+                answer => answer,
+            };
+            match answer {
+                Err(Failure::Length(error)) if PAGE != MOST_CANDLES => {
+                    // Also for a page that is short itself: the next attempt would come here again.
+                    if self.whole > history::PAGE {
+                        self.venue.read_in_steps(id, base, now);
+                    }
+                    if !splits {
+                        return Err(error);
+                    }
+                }
                 answer => return answer.map_err(Failure::into_error),
             }
         }
@@ -121,6 +141,28 @@ impl From<ProviderError> for Failure {
 }
 
 impl<const PAGE: usize> Session<'_, PAGE> {
+    /// `held` and what is before it, up to `limit` or a step that comes back short.
+    fn reach_back(
+        &self,
+        id: &str,
+        base: Timeframe,
+        limit: usize,
+        mut held: Vec<Kline>,
+    ) -> Result<Vec<Kline>, Failure> {
+        while held.len() < limit
+            && let Some(first) = held.first().map(|first| first.open_time)
+        {
+            let mut step = self.read(id, base, STEP, Some(first))?;
+            let short = step.len() < STEP;
+            step.append(&mut held);
+            held = step;
+            if short {
+                break;
+            }
+        }
+        Ok(held)
+    }
+
     /// A page as one request, and one more for the nights of a day of all hours.
     fn read(
         &self,
@@ -312,22 +354,26 @@ impl CandleSource for Ibkr {
             // IBKR only accepts a window ending now on CONTFUT. Fetch that
             // window once, rather than re-reading it for each earlier page.
             return kline_endpoint::candles(
-                &Session::<MOST_CANDLES> { venue: self, hours },
+                &Session::<MOST_CANDLES> {
+                    venue: self,
+                    hours,
+                    whole: MOST_CANDLES,
+                },
                 now,
                 &request,
             );
         }
         let plan = market_plan(&symbol, request.timeframe)?;
-        let wanted = plan.base_count(request.span.count());
+        let whole = plan.base_count(request.span.count());
         // The newest of a day of all hours begins in the evening before it, which only the stream is
         // known to show.
         let streamed_day = hours == SessionMode::ExtendedDays
             && matches!(request.span, Span::Latest(_))
             && plan.base() == Timeframe::DAY_1;
-        if wanted > STEP && !streamed_day {
+        if whole > STEP && !streamed_day {
             let paged = CandleRequest {
                 span: match request.span {
-                    Span::Latest(max) if wanted > STREAMED => Span::Between {
+                    Span::Latest(max) if whole > STREAMED => Span::Between {
                         start_ms: 0,
                         end_ms: now + 1,
                         max,
@@ -347,33 +393,57 @@ impl CandleSource for Ibkr {
             });
             if plan.base() == Timeframe::DAY_1 {
                 return kline_endpoint::candles(
-                    &Session::<DAYS> { venue: self, hours },
+                    &Session::<DAYS> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
                     now,
                     &paged,
                 );
             }
             if short {
                 return kline_endpoint::candles(
-                    &Session::<STEP> { venue: self, hours },
+                    &Session::<STEP> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
                     now,
                     &paged,
                 );
             }
             return if hours.is_regular() || listing.is_some() {
                 kline_endpoint::candles(
-                    &Session::<REGULAR_SESSION> { venue: self, hours },
+                    &Session::<REGULAR_SESSION> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
                     now,
                     &paged,
                 )
             } else {
                 kline_endpoint::candles(
-                    &Session::<LONG_SESSION> { venue: self, hours },
+                    &Session::<LONG_SESSION> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
                     now,
                     &paged,
                 )
             };
         }
-        kline_endpoint::candles(&Session::<STEP> { venue: self, hours }, now, &request)
+        kline_endpoint::candles(
+            &Session::<STEP> {
+                venue: self,
+                hours,
+                whole,
+            },
+            now,
+            &request,
+        )
     }
 }
 

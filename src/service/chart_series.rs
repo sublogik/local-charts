@@ -238,16 +238,11 @@ pub(crate) fn older(
     end: i64,
     count: usize,
 ) -> Result<Vec<Kline>, ProviderError> {
-    let count = if market.source() == DataSource::Ibkr
-        && super::wiring::venues()
-            .ibkr
-            .answers_short_pages(market, timeframe)
-    {
-        count.min(history::PAGE)
-    } else {
-        count
+    let short = || {
+        let ibkr = &super::wiring::venues().ibkr;
+        ibkr.answers_short_pages(market, timeframe)
     };
-    older_from(market.source(), timeframe, count, |count| {
+    older_from(market.source(), timeframe, count, short, |count| {
         super::fetch_candles(&CandleRequest::between(market, timeframe, 0, end, count))
     })
 }
@@ -256,10 +251,11 @@ fn older_from(
     source: DataSource,
     timeframe: Timeframe,
     count: usize,
+    short: impl Fn() -> bool,
     read: impl Fn(usize) -> Result<Vec<Kline>, ProviderError>,
 ) -> Result<Vec<Kline>, ProviderError> {
     let long = timeframe.nominal_ms() > Timeframe::DAY_1.nominal_ms();
-    read(if source == DataSource::Ibkr && long {
+    read(if source == DataSource::Ibkr && (long || short()) {
         count.min(history::PAGE)
     } else {
         count
@@ -329,17 +325,35 @@ mod tests {
     fn a_page_that_fails_is_asked_for_once_here_and_weeks_are_short_pages() {
         let asked = |source, timeframe, kind: Option<ErrorKind>| {
             let counts = std::cell::RefCell::new(Vec::new());
-            let _ = older_from(source, timeframe, 5_000, |count| {
-                counts.borrow_mut().push(count);
-                match &kind {
-                    Some(kind) => Err(ProviderError::new(source, kind.clone())),
-                    None => Ok(Vec::new()),
-                }
-            });
+            let _ = older_from(
+                source,
+                timeframe,
+                5_000,
+                || false,
+                |count| {
+                    counts.borrow_mut().push(count);
+                    match &kind {
+                        Some(kind) => Err(ProviderError::new(source, kind.clone())),
+                        None => Ok(Vec::new()),
+                    }
+                },
+            );
             counts.into_inner()
         };
         let (ibkr, day) = (DataSource::Ibkr, Timeframe::DAY_1);
         assert_eq!(asked(ibkr, day, None), [5_000]);
+        // Its venue found that long pages of this series are not answered.
+        let short = older_from(
+            ibkr,
+            day,
+            5_000,
+            || true,
+            |count| {
+                assert_eq!(count, 1_000);
+                Ok(Vec::new())
+            },
+        );
+        assert!(short.is_ok());
         // Whether a shorter one is worth asking for is the venue's to decide.
         for kind in [
             ErrorKind::Interrupted,

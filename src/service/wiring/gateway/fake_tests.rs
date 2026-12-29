@@ -1985,6 +1985,39 @@ fn a_long_read_of_days_that_is_never_answered_costs_one_shorter_request() {
     );
 }
 
+/// The program names the series it answers with and then sends its bars.
+#[test]
+fn a_notice_about_the_series_of_a_crypto_market_does_not_end_its_request() {
+    use local_charts_market_core::market::ibkr_listing::{Kind, Listing};
+    let (fake, gateway) = rig();
+    fake.options().update_every = Duration::from_millis(50);
+    let found = gateway.search("BTC").unwrap();
+    let btc = found.iter().find(|s| s.kind == Kind::Crypto).unwrap();
+    let id = Listing::id_for(
+        btc.kind,
+        &btc.ticker,
+        &btc.exchange,
+        &btc.currency,
+        btc.con_id,
+    );
+    let id = id.unwrap();
+    for length in [Timeframe::MINUTE_5, Timeframe::DAY_1] {
+        let page = gateway.bars(&BarsRequest {
+            before_ms: Some(MIDSESSION * 1_000 - 86_400_000),
+            ..newest(&id, length, 10)
+        });
+        assert!(page.unwrap().len() >= 10, "{length:?}");
+    }
+    let stream = newest(&id, Timeframe::MINUTE_5, 10);
+    let first = gateway.bars(&stream).unwrap();
+    assert_eq!(gateway.bars(&stream).unwrap().len(), first.len());
+    let activity = gateway.activity();
+    assert_eq!(
+        (activity.live, activity.active_live, activity.refused),
+        (1, 1, 0)
+    );
+}
+
 /// Only the queue decides what is sent: a page under way when the connection is lost is not sent
 /// again on the next one by the client library.
 #[test]

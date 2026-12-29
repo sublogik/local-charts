@@ -714,7 +714,9 @@ pub fn submit_for_nights(job: impl FnOnce() + Send + 'static) {
 
 /// [`submit_for_market`] a request for the candles before the ones a chart holds.
 pub fn submit_for_older(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
-    LANES.of_older(source, symbol).submit(job);
+    LANES
+        .of_older(source, symbol)
+        .submit(move || with_urgency(Urgency::Older, job));
 }
 
 /// [`submit_for_market`] a request nobody is waiting for, such as a row's sparkline: it goes after
@@ -732,7 +734,9 @@ pub fn start_for_older<T: Send + 'static>(
     notify: Option<Notify>,
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Pending<T> {
-    LANES.of_older(source, symbol).start(notify, job)
+    LANES
+        .of_older(source, symbol)
+        .start(notify, move || with_urgency(Urgency::Older, job))
 }
 
 /// [`submit_for_market`] as [`WorkQueue::start`].
@@ -844,6 +848,19 @@ mod tests {
                 });
             });
         });
+    }
+
+    #[test]
+    fn older_candles_are_asked_for_as_such_whatever_worker_reads_them() {
+        for source in [DataSource::Formula, DataSource::Ibkr] {
+            let (said, heard) = mpsc::channel();
+            submit_for_older(source, "IBKR:AAPL/IBKR:MSFT", move || {
+                let _ = said.send(urgency());
+            });
+            assert_eq!(heard.recv_timeout(JOB_DEADLINE), Ok(Urgency::Older));
+            let started = start_for_older(source, "IBKR:AAPL/IBKR:MSFT", None, urgency);
+            assert_eq!(started.wait(), Some(Urgency::Older));
+        }
     }
 
     #[test]

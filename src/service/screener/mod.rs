@@ -270,6 +270,20 @@ impl Cache {
     }
 }
 
+/// Runs `work` on this thread and on as many more as make `workers`, each as urgent as this one.
+fn side_by_side(workers: usize, work: impl Fn() + Sync) {
+    let inherit = work_queue::pass_on_budget_leave();
+    std::thread::scope(|scope| {
+        for _ in 1..workers {
+            scope.spawn(|| {
+                inherit();
+                work();
+            });
+        }
+        work();
+    });
+}
+
 struct Run {
     screen: Screen,
     cache: Cache,
@@ -377,16 +391,7 @@ impl Run {
                 }
             }
         };
-        let inherit = work_queue::pass_on_budget_leave();
-        std::thread::scope(|scope| {
-            for _ in 1..workers {
-                scope.spawn(|| {
-                    inherit();
-                    consume();
-                });
-            }
-            consume();
-        });
+        side_by_side(workers, consume);
         // Only matches need older closes. Finish the basic results first so
         // deeper histories cannot keep other candidates off screen.
         let hits = lock(&self.updates).rows.len();

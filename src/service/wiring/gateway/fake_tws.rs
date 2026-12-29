@@ -1700,6 +1700,16 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     }
                     _ => history(stock, size, extended, end, window, now),
                 };
+                if stock.sec_type == "CRYPTO" && what.eq_ignore_ascii_case("TRADES") {
+                    // As the program does: the bars follow all the same.
+                    send_error(
+                        &writer,
+                        &shared,
+                        req_id,
+                        10_299,
+                        "Expected what to show is AGGTRADES, please use that instead of TRADES.",
+                    )?;
+                }
                 shared.note("sent-bars", bars.len().to_string());
                 let start = bars.first().map_or(end, |(_, candle)| candle.start);
                 let sent = bars.last().map_or(0, |(_, candle)| candle.start);
