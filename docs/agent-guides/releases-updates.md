@@ -30,8 +30,9 @@ out a test or a check.
 | Checks | Version and product name of program and installer, no path or name of this computer in the program, installer, source or notes, SHA-256 |
 | Publish | Only with `-Publish`: fast-forward push to the public `main`, a draft release, GitHub's SHA-256 of both files against ours, then public, then the publisher's own check and the announcement |
 
-The build runs beside the tests with 36 GB of free memory, and before them with less. The smoke test
-and the installer run as soon as the program is built.
+With 36 GB of free memory the release build starts together with the tests. With less it starts once
+the tests are compiled, and runs beside them. The smoke test and the installer run as soon as the
+program is built.
 
 The results are in `target/ship/releases/<version>-<key>/`: the installer, `SHA256SUMS.txt`, the
 release page, `release.json` with the time of each step, and `logs/`. A file that no longer matches

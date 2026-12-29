@@ -200,7 +200,8 @@ function Show-Failure($Step) {
     }
 }
 
-# Runs the steps, each as soon as those it waits for have passed. The first failure stops all.
+# Runs the steps, each as soon as those it waits for have passed and its `when` holds, or nothing
+# else is left running. The first failure stops all.
 function Invoke-Steps([object[]] $Steps) {
     $passed = [Collections.Generic.HashSet[string]]::new()
     $running = [Collections.Generic.List[object]]::new()
@@ -213,6 +214,7 @@ function Invoke-Steps([object[]] $Steps) {
         while ($waiting.Count + $running.Count) {
             foreach ($step in @($waiting)) {
                 if (@($step.after | Where-Object { -not $passed.Contains($_) }).Count) { continue }
+                if ($step.when -and $running.Count -and -not (& $step.when)) { continue }
                 $null = $waiting.Remove($step)
                 Start-Step $step
                 $running.Add($step)
@@ -402,20 +404,16 @@ try {
     # about 7 GB and the test build at about 17 GB; 12 GB stay free for everything else.
     $freeMemory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
     $together = $freeMemory -ge 36
-    if (-not $together) { Say ('{0:n0} GB of memory is free: the tests wait for the release build' -f $freeMemory) }
+    if (-not $together) { Say ('{0:n0} GB of memory is free: the release build starts once the tests are compiled' -f $freeMemory) }
+    $testsCompiled = {
+        if ($together) { return $true }
+        return [bool](Get-ChildItem -LiteralPath $logs -Filter 'tests*.log' | Select-String -Pattern 'Finished `test` profile' -List)
+    }
 
+    Remove-Item -Path (Join-Path $logs 'tests*.log') -ErrorAction SilentlyContinue
     Invoke-Steps @(
         @{
-            name = 'build'; after = @(); proven = [bool]$buildProof; environment = $clean
-            program = $pwsh; arguments = @('-NoProfile', '-File', (Join-Path $checkout 'Build-LocalCharts.ps1'), '-Share', '-Jobs', "$Jobs")
-            finish = {
-                Confirm-Checkout
-                Copy-Item -LiteralPath $built -Destination (Join-Path $results 'Local Charts.exe') -Force
-                return @{ files = @{ 'Local Charts.exe' = Get-Sha $built } }
-            }
-        },
-        @{
-            name = 'tests'; after = @(if (-not $together) { 'build' }); proven = [bool](Get-Proof 'tests'); environment = $testing
+            name = 'tests'; after = @(); proven = [bool](Get-Proof 'tests'); environment = $testing
             program = $tests.program; arguments = $tests.arguments
             finish = {
                 param($step)
@@ -427,6 +425,15 @@ try {
                 }
                 if (-not $count) { throw 'The test step ended without a passed test.' }
                 return @{ command = (Split-Path $tests.program -Leaf) + ' ' + (($tests.arguments | Split-Path -Leaf) -join ' '); passed_count = $count }
+            }
+        },
+        @{
+            name = 'build'; after = @(); when = $testsCompiled; proven = [bool]$buildProof; environment = $clean
+            program = $pwsh; arguments = @('-NoProfile', '-File', (Join-Path $checkout 'Build-LocalCharts.ps1'), '-Share', '-Jobs', "$Jobs")
+            finish = {
+                Confirm-Checkout
+                Copy-Item -LiteralPath $built -Destination (Join-Path $results 'Local Charts.exe') -Force
+                return @{ files = @{ 'Local Charts.exe' = Get-Sha $built } }
             }
         },
         @{
