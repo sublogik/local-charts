@@ -276,7 +276,7 @@ pub fn show(ui: &mut Ui, input: &ToolbarInput) -> Vec<ToolbarAction> {
             }
         },
     );
-    // The layout name is the first item dropped from a narrow toolbar.
+    // A toolbar embedded below the window minimum can lack the layout button.
     // Keep the same popup ID and rows when the keyboard opens it without
     // a visible button. The anchor is hover-only so it takes no clicks.
     if !has_layout_button && (input.open_layout_menu || egui::Popup::is_any_open(ui.ctx())) {
@@ -353,6 +353,10 @@ fn stock_feed_menu(
 }
 
 fn left_items(input: &ToolbarInput) -> Vec<Item> {
+    chart_items(input, crate::paths::PERSONAL)
+}
+
+fn chart_items(input: &ToolbarInput, personal: bool) -> Vec<Item> {
     let mut items = Vec::new();
     // The market on the chart, as its exchange names it; a click searches for another.
     let mut symbol = Button::new("symbol", shortcut::SYMBOL_SEARCH.hint(tr!("Search symbol")))
@@ -361,6 +365,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
         .on_click(ToolbarAction::OpenSymbolSearch);
     symbol.weight = BOLD;
     symbol.keep_label = true;
+    symbol.shorten = true;
     symbol.access = Some(match input.symbol {
         Some(symbol) => tr!("Symbol: {symbol}. Search for another", symbol = symbol),
         None => tr!("Search symbol").to_owned(),
@@ -371,6 +376,8 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
             Button::new("stock-feed", tr!("Market Data")).label(chart.source.watchlist_slug());
         feed.chevron = true;
         feed.keep_label = true;
+        feed.shorten = true;
+        feed.access = Some(chart.source.display_name().to_owned());
         feed.menu = Some(Menu::StockFeed);
         items.push(Item::Button(feed));
     }
@@ -408,7 +415,7 @@ fn left_items(input: &ToolbarInput) -> Vec<Item> {
             .enabled(input.chart.is_some_and(|chart| chart.indicators))
             .on_click(ToolbarAction::OpenIndicators),
     ));
-    if crate::paths::PERSONAL {
+    if personal {
         items.push(Item::Button(
             Button::new("study-templates", tr!("Indicator templates"))
                 .icon(Icon::Layers)
@@ -513,6 +520,7 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     layout.label = Some(input.layout_name.to_owned());
     layout.suffix = input.unsaved.then(|| tr!("(unsaved)").to_owned());
     layout.chevron = true;
+    layout.shorten = true;
     layout.menu = Some(Menu::Layout);
     layout.access = Some(tr!("Layout: {help}", help = help));
 
@@ -553,8 +561,6 @@ fn right_items(input: &ToolbarInput) -> Vec<Item> {
     } else {
         tr!("Show Market Flow")
     };
-    // The bar drops its right run from the front: the grid menu, the only way to the link
-    // switches, stands behind the layout name so a narrow window keeps it.
     vec![
         Item::Button(layout),
         Item::Button(presets),
@@ -1438,22 +1444,109 @@ mod tests {
 
     /// The grid menu is the only way to the link switches.
     #[test]
-    fn the_grid_button_survives_the_narrowest_window() {
+    fn the_chart_controls_survive_the_narrowest_window() {
         let layouts = Vec::<(u64, String)>::new();
-        let input = input(&layouts, true);
-        for width in [1400.0, 960.0] {
-            let ctx = egui::Context::default();
-            let mut menus = Vec::new();
-            run(&ctx, screen(width), |ui| {
-                let (left, right) = (left_items(&input), right_items(&input));
-                let (_, buttons) = bar::geometry(ui, &left, &right, width);
-                menus = buttons
-                    .into_iter()
-                    .filter_map(|button| button.menu)
-                    .collect();
-            });
-            assert!(menus.contains(&Menu::Grid), "gone at {width}");
+        for personal in [false, true] {
+            for (width, symbol, stock) in [
+                (1400.0, "BTCUSDT", false),
+                (960.0, "BTCUSDT", false),
+                (960.0, "AAPL", true),
+                (960.0, "A long market name with several words", true),
+            ] {
+                let mut input = input(&layouts, true);
+                input.symbol = Some(symbol);
+                if stock {
+                    let chart = input.chart.as_mut().unwrap();
+                    chart.stock_feed = true;
+                    chart.source = DataSource::Ibkr;
+                    input.layout_name = "A layout with a very long name";
+                    input.unsaved = true;
+                    input.timeframe = Timeframe::parse("1440m").unwrap();
+                    input.favorites = &Timeframe::PRESETS;
+                }
+                let ctx = egui::Context::default();
+                let mut menus = Vec::new();
+                let mut settings = false;
+                run(&ctx, screen(width), |ui| {
+                    let (left, right) = (chart_items(&input, personal), right_items(&input));
+                    let (_, buttons) = bar::geometry(ui, &left, &right, width);
+                    settings = buttons
+                        .iter()
+                        .any(|b| matches!(b.action, Some(ToolbarAction::OpenChartSettings)));
+                    menus = buttons
+                        .into_iter()
+                        .filter_map(|button| button.menu)
+                        .collect();
+                });
+                for menu in [Menu::Layout, Menu::Grid, Menu::Snapshot] {
+                    assert!(
+                        menus.contains(&menu),
+                        "missing menu at {width} for {symbol} (personal: {personal})"
+                    );
+                }
+                assert!(
+                    settings,
+                    "settings gone at {width} for {symbol} (personal: {personal})"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn a_long_stock_symbol_leaves_all_chart_menus_usable() {
+        use crate::ui::render_tests::Clicker;
+        let layouts = [(1, "A layout with a very long name".to_owned())];
+        let mut input = input(&layouts, true);
+        input.symbol = Some("A long market name with several words");
+        input.layout_name = &layouts[0].1;
+        input.active_layout = Some(1);
+        input.unsaved = true;
+        input.favorites = &Timeframe::PRESETS;
+        let chart = input.chart.as_mut().unwrap();
+        chart.source = DataSource::Ibkr;
+        chart.stock_feed = true;
+        input.grid = Some(GridMenu {
+            current: None,
+            most: 16,
+            link: Some(grid_menu::Linking {
+                sync: Default::default(),
+                excluded: vec![],
+            }),
+        });
+        let mut screen = Clicker::new(vec2(960., 620.));
+        let mut actions = Vec::new();
+        let mut body = |ui: &mut Ui| {
+            let bar = Rect::from_min_size(ui.max_rect().min, vec2(ui.available_width(), HEIGHT));
+            let mut strip = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+            actions.extend(show(&mut strip, &input));
+        };
+        for _ in 0..4 {
+            screen.frame(vec![], &mut body);
+        }
+        screen.save("min-toolbar", &mut body);
+        for (label, title, picture) in [
+            (
+                "Layout: A layout with a very long name — unsaved changes",
+                "Save layout",
+                "min-layout-menu",
+            ),
+            ("Chart grid", "Link charts", "min-grid-menu"),
+            ("Take a snapshot", "CHART SNAPSHOT", "min-snapshot-menu"),
+        ] {
+            screen.click(label, &mut body);
+            for _ in 0..3 {
+                screen.frame(vec![], &mut body);
+            }
+            screen.save(picture, &mut body);
+            assert!(
+                screen.words().iter().any(|word| word == title),
+                "{label}: {:?}",
+                screen.words()
+            );
+            screen.press_key(egui::Key::Escape, &mut body);
+        }
+        screen.click("Chart settings", &mut body);
+        assert_eq!(actions, [ToolbarAction::OpenChartSettings]);
     }
 
     #[test]

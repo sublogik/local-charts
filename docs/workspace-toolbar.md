@@ -80,10 +80,10 @@ snapshot menu, chart settings, chart grid, layout menu.
 - Width: when both runs with labels do not fit, the Indicators label drops and the
   icons stay (Replay and Alert are icon only at every width, their tooltips name them); a button without an icon (the timeframe, the layout name) keeps its text. If the runs still
   collide, the left run's `optional` buttons (the favorite timeframes) are left out, the last first,
-  so a favorite never costs another button. If they still collide, the right run drops buttons from
-  its left end, the layout menu first. Never overlap. The narrowest window is 960 wide and keeps
-  everything but possibly the layout menu: the chart grid button stands behind it because it is the
-  only way to the link switches, and both that and every other button are tested there.
+  so a favorite never costs another button. Next, icons lose some padding and the market, feed and
+  layout names share the remaining room. Hover for the full name. At the window minimum of 960,
+  every action stays available, including the grid menu's link switches and the snapshot menu.
+  Both sets of controls are tested there, including the extra buttons in personal builds.
 - The colours are neutral (`kit::primary` tints, `text_primary` / `text_secondary` /
   `text_tertiary`); the only colour is Replay's orange while a replay is open (state, not a control).
 - `replay/bar.rs` (the strip under the toolbar while a replay is open) uses the same flat style: its
