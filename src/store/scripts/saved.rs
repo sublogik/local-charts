@@ -23,7 +23,7 @@ static SAVED: Mutex<Vec<SavedScript>> = Mutex::new(Vec::new());
 static CURRENT: LazyLock<Mutex<HashMap<String, Entry>>> = LazyLock::new(Default::default);
 
 /// Records what the store has read. Scripts it does not hold are left alone.
-pub(super) fn publish(scripts: &[LocalScript]) {
+pub(super) fn publish<'a>(scripts: impl IntoIterator<Item = &'a LocalScript>) {
     let mut current = lock(&CURRENT);
     for script in scripts {
         if script.script_type == ScriptType::Library {

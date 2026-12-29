@@ -10,6 +10,7 @@
 //! A damaged or missing file here costs no more than itself: the index is taken from its backup, a
 //! record is made again, and what could not be read is set aside as `<file>.damaged`.
 
+mod looks;
 pub mod registry;
 pub mod saved;
 
@@ -22,6 +23,7 @@ use crate::model::pine::script::{
 use crate::model::pine::script_name::{self, EmptyName, FILE_EXTENSION};
 use local_charts_pine::compiler;
 use local_charts_pine::syntax::token::Limits;
+use looks::{Listed, Look};
 use registry::LibraryRegistry;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{HashMap, HashSet};
@@ -29,6 +31,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 pub const COMPILER_VERSION: &str = "pine-local-13";
 #[cfg(target_os = "macos")]
@@ -129,6 +132,9 @@ pub struct ScriptStore {
     file_names: HashMap<ScriptId, String>,
     /// The scripts whose files were there at the last scan and could not be read.
     unread: HashSet<ScriptId>,
+    /// What each script was read from, so a scan reads only what may have changed. A script without
+    /// one is read by the next scan.
+    looks: HashMap<ScriptId, Look>,
     loaded: bool,
 }
 
@@ -140,6 +146,7 @@ impl ScriptStore {
             metadata: HashMap::new(),
             file_names: HashMap::new(),
             unread: HashSet::new(),
+            looks: HashMap::new(),
             loaded: false,
         }
     }
@@ -151,7 +158,7 @@ impl ScriptStore {
     }
 
     /// Always rescans the folder, so files added, edited or renamed outside the app show up.
-    /// Newest first.
+    /// Newest first. Only files that may have changed are read again (see `looks`).
     pub fn all_scripts(&mut self) -> Result<Vec<LocalScript>> {
         self.list_scripts(false)
     }
@@ -568,6 +575,7 @@ impl ScriptStore {
         if previous != untouched {
             self.keep_replaced(id, &previous, source, newest.as_deref(), now)?;
         }
+        self.read_again(id);
         atomic_write(&path, source.as_bytes(), true)?;
         write_id(id, &path);
         self.write_record(&Record::of(&script), true)?;
@@ -653,6 +661,7 @@ impl ScriptStore {
         if self.is_name_taken(&clean, Some(id)) {
             return Err(ScriptStoreError::NameConflict);
         }
+        self.read_again(id);
         self.rename_file(id, &clean)?;
         script.name = clean;
         script.modified_at_ms = now_ms();
@@ -675,6 +684,7 @@ impl ScriptStore {
             .ok_or(ScriptStoreError::MissingScript)?;
         script.is_favorite = favorite;
         let record = Record::of(script);
+        self.read_again(id);
         self.write_record(&record, true)
     }
 
@@ -828,9 +838,15 @@ impl ScriptStore {
         Ok(lock)
     }
 
-    /// For what is about one script: it is an error if its file cannot be read now, though the
-    /// library goes on listing it as last read.
+    /// Has the next scan read this script's files, whether or not they look changed.
+    pub(crate) fn read_again(&mut self, id: &str) {
+        self.looks.remove(id);
+    }
+
+    /// For what is about one script: its files are read whatever the listing says. It is an error if
+    /// its text cannot be read now, though the library goes on listing it as last read.
     fn lock_and_read(&mut self, id: &str) -> Result<fs::File> {
+        self.read_again(id);
         let lock = self.lock_and_rescan()?;
         if self.unread.contains(id) {
             return Err(ScriptStoreError::UnreadableFile);
@@ -840,26 +856,30 @@ impl ScriptStore {
 
     /// Rebuilds the catalog against the index read after taking the library lock.
     fn rescan(&mut self, index: HashMap<ScriptId, String>) -> Result<()> {
-        self.finish_renames(&index)?;
-        let mut files: Vec<(PathBuf, Option<ScriptId>)> = fs::read_dir(&self.scripts_dir)?
-            .collect::<std::io::Result<Vec<_>>>()?
+        type Found = (PathBuf, Option<ScriptId>, Option<Listed>);
+        let mut entries =
+            fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<fs::DirEntry>>>()?;
+        if self.finish_renames(&entries, &index)? {
+            entries = fs::read_dir(&self.scripts_dir)?.collect::<std::io::Result<Vec<_>>>()?;
+        }
+        let mut files: Vec<Found> = entries
             .into_iter()
-            .map(|e| e.path())
-            .filter(|p| {
+            .map(|e| (e.path(), e))
+            .filter(|(p, _)| {
                 p.extension()
                     .is_some_and(|x| x.eq_ignore_ascii_case(FILE_EXTENSION))
                     && !p
                         .file_name()
                         .is_some_and(|n| n.to_string_lossy().starts_with('.'))
             })
-            .map(|p| {
+            .map(|(p, e)| {
                 let id = read_id(&p);
-                (p, id)
+                (p, id, Listed::of(&e))
             })
             .collect();
         // A Finder duplicate copies the extended attribute too. The file the index already
         // knows under that id keeps it; any other claimant gets a new id.
-        let known = |entry: &(PathBuf, Option<ScriptId>)| {
+        let known = |entry: &Found| {
             entry.1.as_ref().is_some_and(|id| {
                 index.get(id).map(String::as_str) == file_name_of(&entry.0).as_deref()
             })
@@ -886,61 +906,66 @@ impl ScriptStore {
             ids_by_name = by_name(entries);
         }
 
-        let mut scripts: HashMap<ScriptId, LocalScript> = HashMap::new();
         let mut names: HashMap<ScriptId, String> = HashMap::new();
-        let mut unread: HashSet<ScriptId> = HashSet::new();
-        for (path, attribute_id) in files {
+        let mut identified: Vec<(ScriptId, PathBuf, Option<Listed>)> = Vec::new();
+        for (path, attribute_id, listed) in files {
             let Some(file_name) = file_name_of(&path) else {
-                continue;
-            };
-            let Some(source) = read_source(&path) else {
-                // In use by another program, perhaps: it stays as last read.
-                let known = ids_by_name.get(&file_name);
-                if let Some(id) = known.filter(|id| self.file_names.get(*id) == Some(&file_name))
-                    && let Some(script) = self.metadata.get(id)
-                {
-                    scripts.insert(id.clone(), script.clone());
-                }
-                unread.extend(known.cloned());
                 continue;
             };
             let mut id = attribute_id.clone();
             let indexed = ids_by_name.remove(&file_name);
-            if id.as_ref().is_none_or(|i| scripts.contains_key(i)) {
+            if id.as_ref().is_none_or(|i| names.contains_key(i)) {
                 id = indexed;
             }
-            if id.as_ref().is_none_or(|i| scripts.contains_key(i)) {
+            if id.as_ref().is_none_or(|i| names.contains_key(i)) {
                 id = Some(new_id());
             }
             let script_id = id.unwrap_or_else(new_id);
+            // A copied id may come with the times of the file it was copied from.
+            let listed = listed.filter(|_| attribute_id.as_ref().is_none_or(|a| *a == script_id));
             if attribute_id.as_deref() != Some(script_id.as_str()) {
                 write_id(&script_id, &path);
             }
+            names.insert(script_id.clone(), file_name);
+            identified.push((script_id, path, listed));
+        }
 
-            let file_modified = fs::metadata(&path)
-                .and_then(|m| m.modified())
-                .map(system_time_ms)
-                .unwrap_or_else(|_| now_ms());
-            let created = fs::metadata(&path)
-                .and_then(|m| m.created())
-                .map(system_time_ms)
-                .unwrap_or(file_modified);
-            let mut record = self.record_or_new(&script_id, &source, created, file_modified)?;
-            // Edited outside the app: the cached diagnostics describe another source.
-            if record
-                .compile_record
-                .as_ref()
-                .is_some_and(|c| c.source_hash != hash_source(&source))
+        let records = looks::listing(&self.meta_root);
+        let due = looks::due(&self.looks, Instant::now());
+        // Read everything before anything here changes: a failed scan leaves the last one whole.
+        let mut found: Vec<(ScriptId, Option<LocalScript>)> = Vec::new();
+        let mut looks: HashMap<ScriptId, Look> = HashMap::new();
+        let mut unread: HashSet<ScriptId> = HashSet::new();
+        for (script_id, path, listed) in identified {
+            let listed = listed.zip(records.get(&script_id).copied());
+            // A file by another name, if only by its case, is another file.
+            let read_before = self.metadata.contains_key(&script_id)
+                && self.file_names.get(&script_id) == names.get(&script_id);
+            let last = self.looks.get(&script_id).filter(|_| read_before).copied();
+            if let Some(look) = last
+                && look.vouches_for(listed)
+                && !due.contains(&script_id)
             {
-                record.compile_record = None;
+                looks.insert(script_id.clone(), look);
+                found.push((script_id, None));
+                continue;
             }
-            record.modified_at_ms = record.modified_at_ms.max(file_modified);
-            let display = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            scripts.insert(script_id.clone(), record.script(display, source));
-            names.insert(script_id, file_name);
+            // Before the reading, so that an edit during it is seen as one.
+            let look = listed.map(|listed| Look::now(listed, last));
+            let Some(source) = read_source(&path) else {
+                // In use by another program, perhaps: it stays as last read, and the next scan
+                // reads it.
+                unread.insert(script_id.clone());
+                if read_before {
+                    found.push((script_id, None));
+                }
+                continue;
+            };
+            let script = self.read_script(&script_id, &path, source)?;
+            if let Some(look) = look {
+                looks.insert(script_id.clone(), look);
+            }
+            found.push((script_id, Some(script)));
         }
 
         // A file can disappear between the two steps of an outside editor's save.
@@ -954,7 +979,14 @@ impl ScriptStore {
         if !self.loaded || names != self.file_names {
             self.back_up_index(&names);
         }
-        self.metadata = scripts;
+        self.metadata = found
+            .into_iter()
+            .filter_map(|(id, read)| {
+                let script = read.or_else(|| self.metadata.remove(&id))?;
+                Some((id, script))
+            })
+            .collect();
+        self.looks = looks;
         self.file_names = names;
         self.unread = unread;
         self.loaded = true;
@@ -963,9 +995,14 @@ impl ScriptStore {
     }
 
     /// Only the case of a name changes in two steps. One that was cut short between them left the
-    /// script under a hidden name.
-    fn finish_renames(&self, index: &HashMap<ScriptId, String>) -> Result<()> {
-        for entry in fs::read_dir(&self.scripts_dir)?.flatten() {
+    /// script under a hidden name. `true` if there was one.
+    fn finish_renames(
+        &self,
+        entries: &[fs::DirEntry],
+        index: &HashMap<ScriptId, String>,
+    ) -> Result<bool> {
+        let mut any = false;
+        for entry in entries {
             let hidden = entry.file_name().to_string_lossy().into_owned();
             if let Some(name) = hidden
                 .strip_prefix(RENAMING)
@@ -974,9 +1011,33 @@ impl ScriptStore {
                 && !name.exists()
             {
                 fs::rename(entry.path(), name)?;
+                any = true;
             }
         }
-        Ok(())
+        Ok(any)
+    }
+
+    /// The script of the file at `path`, whose text is `source`, with its record.
+    fn read_script(&self, id: &str, path: &Path, source: String) -> Result<LocalScript> {
+        let file = fs::metadata(path);
+        let time = |at: fn(&fs::Metadata) -> std::io::Result<std::time::SystemTime>| {
+            let time = file.as_ref().ok().and_then(|file| at(file).ok());
+            time.map(system_time_ms)
+        };
+        let modified = time(fs::Metadata::modified).unwrap_or_else(now_ms);
+        let created = time(fs::Metadata::created).unwrap_or(modified);
+        let mut record = self.record_or_new(id, &source, created, modified)?;
+        // Edited outside the app: the cached diagnostics describe another source.
+        if record
+            .compile_record
+            .as_ref()
+            .is_some_and(|c| c.source_hash != hash_source(&source))
+        {
+            record.compile_record = None;
+        }
+        record.modified_at_ms = record.modified_at_ms.max(modified);
+        let name = file_name_of(path).map(|name| stem(&name));
+        Ok(record.script(name.unwrap_or_default(), source))
     }
 
     /// The stored record of a script, or a new one if there is none or it is damaged: one bad file
@@ -1013,10 +1074,9 @@ impl ScriptStore {
     }
 
     fn publish(&self) {
-        let scripts: Vec<LocalScript> = self.metadata.values().cloned().collect();
         // Libraries first: the other scripts may import them.
-        LibraryRegistry::publish(&scripts);
-        saved::publish(&scripts);
+        LibraryRegistry::publish(self.metadata.values());
+        saved::publish(self.metadata.values());
     }
 
     // MARK: Files
@@ -1100,6 +1160,7 @@ impl ScriptStore {
     /// fails.
     fn write_claimed(&mut self, id: &str, name: &str, source: &str) -> Result<()> {
         let path = self.file_for_name(name);
+        self.read_again(id);
         atomic_write(&path, source.as_bytes(), true).inspect_err(|_| {
             let _ = fs::remove_file(&path);
         })?;

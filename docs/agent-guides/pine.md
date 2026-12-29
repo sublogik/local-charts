@@ -1375,7 +1375,10 @@ functions and statements change), `reads.rs`, `locate.rs` (the blocks around a r
   Listing keeps what was last read while a file is in use; changing that script fails instead.
 - **Scripts edited outside the app** (a person's editor, a coding agent in the Scripts folder) reach
   the open editor via `pine_studio::library::external` (pure state machine; `mod.rs` does I/O,
-  `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`); the open script's metadata is read every
+  `disk_banner` asks). The library rescans every 1.5 s (`PineStudio::begin_frame`). A
+  scan lists the folder and reads only the open script and files that may have changed
+  (`store::scripts::looks`): an edit the listing cannot show (size and time put back, a hard link) is
+  read within a minute. The open script's metadata is read every
   ~400 ms (`ScriptStore::file_stamp`); a moved or settling file triggers a rescan and
   `reconcile_open`. Act only on the same text seen twice, 300 ms apart (never load half-written
   files).

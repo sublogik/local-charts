@@ -675,7 +675,14 @@ impl PineStudio {
 
     pub(crate) fn refresh(&mut self) {
         self.last_scan = Instant::now();
-        let Some(scripts) = self.with_store(|store| store.editor_scripts()) else {
+        let open = self.open.as_ref().map(|open| open.id.clone());
+        let Some(scripts) = self.with_store(|store| {
+            // The script in the editor is read each time, whatever the listing says of it.
+            if let Some(id) = &open {
+                store.read_again(id);
+            }
+            store.editor_scripts()
+        }) else {
             return;
         };
         self.scripts = scripts;

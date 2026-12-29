@@ -33,10 +33,10 @@ pub struct LibraryRegistry;
 
 impl LibraryRegistry {
     /// Replaces the catalog with the library scripts among `scripts`.
-    pub fn publish(scripts: &[LocalScript]) {
+    pub fn publish<'a>(scripts: impl IntoIterator<Item = &'a LocalScript>) {
         let mut next = Catalog::default();
         for script in scripts
-            .iter()
+            .into_iter()
             .filter(|s| s.script_type == ScriptType::Library)
         {
             next.by_name

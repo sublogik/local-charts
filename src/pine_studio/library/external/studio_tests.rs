@@ -436,3 +436,29 @@ fn the_status_note_and_the_question_draw_in_a_small_window() {
     rig.frame();
     rig.frame();
 }
+
+/// The folder's listing can say nothing of an edit; the script in the editor is read all the same.
+#[test]
+fn an_edit_that_keeps_the_files_time_and_length_still_meets_unsaved_typing() {
+    let mut rig = clean_rig("ext-unseen");
+    let path = file(&mut rig);
+    std::fs::write(&path, NEW).unwrap();
+    let t0 = Instant::now() + Duration::from_secs(10);
+    poll(&mut rig, t0);
+    poll(&mut rig, at(t0, 500));
+    assert_eq!(source(&rig), NEW);
+    let typed = format!("{NEW}// typed\n");
+    rig.set_source(&typed);
+    let modified = std::fs::metadata(&path).unwrap().modified().unwrap();
+    std::fs::write(&path, NEW.replace("close", "open_")).unwrap();
+    let written = std::fs::File::options().write(true).open(&path).unwrap();
+    written.set_modified(modified).unwrap();
+    drop(written);
+    let ctx = rig.ctx.clone();
+    for ms in [2000, 4000] {
+        rig.manager.refresh();
+        rig.manager.reconcile_open(&ctx, at(t0, ms));
+    }
+    assert!(conflict(&rig));
+    assert_eq!(source(&rig), typed);
+}
