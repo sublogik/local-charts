@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "new",
+    "rank": 6,
+    "text": {
+      "en": "The window now always shows which version you are running, and an orange Restart button when an update is ready.",
+      "de": "Das Fenster zeigt jetzt immer, welche Version läuft, und eine orangefarbene Schaltfläche „Neu starten“, sobald ein Update bereit ist.",
+      "es": "La ventana muestra siempre qué versión estás usando y un botón naranja «Reiniciar» cuando hay una actualización lista.",
+      "hi": "विंडो अब हमेशा दिखाती है कि आप कौन-सा संस्करण चला रहे हैं, और अपडेट तैयार होने पर नारंगी रीस्टार्ट बटन दिखता है।",
+      "pl": "Okno zawsze pokazuje teraz używaną wersję, a gdy aktualizacja jest gotowa, pomarańczowy przycisk ponownego uruchomienia.",
+      "ru": "В окне теперь всегда видно, какая версия запущена, а когда обновление готово, появляется оранжевая кнопка перезапуска.",
+      "zh": "窗口现在始终显示正在运行的版本，更新就绪时会显示橙色的重启按钮。",
+      "zh-Hant": "視窗現在一律顯示正在執行的版本，更新就緒時會顯示橘色的重新啟動按鈕。"
+    }
+  }
+]

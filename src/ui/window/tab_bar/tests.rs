@@ -68,6 +68,7 @@ fn the_tab_menu_ends_with_the_tab_linking_section() {
                 quotes: &quotes,
                 style: TabTitleStyle::default(),
                 update: None,
+                version: None,
                 exits: false,
             }
             .show(ui);
@@ -186,6 +187,7 @@ fn gallery_of_the_tab_menu() {
                         quotes: &quotes,
                         style: TabTitleStyle::default(),
                         update: None,
+                        version: None,
                         exits: false,
                     }
                     .show(ui);
@@ -274,6 +276,7 @@ fn the_tab_strip_and_its_menu_draw_in_the_pseudo_locale() {
                         quotes: &quotes,
                         style: TabTitleStyle::default(),
                         update: None,
+                        version: None,
                         exits: false,
                     }
                     .show(ui);
@@ -358,6 +361,7 @@ fn a_tab_that_cannot_be_linked_has_no_section() {
                 quotes: &quotes,
                 style: TabTitleStyle::default(),
                 update: None,
+                version: None,
                 exits: false,
             }
             .show(ui);
@@ -412,6 +416,7 @@ fn strip_with(update: Option<&UpdateView>) -> Rect {
             quotes: &quotes,
             style: TabTitleStyle::default(),
             update,
+            version: None,
             exits: false,
         }
         .show(ui)
@@ -475,6 +480,7 @@ fn paint_strip_linked(
             quotes: &quotes,
             style,
             update: None,
+            version: None,
             exits: false,
         }
         .show(ui);
@@ -510,6 +516,7 @@ fn strip_over_bar(ui: &mut egui::Ui, quotes: &WatchlistQuoteBook, active: TabId)
             quotes,
             style: TabTitleStyle::default(),
             update: None,
+            version: None,
             exits: false,
         }
         .show(ui);
@@ -698,6 +705,7 @@ fn a_scrolled_strip_still_paints_and_reports_where_it_is() {
                     quotes: &quotes,
                     style: TabTitleStyle::default(),
                     update: None,
+                    version: None,
                     exits: false,
                 }
                 .show(ui);
@@ -731,6 +739,57 @@ fn the_strip_gives_way_to_an_update_mark_only_while_there_is_one() {
     assert_eq!(quiet, none);
     assert!(available.right() < none.right() - 40.0, "{available:?}");
     assert_eq!(available.left(), none.left());
+}
+
+#[test]
+fn the_running_version_stays_in_the_strip_beside_a_ready_update_and_opens_its_page() {
+    use crate::host::update::Phase;
+    use crate::ui::render_tests::Clicker;
+    let quotes = WatchlistQuoteBook::default();
+    let view = UpdateView {
+        phase: Phase::Ready {
+            version: "9.9.9".to_owned(),
+        },
+        checking: false,
+        checked_ago: None,
+    };
+    let tabs = [TabView {
+        id: 1,
+        title: "NVDA".to_owned(),
+        icon: Icon::Plus,
+        chart: None,
+        timeframe: "5m".to_owned(),
+        link: None,
+        linkable: false,
+        link_toggles: Default::default(),
+    }];
+    let seen = std::cell::RefCell::new(Vec::new());
+    let mut draw = |ui: &mut Ui| {
+        let output = TabBar {
+            window: 1,
+            tabs: &tabs,
+            active: 1,
+            can_reopen: false,
+            drag: DragView::default(),
+            other_windows: &[],
+            quotes: &quotes,
+            style: TabTitleStyle::default(),
+            update: Some(&view),
+            version: Some("1.2.3"),
+            exits: false,
+        }
+        .show(ui);
+        seen.borrow_mut().extend(output.events);
+    };
+    let mut screen = Clicker::new(vec2(900.0, HEIGHT));
+    for _ in 0..3 {
+        screen.frame(Vec::new(), &mut draw);
+    }
+    screen.save("tab-strip-version-and-update", &mut draw);
+    screen.click_text("1.2.3", &mut draw);
+    assert!(seen.borrow().contains(&TabBarEvent::VersionClicked));
+    screen.click_text("Restart", &mut draw);
+    assert!(seen.borrow().contains(&TabBarEvent::UpdateClicked));
 }
 
 #[test]
@@ -847,6 +906,7 @@ fn a_tab_shows_the_price_of_its_chart() {
                 quotes: &quotes,
                 style: TabTitleStyle::default(),
                 update: None,
+                version: None,
                 exits: false,
             }
             .show(ui);

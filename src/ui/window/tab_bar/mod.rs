@@ -15,7 +15,7 @@ use crate::ui::icons::{self, Icon};
 use crate::ui::kit;
 use crate::ui::shortcut;
 use crate::ui::theme;
-use eframe::egui::{self, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Id, Rect, Sense, Ui, Vec2, pos2, vec2};
 use geometry::close_rect;
 use local_charts_market_core::InstrumentId;
 use menu::menu_rows;
@@ -133,6 +133,8 @@ pub struct TabBar<'a> {
     pub style: TabTitleStyle,
     /// The app's update state; a mark shows at the strip's right end while there is news.
     pub update: Option<&'a UpdateView>,
+    /// The running version, shown beside the settings button; a click opens its page.
+    pub version: Option<&'a str>,
     /// The window's close button ends the app, not only this window.
     pub exits: bool,
 }
@@ -151,6 +153,7 @@ pub enum TabBarEvent {
     OpenSettings,
     /// The update mark was clicked: the app decides what that means for the update's phase.
     UpdateClicked,
+    VersionClicked,
     /// The pointer pressed on `tab` and started dragging; `grab` is its offset inside the tab.
     DragStarted {
         tab: TabId,
@@ -193,6 +196,9 @@ fn settings_button_width() -> f32 {
         0.0
     }
 }
+
+/// Room on each side of the version.
+const VERSION_PADDING: f32 = 7.0;
 
 /// Room the GitHub and coffee buttons take at the strip's right end, left of the window buttons.
 const LINKS_WIDTH: f32 = if crate::build_info::LOCAL_CHARTS {
@@ -241,13 +247,27 @@ impl TabBar<'_> {
         // The settings button and the update mark sit left of the window buttons, and the tabs
         // end before them.
         let update = update_indicator::layout(ui, self.update);
+        let version = self.version.map(|version| {
+            kit::galley(
+                ui,
+                version,
+                kit::size::CAPTION,
+                kit::REGULAR,
+                Color32::PLACEHOLDER,
+                f32::INFINITY,
+            )
+        });
         let controls_left = full.right() - chrome::trailing_inset();
         let links_left = controls_left - LINKS_WIDTH;
         let settings_left = links_left - settings_button_width();
+        let version_left = settings_left
+            - version
+                .as_ref()
+                .map_or(0.0, |version| version.size().x + VERSION_PADDING * 2.0);
         let strip = Rect::from_min_max(
             pos2(full.left() + chrome::leading_inset(fullscreen), full.top()),
             pos2(
-                settings_left
+                version_left
                     - update
                         .as_ref()
                         .map_or(0.0, update_indicator::Layout::reserved),
@@ -451,9 +471,28 @@ impl TabBar<'_> {
         }
 
         if let Some(update) = &update
-            && update_indicator::show(ui, update, settings_left, full.top(), full.height())
+            && update_indicator::show(ui, update, version_left, full.top(), full.height())
         {
             events.push(TabBarEvent::UpdateClicked);
+        }
+        if let Some(version) = version {
+            let rect = Rect::from_min_max(
+                pos2(version_left, full.top() + 5.0),
+                pos2(settings_left, full.bottom() - 3.0),
+            );
+            let button = ui.interact(rect, self.id("version"), chrome::title_bar_button());
+            let button = crate::ui::accessibility::label(button, tr!("Check for Updates…"))
+                .on_hover_text(tr!("Check for Updates…"))
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let color = if button.hovered() {
+                theme::text_primary()
+            } else {
+                theme::text_secondary()
+            };
+            painter.galley(rect.center() - version.size() / 2.0, version, color);
+            if button.clicked() {
+                events.push(TabBarEvent::VersionClicked);
+            }
         }
 
         match chrome::window_controls(ui, full, maximized, self.exits) {
