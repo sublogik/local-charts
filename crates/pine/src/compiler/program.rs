@@ -183,13 +183,25 @@ pub struct BarEvent {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum BarPhase {
     Historical,
-    RealtimeTick { is_new: bool },
-    RealtimeClose { is_new: bool },
+    RealtimeTick {
+        is_new: bool,
+    },
+    /// A bar that later ones follow though the candle it was made from is still forming (price-based
+    /// charts): they read it as history, yet it can be taken back and has not closed.
+    RealtimePassed,
+    RealtimeClose {
+        is_new: bool,
+    },
 }
 
 impl BarPhase {
     /// Whether the bar's values are final.
     pub fn is_confirmed(self) -> bool {
+        !matches!(self, Self::RealtimeTick { .. } | Self::RealtimePassed)
+    }
+
+    /// Whether the bars after this one read it as the bar before them.
+    pub fn commits(self) -> bool {
         !matches!(self, Self::RealtimeTick { .. })
     }
 
