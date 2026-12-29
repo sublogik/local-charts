@@ -39,13 +39,22 @@ impl Connection {
         if host.is_empty() { DEFAULT_HOST } else { host }
     }
 
-    /// The addresses to try, in order.
+    /// The addresses to try, in order. One of the usual ports saved for this computer comes first,
+    /// not alone: the port says which program is open and whether its login is live or paper, and
+    /// both change from day to day.
     pub fn addresses(&self) -> Vec<String> {
         let host = self.host();
         match self.port {
-            Some(port) => vec![format!("{host}:{port}")],
-            None => DEFAULT_PORTS
-                .iter()
+            Some(port) if !(host == DEFAULT_HOST && DEFAULT_PORTS.contains(&port)) => {
+                vec![format!("{host}:{port}")]
+            }
+            saved => saved
+                .into_iter()
+                .chain(
+                    DEFAULT_PORTS
+                        .into_iter()
+                        .filter(|port| saved != Some(*port)),
+                )
                 .map(|port| format!("{host}:{port}"))
                 .collect(),
         }
@@ -102,12 +111,26 @@ mod tests {
     }
 
     #[test]
-    fn a_saved_port_is_the_only_one_tried() {
-        let connection = Connection {
-            host: " 192.168.1.20 ".to_owned(),
-            port: Some(7500),
+    fn a_saved_port_is_the_only_one_tried_unless_it_is_a_usual_one_of_this_computer() {
+        let saved = |host: &str, port| Connection {
+            host: host.to_owned(),
+            port: Some(port),
             reserved_lines: 0,
         };
-        assert_eq!(connection.addresses(), ["192.168.1.20:7500"]);
+        assert_eq!(
+            saved(" 192.168.1.20 ", 4002).addresses(),
+            ["192.168.1.20:4002"]
+        );
+        assert_eq!(saved("", 7500).addresses(), ["127.0.0.1:7500"]);
+        assert_eq!(
+            saved("", 4002).addresses(),
+            [
+                "127.0.0.1:4002",
+                "127.0.0.1:7496",
+                "127.0.0.1:7497",
+                "127.0.0.1:4001"
+            ],
+            "TWS or a live login is found too"
+        );
     }
 }

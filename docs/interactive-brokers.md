@@ -202,7 +202,9 @@ to the program that is its local symbol with the root padded to six (`bars::cont
 ## Connection
 
 - With no port saved the app tries `127.0.0.1` on **7496** (TWS live), **7497** (TWS paper),
-  **4001** (Gateway live) and **4002** (Gateway paper), in that order. A saved host and port are the
+  **4001** (Gateway live) and **4002** (Gateway paper), in that order. One of those ports saved for
+  this computer is tried first and then the others, so that switching between TWS and the Gateway, or
+  between live and paper, needs no change here. Any other saved host and port are the
   only address tried. The connection is direct (no proxy), as it is a program on the same computer.
 - Client ids 4300 to 4309, the first the program does not refuse as in use.
 - A failed connection is believed for 4 s, so a picker search without TWS running does not retry at
