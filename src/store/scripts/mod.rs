@@ -5,7 +5,8 @@
 //! reference, favorite flag, revisions, draft, compile cache — lives beside it in
 //! `meta_root/<id>/`. A file finds its id through an extended attribute (which survives Finder
 //! renames and moves) and falls back to `index.json` (id → file name) for editors whose atomic
-//! saves drop extended attributes.
+//! saves drop extended attributes. All stores for one library take the same file lock before
+//! scanning or changing the index, including imports and other running copies of the app.
 
 pub mod registry;
 pub mod saved;
@@ -144,7 +145,7 @@ impl ScriptStore {
     /// Always rescans the folder, so files added, edited or renamed outside the app show up.
     /// Newest first.
     pub fn all_scripts(&mut self) -> Result<Vec<LocalScript>> {
-        self.rescan()?;
+        self.lock_and_rescan()?;
         let mut scripts: Vec<LocalScript> = self.metadata.values().cloned().collect();
         scripts.sort_by(|a, b| {
             b.modified_at_ms
@@ -155,7 +156,7 @@ impl ScriptStore {
     }
 
     pub fn script(&mut self, id: &str) -> Result<Option<LocalScript>> {
-        self.rescan()?;
+        self.lock_and_rescan()?;
         Ok(self.metadata.get(id).cloned())
     }
 
@@ -168,7 +169,7 @@ impl ScriptStore {
         source: Option<&str>,
         disambiguating: bool,
     ) -> Result<LocalScript> {
-        self.load_if_needed()?;
+        let _lock = self.lock_index()?;
         let base = script_name::portable(requested)?;
         if !disambiguating && self.is_name_taken(&base, None) {
             return Err(ScriptStoreError::NameConflict);
@@ -207,7 +208,7 @@ impl ScriptStore {
         source: &str,
         favorite: bool,
     ) -> Result<LocalScript> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
         if self.metadata.contains_key(id) {
             return Err(ScriptStoreError::NameConflict);
         }
@@ -229,7 +230,7 @@ impl ScriptStore {
         self.write_record(&Record::of(&script))?;
         self.metadata.insert(id.to_owned(), script);
         self.save_index()?;
-        self.save(id, source)
+        self.save_locked(id, source, None)
     }
 
     /// Brings an existing script in line with another Mac's version: name, source, favorite.
@@ -241,7 +242,7 @@ impl ScriptStore {
         source: &str,
         favorite: bool,
     ) -> Result<()> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
         let current = self
             .metadata
             .get(id)
@@ -259,13 +260,13 @@ impl ScriptStore {
             }
         };
         if target != current.name {
-            self.rename(id, &target)?;
+            self.rename_locked(id, &target)?;
         }
         if with_trailing_newline(source) != current.source {
-            self.save(id, source)?;
+            self.save_locked(id, source, None)?;
         }
         if favorite != current.is_favorite {
-            self.set_favorite(id, favorite)?;
+            self.set_favorite_locked(id, favorite)?;
         }
         Ok(())
     }
@@ -324,14 +325,22 @@ impl ScriptStore {
 
     /// Where the script's `.pine` file lives inside the library.
     pub fn file_path(&mut self, id: &str) -> Result<Option<PathBuf>> {
-        self.load_if_needed()?;
-        Ok(self.file_names.get(id).map(|n| self.scripts_dir.join(n)))
+        self.lock_index()?;
+        Ok(self.path_of(id))
+    }
+
+    fn path_of(&self, id: &str) -> Option<PathBuf> {
+        self.file_names
+            .get(id)
+            .map(|name| self.scripts_dir.join(name))
     }
 
     /// When the script's file was last written and how long it is, from its metadata alone: cheap
     /// enough to ask several times a second. `None` if the file is not there.
     pub fn file_stamp(&mut self, id: &str) -> Option<FileStamp> {
-        let path = self.file_path(id).ok()??;
+        // The periodic scan follows renames. Poll just this path between scans.
+        self.load_if_needed().ok()?;
+        let path = self.path_of(id)?;
         let metadata = fs::metadata(path).ok()?;
         Some(FileStamp {
             modified_ms: system_time_ms(metadata.modified().ok()?),
@@ -341,27 +350,30 @@ impl ScriptStore {
 
     /// `save`, unless the file is no longer what the caller last read (`expected_disk`): then
     /// nothing is written and the answer is `ChangedOnDisk`. An edit made outside the app is never
-    /// silently overwritten by an editor that has not seen it. A file that is gone is saved anew.
+    /// silently overwritten by an editor that has not seen it.
     pub fn save_if_unchanged(
         &mut self,
         id: &str,
         source: &str,
         expected_disk: &str,
     ) -> Result<LocalScript> {
-        self.load_if_needed()?;
-        if let Some(path) = self.file_path(id)?
-            && let Some(on_disk) = read_source(&path)
-            && with_trailing_newline(&on_disk) != with_trailing_newline(expected_disk)
-        {
-            return Err(ScriptStoreError::ChangedOnDisk);
-        }
-        self.save(id, source)
+        let _lock = self.lock_and_rescan()?;
+        self.save_locked(id, source, Some(expected_disk))
     }
 
     /// Saves new source under the script's current name. The type follows the script's own
     /// declaration; while the source has no single declaration (mid-edit) it keeps the old one.
     pub fn save(&mut self, id: &str, source: &str) -> Result<LocalScript> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
+        self.save_locked(id, source, None)
+    }
+
+    fn save_locked(
+        &mut self,
+        id: &str,
+        source: &str,
+        expected_disk: Option<&str>,
+    ) -> Result<LocalScript> {
         let source = with_trailing_newline(source);
         let source = source.as_str();
         let mut script = self
@@ -369,6 +381,13 @@ impl ScriptStore {
             .get(id)
             .cloned()
             .ok_or(ScriptStoreError::MissingScript)?;
+        if let Some(expected) = expected_disk
+            && with_trailing_newline(&script.source) != with_trailing_newline(expected)
+        {
+            return Err(ScriptStoreError::ChangedOnDisk);
+        }
+        let path = self.path_of(id).ok_or(ScriptStoreError::MissingScript)?;
+        self.assert_inside_library(&path)?;
         // Invalid source saves too; its errors are recorded in the compile record.
         let compiled = compiler::compile(source, Limits::default(), &LibraryRegistry);
         let status = CompileStatus::of(&compiled.diagnostics);
@@ -388,9 +407,8 @@ impl ScriptStore {
         if !compiled.diagnostics.iter().any(|d| d.code == "PINE3001") {
             script.script_type = compiled.declaration.script_type.into();
         }
-        script.source = source.to_owned();
+        let previous = std::mem::replace(&mut script.source, source.to_owned());
         script.modified_at_ms = now;
-        self.keep_stored_favorite(&mut script);
         script.compile_record = Some(ScriptCompileRecord {
             source_hash: hash_source(source),
             compiler_version: COMPILER_VERSION.to_owned(),
@@ -399,11 +417,16 @@ impl ScriptStore {
             diagnostics: compiled.diagnostics,
             compiled_at_ms: now,
         });
-        self.write_file(id, &script.name, source)?;
+        // Other editors do not take our lock. Check again after compiling, and write the
+        // actual file (including the spelling of its extension) identified by the scan.
+        if read_source(&path).as_deref() != Some(&previous) {
+            return Err(ScriptStoreError::ChangedOnDisk);
+        }
+        atomic_write(&path, source.as_bytes())?;
+        write_id(id, &path);
         self.write_record(&Record::of(&script))?;
         let _ = fs::remove_file(self.dir(id).join("draft.json"));
         self.metadata.insert(id.to_owned(), script.clone());
-        self.save_index()?;
         self.prune_revisions(id, MAX_REVISIONS);
         self.publish();
         // A chart goes on running what it has while the saved source cannot run.
@@ -419,7 +442,11 @@ impl ScriptStore {
 
     /// Renames the script's file and nothing else: source, revisions and draft are untouched.
     pub fn rename(&mut self, id: &str, new_name: &str) -> Result<LocalScript> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
+        self.rename_locked(id, new_name)
+    }
+
+    fn rename_locked(&mut self, id: &str, new_name: &str) -> Result<LocalScript> {
         let mut script = self
             .metadata
             .get(id)
@@ -438,35 +465,26 @@ impl ScriptStore {
         self.rename_file(id, &clean)?;
         script.name = clean;
         script.modified_at_ms = now_ms();
-        self.keep_stored_favorite(&mut script);
+        self.save_index()?;
         self.write_record(&Record::of(&script))?;
         self.metadata.insert(id.to_owned(), script.clone());
-        self.save_index()?;
         self.publish();
         Ok(script)
     }
 
     pub fn set_favorite(&mut self, id: &str, favorite: bool) -> Result<()> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
+        self.set_favorite_locked(id, favorite)
+    }
+
+    fn set_favorite_locked(&mut self, id: &str, favorite: bool) -> Result<()> {
         let script = self
             .metadata
             .get_mut(id)
             .ok_or(ScriptStoreError::MissingScript)?;
         script.is_favorite = favorite;
-        let fresh = Record::of(script);
-        // Only the star changes: the rest of the record may be newer than this store's last scan.
-        let mut record: Record = read_json(&self.record_path(id)).unwrap_or(fresh);
-        record.is_favorite = favorite;
+        let record = Record::of(script);
         self.write_record(&record)
-    }
-
-    /// Takes the star from the record on disk before `script` is written over it: another
-    /// `ScriptStore` (the chart's indicator picker, sync) may have changed it since this one last
-    /// scanned.
-    fn keep_stored_favorite(&self, script: &mut LocalScript) {
-        if let Some(record) = read_json::<Record>(&self.record_path(&script.id)) {
-            script.is_favorite = record.is_favorite;
-        }
     }
 
     pub fn save_draft(&mut self, draft: &ScriptDraft) -> Result<()> {
@@ -509,15 +527,13 @@ impl ScriptStore {
 
     /// Moves the script's file to the Trash (so it can be recovered) and drops its metadata.
     pub fn delete(&mut self, id: &str) -> Result<()> {
-        self.load_if_needed()?;
+        let _lock = self.lock_and_rescan()?;
         if !self.metadata.contains_key(id) {
             return Ok(());
         }
         if let Some(file_name) = self.file_names.get(id) {
             let file = self.scripts_dir.join(file_name);
-            if file.exists() && trash(&file).is_err() {
-                fs::remove_file(&file)?;
-            }
+            trash(&file)?;
         }
         let _ = fs::remove_dir_all(self.dir(id));
         self.metadata.remove(id);
@@ -538,19 +554,48 @@ impl ScriptStore {
     // MARK: Scanning
 
     fn load_if_needed(&mut self) -> Result<()> {
-        if self.loaded { Ok(()) } else { self.rescan() }
+        if !self.loaded {
+            self.lock_and_rescan()?;
+        }
+        Ok(())
     }
 
-    /// Rebuilds the in-memory catalog from the `.pine` files on disk.
-    fn rescan(&mut self) -> Result<()> {
+    /// The index itself is replaced atomically, so lock a separate, stable file.
+    /// Keep the returned file alive through the whole read, edit and publish.
+    fn locked_index(&self) -> Result<(fs::File, HashMap<ScriptId, String>)> {
         fs::create_dir_all(&self.scripts_dir)?;
         fs::create_dir_all(&self.meta_root)?;
-        if !self.loaded {
-            self.file_names = read_json(&self.index_path()).unwrap_or_default();
-        }
+        let lock = fs::File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(self.meta_root.join("library.lock"))?;
+        lock.lock()?;
+        let names = read_optional(&self.index_path())?.unwrap_or_default();
+        Ok((lock, names))
+    }
 
+    /// Creating many new scripts in a row only needs the names, not a reread of every source.
+    fn lock_index(&mut self) -> Result<fs::File> {
+        let (lock, names) = self.locked_index()?;
+        if !self.loaded || names != self.file_names {
+            self.rescan(names)?;
+        }
+        Ok(lock)
+    }
+
+    fn lock_and_rescan(&mut self) -> Result<fs::File> {
+        let (lock, names) = self.locked_index()?;
+        self.rescan(names)?;
+        Ok(lock)
+    }
+
+    /// Rebuilds the catalog against the index read after taking the library lock.
+    fn rescan(&mut self, index: HashMap<ScriptId, String>) -> Result<()> {
         let mut files: Vec<(PathBuf, Option<ScriptId>)> = fs::read_dir(&self.scripts_dir)?
-            .flatten()
+            .collect::<std::io::Result<Vec<_>>>()?
+            .into_iter()
             .map(|e| e.path())
             .filter(|p| {
                 p.extension()
@@ -568,7 +613,7 @@ impl ScriptStore {
         // knows under that id keeps it; any other claimant gets a new id.
         let known = |entry: &(PathBuf, Option<ScriptId>)| {
             entry.1.as_ref().is_some_and(|id| {
-                self.file_names.get(id).map(String::as_str) == file_name_of(&entry.0).as_deref()
+                index.get(id).map(String::as_str) == file_name_of(&entry.0).as_deref()
             })
         };
         files.sort_by(|a, b| {
@@ -576,11 +621,13 @@ impl ScriptStore {
                 .cmp(&known(a))
                 .then_with(|| file_name_of(&a.0).cmp(&file_name_of(&b.0)))
         });
-        let ids_by_name: HashMap<String, ScriptId> = self
-            .file_names
+        let mut ids_by_name: HashMap<String, ScriptId> = index
             .iter()
             .map(|(id, name)| (name.clone(), id.clone()))
             .collect();
+        if ids_by_name.len() != index.len() {
+            return Err(ScriptStoreError::UnreadableFile);
+        }
 
         let mut scripts: HashMap<ScriptId, LocalScript> = HashMap::new();
         let mut names: HashMap<ScriptId, String> = HashMap::new();
@@ -592,8 +639,9 @@ impl ScriptStore {
                 continue;
             };
             let mut id = attribute_id.clone();
+            let indexed = ids_by_name.remove(&file_name);
             if id.as_ref().is_none_or(|i| scripts.contains_key(i)) {
-                id = ids_by_name.get(&file_name).cloned();
+                id = indexed;
             }
             if id.as_ref().is_none_or(|i| scripts.contains_key(i)) {
                 id = Some(new_id());
@@ -607,8 +655,9 @@ impl ScriptStore {
                 .and_then(|m| m.modified())
                 .map(system_time_ms)
                 .unwrap_or_else(|_| now_ms());
-            let mut record: Record = match read_json(&self.record_path(&script_id)) {
-                Some(existing) => existing,
+            let mut record = match read_optional::<Record>(&self.record_path(&script_id))? {
+                Some(existing) if existing.id == script_id => existing,
+                Some(_) => return Err(ScriptStoreError::UnreadableFile),
                 None => {
                     let created = fs::metadata(&path)
                         .and_then(|m| m.created())
@@ -623,7 +672,7 @@ impl ScriptStore {
                         is_favorite: false,
                         compile_record: None,
                     };
-                    let _ = self.write_record(&fresh);
+                    self.write_record(&fresh)?;
                     fresh
                 }
             };
@@ -644,13 +693,17 @@ impl ScriptStore {
             names.insert(script_id, file_name);
         }
 
+        // A file can disappear between the two steps of an outside editor's save.
+        // Keep its identity, but only list scripts we actually read.
+        for (name, id) in ids_by_name {
+            names.entry(id).or_insert(name);
+        }
+        if names != index {
+            atomic_write_json(&names, &self.index_path())?;
+        }
         self.metadata = scripts;
-        let index_changed = names != self.file_names;
         self.file_names = names;
         self.loaded = true;
-        if index_changed {
-            self.save_index()?;
-        }
         self.publish();
         Ok(())
     }
@@ -689,16 +742,10 @@ impl ScriptStore {
         }
     }
 
-    fn write_file(&mut self, id: &str, name: &str, source: &str) -> Result<()> {
-        let path = self.file_for_name(name);
-        self.assert_inside_library(&path)?;
-        atomic_write(&path, source.as_bytes())?;
-        // An atomic write replaces the file, dropping the previous extended attributes.
-        write_id(id, &path);
-        if let Some(file_name) = file_name_of(&path) {
-            self.file_names.insert(id.to_owned(), file_name);
-        }
-        Ok(())
+    fn remember_name(&mut self, id: &str, file_name: String) {
+        // A new file explicitly created at a missing file's name owns that name now.
+        self.file_names.retain(|_, previous| previous != &file_name);
+        self.file_names.insert(id.to_owned(), file_name);
     }
 
     /// Makes the empty file a new script will be written to, and returns the name it took. The
@@ -735,21 +782,27 @@ impl ScriptStore {
     /// Writes a new script into the file [`Self::claim`] made for it, which goes again if that
     /// fails.
     fn write_claimed(&mut self, id: &str, name: &str, source: &str) -> Result<()> {
-        self.write_file(id, name, source).inspect_err(|_| {
-            let _ = fs::remove_file(self.file_for_name(name));
-        })
+        let path = self.file_for_name(name);
+        atomic_write(&path, source.as_bytes()).inspect_err(|_| {
+            let _ = fs::remove_file(&path);
+        })?;
+        write_id(id, &path);
+        self.remember_name(
+            id,
+            file_name_of(&path).ok_or(ScriptStoreError::UnreadableFile)?,
+        );
+        Ok(())
     }
 
     fn rename_file(&mut self, id: &str, name: &str) -> Result<()> {
-        let Some(old_name) = self.file_names.get(id).cloned() else {
-            return Ok(());
-        };
+        let old_name = self
+            .file_names
+            .get(id)
+            .cloned()
+            .ok_or(ScriptStoreError::MissingScript)?;
         let source = self.scripts_dir.join(&old_name);
         let destination = self.file_for_name(name);
         self.assert_inside_library(&destination)?;
-        if !source.exists() {
-            return Ok(());
-        }
         let new_file_name = file_name_of(&destination).unwrap_or_default();
         if script_name::key(&old_name) == script_name::key(&new_file_name) {
             // Only case or the spelling of an accent changes: where the volume takes the two
@@ -763,7 +816,7 @@ impl ScriptStore {
             }
             fs::rename(&source, &destination)?;
         }
-        self.file_names.insert(id.to_owned(), new_file_name);
+        self.remember_name(id, new_file_name);
         Ok(())
     }
 
@@ -892,7 +945,18 @@ fn read_source(path: &Path) -> Option<String> {
 }
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    read_optional(path).ok().flatten()
+}
+
+/// Only a missing index or record is new. A read or decoding error must never reset it.
+fn read_optional<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match fs::read(path) {
+        Ok(data) => serde_json::from_slice(&data)
+            .map(Some)
+            .map_err(|error| ScriptStoreError::Io(error.to_string())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Writes beside `path` and moves over it. Each write has a temporary file of its own: libraries

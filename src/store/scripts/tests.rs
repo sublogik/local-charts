@@ -351,6 +351,221 @@ fn claiming_a_name_never_takes_a_file_that_is_there() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn a_rescan_follows_another_stores_creates_and_renames_with_all_their_history() {
+    let (mut first, root) = temp_store("shared-index");
+    first.all_scripts().unwrap();
+    let mut other = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    let id = other
+        .create("Second", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    let saved = other.save(&id, "plot(high)").unwrap();
+    other.set_favorite(&id, true).unwrap();
+    let draft = ScriptDraft {
+        script_id: id.clone(),
+        source: "plot(low)".into(),
+        modified_at_ms: 5,
+        based_on_revision_id: saved.latest_revision_id.clone(),
+    };
+    other.save_draft(&draft).unwrap();
+    for name in ["Second", "Renamed"] {
+        other.rename(&id, name).unwrap();
+        let scripts = first.all_scripts().unwrap();
+        assert_eq!(scripts.len(), 1);
+        let found = &scripts[0];
+        assert_eq!(&found.id, &id);
+        assert_eq!(found.name, name);
+        assert!(found.is_favorite);
+        assert_eq!(found.latest_revision_id, saved.latest_revision_id);
+        assert_eq!(first.revisions(&found.id).unwrap().len(), 1);
+        assert_eq!(first.draft(&found.id).unwrap().as_ref(), Some(&draft));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_stale_writer_cannot_overwrite_or_delete_the_script_now_using_the_old_name() {
+    let (mut stale, root) = temp_store("reused-name");
+    let original = stale
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    let mut other = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    other.rename(&original.id, "Moved").unwrap();
+    let replacement = other
+        .create("One", ScriptType::Indicator, Some("other"), false)
+        .unwrap();
+    stale.save(&original.id, "mine").unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("Scripts/One.pine")).unwrap(),
+        "other"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("Scripts/Moved.pine")).unwrap(),
+        "mine\n"
+    );
+    other.rename(&original.id, "Moved again").unwrap();
+    let next = other
+        .create("Moved", ScriptType::Indicator, None, false)
+        .unwrap();
+    stale.delete(&original.id).unwrap();
+    assert!(other.script(&original.id).unwrap().is_none());
+    for id in [replacement.id, next.id] {
+        assert!(other.script(&id).unwrap().is_some());
+    }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn concurrent_stores_commit_the_union_of_their_creates() {
+    let (mut reader, root) = temp_store("concurrent-index");
+    let barrier = std::sync::Barrier::new(8);
+    let ids = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..8)
+            .map(|n| {
+                let mut store = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    store.all_scripts().unwrap();
+                    barrier.wait();
+                    store
+                        .create(&format!("Script {n}"), ScriptType::Indicator, None, false)
+                        .unwrap()
+                        .id
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| worker.join().unwrap())
+            .collect::<HashSet<_>>()
+    });
+    let indexed: HashMap<String, String> = read_json(&reader.index_path()).unwrap();
+    assert_eq!(indexed.into_keys().collect::<HashSet<_>>(), ids);
+    assert_eq!(
+        reader
+            .all_scripts()
+            .unwrap()
+            .into_iter()
+            .map(|script| script.id)
+            .collect::<HashSet<_>>(),
+        ids
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_damaged_index_is_never_replaced_with_guesses() {
+    let (mut store, root) = temp_store("corrupt-index");
+    store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    fs::write(store.index_path(), b"{").unwrap();
+    assert!(store.all_scripts().is_err());
+    assert!(
+        store
+            .create("Two", ScriptType::Indicator, None, false)
+            .is_err()
+    );
+    assert_eq!(fs::read(store.index_path()).unwrap(), b"{");
+    assert!(!root.join("Scripts/Two.pine").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn replacing_a_file_in_two_steps_does_not_unbind_its_script() {
+    let (mut store, root) = temp_store("missing-between-scans");
+    let id = store
+        .create("Returning", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    let path = store.file_path(&id).unwrap().unwrap();
+    fs::remove_file(&path).unwrap();
+    assert!(store.all_scripts().unwrap().is_empty());
+    fs::write(&path, "replacement").unwrap();
+    let mut reader = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    assert_eq!(reader.script(&id).unwrap().unwrap().source, "replacement");
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn saving_uses_the_actual_indexed_file_name() {
+    let (mut store, root) = temp_store("extension");
+    fs::create_dir_all(&store.scripts_dir).unwrap();
+    let path = store.scripts_dir.join("Existing.PINE");
+    fs::write(&path, "original").unwrap();
+    let id = store.all_scripts().unwrap()[0].id.clone();
+    store.save_if_unchanged(&id, "new", "original").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+    assert_eq!(store.all_scripts().unwrap().len(), 1);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_rename_from_an_older_window_keeps_the_latest_revision() {
+    let (mut first, root) = temp_store("rename-after-save");
+    let script = first
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap();
+    let mut other = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    let latest = other.save(&script.id, "plot(close)").unwrap();
+    let renamed = first.rename(&script.id, "Two").unwrap();
+    assert_eq!(renamed.source, latest.source);
+    assert_eq!(
+        other
+            .script(&script.id)
+            .unwrap()
+            .unwrap()
+            .latest_revision_id,
+        latest.latest_revision_id
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn concurrent_checked_saves_cannot_both_replace_the_same_original() {
+    let (mut first, root) = temp_store("checked-writers");
+    let script = first
+        .create("One", ScriptType::Indicator, Some("start"), false)
+        .unwrap();
+    let mut second = ScriptStore::new(root.join("Scripts"), root.join("ScriptMetadata"));
+    second.all_scripts().unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let save = |store: &mut ScriptStore, text: &str| {
+        barrier.wait();
+        store.save_if_unchanged(&script.id, text, "start")
+    };
+    let (a, b) = std::thread::scope(|scope| {
+        let writer = scope.spawn(|| save(&mut first, "plot(high)"));
+        let other = save(&mut second, "plot(low)");
+        (writer.join().unwrap(), other)
+    });
+    let (Ok(saved), Err(ScriptStoreError::ChangedOnDisk)) =
+        (if a.is_ok() { (a, b) } else { (b, a) })
+    else {
+        panic!("exactly one writer should see a change");
+    };
+    assert_eq!(
+        first.script(&script.id).unwrap().unwrap().source,
+        saved.source
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_bad_script_record_does_not_reset_its_metadata() {
+    let (mut store, root) = temp_store("bad-record");
+    let id = store
+        .create("One", ScriptType::Indicator, None, false)
+        .unwrap()
+        .id;
+    let path = store.record_path(&id);
+    fs::write(&path, b"{").unwrap();
+    assert!(store.all_scripts().is_err());
+    assert_eq!(fs::read(&path).unwrap(), b"{");
+    fs::remove_dir_all(root).unwrap();
+}
+
 /// Pine Studio keeps one store open while the chart's indicator picker stars through another:
 /// saving or renaming from the older one must not take the star back.
 #[test]

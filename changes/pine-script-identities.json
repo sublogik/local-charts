@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 10,
+    "text": {
+      "en": "Pine scripts keep their chart links, revisions, drafts and stars when another window creates or renames a script.",
+      "de": "Pine-Skripte behalten ihre Verknüpfungen mit Charts, Versionen, Entwürfe und Sterne, wenn in einem anderen Fenster ein Skript erstellt oder umbenannt wird.",
+      "es": "Los scripts de Pine conservan sus vínculos con los gráficos, versiones, borradores y estrellas cuando creas o renombras un script en otra ventana.",
+      "hi": "दूसरी विंडो में स्क्रिप्ट बनाने या उसका नाम बदलने पर अब Pine स्क्रिप्ट के चार्ट लिंक, संस्करण, ड्राफ़्ट और सितारे बने रहते हैं।",
+      "pl": "Skrypty Pine zachowują powiązania z wykresami, wersje, szkice i gwiazdki po utworzeniu skryptu lub zmianie jego nazwy w innym oknie.",
+      "ru": "При создании или переименовании скрипта в другом окне скрипты Pine сохраняют связь с графиками, версии, черновики и отметки избранного.",
+      "zh": "在另一个窗口中创建脚本或为脚本改名时，Pine 脚本会保留与图表的关联、历史版本、草稿和收藏标记。",
+      "zh-Hant": "在其他視窗中建立腳本或重新命名腳本時，Pine 腳本會保留與圖表的關聯、歷史版本、草稿和收藏標記。"
+    }
+  }
+]
