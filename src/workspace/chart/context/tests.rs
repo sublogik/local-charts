@@ -1884,6 +1884,35 @@ fn alert_lines_are_this_charts_alerts_only() {
 }
 
 #[test]
+fn the_alert_lines_switch_and_colour_are_every_charts_and_are_saved() {
+    use crate::model::alert::AlertCondition;
+    use crate::model::chart::alert_look::{self, AlertLook};
+    let mut rig = Rig::new();
+    let chart = rig.chart("BTCUSDT", 100.0);
+    rig.workspace.set_price_alerts(&[alert_at(
+        5,
+        "BTCUSDT",
+        AlertCondition::Crosses { target: 120.0 },
+    )]);
+    let context = rig.open(chart, 120.0);
+    rig.run(context, Command::ToggleAlertLines);
+    let saved = |rig: &Rig| local_charts_market_core::lock::lock(&rig.workspace.store).alert_look();
+    let off = AlertLook {
+        lines: false,
+        color: None,
+    };
+    assert_eq!((alert_look::active(), saved(&rig)), (off, off));
+    let red = AlertLook {
+        color: Some([255, 0, 0, 255]),
+        ..off
+    };
+    let ctx = rig.ctx.clone();
+    rig.workspace.change_alert_look(&ctx, red);
+    assert_eq!((alert_look::active(), saved(&rig)), (red, red));
+    alert_look::set_active(AlertLook::DEFAULT);
+}
+
+#[test]
 fn an_alert_deleted_while_its_menu_was_open_is_refused() {
     use crate::model::alert::{AlertAsset, AlertCondition};
     let mut rig = Rig::new();

@@ -1439,6 +1439,8 @@ mod time_axis;
 mod time_lock;
 
 #[cfg(test)]
+mod alert_tests;
+#[cfg(test)]
 mod canvas_tests;
 #[cfg(test)]
 mod countdown_tests;
