@@ -18,9 +18,11 @@ From PowerShell at the root of a source checkout, run `.\Measure-LocalCharts.ps1
 
 Weekly and monthly stock charts can display the newest candles after a single daily history page while older candles load. The built-in daily, weekly and monthly SMA studies warm up from daily prices, including on the weekly chart where one week may cross two months. The chart and studies share matching regular-session pages. The overnight and extended intraday feeds keep their own session boundaries.
 
-Studies that use the chart's candles have two workers of their own. Up to four jobs that need more history can run at the same time. Matching data requests share a response before each chart applies its own time bounds. This lets a local EMA appear while a longer moving average waits for prices, and keeps future bars out of replay.
+Studies that use the chart's candles have two workers of their own. A job that needs more history starts while fewer than four calculate, and any that wait for Gateway make room for others. Those whose answers arrive together go on together, so for a moment more than four can calculate. Matching data requests share a response before each chart applies its own time bounds. This lets a local EMA appear while a longer moving average waits for prices, and keeps future bars out of replay.
 
-Up to 128 recent history pages are retained under normal load. Each page can hold up to 8,192 bars. The app can reuse a current page for 30 seconds and an older one for three minutes. Changing the Gateway connection clears these entries. A single historical request has a 15-second reply timeout. A larger chart can take longer while waiting for several pages, local pacing or the provider. A short or unavailable history can leave a longer average blank.
+Requests go out in order: first the candles of the charts on screen, then their studies, then older candles. Opening ten charts used to take 20 seconds or more for the studies, mostly because Local Charts spaced its own requests far below what IBKR allows and asked for the same days several times. Recently listed stocks can add to that, since IBKR may take many seconds to answer for their first years. See [the limits and what is kept to](interactive-brokers.md#the-programs-limits-kept-by-the-gateway-not-the-venue).
+
+Up to 128 recent daily history pages are retained, with at most 262,144 bars (16 MB) in all. Each page can hold up to 8,192 bars. The app can reuse a current page for 30 seconds and an older one for three minutes. Changing the Gateway connection clears these entries. A single historical request has a 15-second reply timeout. A read of the overnight venue has 45 seconds. A larger chart can take longer while waiting for several pages, local pacing or the provider. A short or unavailable history can leave a longer average blank.
 
 ## Read Gateway activity
 
@@ -35,10 +37,10 @@ Open **F1 → Interactive Brokers → Gateway activity** or go straight to **Dia
 | Quote requests | Short streaming requests for prices, including option marks. |
 | Stock screener and symbol lookups | Scanner requests and symbol searches. A scan may need additional history to calculate its filters. |
 | Connections opened | Successful connections from the adapter. A new connection may indicate a reconnect or a change of Gateway port. |
-| Requests held back | Calls skipped while a limit notice has paused that kind of work. |
+| Requests held back | Calls skipped while a limit notice has paused that kind of work: 15 seconds for history, longer if it is refused again. |
 | Refusals | Gateway refusals observed here and the last code, when available. |
 
-Local Charts keeps up to 48 chart streams. Unused streams expire after 45 seconds and release their in-memory bars. A matching chart can reuse a stream during that interval. For option marks, the adapter checks one contract first and reads the rest in groups of at most eight. A line or permissions refusal stops the batch. Certain rate or line refusals temporarily pause affected calls. These safeguards do not increase account entitlements. See [IBKR market data lines](https://www.interactivebrokers.com/docs/market-data/market-data-lines).
+Local Charts keeps up to 40 chart streams. Unused streams expire after 45 seconds and release their in-memory bars. A matching chart can reuse a stream during that interval. For option marks, the adapter checks one contract first and reads the rest in groups of at most eight. A line or permissions refusal stops the batch. Certain rate or line refusals temporarily pause affected calls. These safeguards do not increase account entitlements. See [IBKR market data lines](https://www.interactivebrokers.com/docs/market-data/market-data-lines).
 
 **Gateway is a separate, shared process.** Its memory includes its own runtime, login, caches and all other clients. The counters above are different from account-wide market data lines. A change in Gateway memory alone cannot be attributed to Local Charts. No Java heap settings are changed.
 

@@ -11,15 +11,102 @@ use local_charts_market_core::DataSource;
 use local_charts_market_core::exchange::Market;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::grammar::perpetual::split_market;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
+/// How soon what a job asks its provider for is wanted, most urgent first. A provider that lets
+/// few requests through at a time (Interactive Brokers) takes them in this order.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Urgency {
+    /// The newest candles of a chart on screen.
+    Shown,
+    /// What completes that chart: its studies' own history and its nights.
+    Study,
+    /// The candles before the ones a chart holds.
+    Older,
+    /// What nobody is looking at: sparklines, scans.
+    Background,
+}
+
 thread_local! {
     static SET_ASIDE: Cell<bool> = const { Cell::new(false) };
+    static URGENCY: Cell<Urgency> = const { Cell::new(Urgency::Shown) };
+    static PERMITS: RefCell<Option<Arc<Permits>>> = const { RefCell::new(None) };
+}
+
+/// The urgency of the job this thread runs.
+pub fn urgency() -> Urgency {
+    URGENCY.get()
+}
+
+/// Runs `job` with another urgency than its worker's.
+pub fn with_urgency<T>(urgency: Urgency, job: impl FnOnce() -> T) -> T {
+    struct Before(Urgency);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            URGENCY.set(self.0);
+        }
+    }
+    let _before = Before(URGENCY.replace(urgency));
+    job()
+}
+
+/// How many more jobs of a queue may compute now. Below zero while more do than that.
+struct Permits {
+    free: Mutex<isize>,
+    freed: Condvar,
+}
+
+/// The most jobs of one queue that computed at once beyond what it lets start.
+#[cfg(test)]
+pub(crate) static MOST_OVER: std::sync::atomic::AtomicIsize =
+    std::sync::atomic::AtomicIsize::new(0);
+
+impl Permits {
+    /// For a job that starts, which holds nothing yet: waits until one is free.
+    fn take(&self) {
+        let mut free = self
+            .freed
+            .wait_while(lock(&self.free), |free| *free <= 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        *free -= 1;
+    }
+
+    /// For a job that goes on after its wait. It never waits here: it can hold a lock that the
+    /// jobs with the other permits wait for. New jobs start again once the count is above zero.
+    fn take_back(&self) {
+        let mut free = lock(&self.free);
+        *free -= 1;
+        #[cfg(test)]
+        MOST_OVER.fetch_max(-*free, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn give_back(&self) {
+        *lock(&self.free) += 1;
+        self.freed.notify_one();
+    }
+}
+
+/// Runs `wait`, which mostly waits for a provider, without counting this thread among the jobs
+/// that compute on its queue ([`WorkQueue::waiting_apart`]): another may start meanwhile. After it
+/// this thread goes on at once, so for a moment more can compute than may start.
+pub fn while_waiting<T>(wait: impl FnOnce() -> T) -> T {
+    struct Resume(Arc<Permits>);
+    impl Drop for Resume {
+        fn drop(&mut self) {
+            self.0.take_back();
+            PERMITS.set(Some(self.0.clone()));
+        }
+    }
+    let _resume = PERMITS.take().map(|permits| {
+        permits.give_back();
+        Resume(permits)
+    });
+    wait()
 }
 
 /// Whether this thread is a worker set aside to wait for a provider's budget a minute. Any other
@@ -29,10 +116,13 @@ pub fn may_wait_for_budget() -> bool {
 }
 
 /// For the threads this one starts to do its own work: run on each, it gives them this one's
-/// leave to wait for a budget.
+/// leave to wait for a budget and its urgency.
 pub fn pass_on_budget_leave() -> impl Fn() + Send + Sync {
-    let allowed = may_wait_for_budget();
-    move || SET_ASIDE.set(allowed)
+    let (allowed, urgency) = (may_wait_for_budget(), urgency());
+    move || {
+        SET_ASIDE.set(allowed);
+        URGENCY.set(urgency);
+    }
 }
 
 /// A fixed set of worker threads, started on first use, fed from one queue.
@@ -40,6 +130,9 @@ pub struct WorkQueue {
     workers: usize,
     /// Its workers may wait for a budget ([`may_wait_for_budget`]).
     set_aside: bool,
+    urgency: Urgency,
+    /// While this many of its jobs compute none starts, when fewer than its workers.
+    computing: Option<isize>,
     sender: OnceLock<mpsc::Sender<Job>>,
 }
 
@@ -48,8 +141,23 @@ impl WorkQueue {
         Self {
             workers,
             set_aside: false,
+            urgency: Urgency::Shown,
+            computing: None,
             sender: OnceLock::new(),
         }
+    }
+
+    /// A queue that starts a job while fewer than `computing` run, not counting the ones that are
+    /// waiting for a provider ([`while_waiting`]), up to `workers` in all.
+    pub(crate) const fn waiting_apart(computing: isize, workers: usize) -> Self {
+        let mut queue = Self::new(workers);
+        queue.computing = Some(computing);
+        queue
+    }
+
+    const fn urgency(mut self, urgency: Urgency) -> Self {
+        self.urgency = urgency;
+        self
     }
 
     /// Workers for requests that may wait for their provider's budget.
@@ -63,16 +171,33 @@ impl WorkQueue {
         let sender = self.sender.get_or_init(|| {
             let (sender, receiver) = mpsc::channel::<Job>();
             let receiver = Arc::new(Mutex::new(receiver));
+            let permits = self.computing.map(|computing| {
+                Arc::new(Permits {
+                    free: Mutex::new(computing),
+                    freed: Condvar::new(),
+                })
+            });
             for _ in 0..self.workers {
                 let receiver = receiver.clone();
-                let set_aside = self.set_aside;
+                let permits = permits.clone();
+                let (set_aside, urgency) = (self.set_aside, self.urgency);
                 std::thread::spawn(move || {
                     SET_ASIDE.set(set_aside);
+                    URGENCY.set(urgency);
                     loop {
                         let job = lock(&receiver).recv();
-                        match job {
-                            Ok(job) => job(),
-                            Err(_) => break,
+                        let Ok(job) = job else { break };
+                        let Some(permits) = &permits else {
+                            job();
+                            continue;
+                        };
+                        permits.take();
+                        PERMITS.set(Some(permits.clone()));
+                        let computed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                        PERMITS.set(None);
+                        permits.give_back();
+                        if let Err(panic) = computed {
+                            std::panic::resume_unwind(panic);
                         }
                     }
                 });
@@ -338,8 +463,10 @@ pub static SNAPSHOTS: WorkQueue = WorkQueue::new(2);
 /// worker is waiting for a provider. These pools are lazy and share no provider workers.
 pub static SCRIPTS: WorkQueue = WorkQueue::new(2);
 /// A chart script can wait synchronously for request.* candles. Keep at most four such
-/// chart runs in flight, the same bound as before the interactive pool was split out.
-pub static SCRIPT_HISTORY: WorkQueue = WorkQueue::new(4);
+/// chart runs computing, the same bound as before the interactive pool was split out. One that
+/// waits for the Gateway does not count: the studies of ten charts can wait for ten answers. The
+/// ones answered together go on together.
+pub static SCRIPT_HISTORY: WorkQueue = WorkQueue::waiting_apart(4, 32).urgency(Urgency::Study);
 
 /// The workers that requests to market providers run on, and everything else without a pool of its
 /// own. The app has one set, [`LANES`]; a test that has to hold workers busy builds its own, so it
@@ -374,8 +501,14 @@ struct Lanes {
     /// Symbol discovery has its own pacing budget. Neither bars nor chart
     /// openings should keep an interactive ticker search queued.
     ibkr_search: WorkQueue,
-    /// Background Interactive Brokers work (older pages, screener scans): one worker so
-    /// interactive chart switches on [`Self::ibkr`] never stall behind it.
+    /// The candles before the ones a chart holds. Each waits for its turn in the Gateway's one
+    /// history queue, so as many as the charts of a full layout may.
+    ibkr_older: WorkQueue,
+    /// The sparklines of watchlist rows, one job a row: apart from the older candles, which a
+    /// long list would hold up here before the Gateway's queue could order them.
+    ibkr_glance: WorkQueue,
+    /// Interactive Brokers screener scans, which can take minutes: one worker, so nothing a chart
+    /// needs stalls behind them.
     ibkr_background: WorkQueue,
     /// The nights of 24-hour charts, whose venue takes many seconds to answer several requests:
     /// a chart that already shows its day session waits here, never in the way of another opening.
@@ -415,10 +548,12 @@ impl Lanes {
             metatrader: WorkQueue::set_aside(2),
             // Independent price histories can open together. Repeated contracts and
             // the sustained rate still share the Gateway's pacing budget.
-            ibkr: WorkQueue::set_aside(8),
+            ibkr: WorkQueue::set_aside(12),
             ibkr_search: WorkQueue::set_aside(1),
-            ibkr_background: WorkQueue::set_aside(1),
-            ibkr_nights: WorkQueue::set_aside(8),
+            ibkr_older: WorkQueue::set_aside(8).urgency(Urgency::Older),
+            ibkr_glance: WorkQueue::set_aside(3).urgency(Urgency::Background),
+            ibkr_background: WorkQueue::set_aside(1).urgency(Urgency::Background),
+            ibkr_nights: WorkQueue::set_aside(8).urgency(Urgency::Study),
             schwab: WorkQueue::set_aside(2),
             massive: WorkQueue::set_aside(1),
             alpaca: WorkQueue::set_aside(4),
@@ -487,7 +622,15 @@ impl Lanes {
             return &self.deriv_older;
         }
         if source == DataSource::Ibkr {
-            return &self.ibkr_background;
+            return &self.ibkr_older;
+        }
+        self.of_market(source, symbol)
+    }
+
+    /// [`Self::of_market`] for what nobody is waiting for.
+    fn of_glance(&self, source: DataSource, symbol: &str) -> &WorkQueue {
+        if source == DataSource::Ibkr {
+            return &self.ibkr_glance;
         }
         self.of_market(source, symbol)
     }
@@ -571,7 +714,17 @@ pub fn submit_for_nights(job: impl FnOnce() + Send + 'static) {
 
 /// [`submit_for_market`] a request for the candles before the ones a chart holds.
 pub fn submit_for_older(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
-    LANES.of_older(source, symbol).submit(job);
+    LANES
+        .of_older(source, symbol)
+        .submit(move || with_urgency(Urgency::Older, job));
+}
+
+/// [`submit_for_market`] a request nobody is waiting for, such as a row's sparkline: it goes after
+/// what the charts on screen need where a provider takes its requests in order.
+pub fn submit_for_glance(source: DataSource, symbol: &str, job: impl FnOnce() + Send + 'static) {
+    LANES
+        .of_glance(source, symbol)
+        .submit(move || with_urgency(Urgency::Background, job));
 }
 
 /// [`submit_for_older`] as [`WorkQueue::start`].
@@ -581,7 +734,9 @@ pub fn start_for_older<T: Send + 'static>(
     notify: Option<Notify>,
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Pending<T> {
-    LANES.of_older(source, symbol).start(notify, job)
+    LANES
+        .of_older(source, symbol)
+        .start(notify, move || with_urgency(Urgency::Older, job))
 }
 
 /// [`submit_for_market`] as [`WorkQueue::start`].
@@ -623,8 +778,13 @@ mod tests {
         let ibkr_older = lanes.of_older(DataSource::Ibkr, "AAPL");
         let ibkr_background = lanes.of_background(DataSource::Ibkr);
         assert!(!std::ptr::eq(ibkr_older, ibkr_interactive));
-        assert!(std::ptr::eq(ibkr_older, ibkr_background));
+        assert!(!std::ptr::eq(ibkr_older, ibkr_background));
         assert!(std::ptr::eq(ibkr_background, &lanes.ibkr_background));
+        // A long watchlist's sparklines hold up neither a page nor a chart.
+        let ibkr_glance = lanes.of_glance(DataSource::Ibkr, "AAPL");
+        for other in [ibkr_older, ibkr_interactive, ibkr_background, search] {
+            assert!(!std::ptr::eq(ibkr_glance, other));
+        }
         assert!(std::ptr::eq(
             lanes.of_background(DataSource::Yahoo),
             lanes.of(DataSource::Yahoo)
@@ -633,6 +793,111 @@ mod tests {
             lanes.of_older(DataSource::Kraken, "BTC/USD"),
             lanes.of_market(DataSource::Kraken, "BTC/USD")
         ));
+    }
+
+    #[test]
+    fn jobs_waiting_for_a_provider_leave_their_turn_to_compute_to_others() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let queue = WorkQueue::waiting_apart(2, 8).urgency(Urgency::Study);
+        let computing = Arc::new(AtomicUsize::new(0));
+        let (release, hold) = mpsc::channel::<()>();
+        let hold = Arc::new(Mutex::new(hold));
+        let (entered, waiting) = mpsc::channel();
+        let compute = |computing: &AtomicUsize| {
+            assert!(computing.fetch_add(1, Ordering::SeqCst) < 2);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            computing.fetch_sub(1, Ordering::SeqCst);
+        };
+        let blocked: Vec<_> = (0..6)
+            .map(|n| {
+                let (computing, hold, entered) = (computing.clone(), hold.clone(), entered.clone());
+                queue.start(None, move || {
+                    compute(&computing);
+                    while_waiting(|| {
+                        let _ = entered.send(());
+                        let _ = lock(&hold).recv();
+                        assert!(n != 0, "a wait that ends in a panic");
+                    });
+                    urgency()
+                })
+            })
+            .collect();
+        for _ in 0..6 {
+            waiting.recv_timeout(JOB_DEADLINE).expect("all six wait");
+        }
+        let through = queue.start(None, move || 7);
+        assert_eq!(through.wait(), Some(7), "a computing turn was free");
+        drop(release);
+        let ended: Vec<_> = blocked.into_iter().map(Pending::wait).collect();
+        assert_eq!(ended[0], None);
+        assert!(ended[1..].iter().all(|end| *end == Some(Urgency::Study)));
+        for _ in 0..8 {
+            assert_eq!(queue.start(None, || 1).wait(), Some(1));
+        }
+    }
+
+    #[test]
+    fn a_thread_a_job_starts_is_as_urgent_as_the_job() {
+        with_urgency(Urgency::Background, || {
+            let inherit = pass_on_budget_leave();
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    assert_eq!(urgency(), Urgency::Shown);
+                    inherit();
+                    assert_eq!(urgency(), Urgency::Background);
+                });
+            });
+        });
+    }
+
+    #[test]
+    fn older_candles_are_asked_for_as_such_whatever_worker_reads_them() {
+        for source in [DataSource::Formula, DataSource::Ibkr] {
+            let (said, heard) = mpsc::channel();
+            submit_for_older(source, "IBKR:AAPL/IBKR:MSFT", move || {
+                let _ = said.send(urgency());
+            });
+            assert_eq!(heard.recv_timeout(JOB_DEADLINE), Ok(Urgency::Older));
+            let started = start_for_older(source, "IBKR:AAPL/IBKR:MSFT", None, urgency);
+            assert_eq!(started.wait(), Some(Urgency::Older));
+        }
+    }
+
+    #[test]
+    fn a_job_whose_answer_came_goes_on_though_all_others_wait_for_it() {
+        let queue = WorkQueue::waiting_apart(4, 32);
+        let held = Arc::new(Mutex::new(()));
+        let (answer, answered) = mpsc::channel::<()>();
+        let (started, starts) = mpsc::channel();
+        let (ended, ends) = mpsc::channel();
+        {
+            let (held, started, ended) = (held.clone(), started.clone(), ended.clone());
+            queue.submit(move || {
+                let _held = lock(&held);
+                while_waiting(|| {
+                    let _ = started.send(());
+                    let _ = answered.recv();
+                });
+                let _ = ended.send(());
+            });
+        }
+        starts.recv_timeout(JOB_DEADLINE).expect("the first waits");
+        for _ in 0..5 {
+            let (held, started, ended) = (held.clone(), started.clone(), ended.clone());
+            queue.submit(move || {
+                let _ = started.send(());
+                drop(lock(&held));
+                let _ = ended.send(());
+            });
+        }
+        for _ in 0..4 {
+            starts.recv_timeout(JOB_DEADLINE).expect("every turn taken");
+        }
+        drop(answer);
+        for n in 0..6 {
+            ends.recv_timeout(JOB_DEADLINE)
+                .unwrap_or_else(|_| panic!("only {n} of 6 jobs ended"));
+        }
     }
 
     #[test]

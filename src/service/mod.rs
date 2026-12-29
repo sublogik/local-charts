@@ -43,6 +43,8 @@ pub mod work_queue;
 
 #[cfg(test)]
 pub(crate) use wiring::gateway::chart_fixture;
+#[cfg(test)]
+pub(crate) use wiring::gateway::fake_tws;
 
 use local_charts_market::candles::normalize;
 use local_charts_market::error::{ErrorKind, ProviderError};

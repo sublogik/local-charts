@@ -132,6 +132,19 @@ fn mixed_averages_only_need_a_long_read_if_it_can_decide_the_verdict() {
 }
 
 #[test]
+fn every_thread_of_a_scan_asks_as_the_scan_does() {
+    use crate::service::work_queue::{Urgency, urgency, with_urgency};
+    let (both, asked) = (std::sync::Barrier::new(2), Mutex::new(Vec::new()));
+    with_urgency(Urgency::Background, || {
+        side_by_side(2, || {
+            both.wait();
+            lock(&asked).push(urgency());
+        });
+    });
+    assert_eq!(*lock(&asked), [Urgency::Background; 2]);
+}
+
+#[test]
 fn a_dropped_job_does_not_start_a_fetch() {
     let stopped = Arc::new(AtomicBool::new(true));
     let progress = Arc::new(Mutex::new(Progress::default()));

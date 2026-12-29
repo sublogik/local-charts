@@ -654,7 +654,10 @@ struct ServiceBackend;
 
 impl Backend for ServiceBackend {
     fn submit(&self, key: &MarketKey, job: Box<dyn FnOnce() + Send>) {
-        service::work_queue::submit_for_market(key.market.source(), key.market.as_str(), job);
+        // After the first candles of the charts on screen, which share the lane.
+        service::work_queue::submit_for_market(key.market.source(), key.market.as_str(), || {
+            service::work_queue::with_urgency(service::work_queue::Urgency::Study, job);
+        });
     }
 
     fn submit_older(&self, key: &MarketKey, job: Box<dyn FnOnce() + Send>) {

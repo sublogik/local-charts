@@ -1,7 +1,7 @@
 //! What the program says in codes, and how it names a share.
 
 use crate::error::{ErrorKind, ProviderError};
-use crate::ports::gateway::Error;
+use crate::ports::gateway::{Error, is_history_pacing};
 use local_charts_market_core::DataSource;
 
 /// The program's error code for a security it has no definition of.
@@ -40,7 +40,7 @@ pub(super) fn provider_error(error: Error) -> ProviderError {
     let kind = match error {
         Error::NotRunning(_) => ErrorKind::NotListening,
         Error::Disconnected => ErrorKind::SignedOut,
-        Error::TimedOut => ErrorKind::Interrupted,
+        Error::TimedOut | Error::ConnectionLost => ErrorKind::Interrupted,
         Error::Malformed(detail) => ErrorKind::Malformed(detail),
         Error::Refused { code, message } => refusal(code, message),
     };
@@ -53,7 +53,7 @@ fn refusal(code: i32, message: String) -> ErrorKind {
         ErrorKind::UnknownSymbol
     } else if NOT_SUBSCRIBED.contains(&code) {
         ErrorKind::NotInPlan
-    } else if matches!(code, 100 | 101) || (code == HISTORICAL_DATA && lower.contains("pacing")) {
+    } else if matches!(code, 100 | 101) || is_history_pacing(code, &message) {
         ErrorKind::RateLimited
     } else if code == HISTORICAL_DATA && lower.contains("permission") {
         ErrorKind::NotInPlan

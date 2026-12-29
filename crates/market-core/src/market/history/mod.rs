@@ -25,10 +25,11 @@ pub const FULL_CANDLES: usize = MAX_CANDLES - LARGEST_PAGE;
 pub const SCRIPT_DEPTH: usize = 5_000;
 /// Candles asked of `source` at once when scrolling back. A terminal on this computer answers
 /// thousands of bars in the time a web provider takes for one request, so each page is five
-/// times as long and scrolling back waits a fifth as often.
+/// times as long and scrolling back waits a fifth as often. Interactive Brokers counts requests,
+/// not bars, and answers whole days, so short pages would ask for most of them again.
 pub fn page(source: DataSource) -> usize {
     match source {
-        DataSource::MetaTrader => LARGEST_PAGE,
+        DataSource::MetaTrader | DataSource::Ibkr => LARGEST_PAGE,
         _ => PAGE,
     }
 }

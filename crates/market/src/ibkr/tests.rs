@@ -940,3 +940,227 @@ fn a_regular_korean_session_survives_when_new_york_is_closed() {
         assert_eq!(grid.trading_day(rows[0].open_time), day);
     }
 }
+
+fn day_bars(last: i64, count: i64) -> Vec<Bar> {
+    (last + 1 - count..=last)
+        .map(|day| bar(Stamp::Day(day), 100.0))
+        .collect()
+}
+
+fn counts(rig: &Rig) -> Vec<usize> {
+    rig.gateway
+        .asked()
+        .iter()
+        .map(|asked| match asked {
+            GatewayAsked::Bars { count, .. } => *count,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn years_of_days_are_one_request_and_steps_after_one_that_never_answers() {
+    let market = symbol("AAPL");
+    let request = CandleRequest::between(&market, Timeframe::DAY_1, 0, FRIDAY * DAY_MS, 3_000);
+    let rig = Rig::new();
+    rig.gateway.answer_bars(day_bars(FRIDAY - 1, 3_000));
+    assert_eq!(venue(&rig).fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig), [3_000]);
+
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    let steps = |rig: &Rig| {
+        rig.gateway
+            .answer_bars(day_bars(FRIDAY - 1, 2_000))
+            .answer_bars(day_bars(FRIDAY - 2_001, 1_000));
+    };
+    rig.gateway.fail_bars(Error::TimedOut);
+    steps(&rig);
+    assert_eq!(ibkr.fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig), [3_000, 2_000, 1_000]);
+    // It is not tried again each time.
+    steps(&rig);
+    assert_eq!(ibkr.fetch_candles(&request).unwrap().len(), 3_000);
+    assert_eq!(counts(&rig)[3..], [2_000, 1_000]);
+}
+
+#[test]
+fn one_failed_page_costs_at_most_one_more_request() {
+    let refused = |code, message: &str| Error::Refused {
+        code,
+        message: message.to_owned(),
+    };
+    let asked = |session, first: Error, second: Option<Error>| {
+        let rig = Rig::new();
+        rig.gateway.fail_bars(first);
+        // Never read, unless another request is made.
+        for _ in 0..4 {
+            match &second {
+                Some(error) => rig.gateway.fail_bars(error.clone()),
+                None => rig.gateway.answer_bars(Vec::new()),
+            };
+        }
+        let market = symbol("AAPL").in_session(session);
+        let page = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 5_000);
+        let _ = venue(&rig).fetch_candles(&page);
+        counts(&rig)
+    };
+    let regular = SessionMode::Regular;
+    let too_long = || {
+        refused(
+            162,
+            "Historical Market Data Service error message:Time length exceed max.",
+        )
+    };
+    for error in [
+        refused(
+            162,
+            "Trading TWS session is connected from a different IP address",
+        ),
+        refused(
+            322,
+            "Only 50 simultaneous API historical data requests can be made",
+        ),
+        Error::Malformed("1970".into()),
+        Error::NotRunning(String::new()),
+        Error::Disconnected,
+    ] {
+        assert_eq!(asked(regular, error.clone(), None), [4_000], "{error:?}");
+    }
+    // What a shorter page can help.
+    for error in [Error::TimedOut, too_long()] {
+        assert_eq!(asked(regular, error.clone(), None), [4_000, 2_000]);
+        assert_eq!(asked(regular, error, Some(Error::TimedOut)), [4_000, 2_000]);
+    }
+}
+
+/// Bars of `minutes` that end right before `OPEN`, in pages of `sizes`, newest page first.
+fn pages_back(rig: &Rig, minutes: i64, sizes: &[usize]) {
+    let mut end = OPEN;
+    for size in sizes {
+        end -= *size as i64 * minutes * MINUTE;
+        rig.gateway.answer_bars(minute_bars(end, minutes, *size));
+    }
+}
+
+#[test]
+fn a_long_page_that_comes_back_short_is_not_the_start_until_nothing_is_older() {
+    let read = |id: &str, count, sizes: &[usize], then: &[usize]| {
+        let rig = Rig::new();
+        pages_back(&rig, 5, sizes);
+        if !then.is_empty() {
+            rig.gateway.fail_bars(Error::TimedOut);
+            pages_back(&rig, 5, then);
+        }
+        rig.gateway.answer_bars(Vec::new());
+        let market = symbol(id);
+        let request = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, count);
+        let rows = venue(&rig).fetch_candles(&request).unwrap();
+        assert!(
+            rows.windows(2)
+                .all(|two| two[0].open_time < two[1].open_time)
+        );
+        (rows.len(), counts(&rig))
+    };
+    // A share with quiet minutes, listed inside the step that follows.
+    let thin = "000660@KRX.KRW.101";
+    assert_eq!(
+        read(thin, 5_000, &[3_100, 700], &[]),
+        (3_800, vec![4_000, 2_000])
+    );
+    // A liquid one costs nothing more.
+    assert_eq!(read(thin, 4_000, &[4_000], &[]), (4_000, vec![4_000]));
+    // Nothing older is ever answered: short pages find the start as they did before.
+    assert_eq!(
+        read(thin, 4_000, &[3_800], &[2_000, 1_800]),
+        (3_800, vec![4_000, 2_000, 2_000, 2_000])
+    );
+}
+
+#[test]
+fn corn_which_trades_less_than_its_page_is_counted_by_is_read_all_the_way() {
+    let rig = Rig::new();
+    let sizes = [3_587, 2_000, 3_587, 2_000];
+    pages_back(&rig, 5, &sizes);
+    let market = symbol("ZCH7@CBOT.USD.FUT.101");
+    let request = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 11_000);
+    let rows = venue(&rig).fetch_candles(&request).unwrap();
+    assert_eq!(counts(&rig), [4_000, 2_000, 4_000, 2_000]);
+    // The bars here also fill the hours it is shut, which the chart leaves out.
+    let mut end = OPEN;
+    for size in sizes {
+        let start = end - size as i64 * 5 * MINUTE;
+        let held = rows
+            .iter()
+            .filter(|row| (start..end).contains(&row.open_time));
+        assert!(held.count() > size / 2);
+        end = start;
+    }
+}
+
+#[test]
+fn a_later_page_that_is_not_answered_makes_the_next_attempts_short() {
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    let half_hours = Timeframe::MINUTE_30;
+    let market = symbol("000660@KRX.KRW.101");
+    pages_back(&rig, 30, &[4_000]);
+    rig.gateway.fail_bars(Error::TimedOut);
+    let page = CandleRequest::between(&market, half_hours, 0, OPEN, 5_000);
+    assert!(ibkr.fetch_candles(&page).is_err());
+    assert_eq!(counts(&rig), [4_000, 1_000]);
+    assert!(ibkr.answers_short_pages(&market, half_hours));
+    // One short page that does not answer changes nothing by itself.
+    let rig = Rig::new();
+    let ibkr = venue(&rig);
+    rig.gateway.fail_bars(Error::TimedOut);
+    let page = CandleRequest::between(&market, half_hours, 0, OPEN, 1_000);
+    assert!(ibkr.fetch_candles(&page).is_err());
+    assert!(!ibkr.answers_short_pages(&market, half_hours));
+}
+
+#[test]
+fn a_session_shorter_than_new_yorks_is_read_in_pages_a_year_of_it_fills() {
+    let rig = Rig::new();
+    pages_back(&rig, 30, &[2_000, 2_000, 1_000]);
+    let market = symbol("2330@TWSE.TWD.101");
+    let page = CandleRequest::between(&market, Timeframe::MINUTE_30, 0, OPEN, 5_000);
+    assert_eq!(venue(&rig).fetch_candles(&page).unwrap().len(), 5_000);
+    assert_eq!(counts(&rig), [2_000, 2_000, 1_000]);
+}
+
+#[test]
+fn a_night_that_does_not_answer_has_no_shorter_day_read_in_its_place() {
+    let rig = Rig::new();
+    rig.gateway
+        .answer_bars(minute_bars(OPEN - 60 * MINUTE, 5, 10))
+        .fail_bars(Error::TimedOut)
+        .answer_bars(Vec::new())
+        .answer_bars(Vec::new());
+    let market = symbol("AAPL").in_session(SessionMode::Hours24);
+    let page = CandleRequest::between(&market, Timeframe::MINUTE_5, 0, OPEN, 5_000);
+    let error = venue(&rig).fetch_candles(&page).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::Interrupted);
+    assert_eq!(counts(&rig), [5_000, 5_000]);
+}
+
+#[test]
+fn a_pacing_refusal_is_not_answered_with_another_request() {
+    let rig = Rig::new();
+    rig.gateway.fail_bars(Error::Refused {
+        code: 162,
+        message: "Historical data request pacing violation".into(),
+    });
+    let market = symbol("AAPL");
+    let error = venue(&rig)
+        .fetch_candles(&CandleRequest::between(
+            &market,
+            Timeframe::DAY_1,
+            0,
+            FRIDAY * DAY_MS,
+            3_000,
+        ))
+        .unwrap_err();
+    assert_eq!(error.kind, ErrorKind::RateLimited);
+    assert_eq!(counts(&rig), [3_000]);
+}

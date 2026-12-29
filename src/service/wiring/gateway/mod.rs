@@ -19,7 +19,7 @@ mod daily;
 #[cfg(test)]
 mod fake_tests;
 #[cfg(test)]
-mod fake_tws;
+pub(crate) mod fake_tws;
 mod futures;
 #[cfg(test)]
 mod live_tests;
@@ -31,16 +31,17 @@ mod scanner;
 mod ticks;
 
 pub(crate) use recovery::ChartLink;
+use recovery::Stamp;
 pub(crate) use ticks::LiveFeed;
 #[cfg(test)]
 pub(crate) use ticks::LivePrice;
-use recovery::Stamp;
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};
 pub(crate) use config::current as preview_connection;
 pub use config::{Connection, KEY as CONNECTION_KEY, MAX_RESERVED_LINES};
 
+use ibapi::RateLimiter;
 use ibapi::client::blocking::Client;
 use ibapi::market_data::MarketDataType;
 use local_charts_market::ports::gateway::{
@@ -79,13 +80,24 @@ enum Link {
     },
 }
 
+/// Everything this app sends the program, whatever connection it goes by: 40 messages a second. The
+/// program takes half as many as the account has market data lines, 50 for the usual 100, from all
+/// the programs connected to it together:
+/// <https://www.interactivebrokers.com/docs/tws-api/doc/pacing-limitations/introduction>.
+struct Messages(RateLimiter);
+
+impl Default for Messages {
+    fn default() -> Self {
+        Self(RateLimiter::per_second(40))
+    }
+}
+
 #[derive(Default)]
 pub struct TwsGateway {
     /// A connection fixed for this gateway, which the setting does not change (tests).
     pinned: Option<Connection>,
     link: Mutex<Option<Link>>,
     watch: recovery::Watch,
-    history_pace: pacing::Pacing,
     symbol_search: Mutex<lookup::Search>,
     // Never hold this mutex while using the socket, including on cache misses.
     directory: Mutex<lookup::Directory>,
@@ -93,6 +105,7 @@ pub struct TwsGateway {
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     lines: ticks::Lines,
     meter: Meter,
+    messages: Messages,
     // Serialize chains separately from watchlists and live chart requests.
     option_batch: Mutex<()>,
     stock_quote: Mutex<()>,
@@ -216,7 +229,7 @@ impl TwsGateway {
             self.reset();
         }
         *link = Some(Link::Idle);
-        match connect(&wanted) {
+        match connect(&wanted, &self.messages) {
             Ok((client, address)) => {
                 self.meter.connected();
                 let client = Arc::new(client);
@@ -327,7 +340,7 @@ impl Gateway for TwsGateway {
     }
 
     fn bars(&self, request: &BarsRequest<'_>) -> Result<Vec<Bar>, Error> {
-        bars::bars(self, request)
+        crate::service::work_queue::while_waiting(|| bars::bars(self, request))
     }
 
     fn search(&self, query: &str) -> Result<Vec<Share>, Error> {
@@ -366,7 +379,7 @@ impl Gateway for TwsGateway {
 }
 
 /// Connects to the first address that answers.
-fn connect(wanted: &Connection) -> Result<(Client, String), Error> {
+fn connect(wanted: &Connection, messages: &Messages) -> Result<(Client, String), Error> {
     let mut failure = None;
     for address in wanted.addresses() {
         for id in CLIENT_IDS {
@@ -376,6 +389,7 @@ fn connect(wanted: &Connection) -> Result<(Client, String), Error> {
                 // leave all four study workers waiting for the SDK's 30-minute default.
                 .one_shot_timeout(Duration::from_secs(15))
                 .client_id(id)
+                .rate_limiter(messages.0.clone())
                 .connector(move || crate::service::net::gateway::open(&target))
                 .connect()
             {
@@ -403,7 +417,8 @@ fn wire_error(error: ibapi::Error, address: impl FnOnce() -> String) -> Error {
             code: notice.code,
             message: notice.message,
         },
-        E::Timeout | E::ConnectionReset | E::Reconnecting => Error::TimedOut,
+        E::Timeout => Error::TimedOut,
+        E::ConnectionReset | E::Reconnecting => Error::ConnectionLost,
         E::TwsLinkLost => Error::Disconnected,
         E::Io(_) | E::ConnectionFailed | E::Shutdown => Error::NotRunning(address()),
         E::ConnectionRejected(reason) => Error::NotRunning(format!("{} ({reason})", address())),

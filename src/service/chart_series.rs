@@ -7,7 +7,7 @@ use local_charts_market::error::ProviderError;
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::history;
-use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -228,6 +228,40 @@ pub(super) fn fetch(
     result
 }
 
+/// The `count` candles before `end`. Interactive Brokers may not answer for the years before a
+/// stock was listed, and a long page that reaches them would lose the candles it does have: once
+/// its venue found that out, the page is a short one. Weeks and months are read in short pages from
+/// the start, which already hold decades of days.
+pub(crate) fn older(
+    market: &VenueSymbol,
+    timeframe: Timeframe,
+    end: i64,
+    count: usize,
+) -> Result<Vec<Kline>, ProviderError> {
+    let short = || {
+        let ibkr = &super::wiring::venues().ibkr;
+        ibkr.answers_short_pages(market, timeframe)
+    };
+    older_from(market.source(), timeframe, count, short, |count| {
+        super::fetch_candles(&CandleRequest::between(market, timeframe, 0, end, count))
+    })
+}
+
+fn older_from(
+    source: DataSource,
+    timeframe: Timeframe,
+    count: usize,
+    short: impl Fn() -> bool,
+    read: impl Fn(usize) -> Result<Vec<Kline>, ProviderError>,
+) -> Result<Vec<Kline>, ProviderError> {
+    let long = timeframe.nominal_ms() > Timeframe::DAY_1.nominal_ms();
+    read(if source == DataSource::Ibkr && (long || short()) {
+        count.min(history::PAGE)
+    } else {
+        count
+    })
+}
+
 /// A page shared by charts and alerts that already have the same earliest candle.
 pub(crate) fn page(
     market: &VenueSymbol,
@@ -244,13 +278,7 @@ pub(crate) fn page(
     {
         return answer.result.clone();
     }
-    let result = super::fetch_candles(&CandleRequest::between(
-        market,
-        timeframe,
-        0,
-        end,
-        history::page(market.source()),
-    ));
+    let result = older(market, timeframe, end, history::page(market.source()));
     *fetched = Some(FetchedPage {
         end,
         version,
@@ -263,7 +291,7 @@ pub(crate) fn page(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use local_charts_market_core::DataSource;
+    use local_charts_market::error::ErrorKind;
 
     #[test]
     fn a_reload_skips_a_recent_error_but_coalesces_identical_panes() {
@@ -291,5 +319,54 @@ mod tests {
                 .is_ok()
             );
         }
+    }
+
+    #[test]
+    fn a_page_that_fails_is_asked_for_once_here_and_weeks_are_short_pages() {
+        let asked = |source, timeframe, kind: Option<ErrorKind>| {
+            let counts = std::cell::RefCell::new(Vec::new());
+            let _ = older_from(
+                source,
+                timeframe,
+                5_000,
+                || false,
+                |count| {
+                    counts.borrow_mut().push(count);
+                    match &kind {
+                        Some(kind) => Err(ProviderError::new(source, kind.clone())),
+                        None => Ok(Vec::new()),
+                    }
+                },
+            );
+            counts.into_inner()
+        };
+        let (ibkr, day) = (DataSource::Ibkr, Timeframe::DAY_1);
+        assert_eq!(asked(ibkr, day, None), [5_000]);
+        // Its venue found that long pages of this series are not answered.
+        let short = older_from(
+            ibkr,
+            day,
+            5_000,
+            || true,
+            |count| {
+                assert_eq!(count, 1_000);
+                Ok(Vec::new())
+            },
+        );
+        assert!(short.is_ok());
+        // Whether a shorter one is worth asking for is the venue's to decide.
+        for kind in [
+            ErrorKind::Interrupted,
+            ErrorKind::Malformed("1970".into()),
+            ErrorKind::Refused(Some("connected from a different IP address".into())),
+            ErrorKind::RateLimited,
+        ] {
+            assert_eq!(asked(ibkr, day, Some(kind)), [5_000]);
+        }
+        assert_eq!(asked(ibkr, Timeframe::WEEK_1, None), [1_000]);
+        assert_eq!(
+            asked(DataSource::MetaTrader, Timeframe::WEEK_1, None),
+            [5_000]
+        );
     }
 }

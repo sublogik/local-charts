@@ -14,19 +14,32 @@ use crate::kline_endpoint::{self, KlineEndpoint};
 use crate::paging::{HistoryStart, Paging};
 use crate::ports::gateway::{Bar, BarFeed, BarsRequest, Stamp};
 use crate::venue::candles::{CandleRequest, CandleSource, Span, adjusted_daily};
+use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::market::history;
 use local_charts_market_core::market::session::SessionMode;
 use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 use std::time::Duration;
 
-const PAGING: Paging = Paging {
-    // A page of the shortest bars is five sessions: one request, a second or less on this computer.
-    page: 2_000,
-    // Some 130 sessions of minutes, or every day there is.
-    max_candles: 50_000,
-    pause: Duration::ZERO,
-    history_start: HistoryStart::ShortPage,
-};
+/// Some 130 sessions of minutes, or every day there is.
+const MOST_CANDLES: usize = 50_000;
+/// A page for a series that did not answer a longer one.
+const STEP: usize = 2_000;
+/// Decades of days are a small answer, and one request does what four would.
+const DAYS: usize = 8_000;
+/// A page of minutes on a chart that trades more than the regular session: what a chart with
+/// studies pages back to.
+const LONG_SESSION: usize = 5_000;
+/// The same of regular sessions. The program is asked for whole days and at most a year of them,
+/// which holds this many half hours. A page it cut short would read as the start of the history.
+const REGULAR_SESSION: usize = 4_000;
+/// New York's regular session. A shorter one fills fewer of the days asked for.
+const NEW_YORK_SESSION_MS: i64 = 390 * 60_000;
+/// The most base candles read as a stream the program keeps current. More are read as dated pages,
+/// which a chart's studies share.
+const STREAMED: usize = 2_500;
+/// How long a series is read in steps after a longer page failed.
+const STEPS_FOR_MS: i64 = 10 * 60_000;
 
 /// The first date a chart of extended days shows, as days since the epoch: 2007-01-01. The program
 /// answers older dates with the regular session's bar and says nothing of it (measured 2026-12-28:
@@ -35,22 +48,20 @@ const PAGING: Paging = Paging {
 const EXTENDED_DAYS_FROM: i64 = 13_514;
 const DAY_MS: i64 = 86_400_000;
 
-struct Session<'a, const CONTINUOUS: bool> {
+struct Session<'a, const PAGE: usize> {
     venue: &'a Ibkr,
     hours: SessionMode,
+    /// How many base candles are wanted in all, over however many pages.
+    whole: usize,
 }
 
-impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
+impl<const PAGE: usize> KlineEndpoint for Session<'_, PAGE> {
     const SOURCE: DataSource = DataSource::Ibkr;
-    // IBKR only accepts a window ending now on CONTFUT. Fetch that
-    // window once, rather than re-reading it for each earlier page.
-    const PAGING: Paging = if CONTINUOUS {
-        Paging {
-            page: PAGING.max_candles,
-            ..PAGING
-        }
-    } else {
-        PAGING
+    const PAGING: Paging = Paging {
+        page: PAGE,
+        max_candles: MOST_CANDLES,
+        pause: Duration::ZERO,
+        history_start: HistoryStart::ShortPage,
     };
 
     fn fold_plan(
@@ -61,6 +72,13 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         market_plan(symbol, timeframe)
     }
 
+    /// Interactive Brokers can take very long over the years before a stock was listed, or never
+    /// answer for them. Shorter pages still get what there is. This is the one place that asks
+    /// again: a page that failed costs one more request, unless that one is answered.
+    ///
+    /// A long page of a market that trades less than its session, or not every minute, can come
+    /// back short with years before it. It goes on in steps, whose spare days are a larger part of
+    /// them, until one is short as well. It may so hold more than `limit`.
     fn page(
         &self,
         id: &str,
@@ -68,6 +86,91 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         limit: usize,
         before: Option<i64>,
     ) -> Result<Vec<Kline>, ProviderError> {
+        // A continuous future has no dated pages.
+        let splits = PAGE != MOST_CANDLES && limit > STEP;
+        let now = self.venue.clock.now_ms();
+        if !splits || !self.venue.reads_in_steps(id, base, now) {
+            let read = self.read(id, base, limit, before);
+            let answer = match read {
+                Ok(held) if splits && base.is_intraday() => self.reach_back(id, base, limit, held),
+                answer => answer,
+            };
+            match answer {
+                Err(Failure::Length(error)) if PAGE != MOST_CANDLES => {
+                    // Also for a page that is short itself: the next attempt would come here again.
+                    if self.whole > history::PAGE {
+                        self.venue.read_in_steps(id, base, now);
+                    }
+                    if !splits {
+                        return Err(error);
+                    }
+                }
+                answer => return answer.map_err(Failure::into_error),
+            }
+        }
+        let steps = Paging {
+            page: STEP,
+            ..Self::PAGING
+        };
+        steps.back(0, before.unwrap_or(now + 1), limit, |after, wanted| {
+            self.read(id, base, wanted, Some(after))
+                .map_err(Failure::into_error)
+        })
+    }
+}
+
+/// Why a page was not read.
+enum Failure {
+    /// The day feed did not answer it, or refused it for how far back it reaches.
+    Length(ProviderError),
+    Other(ProviderError),
+}
+
+impl Failure {
+    fn into_error(self) -> ProviderError {
+        match self {
+            Self::Length(error) | Self::Other(error) => error,
+        }
+    }
+}
+
+impl From<ProviderError> for Failure {
+    fn from(error: ProviderError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl<const PAGE: usize> Session<'_, PAGE> {
+    /// `held` and what is before it, up to `limit` or a step that comes back short.
+    fn reach_back(
+        &self,
+        id: &str,
+        base: Timeframe,
+        limit: usize,
+        mut held: Vec<Kline>,
+    ) -> Result<Vec<Kline>, Failure> {
+        while held.len() < limit
+            && let Some(first) = held.first().map(|first| first.open_time)
+        {
+            let mut step = self.read(id, base, STEP, Some(first))?;
+            let short = step.len() < STEP;
+            step.append(&mut held);
+            held = step;
+            if short {
+                break;
+            }
+        }
+        Ok(held)
+    }
+
+    /// A page as one request, and one more for the nights of a day of all hours.
+    fn read(
+        &self,
+        id: &str,
+        base: Timeframe,
+        limit: usize,
+        before: Option<i64>,
+    ) -> Result<Vec<Kline>, Failure> {
         let ticker = wire::ticker(id);
         let listing = local_charts_market_core::market::ibkr_listing::parse(id);
         let foreign = listing.is_some();
@@ -117,7 +220,10 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
             Err(error) if hours == SessionMode::Hours24 && is_no_data(&error) => Vec::new(),
             // Nothing before what was held: the start of the history, not a failure.
             Err(error) if before.is_some() && is_no_data(&error) => return Ok(Vec::new()),
-            Err(error) => return Err(provider_error(error)),
+            Err(error) if error.is_for_its_length() => {
+                return Err(Failure::Length(provider_error(error)));
+            }
+            Err(error) => return Err(provider_error(error).into()),
         };
         // The additional venue can include weekend trading as well as the 20:00 ET
         // gap in SMART. Keep only the chart's trading days. In overlapping history
@@ -138,9 +244,10 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
                             return Err(ProviderError::new(
                                 DataSource::Ibkr,
                                 ErrorKind::OvernightUnavailable,
-                            ));
+                            )
+                            .into());
                         }
-                        _ => return Err(error),
+                        _ => return Err(error.into()),
                     }
                 }
             }
@@ -162,7 +269,7 @@ impl<const CONTINUOUS: bool> KlineEndpoint for Session<'_, CONTINUOUS> {
         if let Some(before) = before {
             candles.retain(|candle| candle.open_time < before);
         } else if hours == SessionMode::Hours24 && candles.is_empty() {
-            return Err(ProviderError::new(DataSource::Ibkr, ErrorKind::NoData));
+            return Err(ProviderError::new(DataSource::Ibkr, ErrorKind::NoData).into());
         }
         candles.drain(..candles.len().saturating_sub(limit));
         Ok(candles)
@@ -215,7 +322,7 @@ impl CandleSource for Ibkr {
                     feed: BarFeed::AdjustedLast,
                     ticker: &wire::ticker(id),
                     length: Timeframe::DAY_1,
-                    count: span.count().min(PAGING.max_candles),
+                    count: span.count().min(MOST_CANDLES),
                     before_ms: match span {
                         Span::Latest(_) => None,
                         Span::Between { end_ms, .. } => Some(end_ms),
@@ -244,10 +351,123 @@ impl CandleSource for Ibkr {
             ..*request
         };
         if DataSource::Ibkr.is_continuous_future(symbol.as_str()) {
-            kline_endpoint::candles(&Session::<true> { venue: self, hours }, now, &request)
-        } else {
-            kline_endpoint::candles(&Session::<false> { venue: self, hours }, now, &request)
+            // IBKR only accepts a window ending now on CONTFUT. Fetch that
+            // window once, rather than re-reading it for each earlier page.
+            return kline_endpoint::candles(
+                &Session::<MOST_CANDLES> {
+                    venue: self,
+                    hours,
+                    whole: MOST_CANDLES,
+                },
+                now,
+                &request,
+            );
         }
+        let plan = market_plan(&symbol, request.timeframe)?;
+        let whole = plan.base_count(request.span.count());
+        // The newest of a day of all hours begins in the evening before it, which only the stream is
+        // known to show.
+        let streamed_day = hours == SessionMode::ExtendedDays
+            && matches!(request.span, Span::Latest(_))
+            && plan.base() == Timeframe::DAY_1;
+        if whole > STEP && !streamed_day {
+            let paged = CandleRequest {
+                span: match request.span {
+                    Span::Latest(max) if whole > STREAMED => Span::Between {
+                        start_ms: 0,
+                        end_ms: now + 1,
+                        max,
+                    },
+                    span => span,
+                },
+                ..request
+            };
+            let listing = local_charts_market_core::market::ibkr_listing::parse(symbol.as_str());
+            // Counted from New York's session, a year of a shorter one would come short of a page
+            // and read as the start of the history.
+            let short = listing.is_some_and(|listing| {
+                listing.schedule().is_some_and(|schedule| {
+                    let week = schedule.open_week();
+                    week.ms < week.days * NEW_YORK_SESSION_MS
+                })
+            });
+            if plan.base() == Timeframe::DAY_1 {
+                return kline_endpoint::candles(
+                    &Session::<DAYS> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
+                    now,
+                    &paged,
+                );
+            }
+            if short {
+                return kline_endpoint::candles(
+                    &Session::<STEP> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
+                    now,
+                    &paged,
+                );
+            }
+            return if hours.is_regular() || listing.is_some() {
+                kline_endpoint::candles(
+                    &Session::<REGULAR_SESSION> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
+                    now,
+                    &paged,
+                )
+            } else {
+                kline_endpoint::candles(
+                    &Session::<LONG_SESSION> {
+                        venue: self,
+                        hours,
+                        whole,
+                    },
+                    now,
+                    &paged,
+                )
+            };
+        }
+        kline_endpoint::candles(
+            &Session::<STEP> {
+                venue: self,
+                hours,
+                whole,
+            },
+            now,
+            &request,
+        )
+    }
+}
+
+impl Ibkr {
+    /// Whether a long page of `timeframe` failed for its length a short while ago: a chart that
+    /// wants any older candles then does better with a short one.
+    pub fn answers_short_pages(&self, symbol: &VenueSymbol, timeframe: Timeframe) -> bool {
+        let symbol = symbol.clone().for_timeframe(timeframe);
+        market_plan(&symbol, timeframe).is_ok_and(|plan| {
+            self.reads_in_steps(symbol.as_str(), plan.base(), self.clock.now_ms())
+        })
+    }
+
+    fn reads_in_steps(&self, id: &str, base: Timeframe, now: i64) -> bool {
+        lock(&self.in_steps)
+            .get(&(id.to_owned(), base))
+            .is_some_and(|since| (0..STEPS_FOR_MS).contains(&(now - since)))
+    }
+
+    fn read_in_steps(&self, id: &str, base: Timeframe, now: i64) {
+        let series = (id.to_owned(), base);
+        let mut in_steps = lock(&self.in_steps);
+        in_steps.retain(|_, since| (0..STEPS_FOR_MS).contains(&(now - *since)));
+        in_steps.insert(series, now);
     }
 }
 

@@ -298,7 +298,8 @@ or right after the first fetch (`OlderHistory::untouched`, so the first page is 
 the user scrolls), or while a script on the chart is visible and the chart holds fewer than
 `history::SCRIPT_DEPTH` candles (5,000, what TradingView's Basic plan runs a script over; a script
 keeps state over days, so over the first 500 candles it draws less than it does there), the chart
-asks `service::fetch_candles` (`Span::Between` from 0) for the 1,000 candles before it,
+asks `service::fetch_candles` (`Span::Between` from 0) for the 1,000 candles before it (5,000 for MetaTrader, and for
+Interactive Brokers up to daily candles),
 through the work queue. One request is out at a time, a failure waits 15 s, an empty page marks the
 start of history, and a page for a market or timeframe the chart has left is dropped; the chart
 holds at most 100,000 candles; a full series drops its oldest 1,000 at once and is not paged back

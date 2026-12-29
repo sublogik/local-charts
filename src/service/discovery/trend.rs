@@ -110,20 +110,22 @@ impl TrendLoader {
     ) {
         let claimed = self.claim(std::slice::from_ref(instrument), Instant::now());
         if let Some(instrument) = claimed.into_iter().next() {
-            self.read_in_background(instrument, wanted, arrived);
+            self.read_in_background(instrument, wanted, arrived, true);
         }
     }
 
     /// Reads a claimed market on its provider's workers, unless it is no longer wanted by then.
+    /// `awaited`: a person looks at this one, so it does not wait behind a list's.
     fn read_in_background(
         &self,
         instrument: InstrumentId,
         wanted: impl Fn() -> bool + Send + 'static,
         arrived: Arc<dyn Fn() + Send + Sync>,
+        awaited: bool,
     ) {
         let loader = self.clone();
         let (source, symbol) = (instrument.source, instrument.symbol.clone());
-        service::work_queue::submit_for_market(source, &symbol, move || {
+        let read = move || {
             if !wanted() {
                 loader.release(&instrument.key());
                 return;
@@ -131,7 +133,12 @@ impl TrendLoader {
             let result = loader.read(&instrument);
             loader.finish(&instrument.key(), result, Instant::now());
             arrived();
-        });
+        };
+        if awaited {
+            service::work_queue::submit_for_market(source, &symbol, read);
+        } else {
+            service::work_queue::submit_for_glance(source, &symbol, read);
+        }
     }
 
     /// Gives up a read that was never made, so the next request makes it.
@@ -184,7 +191,7 @@ impl TrendLoader {
     /// stale; `arrived` runs after each read (a repaint request).
     pub fn request(&self, wanted: &[InstrumentId], arrived: Arc<dyn Fn() + Send + Sync>) {
         for instrument in self.claim(wanted, Instant::now()) {
-            self.read_in_background(instrument, || true, Arc::clone(&arrived));
+            self.read_in_background(instrument, || true, Arc::clone(&arrived), false);
         }
     }
 
