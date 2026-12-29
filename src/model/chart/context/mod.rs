@@ -210,6 +210,8 @@ pub struct Facts {
     pub table_open: bool,
     pub tree_open: bool,
     pub stats_open: bool,
+    /// Whether charts carry the app's name in their corner.
+    pub name_mark: bool,
     /// The chart's price-scale mode, which the price-axis menu marks.
     pub scale_mode: PriceScaleMode,
     pub scale_inverted: bool,
@@ -267,6 +269,7 @@ impl Default for Facts {
             table_open: false,
             tree_open: false,
             stats_open: false,
+            name_mark: false,
             scale_mode: PriceScaleMode::Regular,
             scale_inverted: false,
             scale_auto: true,
@@ -355,6 +358,8 @@ pub enum Command {
     RemoveDrawings,
     RemoveIndicators,
     Legends(LegendAction),
+    /// Take the app's name off every chart (Settings brings it back).
+    HideNameMark,
     OpenSettings,
     /// Turn the price scale's autoscale off, pinning the range shown, or back on.
     ToggleAutoScale,
@@ -1181,7 +1186,14 @@ fn background(context: &ChartContext, facts: &Facts) -> Vec<Entry> {
         }
     }
     clipboard.push(Item::new(Command::SymbolNote, tr!("Symbol note")).hint(Hint::SymbolNote));
-    let settings = vec![Item::new(Command::OpenSettings, tr!("Settings…"))];
+    let mut settings = Vec::new();
+    if facts.name_mark {
+        settings.push(Item::new(
+            Command::HideNameMark,
+            tr!("Hide the {app} name", app = crate::build_info::PICTURE_NAME),
+        ));
+    }
+    settings.push(Item::new(Command::OpenSettings, tr!("Settings…")));
     grouped(vec![
         vec![reset_chart_view(), auto_scale(facts)],
         clipboard,

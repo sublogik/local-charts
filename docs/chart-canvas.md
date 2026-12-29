@@ -443,10 +443,20 @@ at the foot whatever markers stand there, and are painted over them.
   white on a dark one). The icon's texture is uploaded once per context (`icon_texture`).
 - **Room.** Drawn in full; as the icon alone when the name does not fit; not at all in a pane
   shorter than three marks (the legend row stands at the pane's top) or narrower than the icon.
-- **No setting.** It is not a template field and is never saved. A
-  snapshot in the Chart look carries it like the live chart. The Styled look leaves it out
-  (`Restyle::hide_brand_mark`): its title strip holds the mark, and the Include toggle for it must
-  turn the only one off.
+- **One switch for the whole app, off by default.** Settings ▸ Appearance ▸ Charts, "Show the Local
+  Charts name on charts". It is not a chart's setting or a template field. `model::chart::name_mark`
+  holds the choice every canvas reads (`CanvasStyle::brand_mark`), the store keeps it in
+  `chart.nameMark` (local to this computer, never synced; an older version ignores it), and
+  `host::settings::apply_name_mark` is the one way to change it. `name_mark::revision` makes every
+  tab window repaint, as for the chart time zone. **Export settings** carries it once it was chosen.
+- **In the menu.** While the name is shown, the background menu offers "Hide the Local Charts name"
+  above Settings…; it hides it everywhere and a message says where to bring it back.
+- **Hidden, it takes no room.** `Written::brand_mark` is then `None`, so the navigation group stands
+  in the middle of the foot unless a script's table is there.
+- **Pictures.** A chart's picture (Copy, Save, Copy link, all charts, an agent's snapshot and the
+  Studio's Chart look) carries the name when the charts on screen do. A window copy is the screen
+  itself. The Styled look never has it in the pane (`Restyle::hide_brand_mark`): its title strip
+  holds a mark of its own, which only the Studio's Include toggle turns on or off.
 
 ## Countdown to bar close
 

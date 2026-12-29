@@ -4578,6 +4578,7 @@ msgid "Chart's scale"
 msgstr ""
 
 #: src/model/mcp/mod.rs
+#: src/ui/settings/appearance.rs
 #: src/ui/shortcut/custom.rs
 #: src/ui/tradingview/preview/mod.rs
 #: src/ui/workspace/help/guide.rs
@@ -11513,6 +11514,10 @@ msgstr ""
 
 #: src/pine_studio/rail.rs
 msgid "Hide the preview chart"
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+msgid "Hide the {app} name"
 msgstr ""
 
 #: src/ui/settings/desktop_preferences.rs
@@ -23066,6 +23071,10 @@ msgstr ""
 msgid "Show the title and watchlist star. Data warnings stay visible."
 msgstr ""
 
+#: src/ui/settings/appearance.rs
+msgid "Show the {app} name on charts"
+msgstr ""
+
 #: src/pine_studio/debug/panel/lists.rs
 msgid "Show this frame's variables and watches"
 msgstr ""
@@ -25550,6 +25559,12 @@ msgstr ""
 msgid "The holdings that gained the most over a range"
 msgstr ""
 
+#: src/ui/settings/appearance.rs
+msgid ""
+"The icon and name in the bottom left corner of every chart, in all tabs and "
+"windows."
+msgstr ""
+
 #: src/model/chart/snapshot/mod.rs
 msgid "The image is too large to upload."
 msgstr ""
@@ -26355,6 +26370,12 @@ msgstr ""
 
 #: src/ui/settings/data_sources/words.rs
 msgid "The window must be a whole number of minutes."
+msgstr ""
+
+#: src/workspace/chart/context/mod.rs
+msgid ""
+"The {app} name is hidden on every chart. Settings ▸ Appearance shows it "
+"again."
 msgstr ""
 
 #: src/ui/tradingview/words.rs

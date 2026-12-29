@@ -24018,6 +24018,18 @@ msgstr "Zeitzone der Daten"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "Zeitzone, die auf Chart-Skalen und Tooltips angezeigt wird."
 
+msgid "Show the {app} name on charts"
+msgstr "Den Namen {app} auf Charts anzeigen"
+
+msgid "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+msgstr "Das Symbol und der Name in der unteren linken Ecke jedes Charts, in allen Tabs und Fenstern."
+
+msgid "Hide the {app} name"
+msgstr "Den Namen {app} ausblenden"
+
+msgid "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again."
+msgstr "Der Name {app} ist auf allen Charts ausgeblendet. Unter Einstellungen ▸ Erscheinungsbild lässt er sich wieder einblenden."
+
 #: src/ui/chart/settings/events.rs
 msgid "Dividends"
 msgstr "Dividenden"

@@ -554,6 +554,7 @@ impl ChartWorkspace {
             table_open: self.context.table_chart == Some(chart.id),
             tree_open: self.context.tree_chart == Some(chart.id),
             stats_open: self.context.stats_chart == Some(chart.id),
+            name_mark: chart::name_mark::shown(),
             scale_mode: chart.scale_mode,
             scale_inverted: chart.scale_inverted,
             scale_auto: chart.chart.prices_fit_screen(),
@@ -862,6 +863,20 @@ impl ChartWorkspace {
             }
             Command::ToggleSessionStats => {
                 self.context.stats_chart = toggled(self.context.stats_chart, chart_id);
+            }
+            Command::HideNameMark => {
+                crate::host::settings::apply_name_mark(
+                    &local_charts_market_core::lock::lock(&self.store),
+                    ctx,
+                    false,
+                );
+                self.say(
+                    tr!(
+                        "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again.",
+                        app = crate::build_info::PICTURE_NAME
+                    ),
+                    false,
+                );
             }
             Command::ApplyTemplate(id) => {
                 let store = self.store.clone();

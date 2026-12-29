@@ -243,13 +243,21 @@ fn the_styled_look_names_the_market_and_the_chart_look_does_not() {
         "{styled_words:?}"
     );
     assert!(styled_words.contains(&"BINANCE · 1h".to_owned()));
+    let shown = crate::model::chart::name_mark::set_for_test(true);
     let chart_words = texts(&painted(&capture, &cards, &plain(), 1.0));
     assert!(!chart_words.contains(&"BTC/USDT".to_owned()));
     // The mark: the chart look has the one in the pane's corner, the Styled look the one in its
     // title strip and not a second in the pane.
     let marks = |words: &[String]| words.iter().filter(|word| *word == PICTURE_NAME).count();
     assert_eq!(marks(&chart_words), 1, "{chart_words:?}");
-    assert_eq!(marks(&styled_words), 1, "{styled_words:?}");
+    let styled_config = styled(AspectRatio::Original, Background::None);
+    let mark_of = |config: &StudioConfig| marks(&texts(&painted(&capture, &cards, config, 1.0)));
+    assert_eq!(mark_of(&styled_config), 1);
+    // With the name hidden on charts the Chart look is what is on screen, and the Styled look
+    // still has the mark its own Include switch asks for.
+    drop(shown);
+    assert_eq!(mark_of(&plain()), 0);
+    assert_eq!(mark_of(&styled_config), 1);
     // The header is inside the strip the layout gave it.
     let config = styled(AspectRatio::Original, Background::None);
     let header = composition::layout(capture.size(), &config)

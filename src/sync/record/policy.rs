@@ -292,6 +292,7 @@ pub fn setting_policy(key: &str) -> SettingPolicy {
         "symbolPicker.feeds"
         | "workspace.quickAccess"
         | "drawing.matchUsStocks"
+        | "chart.nameMark"
         | "pine.indicatorPresets.v1"
         | "localCharts.stockScreens"
         | "calendar.filters"
@@ -438,6 +439,8 @@ mod tests {
             // computer, like the language.
             "chart.timezone",
             "chart.dateTime",
+            // Whether charts here carry the app's name.
+            "chart.nameMark",
             // The language is chosen per Mac, like the system's own: a Mac set to another
             // language is not moved by this one.
             "language",

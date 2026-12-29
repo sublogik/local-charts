@@ -372,6 +372,15 @@ fn the_lock_entry_toggles_its_label() {
 }
 
 #[test]
+fn hiding_the_apps_name_is_offered_only_while_charts_show_it() {
+    let mut facts = facts();
+    assert!(find(&menu(&context(None), &facts), &Command::HideNameMark).is_none());
+    facts.name_mark = true;
+    let shown = menu(&context(None), &facts);
+    assert!(find(&shown, &Command::HideNameMark).unwrap().is_enabled());
+}
+
+#[test]
 fn panels_show_whether_they_are_open() {
     let mut facts = facts();
     facts.table_open = true;

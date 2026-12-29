@@ -1411,6 +1411,7 @@ fn brand_marks(drawn: &Drawn) -> Vec<Pos2> {
 
 #[test]
 fn the_degenview_mark_stands_in_the_price_charts_bottom_left_corner_over_the_bars() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut harness = Harness::new(ChartCanvas::default());
     harness.frame();
     let (shapes, _) = harness.frame();
@@ -1445,6 +1446,7 @@ fn the_degenview_mark_stands_in_the_price_charts_bottom_left_corner_over_the_bar
 
 #[test]
 fn the_navigation_group_stands_in_the_middle_of_the_foot_on_the_degenview_marks_row() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut canvas = ChartCanvas::default();
     canvas.buttons.navigation = ButtonVisibility::Always;
     let mut harness = Harness::new(canvas);
@@ -1473,6 +1475,7 @@ fn the_navigation_group_stands_in_the_middle_of_the_foot_on_the_degenview_marks_
 
 #[test]
 fn the_navigation_group_follows_the_degenview_mark_into_the_lowest_pane() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut canvas = ChartCanvas::default();
     canvas.buttons.navigation = ButtonVisibility::Always;
     let mut harness = with_panes(canvas);
@@ -1502,6 +1505,7 @@ fn the_navigation_group_follows_the_degenview_mark_into_the_lowest_pane() {
 
 #[test]
 fn the_degenview_mark_moves_to_the_lowest_pane_when_scripts_have_panes() {
+    let _shown = crate::model::chart::name_mark::set_for_test(true);
     let mut harness = with_panes(ChartCanvas::default());
     let (drawn, _) = harness.draw();
     let marks = brand_marks(&drawn);
@@ -1514,6 +1518,132 @@ fn the_degenview_mark_moves_to_the_lowest_pane_when_scripts_have_panes() {
         "{:?} not in the last pane from {last_top}",
         marks[0]
     );
+}
+
+/// The name is off until someone asks for it. Turning it on and off moves the next frame of a
+/// chart already open: the mark goes, and a navigation group it had pushed aside takes the middle
+/// of the foot again.
+#[test]
+fn hiding_the_mark_on_an_open_chart_gives_its_corner_back() {
+    use crate::model::chart::name_mark;
+    let mut canvas = ChartCanvas::default();
+    canvas.buttons.navigation = ButtonVisibility::Always;
+    let mut harness = Harness::new(canvas);
+    // Narrow enough for the group's home to reach the name.
+    harness.size = vec2(330.0, 420.0);
+    let mut look = |shown: bool| {
+        let _shown = name_mark::set_for_test(shown);
+        let (drawn, _) = harness.draw();
+        let pill = drawn
+            .rects
+            .iter()
+            .map(|(rect, _)| *rect)
+            .find(|rect| {
+                (100.0..140.0).contains(&rect.width()) && (20.0..30.0).contains(&rect.height())
+            })
+            .expect("the navigation group");
+        (brand_marks(&drawn).len(), pill)
+    };
+    let (none, home) = look(name_mark::shown());
+    assert_eq!(none, 0, "off by default");
+    let (one, aside) = look(true);
+    assert_eq!(one, 1);
+    assert!(aside.left() > home.left(), "{aside:?} against {home:?}");
+    assert_eq!(look(false), (0, home));
+}
+
+/// Pictures of the corner for a person to look at.
+#[test]
+#[ignore = "writes images: DEGENVIEW_GALLERY_DIR=<dir> cargo test --lib gallery_of_the_name_mark -- --ignored"]
+fn gallery_of_the_name_mark() {
+    use crate::model::chart::name_mark;
+    use crate::ui::render_tests::{Screen, gallery_dir};
+    use crate::ui::theme::{self, AppTheme};
+    if gallery_dir().is_none() {
+        return;
+    }
+    let _theme = theme::RestoreDefaultTheme;
+    for (theme_name, app_theme) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
+        for (size_name, size) in [("wide", SIZE), ("narrow", vec2(330.0, 420.0))] {
+            for (mark, shown) in [("shown", true), ("hidden", false)] {
+                let _shown = name_mark::set_for_test(shown);
+                let mut screen = Screen::new(size);
+                theme::apply(&screen.ctx, app_theme);
+                let mut canvas = ChartCanvas::default();
+                canvas.buttons.navigation = ButtonVisibility::Always;
+                let mut harness = Harness::new(canvas);
+                let mut last = None;
+                for _ in 0..4 {
+                    last = Some(screen.run(Vec::new(), |ui| {
+                        let mut drawing =
+                            DrawingFrame::new(&[], crate::model::Tool::Cursor, None, 1)
+                                .with_view(Timeframe::HOUR_1, false);
+                        let mut replay = ReplayChartFrame {
+                            selecting: false,
+                            active: false,
+                            picked_ms: None,
+                            picked_range: None,
+                        };
+                        harness.card.body(
+                            ui,
+                            harness.symbol,
+                            &harness.candles,
+                            None,
+                            None,
+                            PriceScaleMode::Regular,
+                            harness.source,
+                            &harness.indicators,
+                            None,
+                            1,
+                            &mut drawing,
+                            &mut replay,
+                        );
+                    }));
+                }
+                screen.save(
+                    &format!("name-mark-{theme_name}-{size_name}-{mark}"),
+                    last.expect("a frame"),
+                );
+            }
+        }
+        // The chart's menu while the name is shown.
+        let entries = crate::model::chart::context::menu(
+            &crate::model::chart::context::ChartContext {
+                chart_id: 1,
+                symbol: "BTCUSDT".to_owned(),
+                title: "BTC/USDT".to_owned(),
+                source: DataSource::Binance,
+                time_ms: Some(HOUR),
+                price: Some(230.0),
+                target: Target::Background,
+            },
+            &crate::model::chart::context::Facts {
+                name_mark: true,
+                ..Default::default()
+            },
+        );
+        let mut screen = Screen::new(vec2(460.0, 720.0));
+        theme::apply(&screen.ctx, app_theme);
+        let mut state = crate::ui::chart::context_menu::MenuState::default();
+        let mut last = None;
+        for _ in 0..4 {
+            last = Some(screen.run(Vec::new(), |ui| {
+                crate::ui::chart::context_menu::show(
+                    ui.ctx(),
+                    egui::Id::unique("name-mark-menu"),
+                    Pos2::new(20.0, 20.0),
+                    &entries,
+                    &mut state,
+                    ui.max_rect(),
+                    None,
+                );
+            }));
+        }
+        screen.save(
+            &format!("name-mark-{theme_name}-menu"),
+            last.expect("a frame"),
+        );
+    }
 }
 
 // MARK: Crosshair

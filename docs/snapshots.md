@@ -104,6 +104,9 @@ note of every pin that is open (`SnapshotInput.open_notes`). A picture is handed
 decoded (frozen on the UI thread, since the scratch context has no store); one that is not ready is
 painted as the placeholder the chart shows. A snapshot never reads the store or the network.
 
+The app's name in the pane's corner is drawn only when the charts on screen show it
+([the mark](chart-canvas.md#degenview-mark)); the Styled look's title strip has a mark of its own.
+
 Left out: crosshair, hover, selection and drag previews, tooltips, the selection toolbar, pane
 buttons, the navigation pill, the replay badge and pick marker, the locked cursor line, the "refresh
 failed" warning, the header's buttons, and everything outside the chart (title bar, sidebars, menus, the

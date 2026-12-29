@@ -25632,6 +25632,18 @@ msgstr "Часовой пояс данных"
 msgid "Time zone shown on chart scales and tooltips."
 msgstr "Часовой пояс на шкалах и подсказках графика."
 
+msgid "Show the {app} name on charts"
+msgstr "Показывать название {app} на графиках"
+
+msgid "The icon and name in the bottom left corner of every chart, in all tabs and windows."
+msgstr "Значок и название в левом нижнем углу каждого графика, во всех вкладках и окнах."
+
+msgid "Hide the {app} name"
+msgstr "Скрыть название {app}"
+
+msgid "The {app} name is hidden on every chart. Settings ▸ Appearance shows it again."
+msgstr "Название {app} скрыто на всех графиках. Вернуть его можно в Настройки ▸ Вид."
+
 #: src/ui/chart/settings/events.rs
 msgid "Dividends"
 msgstr "Дивиденды"

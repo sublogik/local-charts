@@ -47,6 +47,14 @@ pub(crate) fn apply_chart_timezone(store: &Store, zone: crate::model::timezone::
     let _ = store.set_chart_timezone(zone);
 }
 
+/// Shows or hides the app's name on every chart, from Settings or a chart's own menu. Applied even
+/// when the save fails, like the time zone. The root window asks the others to repaint.
+pub(crate) fn apply_name_mark(store: &Store, ctx: &egui::Context, shown: bool) {
+    crate::model::chart::name_mark::set_shown(shown);
+    let _ = store.set_name_mark(shown);
+    ctx.request_repaint_of(egui::ViewportId::ROOT);
+}
+
 /// Something the Settings window asked for that only the caller can do.
 pub enum SettingsHostAction {
     UpdateNotifications(AlertNotificationSettings),
@@ -431,6 +439,7 @@ impl SettingsHost {
                     let _ = crate::host::language::save(store, preference);
                 }
                 SettingsAction::SetChartTimezone(tz) => apply_chart_timezone(store, tz),
+                SettingsAction::SetNameMark(shown) => apply_name_mark(store, ctx, shown),
                 SettingsAction::SetDailyChange(choice) => {
                     // Applied in memory even when the save fails, like the time zone.
                     crate::model::watchlist::daily_change::set_active(choice);

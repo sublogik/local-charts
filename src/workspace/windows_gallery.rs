@@ -226,7 +226,8 @@ fn render_workspace(contracts: bool) {
                 })
             });
             if pass >= 5 && ready {
-                assert!(Screen::words(&output).iter().any(|s| s == "Local Charts"));
+                // The name in the corner is off unless asked for.
+                assert!(!Screen::words(&output).iter().any(|s| s == "Local Charts"));
                 assert!(!Screen::words(&output).iter().any(|s| s == "DegenView"));
                 assert!(
                     Screen::words(&output)

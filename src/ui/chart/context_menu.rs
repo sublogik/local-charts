@@ -252,6 +252,7 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::SetTablesBelow(_, true) => Icon::RectBottom,
         Command::SetTablesBelow(_, false) => Icon::ChartLine,
         Command::ToggleIndicator(_) => Icon::Eye,
+        Command::HideNameMark => Icon::EyeSlash,
         Command::IndicatorSettings(_) | Command::OpenStatusSettings => Icon::Sliders,
         Command::IndicatorSource(_) => Icon::Braces,
         Command::CancelOrder(_) | Command::ClosePosition(_) | Command::RemoveChart => Icon::Xmark,

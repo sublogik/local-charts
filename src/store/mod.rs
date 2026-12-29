@@ -32,6 +32,7 @@ pub mod language;
 pub mod mcp;
 pub mod metatrader;
 pub mod moment_format;
+pub mod name_mark;
 pub mod new_tab;
 #[cfg(test)]
 pub(crate) mod other_writer;
