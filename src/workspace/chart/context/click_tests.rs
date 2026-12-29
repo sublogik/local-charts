@@ -255,6 +255,15 @@ impl Stage {
         Screen::words(&self.frame(vec![]))
     }
 
+    /// The middle of the text reading `word`.
+    fn word_at(&mut self, word: &str) -> Pos2 {
+        let output = self.frame(vec![]);
+        let words = Screen::words(&output);
+        let rect = Screen::rect_of(&output, word);
+        rect.unwrap_or_else(|| panic!("no {word:?} in {words:?}"))
+            .center()
+    }
+
     fn says(&mut self, text: &str) -> bool {
         self.words().iter().any(|word| word == text)
     }
@@ -783,4 +792,104 @@ fn gallery_of_indicator_clicks() {
             stage.screen.save(&format!("indicator-{name}"), output);
         });
     }
+}
+
+/// Two charts of one market with an alert above and one below, the lines hidden on the second.
+fn two_with_alerts(size: Vec2) -> Stage {
+    use crate::model::alert::{AlertAsset, AlertCondition};
+    let mut stage = Stage::empty(size);
+    stage.chart(1, Timeframe::MINUTE_15, 900_000, 74);
+    stage.chart(2, Timeframe::MINUTE_15, 900_000, 74);
+    stage.workspace.charts[1].candles = stage.workspace.charts[0].candles.clone();
+    stage.workspace.focused = Some(1);
+    stage.workspace.columns = vec![ChartColumn::new(11, vec![1]), ChartColumn::new(12, vec![2])];
+    let shown = &stage.workspace.charts[0].candles[95..];
+    let high = shown.iter().map(|bar| bar.high).fold(f64::MIN, f64::max);
+    let low = shown.iter().map(|bar| bar.low).fold(f64::MAX, f64::min);
+    let alerts = [0.8, 0.25].map(|share| {
+        let target = ((low + (high - low) * share) * 100.0).round() / 100.0;
+        let asset = AlertAsset::new(
+            InstrumentId::new(DataSource::Ibkr, "DEMO"),
+            "DEMO".to_owned(),
+            "DEMO".to_owned(),
+        );
+        let mut alert = PriceAlert::new(asset, AlertCondition::Crosses { target }, 0);
+        alert.id = (share * 100.0) as u64;
+        alert
+    });
+    stage.workspace.set_price_alerts(&alerts);
+    stage.workspace.sync_context_panels();
+    stage.workspace.charts[1]
+        .chart
+        .appearance_mut()
+        .canvas
+        .alert_lines = false;
+    stage.settle();
+    stage.idle(4);
+    stage
+}
+
+/// The middle of each alert's triangle, by the chart it is on: left or right of `middle`.
+fn alert_marks(output: &FullOutput, middle: f32) -> [Vec<Pos2>; 2] {
+    let mut marks = [Vec::new(), Vec::new()];
+    for clipped in &output.shapes {
+        if let egui::Shape::Path(path) = &clipped.shape
+            && let [tip, a, b] = path.points[..]
+            && path.closed
+            && a.x == b.x
+            && (tip.y - (a.y + b.y) / 2.0).abs() < 0.1
+        {
+            marks[usize::from(tip.x > middle)].push(pos2((tip.x + a.x) / 2.0, tip.y));
+        }
+    }
+    marks
+}
+
+#[test]
+fn a_right_click_on_an_alerts_triangle_switches_that_charts_lines_and_offers_them_to_the_others() {
+    let mut stage = two_with_alerts(WIDE);
+    let shown = |stage: &Stage| {
+        [0, 1].map(|index| {
+            let chart = &stage.workspace.charts[index].chart;
+            chart.appearance().canvas.alert_lines
+        })
+    };
+    let marks = alert_marks(&stage.idle(1), WIDE.x / 2.0);
+    assert_eq!(marks.each_ref().map(Vec::len), [2, 2], "{marks:?}");
+    stage.press(marks[1][0], PointerButton::Secondary, 1);
+    let row = stage.word_at("Alert lines");
+    stage.press(row, PointerButton::Primary, 1);
+    assert_eq!(shown(&stage), [true, true]);
+    stage.press(marks[0][0], PointerButton::Secondary, 1);
+    let row = stage.word_at("Alert lines");
+    stage.press(row, PointerButton::Primary, 1);
+    assert_eq!(shown(&stage), [false, true]);
+    stage.press(marks[0][0], PointerButton::Secondary, 1);
+    let row = stage.word_at("Apply alert lines to charts…");
+    stage.press(row, PointerButton::Primary, 1);
+    let apply = stage.word_at("Apply");
+    stage.press(apply, PointerButton::Primary, 1);
+    assert_eq!(shown(&stage), [false, false]);
+}
+
+/// Pictures of the above, written when `DEGENVIEW_GALLERY_DIR` names a folder.
+#[test]
+#[ignore = "Render two charts with synthetic candles, one without its alert lines"]
+fn gallery_of_alert_lines_per_chart() {
+    if gallery_dir().is_none() {
+        return;
+    }
+    let _restore = theme::RestoreDefaultTheme;
+    let mut stage = two_with_alerts(WIDE);
+    let output = stage.idle(1);
+    let marks = alert_marks(&output, WIDE.x / 2.0);
+    stage.screen.save("alert-lines-per-chart", output);
+    let highest = marks[0].iter().copied().min_by(|a, b| a.y.total_cmp(&b.y));
+    stage.press(highest.expect("a mark"), PointerButton::Secondary, 1);
+    let output = stage.idle(1);
+    stage.screen.save("alert-menu", output);
+    let row = stage.word_at("Apply alert lines to charts…");
+    stage.press(row, PointerButton::Primary, 1);
+    let output = stage.idle(1);
+    stage.screen.save("alert-lines-dialog", output);
 }

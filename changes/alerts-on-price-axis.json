@@ -3,14 +3,14 @@
     "kind": "new",
     "rank": 6,
     "text": {
-      "en": "Price alerts now sit on the price axis as a small triangle. Point at it to see the price and what the alert waits for, click the text to edit it, or drag it to another price. Right-click to hide the alert lines or change their color.",
-      "de": "Preisalarme stehen jetzt als kleines Dreieck an der Preisachse. Zeigen Sie darauf, um den Preis und die Bedingung des Alarms zu sehen, klicken Sie zum Bearbeiten auf den Text oder ziehen Sie den Alarm auf einen anderen Preis. Mit einem Rechtsklick blenden Sie die Alarmlinien aus oder ändern ihre Farbe.",
-      "es": "Las alertas de precio ahora aparecen en el eje de precios como un pequeño triángulo. Señálalo para ver el precio y qué espera la alerta, haz clic en el texto para editarla o arrástrala a otro precio. Haz clic derecho para ocultar las líneas de alerta o cambiar su color.",
-      "hi": "कीमत अलर्ट अब कीमत अक्ष पर एक छोटे त्रिकोण के रूप में दिखते हैं। कीमत और अलर्ट की शर्त देखने के लिए उस पर पॉइंटर ले जाएँ, संपादित करने के लिए टेक्स्ट पर क्लिक करें, या उसे दूसरी कीमत पर खींचें। अलर्ट लाइनें छिपाने या उनका रंग बदलने के लिए राइट-क्लिक करें।",
-      "pl": "Alerty cenowe są teraz na osi cen jako mały trójkąt. Wskaż go, aby zobaczyć cenę i warunek alertu, kliknij tekst, aby go edytować, lub przeciągnij alert na inną cenę. Kliknij prawym przyciskiem, aby ukryć linie alertów lub zmienić ich kolor.",
-      "ru": "Ценовые оповещения теперь стоят на шкале цен в виде маленького треугольника. Наведите на него указатель, чтобы увидеть цену и условие, нажмите на текст, чтобы изменить оповещение, или перетащите его на другую цену. Щёлкните правой кнопкой, чтобы скрыть линии оповещений или изменить их цвет.",
-      "zh": "价格提醒现在以小三角形显示在价格轴上。将指针移到上面可查看价格和提醒条件，点击文字即可编辑，也可以拖动到其他价格。右键点击可隐藏提醒线或更改颜色。",
-      "zh-Hant": "價格提醒現在以小三角形顯示在價格軸上。將指標移到上面可查看價格和提醒條件，點擊文字即可編輯，也可以拖曳到其他價格。按右鍵可隱藏提醒線或變更顏色。"
+      "en": "Price alerts now sit on the price axis as a small triangle. Point at it to see the price and what the alert waits for, double-click it or click the text to edit it, or drag it to another price. Right-click to show or hide the alert lines on that chart, give that choice to your other charts, or change the color.",
+      "de": "Preisalarme stehen jetzt als kleines Dreieck an der Preisachse. Zeigen Sie darauf, um den Preis und die Bedingung des Alarms zu sehen, bearbeiten Sie den Alarm mit einem Doppelklick darauf oder einem Klick auf den Text, oder ziehen Sie ihn auf einen anderen Preis. Mit einem Rechtsklick blenden Sie die Alarmlinien in diesem Chart ein oder aus, übernehmen diese Wahl für Ihre anderen Charts oder ändern die Farbe.",
+      "es": "Las alertas de precio ahora aparecen en el eje de precios como un pequeño triángulo. Señálalo para ver el precio y qué espera la alerta, haz doble clic en él o clic en el texto para editarla, o arrástrala a otro precio. Haz clic derecho para mostrar u ocultar las líneas de alerta en ese gráfico, aplicar esa elección a tus otros gráficos o cambiar el color.",
+      "hi": "कीमत अलर्ट अब कीमत अक्ष पर एक छोटे त्रिकोण के रूप में दिखते हैं। कीमत और अलर्ट की शर्त देखने के लिए उस पर पॉइंटर ले जाएँ, संपादित करने के लिए उस पर डबल-क्लिक करें या टेक्स्ट पर क्लिक करें, या उसे दूसरी कीमत पर खींचें। उस चार्ट पर अलर्ट लाइनें दिखाने या छिपाने, यही चुनाव अपने दूसरे चार्टों पर लागू करने या रंग बदलने के लिए राइट-क्लिक करें।",
+      "pl": "Alerty cenowe są teraz na osi cen jako mały trójkąt. Wskaż go, aby zobaczyć cenę i warunek alertu, kliknij go dwukrotnie lub kliknij tekst, aby edytować alert, albo przeciągnij go na inną cenę. Kliknij prawym przyciskiem, aby pokazać lub ukryć linie alertów na tym wykresie, zastosować ten wybór do innych wykresów lub zmienić kolor.",
+      "ru": "Ценовые оповещения теперь стоят на шкале цен в виде маленького треугольника. Наведите на него указатель, чтобы увидеть цену и условие, дважды щёлкните по нему или нажмите на текст, чтобы изменить оповещение, или перетащите его на другую цену. Щёлкните правой кнопкой, чтобы показать или скрыть линии оповещений на этом графике, применить этот выбор к другим графикам или изменить цвет.",
+      "zh": "价格提醒现在以小三角形显示在价格轴上。将指针移到上面可查看价格和提醒条件，双击三角形或点击文字即可编辑，也可以拖动到其他价格。右键点击可在该图表上显示或隐藏提醒线、将此选择应用到其他图表，或更改颜色。",
+      "zh-Hant": "價格提醒現在以小三角形顯示在價格軸上。將指標移到上面可查看價格和提醒條件，按兩下三角形或點擊文字即可編輯，也可以拖曳到其他價格。按右鍵可在該圖表上顯示或隱藏提醒線、將此選擇套用至其他圖表，或變更顏色。"
     }
   }
 ]

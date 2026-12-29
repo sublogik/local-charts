@@ -12,7 +12,7 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | --- | --- |
 | A drawing (Cursor tool, no gesture in progress) | The drawing menu (`ui::drawing::layer::menu`): Settings, Copy, Duplicate, style copy/paste, lock, hide, stacking order, vertices, Delete. |
 | A paper order or position tag | Cancel order / Close position, Show in Paper panel. |
-| A price alert's triangle, label or pill | Pause or Resume, Edit…, Delete, then what is every alert's: Alert lines (checked while they show) and Change alerts color…. |
+| A price alert's triangle, label or pill | Pause or Resume, Edit…, Delete; this chart's Alert lines (checked while they show) and, beside other charts, Apply alert lines to charts…; then every alert's colour, Change alerts color…. |
 | An indicator's line, mark or table, on the price chart or in a pane, or its legend row | The menu of its [legend row](indicator-legend.md#what-a-row-does): alert, other charts, favorites, order, source, Hide, Remove, Settings. |
 | A script's pane, beside what it draws | Settings, Hide or Show, Visual order, Pine logs, Open Pine Studio, Remove from chart. |
 | The chart heading or its values row | [Status line](indicator-legend.md) switches, a choice of charts to apply them to in a multi-chart layout, and a link to chart settings. The heading remains available even when its title and values are hidden. |
@@ -280,7 +280,7 @@ existing reconcile, and Undo brings the instance (same id) back.
 ## Price alerts on the chart: the triangle, the pill and dragging
 
 `ui::alert::lines` draws each alert as TradingView does: at rest a small triangle where the plot meets
-the price axis, on the axis' side, and a thin dashed line across the plot while **Alert lines** is on.
+the price axis, on the axis' side, and a thin dashed line across the plot while the chart's **Alert lines** is on.
 It runs in two passes: `paint_marks` before the axis' labels, which therefore lie over the triangles,
 and `show` after everything else (`paint_open` for a snapshot, and while a drawing is being placed).
 
@@ -291,13 +291,19 @@ and `show` after everything else (`paint_open` for a snapshot, and while a drawi
   leaving, and stays while a chart menu is up. A press that began elsewhere opens nothing.
 - A click on the triangle or the label pins it open, another lets it go; so does Enter on it. Pinned
   alerts are `ChartCard::alert_open`: card state, never saved, never in a template, and in a snapshot.
-- A click on the pill's words opens the alert editor with the price selected.
+- A click on the pill's words, or a double click on the triangle or the label, opens the alert editor
+  with the price selected. The editor ignores the second click of the double click that opened it.
 - The triangle answers in a 16-point square on the axis' side of the border; the rest of the axis
   still scales, and the plus button keeps its place on the dashes between label and pill. Alerts nearer
   than `NEAR` open together, their pills one under the other, and share the square evenly.
-- The colour is the chart's text colour, or the user's for all alerts; paused alerts are dimmed.
-  Alert lines and the colour are one app-wide setting, `chart.alertLook` (`model::chart::alert_look`),
-  also in a chart's Settings ▸ Scales ▸ Lines. An older build leaves the key alone, and it is not in
+- **Alert lines** is each chart's own: `ChartCanvas::alert_lines`, an `AxisOption` like the other lines,
+  so layouts, copies, templates, undo and sync carry it, and Settings ▸ Scales ▸ Lines and the price
+  axis' Lines menu show the same switch. See [Chart canvas](chart-canvas.md). "Apply alert lines to
+  charts…" (`Command::ApplyAxis`) opens the chart chooser with all charts ticked, as panning's does,
+  and is one step to undo.
+- The colour is the chart's text colour, or the user's for all alerts; paused alerts are dimmed. It is
+  one app-wide setting, `chart.alertLook` (`model::chart::alert_look`), also in a chart's Settings ▸
+  Scales ▸ Lines. An older build leaves the key alone, and it is not in
   the exported preferences, whose older readers refuse a field they do not know.
 
 A price alert's tag can be dragged up or down to move its level, as a paper order's can.
