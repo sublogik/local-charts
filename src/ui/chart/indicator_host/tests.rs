@@ -127,20 +127,24 @@ fn choosing_targets_can_cancel_without_losing_the_indicator_picker() {
     for _ in 0..5 {
         screen.frame(Vec::new(), &mut draw);
     }
+    // One click beside the count takes the current chart alone, and one more all of them.
+    screen.click_text("Current only", &mut draw);
+    assert!(screen.words().iter().any(|text| text == "Charts (1/3)"));
     screen.save("indicator-picker-destinations", &mut draw);
+    screen.click_text("All", &mut draw);
     screen.click_text("Charts (3/3)", &mut draw);
     for _ in 0..3 {
         screen.frame(Vec::new(), &mut draw);
     }
     screen.save("indicator-destination-choice", &mut draw);
-    screen.click_text("Current only", &mut draw);
+    screen.click_top_text("Current only", &mut draw);
     screen.click_text("Cancel", &mut draw);
     for _ in 0..3 {
         screen.frame(Vec::new(), &mut draw);
     }
     assert!(screen.words().iter().any(|text| text == "Charts (3/3)"));
     screen.click_text("Charts (3/3)", &mut draw);
-    screen.click_text("Current only", &mut draw);
+    screen.click_top_text("Current only", &mut draw);
     screen.click_text("Apply", &mut draw);
     for _ in 0..3 {
         screen.frame(Vec::new(), &mut draw);

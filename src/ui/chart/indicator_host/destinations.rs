@@ -34,19 +34,39 @@ impl Destinations {
         self.chosen.choices().len() > 1 || self.chosen.is_empty()
     }
 
+    /// How many charts are chosen, which opens the chooser, and beside it one click for all of them
+    /// or back to the current one.
     pub fn button(&mut self, ui: &mut Ui) {
         if self.multiple() && self.has_choices() {
-            let count = tr!(
-                "Charts ({selected}/{total})",
-                selected = self.chosen.len(),
-                total = self.chosen.choices().len()
-            );
-            if kit::sheet_button(ui, &count, false, true)
-                .on_hover_text(tr!("Choose destination charts"))
+            ui.horizontal(|ui| self.buttons(ui));
+        }
+    }
+
+    fn buttons(&mut self, ui: &mut Ui) {
+        let count = tr!(
+            "Charts ({selected}/{total})",
+            selected = self.chosen.len(),
+            total = self.chosen.choices().len()
+        );
+        if kit::sheet_button(ui, &count, false, true)
+            .on_hover_text(tr!("Choose destination charts"))
+            .clicked()
+        {
+            self.draft = Some(self.chosen.clone());
+        }
+        if !self.chosen.all_selected() {
+            if kit::sheet_button(ui, tr!("All"), false, true)
+                .on_hover_text(tr!("Select all"))
                 .clicked()
             {
-                self.draft = Some(self.chosen.clone());
+                self.chosen.select_all();
+                ui.ctx().request_repaint();
             }
+        } else if self.chosen.has_current()
+            && kit::sheet_button(ui, tr!("Current only"), false, true).clicked()
+        {
+            self.chosen.select_current();
+            ui.ctx().request_repaint();
         }
     }
 
