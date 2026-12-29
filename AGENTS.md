@@ -158,7 +158,7 @@ When touching `.github/`, `tools/`, `packaging/`, `build.rs`, `Cargo.toml`/`Carg
 updater (`src/service/update/`): pin every `uses:` to a commit,
 keep job permissions minimal, never run third-party code on a macOS release job after the signing
 certificate is imported, use `--locked`, add no git or non-crates.io dependency (the workspace crates under `crates/`, `degenview-market-core`,
-`degenview-market`, `degenview-chart-core`, `degenview-calendar`, `degenview-data-core`, `degenview-data` and `degenview-data-sqlite`, are path dependencies with `publish = false`; the dependencies they share
+`degenview-market`, `degenview-chart-core`, `degenview-calendar`, `degenview-data-core`, `degenview-data`, `degenview-data-sqlite` and `local-charts-raster`, are path dependencies with `publish = false`; the dependencies they share
 with the app go through `[workspace.dependencies]`, and `degenview-market-core` takes no network,
 async, drawing or i18n crate: `layout_tests.rs` lists what each may name), keep
 `cargo deny check` clean. No `[patch]` and no vendored copy: `eframe` is our own crate
@@ -192,6 +192,20 @@ version is a fresh tag.
 
 ## Running tests
 
+On Windows use `tools/fast.ps1`; one call per step, no separate runs per package:
+
+- `check`: compiles the app and its crates, about 15 s after an edit. No tests.
+- `quick`: after an edit. Tests every package the uncommitted changes can affect (`-Since <commit>` for
+  more), the edited module's neighbours first; `-Near` stops after those. For iterating only.
+- `full`: every test of every workspace package, once, before a release. It compares the tests each
+  program lists with those that ran, and records a pass for the commit, so asking again for the same
+  commit answers at once (`-Again` repeats it). With uncommitted changes it says it proves nothing.
+
+`full` runs what `cargo test --workspace --features share-desktop` runs, with the test programs side by
+side. A test must therefore stand other tests, and other processes, beside it. Split one that takes many
+seconds of computing into parts (`…_1`, `…_2`); never wait on a DNS server or a fixed sleep where a
+condition can be waited for.
+
 - `cargo test` runs the default suite for every workspace package. CI passes `--workspace`
   explicitly. Use `-p degenview`, `-p degenview-pine`, `-p degenview-market` or `-p degenview-market-core` to test one.
 - `cargo test --features corpus` includes the slow Pine corpus (`crates/pine/src/tests/corpus.rs`, about
@@ -199,9 +213,9 @@ version is a fresh tag.
 - Live market tests use the app's network. Run `cargo test -p degenview --lib
   service::wiring::live_tests -- --ignored`. See [Market data](docs/agent-guides/market-data.md).
 
-Use `cargo check` for compiler feedback and `CARGO_INCREMENTAL=1 cargo test -p degenview --lib
-<filter>` when iterating in one worktree. Market crates can build and test without the app.
-Trim incremental caches afterward.
+Elsewhere use `cargo check` for compiler feedback and `cargo test -p degenview --lib <filter>` when
+iterating. Development builds are incremental here (`.cargo/config.toml`); release builds are not.
+Market crates can build and test without the app. Trim incremental caches afterward.
 
 ## Worktrees and build space
 

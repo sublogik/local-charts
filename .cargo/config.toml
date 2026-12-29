@@ -6,7 +6,7 @@ rustflags = ["-C", "target-feature=+crt-static"]
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
 
-# An edit rebuilds only what it changed: 43 s for the app's tests instead of 200 s. `tools/fast.ps1`
+# An edit rebuilds only what it changed: 45 s for the app's tests instead of 140 s. `tools/fast.ps1`
 # keeps the caches bounded. Release builds are not incremental.
 [profile.dev]
 incremental = true
