@@ -149,7 +149,16 @@ impl<K: Copy + Eq> Selection<K> {
         }
     }
 
-    fn all_selected(&self) -> bool {
+    pub fn has_current(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// Back to the chart this was opened for alone.
+    pub fn select_current(&mut self) {
+        self.pick(Pick::Current);
+    }
+
+    pub fn all_selected(&self) -> bool {
         self.checked
             .iter()
             .zip(&self.offers)

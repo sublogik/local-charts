@@ -223,6 +223,17 @@ impl Clicker {
         self.click_at(rect.center(), body);
     }
 
+    /// Clicks the last drawn `shown`: the one of a dialog over a window with the same words.
+    pub(crate) fn click_top_text(&mut self, shown: &str, body: &mut impl FnMut(&mut egui::Ui)) {
+        let rect = self
+            .texts
+            .iter()
+            .rfind(|(text, _)| text == shown)
+            .unwrap_or_else(|| panic!("{shown:?} is not on screen"))
+            .1;
+        self.click_at(rect.center(), body);
+    }
+
     /// Where the widget a screen reader calls `name` is.
     pub(crate) fn rect_of(&self, name: &str) -> egui::Rect {
         let bounds = self

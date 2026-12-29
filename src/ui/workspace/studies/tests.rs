@@ -227,7 +227,7 @@ fn indicator_templates_choose_destination_charts_in_compact_and_desktop_footers(
         for _ in 0..3 {
             screen.frame(Vec::new(), &mut draw);
         }
-        screen.click_text("All", &mut draw);
+        screen.click_top_text("All", &mut draw);
         screen.click_text("Apply", &mut draw);
         for _ in 0..3 {
             screen.frame(Vec::new(), &mut draw);
