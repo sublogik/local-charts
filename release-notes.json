@@ -1,6 +1,40 @@
 {
   "versions": [
     {
+      "version": "1.10.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Interactive Brokers charts open much faster: the indicators of a full ten-chart layout and their older candles now arrive in seconds, and a chart you switch to no longer waits behind the others. Requests stay within Interactive Brokers' limits and slow down by themselves if it asks for that.",
+            "de": "Charts von Interactive Brokers öffnen sich viel schneller: Die Indikatoren eines vollen Layouts mit zehn Charts und ihre älteren Kerzen sind jetzt in Sekunden da, und ein Chart, zu dem du wechselst, wartet nicht mehr hinter den anderen. Die Anfragen bleiben innerhalb der Grenzen von Interactive Brokers und werden von selbst langsamer, wenn es das verlangt.",
+            "es": "Los gráficos de Interactive Brokers se abren mucho más rápido: los indicadores de un diseño completo de diez gráficos y sus velas más antiguas llegan ahora en segundos, y un gráfico al que cambias ya no espera detrás de los demás. Las solicitudes se mantienen dentro de los límites de Interactive Brokers y se ralentizan solas si este lo pide.",
+            "hi": "Interactive Brokers के चार्ट अब कहीं तेज़ी से खुलते हैं: दस चार्ट वाले पूरे लेआउट के इंडिकेटर और उनकी पुरानी कैंडल अब कुछ ही सेकंड में आ जाती हैं, और जिस चार्ट पर आप जाते हैं वह बाकी चार्ट के पीछे इंतज़ार नहीं करता। अनुरोध Interactive Brokers की सीमाओं के भीतर रहते हैं और उसके कहने पर अपने आप धीमे हो जाते हैं।",
+            "pl": "Wykresy Interactive Brokers otwierają się znacznie szybciej: wskaźniki pełnego układu dziesięciu wykresów i ich starsze świece pojawiają się teraz w kilka sekund, a wykres, na który się przełączasz, nie czeka już za innymi. Zapytania mieszczą się w limitach Interactive Brokers i same zwalniają, gdy ten o to poprosi.",
+            "ru": "Графики Interactive Brokers открываются намного быстрее: индикаторы полного макета из десяти графиков и их более старые свечи теперь появляются за секунды, а график, на который вы переключаетесь, больше не ждёт остальных. Запросы остаются в пределах ограничений Interactive Brokers и сами замедляются, если он этого требует.",
+            "zh": "Interactive Brokers 图表的打开速度大幅提升：十个图表的完整布局，其指标和更早的 K 线现在几秒内即可加载，切换到的图表也不再排在其他图表之后等待。请求始终保持在 Interactive Brokers 的限制之内，并会在对方要求时自动放慢。",
+            "zh-Hant": "Interactive Brokers 圖表的開啟速度大幅提升：十個圖表的完整版面配置，其指標和更早的 K 線現在幾秒內即可載入，切換到的圖表也不再排在其他圖表之後等待。請求始終保持在 Interactive Brokers 的限制之內，並會在對方要求時自動放慢。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "The window now always shows which version you are running, and an orange Restart button when an update is ready.",
+            "de": "Das Fenster zeigt jetzt immer, welche Version läuft, und eine orangefarbene Schaltfläche „Neu starten“, sobald ein Update bereit ist.",
+            "es": "La ventana muestra siempre qué versión estás usando y un botón naranja «Reiniciar» cuando hay una actualización lista.",
+            "hi": "विंडो अब हमेशा दिखाती है कि आप कौन-सा संस्करण चला रहे हैं, और अपडेट तैयार होने पर नारंगी रीस्टार्ट बटन दिखता है।",
+            "pl": "Okno zawsze pokazuje teraz używaną wersję, a gdy aktualizacja jest gotowa, pomarańczowy przycisk ponownego uruchomienia.",
+            "ru": "В окне теперь всегда видно, какая версия запущена, а когда обновление готово, появляется оранжевая кнопка перезапуска.",
+            "zh": "窗口现在始终显示正在运行的版本，更新就绪时会显示橙色的重启按钮。",
+            "zh-Hant": "視窗現在一律顯示正在執行的版本，更新就緒時會顯示橘色的重新啟動按鈕。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.1",
       "date": "2026-12-29",
       "changes": [

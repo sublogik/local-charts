@@ -4,6 +4,13 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.2 (2026-12-29)
+
+### New
+
+- Interactive Brokers charts open much faster: the indicators of a full ten-chart layout and their older candles now arrive in seconds, and a chart you switch to no longer waits behind the others. Requests stay within Interactive Brokers' limits and slow down by themselves if it asks for that.
+- The window now always shows which version you are running, and an orange Restart button when an update is ready.
+
 ## 1.10.1 (2026-12-29)
 
 ### New
