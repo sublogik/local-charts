@@ -1223,4 +1223,6 @@ fn read_id(_path: &Path) -> Option<ScriptId> {
 fn write_id(_id: &str, _path: &Path) {}
 
 #[cfg(test)]
+mod builds;
+#[cfg(test)]
 mod tests;

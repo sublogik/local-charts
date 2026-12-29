@@ -708,5 +708,7 @@ fn compile_into(editor: &mut EditorState) {
     editor.compiled();
 }
 
+#[cfg(all(test, windows))]
+mod benchmark;
 #[cfg(test)]
 mod tests;
