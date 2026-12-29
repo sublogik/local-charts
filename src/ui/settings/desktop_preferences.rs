@@ -95,18 +95,51 @@ fn schedule(ui: &mut Ui, plan: &mut Plan, state: &Display) {
         (Cadence::Daily, tr!("Daily")),
     ];
     let width = ui.available_width();
-    kit::segmented_filling(ui, ui.scope_id().with("check interval"), &options, &mut plan.cadence, width);
+    kit::segmented_filling(
+        ui,
+        ui.scope_id().with("check interval"),
+        &options,
+        &mut plan.cadence,
+        width,
+    );
     match plan.cadence {
-        Cadence::Live => note(ui, tr!("Cloudflare sends public version numbers. The app checks GitHub on each notice, on return and every five minutes."), false),
-        Cadence::Fast => note(ui, tr!("Checks GitHub every five minutes and when you return after two minutes away."),false),
+        Cadence::Live => note(
+            ui,
+            tr!(
+                "Cloudflare sends public version numbers. The app checks GitHub on each notice, on return and every five minutes."
+            ),
+            false,
+        ),
+        Cadence::Fast => note(
+            ui,
+            tr!("Checks GitHub every five minutes and when you return after two minutes away."),
+            false,
+        ),
         _ => {}
     }
-    if state.plan == *plan && !state.checking && state.downloaded.is_none() && let Some(next) = state.next {
-        let seconds = next.as_secs().saturating_add(u64::from(next.subsec_nanos() > 0));
-        let time = format!("{}:{:02}:{:02}", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    if state.plan == *plan
+        && !state.checking
+        && state.downloaded.is_none()
+        && let Some(next) = state.next
+    {
+        let seconds = next
+            .as_secs()
+            .saturating_add(u64::from(next.subsec_nanos() > 0));
+        let time = format!(
+            "{}:{:02}:{:02}",
+            seconds / 3600,
+            (seconds / 60) % 60,
+            seconds % 60
+        );
         let status = match plan.cadence {
-            Cadence::Live if state.connected => tr!("Listening for releases · Next GitHub check in {time}", time = time),
-            Cadence::Live => tr!("Connecting to notices · Next GitHub check in {time}", time = time),
+            Cadence::Live if state.connected => tr!(
+                "Listening for releases · Next GitHub check in {time}",
+                time = time
+            ),
+            Cadence::Live => tr!(
+                "Connecting to notices · Next GitHub check in {time}",
+                time = time
+            ),
             _ => tr!("Next GitHub check in {time}", time = time),
         };
         note(ui, &status, false);
@@ -234,7 +267,11 @@ pub(crate) fn prompt(ctx: &egui::Context, desktop: &Desktop) -> Option<UpdateAct
     let mut action = None;
     egui::Area::new(egui::Id::unique("local charts update"))
         .order(egui::Order::Foreground)
-        .anchor(egui::Align2::LEFT_BOTTOM, vec2(12., -38.))
+        // Beside the drawing toolbar, never over its buttons.
+        .anchor(
+            egui::Align2::LEFT_BOTTOM,
+            vec2(crate::ui::workspace::tool_sidebar::WIDTH + 12., -38.),
+        )
         .movable(false)
         .show(ctx, |ui| {
             kit::menu_frame()
@@ -497,10 +534,15 @@ mod tests {
         let _theme = theme::RestoreDefaultTheme;
         for (look, mode) in [("dark", AppTheme::Dark), ("light", AppTheme::Light)] {
             let host = Desktop::default();
-            let mut screen = Screen::new(vec2(496., 720.));
+            let mut screen = Screen::new(vec2(540., 720.));
             theme::apply(&screen.ctx, mode);
             let mut save = |name: &str, width: f32| {
                 let draw = |ui: &mut Ui| {
+                    egui::Panel::left("rail")
+                        .exact_size(crate::ui::workspace::tool_sidebar::WIDTH)
+                        .resizable(false)
+                        .frame(egui::Frame::new().fill(theme::chrome()))
+                        .show(ui, |_| {});
                     egui::CentralPanel::default().show(ui, |ui| {
                         ui.allocate_ui_with_layout(
                             vec2(width, 0.0),
@@ -524,9 +566,15 @@ mod tests {
             save("available", 480.0);
             let original = host.view().plan;
             let ctx = egui::Context::default();
-            host.configure(Plan {cadence: Cadence::Live,..original}, &ctx);
+            host.configure(
+                Plan {
+                    cadence: Cadence::Live,
+                    ..original
+                },
+                &ctx,
+            );
             save("live", MIN_SIZE.x - SIDEBAR_WIDTH - 56.0);
-            host.configure(original,&ctx);
+            host.configure(original, &ctx);
             let (bytes, finish) = host.sample_download();
             let total = host.view().available.unwrap().size;
             for percent in [0, 1, 43, 99, 100] {
