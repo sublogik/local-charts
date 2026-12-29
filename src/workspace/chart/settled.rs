@@ -465,6 +465,27 @@ mod tests {
     }
 
     #[test]
+    fn a_countdown_does_not_wait_for_the_delay_mark_to_go() {
+        let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
+        let now_ms = 1_797_435_000_000 + 60_000;
+        chart.candles = candles(1);
+        chart.candles[0].open_time = 1_797_435_000_000;
+        chart.candles[0].close_time = 1_797_435_000_000 + 1_799_999;
+        chart.data_timeframe = Some(Timeframe::MINUTE_30);
+        chart.last_data_ms = Some(now_ms);
+        let now = Instant::now();
+        let counts = |chart: &Chart| {
+            let left = chart.bar_countdown(Timeframe::MINUTE_30, false, now_ms);
+            left.is_some()
+        };
+        chart.show_feed_marks(SYMBOL, true, false, now);
+        assert!(!counts(&chart), "the feed is ten minutes behind this bar");
+        chart.show_feed_marks(SYMBOL, false, false, now);
+        assert!(chart.chart.shown_delay(SYMBOL, DataSource::Ibkr).is_some());
+        assert!(counts(&chart));
+    }
+
+    #[test]
     fn a_reload_lets_older_candles_be_asked_for_again() {
         let mut chart = Chart::blank(1, SYMBOL, DataSource::Ibkr);
         chart.candles = candles(40);

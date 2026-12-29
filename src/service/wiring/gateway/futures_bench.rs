@@ -177,3 +177,106 @@ fn futures_next_to_stocks_on_a_slow_program() {
         }
     }
 }
+
+/// How long eight charts are without new candles once the link is back: after one drop, after the
+/// program was away for ten seconds and after a minute of thirty drops. Each asks as a chart does,
+/// ten frames a second.
+#[test]
+#[ignore = "a measurement of a minute or more"]
+fn from_a_restored_link_to_candles() {
+    NOW.store(MIDSESSION, Ordering::SeqCst);
+    for (case, drops, away) in [
+        ("one drop", 1, Duration::ZERO),
+        ("away 10 s", 1, Duration::from_secs(10)),
+        ("30 drops in a minute", 30, Duration::from_secs(1)),
+    ] {
+        let start = |address: &str| {
+            let fake = loop {
+                match FakeTws::start(address) {
+                    Ok(fake) => break fake,
+                    Err(_) => std::thread::sleep(Duration::from_millis(5)),
+                }
+            };
+            let mut options = fake.options();
+            options.on_globex = true;
+            options.history_latency = Duration::from_millis(300);
+            drop(options);
+            fake.set_now(MIDSESSION / 1_000);
+            fake
+        };
+        let mut fake = start("127.0.0.1:0");
+        let address = fake.address().to_string();
+        let mut gateway = TwsGateway::at(Connection {
+            host: "127.0.0.1".to_owned(),
+            port: Some(fake.port()),
+            reserved_lines: 0,
+        });
+        gateway.patience.now_ms = || NOW.load(Ordering::SeqCst);
+        let over = std::sync::atomic::AtomicBool::new(false);
+        let answers = std::sync::Mutex::new(vec![Vec::<(Instant, Instant)>::new(); 8]);
+        let up = std::thread::scope(|scope| {
+            for index in 0..8 {
+                let (gateway, over, answers) = (&gateway, &over, &answers);
+                scope.spawn(move || {
+                    let request = BarsRequest {
+                        ticker: if index < 5 { MES } else { MNQ },
+                        length: CHARTS[index].0,
+                        feed: BarFeed::Extended,
+                        count: 500,
+                        before_ms: None,
+                    };
+                    let mut asked: Option<Instant> = None;
+                    while !over.load(Ordering::SeqCst) {
+                        let (link, probe) = gateway.chart_link(Instant::now());
+                        if probe {
+                            gateway.probe_link();
+                        }
+                        let due = asked.is_none_or(|asked| {
+                            asked.elapsed() >= Duration::from_secs(5)
+                                || link.restored.is_some_and(|since| asked < since)
+                        });
+                        if due {
+                            let began = Instant::now();
+                            asked = Some(began);
+                            if gateway.bars(&request).is_ok() {
+                                let mut answers = answers.lock().unwrap();
+                                answers[index].push((began, Instant::now()));
+                            }
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                });
+            }
+            std::thread::sleep(Duration::from_secs(4));
+            let mut up = Instant::now();
+            for _ in 0..drops {
+                if away.is_zero() {
+                    fake.disconnect_all();
+                } else {
+                    fake.stop();
+                    std::thread::sleep(away);
+                    fake = start(&address);
+                }
+                up = Instant::now();
+                if drops > 1 {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+            std::thread::sleep(Duration::from_secs(20));
+            over.store(true, Ordering::SeqCst);
+            up
+        });
+        let waits: Vec<String> = answers
+            .into_inner()
+            .unwrap()
+            .iter()
+            .map(|answers| {
+                let first = answers.iter().find(|(_, came)| *came >= up);
+                first.map_or("never".into(), |(_, came)| {
+                    format!("{:.1}", (*came - up).as_secs_f64())
+                })
+            })
+            .collect();
+        eprintln!("LINK {case}: candles after (s) {}", waits.join(" "));
+    }
+}

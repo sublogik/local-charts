@@ -50,14 +50,24 @@ delivery while listed. A missing month never selects another delivery.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
 - **Refreshes** (`gateway::daily`, `Renewal`). A continuous series has no stream, so its window is
-  read again every 30 seconds and at each new bar. That read is short: the bars since the last one
-  and ten before them. It is joined only where every closed bar both hold has the same prices, and
-  otherwise the whole window is read: at a roll that restates the series, on a new trading day, after
+  read again every 30 seconds and at each new bar. That read is short: from ten bars before the
+  newest one held. It is joined only where every closed bar both hold has the same prices, and
+  otherwise the whole window is read: at a roll that restates the series, as a session opens, after
   a lost link or when more than six hours behind. A shut market is read every five minutes, unless
-  its newest bar shows that it trades. A refresh that is refused or not answered leaves the bars and
-  is tried again after 5 to 40 seconds. Their age goes with them (`stale_bars`), so an alert does not
-  take them for a closed bar. A whole window may take 45 seconds to answer. A chart of 15 minutes to
-  a day first draws 150 candles (`ibkr::first_history`). `futures_bench.rs` measures it next to stocks.
+  its newest bar shows that it trades; only the hours of CME's exchanges and Cboe's are known. A
+  whole window may take 45 seconds to answer. Bars that are still good are served during such a
+  read. A chart of 15 minutes to a day first draws 150 candles (`ibkr::first_history`).
+- **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
+  futures and formulas made with one. The app's candle cache never holds them. Whoever keeps candles
+  (charts, alerts, compared markets, Pine Studio) puts new ones or an older page to them through
+  `history::refreshed_of` and `prepend_page`, which compare the prices where both overlap; where they
+  differ the series starts again with the new answer. A correction further back than the newest 500
+  candles is seen only when the chart loads that history again, as for every source.
+- **Failed refreshes.** One that is refused or not answered for now leaves the bars and is tried again
+  after five seconds. `bars_age` tells their age and that they are left over: the chart has a gap from
+  then on (the Stale mark, and no alert takes them for current) until newer bars come. A missing
+  permission or an unknown symbol is an error at once. `futures_bench.rs` measures all this next to
+  stocks.
 - **Current prices.** The forming candle of a continuous chart follows the live price of its front
   contract (see *The forming candle follows a live price* below). Its bars and volume come from IBKR
   history, whose cache can reuse an answer for up to 30 seconds within a bar. The countdown runs
@@ -231,12 +241,12 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   the general workers other providers' charts use.
 - **An unstable link** (`workspace::chart::settled`). What a chart draws follows a settled state.
   With no candles it goes on loading for 20 seconds over failures that can pass, then shows one error
-  that stays until candles come or another failure has lasted as long. A definite answer (an unknown
-  symbol) shows at once. The Stale, D and other-session marks go once their cause has been away for 2
-  seconds, and later where they soon came back. Stale comes after 2 seconds. The first reload after a
-  loss goes out at once. On a link that keeps dropping, new connections and reloads wait ever longer,
-  8 seconds and a little more at the most, and charts ask at slightly different times. Candles and
-  prices are drawn as they come, and alerts read the real state.
+  that stays until candles come or others have lasted as long. What the person has to act on shows at
+  once: an unknown symbol, a missing permission, and a program that is not running or not signed in,
+  unless its link was up in the last 20 seconds. The Stale, D and other-session marks go once their
+  cause has been away for 2 seconds, and later where they soon came back. Stale comes after 2 seconds.
+  Only words and marks wait: a chart asks again in the frame that sees the link restored, and candles
+  and prices are drawn as they come. Alerts read the real state.
 - The program asks the person to accept a new API client the first time (unless 127.0.0.1 is a trusted
   IP). Leave **Read-Only API** on.
 

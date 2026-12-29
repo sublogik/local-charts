@@ -725,6 +725,36 @@ mod tests {
             .collect()
     }
     #[test]
+    fn another_contract_at_the_same_prices_is_another_series() {
+        let rows = series();
+        let grid = Grid::Globex;
+        let joins = |change: &dyn Fn(usize, &mut Bar)| {
+            let mut page = Page {
+                arrived_ms: 0,
+                came: Instant::now(),
+                asked_ms: 0,
+                bucket: 0,
+                day: 0,
+                shut: false,
+                count: rows.len(),
+                rows: rows.clone(),
+            };
+            let mut tail = rows[rows.len() - 8..].to_vec();
+            for (at, bar) in tail.iter_mut().enumerate() {
+                change(at, bar);
+            }
+            page.join(&tail, grid)
+        };
+        assert!(joins(&|_, _| ()));
+        // A late trade, then a roll without a price step, then a correction.
+        assert!(joins(
+            &|at, bar| bar.volume = Some(if at == 6 { 2. } else { 1. })
+        ));
+        assert!(!joins(&|_, bar| bar.volume = Some(2.)));
+        assert!(!joins(&|at, bar| bar.high += if at == 5 { 1. } else { 0. }));
+    }
+
+    #[test]
     fn concurrent_daily_reads_share_coverage_and_respect_symbol_date_and_reconnect() {
         let pages = Pages::default();
         let n = std::sync::atomic::AtomicUsize::default();

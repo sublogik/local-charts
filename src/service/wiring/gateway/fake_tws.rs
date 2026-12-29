@@ -707,6 +707,16 @@ const STOCKS: &[Stock] = &[
         base: 21_000.0,
     },
     Stock {
+        con_id: 711_280_075,
+        symbol: "FDXM",
+        name: "MINI-DAX FUTURES",
+        primary: "EUREX",
+        currency: "EUR",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 24_000.0,
+    },
+    Stock {
         con_id: 416_904,
         symbol: "SPX",
         name: "S&P 500 INDEX",
