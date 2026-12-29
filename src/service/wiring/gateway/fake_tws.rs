@@ -59,6 +59,7 @@ pub const NO_SECURITY_DEFINITION: i32 = 200;
 pub const CLIENT_ID_IN_USE: i32 = 326;
 pub const NOT_SUBSCRIBED: i32 = 354;
 pub const DELAYED_INSTEAD: i32 = 10167;
+const NO_LINES_LEFT: i32 = 101;
 pub const PACING_VIOLATION: i32 = 162;
 
 /// The protobuf messages, by the field numbers of IB's `.proto` files, the ones used here only.
@@ -533,6 +534,20 @@ pub struct Stock {
 }
 
 impl Stock {
+    /// A US stock that exists nowhere, for tests and benchmarks that open many charts.
+    const fn synthetic(con_id: i32, symbol: &'static str, base: f64) -> Self {
+        Self {
+            con_id,
+            symbol,
+            name: "SYNTHETIC",
+            primary: "NASDAQ",
+            currency: "USD",
+            sec_type: "STK",
+            stock_type: "COMMON",
+            base,
+        }
+    }
+
     /// Interactive Brokers writes a share class with a space.
     fn local(&self) -> &str {
         self.symbol
@@ -540,6 +555,22 @@ impl Stock {
 }
 
 const STOCKS: &[Stock] = &[
+    Stock::synthetic(9_100_000, "QAAA", 100.0),
+    Stock::synthetic(9_100_001, "QAAB", 110.0),
+    Stock::synthetic(9_100_002, "QAAC", 120.0),
+    Stock::synthetic(9_100_003, "QAAD", 130.0),
+    Stock::synthetic(9_100_004, "QAAE", 140.0),
+    Stock::synthetic(9_100_005, "QAAF", 150.0),
+    Stock::synthetic(9_100_006, "QAAG", 160.0),
+    Stock::synthetic(9_100_007, "QAAH", 170.0),
+    Stock::synthetic(9_100_008, "QAAI", 180.0),
+    Stock::synthetic(9_100_009, "QAAJ", 190.0),
+    Stock::synthetic(9_100_010, "QAAK", 200.0),
+    Stock::synthetic(9_100_011, "QAAL", 210.0),
+    Stock::synthetic(9_100_012, "QAAM", 220.0),
+    Stock::synthetic(9_100_013, "QAAN", 230.0),
+    Stock::synthetic(9_100_014, "QAAO", 240.0),
+    Stock::synthetic(9_100_015, "QAAP", 250.0),
     Stock {
         con_id: 265_598,
         symbol: "AAPL",
@@ -856,6 +887,65 @@ fn history(
     bars
 }
 
+/// [`history`] of a stock that trades around the clock: SMART from 21:00 to 20:00 the next day,
+/// EARLY from 20:00 to 04:00, days of the regular session or of [`day_span`]. A bar costs two prices however long
+/// it is, so decades of days are cheap to serve. Nothing is older than the day `listed`.
+fn history_around_the_clock(
+    stock: &Stock,
+    size: i64,
+    (end, now): (i64, i64),
+    wanted: i64,
+    (regular, early): (bool, bool),
+    listed: i64,
+) -> Vec<(bool, Candle)> {
+    let hours = |day: i64| {
+        let (open, midnight) = (open_of(day), open_of(day) - 34_200);
+        if size == 0 {
+            day_span(day, !regular)
+        } else if regular {
+            (open, close_of(day))
+        } else if early {
+            (midnight - 4 * 3600, midnight + 4 * 3600)
+        } else {
+            (midnight - 3 * 3600, midnight + 20 * 3600)
+        }
+    };
+    let mut days: Vec<i64> = (listed.max(1)..=local_days(end) + 1)
+        .rev()
+        .filter(|&day| is_session_day(day) && hours(day).0 < end.min(now))
+        .take(usize::try_from(wanted).unwrap_or(0))
+        .collect();
+    days.reverse();
+    // As in [`history`]: a day of all hours comes whole even when it is asked up to 19:00.
+    let end = if size == 0 && !regular {
+        now
+    } else {
+        end.min(now)
+    };
+    let bar = |start: i64, length: i64| {
+        let open = price_at(stock.base, start as f64);
+        let close = price_at(stock.base, (start + length).min(end) as f64);
+        let reach = stock.base * 0.0004 * ((start / MINUTE % 7) + 1) as f64;
+        Candle {
+            start,
+            open,
+            close,
+            high: open.max(close) + reach,
+            low: open.min(close) - reach,
+            volume: if early { 7 } else { 100 } * length / MINUTE,
+        }
+    };
+    days.into_iter()
+        .flat_map(|day| {
+            let (from, to) = hours(day);
+            let length = if size == 0 { to - from } else { size };
+            (from..to.min(end))
+                .step_by(length as usize)
+                .map(move |start| (size == 0, bar(start, length)))
+        })
+        .collect()
+}
+
 fn bar_message(daily: bool, candle: Candle) -> wire::HistoricalDataBar {
     wire::HistoricalDataBar {
         date: Some(if daily {
@@ -907,6 +997,17 @@ pub struct Options {
     pub pacing_gap: Option<Duration>,
     /// Hold each history response independently, allowing several requests in flight.
     pub history_latency: Duration,
+    /// The same for the overnight venue, when it is slower than the rest.
+    pub night_latency: Option<Duration>,
+    /// US stocks trade around the clock and have decades of days, instead of regular sessions.
+    pub around_the_clock: bool,
+    /// Stocks listed this many calendar days ago. A request that reaches more than a year behind
+    /// the listing is answered after the delay given, or never when there is none.
+    pub listed: HashMap<&'static str, (i64, Option<Duration>)>,
+    /// Refuse this many more history requests for pacing.
+    pub refuse_next: usize,
+    /// Every market data line of the account is taken.
+    pub no_lines_left: bool,
     /// How often the live bars and prices tick.
     pub update_every: Duration,
     /// Client ids another connection holds.
@@ -930,6 +1031,11 @@ impl Default for Options {
             refuse_market_data: false,
             pacing_gap: None,
             history_latency: Duration::ZERO,
+            night_latency: None,
+            around_the_clock: false,
+            listed: HashMap::new(),
+            refuse_next: 0,
+            no_lines_left: false,
             update_every: Duration::from_millis(300),
             held_ids: HashSet::new(),
             drop_after: None,
@@ -1515,9 +1621,13 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     let mut last = shared.last_history.lock().unwrap();
                     let slow = matches!((*last, gap), (Some(at), Some(gap)) if at.elapsed() < gap);
                     *last = Some(Instant::now());
-                    slow
+                    let mut options = shared.options.lock().unwrap();
+                    let told = options.refuse_next > 0;
+                    options.refuse_next = options.refuse_next.saturating_sub(1);
+                    slow || told
                 };
                 if slow {
+                    shared.note("refused", contract.symbol.clone().unwrap_or_default());
                     send_error(
                         &writer,
                         &shared,
@@ -1559,12 +1669,44 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     .and_then(parse_end)
                     .unwrap_or(now);
                 let extended = stock.sec_type == "STK" && !request.use_rth.unwrap_or(false);
-                let bars = history(stock, size, extended, end, window, now);
+                let options = shared.options.lock().unwrap().clone();
+                let early = matches!(contract.exchange.as_deref(), Some("EARLY" | "OVERNIGHT"));
+                let mut latency = if early {
+                    options.night_latency.unwrap_or(options.history_latency)
+                } else {
+                    options.history_latency
+                };
+                let bars = match window {
+                    Window::Days(days) if options.around_the_clock && stock.sec_type == "STK" => {
+                        let mut first = i64::MIN;
+                        if let Some((age, late)) = options.listed.get(stock.symbol) {
+                            first = local_days(now) - age;
+                            if local_days(end) - days * 7 / 5 < first - 400 {
+                                let Some(late) = late else {
+                                    shared.note("unanswered", stock.symbol.to_owned());
+                                    continue;
+                                };
+                                latency = *late;
+                            }
+                        }
+                        history_around_the_clock(
+                            stock,
+                            size,
+                            (end, now),
+                            days,
+                            (request.use_rth.unwrap_or(false), early),
+                            first,
+                        )
+                    }
+                    _ => history(stock, size, extended, end, window, now),
+                };
+                shared.note("sent-bars", bars.len().to_string());
                 let start = bars.first().map_or(end, |(_, candle)| candle.start);
                 let sent = bars.last().map_or(0, |(_, candle)| candle.start);
-                let latency = shared.options.lock().unwrap().history_latency;
+                let log = shared.clone();
                 let target = writer.clone();
                 let reply = move || -> std::io::Result<()> {
+                    log.note("replied", String::new());
                     send(
                         &target,
                         HISTORICAL_DATA,
@@ -1630,6 +1772,16 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     continue;
                 };
                 let options = shared.options.lock().unwrap().clone();
+                if options.no_lines_left {
+                    send_error(
+                        &writer,
+                        &shared,
+                        req_id,
+                        NO_LINES_LEFT,
+                        "Max number of tickers has been reached",
+                    )?;
+                    continue;
+                }
                 // Real-time only when the account subscribes; the delayed types (3 and 4) take
                 // what there is.
                 let delayed = options.delayed_only;
@@ -1902,8 +2054,14 @@ fn ticker(
                 } => {
                     let whole_day = *size == 0 && *extended;
                     let days = local_days(now + if whole_day { 180 * MINUTE } else { 0 });
-                    let (open, close) = day_span(days, whole_day);
-                    if silent || !is_session_day(days) || !(open..close).contains(&now) {
+                    let clock_round = shared.options.lock().unwrap().around_the_clock;
+                    let (open, close) = if clock_round && *size != 0 {
+                        (open_of(days) - 34_200, open_of(days) + 52_200)
+                    } else {
+                        day_span(days, whole_day)
+                    };
+                    let is_trading = clock_round || is_session_day(days);
+                    if silent || !is_trading || !(open..close).contains(&now) {
                         continue;
                     }
                     let (daily, size) = if *size == 0 {

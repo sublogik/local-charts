@@ -19,7 +19,7 @@ mod daily;
 #[cfg(test)]
 mod fake_tests;
 #[cfg(test)]
-mod fake_tws;
+pub(crate) mod fake_tws;
 mod futures;
 #[cfg(test)]
 mod live_tests;
@@ -31,10 +31,10 @@ mod scanner;
 mod ticks;
 
 pub(crate) use recovery::ChartLink;
+use recovery::Stamp;
 pub(crate) use ticks::LiveFeed;
 #[cfg(test)]
 pub(crate) use ticks::LivePrice;
-use recovery::Stamp;
 
 pub use activity::Activity;
 use activity::{Kind, Meter, Request};

@@ -5,6 +5,8 @@ pub(in crate::workspace) mod collection;
 pub(in crate::workspace) mod context;
 pub(in crate::workspace) mod drawing_sets;
 pub(in crate::workspace) mod extended;
+#[cfg(test)]
+mod gateway_bench;
 mod info;
 pub(in crate::workspace) mod listing;
 pub(in crate::workspace) mod live;
