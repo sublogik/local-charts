@@ -2,6 +2,7 @@
 
 use std::ops::{Deref, DerefMut};
 
+use super::{Marks, Point};
 use crate::runtime::fast_hash::FastMap;
 
 /// An entry out of its table (`Table::lend`), or a value that stands in for one (`Lent::copy`).
@@ -50,8 +51,24 @@ impl<V: Clone> DerefMut for Lent<V> {
 #[derive(Clone, Debug)]
 pub struct Table<V> {
     entries: FastMap<usize, V>,
-    /// Per checkpoint, what the keys changed since then held at it (`None`: nothing).
-    marks: Vec<FastMap<usize, Option<V>>>,
+    marks: Marks<Mark<V>>,
+}
+
+/// What a checkpoint found.
+#[derive(Clone, Debug)]
+struct Mark<V> {
+    /// The keys an entry of `changed` is kept for: all of them for a trial. Bars run on from an
+    /// anchor for hours and may make objects on each, so it records no key above the last handle
+    /// given out before it. None of those was there, and a rewind drops them all.
+    recorded_to: usize,
+    /// What the keys changed since then held at it (`None`: nothing).
+    changed: FastMap<usize, Option<V>>,
+}
+
+impl<V> Mark<V> {
+    fn needs(&self, key: usize) -> bool {
+        key <= self.recorded_to && !self.changed.contains_key(&key)
+    }
 }
 
 impl<V: Clone> Table<V> {
@@ -74,7 +91,7 @@ impl<V: Clone> Table<V> {
     /// itself the first time it is borrowed mutably, if a checkpoint still needs it as it was, so
     /// reading it costs nothing. `give_back` returns it.
     pub fn lend(&mut self, key: &usize) -> Option<Lent<V>> {
-        let wanted = self.marks.iter().any(|mark| !mark.contains_key(key));
+        let wanted = self.marks.iter().any(|mark| mark.needs(*key));
         self.entries.remove(key).map(|value| Lent {
             value,
             before: None,
@@ -85,24 +102,29 @@ impl<V: Clone> Table<V> {
     /// Returns an entry `lend` took out.
     pub fn give_back(&mut self, key: usize, lent: Lent<V>) {
         if let Some(before) = lent.before {
-            let mut needing = self
-                .marks
-                .iter_mut()
-                .filter(|mark| !mark.contains_key(&key));
-            // The newest mark takes the copy itself; older ones, if any, copies of it.
-            if let Some(newest) = needing.next_back() {
-                for mark in needing {
-                    mark.insert(key, Some(before.clone()));
-                }
-                newest.insert(key, Some(before));
-            }
+            self.displace(key, before);
         }
         self.entries.insert(key, lent.value);
     }
 
-    /// Whether a `rewind` would put `key` back: it was written since a checkpoint still there.
+    /// Hands `key`'s value, which the table no longer has, to the marks that want it.
+    fn displace(&mut self, key: usize, value: V) {
+        let mut needing = self.marks.iter_mut().filter(|mark| mark.needs(key));
+        // The newest mark takes the value itself; older ones, if any, copies of it.
+        if let Some(newest) = needing.next_back() {
+            for mark in needing {
+                mark.changed.insert(key, Some(value.clone()));
+            }
+            newest.changed.insert(key, Some(value));
+        }
+    }
+
+    /// Whether a running trial's `rewind` would change `key`: it was written since that began.
     pub fn changed(&self, key: usize) -> bool {
-        self.marks.iter().any(|mark| mark.contains_key(&key))
+        self.marks
+            .trials()
+            .iter()
+            .any(|mark| mark.changed.contains_key(&key))
     }
 
     /// Drops the entries `keep` refuses.
@@ -118,25 +140,38 @@ impl<V: Clone> Table<V> {
             .map(|(key, _)| *key)
             .collect();
         for key in dropped {
-            self.remove(&key);
+            if let Some(value) = self.entries.remove(&key) {
+                self.displace(key, value);
+            }
         }
     }
 
-    pub fn checkpoint(&mut self) {
-        self.marks.push(FastMap::default());
+    /// Marks the table, whose last handle given out is `newest`.
+    pub fn checkpoint(&mut self, point: Point, newest: usize) {
+        let mark = Mark {
+            recorded_to: match point {
+                Point::Trial => usize::MAX,
+                Point::Anchor => newest,
+            },
+            changed: FastMap::default(),
+        };
+        self.marks.set(point, mark);
     }
 
     /// Keeps what changed since the newest checkpoint and forgets it.
-    pub fn release(&mut self) {
-        self.marks.pop();
+    pub fn release(&mut self, point: Point) {
+        self.marks.take(point);
     }
 
     /// Goes back to the newest checkpoint; false when there is none.
-    pub fn rewind(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+    pub fn rewind(&mut self, point: Point) -> bool {
+        let Some(mark) = self.marks.take(point) else {
             return false;
         };
-        for (key, value) in mark {
+        if mark.recorded_to != usize::MAX {
+            self.entries.retain(|key, _| *key <= mark.recorded_to);
+        }
+        for (key, value) in mark.changed {
             match value {
                 Some(value) => self.entries.insert(key, value),
                 None => self.entries.remove(&key),
@@ -156,9 +191,12 @@ impl<V: Clone> Table<V> {
 
     #[inline(never)]
     fn record(&mut self, key: usize) {
-        for mark in &mut self.marks {
-            mark.entry(key)
-                .or_insert_with(|| self.entries.get(&key).cloned());
+        for mark in self.marks.iter_mut() {
+            if key <= mark.recorded_to {
+                mark.changed
+                    .entry(key)
+                    .or_insert_with(|| self.entries.get(&key).cloned());
+            }
         }
     }
 }
@@ -175,7 +213,7 @@ impl<V> Default for Table<V> {
     fn default() -> Self {
         Self {
             entries: FastMap::default(),
-            marks: Vec::new(),
+            marks: Marks::default(),
         }
     }
 }

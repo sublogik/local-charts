@@ -1,10 +1,13 @@
 //! Cues that a scrolling list has more to show: a scroll bar that stays in view, and a fade over
 //! the edge the list runs on past. A list whose last visible line looks like its end is the one
 //! that hides content.
+//!
+//! Also what a long list has to do about the rows it does not show ([`needs_hidden_rows`],
+//! [`HiddenPictures`]).
 
 use crate::ui::theme;
 use eframe::egui::{
-    Color32, CornerRadius, Mesh, Painter, Rect, Shape, Ui, epaint::Vertex, pos2, style,
+    Color32, CornerRadius, Key, Mesh, Painter, Rect, Shape, Ui, epaint::Vertex, pos2, style,
 };
 
 /// How far a fade reaches into the list.
@@ -70,6 +73,58 @@ pub fn fade_page<R>(
     let offset = area.state.clamped_offset().y;
     let beyond = Beyond::of(offset, area.content_size.y, rect.height());
     fade_edges(ui.painter(), rect, surface, beyond);
+}
+
+/// Whether the rows scrolled out of view have to be in the frame, and not only the room they take:
+/// egui knows a widget only while it is registered in every frame. True while
+///
+/// - a screen reader is on, which reads and scrolls to every row;
+/// - the keyboard's focus is on something or on its way (Tab): the next stop may be a hidden row;
+/// - a menu is open, which closes once the row it hangs from is gone;
+/// - the pointer was pressed in the list or lets go: that click or drag may belong to a row that
+///   was scrolled away since.
+///
+/// `ui` is the content of the scroll area. A row to scroll to is for the list itself to know.
+pub fn needs_hidden_rows(ui: &Ui) -> bool {
+    reads_screen(ui)
+        || ui.memory(|memory| memory.focused().is_some())
+        || super::focus::any_menu_open(ui.ctx())
+        || ui.input(|input| {
+            input.key_pressed(Key::Tab)
+                || input.pointer.any_released()
+                || input
+                    .pointer
+                    .press_origin()
+                    .is_some_and(|origin| ui.clip_rect().contains(origin))
+        })
+}
+
+/// Whether a screen reader is told what `ui` holds.
+pub fn reads_screen(ui: &Ui) -> bool {
+    ui.ctx().has_accesskit_node(ui.unique_id())
+}
+
+/// When a list last asked for the pictures of its hidden rows. They load ahead, so a list that is
+/// scrolled shows logos and not placeholders, but once a second is often enough to ask.
+#[derive(Default)]
+pub struct HiddenPictures {
+    asked: Option<f64>,
+}
+
+impl HiddenPictures {
+    const EVERY_SECS: f64 = 1.0;
+
+    /// Whether to ask in this frame. Another window's clock may be behind.
+    pub fn due(&mut self, ui: &Ui) -> bool {
+        let now = ui.input(|input| input.time);
+        let due = self
+            .asked
+            .is_none_or(|asked| !(0.0..Self::EVERY_SECS).contains(&(now - asked)));
+        if due {
+            self.asked = Some(now);
+        }
+        due
+    }
 }
 
 /// Paints `color` over the edges of `viewport` named by `beyond`, solid at the edge and gone

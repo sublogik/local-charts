@@ -134,7 +134,10 @@ impl PineWorker {
                         Some(cancellation),
                     ) {
                         Ok(controller) => {
-                            let controller = controller.with_theme(config.theme).with_logs();
+                            let controller = controller
+                                .with_theme(config.theme)
+                                .with_logs()
+                                .with_recent_bars_kept();
                             let controller = match config.timeframe {
                                 Some(timeframe) => controller.with_timeframe(timeframe),
                                 None => controller,

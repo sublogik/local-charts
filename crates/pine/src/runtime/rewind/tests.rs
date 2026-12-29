@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use super::{Log, Table};
+use super::{Log, Point, Table};
 use crate::builtins::ta;
 use crate::runtime::arrays::Array;
 use crate::runtime::state::{RuntimeState, SecuritySite, SiteId};
@@ -24,36 +24,36 @@ fn read(log: &Log<i32>) -> Vec<i32> {
 #[test]
 fn a_log_goes_back_after_appending_removing_and_replacing() {
     let mut log: Log<i32> = vec![1, 2, 3].into();
-    log.checkpoint();
+    log.checkpoint(Point::Trial);
     log.push(4);
     assert_eq!(log.pop(), Some(4));
     assert_eq!(log.pop(), Some(3));
     log.replace_last(20);
     log.push(30);
     assert_eq!(read(&log), [1, 20, 30]);
-    assert!(log.rewind());
+    assert!(log.rewind(Point::Trial));
     assert_eq!(read(&log), [1, 2, 3]);
-    log.checkpoint();
+    log.checkpoint(Point::Trial);
     log.clear();
     log.push(9);
-    assert!(log.rewind());
+    assert!(log.rewind(Point::Trial));
     assert_eq!(read(&log), [1, 2, 3]);
-    assert!(!log.rewind(), "no checkpoint left");
+    assert!(!log.rewind(Point::Trial), "no checkpoint left");
 }
 
 #[test]
 fn log_checkpoints_nest() {
     let mut log: Log<i32> = vec![1, 2].into();
-    log.checkpoint();
+    log.checkpoint(Point::Trial);
     log.push(3);
-    log.checkpoint();
+    log.checkpoint(Point::Trial);
     log.truncate(1);
     log.push(7);
-    assert!(log.rewind());
+    assert!(log.rewind(Point::Trial));
     assert_eq!(read(&log), [1, 2, 3]);
     log.replace_last(8);
     log.truncate(0);
-    assert!(log.rewind());
+    assert!(log.rewind(Point::Trial));
     assert_eq!(read(&log), [1, 2]);
 }
 
@@ -63,12 +63,12 @@ fn a_checkpoint_of_a_long_log_copies_only_what_is_removed_or_replaced() {
     let mut log: Log<Counted> = (0..10_000)
         .map(|index| Counted(index, copies.clone()))
         .collect();
-    log.checkpoint();
+    log.checkpoint(Point::Trial);
     log.push(Counted(10_000, copies.clone()));
     log.pop();
     assert_eq!(copies.get(), 0);
     log.replace_last(Counted(1, copies.clone()));
-    assert!(log.rewind());
+    assert!(log.rewind(Point::Trial));
     assert_eq!(copies.get(), 1);
     assert_eq!(log.len(), 10_000);
     assert_eq!(log[9_999].0, 9_999);
@@ -81,18 +81,18 @@ fn a_table_goes_back_entry_by_entry_and_copies_only_the_changed_ones() {
     for key in 0..1_000 {
         table.insert(key, Counted(key as u32, copies.clone()));
     }
-    table.checkpoint();
+    table.checkpoint(Point::Trial, 0);
     table.get_mut(&1).expect("entry").0 = 100;
     table.get_mut(&1).expect("entry").0 = 101;
     table.remove(&2);
     table.insert(1_000, Counted(5, copies.clone()));
-    table.checkpoint();
+    table.checkpoint(Point::Trial, 0);
     table.get_mut(&1).expect("entry").0 = 102;
     table.remove(&1_000);
-    assert!(table.rewind());
+    assert!(table.rewind(Point::Trial));
     assert_eq!(table[&1].0, 101);
     assert_eq!(table[&1_000].0, 5);
-    assert!(table.rewind());
+    assert!(table.rewind(Point::Trial));
     assert_eq!(table[&1].0, 1);
     assert_eq!(table[&2].0, 2);
     assert!(!table.contains_key(&1_000));
@@ -105,14 +105,14 @@ fn what_retain_drops_under_a_checkpoint_comes_back() {
     let mut table = Table::default();
     table.insert(1, 10);
     table.insert(2, 20);
-    table.checkpoint();
-    table.checkpoint();
+    table.checkpoint(Point::Trial, 0);
+    table.checkpoint(Point::Trial, 0);
     table.retain(|key, _| *key == 1);
     assert_eq!(table.len(), 1);
-    assert!(table.rewind());
+    assert!(table.rewind(Point::Trial));
     assert_eq!(table.get(&2), Some(&20));
     table.retain(|_, _| false);
-    assert!(table.rewind());
+    assert!(table.rewind(Point::Trial));
     assert_eq!((table.get(&1), table.get(&2)), (Some(&10), Some(&20)));
 }
 
@@ -121,17 +121,17 @@ fn releasing_keeps_the_changes_and_leaves_older_checkpoints_working() {
     let mut log: Log<i32> = vec![1, 2].into();
     let mut table = Table::<i32>::default();
     table.insert(1, 10);
-    log.checkpoint();
-    table.checkpoint();
-    log.checkpoint();
-    table.checkpoint();
+    log.checkpoint(Point::Trial);
+    table.checkpoint(Point::Trial, 0);
+    log.checkpoint(Point::Trial);
+    table.checkpoint(Point::Trial, 0);
     log.truncate(1);
     log.push(5);
     *table.get_mut(&1).expect("entry") = 11;
-    log.release();
-    table.release();
+    log.release(Point::Trial);
+    table.release(Point::Trial);
     assert_eq!((read(&log), table[&1]), (vec![1, 5], 11));
-    assert!(log.rewind() && table.rewind());
+    assert!(log.rewind(Point::Trial) && table.rewind(Point::Trial));
     assert_eq!((read(&log), table[&1]), (vec![1, 2], 10));
 }
 
@@ -140,7 +140,7 @@ fn a_lent_entry_is_copied_once_and_only_if_it_is_written() {
     let copies = Rc::new(Cell::new(0));
     let mut table = Table::<Counted>::default();
     table.insert(1, Counted(7, copies.clone()));
-    table.checkpoint();
+    table.checkpoint(Point::Trial, 0);
     let lent = table.lend(&1).expect("entry");
     assert_eq!(lent.0, 7);
     table.give_back(1, lent);
@@ -152,7 +152,7 @@ fn a_lent_entry_is_copied_once_and_only_if_it_is_written() {
         table.give_back(1, lent);
     }
     assert_eq!(copies.get(), 1, "one copy to go back to");
-    assert!(table.rewind());
+    assert!(table.rewind(Point::Trial));
     assert_eq!(table[&1].0, 7);
 }
 
@@ -188,7 +188,7 @@ fn populated() -> RuntimeState {
 #[test]
 fn a_state_goes_back_with_its_sites_arrays_and_requests() {
     let mut state = populated();
-    state.checkpoint();
+    state.checkpoint(Point::Trial);
 
     state.bar_index = 5;
     state.next_reference = 2;
@@ -214,7 +214,7 @@ fn a_state_goes_back_with_its_sites_arrays_and_requests() {
         .securities
         .insert(site_id(10), SecuritySite::default());
 
-    assert!(state.rewind());
+    assert!(state.rewind(Point::Trial));
     assert_eq!(state.bar_index, 4);
     assert_eq!(state.next_reference, 1);
     assert_eq!(state.variables["x"], number(1.0));
@@ -230,9 +230,70 @@ fn a_state_goes_back_with_its_sites_arrays_and_requests() {
     let request = &state.securities[&site_id(9)];
     assert_eq!(request.completed_through, None);
     assert_eq!(request.state.histories["close"].len(), 1);
-    assert!(!state.rewind());
+    assert!(!state.rewind(Point::Trial));
 }
 
 fn site_id(site: usize) -> SiteId {
     SiteId { site, context: 0 }
+}
+
+#[test]
+fn an_anchor_outlasts_the_trials_run_on_from_it() {
+    let mut state = populated();
+    state.checkpoint(Point::Anchor);
+    for bar in 0..3 {
+        // A tick that is taken back, then the bar's close.
+        for confirmed in [false, true] {
+            state.checkpoint(Point::Trial);
+            state.bar_index += 1;
+            state.next_reference += 1;
+            let made = state.next_reference;
+            state
+                .arrays
+                .insert(made, Array::Own(vec![number(f64::from(bar))]));
+            state.arrays.insert_at(1, 0, [number(9.0)]).expect("array");
+            state
+                .histories
+                .get_mut("close")
+                .expect("history")
+                .push(number(f64::from(bar)));
+            let request = state.securities.get_mut(&site_id(9)).expect("request site");
+            request.completed_through = Some(i64::from(bar));
+            if confirmed {
+                state.release(Point::Trial);
+            } else {
+                assert!(state.rewind(Point::Trial));
+            }
+        }
+    }
+    assert_eq!(state.arrays[&1].own().len(), 4);
+    assert_eq!(state.histories["close"].len(), 5);
+
+    assert!(state.rewind(Point::Anchor));
+    let before = populated();
+    assert_eq!((state.bar_index, state.next_reference), (4, 1));
+    assert_eq!(state.arrays.len(), 1);
+    assert_eq!(state.arrays[&1].own(), before.arrays[&1].own());
+    assert_eq!(state.histories["close"], before.histories["close"]);
+    assert_eq!(state.securities[&site_id(9)].completed_through, None);
+    assert!(!state.rewind(Point::Anchor), "one anchor, now used");
+}
+
+#[test]
+fn an_anchor_copies_nothing_of_what_was_made_after_it() {
+    let copies = Rc::new(Cell::new(0));
+    let mut table = Table::<Counted>::default();
+    table.insert(1, Counted(10, copies.clone()));
+    table.checkpoint(Point::Anchor, 1);
+    for key in 2..1_000 {
+        table.insert(key, Counted(0, copies.clone()));
+        table.get_mut(&key).expect("entry").0 += 1;
+        if key % 2 == 0 {
+            table.remove(&key);
+        }
+    }
+    assert_eq!(copies.get(), 0);
+    table.get_mut(&1).expect("entry").0 = 11;
+    assert!(table.rewind(Point::Anchor));
+    assert_eq!((table.len(), table[&1].0), (1, 10));
 }

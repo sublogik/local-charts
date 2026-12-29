@@ -206,16 +206,6 @@ impl PortfolioStatistics {
             .map(|h| h.cost_basis)
             .sum();
 
-        let (mut previous, mut current) = (0.0, 0.0);
-        for holding in holdings {
-            let (Some(price), Some(before)) = (holding.current_price, holding.previous_day_price)
-            else {
-                continue;
-            };
-            previous += holding.quantity * before;
-            current += holding.quantity * price;
-        }
-
         let mut results: Vec<AssetResult> = holdings
             .iter()
             .filter_map(|holding| {
@@ -266,7 +256,7 @@ impl PortfolioStatistics {
             realized_pnl,
             unrealized_pnl,
             unrealized_percent: (priced_cost != 0.0).then(|| unrealized_pnl / priced_cost),
-            day_change: (previous > 0.0).then(|| PortfolioValueChange::new(previous, current)),
+            day_change: day_change(holdings),
             best,
             worst,
             winners,
@@ -288,6 +278,21 @@ impl PortfolioStatistics {
             fees_paid: transactions.iter().map(|t| t.fee).sum(),
         }
     }
+}
+
+/// The value of `holdings` now against 24 hours ago, at today's quantities. `None` when nothing has
+/// both prices.
+pub fn day_change(holdings: &[PortfolioHolding]) -> Option<PortfolioValueChange> {
+    let (mut previous, mut current) = (0.0, 0.0);
+    for holding in holdings {
+        let (Some(price), Some(before)) = (holding.current_price, holding.previous_day_price)
+        else {
+            continue;
+        };
+        previous += holding.quantity * before;
+        current += holding.quantity * price;
+    }
+    (previous > 0.0).then(|| PortfolioValueChange::new(previous, current))
 }
 
 /// Geometry of one P&L bar around the zero line: gains grow right, losses left.

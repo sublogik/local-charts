@@ -33,7 +33,9 @@ use local_charts_market_core::market::feed::SETTLED_POLL;
 use local_charts_market_core::market::history::OlderHistory;
 use local_charts_market_core::market::live::{LiveFold, LiveMark};
 use local_charts_market_core::market::session::SessionMode;
-use local_charts_market_core::{DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::{
+    DataSource, InstrumentId, Kline, Listing, Timeframe, VenueSymbol, same_bars,
+};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
@@ -275,6 +277,18 @@ impl Series {
         self.instrument.venue_symbol().in_session(self.session)
     }
 
+    fn takes_stream(&self, listing: Listing, base: Timeframe, symbol: &str) -> bool {
+        if self.instrument.source != listing.source {
+            return false;
+        }
+        let market = self.venue_symbol();
+        market.listing() == listing
+            && listing.source.same_id(market.as_str(), symbol)
+            && market
+                .plan(self.timeframe)
+                .is_some_and(|plan| plan.base() == base)
+    }
+
     fn grid(&self) -> Grid {
         self.instrument
             .source
@@ -283,7 +297,7 @@ impl Series {
 
     /// Takes `new` as the candles; `false` (and no revision) when they are what is held.
     fn set_candles(&mut self, new: Vec<Kline>) -> bool {
-        if *self.candles == new {
+        if same_bars(&self.candles, &new) {
             return false;
         }
         self.candles = Arc::new(new);
@@ -567,14 +581,8 @@ impl OverlayHub {
         kline: &Kline,
         now: Instant,
     ) {
-        let source = listing.source;
         for series in self.series.values_mut() {
-            if series.instrument.source != source
-                || listing
-                    .plan(series.timeframe)
-                    .is_none_or(|plan| plan.base() != base)
-                || !source.same_id(&series.instrument.canonical_symbol(), symbol)
-            {
+            if !series.takes_stream(listing, base, symbol) {
                 continue;
             }
             let mut candles = (*series.candles).clone();
@@ -602,14 +610,8 @@ impl OverlayHub {
         symbol: &str,
         seen: &Kline,
     ) {
-        let source = listing.source;
         for series in self.series.values_mut() {
-            if series.instrument.source != source
-                || listing
-                    .plan(series.timeframe)
-                    .is_none_or(|plan| plan.base() != base)
-                || !source.same_id(&series.instrument.canonical_symbol(), symbol)
-            {
+            if !series.takes_stream(listing, base, symbol) {
                 continue;
             }
             let mut candles = (*series.candles).clone();
@@ -634,7 +636,7 @@ impl OverlayHub {
             .filter(|series| {
                 series.instrument.listing() == listing && series.shown() && !series.unlisted
             })
-            .map(|series| (series.timeframe, series.instrument.venue_symbol()))
+            .map(|series| (series.timeframe, series.venue_symbol()))
             .collect();
         // A stable order, so that a feed is not reconnected for the map's.
         streamed.sort_by(|a, b| {

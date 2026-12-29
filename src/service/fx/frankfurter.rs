@@ -17,6 +17,13 @@ pub(super) fn parse_frankfurter(body: &str) -> Result<Vec<(Option<String>, Strin
     }
     let items: Vec<Item> = serde_json::from_str(body)
         .map_err(|_| FxError::InvalidResponse("Frankfurter".to_owned()))?;
+    // An unusable rate is a failed response, not evidence of a holiday.
+    if items
+        .iter()
+        .any(|item| !item.rate.is_finite() || item.rate <= 0.0)
+    {
+        return Err(FxError::InvalidResponse("Frankfurter".to_owned()));
+    }
     Ok(items
         .into_iter()
         .filter(|item| item.base.as_deref().is_none_or(|code| code == "USD"))

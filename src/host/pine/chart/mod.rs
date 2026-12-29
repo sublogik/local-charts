@@ -17,7 +17,7 @@ use crate::service::work_queue::{self, WorkQueue};
 use crate::store::scripts::registry::LibraryRegistry;
 use crate::ui::kit::loading::SHOWN_AFTER;
 use eframe::egui;
-use local_charts_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe, same_bars};
 use local_charts_pine::compiler::program::{ChartTheme, SymbolInfo, VisualOutput};
 use local_charts_pine::logs::LogHistory;
 use local_charts_pine::outputs::rebase::BarMap;
@@ -62,8 +62,9 @@ fn imported_libraries(source: &str) -> Option<u64> {
     source.contains("import").then(LibraryRegistry::revision)
 }
 
-/// A hash of every field of every candle: two series with equal fingerprints run a script the same
-/// way. The chart's run revision and the Pine Studio's profiler both identify their data by it.
+/// A hash of every field of every candle, bit for bit: the [`same_bars`] have equal fingerprints,
+/// and two series with equal fingerprints run a script the same way. The chart's run revision and
+/// the Pine Studio's profiler both identify their data by it.
 pub(crate) fn candles_fingerprint(candles: &[Kline]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     candles.len().hash(&mut hasher);
@@ -105,21 +106,6 @@ impl RunRevision {
             replayed: false,
         }
     }
-}
-
-/// Whether two series are the same bars, field for field and bit for bit: what equal
-/// [`candles_fingerprint`]s say, without hashing. Newest first, where a live series changes.
-fn same_bars(a: &[Kline], b: &[Kline]) -> bool {
-    a.len() == b.len()
-        && a.iter().rev().zip(b.iter().rev()).all(|(a, b)| {
-            a.open_time == b.open_time
-                && a.close_time == b.close_time
-                && a.open.to_bits() == b.open.to_bits()
-                && a.high.to_bits() == b.high.to_bits()
-                && a.low.to_bits() == b.low.to_bits()
-                && a.close.to_bits() == b.close.to_bits()
-                && a.volume.to_bits() == b.volume.to_bits()
-        })
 }
 
 /// A late history result can describe only an unchanged prefix with the same origin.

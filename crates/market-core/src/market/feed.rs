@@ -196,9 +196,9 @@ impl DataSource {
     /// for it on every account (a market published late is as late as its quote). False for a
     /// share's Alpaca bars from SIP, which a Basic account gets 15 minutes late (an option's bars
     /// are as new as its quotes, whatever their length), for bars read from what is kept, which
-    /// may end long ago, for biquote and a terminal, whose shut markets answer with their last
-    /// bars and say so only beside a quote, and for the days of a Yahoo future, which around a roll
-    /// stay on the expiring month while its quote has moved to the next.
+    /// may end long ago, for IBKR, where a quote carries the account's feed mode, for markets
+    /// that report a halt only beside a quote, and for the days of a Yahoo future, which around
+    /// a roll stay on the expiring month while its quote has moved to the next.
     pub fn bars_are_real_time(
         self,
         symbol: &str,
@@ -220,8 +220,14 @@ impl DataSource {
         !(self.answers_with_kept_readings()
             || matches!(
                 self,
-                Self::DxFeed | Self::Biquote | Self::MetaTrader | Self::Custom
+                Self::DxFeed
+                    | Self::Biquote
+                    | Self::MetaTrader
+                    | Self::Custom
+                    | Self::Oanda
+                    | Self::Ibkr
             )
+            || self.is_shutting_twelvedata_market(symbol)
             || self == Self::Alpaca
                 && self.option(symbol).is_none()
                 && AlpacaFeed::for_bars(timeframe, session).is_delayed()
@@ -464,6 +470,39 @@ mod tests {
     #[test]
     fn the_venue_name_stays_put_because_portfolio_and_paper_keys_use_it() {
         assert_eq!(DataSource::Alpaca.display_name(), "Alpaca (IEX)");
+    }
+
+    #[test]
+    fn paper_prices_need_the_quote_that_reports_a_currency_halt() {
+        for (source, symbol) in [
+            (DataSource::Oanda, "EUR_USD"),
+            (DataSource::Oanda, "XAU_USD"),
+            (DataSource::TwelveData, "EUR/USD"),
+            (DataSource::TwelveData, "XAU/USD"),
+            (DataSource::Formula, "OANDA:EUR_USD*2"),
+        ] {
+            assert!(
+                !source.bars_are_real_time(symbol, Timeframe::MINUTE_5, SessionMode::Regular),
+                "{symbol}"
+            );
+        }
+        assert!(DataSource::TwelveData.bars_are_real_time(
+            "BTC/USD",
+            Timeframe::MINUTE_5,
+            SessionMode::Regular
+        ));
+    }
+
+    #[test]
+    fn an_account_can_receive_delayed_bars_even_during_the_regular_session() {
+        for symbol in ["AAPL", "ES@CME.USD.FUT.1", "EUR.USD@IDEALPRO.USD.CASH.1"] {
+            for timeframe in [Timeframe::MINUTE_5, Timeframe::DAY_1] {
+                assert!(
+                    !DataSource::Ibkr.bars_are_real_time(symbol, timeframe, SessionMode::Regular),
+                    "paper prices need a verified quote for {symbol} {timeframe}"
+                );
+            }
+        }
     }
 
     #[test]

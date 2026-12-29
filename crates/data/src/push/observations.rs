@@ -2,7 +2,7 @@
 //! nothing guessed.
 
 use super::{ApiError, MAX_OBSERVATIONS, invalid};
-use crate::time::{TimeFormat, TimeReader};
+use crate::time::{TimeFormat, TimeReader, checked_millis};
 use local_charts_data_core::{
     Availability, DataKind, FieldName, Observation, SymbolDefinition, Values,
 };
@@ -20,7 +20,9 @@ const DETAILS: usize = 20;
 pub(super) fn time(value: &Value, series: &SymbolDefinition) -> Result<i64, String> {
     match value {
         Value::Number(number) => match number.as_i64() {
-            Some(millis) if millis.unsigned_abs() >= SMALLEST_MILLIS.unsigned_abs() => Ok(millis),
+            Some(millis) if millis.unsigned_abs() >= SMALLEST_MILLIS.unsigned_abs() => {
+                checked_millis(millis).map_err(|error| error.to_string())
+            }
             _ => Err(format!(
                 "{number} is not a time in milliseconds; seconds must be multiplied by 1000"
             )),
@@ -135,7 +137,9 @@ fn one(record: Value, series: &SymbolDefinition, now_ms: i64) -> Result<Observat
         (_, Some(_)) => {
             return Err("this series was not registered with published times".to_owned());
         }
-        (Availability::Lag { ms }, None) => event_ms.saturating_add(ms),
+        (Availability::Lag { ms }, None) => {
+            checked_millis(event_ms.saturating_add(ms)).map_err(|error| error.to_string())?
+        }
         (Availability::EventTime, None) => event_ms,
     };
     let key = match record.remove("key") {

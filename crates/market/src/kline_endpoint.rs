@@ -16,6 +16,8 @@ pub(crate) trait KlineEndpoint {
     const SOURCE: DataSource;
     /// How the endpoint's history is paged.
     const PAGING: Paging;
+    /// Whether its answers hold a stock's session only, never the hours around it.
+    const SESSION_ONLY: bool = false;
 
     /// A market with selectable trading hours plans its buckets on the selected session.
     fn fold_plan(
@@ -85,7 +87,7 @@ fn latest<E: KlineEndpoint>(
 ) -> Result<Vec<Kline>, ProviderError> {
     let plan = endpoint.fold_plan(symbol, timeframe)?;
     let id = symbol.as_str();
-    let requested = E::PAGING.requested(plan, limit);
+    let requested = requested::<E>(plan, limit);
     let windowed = matches!(
         E::PAGING.history_start,
         HistoryStart::EmptyPage | HistoryStart::RollingWindow
@@ -100,6 +102,15 @@ fn latest<E: KlineEndpoint>(
         Some(since) => plan.shape_since(rows, requested, since, limit),
         None => plan.shape(rows, requested, limit),
     })
+}
+
+/// The base candles to ask `E` for to end with `limit` candles of `plan`'s target.
+fn requested<E: KlineEndpoint>(plan: FoldPlan, limit: usize) -> usize {
+    if E::SESSION_ONLY {
+        plan.session_count(limit).min(E::PAGING.max_candles)
+    } else {
+        E::PAGING.requested(plan, limit)
+    }
 }
 
 /// The newest `max` candles of `timeframe` that open in `[start_ms, end_ms)`, oldest first.
@@ -128,9 +139,7 @@ fn page_back<E: KlineEndpoint>(
     let base = plan.base();
     // What cannot be reached is not asked for: an answer that fills this is one the reach cut
     // short, so its oldest fold is dropped as a fragment; a shorter one is the market's start.
-    let requested = E::PAGING
-        .requested(plan, max)
-        .min(endpoint.reach(base, end_ms));
+    let requested = requested::<E>(plan, max).min(endpoint.reach(base, end_ms));
     if requested == 0 {
         return Ok(Vec::new());
     }

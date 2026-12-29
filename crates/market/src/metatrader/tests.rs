@@ -133,10 +133,20 @@ fn a_glance_reads_only_what_is_watched() {
 #[test]
 fn a_quote_is_the_last_tick_against_the_day_before() {
     let rig = Rig::new();
-    let midnight = Rig::NOON - 12 * HOUR;
-    rig.terminal
-        .holds("EURUSD", Timeframe::DAY_1, bars(midnight, 24 * HOUR, 2));
-    let quote = |time_ms| {
+    let day = 24 * HOUR;
+    // The broker's midnight is 22:00 UTC. The Friday and Monday bars are adjacent.
+    let monday = Rig::NOON - 14 * HOUR;
+    let friday = monday - 3 * day;
+    let daily = |open, price| Kline {
+        close_time: open + day - 1,
+        ..bar(open, price)
+    };
+    let thu = daily(friday - day, 0.9);
+    let fri = daily(friday, 1.0);
+    let mon = daily(monday, 2.0);
+    let history = |bars| rig.terminal.holds("EURUSD", Timeframe::DAY_1, bars);
+    history(vec![fri.clone(), mon.clone()]);
+    let read = |time_ms| {
         rig.terminal.ticks.lock().unwrap().insert(
             "EURUSD".to_owned(),
             Tick {
@@ -156,13 +166,39 @@ fn a_quote_is_the_last_tick_against_the_day_before() {
             outcome.rejected.into_iter().collect::<Vec<_>>(),
             ["GONE".to_owned()]
         );
-        outcome.quotes["EURUSD"].clone()
+        outcome.quotes.get("EURUSD").cloned()
     };
+    let quote = |at| read(at).unwrap();
     let live = quote(Rig::NOON);
     assert_eq!(live.price, 5.0);
     assert_eq!(live.previous_day_price, Some(1.0));
     assert!(!live.market_closed);
     assert!(quote(Rig::NOON - HOUR).market_closed);
+    assert_eq!(quote(monday).previous_day_price, Some(1.0));
+    assert_eq!(quote(fri.close_time).previous_day_price, None);
+
+    // Even if Monday's bar has arrived, a Friday tick compares to Thursday.
+    history(vec![thu.clone(), fri.clone(), mon]);
+    assert_eq!(quote(friday + HOUR).previous_day_price, Some(0.9));
+
+    // The first tick of Monday can precede the new daily bar.
+    history(vec![thu, fri.clone()]);
+    assert_eq!(quote(monday).previous_day_price, Some(1.0));
+    history(vec![fri.clone()]);
+    assert_eq!(quote(monday).previous_day_price, Some(1.0));
+    assert_eq!(quote(fri.close_time).previous_day_price, None);
+    assert_eq!(quote(friday - HOUR).previous_day_price, None);
+
+    // A computer whose clock runs a little slow still shows the live price.
+    let ahead = quote(Rig::NOON + 3_000);
+    assert_eq!((ahead.price, ahead.previous_day_price), (5.0, Some(1.0)));
+    assert!(!ahead.market_closed && !ahead.trade_time_unknown);
+
+    // A broker clock an hour ahead keeps the price, without a time or a comparison day.
+    assert!(read(i64::MIN).is_none());
+    let wrong = quote(Rig::NOON + HOUR);
+    assert_eq!((wrong.price, wrong.previous_day_price), (5.0, None));
+    assert!(wrong.trade_time_unknown && wrong.timestamp_ms.is_none());
 }
 
 #[test]

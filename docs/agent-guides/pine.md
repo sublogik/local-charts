@@ -52,9 +52,10 @@ workers that fetch candles.
   everything that could name the old ones; `RuntimeState::sweep` is rewound with `next_reference`.
   - A checkpointed state (`runtime::rewind`) is never weighed or swept: its checkpoint holds values
     aside that name collections the state no longer reaches, and the evaluation is thrown away,
-    garbage and all. A nested request does commit on such a state. Whatever releases a checkpoint
-    and keeps the state must call `collect` after the release; it looks at the requests' states
-    too, whose own commits were skipped while they were marked.
+    garbage and all. An anchor does not count: what a sweep frees goes into its record. A nested
+    request does commit on such a state. Whatever releases a checkpoint and keeps the state must
+    call `collect` after the release; it looks at the requests' states too, whose own commits were
+    skipped while they were marked.
   - A sweep is due (`Schedule`, part of the state) when the collections made since the last one,
     weighed as they are at the end of the bar that made them, add up to what that sweep walked (at
     least 32k elements), or after `max(128, walked / 128)` bars, since dropping a reference makes
@@ -1008,6 +1009,26 @@ workers that fetch candles.
     `Table::lend`/`give_back`: `Lent` copies on the first mutable borrow, so reads are free.
   - A plot-like output's per-bar vectors are only appended to while the script runs, and are listed
     in `rewind/outputs.rs`; shifts and `show_last` apply to the copy handed out.
+  - Beneath the trials a chart's state may hold one `Point::Anchor`, `RERUN_BARS` before the end of
+    the loaded history. A bar that changes after it was committed (a live bar closes by the clock,
+    its final values come seconds later) is another history: `ExecutionController::rebuild` then
+    goes back to the anchor and runs the bars since as history (`Session::resume_history`), or
+    loads the whole when that might not come to the same. Only the chart's worker asks for one
+    (`with_recent_bars_kept`); alerts, the debugger and the profiler never do.
+  - The bars before the anchor are not run again, so nothing they read may answer differently at
+    another load. **Whatever tells a script how far the chart reaches, what time it is, or a candle
+    `answers_agree` does not compare sets `Session::read_moment`**, and a run that did so before the
+    anchor keeps none: `last_bar_index`, `last_bar_time`, `timenow`, a request with a look ahead, a
+    `calc_bars_count`, a finer timeframe or a request inside it, `barstate.islast` inside a request,
+    `request.footprint()`, a series the source does not give. A script that logs on those bars has
+    none either. A new builtin of that kind sets it too. New state outside `RuntimeState` goes into
+    `Anchor` or is cleared by `resume_history`.
+  - The source's candle of a period the chart opens inside is looked up as a bar reads it, so a
+    history bar that does notes what it found (`Session::note_opening`), and an anchor is used only
+    while the source says the same. A run that starts over for a series it had not kept drops its
+    anchor: the state there lacks the series too.
+  - Check changes with `tests::recent_bars` (random feeds, with and without an anchor, compared to
+    the bit; `PINE_FEED_SEEDS=200` runs more) and `tests::bar_close_bench`.
   - Everything else is bounded by the script and copied by `checkpoint`. A new `RuntimeState`,
     `SecuritySite` or `ta::State` field is placed there (they are destructured, so it does not
     compile until it is).

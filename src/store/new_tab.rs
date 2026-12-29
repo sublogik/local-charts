@@ -40,6 +40,8 @@ mod tests {
     #[test]
     fn a_locked_database_neither_stalls_nor_undoes_the_choice() {
         let dir = std::env::temp_dir().join(format!("degenview-pause-{}", std::process::id()));
+        // A process of the same number may have left its own behind.
+        std::fs::remove_dir_all(&dir).ok();
         std::fs::create_dir_all(&dir).expect("dir");
         let path = dir.join("degenview.sqlite");
         let store = Store::open(&path).expect("store");
@@ -77,6 +79,8 @@ mod tests {
             store.new_tab_animation_paused(),
             "read back from the database"
         );
+        // Windows deletes no open file.
+        drop((store, other, reopened));
         std::fs::remove_dir_all(&dir).ok();
     }
 }

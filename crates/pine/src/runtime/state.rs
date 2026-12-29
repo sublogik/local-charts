@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::arrays::Array;
 use super::fast_hash::FastMap;
-use super::rewind::{Log, SiteMark, StateMark, Table};
+use super::rewind::{Log, Marks, SiteMark, StateMark, Table};
 
 use super::containers::{Map, Matrix, Object};
 use super::reclaim::Schedule;
@@ -132,7 +132,7 @@ pub struct SecuritySite {
     pub processed_bar: Option<i64>,
     pub bar_result: SiteValue,
     /// Checkpoints not yet rewound (`rewind`).
-    pub(super) marks: Vec<SiteMark>,
+    pub(super) marks: Marks<SiteMark>,
 }
 
 impl Default for SecuritySite {
@@ -152,7 +152,7 @@ impl Default for SecuritySite {
             last_result: SiteValue::na(),
             processed_bar: None,
             bar_result: SiteValue::na(),
-            marks: Vec::new(),
+            marks: Marks::default(),
         }
     }
 }
@@ -172,7 +172,8 @@ pub struct RuntimeState {
     /// Complete state for each `ta.*` call site. It belongs to the working state so an
     /// unconfirmed realtime tick is rolled back together with variables and containers.
     pub ta_states: FastMap<usize, ta::State>,
-    /// The seeded generators of `math.random`. Not marked: an unconfirmed bar's draws stay drawn.
+    /// The seeded generators of `math.random`. An unconfirmed bar's draws stay drawn; only going
+    /// back to an anchor takes them back.
     pub random: crate::builtins::random::Generators,
     /// The `once` structures (by site key) whose block has run; they never run it again. A scan of a
     /// short list: a script has a handful of them, and a set here made `RuntimeState` large enough to
@@ -215,7 +216,7 @@ pub struct RuntimeState {
     pub bar_index: i64,
     pub instructions: usize,
     /// Checkpoints not yet rewound (`rewind`).
-    pub(crate) marks: Vec<StateMark>,
+    pub(crate) marks: Marks<StateMark>,
 }
 
 impl RuntimeState {

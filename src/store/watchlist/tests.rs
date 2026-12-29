@@ -323,7 +323,7 @@ fn failed_write_restores_the_stored_list_and_reports_error() {
         .unwrap()
         .connection
         .execute_batch(
-            "CREATE TRIGGER reject_watchlist_delete BEFORE DELETE ON watchlist
+            "CREATE TRIGGER reject_watchlist_write BEFORE INSERT ON watchlist
              BEGIN SELECT RAISE(ABORT, 'save failed'); END;",
         )
         .expect("trigger");
@@ -387,7 +387,7 @@ fn a_change_that_changes_nothing_writes_nothing() {
         .unwrap()
         .connection
         .execute_batch(
-            "CREATE TRIGGER no_writes BEFORE DELETE ON watchlist
+            "CREATE TRIGGER no_writes BEFORE INSERT ON watchlist
              BEGIN SELECT RAISE(ABORT, 'written'); END;",
         )
         .unwrap();
@@ -471,7 +471,7 @@ fn startup_does_not_rewrite_clean_watchlists() {
         .unwrap()
         .connection
         .execute_batch(
-            "CREATE TRIGGER no_startup_writes BEFORE DELETE ON watchlist
+            "CREATE TRIGGER no_startup_writes BEFORE INSERT ON watchlist
              BEGIN SELECT RAISE(ABORT, 'written on startup'); END;",
         )
         .unwrap();

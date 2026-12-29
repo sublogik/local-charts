@@ -673,9 +673,16 @@ fn a_chosen_text_file_goes_with_the_message_and_is_kept_with_the_chat() {
     f.script(vec![Turn::Say("Two columns.")]);
     let path = scratch_file("levels.csv", b"a,b\n1,2\n");
     f.host.attach_path(&path);
+    assert!(
+        f.host.attachments().is_empty(),
+        "the frame must not read the file"
+    );
+    *f.host.draft() = "what is in this?".to_owned();
+    f.host.send_draft();
+    assert!(!f.host.is_running(), "don't send before the file arrives");
+    f.host.wait_for_attachments();
     assert_eq!(f.host.attachments().len(), 1);
     assert!(f.host.attach_error().is_none());
-    *f.host.draft() = "what is in this?".to_owned();
     f.host.send_draft();
     // The chips are taken into the message.
     assert!(f.host.attachments().is_empty());
@@ -704,6 +711,7 @@ fn a_file_that_is_not_text_or_too_large_is_refused_and_never_attached() {
     let mut f = fixture();
     f.host
         .attach_path(&scratch_file("chart.png", &[0x89, b'P', 0, 1]));
+    f.host.wait_for_attachments();
     assert!(f.host.attachments().is_empty());
     assert_eq!(
         f.host.attach_error(),
@@ -711,19 +719,86 @@ fn a_file_that_is_not_text_or_too_large_is_refused_and_never_attached() {
     );
     let big = vec![b'x'; local_charts_doji::chat::MAX_FILE_BYTES + 1];
     f.host.attach_path(&scratch_file("big.txt", &big));
+    f.host.wait_for_attachments();
     assert!(matches!(
         f.host.attach_error(),
         Some(AttachError::TooLarge { .. })
     ));
     // A folder or a missing path is not a file either.
     f.host.attach_path(&std::env::temp_dir());
+    f.host.wait_for_attachments();
     assert!(f.host.attachments().is_empty());
     // A good file clears the message.
     f.host.attach_path(&scratch_file("ok.txt", b"hello"));
+    f.host.wait_for_attachments();
     assert!(f.host.attach_error().is_none());
     assert_eq!(f.host.attachments().len(), 1);
     f.host.remove_attachment(0);
     assert!(f.host.attachments().is_empty());
+}
+
+#[test]
+fn a_chooser_runs_off_the_frame_and_drops_keep_their_order() {
+    let mut f = fixture();
+    let frame_thread = std::thread::current().id();
+    let first = scratch_file("first.csv", b"x");
+    f.host.choose_file(move || {
+        assert_ne!(std::thread::current().id(), frame_thread);
+        Some(first)
+    });
+    f.host
+        .choose_file(|| Some(scratch_file("duplicate.csv", b"z")));
+    f.host.attach_path(&scratch_file("second.csv", b"y"));
+    f.host.wait_for_attachments();
+    let names: Vec<_> = f
+        .host
+        .attachments()
+        .iter()
+        .map(|f| f.name.as_str())
+        .collect();
+    assert_eq!(names, ["first.csv", "second.csv"]);
+    f.host.choose_file(|| None);
+    f.host.wait_for_attachments();
+    assert_eq!(f.host.attachments().len(), 2);
+    assert!(f.host.attach_error().is_none());
+}
+
+#[test]
+fn dropped_files_reserve_a_slot_before_reading() {
+    use local_charts_doji::chat::MAX_FILES;
+    let mut f = fixture();
+    let path = scratch_file("many.csv", b"x");
+    for _ in 0..MAX_FILES + 1 {
+        f.host.attach_path(&path);
+    }
+    assert_eq!(f.host.attaching.len(), MAX_FILES);
+    f.host.wait_for_attachments();
+    assert_eq!(f.host.attachments().len(), MAX_FILES);
+    assert_eq!(f.host.attach_error(), Some(&AttachError::TooMany));
+}
+
+#[test]
+fn drops_are_checked_against_the_files_already_read() {
+    use local_charts_doji::chat::MAX_FILE_BYTES;
+    let mut f = fixture();
+    let large = scratch_file("large.txt", &vec![b'x'; MAX_FILE_BYTES]);
+    for _ in 0..3 {
+        f.host.attach_path(&large);
+    }
+    f.host.wait_for_attachments();
+    assert_eq!(f.host.attachments().len(), 2);
+    assert_eq!(f.host.attach_error(), Some(&AttachError::TooMuch));
+}
+
+#[test]
+fn pending_files_cannot_turn_up_in_a_different_chat() {
+    let mut f = fixture();
+    f.host.attach_path(&scratch_file("old.csv", b"1"));
+    f.host.new_chat();
+    f.host.attach_path(&scratch_file("new.csv", b"2"));
+    f.host.wait_for_attachments();
+    assert_eq!(f.host.attachments().len(), 1);
+    assert_eq!(f.host.attachments()[0].name, "new.csv");
 }
 
 #[test]
@@ -732,6 +807,7 @@ fn files_alone_do_not_send_and_a_run_takes_no_files() {
     f.host.set_disclosed();
     f.script(vec![Turn::Wait]);
     f.host.attach_path(&scratch_file("a.txt", b"x"));
+    f.host.wait_for_attachments();
     f.host.send_draft();
     assert!(!f.host.is_running());
     assert_eq!(f.host.attachments().len(), 1);

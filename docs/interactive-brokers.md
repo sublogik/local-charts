@@ -448,6 +448,10 @@ reaches the client as `TickTypes::PriceSize`, which the price reader ignored).
 Volumes are in shares: `ibapi` pins the program's `MARKET_DATA_VOLUMES_IN_SHARES` at server version
 220, and the client asks for 213 to 228, so a current program sends shares (lots only on older ones).
 
+Forex, metals, CFDs and bonds are charted from `MIDPOINT` bars, which have no volume (`-1` on the wire):
+their candles hold `NaN`. An index's `TRADES` bars say `0`
+(`ibapi`'s [wire facts](https://github.com/wboayue/rust-ibapi/blob/main/docs/wire-facts/market-data.md)).
+
 ## Not verified against a live program
 
 This was written from `ibapi`'s documented wire facts and its source; no TWS or IB Gateway was

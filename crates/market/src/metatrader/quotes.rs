@@ -47,21 +47,37 @@ impl QuoteSource for MetaTrader {
     }
 }
 
+/// How far ahead of this computer's clock a tick may be stamped and still be taken at its word:
+/// two clocks seldom agree to the second.
+const CLOCKS_DIFFER_MS: i64 = 5 * 60_000;
+
 impl MetaTrader {
     fn quote(&self, symbol: &str) -> Result<Option<SourceQuote>, ProviderError> {
         let Some(tick) = self.terminal.tick(symbol).map_err(failed)? else {
             return Ok(None);
         };
+        let Some(age) = self.clock.now_ms().checked_sub(tick.time_ms) else {
+            return Ok(None);
+        };
+        // A wrong broker clock can put the tick far ahead of us. The price is still the last one,
+        // but its time cannot tell when it traded or which previous close to use.
+        if age < -CLOCKS_DIFFER_MS {
+            return Ok(Some(SourceQuote {
+                price: tick.price,
+                trade_time_unknown: true,
+                ..SourceQuote::default()
+            }));
+        }
+        // The tick and the daily history may advance on different reads. Look back
+        // from the tick, skipping its own day if the terminal has opened that bar.
         let days = self
             .terminal
-            .newest(symbol, Timeframe::DAY_1, 2)
+            .before(symbol, Timeframe::DAY_1, tick.time_ms, 2)
             .map_err(failed)?;
-        // The newest day bar is the tick's own day unless that day has not traded yet.
-        let previous = match days.as_slice() {
-            [.., before, last] if last.open_time <= tick.time_ms => Some(before.close),
-            [.., last] => (last.open_time > tick.time_ms).then_some(last.close),
-            [] => None,
-        };
+        let previous = days
+            .iter()
+            .rfind(|day| day.close_time < tick.time_ms)
+            .map(|day| day.close);
         Ok(Some(SourceQuote {
             price: tick.price,
             previous_day_price: previous,
@@ -70,7 +86,7 @@ impl MetaTrader {
             timestamp_ms: Some(tick.time_ms),
             trade_time_unknown: false,
             extended: None,
-            market_closed: self.clock.now_ms() - tick.time_ms > OPEN_FOR_MS,
+            market_closed: age > OPEN_FOR_MS,
             ..SourceQuote::default()
         }))
     }

@@ -2,7 +2,7 @@
 //! value type the runtime keeps inside its per-bar state.
 
 use super::{OpenTrade, StrategyReport, StrategySettings, Trade};
-use crate::runtime::rewind::Log;
+use crate::runtime::rewind::{Log, Point};
 use local_charts_market_core::Kline;
 use local_charts_market_core::market::bucket::Grid;
 
@@ -570,9 +570,9 @@ impl Broker {
 
     /// Marks the trade list and the equity curve, which grow with the chart, and returns a copy of
     /// the rest for `rewind` (see `runtime::rewind`).
-    pub(crate) fn checkpoint(&mut self) -> Self {
-        self.closed_trades.checkpoint();
-        self.equity_curve.checkpoint();
+    pub(crate) fn checkpoint(&mut self, point: Point) -> Self {
+        self.closed_trades.checkpoint(point);
+        self.equity_curve.checkpoint(point);
         let trades = std::mem::take(&mut self.closed_trades);
         let curve = std::mem::take(&mut self.equity_curve);
         let rest = self.clone();
@@ -582,18 +582,18 @@ impl Broker {
     }
 
     /// Puts back what `checkpoint` found, given what it returned.
-    pub(crate) fn rewind(&mut self, mut mark: Self) {
-        self.closed_trades.rewind();
-        self.equity_curve.rewind();
+    pub(crate) fn rewind(&mut self, mut mark: Self, point: Point) {
+        self.closed_trades.rewind(point);
+        self.equity_curve.rewind(point);
         mark.closed_trades = std::mem::take(&mut self.closed_trades);
         mark.equity_curve = std::mem::take(&mut self.equity_curve);
         *self = mark;
     }
 
     /// Keeps what happened since the newest checkpoint.
-    pub(crate) fn release(&mut self) {
-        self.closed_trades.release();
-        self.equity_curve.release();
+    pub(crate) fn release(&mut self, point: Point) {
+        self.closed_trades.release(point);
+        self.equity_curve.release(point);
     }
 
     // MARK: Position and equity
@@ -2536,7 +2536,7 @@ mod tests {
             read(&broker, "strategy.max_contracts_held_short"),
             Float(4.0)
         );
-        let mark = broker.checkpoint();
+        let mark = broker.checkpoint(Point::Trial);
         fill(
             &mut broker,
             order(OrderKind::CloseAll, "X", true, None),
@@ -2545,7 +2545,7 @@ mod tests {
         );
         assert_eq!(read(&broker, "strategy.grossloss"), Float(4.0));
         assert_eq!(read(&broker, "strategy.avg_trade_percent"), Float(-5.0));
-        broker.rewind(mark);
+        broker.rewind(mark, Point::Trial);
         assert_eq!(read(&broker, "strategy.losstrades"), Int(0));
         assert_eq!(read(&broker, "strategy.avg_trade_percent"), Na);
         fill(

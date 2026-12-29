@@ -1153,6 +1153,30 @@ fn lists() -> Vec<WatchlistGroup> {
     ]
 }
 
+/// What a frame of the picker costs by how many markets it lists.
+#[test]
+#[ignore = "benchmark"]
+fn long_result_list_frame_cost() {
+    println!("markets  cpu ms/frame");
+    for count in [1, 10, 50, 400, 2_000] {
+        let mut rig = Rig::new(1100.0, "");
+        rig.picker.set_scope(Scope::Watchlists);
+        rig.picker.set_watchlists(vec![WatchlistGroup {
+            name: "Long".into(),
+            // Vietnamese shares: no logo is looked for, so nothing goes to the network.
+            markets: (0..count)
+                .map(|index| {
+                    SearchResult::new(DataSource::Vci, format!("V{index}"), format!("V{index}"))
+                })
+                .collect(),
+        }]);
+        rig.settle();
+        let cpu =
+            crate::ui::render_tests::frame_cost(|_| rig.frame_with_output(Vec::new()).1);
+        println!("{count:>7} {cpu:>13.3}");
+    }
+}
+
 #[test]
 fn the_watchlists_tab_lists_each_list_in_order_and_filters_without_searching() {
     let mut rig = Rig::new(1100.0, "");

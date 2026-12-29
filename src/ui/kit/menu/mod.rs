@@ -9,7 +9,7 @@ mod tests;
 pub(crate) use fit::{MENU_FRAME_MARGIN, MENU_MAX_HEIGHT, menu_width_for, menu_width_for_rows};
 pub use fit::{
     fitted_context_menu, fitted_context_menu_min, fitted_menu, fitted_menu_rows, menu_fit,
-    menu_fit_rows,
+    menu_fit_rows, menu_wanted,
 };
 pub use model::{ModelMenuEvent, model_menu};
 pub use picker::{

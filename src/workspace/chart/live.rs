@@ -191,10 +191,13 @@ impl ChartWorkspace {
             if !gaps.is_empty() {
                 let shared = self.shared_timeframe;
                 for chart in &mut self.charts {
-                    if chart.source == listing.source
-                        && chart.venue_symbol().listing() == listing
-                        && gaps.contains(&listing.source.id_key(chart.venue_symbol().as_str()))
-                        && listing
+                    if chart.source != listing.source {
+                        continue;
+                    }
+                    let symbol = chart.venue_symbol();
+                    if symbol.listing() == listing
+                        && gaps.contains(&listing.source.id_key(symbol.as_str()))
+                        && symbol
                             .plan(chart.timeframe_in(shared))
                             .is_some_and(|plan| plan.base() == base)
                     {
@@ -221,27 +224,23 @@ impl ChartWorkspace {
     /// the source lists no market for.
     fn wanted_feeds(&self, listing: Listing) -> Vec<(Timeframe, Vec<VenueSymbol>)> {
         let source = listing.source;
-        let charts =
-            self.charts
-                .iter()
-                .filter(|chart| chart.is_market() && chart.source == source && !chart.is_unlisted())
-                .filter_map(|chart| {
-                    let instrument = InstrumentId::new(source, chart.symbol.as_str());
-                    (instrument.listing() == listing && source.streams_symbol(&instrument.symbol))
-                        .then(|| {
-                            (
-                                chart.timeframe_in(self.shared_timeframe),
-                                instrument.venue_symbol(),
-                            )
-                        })
-                });
+        let charts = self
+            .charts
+            .iter()
+            .filter(|chart| chart.is_market() && chart.source == source && !chart.is_unlisted())
+            .filter_map(|chart| {
+                let symbol = chart.venue_symbol();
+                (symbol.listing() == listing && source.streams_symbol(symbol.as_str()))
+                    .then(|| (chart.timeframe_in(self.shared_timeframe), symbol))
+            });
         let mut wanted: Vec<(Timeframe, Vec<VenueSymbol>)> = Vec::new();
         let overlays = self
             .overlay_hub
             .streamed(listing)
             .filter(|(_, symbol)| source.streams_symbol(symbol.as_str()));
         for (timeframe, symbol) in charts.chain(overlays) {
-            let Some(base) = listing.plan(timeframe).map(|plan| plan.base()) else {
+            // One listing can carry both US session bars and UTC bars.
+            let Some(base) = symbol.plan(timeframe).map(|plan| plan.base()) else {
                 continue;
             };
             let index = wanted
@@ -262,7 +261,7 @@ impl ChartWorkspace {
     /// The charts of `symbol` on the listing's source whose timeframe is served from `base`
     /// candles, whatever else they show. A chart's symbol may be spelled any way the source
     /// takes (`BTC`, `btc/usdt`): the feed names the market as the source does, so they are
-    /// compared by `canonical_symbol`.
+    /// compared by their venue ids.
     fn streamed_charts<'a>(
         charts: &'a mut [Chart],
         shared: Timeframe,
@@ -272,14 +271,15 @@ impl ChartWorkspace {
     ) -> impl Iterator<Item = &'a mut Chart> {
         let source = listing.source;
         charts.iter_mut().filter(move |chart| {
-            chart.source == source
-                && listing
+            if chart.source != source {
+                return false;
+            }
+            let market = chart.venue_symbol();
+            market.listing() == listing
+                && source.same_id(market.as_str(), symbol)
+                && market
                     .plan(chart.timeframe_in(shared))
                     .is_some_and(|plan| plan.base() == base)
-                && source.same_id(
-                    &InstrumentId::new(source, chart.symbol.as_str()).canonical_symbol(),
-                    symbol,
-                )
         })
     }
 
@@ -506,8 +506,8 @@ impl Chart {
             self.gateway_range = Some((open_ms, high, low));
         }
         let seen = Kline {
-            open_time: at_ms,
-            close_time: at_ms,
+            open_time: live.at_ms,
+            close_time: live.at_ms,
             open: live.price,
             high,
             low,
@@ -1206,6 +1206,90 @@ mod tests {
             [candle(1, 1.0), candle(2, 2.0)]
         );
         assert!(workspace.charts[0].live.is_none());
+    }
+
+    #[test]
+    fn dxfeed_stock_streams_and_gaps_follow_the_same_half_hours_as_history() {
+        let source = DataSource::DxFeed;
+        let listing = Listing::spot(source);
+        let base = Timeframe::MINUTE_30;
+        let mut workspace = empty_workspace(1);
+        workspace.charts.push(Chart::blank(1, "AAPL", source));
+        let wanted = vec![VenueSymbol::new(source, "AAPL")];
+        for tf in ["1h", "2h", "3h", "4h", "6h", "8h", "12h"] {
+            workspace.shared_timeframe = Timeframe::parse(tf).unwrap();
+            assert_eq!(
+                workspace.wanted_feeds(listing),
+                [(base, wanted.clone())],
+                "{tf}"
+            );
+        }
+        let ctx = egui::Context::default();
+        let feed = LiveFeed::connect(
+            service::live::idle_stream(),
+            listing,
+            wanted,
+            base,
+            (&ctx).into(),
+        )
+        .unwrap();
+        feed.break_connection_for_test(&["AAPL"]);
+        workspace.live_feeds.insert((listing, base), feed);
+        workspace.update_listing_feeds(listing, &ctx);
+        assert!(workspace.charts[0].series_gap_since_ms.is_some());
+
+        workspace.shared_timeframe = Timeframe::parse("3h").unwrap();
+        workspace.charts.push(Chart::blank(2, "SPX", source));
+        let feeds = workspace.wanted_feeds(listing);
+        assert!(feeds.contains(&(Timeframe::HOUR_1, vec![VenueSymbol::new(source, "SPX")])));
+    }
+
+    #[test]
+    fn dxfeed_stock_chart_counts_each_half_hour_once_through_a_late_refresh() {
+        let source = DataSource::DxFeed;
+        let listing = Listing::spot(source);
+        let tf = Timeframe::parse("3h").unwrap();
+        let half = Timeframe::MINUTE_30;
+        let mut workspace = empty_workspace(1);
+        workspace.shared_timeframe = tf;
+        workspace.charts.push(Chart::blank(1, "AAPL", source));
+        let start =
+            local_charts_market_core::calendar::parse_iso8601("2026-12-16T14:30:00Z").unwrap();
+        let bar = |i: i64, price, volume| Kline {
+            volume,
+            close_time: start + (i + 1) * half.nominal_ms() - 1,
+            ..candle(start + i * half.nominal_ms(), price)
+        };
+        let now = Instant::now();
+        workspace.apply_live_kline(listing, half, "AAPL", bar(1, 12., 8.), now);
+        let chart = &mut workspace.charts[0];
+        let live = chart.live.expect("the same base as history").guard_for(now);
+        let grid = chart.grid();
+        chart.candles = chart.live_fold.merge_fetched(
+            grid,
+            tf,
+            vec![bar(0, 10., 5.)],
+            vec![bar(0, 10., 2.), bar(1, 11., 3.)],
+            &chart.candles,
+            live,
+            100,
+        );
+        let held = &chart.candles[0];
+        assert_eq!(
+            (held.open, held.high, held.low, held.close, held.volume),
+            (10., 12., 10., 12., 10.)
+        );
+        workspace.apply_live_kline(listing, Timeframe::HOUR_1, "AAPL", bar(0, 99., 100.), now);
+        assert_eq!(workspace.charts[0].candles[0].volume, 10.);
+        workspace.apply_live_kline(listing, half, "AAPL", bar(12, 15., 20.), now);
+        let last = workspace.charts[0].candles.last().unwrap();
+        assert_eq!(
+            (last.open_time, last.close_time),
+            (
+                start + 12 * half.nominal_ms(),
+                start + 13 * half.nominal_ms() - 1
+            )
+        );
     }
 
     #[test]

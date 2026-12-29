@@ -18,7 +18,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 pub(super) struct AlertRuntimeControl {
-    lease: Option<AlertRuntimeLease>,
+    pub(super) lease: Option<AlertRuntimeLease>,
     registration_attempted_at_ms: i64,
     pub(super) service_state: AlertServiceState,
     last_status_check_ms: i64,
@@ -44,8 +44,9 @@ impl AlertRuntimeControl {
         }
     }
 
+    /// Notes a new registration. If the agent may now take over, `decide` gives the lease up:
+    /// the one place that lets the runtime save first.
     pub(super) fn retrying(&mut self, service_state: AlertServiceState, now_ms: i64) {
-        self.lease = None;
         self.registration_attempted_at_ms = now_ms;
         self.service_state = service_state;
         self.last_status_check_ms = now_ms;
@@ -89,6 +90,11 @@ pub(super) struct RuntimeTurn {
     pub(super) decision: GuiRuntimeDecision,
     /// This app holds the runtime lease.
     pub(super) owns_lease: bool,
+    /// It took the lease this frame: until now another process may have been saving alerts.
+    pub(super) took_lease: bool,
+    /// The lease this app gives up. Whoever waits for it loads the alerts from the store the
+    /// moment it is dropped, so what is not saved yet is saved first.
+    pub(super) released: Option<AlertRuntimeLease>,
     pub(super) service_state: AlertServiceState,
 }
 
@@ -177,12 +183,11 @@ impl AlertRegistration {
 
     /// Settings ▸ Alerts' Retry: registers the background service again.
     pub(in crate::app) fn retry(&self, now: i64) {
-        if let Ok(mut control) = self.runtime_control.lock() {
-            control.lease = None;
-            if let Ok(mut service) = self.background_service.lock() {
-                let state = service.retry_registration();
-                control.retrying(state, now);
-            }
+        if let Ok(mut control) = self.runtime_control.lock()
+            && let Ok(mut service) = self.background_service.lock()
+        {
+            let state = service.retry_registration();
+            control.retrying(state, now);
         }
     }
 
@@ -230,23 +235,29 @@ impl AlertRegistration {
         {
             self.restart_agent(&mut control);
         }
+        let mut released = None;
+        let mut took_lease = false;
         if decision != GuiRuntimeDecision::Foreground {
-            control.lease = None;
+            released = control.lease.take();
         } else if control.lease.is_none()
             && let Some(directory) = crate::paths::data_dir()
         {
             control.lease = AlertRuntimeLease::try_acquire(&directory).ok().flatten();
+            took_lease = control.lease.is_some();
         }
         RuntimeTurn {
             decision,
             owns_lease: control.lease.is_some(),
+            took_lease,
+            released,
             service_state: control.service_state,
         }
     }
 
     /// Stops the login item that an update left running from the replaced bundle and registers it
     /// again from this one. The system call blocks, so it runs on its own thread; `poll_restart`
-    /// takes the outcome. The lease goes at once so the new agent can take over.
+    /// takes the outcome. `decide`, which calls this only for a running agent, then gives up the
+    /// lease so the new one can take over.
     fn restart_agent(&self, control: &mut AlertRuntimeControl) {
         let restart = lock(&self.background_service).restart_task();
         let (sender, receiver) = mpsc::channel();
@@ -254,7 +265,6 @@ impl AlertRegistration {
             let _ = sender.send(restart());
         });
         control.restart = Some(receiver);
-        control.lease = None;
     }
 
     /// Takes the outcome of a finished restart as a registration, which also gives the new agent
@@ -272,6 +282,10 @@ impl AlertRegistration {
             Err(mpsc::TryRecvError::Disconnected) => control.restart = None,
             Err(mpsc::TryRecvError::Empty) => {}
         }
+    }
+
+    pub(super) fn owns_lease(&self) -> bool {
+        lock(&self.runtime_control).lease.is_some()
     }
 
     pub(super) fn service_state(&self) -> AlertServiceState {

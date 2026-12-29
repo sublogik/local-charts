@@ -219,6 +219,11 @@ impl LogSink {
         self.taken_to = self.next_sequence;
     }
 
+    /// Whether anything was written, kept or not, since it was last taken or the run started over.
+    pub fn has_news(&self) -> bool {
+        self.next_sequence != self.taken_to
+    }
+
     /// A bar of the chart starts executing.
     pub fn begin_bar(
         &mut self,

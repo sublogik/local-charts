@@ -5,7 +5,7 @@
 use super::Ibkr;
 use super::wire::{self, provider_error};
 use crate::error::ProviderError;
-use crate::ports::gateway::PriceBasis;
+use crate::ports::gateway::{MarketDataKind, PriceBasis};
 use crate::venue::quotes::{Fetched, QuoteRequest, QuoteSource};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::exchange::Market;
@@ -51,9 +51,18 @@ impl QuoteSource for Ibkr {
             .filter_map(|(request, ticker)| {
                 let price = by_ticker.get(ticker)?;
                 let previous_close_only = price.basis == PriceBasis::PreviousClose;
-                let trade_at_ms = (!previous_close_only)
+                let trade_at_ms = (price.basis == PriceBasis::Trade)
                     .then_some(price.trade_at_ms)
                     .flatten();
+                // A midpoint has no trade time. Only the receipt of live sides during
+                // the session can date it. An untimed trade stays untimed.
+                let timestamp_ms = match price.basis {
+                    PriceBasis::Midpoint => (!price.closed
+                        && price.data_kind == MarketDataKind::Realtime
+                        && price.received_at_ms > 0)
+                        .then_some(price.received_at_ms),
+                    _ => trade_at_ms,
+                };
                 let delivery = QuoteDelivery {
                     kind: price.data_kind,
                     received_at_ms: price.received_at_ms,
@@ -89,11 +98,11 @@ impl QuoteSource for Ibkr {
                         } else {
                             price.previous_close
                         },
-                        timestamp_ms: trade_at_ms,
+                        timestamp_ms,
                         delivery: Some(delivery),
                         broker_levels,
                         extended,
-                        trade_time_unknown: previous_close_only || trade_at_ms.is_none(),
+                        trade_time_unknown: timestamp_ms.is_none(),
                         market_closed: price.closed,
                         delayed: price.data_kind.is_delayed(),
                         previous_close_only,

@@ -75,7 +75,7 @@ Severity: **bug** = the engine computes something TradingView does not and a scr
 | 21 | diff | scopes | A function called twice per bar from one site: the second call reads the first's value | audit | — |
 | 22 | diff | security | `request.security` is evaluated only when its site runs | audit | **done** (a site replays the chart bars it skipped) |
 | 23 | diff | ta | `na` inside a window: sma/highest/lowest skip it, wma/stdev/… return `na` | audit, needs TV | — |
-| 24 | diff | controller | A bar closes by wall clock; a late final tick forces a full rebuild | audit | — |
+| 24 | diff | controller | A bar closes by wall clock; a late final tick forces a full rebuild | audit | same outcome, from a few bars back (`Session::resume_history`) |
 | 25 | diff | controller | A new bar first seen already closed runs as `Historical` | audit | — |
 | 26 | diff | alerts | `alertcondition` is fixed to `All`; alerts emitted before an error are dropped | audit | — |
 | 27 | gap | strategy | `strategy.exit` trailing arguments raise `PINE9005` | audit | — (`trail_offset` alone is meaningless in TradingView too) |

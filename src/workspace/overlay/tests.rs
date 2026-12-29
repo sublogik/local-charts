@@ -732,6 +732,30 @@ fn hundreds_of_markets_are_held_without_a_cap() {
 }
 
 #[test]
+fn dxfeed_stock_overlays_use_the_stocks_half_hours_for_full_and_partial_updates() {
+    let (mut hub, _) = hub();
+    let apple = InstrumentId::new(DataSource::DxFeed, "AAPL");
+    let mut list = OverlayList::new();
+    list.add(&market("BTCUSDT"), apple.clone(), None);
+    let tf = Timeframe::HOUR_1;
+    let half = Timeframe::MINUTE_30;
+    let listing = apple.listing();
+    hub.sync_chart(1, &list, tf, None);
+    let open = local_charts_market_core::calendar::parse_iso8601("2026-12-16T20:30:00Z").unwrap();
+    let now = Instant::now();
+    hub.apply_live(listing, half, "AAPL", &candle(open, 12.), now);
+    let feed = hub.feed(&apple, tf).unwrap();
+    let last = feed.candles.last().expect("the closing half hour");
+    assert_eq!(
+        (last.open_time, last.close_time, last.close),
+        (open, open + HOUR / 2 - 1, 12.)
+    );
+    hub.extend_live(listing, half, "AAPL", &candle(open, 13.));
+    hub.apply_live(listing, tf, "AAPL", &candle(open, 10.), now);
+    assert_eq!(hub.feed(&apple, tf).unwrap().candles[0].close, 13.);
+}
+
+#[test]
 fn a_live_kline_of_a_finer_length_is_folded_into_each_holders_candles() {
     let (mut hub, fake) = hub();
     let now = Instant::now();
@@ -823,4 +847,38 @@ fn a_formula_is_asked_as_often_as_its_markets_can_be() {
         SLOW_MIN_REFRESH * 2
     );
     assert_eq!(retry_after(formula, two_paced), SLOW_RETRY_AFTER);
+}
+
+/// The chart lays an overlay on its bars again for each revision: an answer that brings what is
+/// held is none, for a market that reports no volume (`NaN`) too.
+#[test]
+fn an_answer_with_the_same_candles_is_no_revision_volume_or_not() {
+    for volume in [1.0, f64::NAN] {
+        let (mut hub, fake) = hub();
+        let mut now = Instant::now();
+        let mut answer = |hub: &mut OverlayHub, close: f64| {
+            let candles = [10, 11].map(|hour| Kline {
+                volume,
+                ..candle(hour * HOUR, close)
+            });
+            fake.answer("ETHUSDT", Ok(candles.to_vec()));
+            now += Duration::from_secs(60);
+            hub.sync_chart(
+                1,
+                &overlays(&["ETHUSDT"]),
+                Timeframe::HOUR_1,
+                Some(10 * HOUR),
+            );
+            hub.poll(&egui::Context::default(), now);
+            assert_eq!(fake.pending(), 1);
+            fake.run_jobs();
+            hub.poll(&egui::Context::default(), now);
+            let feed = hub.feed(&market("ETHUSDT"), Timeframe::HOUR_1).unwrap();
+            assert_eq!(feed.candles[1].close, close);
+            feed.revision
+        };
+        let first = answer(&mut hub, 2.0);
+        assert_eq!(answer(&mut hub, 2.0), first);
+        assert!(answer(&mut hub, 3.0) > first);
+    }
 }

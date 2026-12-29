@@ -14,6 +14,7 @@ use crate::model::portfolio::statistics::{
 use crate::model::portfolio::{Portfolio, PortfolioHolding, PortfolioSnapshot};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// What a portfolio card shows.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -141,10 +142,10 @@ pub struct CardData {
     pub has_portfolios: bool,
     /// "All Portfolios" or the portfolio's name.
     pub scope_name: String,
-    pub holdings: Vec<PortfolioHolding>,
+    pub holdings: Arc<Vec<PortfolioHolding>>,
     /// Value history inside the card's range, oldest first (30-minute steps for 1D when the
     /// day can be replayed). Empty for kinds that don't draw it.
-    pub history: Vec<PortfolioSnapshot>,
+    pub history: Arc<Vec<PortfolioSnapshot>>,
     pub total_value: f64,
     /// Value now against 24 hours ago at today's quantities.
     pub day_change: Option<PortfolioValueChange>,

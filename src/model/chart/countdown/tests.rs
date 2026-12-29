@@ -34,6 +34,7 @@ fn input<'a>(timeframe: Timeframe, newest: Option<&'a Kline>, now_ms: i64) -> Co
         session: SessionMode::Regular,
         newest,
         now_ms,
+        delay: None,
         data_age_ms: Some(1_000),
         refresh_ms: 5_000,
         replay: false,
@@ -233,6 +234,24 @@ fn a_provider_off_the_grid_shows_nothing() {
     );
     newest.close_time -= 60_000 - 999;
     assert!(Countdown::resolve(&input(timeframe, Some(&newest), now)).is_some());
+    for stamp in [i64::MAX, i64::MIN] {
+        newest.close_time = stamp;
+        assert_eq!(
+            Countdown::resolve(&input(timeframe, Some(&newest), now)),
+            None
+        );
+    }
+}
+
+#[test]
+fn a_future_bar_cannot_be_treated_as_a_quiet_period() {
+    let timeframe = Timeframe::MINUTE_5;
+    let now = utc(2026, 11, 25, 21, 23, 0);
+    let future = candle(timeframe, now + DAY_MS);
+    assert_eq!(
+        Countdown::resolve(&input(timeframe, Some(&future), now)),
+        None
+    );
 }
 
 #[test]
@@ -254,6 +273,7 @@ fn nothing_loaded_stale_or_replayed_shows_nothing() {
         "nothing ever arrived"
     );
     assert!(show(&|data| data.data_age_ms = Some(-1_000)).is_some());
+    assert_eq!(show(&|data| data.data_age_ms = Some(i64::MIN)), None);
     assert_eq!(
         show(&|data| data.data_age_ms = Some(-3_600_000)),
         None,
@@ -330,6 +350,30 @@ fn only_sources_with_utc_candles_count_down() {
             DataSource::Deriv,
         ]
     );
+}
+
+#[test]
+fn currency_and_metal_bars_on_utc_stop_at_the_weekend() {
+    let friday = utc(2026, 12, 4, 21, 45, 0);
+    let saturday = utc(2026, 12, 5, 12, 0, 0);
+    for (source, symbol) in [
+        (DataSource::Oanda, "EUR_USD"),
+        (DataSource::Oanda, "XAG_USD"),
+        (DataSource::TwelveData, "EUR/USD"),
+        (DataSource::TwelveData, "XAU/USD"),
+    ] {
+        let tf = Timeframe::HOUR_4;
+        let newest = candle(tf, friday);
+        let countdown = |now| {
+            Countdown::resolve(&CountdownInput {
+                source,
+                symbol,
+                ..input(tf, Some(&newest), now)
+            })
+        };
+        assert_eq!(countdown(friday).unwrap().remaining_ms, 15 * MINUTE_MS);
+        assert_eq!(countdown(saturday), None);
+    }
 }
 
 #[test]

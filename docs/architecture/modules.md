@@ -178,7 +178,7 @@ draws what comes back.
 beside them, not SQLite) and `sync/`. `sync/` keeps one file per table or concern: `schema`, `state`
 (the identity singleton), `track` (the write hooks), `outbox`, `entity`, `inbox`, `conflicts`,
 `alert`, `paper`, `raw` (remote applies) and `reconcile`, with the queueing primitives they share in
-`mod.rs`.
+`mod.rs`. `changed_rows/` is the write path the document tables share.
 
 `sync/`:
 

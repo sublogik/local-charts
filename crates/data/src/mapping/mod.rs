@@ -2,7 +2,7 @@
 //! and says how to read them: there is nothing in it to run.
 
 use crate::decode::{Cell, Record};
-use crate::time::{TimeError, TimeFormat, TimeReader};
+use crate::time::{TimeError, TimeFormat, TimeReader, checked_millis};
 use local_charts_data_core::{
     Availability, DataKind, FieldName, Observation, ObservationError, SymbolDefinition, Values,
 };
@@ -380,20 +380,29 @@ impl Converter {
         if matches!(record, Record::Broken) {
             return Err(RowError::Unreadable);
         }
+        let checked = |ms| {
+            checked_millis(ms).map_err(|error| RowError::Time {
+                column: self.mapping.time.clone(),
+                error,
+            })
+        };
         let mut event_ms = self.time(record, &self.mapping.time)?;
         if let Some((length, grid)) = self.closes {
-            // A closing time may be written as the next opening or as its last millisecond.
-            let close_ms = (event_ms + 999).div_euclid(1_000) * 1_000;
-            // A day is not always as long, and a month never: those open where the calendar says.
-            event_ms = if length.is_intraday() {
-                close_ms - length.nominal_ms()
+            // The next opening, the last millisecond and the last whole second all
+            // identify the same bucket, even when the session cuts it short.
+            let ends = grid.next_bucket_start_ms(length, event_ms - 1);
+            let on_grid = (0..=1_000).contains(&(ends - event_ms));
+            event_ms = checked(if on_grid || !length.is_intraday() {
+                grid.bucket_start_ms(length, event_ms - 1)
             } else {
-                grid.bucket_start_ms(length, close_ms - 1)
-            };
+                // The source cuts its candles elsewhere than the calendar does (forex four hours
+                // from 17:00 New York on a UTC day), so only their length says where they open.
+                (event_ms + 999).div_euclid(1_000) * 1_000 - length.nominal_ms()
+            })?;
         }
         let available_ms = match (self.availability, &self.mapping.published) {
             (Availability::Published, Some(column)) => self.time(record, column)?,
-            (Availability::Lag { ms }, _) => event_ms.saturating_add(ms),
+            (Availability::Lag { ms }, _) => checked(event_ms.saturating_add(ms))?,
             _ => event_ms,
         };
         let values = self.values(record)?;

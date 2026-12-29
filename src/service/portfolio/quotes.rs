@@ -8,6 +8,7 @@
 use crate::i18n::tr;
 use crate::model::portfolio::accounting::{holdings, unique_assets};
 use crate::model::portfolio::history::DAY_MS;
+use crate::model::portfolio::ledger::PortfolioLedger;
 use crate::model::portfolio::{
     PortfolioAsset, PortfolioCurrency, PortfolioLedgerSnapshot, PortfolioQuote, PortfolioSnapshot,
     PortfolioTransaction,
@@ -73,7 +74,9 @@ impl PortfolioFxRates for FxRateService {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PortfolioProjection {
-    pub transactions: Vec<PortfolioTransaction>,
+    /// Shared with the projection before while they are the same, as they are when only prices
+    /// moved.
+    pub transactions: Arc<Vec<PortfolioTransaction>>,
     pub quotes: HashMap<String, PortfolioQuote>,
     pub history: Vec<PortfolioSnapshot>,
     pub uses_cached_exchange_rates: bool,
@@ -84,7 +87,8 @@ pub struct PortfolioProjection {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PortfolioQuoteState {
-    pub projection: Option<PortfolioProjection>,
+    /// Replaced as a whole and never changed, so its address says whether it is another one.
+    pub projection: Option<Arc<PortfolioProjection>>,
     /// A valuation is being built where there was none: the first load, or after the ledger,
     /// selection or currency changed. A refresh for price ticks alone never sets it, so nothing
     /// that reads it flashes while markets move.
@@ -94,14 +98,43 @@ pub struct PortfolioQuoteState {
     pub error: Option<String>,
 }
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct ProjectionBasis {
-    snapshot: PortfolioLedgerSnapshot,
+    ledger: Arc<PortfolioLedger>,
     portfolio_ids: HashSet<u64>,
     reporting_currency: PortfolioCurrency,
 }
 
+impl ProjectionBasis {
+    /// Whether this is `other`. A ledger that says the same at another address takes the place of
+    /// the one held, so the next frame does not read both again.
+    fn is(&mut self, other: &Self) -> bool {
+        if self.reporting_currency != other.reporting_currency
+            || self.portfolio_ids != other.portfolio_ids
+        {
+            return false;
+        }
+        if Arc::ptr_eq(&self.ledger, &other.ledger) {
+            return true;
+        }
+        let equal = self.ledger.snapshot() == other.ledger.snapshot();
+        if equal {
+            self.ledger = Arc::clone(&other.ledger);
+        }
+        equal
+    }
+}
+
+/// The markets a selection needs prices of.
+struct Demand {
+    ledger: Arc<PortfolioLedger>,
+    portfolio_ids: HashSet<u64>,
+    instruments: Vec<InstrumentId>,
+}
+
 struct FeedState {
+    /// The last demand worked out: finding it replays the ledger, and it is made every frame.
+    demand: Option<Demand>,
     basis: Option<ProjectionBasis>,
     book_revision: u64,
     generation: u64,
@@ -122,6 +155,7 @@ type HistoricalConversions = HashMap<CurrencyPair, HashMap<i64, Result<Conversio
 impl Default for FeedState {
     fn default() -> Self {
         Self {
+            demand: None,
             basis: None,
             book_revision: u64::MAX,
             generation: 0,
@@ -187,14 +221,13 @@ impl PortfolioQuoteFeed {
     pub fn update(
         &self,
         owner: u64,
-        snapshot: &PortfolioLedgerSnapshot,
+        ledger: &Arc<PortfolioLedger>,
         portfolio_ids: &HashSet<u64>,
         reporting_currency: PortfolioCurrency,
         visible: bool,
         now_ms: i64,
     ) {
-        let assets = eligible_assets(snapshot, portfolio_ids);
-        let instruments = assets.iter().map(instrument_for).collect();
+        let instruments = self.demand(ledger, portfolio_ids);
         self.inner
             .coordinator
             .set_demand(owner, instruments, visible);
@@ -203,14 +236,14 @@ impl PortfolioQuoteFeed {
         }
 
         let basis = ProjectionBasis {
-            snapshot: snapshot.clone(),
+            ledger: Arc::clone(ledger),
             portfolio_ids: portfolio_ids.clone(),
             reporting_currency,
         };
         let book_revision = self.inner.book.revision();
         let start_worker = {
             let mut state = lock(&self.inner.state);
-            let same_basis = state.basis.as_ref() == Some(&basis);
+            let same_basis = state.basis.as_mut().is_some_and(|held| held.is(&basis));
             let unchanged = same_basis && state.book_revision == book_revision;
             let expired_while_waiting = !state.settle_expired
                 && state.published.projection.is_none()
@@ -234,7 +267,7 @@ impl PortfolioQuoteFeed {
             if expired_while_waiting {
                 state.settle_expired = true;
             }
-            if state.basis.as_ref() != Some(&basis) {
+            if !same_basis {
                 state.published.projection = None;
                 state.settle_started = Some(Instant::now());
                 state.settle_expired = false;
@@ -259,12 +292,55 @@ impl PortfolioQuoteFeed {
         }
     }
 
+    /// The markets `portfolio_ids` hold now.
+    fn demand(
+        &self,
+        ledger: &Arc<PortfolioLedger>,
+        portfolio_ids: &HashSet<u64>,
+    ) -> Vec<InstrumentId> {
+        let mut state = lock(&self.inner.state);
+        if let Some(demand) = &state.demand
+            && Arc::ptr_eq(&demand.ledger, ledger)
+            && demand.portfolio_ids == *portfolio_ids
+        {
+            return demand.instruments.clone();
+        }
+        let instruments: Vec<InstrumentId> = eligible_assets(ledger.snapshot(), portfolio_ids)
+            .iter()
+            .map(instrument_for)
+            .collect();
+        state.demand = Some(Demand {
+            ledger: Arc::clone(ledger),
+            portfolio_ids: portfolio_ids.clone(),
+            instruments: instruments.clone(),
+        });
+        instruments
+    }
+
     pub fn state(&self) -> PortfolioQuoteState {
         lock(&self.inner.state).published.clone()
     }
 
     pub fn release(&self, owner: u64) {
         self.inner.coordinator.release(owner);
+    }
+}
+
+/// What a test needs to see of the worker.
+#[cfg(test)]
+impl PortfolioQuoteFeed {
+    /// Lets the next price tick revalue at once.
+    pub(crate) fn refresh_now(&self) {
+        lock(&self.inner.state).last_started = None;
+    }
+
+    pub(crate) fn is_working(&self) -> bool {
+        lock(&self.inner.state).worker_running
+    }
+
+    /// How many valuations were started.
+    pub(crate) fn generation(&self) -> u64 {
+        lock(&self.inner.state).generation
     }
 }
 
@@ -282,7 +358,7 @@ fn run_projections(inner: &Inner) {
         };
         let (basis, generation, now_ms) = request;
         let result = build_projection(
-            &basis.snapshot,
+            basis.ledger.snapshot(),
             &basis.portfolio_ids,
             basis.reporting_currency,
             &inner.book,
@@ -294,7 +370,7 @@ fn run_projections(inner: &Inner) {
             // An error is news too; so is a valuation that differs from the one on screen.
             let mut changed = true;
             match result {
-                Ok(projection) => {
+                Ok(mut projection) => {
                     let settling = projection.awaiting_asset_count > 0
                         && state.published.projection.is_none()
                         && !state.settle_expired;
@@ -302,8 +378,14 @@ fn run_projections(inner: &Inner) {
                         // Keep waiting: the next book change (or the settle timeout) re-runs.
                         continue;
                     }
-                    changed = state.published.projection.as_ref() != Some(&projection);
-                    state.published.projection = Some(projection);
+                    let last = state.published.projection.as_deref();
+                    if let Some(last) = last
+                        && last.transactions == projection.transactions
+                    {
+                        projection.transactions = Arc::clone(&last.transactions);
+                    }
+                    changed = last != Some(&projection);
+                    state.published.projection = Some(Arc::new(projection));
                     state.published.error = None;
                 }
                 Err(error) => state.published.error = Some(error),
@@ -353,7 +435,7 @@ fn open_assets(
     }
 }
 
-fn build_projection(
+pub(crate) fn build_projection(
     snapshot: &PortfolioLedgerSnapshot,
     portfolio_ids: &HashSet<u64>,
     reporting_currency: PortfolioCurrency,
@@ -545,7 +627,7 @@ fn build_projection(
     }
 
     Ok(PortfolioProjection {
-        transactions,
+        transactions: Arc::new(transactions),
         quotes,
         history,
         uses_cached_exchange_rates: used_cache,

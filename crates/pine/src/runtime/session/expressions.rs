@@ -189,6 +189,16 @@ impl Session {
             return Ok(value);
         }
         if let Some(flag) = context.flags.value(written) {
+            // On the chart's own bars before its last these are false whenever it is loaded. Which
+            // of a request's candles is the last depends on where the series ends.
+            if self.security_depth > 0
+                && matches!(
+                    written,
+                    "barstate.islast" | "barstate.islastconfirmedhistory"
+                )
+            {
+                self.read_moment.set(true);
+            }
             return Ok(RuntimeValue::Bool(flag));
         }
         if let Some(color) = crate::builtins::color(written) {
@@ -358,11 +368,20 @@ impl Session {
                     .unwrap_or(RuntimeValue::Na),
             ),
             "bar_index" => Some(RuntimeValue::Int(self.working.bar_index)),
-            "last_bar_index" => Some(RuntimeValue::Int(self.last_bar_index)),
-            "last_bar_time" => self
-                .last_bar_time
-                .map(|open| RuntimeValue::Int(self.chart_opens(open)))
-                .or(Some(RuntimeValue::Na)),
+            "last_bar_index" => {
+                self.read_moment.set(true);
+                Some(RuntimeValue::Int(self.last_bar_index))
+            }
+            "last_bar_time" => {
+                self.read_moment.set(true);
+                self.last_bar_time
+                    .map(|open| RuntimeValue::Int(self.chart_opens(open)))
+                    .or(Some(RuntimeValue::Na))
+            }
+            "timenow" | "chart.right_visible_bar_time" => {
+                self.read_moment.set(true);
+                self.market_value(name, context)
+            }
             "year" | "month" | "dayofmonth" | "hour" | "minute" | "second" | "dayofweek"
             | "weekofyear" => Some(crate::time::part(name, context.time, 0)),
             _ => {
@@ -370,28 +389,30 @@ impl Session {
                 {
                     return Some(value);
                 }
-                if let Some(value) = market_values::read(
-                    name,
-                    &market_values::MarketContext {
-                        state: &self.working,
-                        bar: &context.bar,
-                        symbol: &self.symbol,
-                        bar_seconds: self.bar_seconds,
-                        visible_range: self
-                            .visible_range
-                            .map(|(left, right)| (self.chart_opens(left), self.chart_opens(right))),
-                        first_bar_time: self.first_bar_time.map(|open| self.chart_opens(open)),
-                        last_bar_time: self.last_bar_time.map(|open| self.chart_opens(open)),
-                        theme: self.theme,
-                        chart_bar_seconds: self.chart_bar_seconds.unwrap_or(self.bar_seconds),
-                        alert_mode: self.alert_mode,
-                    },
-                ) {
-                    return Some(value);
-                }
-                self.symbol_value(name)
+                self.market_value(name, context)
+                    .or_else(|| self.symbol_value(name))
             }
         }
+    }
+
+    fn market_value(&self, name: &str, context: &RuntimeContext) -> Option<RuntimeValue> {
+        market_values::read(
+            name,
+            &market_values::MarketContext {
+                state: &self.working,
+                bar: &context.bar,
+                symbol: &self.symbol,
+                bar_seconds: self.bar_seconds,
+                visible_range: self
+                    .visible_range
+                    .map(|(left, right)| (self.chart_opens(left), self.chart_opens(right))),
+                first_bar_time: self.first_bar_time.map(|open| self.chart_opens(open)),
+                last_bar_time: self.last_bar_time.map(|open| self.chart_opens(open)),
+                theme: self.theme,
+                chart_bar_seconds: self.chart_bar_seconds.unwrap_or(self.bar_seconds),
+                alert_mode: self.alert_mode,
+            },
+        )
     }
 
     fn symbol_value(&self, name: &str) -> Option<RuntimeValue> {

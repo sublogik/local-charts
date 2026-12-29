@@ -20,6 +20,8 @@ use crate::service::doji::model::ApiModel;
 use crate::service::keychain::ai_keys::{self, AiKeyStore};
 use crate::service::llm::prefs::{AiMissing, AiPrefs};
 use crate::service::llm::{HttpProvider, ProviderKind};
+use crate::service::notify::Notify;
+use crate::service::work_queue::{Pending, SNAPSHOTS};
 use crate::store::SharedStore;
 use crate::store::frame_cache::ChangeCached;
 use local_charts_doji::agent::{
@@ -30,6 +32,9 @@ use local_charts_doji::chat::{
 };
 use local_charts_doji::history::History;
 use local_charts_doji::prompt;
+use std::collections::VecDeque;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
@@ -114,6 +119,8 @@ pub struct DojiHost {
     draft: String,
     /// Files chosen for the next message, and why the last one chosen was refused.
     attachments: Vec<Attachment>,
+    /// In drop order, even if a later file finishes reading first.
+    attaching: VecDeque<FileJob>,
     attach_error: Option<AttachError>,
     /// The history list is shown instead of the chat.
     history_open: bool,
@@ -122,6 +129,31 @@ pub struct DojiHost {
     conversation: Conversation,
     view: View,
     run: Option<Run>,
+}
+
+/// A cancelled picker returns no file.
+type FileJob = Pending<Option<Result<Attachment, AttachError>>>;
+
+/// Check before opening and also bound the read in case the file grows.
+fn read_attachment(path: &Path) -> Result<Attachment, AttachError> {
+    use local_charts_doji::chat::MAX_FILE_BYTES;
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let unreadable = || AttachError::NotText(name.to_string());
+    let info = path.metadata().map_err(|_| unreadable())?;
+    if !info.is_file() {
+        return Err(unreadable());
+    }
+    if info.len() > MAX_FILE_BYTES as u64 {
+        return Err(AttachError::TooLarge {
+            name: name.to_string(),
+            bytes: usize::try_from(info.len()).unwrap_or(usize::MAX),
+        });
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_FILE_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .map_err(|_| unreadable())?;
+    Attachment::from_bytes(&name, &bytes)
 }
 
 /// Distinguishes chats made in the same millisecond.
@@ -165,6 +197,7 @@ impl DojiHost {
             window,
             draft: String::new(),
             attachments: Vec::new(),
+            attaching: VecDeque::new(),
             attach_error: None,
             history_open: false,
             history,
@@ -425,37 +458,64 @@ impl DojiHost {
         self.attach_error.as_ref()
     }
 
-    /// Attaches the file at `path`, read as text. Only what the user chose is read, with its size
-    /// checked before a byte is: a large or binary file is refused, never loaded.
-    pub fn attach_path(&mut self, path: &std::path::Path) {
+    pub fn is_attaching(&self) -> bool {
+        !self.attaching.is_empty()
+    }
+
+    /// Dropping a file bypasses the chooser, but still reads on a worker.
+    pub fn attach_path(&mut self, path: &Path) {
+        let path = path.to_owned();
+        self.queue_file(move || Some(path));
+    }
+
+    /// Only one picker at a time, including the one opened by a suggested question.
+    pub fn choose_file(&mut self, choose: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
+        if !self.is_attaching() {
+            self.queue_file(choose);
+        }
+    }
+
+    fn queue_file(&mut self, choose: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
         if self.run.is_some() {
             return;
         }
-        self.attach_error = None;
-        let name = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        let result = (|| {
-            let length = std::fs::metadata(path)
-                .ok()
-                .filter(|meta| meta.is_file())
-                .map(|meta| meta.len())
-                .ok_or_else(|| AttachError::NotText(name.clone()))?;
-            if length > local_charts_doji::chat::MAX_FILE_BYTES as u64 {
-                return Err(AttachError::TooLarge {
-                    name: name.clone(),
-                    bytes: usize::try_from(length).unwrap_or(usize::MAX),
-                });
-            }
-            let bytes = std::fs::read(path).map_err(|_| AttachError::NotText(name.clone()))?;
-            let file = Attachment::from_bytes(&name, &bytes)?;
-            file.fits_with(&self.attachments)?;
-            Ok(file)
-        })();
-        match result {
-            Ok(file) => self.attachments.push(file),
-            Err(error) => self.attach_error = Some(error),
+        if self.attachments.len() + self.attaching.len() >= local_charts_doji::chat::MAX_FILES {
+            self.attach_error = Some(AttachError::TooMany);
+            return;
         }
+        self.attach_error = None;
+        let wake = self.wake.clone();
+        self.attaching
+            .push_back(SNAPSHOTS.start(Some(Notify::new(move || wake())), move || {
+                choose().map(|path| read_attachment(&path))
+            }));
+    }
+
+    pub fn cancel_attachments(&mut self) {
+        self.attaching.clear();
+    }
+
+    fn poll_attachments(&mut self) {
+        while let Some(job) = self.attaching.front_mut() {
+            let Some(chosen) = job.poll_or(|| None) else {
+                break;
+            };
+            self.attaching.pop_front();
+            if let Some(result) = chosen {
+                match result.and_then(|file| file.fits_with(&self.attachments).map(|()| file)) {
+                    Ok(file) => self.attachments.push(file),
+                    Err(error) => self.attach_error = Some(error),
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wait_for_attachments(&mut self) {
+        crate::service::work_queue::wait_until("attachment", || {
+            self.poll();
+            !self.is_attaching()
+        });
     }
 
     pub fn remove_attachment(&mut self, index: usize) {
@@ -467,7 +527,7 @@ impl DojiHost {
 
     /// Sends what is typed in the box.
     pub fn send_draft(&mut self) {
-        if self.run.is_some() {
+        if self.run.is_some() || self.is_attaching() {
             return;
         }
         let text = std::mem::take(&mut self.draft);
@@ -710,6 +770,7 @@ impl DojiHost {
 
     /// Once a frame: takes in what the request has reported.
     pub fn poll(&mut self) {
+        self.poll_attachments();
         let Some(run) = &self.run else {
             return;
         };
@@ -741,6 +802,7 @@ impl DojiHost {
         if self.run.is_some() {
             return;
         }
+        self.cancel_attachments();
         self.drop_process();
         self.chat_id = new_chat_id();
         self.conversation = Conversation::default();
@@ -759,6 +821,7 @@ impl DojiHost {
         self.conversation = chat.conversation.clone();
         self.view = View::of(&self.conversation);
         self.chat_id = chat.id.clone();
+        self.cancel_attachments();
     }
 
     pub fn delete_chat(&mut self, id: &str) {

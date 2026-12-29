@@ -6,6 +6,8 @@ pub mod activity;
 mod pine_delivery;
 pub(crate) mod pine_worker;
 pub mod runtime;
+#[cfg(test)]
+mod save_tests;
 
 use crate::model::alert::engine::AlertEngine;
 use crate::model::alert::feed::UnseenAlerts;
@@ -15,8 +17,8 @@ use crate::model::alert::notification::{
     price_alert_content, suppressed,
 };
 use crate::model::alert::{
-    AlertNotificationSettings, AlertPersistenceSnapshot, AlertRuntimeHealth, AlertTriggerEvent,
-    FxRates, MarketQuote, PriceUnit,
+    AlertNotificationSettings, AlertPersistenceSnapshot, AlertRuntimeHealth, AlertRuntimeOwner,
+    AlertTriggerEvent, FxRates, MarketQuote,
 };
 use crate::model::watchlist::quote::{Freshness, maximum_price_age_secs};
 use crate::model::webhook::WebhookDeliverySource;
@@ -26,6 +28,7 @@ use crate::service::keychain::webhook_secrets::KeychainWebhookSecretStore;
 use crate::service::sound::Sounder;
 use crate::service::watchlist_quotes::WatchlistQuoteBook;
 use crate::service::webhook::delivery::{self, Mode, UreqTransport};
+use crate::store::alert::AlertChanges;
 use crate::store::{SharedStore, Store};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -43,10 +46,21 @@ pub fn play_alert_sounds(events: &[AlertTriggerEvent], sounder: &dyn Sounder, no
     }
 }
 
+/// How long a price that moved without crossing anything may wait for its row. Until then the
+/// stored copy differs from the alert only in how far the price is from the level, on the same
+/// side of it, which no judgement asks ([`crate::model::alert::PriceAlert::judges_like`]).
+const DRIFT_SAVE_MS: i64 = 30_000;
+
 pub struct AlertHost {
     engine: AlertEngine,
     unseen: UnseenAlerts,
-    dirty: bool,
+    /// Whether the store holds a snapshot. The first save writes a whole one, each later one what
+    /// changed.
+    stored: bool,
+    /// The health as last read from the store or saved to it.
+    stored_health: AlertRuntimeHealth,
+    /// Since when a price that only drifted has been waiting for its row.
+    drifting_since_ms: Option<i64>,
     pending_ack_ids: Vec<u64>,
     load_error: Option<String>,
     transport: Arc<UreqTransport>,
@@ -59,15 +73,19 @@ impl AlertHost {
     pub fn load(store: &Store, now_ms: i64) -> Self {
         let loaded = store.load_alert_snapshot();
         let load_error = loaded.as_ref().err().map(ToString::to_string);
-        let engine = AlertEngine::new(loaded.ok().flatten());
+        let loaded = loaded.ok().flatten();
+        let stored = loaded.is_some();
+        let engine = AlertEngine::new(loaded);
         let (unseen, to_save) = UnseenAlerts::new(store.last_seen_at(), now_ms);
         if let Some(ms) = to_save {
             let _ = store.set_last_seen_at(ms);
         }
         Self {
+            stored,
+            stored_health: engine.snapshot().health.clone(),
+            drifting_since_ms: None,
             engine,
             unseen,
-            dirty: false,
             pending_ack_ids: Vec::new(),
             load_error,
             transport: Arc::new(UreqTransport::default()),
@@ -117,15 +135,41 @@ impl AlertHost {
     }
 
     pub fn update_health(&mut self, health: AlertRuntimeHealth) {
-        if self.engine.snapshot().health != health {
-            self.engine.replace_health(health);
-            self.dirty = true;
+        self.engine.replace_health(health);
+    }
+
+    /// Whether the health must reach the store. The login item's heartbeat is how the app knows
+    /// that it runs, so each one does. The app's own is only shown, by this process, from memory:
+    /// the store is told who took over and with what rights, not that a second has passed.
+    fn health_is_due(&self) -> bool {
+        let health = self.health();
+        match health.owner {
+            AlertRuntimeOwner::Agent => *health != self.stored_health,
+            AlertRuntimeOwner::App | AlertRuntimeOwner::None => {
+                !health.same_standing(&self.stored_health)
+            }
         }
     }
 
     /// Refreshes the UI's read model after the other process writes a newer snapshot. New trigger
-    /// events are returned for banners and fed into the unseen counter exactly once.
+    /// events are returned for banners and fed into the unseen counter exactly once. Asked every
+    /// frame, so the alerts and the history are read only when their revision moved.
     pub fn reload_from_store(&mut self, store: &Store, now_ms: i64) -> Vec<AlertTriggerEvent> {
+        if self.stored
+            && self.load_error.is_none()
+            && let Ok(Some(revision)) = store.alert_revision()
+            && revision == self.engine.snapshot().revision
+        {
+            match store.alert_health() {
+                Ok(health) if health != self.stored_health => {
+                    self.engine.replace_health(health.clone());
+                    self.stored_health = health;
+                }
+                Ok(_) => {}
+                Err(error) => self.load_error = Some(error.to_string()),
+            }
+            return Vec::new();
+        }
         let loaded = match store.load_alert_snapshot() {
             Ok(Some(snapshot)) => snapshot,
             Ok(None) => return Vec::new(),
@@ -134,9 +178,6 @@ impl AlertHost {
                 return Vec::new();
             }
         };
-        if loaded.revision == self.engine.snapshot().revision {
-            return Vec::new();
-        }
         let known: HashSet<u64> = self
             .engine
             .snapshot()
@@ -152,6 +193,12 @@ impl AlertHost {
             .collect();
         self.engine = AlertEngine::new(Some(loaded));
         self.engine.set_muted(store.muted_alerts());
+        self.stored = true;
+        self.stored_health = self.engine.snapshot().health.clone();
+        self.drifting_since_ms = None;
+        // What this process applied and could not save went with its engine: the commands are
+        // still queued, for whoever owns the runtime.
+        self.pending_ack_ids.clear();
         self.load_error = None;
         self.receive_events(&events, store, now_ms);
         events
@@ -191,23 +238,20 @@ impl AlertHost {
         }
     }
 
-    /// Applies every queued command exactly once (idempotent by command id) and marks the
-    /// snapshot dirty.
+    /// Applies every queued command exactly once (idempotent by command id). It leaves the queue
+    /// in the transaction that saves its effect.
     pub fn drain_commands(&mut self, store: &Store, now_ms: i64) {
         if self.load_error.is_some() {
             return;
         }
         // Synced alerts that this Mac has not switched on are defined here but never evaluated.
-        if self.engine.set_muted(store.muted_alerts()) {
-            self.dirty = true;
-        }
+        self.engine.set_muted(store.muted_alerts());
         for command in store.pending_alert_commands() {
             if self.pending_ack_ids.contains(&command.id) {
                 continue;
             }
             self.engine.apply(&command, now_ms);
             self.pending_ack_ids.push(command.id);
-            self.dirty = true;
         }
     }
 
@@ -318,17 +362,7 @@ impl AlertHost {
             let (Some(last), Some(source_timestamp_ms)) = (quote.last, quote.timestamp_ms) else {
                 continue;
             };
-            let units: Vec<PriceUnit> = self
-                .engine
-                .snapshot()
-                .alerts
-                .iter()
-                .filter(|alert| alert.asset.key() == key && self.engine.evaluates(alert))
-                .map(|alert| alert.unit)
-                .collect::<HashSet<_>>()
-                .into_iter()
-                .collect();
-            for unit in units {
+            for unit in self.engine.units_on(&key) {
                 let Some(price) = unit.rate(&asset, rates).map(|rate| last * rate) else {
                     continue;
                 };
@@ -351,9 +385,6 @@ impl AlertHost {
                 events.extend(self.engine.process(&market, None, Some(unit)));
             }
         }
-        if !events.is_empty() {
-            self.dirty = true;
-        }
         events
     }
 
@@ -368,7 +399,6 @@ impl AlertHost {
                 .collect();
             for (event_id, record) in updates {
                 self.engine.mark_delivery(event_id, record);
-                self.dirty = true;
             }
             return;
         }
@@ -392,19 +422,78 @@ impl AlertHost {
         };
         for (event_id, record) in updates {
             self.engine.mark_delivery(event_id, record);
-            self.dirty = true;
         }
     }
 
+    /// The save at the end of each second: whatever a later judgement, another process or the
+    /// person depends on now, and prices that only drifted every [`DRIFT_SAVE_MS`].
+    pub fn save_due(&mut self, store: &Store, now_ms: i64) {
+        let drifted = !self.engine.unsaved().drifted.is_empty();
+        let since = *self.drifting_since_ms.get_or_insert(now_ms);
+        // A clock set back counts as waited long enough.
+        let waited = !(0..DRIFT_SAVE_MS).contains(&now_ms.saturating_sub(since));
+        if !drifted {
+            self.drifting_since_ms = None;
+        }
+        self.save(store, drifted && waited);
+    }
+
+    /// Everything not saved yet, before the runtime stops or another process takes it over.
     pub fn save_if_dirty(&mut self, store: &Store) {
-        if self.load_error.is_none()
-            && self.dirty
-            && store
-                .save_alert_snapshot_and_acknowledge(self.engine.snapshot(), &self.pending_ack_ids)
+        self.save(store, true);
+    }
+
+    fn save(&mut self, store: &Store, with_drift: bool) {
+        if self.load_error.is_some() {
+            return;
+        }
+        let snapshot = self.engine.snapshot();
+        let unsaved = self.engine.unsaved();
+        let with_health = self.health_is_due();
+        let changed = unsaved.is_urgent()
+            || (with_drift && !unsaved.drifted.is_empty())
+            || !self.pending_ack_ids.is_empty();
+        if !changed && !with_health {
+            return;
+        }
+        let revision = snapshot.revision.wrapping_add(1);
+        if !self.stored {
+            let whole = AlertPersistenceSnapshot {
+                revision,
+                ..snapshot.clone()
+            };
+            if store
+                .save_alert_snapshot_and_acknowledge(&whole, &self.pending_ack_ids)
                 .is_ok()
-        {
-            self.pending_ack_ids.clear();
-            self.dirty = false;
+            {
+                self.stored = true;
+                self.saved(revision, true, true);
+            }
+        } else if changed {
+            let changes = AlertChanges {
+                snapshot,
+                unsaved,
+                revision,
+                with_drift,
+                with_health,
+                command_ids: &self.pending_ack_ids,
+            };
+            if store.save_alert_changes(&changes).is_ok() {
+                self.saved(revision, with_drift, with_health);
+            }
+        } else if store.save_alert_health(&snapshot.health).is_ok() {
+            self.stored_health = snapshot.health.clone();
+        }
+    }
+
+    fn saved(&mut self, revision: u64, with_drift: bool, with_health: bool) {
+        self.engine.saved(revision, with_drift);
+        self.pending_ack_ids.clear();
+        if with_drift {
+            self.drifting_since_ms = None;
+        }
+        if with_health {
+            self.stored_health = self.health().clone();
         }
     }
 }

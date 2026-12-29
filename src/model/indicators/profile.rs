@@ -4,7 +4,7 @@ use crate::model::Visibility;
 use crate::model::chart::kind::{LineDash, Rgba};
 use crate::model::forecast::style::{MAX_ROW_TICKS, ProfileOptions, ProfileVolume, RowsLayout};
 use crate::model::forecast::volume_profile::{self, MAX_ROWS, Profile, RowSize, VisibleRange};
-use local_charts_market_core::Kline;
+use local_charts_market_core::{Kline, same_bars};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -301,7 +301,7 @@ impl Cache {
         tick: Option<f64>,
     ) -> Option<Arc<VisibleRange>> {
         let options = style.grid(tick);
-        if self.grid != Some(options) || self.bars != bars {
+        if self.grid != Some(options) || !same_bars(&self.bars, bars) {
             self.bars.clear();
             self.bars.extend_from_slice(bars);
             self.grid = Some(options);
@@ -344,6 +344,14 @@ mod tests {
             &first,
             &cache.get(&bars[..2], style, Some(0.1)).unwrap()
         ));
+        // A bar of unknown volume is no change either.
+        bars[2].volume = f64::NAN;
+        let unknown = cache.get(&bars, style, Some(0.1)).unwrap();
+        assert!(Arc::ptr_eq(
+            &unknown,
+            &cache.get(&bars, style, Some(0.1)).unwrap()
+        ));
+        bars[2].volume = 4.;
         assert_eq!(
             cache
                 .get(&bars, style, Some(0.05))

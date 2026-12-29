@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 pub fn apply_live(candles: &mut Vec<Kline>, kline: Kline) -> bool {
     match candles.last_mut() {
         Some(last) if last.open_time == kline.open_time => {
-            let changed = *last != kline;
+            let changed = !last.is_same_bar(&kline);
             *last = kline;
             changed
         }
@@ -33,7 +33,8 @@ pub fn apply_live(candles: &mut Vec<Kline>, kline: Kline) -> bool {
 /// with figures the socket does not have (alerts act on a closed bar), so a new bar waits for
 /// the refresh that brings both. Nor does it take a price from outside the grid's session: the
 /// session grid places a moment after the close on the last bucket's arithmetic (an hour chart's
-/// 15:30 bucket reaches 16:30), though no candle holds it. Returns the open time of the candle
+/// 15:30 bucket reaches 16:30), though no candle holds it. So `seen` carries the moment it traded,
+/// never a time already moved onto the candles' clock ([`Grid::candle_time_ms`]). Returns the open time of the candle
 /// that changed, or `None` when nothing did.
 pub fn extend_live(
     grid: Grid,
@@ -41,10 +42,10 @@ pub fn extend_live(
     candles: &mut Vec<Kline>,
     seen: &Kline,
 ) -> Option<i64> {
-    if !grid.is_traded(target, seen.open_time) {
+    if !grid.is_market_open(seen.open_time) {
         return None;
     }
-    let open_time = grid.bucket_start_ms(target, seen.open_time);
+    let open_time = grid.bucket_start_ms(target, grid.candle_time_ms(seen.open_time));
     let last = candles.last()?;
     if last.open_time != open_time {
         return None;
@@ -74,6 +75,16 @@ pub struct LiveFold {
     forming: Option<Forming>,
 }
 
+/// Intraday opens name actual trading moments. Longer bars can be stamped with
+/// a calendar date whose midnight falls outside the trading session.
+fn in_session(grid: Grid, timeframe: Timeframe, at: i64) -> bool {
+    if timeframe.is_intraday() {
+        grid.is_market_open(at)
+    } else {
+        grid.is_traded(timeframe, at)
+    }
+}
+
 /// The bucket being built.
 #[derive(Debug)]
 struct Forming {
@@ -84,8 +95,14 @@ struct Forming {
     held: Option<Kline>,
     /// The volume of that first kline, already in `held`.
     first_volume: f64,
-    /// The latest state of each live base bar of the bucket.
-    bars: BTreeMap<i64, Kline>,
+    /// The latest state of each base bar and where it came from.
+    bars: BTreeMap<i64, (Kline, Origin)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    Snapshot,
+    Socket,
 }
 
 impl Forming {
@@ -117,7 +134,7 @@ impl Forming {
             bars: BTreeMap::new(),
         };
         for bar in bars {
-            forming.take(bar);
+            forming.take(bar, Origin::Snapshot);
         }
         forming
     }
@@ -128,19 +145,23 @@ impl Forming {
 
     /// Takes in the state of a base bar, from the socket or from REST. A bar's volume is a running
     /// total that only grows, so the state with more of it is the later one and replaces what is
-    /// stored; one with less is an older account and is dropped. On a tie the arriving state wins.
-    fn take(&mut self, bar: Kline) {
-        match self.bars.get(&bar.open_time) {
-            Some(stored) if bar.volume < stored.volume => {}
-            _ => {
-                self.bars.insert(bar.open_time, bar);
-            }
+    /// stored. On a tie (always for Deriv) an in-flight snapshot must not undo a tick.
+    /// A request begun after the socket went quiet resets this bucket before merging.
+    fn take(&mut self, bar: Kline, origin: Origin) {
+        if let Some((stored, from)) = self.bars.get(&bar.open_time)
+            && (bar.volume < stored.volume
+                || bar.volume == stored.volume
+                    && *from == Origin::Socket
+                    && origin == Origin::Snapshot)
+        {
+            return;
         }
+        self.bars.insert(bar.open_time, (bar, origin));
     }
 
     /// The bucket as a candle: its bars folded, joined with what was held before them.
     fn candle(&self) -> Option<Kline> {
-        let mut bars = self.bars.values();
+        let mut bars = self.bars.values().map(|(bar, _)| bar);
         let first = bars.next()?;
         let mut candle = Kline {
             open_time: self.open_time,
@@ -186,7 +207,7 @@ impl LiveFold {
         grid: Grid,
         target: Timeframe,
         fetched: Vec<Kline>,
-        bars: Vec<Kline>,
+        mut bars: Vec<Kline>,
         current: &[Kline],
         live_open: Option<i64>,
         limit: usize,
@@ -194,6 +215,7 @@ impl LiveFold {
         if live_open.is_none() {
             self.reset();
         }
+        bars.retain(|bar| in_session(grid, target, bar.open_time));
         let bucket = bars
             .last()
             .map(|bar| grid.bucket_start_ms(target, bar.open_time));
@@ -201,7 +223,7 @@ impl LiveFold {
             match &mut self.forming {
                 Some(forming) if forming.is_of(grid, target, bucket) => {
                     for bar in bars {
-                        forming.take(bar);
+                        forming.take(bar, Origin::Snapshot);
                     }
                     forming.held = None;
                 }
@@ -209,7 +231,7 @@ impl LiveFold {
                 _ => self.forming = Some(Forming::from_bars(grid, target, bucket, bars)),
             }
         }
-        let mut merged = merge_fetched(fetched, current, live_open, limit);
+        let mut merged = with_live_tail(fetched, current, live_open, limit);
         if let Some(bucket) = bucket
             && let Some(forming) = self
                 .forming
@@ -220,7 +242,8 @@ impl LiveFold {
         {
             apply_live(&mut merged, candle);
         }
-        merged
+        // The later base-bar request can have started another bucket.
+        newest(merged, limit)
     }
 
     /// Folds `kline`, a live kline of `base` candles, into `candles`, the series of `target` cut
@@ -238,6 +261,9 @@ impl LiveFold {
         candles: &mut Vec<Kline>,
         kline: Kline,
     ) -> Option<i64> {
+        if !in_session(grid, base, kline.open_time) {
+            return None;
+        }
         if base == target {
             self.forming = None;
             let open_time = kline.open_time;
@@ -254,7 +280,7 @@ impl LiveFold {
             Some(forming) if forming.is_of(grid, target, open_time) => forming,
             _ => Forming::begin(grid, target, open_time, candles.last(), &kline),
         };
-        forming.take(kline);
+        forming.take(kline, Origin::Socket);
         let candle = forming.candle();
         self.forming = Some(forming);
         apply_live(candles, candle?).then_some(open_time)
@@ -286,30 +312,53 @@ impl LiveMark {
     }
 }
 
-/// A REST snapshot merged over the candles held: bars the socket delivered at or after
-/// `live_open_time` (from [`LiveMark::guard_for`]) win over the snapshot's copy of them. Keeps the
-/// newest `limit` candles.
+/// Merge a REST snapshot with the live tail and keep the newest `limit` candles.
 pub fn merge_fetched(
+    fetched: Vec<Kline>,
+    current: &[Kline],
+    live_open_time: Option<i64>,
+    limit: usize,
+) -> Vec<Kline> {
+    newest(
+        with_live_tail(fetched, current, live_open_time, limit),
+        limit,
+    )
+}
+
+fn with_live_tail(
     mut fetched: Vec<Kline>,
     current: &[Kline],
     live_open_time: Option<i64>,
     limit: usize,
 ) -> Vec<Kline> {
-    if let Some(live_open) = live_open_time
-        && let Some(last_fetched) = fetched.last()
+    let Some(live_open) = live_open_time else {
+        return fetched;
+    };
+    // The mark names only the latest tick. Keep every candle beyond the snapshot
+    // as well as the marked one if both answers have it. REST owns earlier closes.
+    let tail = &current[current.len().saturating_sub(limit)..];
+    let Some(last) = fetched.last() else {
+        return tail.to_vec();
+    };
+    let start = tail.partition_point(|candle| {
+        candle.open_time < last.open_time
+            || candle.open_time == last.open_time && candle.open_time < live_open
+    });
+    if tail
+        .get(start)
+        .is_some_and(|bar| bar.open_time == last.open_time)
     {
-        let newer = current
-            .partition_point(|candle| candle.open_time < live_open.max(last_fetched.open_time));
-        if newer < current.len() {
-            let first_newer = current[newer].open_time;
-            fetched.retain(|candle| candle.open_time < first_newer);
-            fetched.extend_from_slice(&current[newer..]);
-        }
+        fetched.pop();
     }
-    if fetched.len() > limit {
-        fetched.drain(..fetched.len() - limit);
-    }
+    fetched.extend_from_slice(&tail[start..]);
     fetched
+}
+
+fn newest(mut candles: Vec<Kline>, limit: usize) -> Vec<Kline> {
+    if candles.len() > limit {
+        candles.drain(..candles.len() - limit);
+    }
+    candles
 }
 
 #[cfg(test)]

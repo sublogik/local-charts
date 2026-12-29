@@ -15,7 +15,7 @@ pub(super) struct UnpricedMemo {
 
 impl UnpricedMemo {
     /// The assets of `portfolios` in the ledger `revision`, from `find` unless it was asked for
-    /// already.
+    /// already. `find` must read that same ledger: the host may hold a newer one by now.
     pub fn assets(
         &mut self,
         revision: u64,

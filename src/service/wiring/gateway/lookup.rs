@@ -155,8 +155,8 @@ fn quote_batch_limit(reserved_lines: usize) -> usize {
 const MAX_DETAILS: usize = 2_048;
 /// Recheck direct forex and cryptocurrency mappings on a later search.
 const DIRECT_TTL: Duration = Duration::from_secs(15 * 60);
-/// Once both last and close have arrived, how long to wait for a trailing `LastTimestamp` /
-/// `DelayedLastTimestamp` string tick before finishing the quote without blocking the batch.
+/// Once price and close have arrived, how long to wait for a trailing trade timestamp
+/// or the data mode of a midpoint before finishing the quote.
 const TIMESTAMP_GRACE: Duration = Duration::from_millis(150);
 /// IBKR data-advisory code indicating delayed market data is being delivered.
 pub(super) const DELAYED_DATA_NOTICE: i32 = 10167;
@@ -578,21 +578,33 @@ struct QuoteStream<'a> {
     ask: Option<f64>,
     close: Option<f64>,
     trade_at_ms: Option<i64>,
+    sides_at_ms: Option<i64>,
     priced_at: Option<Instant>,
     done: bool,
 }
 
 impl QuoteStream<'_> {
-    fn has_price(&self) -> bool {
-        self.last.is_some() || (self.midpoint && self.bid.is_some() && self.ask.is_some())
+    fn current(&self) -> Option<(PriceBasis, f64)> {
+        if self.midpoint {
+            let (bid, ask) = (self.bid?, self.ask?);
+            (bid <= ask).then(|| (PriceBasis::Midpoint, bid.midpoint(ask)))
+        } else {
+            Some((PriceBasis::Trade, self.last?))
+        }
     }
 
     fn is_ready(&self) -> bool {
-        (self.last.is_some() && self.close.is_some() && self.trade_at_ms.is_some())
-            || (self.midpoint && self.bid.is_some() && self.ask.is_some() && self.close.is_some())
-            || self
-                .priced_at
-                .is_some_and(|at| at.elapsed() >= TIMESTAMP_GRACE)
+        let timed = if self.midpoint {
+            self.reported_kind.is_some()
+        } else {
+            self.trade_at_ms.is_some()
+        };
+        self.current().is_some()
+            && self.close.is_some()
+            && (timed
+                || self
+                    .priced_at
+                    .is_some_and(|at| at.elapsed() >= TIMESTAMP_GRACE))
     }
 
     fn cancel(&mut self) {
@@ -601,50 +613,61 @@ impl QuoteStream<'_> {
         self.done = true;
     }
 
-    fn apply_tick(&mut self, tick: TickTypes) {
+    fn apply_price(&mut self, kind: TickType, price: f64, now_ms: i64) {
+        self.saw_delayed |= is_delayed_tick(kind);
+        apply_quote_tick(
+            &mut self.last,
+            &mut self.bid,
+            &mut self.ask,
+            &mut self.close,
+            kind,
+            price,
+        );
+        if self.midpoint
+            && matches!(
+                kind,
+                TickType::Bid | TickType::Ask | TickType::DelayedBid | TickType::DelayedAsk
+            )
+        {
+            // Other streams in this batch might still take seconds to finish.
+            self.sides_at_ms = Some(now_ms);
+        }
+        if self.current().is_some() && self.close.is_some() {
+            self.priced_at.get_or_insert_with(Instant::now);
+        } else {
+            self.priced_at = None;
+        }
+    }
+
+    fn apply_tick(&mut self, tick: TickTypes, now_ms: i64) {
         match tick {
             TickTypes::MarketDataType(kind) => {
                 let mapped = map_market_data_type(kind);
                 if mapped.is_delayed() {
                     self.saw_delayed = true;
                 }
-                if mapped != MarketDataKind::Unknown {
-                    self.reported_kind = Some(mapped);
+                if self
+                    .reported_kind
+                    .is_some_and(|previous| previous != mapped)
+                {
+                    // New feed mode, new price. Never reuse frozen sides as live ones.
+                    self.bid = None;
+                    self.ask = None;
+                    self.last = None;
+                    self.trade_at_ms = None;
+                    self.sides_at_ms = None;
+                    self.priced_at = None;
                 }
+                self.reported_kind = Some(mapped);
             }
             // The program sends a last price with the size of the trade, which the
             // client hands over as one item; the close comes alone.
             TickTypes::Price(tick) => {
-                if is_delayed_tick(tick.tick_type) {
-                    self.saw_delayed = true;
-                }
-                apply_quote_tick(
-                    &mut self.last,
-                    &mut self.bid,
-                    &mut self.ask,
-                    &mut self.close,
-                    tick.tick_type,
-                    tick.price,
-                );
-                if self.has_price() && self.close.is_some() {
-                    self.priced_at.get_or_insert_with(Instant::now);
-                }
+                self.apply_price(tick.tick_type, tick.price, now_ms);
             }
             TickTypes::PriceSize(tick) => {
-                if is_delayed_tick(tick.price_tick_type) || is_delayed_tick(tick.size_tick_type) {
-                    self.saw_delayed = true;
-                }
-                apply_quote_tick(
-                    &mut self.last,
-                    &mut self.bid,
-                    &mut self.ask,
-                    &mut self.close,
-                    tick.price_tick_type,
-                    tick.price,
-                );
-                if self.has_price() && self.close.is_some() {
-                    self.priced_at.get_or_insert_with(Instant::now);
-                }
+                self.saw_delayed |= is_delayed_tick(tick.size_tick_type);
+                self.apply_price(tick.price_tick_type, tick.price, now_ms);
             }
             TickTypes::Size(tick) => {
                 if is_delayed_tick(tick.tick_type) {
@@ -671,28 +694,23 @@ impl QuoteStream<'_> {
 
     fn into_price(self, now_ms: i64) -> Option<Price> {
         let data_kind = resolve_data_kind(self.reported_kind, self.saw_delayed);
-        let mid = match (self.bid, self.ask) {
-            (Some(bid), Some(ask)) if self.midpoint => Some((bid + ask) * 0.5),
-            _ => None,
+        let (basis, price) = match self.current() {
+            Some(current) => current,
+            None => (PriceBasis::PreviousClose, self.close?),
         };
-        // The close the program streams is the one of the session before; with no trade (or
-        // midpoint for FX/CFD) yet it is the only price there is, and then it is neither a live
-        // trade nor a "close before".
-        let (basis, price, previous_close, trade_at_ms) = match self.last.or(mid) {
-            Some(last) => (PriceBasis::Trade, last, self.close, self.trade_at_ms),
-            None => {
-                let close = self.close?;
-                (PriceBasis::PreviousClose, close, None, None)
-            }
+        let received_at_ms = if basis == PriceBasis::Midpoint {
+            self.sides_at_ms?
+        } else {
+            now_ms
         };
         Some(Price {
             ticker: self.ticker.to_owned(),
             last: price,
             bid: self.bid,
             ask: self.ask,
-            previous_close,
-            trade_at_ms,
-            received_at_ms: now_ms,
+            previous_close: self.close.filter(|_| basis != PriceBasis::PreviousClose),
+            trade_at_ms: self.trade_at_ms.filter(|_| basis == PriceBasis::Trade),
+            received_at_ms,
             closed: !super::bars::is_trading_now(self.ticker, BarFeed::Regular, now_ms),
             data_kind,
             basis,
@@ -772,6 +790,7 @@ fn read_price_batch(
                 ask: None,
                 close: None,
                 trade_at_ms: None,
+                sides_at_ms: None,
                 priced_at: None,
                 done: false,
             }),
@@ -798,7 +817,9 @@ fn read_price_batch(
             let mut cancelled = false;
             while let Some(item) = subscription.try_next() {
                 match item {
-                    Ok(SubscriptionItem::Data(tick)) => stream.apply_tick(tick),
+                    Ok(SubscriptionItem::Data(tick)) => {
+                        stream.apply_tick(tick, (gateway.patience.now_ms)())
+                    }
                     Ok(SubscriptionItem::Notice(notice)) if notice.code == DELAYED_DATA_NOTICE => {
                         stream.saw_delayed = true;
                     }
@@ -860,7 +881,9 @@ fn read_price_batch(
             };
             let mut cancelled = false;
             match subscription.next_timeout(wait) {
-                Some(Ok(SubscriptionItem::Data(tick))) => stream.apply_tick(tick),
+                Some(Ok(SubscriptionItem::Data(tick))) => {
+                    stream.apply_tick(tick, (gateway.patience.now_ms)())
+                }
                 Some(Ok(SubscriptionItem::Notice(notice)))
                     if notice.code == DELAYED_DATA_NOTICE =>
                 {
@@ -985,6 +1008,137 @@ mod tests {
         assert_eq!(parse_fx_pair("BRK B"), None);
     }
 
+    // 2026-12-16, Wednesday during the New York session.
+    const OPEN: i64 = 1_797_435_090_000;
+
+    fn sides(ticker: &str, bid: f64, ask: f64) -> QuoteStream<'_> {
+        use ibapi::market_data::realtime::{TickPrice, TickPriceSize};
+        let mut stream = QuoteStream {
+            ticker,
+            subscription: None,
+            request: None,
+            reported_kind: Some(MarketDataKind::Realtime),
+            saw_delayed: false,
+            midpoint: ibkr_listing::parse(ticker).unwrap().uses_midpoint(),
+            last: None,
+            bid: None,
+            ask: None,
+            close: Some(99.),
+            trade_at_ms: None,
+            sides_at_ms: None,
+            priced_at: None,
+            done: false,
+        };
+        stream.apply_tick(
+            TickTypes::Price(TickPrice {
+                tick_type: TickType::Bid,
+                price: bid,
+                ..Default::default()
+            }),
+            OPEN - 5,
+        );
+        stream.apply_tick(
+            TickTypes::PriceSize(TickPriceSize {
+                price_tick_type: TickType::Ask,
+                price: ask,
+                size_tick_type: TickType::AskSize,
+                size: 1.,
+                ..Default::default()
+            }),
+            OPEN,
+        );
+        stream
+    }
+
+    #[test]
+    fn midpoint_prices_need_a_verified_live_delivery_but_no_trade_timestamp() {
+        use crate::model::watchlist::quote::{Freshness, WatchlistQuote};
+        use local_charts_market::ports::fakes::Rig;
+        use local_charts_market::venue::quotes::{QuoteRequest, QuoteSource};
+        use local_charts_market::venues::Venues;
+        use local_charts_market_core::{DataSource, exchange::Market};
+        let rig = Rig::new();
+        let venues = Venues::new(&rig.context());
+        let source = DataSource::Ibkr;
+        for ticker in [
+            "EUR.USD@IDEALPRO.USD.CASH.1",
+            "XAUUSD@SMART.USD.CMDTY.2",
+            "IBUS500@SMART.USD.CFD.3",
+            "BOND@SMART.USD.BOND.4",
+        ] {
+            for (kind, expected) in [
+                (MarketDataKind::Realtime, Freshness::Live),
+                (MarketDataKind::Unknown, Freshness::Unverified),
+                (MarketDataKind::Frozen, Freshness::Frozen),
+                (MarketDataKind::Delayed, Freshness::Delayed),
+                (MarketDataKind::DelayedFrozen, Freshness::Frozen),
+            ] {
+                let mut stream = sides(ticker, 101., 103.);
+                stream.reported_kind = Some(kind);
+                let price = stream.into_price(OPEN).unwrap();
+                assert_eq!(
+                    (price.last, price.previous_close, price.trade_at_ms),
+                    (102., Some(99.), None)
+                );
+                rig.gateway.answer_prices(vec![price]);
+                let request = [QuoteRequest::plain(source, ticker)];
+                let fetched = venues.ibkr.fetch_quotes(Market::Spot, &request).unwrap();
+                let quote = &fetched.outcome.quotes[ticker];
+                let row = WatchlistQuote::from_source((ticker, source), quote, OPEN + 100);
+                assert_eq!(row.freshness, expected, "{ticker} {kind:?}");
+                assert_eq!(
+                    row.verified_live(source, OPEN + 100),
+                    expected == Freshness::Live
+                );
+                assert!(!row.verified_live(source, OPEN + 3_600_000));
+                assert_eq!(
+                    row.timestamp_ms,
+                    (kind == MarketDataKind::Realtime).then_some(OPEN)
+                );
+                assert!(quote.extended.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn midpoint_requires_two_valid_uncrossed_sides_and_cannot_inherit_a_trade_time() {
+        let pair = "EUR.USD@IDEALPRO.USD.CASH.1";
+        for (bid, ask) in [(103., 101.), (0., 101.), (101., -1.), (f64::NAN, 101.)] {
+            let stream = sides(pair, bid, ask);
+            assert!(!stream.is_ready());
+            let price = stream.into_price(OPEN).unwrap();
+            assert_eq!((price.basis, price.last), (PriceBasis::PreviousClose, 99.));
+            let mut stream = sides(pair, bid, ask);
+            stream.close = None;
+            assert!(stream.into_price(OPEN).is_none());
+        }
+        let mut stream = sides(pair, f64::MAX, f64::MAX);
+        stream.trade_at_ms = Some(OPEN - 1_000);
+        let price = stream.into_price(OPEN).unwrap();
+        assert_eq!((price.last, price.trade_at_ms), (f64::MAX, None));
+        let mut stream = sides(pair, 101., 103.);
+        stream.reported_kind = None;
+        assert!(!stream.is_ready(), "allow time for the feed mode to arrive");
+    }
+
+    #[test]
+    fn midpoint_uses_the_time_of_its_sides_not_a_slow_batch_or_a_stray_last() {
+        let pair = "EUR.USD@IDEALPRO.USD.CASH.1";
+        let mut stream = sides(pair, 101., 103.);
+        stream.last = Some(95.);
+        stream.trade_at_ms = Some(OPEN - 3_600_000);
+        let price = stream.into_price(OPEN + 5_000).unwrap();
+        assert_eq!(
+            (price.last, price.trade_at_ms, price.received_at_ms),
+            (102., None, OPEN)
+        );
+        let mut stream = sides(pair, 101., 103.);
+        stream.apply_tick(TickTypes::MarketDataType(MarketDataType::Frozen), OPEN);
+        stream.apply_tick(TickTypes::MarketDataType(MarketDataType::Realtime), OPEN);
+        let price = stream.into_price(OPEN).unwrap();
+        assert_eq!(price.basis, PriceBasis::PreviousClose);
+    }
+
     #[test]
     fn non_finite_or_non_positive_quote_prices_are_ignored() {
         let (mut last, mut bid, mut ask, mut close) = (None, None, None, None);
@@ -1044,6 +1198,7 @@ mod tests {
             ask,
             close,
             trade_at_ms: Some(at),
+            sides_at_ms: None,
             priced_at: None,
             done: false,
         };

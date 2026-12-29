@@ -1,7 +1,7 @@
 //! An immutable snapshot of one US listing's daily adjusted history. The chart and
 //! its scripts must use the same revision, including days before the visible window.
 use local_charts_market_core::market::bucket::{FoldPlan, Grid};
-use local_charts_market_core::{Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{Kline, Timeframe, VenueSymbol, same_bars};
 use std::sync::Arc;
 
 #[derive(Clone, Debug)]
@@ -28,20 +28,11 @@ impl AdjustedHistory {
         }
     }
 
-    /// Compare only on a worker, never in a chart's frame. Unreported volume is NaN.
+    /// Compare only on a worker, never in a chart's frame.
     pub(crate) fn same_prices(&self, other: &Self) -> bool {
         self.market == other.market
             && self.truncated == other.truncated
-            && self.days.len() == other.days.len()
-            && self.days.iter().zip(other.days.iter()).all(|(a, b)| {
-                a.open_time == b.open_time
-                    && a.close_time == b.close_time
-                    && a.open == b.open
-                    && a.high == b.high
-                    && a.low == b.low
-                    && a.close == b.close
-                    && (a.volume == b.volume || (a.volume.is_nan() && b.volume.is_nan()))
-            })
+            && same_bars(&self.days, &other.days)
     }
 
     pub(crate) fn supports(timeframe: Timeframe) -> bool {

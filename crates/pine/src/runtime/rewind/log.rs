@@ -2,13 +2,15 @@
 
 use std::ops::Deref;
 
+use super::{Marks, Point};
+
 /// A vector read as a slice and changed only at its end. A checkpoint costs nothing however long it
 /// is: appending needs no record, and an element is copied only when one that was there at the
 /// checkpoint is removed or replaced.
 #[derive(Clone, Debug)]
 pub struct Log<T> {
     items: Vec<T>,
-    marks: Vec<Mark<T>>,
+    marks: Marks<Mark<T>>,
 }
 
 /// Where the log stood at a checkpoint: its first `kept` items are untouched since, and
@@ -55,21 +57,22 @@ impl<T: Clone> Log<T> {
         self.truncate(0);
     }
 
-    pub fn checkpoint(&mut self) {
-        self.marks.push(Mark {
+    pub fn checkpoint(&mut self, point: Point) {
+        let mark = Mark {
             kept: self.items.len(),
             displaced: Vec::new(),
-        });
+        };
+        self.marks.set(point, mark);
     }
 
     /// Keeps what changed since the newest checkpoint and forgets it.
-    pub fn release(&mut self) {
-        self.marks.pop();
+    pub fn release(&mut self, point: Point) {
+        self.marks.take(point);
     }
 
     /// Goes back to the newest checkpoint; false when there is none.
-    pub fn rewind(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+    pub fn rewind(&mut self, point: Point) -> bool {
+        let Some(mark) = self.marks.take(point) else {
             return false;
         };
         self.items.truncate(mark.kept);
@@ -79,7 +82,7 @@ impl<T: Clone> Log<T> {
 
     /// Called before the items from `index` on are removed or replaced.
     fn preserve_from(&mut self, index: usize) {
-        for mark in &mut self.marks {
+        for mark in self.marks.iter_mut() {
             if index < mark.kept {
                 let mut displaced = self.items[index..mark.kept].to_vec();
                 displaced.append(&mut mark.displaced);
@@ -114,7 +117,7 @@ impl<T> From<Vec<T>> for Log<T> {
     fn from(items: Vec<T>) -> Self {
         Self {
             items,
-            marks: Vec::new(),
+            marks: Marks::default(),
         }
     }
 }

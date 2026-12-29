@@ -115,8 +115,8 @@ fn data(count: usize, up: bool, range: PortfolioHistoryRange) -> CardData {
         has_portfolios: true,
         scope_name: "Main".to_owned(),
         performance: performance(&holdings, &moves),
-        holdings,
-        history,
+        holdings: holdings.into(),
+        history: history.into(),
         total_value: total,
         day_change: Some(PortfolioValueChange::new(total * 0.982, total)),
         period_change,
@@ -293,7 +293,7 @@ fn portfolio_cards_gallery() {
     let mut private = data(6, true, month);
     private.formatter.privacy = true;
     let mut empty = data(0, true, month);
-    empty.history.clear();
+    empty.history = Default::default();
     empty.period_change = None;
     let mut unpriced = data(6, true, month);
     unpriced.unpriced = 2;

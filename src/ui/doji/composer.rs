@@ -147,15 +147,19 @@ fn attachments(ui: &mut Ui, host: &mut DojiHost) {
 
 /// Asks the user for a file and attaches it.
 pub(super) fn choose_file(host: &mut DojiHost) {
-    if let Ok(Some(path)) = crate::service::system::file_dialog::choose_any(tr!("Attach a file")) {
-        host.attach_path(&path);
-    }
+    let title = tr!("Attach a file");
+    host.choose_file(move || {
+        crate::service::system::file_dialog::choose_any(title)
+            .ok()
+            .flatten()
+    });
 }
 
 pub(super) fn show(ui: &mut Ui, host: &mut DojiHost, state: &mut State, output: &mut Output) {
     let _ = output;
     let id = Id::unique("doji-input");
     let running = host.is_running();
+    let attaching = host.is_attaching();
     let problem = host.problem();
     if problem == Some(crate::host::doji::Problem::ClaudeChecking) {
         // The look at Claude Code runs on a thread that cannot wake the window: ask again soon, or
@@ -164,7 +168,7 @@ pub(super) fn show(ui: &mut Ui, host: &mut DojiHost, state: &mut State, output: 
             .request_repaint_after(std::time::Duration::from_millis(250));
     }
     let ready = host.disclosed() && problem.is_none();
-    let can_send = ready && !running && !host.draft().trim().is_empty();
+    let can_send = ready && !running && !attaching && !host.draft().trim().is_empty();
     // Enter sends and Shift+Enter adds a line, except while an input method composes text, where
     // Enter confirms the composition.
     let composing = ui.input(|input| {
@@ -258,8 +262,15 @@ pub(super) fn show(ui: &mut Ui, host: &mut DojiHost, state: &mut State, output: 
             ui.add_space(ROW_SPACE);
             // The buttons at their widest, so that the box does not change height when Send
             // turns into Stop.
-            let send = kit::sheet_button_width(ui, tr!("Send"), false)
-                + CLIP
+            let send = kit::sheet_button_width(
+                ui,
+                if attaching {
+                    tr!("Cancel")
+                } else {
+                    tr!("Send")
+                },
+                false,
+            ) + CLIP
                 + ui.spacing().item_spacing.x;
             let stop = kit::sheet_button_width(ui, tr_c!("stop button", "Stop"), false);
             let switch = kit::segments_width(
@@ -296,6 +307,10 @@ pub(super) fn show(ui: &mut Ui, host: &mut DojiHost, state: &mut State, output: 
                 {
                     host.stop();
                 }
+            } else if attaching {
+                if kit::sheet_button(&mut right, tr!("Cancel"), false, true).clicked() {
+                    host.cancel_attachments();
+                }
             } else if right
                 .add_enabled_ui(can_send, |ui| {
                     kit::sheet_button(ui, tr!("Send"), false, true)
@@ -307,7 +322,9 @@ pub(super) fn show(ui: &mut Ui, host: &mut DojiHost, state: &mut State, output: 
                 host.send_draft();
                 state.scroll_to_end = true;
             }
-            if !running {
+            if attaching {
+                right.add(kit::loading::LoadingIndicator::new().size(CLIP));
+            } else if !running {
                 let tip = tr!("Attach a text file. Its contents are sent to the model.");
                 if icons::button(
                     &mut right,

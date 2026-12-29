@@ -125,6 +125,32 @@ fn a_request_with_a_faulty_observation_stores_nothing_and_says_which() {
 }
 
 #[test]
+fn only_calendar_milliseconds_can_be_written_or_used_to_replace_history() {
+    let mut api = Api::new();
+    api.register("T", r#"{"kind":"ticks"}"#);
+    let one = format!(r#"{{"symbol":"T","time":{AT},"price":1}}"#);
+    api.call("POST", "/v1/observations", &one).unwrap();
+    for time in [AT * 1_000, AT * 1_000_000, -AT * 1_000, i64::MAX, i64::MIN] {
+        let body = format!(
+            r#"{{"symbol":"T","observations":[{{"time":{AT},"price":2}},{{"time":{time},"price":3}}]}}"#
+        );
+        let error = api.call("POST", "/v1/observations", &body).unwrap_err();
+        assert_eq!((error.status, error.code), (400, "invalid_observation"));
+        assert_eq!(error.details[0].0, 1);
+    }
+    let range = format!("/v1/symbols/T/history?from={AT}&until={}", i64::MAX);
+    assert_eq!(
+        refused(api.call("PUT", &range, r#"{"observations":[]}"#)),
+        (400, "invalid_request")
+    );
+    assert_eq!(api.prices("T"), [(AT, 1.)]);
+
+    let past = format!(r#"{{"symbol":"T","time":-{AT},"price":4}}"#);
+    api.call("POST", "/v1/observations", &past).unwrap();
+    assert_eq!(api.prices("T"), [(-AT, 4.), (AT, 1.)]);
+}
+
+#[test]
 fn history_is_replaced_and_removed_only_where_allowed() {
     let mut api = Api::new();
     api.register("T", r#"{"kind":"ticks"}"#);
@@ -230,6 +256,26 @@ fn published_values_say_when_they_were_known() {
         .read(&SymbolCode::parse("CPI").unwrap(), Range::default())
         .unwrap();
     assert_eq!((held[0].event_ms, held[0].available_ms), (AT, AT + 1000));
+    let bad = format!(
+        r#"{{"symbol":"CPI","time":{AT},"published":{},"value":2}}"#,
+        i64::MAX
+    );
+    assert_eq!(
+        refused(api.call("POST", "/v1/observations", &bad)),
+        (400, "invalid_observation")
+    );
+}
+
+#[test]
+fn a_delay_cannot_move_publication_outside_the_calendar() {
+    let mut api = Api::new();
+    api.register("V", r#"{"kind":"values","fields":["v"],"availability":{"from":"lag","ms":9223372036854775807}}"#);
+    let body = format!(r#"{{"symbol":"V","time":{AT},"value":1}}"#);
+    assert_eq!(
+        refused(api.call("POST", "/v1/observations", &body)),
+        (400, "invalid_observation")
+    );
+    assert!(api.prices("V").is_empty());
 }
 
 #[test]

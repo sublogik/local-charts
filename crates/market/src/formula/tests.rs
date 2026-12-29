@@ -130,6 +130,59 @@ fn a_price_is_the_newest_day_against_the_one_before() {
 }
 
 #[test]
+fn a_tokyo_new_york_spread_quotes_and_fetches_the_same_trading_days() {
+    let rig = Rig::new();
+    let monday = 20_773;
+    rig.legs.answer(
+        "YAHOO:7203.T",
+        Ok((0..5)
+            .map(|i| {
+                let mut day = bar(monday + i, 10.0 + i as f64);
+                day.open_time -= 9 * HOUR;
+                day.close_time -= 9 * HOUR;
+                day
+            })
+            .collect()),
+    );
+    rig.legs.answer(
+        "YAHOO:AAPL",
+        Ok((0..5).map(|i| bar(monday + i, 2.0)).collect()),
+    );
+    let venues = Venues::new(&rig.context());
+    let venue = venues.venue(DataSource::Formula);
+    let id = "YAHOO:7203.T/YAHOO:AAPL";
+    let symbol = VenueSymbol::new(DataSource::Formula, id);
+    let request = CandleRequest::between(
+        &symbol,
+        Timeframe::DAY_1,
+        monday * DAY,
+        (monday + 5) * DAY,
+        5,
+    );
+    let candles = venue.candles().fetch(&request).unwrap();
+    assert_eq!(
+        candles.iter().map(|c| c.close).collect::<Vec<_>>(),
+        [5.0, 5.5, 6.0, 6.5, 7.0]
+    );
+    let quoted = venue
+        .quotes()
+        .unwrap()
+        .fetch_quotes(
+            Market::Spot,
+            &[QuoteRequest::plain(DataSource::Formula, id)],
+        )
+        .unwrap()
+        .outcome;
+    assert_eq!(
+        (
+            quoted.quotes[id].price,
+            quoted.quotes[id].previous_day_price
+        ),
+        (7.0, Some(6.5))
+    );
+}
+
+#[test]
 fn a_market_still_trading_is_paged_back_to_where_a_shut_one_ended() {
     let rig = Rig::new();
     // The share's last day is the third; the coin has traded for longer since than is asked of

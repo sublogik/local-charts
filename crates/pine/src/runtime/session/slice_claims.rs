@@ -32,6 +32,15 @@ pub(crate) struct BarClaims {
 }
 
 impl SliceClaims {
+    pub(super) fn lasting(&self) -> &HashSet<String> {
+        &self.lasting
+    }
+
+    /// Back to the names declared by an earlier bar.
+    pub(super) fn restore_lasting(&mut self, lasting: HashSet<String>) {
+        self.lasting = lasting;
+    }
+
     /// A bar begins, `since` being the last handle its state has given out. A request's bar runs
     /// inside the chart's, on a state of its own: it puts back what this returns when it ends
     /// (`leave_bar`).

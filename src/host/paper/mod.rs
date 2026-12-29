@@ -403,26 +403,13 @@ impl PaperHost {
             return Err(error.clone());
         }
 
-        // Quotes are transient marks. Match the Swift actor: publish all of them in memory, but
-        // rewrite the paper tables only when this quote could evaluate a working order.
-        let is_outdated = self
-            .snapshot()
-            .quotes
-            .get(&quote.instrument_key)
-            .is_some_and(|previous| quote.timestamp < previous.timestamp);
+        // Quotes are transient marks: every one is published in memory, and one that no working
+        // order reacts to is recorded in place. The ledger it leaves alone was checked when it was
+        // loaded or last changed. Copying, checking and comparing the whole history for each such
+        // quote cost more than everything else a tick does.
         let skip: HashSet<u64> = self.elsewhere.keys().copied().collect();
-        let should_persist = !is_outdated
-            && self.snapshot().orders.iter().any(|order| {
-                order.instrument.key == quote.instrument_key
-                    && order.status.is_working()
-                    && !skip.contains(&order.account_id)
-            });
-        if !should_persist {
-            // Nothing can fill: record the mark in place. Cloning the whole history to do that
-            // cost more than everything else a tick does.
-            let _ = self.engine.process_except(quote, &skip);
-            self.last_error = None;
-            return Ok(());
+        if let Some(result) = self.engine.mark_except(&quote, &skip) {
+            return self.report(result);
         }
         let mut candidate = PaperTradingEngine::new(self.engine.snapshot().clone());
         let result = candidate.process_except(quote, &skip);
@@ -430,9 +417,7 @@ impl PaperHost {
             self.last_error = Some(error.clone());
             return Err(error);
         }
-        // A mark that filled, rejected or changed nothing is not worth a rewrite of every table
-        // (80 ms at 5,000 fills): quotes are cleared on load anyway, so only a changed ledger is
-        // saved.
+        // Quotes are cleared on load, so only a changed ledger is saved.
         if !same_ledger(candidate.snapshot(), self.engine.snapshot()) {
             let saved = self
                 .store
@@ -452,17 +437,14 @@ impl PaperHost {
         }
 
         self.engine = candidate;
-        match result {
-            Ok(()) => {
-                self.last_error = None;
-                Ok(())
-            }
-            Err(error) => {
-                let error = PaperHostError::Engine(error);
-                self.last_error = Some(error.clone());
-                Err(error)
-            }
-        }
+        self.report(result)
+    }
+
+    /// Keeps what the engine refused as the last error, or clears it.
+    fn report<T>(&mut self, result: Result<T, PaperTradingError>) -> Result<T, PaperHostError> {
+        let result = result.map_err(PaperHostError::Engine);
+        self.last_error = result.as_ref().err().cloned();
+        result
     }
 
     pub fn close_position(
@@ -615,17 +597,7 @@ impl PaperHost {
         self.unheard_fills += new_fills(self.engine.snapshot(), candidate.snapshot());
         self.engine = candidate;
         self.revision = self.revision.wrapping_add(1);
-        match result {
-            Ok(value) => {
-                self.last_error = None;
-                Ok(value)
-            }
-            Err(error) => {
-                let error = PaperHostError::Engine(error);
-                self.last_error = Some(error.clone());
-                Err(error)
-            }
-        }
+        self.report(result)
     }
 }
 
@@ -644,5 +616,7 @@ pub fn owner_text(elsewhere: &Elsewhere) -> String {
     }
 }
 
+#[cfg(test)]
+mod quote_tests;
 #[cfg(test)]
 mod tests;

@@ -79,12 +79,18 @@ impl FoldPlan {
     /// is asked for as it is. A grid that leaves candles out asks for more, so what is left is
     /// still enough ([`Grid::fetch_slack`]).
     pub fn base_count(self, limit: usize) -> usize {
-        let needed = if self.is_native() {
+        self.session_count(limit)
+            .saturating_mul(self.grid.fetch_slack(self.base))
+    }
+
+    /// [`Self::base_count`] of a source that answers with the session's candles only, so that none
+    /// of them is left out.
+    pub fn session_count(self, limit: usize) -> usize {
+        if self.is_native() || limit == 0 {
             limit
         } else {
-            (limit + 1) * self.per_target()
-        };
-        needed * self.grid.fetch_slack(self.base)
+            limit.saturating_add(1).saturating_mul(self.per_target())
+        }
     }
 
     /// `candles` (ascending, of the base length) as target candles: folded unless the source has the

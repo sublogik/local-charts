@@ -698,6 +698,7 @@ impl LocalChartsApp {
             self.editor_themes.flush(&store);
             self.app_themes.flush(&store);
         }
+        self.alerts.flush(&self.store);
         // A layout with Autosave on is written before the session goes, even mid-debounce.
         let layouts = self.tabs.flush_autosave();
         self.save_window_frame(0);

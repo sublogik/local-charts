@@ -10,6 +10,13 @@ See [iCloud Sync](../icloud-sync.md) and [Tabs and state](tabs-state.md) for fea
   local only); their observations are bulk data in `custom-data.sqlite`
   (`degenview-data-sqlite`, [custom data](../custom-data.md)), versioned by `user_version`.
 - **Schema.** `Store::create_schema` is idempotent. No versioned migrations or legacy readers. Never overwrite a collection with empty data if any row fails to decode.
+- **A write touches the rows it changes.** `store::changed_rows` holds every document write:
+  `replace_documents` compares the stored text and writes only the rows that differ, and
+  `edit_document` (`edit_saved_view` for layouts) edits one without reading the rest. Both still
+  refuse a table with any row this build cannot read. For `saved_view` and `tab` the store remembers
+  that it decoded the rows, and triggers count every change in `document_revision`, so a change by
+  anyone else (sync, another process, raw SQL) or an undone transaction makes the next write decode
+  the whole table again. Edit one layout with `edit_saved_view`, never by rewriting the library.
 - **Derived state.** Decode entries individually with `Store::setting_entries`. Keep user-entered
   data strict. For an unreadable portfolio mark or stale-day entry, request a rebuild from
   its known start or first transaction. For an unreadable map, mark every portfolio with stored
@@ -33,7 +40,10 @@ See [iCloud Sync](../icloud-sync.md) and [Tabs and state](tabs-state.md) for fea
 - **Cross-Mac IDs.** Portfolio and paper-trading IDs use per-Mac counters tagged per database (`sync::record::ids`). Engines must mint IDs below `2^24` (`model::ids::LEGACY_LIMIT`). Persist through `save_portfolio_ledger` / `save_paper_trading` or their hosts. `PaperHost` must never fill another Mac's orders until the user takes ownership.
 - **Per-frame reads.** Use `store::frame_cache` accessors (`ChangeCached` or `ChangeCachedMap`).
   `ChangeStamp` combines `total_changes` and `PRAGMA data_version` to catch all writers,
-  including sync and raw SQL. Reads inside transactions are never cached. A host caches
+  including sync and raw SQL. Reads inside transactions are never cached. Every write rebuilds
+  every value, which suits a setting (microseconds). For a table too dear for that, have the
+  database count its changes (`store::revision`, triggers) and keep the value by that revision
+  plus whatever else it is made from, as `Store::layouts_stamp` does for saved layouts. A host caches
   higher-layer types (e.g. `net.proxy`) with `Store::change_stamp`; the store stays independent.
   Read the uncached form before editing and writing back.
 - **Derived writes.** Only write marks, stale days or rebuilt points for a portfolio still in

@@ -20,6 +20,14 @@ pub struct PaperTradingEngine {
     quote_max_age_ms: i64,
 }
 
+/// What a price does to a working order, when it does something.
+struct Reaction {
+    /// Its stop is reached, which activates its limit.
+    triggers: bool,
+    /// Where it fills, before slippage.
+    fill: Option<(f64, PaperFillPriceSource)>,
+}
+
 /// How old a price may be and still fill an order.
 pub const QUOTE_MAX_AGE_MS: i64 = 30_000;
 
@@ -550,6 +558,58 @@ impl PaperTradingEngine {
         self.process_except(quote, &HashSet::new())
     }
 
+    /// [`Self::process_except`] for a quote that triggers, fills and refuses nothing: records the
+    /// price and answers the same. `None`, with nothing recorded, when a working order reacts to
+    /// it. Most quotes only move the mark, and this never touches the ledger, so its caller needs
+    /// no copy of the history to fall back on.
+    pub fn mark_except(
+        &mut self,
+        quote: &PaperQuote,
+        skip: &HashSet<u64>,
+    ) -> Option<Result<(), PaperTradingError>> {
+        if self.is_outdated(quote) {
+            return Some(Ok(()));
+        }
+        let mut first_error = None;
+        for order in self.waiting_on(&quote.instrument_key, skip) {
+            match self.reaction(order, Some(quote)) {
+                Ok(None) => {}
+                Ok(Some(_)) => return None,
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        self.snapshot
+            .quotes
+            .insert(quote.instrument_key.clone(), quote.clone());
+        Some(first_error.map_or(Ok(()), Err))
+    }
+
+    /// Whether a newer price of the same market came before this one.
+    fn is_outdated(&self, quote: &PaperQuote) -> bool {
+        self.snapshot
+            .quotes
+            .get(&quote.instrument_key)
+            .is_some_and(|previous| quote.timestamp < previous.timestamp)
+    }
+
+    /// The working orders on a market, oldest first, but for the accounts in `skip`.
+    fn waiting_on(&self, key: &str, skip: &HashSet<u64>) -> Vec<&PaperOrder> {
+        let mut waiting: Vec<&PaperOrder> = self
+            .snapshot
+            .orders
+            .iter()
+            .filter(|order| {
+                order.status.is_working()
+                    && order.instrument.key == key
+                    && !skip.contains(&order.account_id)
+            })
+            .collect();
+        waiting.sort_by_key(|order| order.created_at);
+        waiting
+    }
+
     /// Feed a live quote. Only quotes that could have moved an order are persisted. The orders of
     /// the accounts in `skip` are never filled: an account that another Mac runs is only shown
     /// here, so a working order is not filled twice.
@@ -558,27 +618,16 @@ impl PaperTradingEngine {
         quote: PaperQuote,
         skip: &HashSet<u64>,
     ) -> Result<(), PaperTradingError> {
-        if let Some(previous) = self.snapshot.quotes.get(&quote.instrument_key)
-            && quote.timestamp < previous.timestamp
-        {
+        if self.is_outdated(&quote) {
             return Ok(());
         }
         let key = quote.instrument_key.clone();
         self.snapshot.quotes.insert(key.clone(), quote);
-        let ids: Vec<u64> = {
-            let mut working: Vec<&PaperOrder> = self
-                .snapshot
-                .orders
-                .iter()
-                .filter(|order| {
-                    order.instrument.key == key
-                        && order.status.is_working()
-                        && !skip.contains(&order.account_id)
-                })
-                .collect();
-            working.sort_by_key(|order| order.created_at);
-            working.iter().map(|order| order.id).collect()
-        };
+        let ids: Vec<u64> = self
+            .waiting_on(&key, skip)
+            .iter()
+            .map(|order| order.id)
+            .collect();
         // One order's failure must not leave the rest of the quote's orders unevaluated.
         let mut first_error = None;
         for id in ids {
@@ -800,6 +849,58 @@ impl PaperTradingEngine {
 
     // MARK: Execution
 
+    /// What `quote`, the latest of its market, does to `order`; `None` for nothing. The one place
+    /// that decides it, so a quote found to do nothing does nothing when it is processed.
+    fn reaction(
+        &self,
+        order: &PaperOrder,
+        quote: Option<&PaperQuote>,
+    ) -> Result<Option<Reaction>, PaperTradingError> {
+        if !order.status.is_working() {
+            return Ok(None);
+        }
+        // An order stored on terms that no longer hold never fills, retired or not.
+        if !bookable(&self.account(order.account_id)?, &order.instrument) {
+            return Ok(None);
+        }
+        let Some(quote) = quote else {
+            if order.kind == PaperOrderType::Market {
+                return Err(PaperTradingError::NoMarketData);
+            }
+            return Ok(None);
+        };
+        if !quote.is_market_open {
+            return Ok(None);
+        }
+        if now_ms() - quote.timestamp > self.quote_max_age_ms {
+            if order.kind == PaperOrderType::Market {
+                return Err(PaperTradingError::StaleMarketData);
+            }
+            return Ok(None);
+        }
+        let Some((executable, source)) = quote.executable_price(order.side) else {
+            return Ok(None);
+        };
+
+        let mut triggers = false;
+        let price = match order.kind {
+            PaperOrderType::Market => Some(executable),
+            PaperOrderType::Limit => {
+                limit_eligible(order, executable).then(|| better_price(order, executable))
+            }
+            PaperOrderType::Stop => stop_eligible(order, executable).then_some(executable),
+            PaperOrderType::StopLimit => {
+                triggers = !order.stop_triggered && stop_eligible(order, executable);
+                ((order.stop_triggered || triggers) && limit_eligible(order, executable))
+                    .then(|| better_price(order, executable))
+            }
+        };
+        Ok((triggers || price.is_some()).then_some(Reaction {
+            triggers,
+            fill: price.map(|price| (price, source)),
+        }))
+    }
+
     fn evaluate(&mut self, order_id: u64) -> Result<(), PaperTradingError> {
         let Some(mut order) = self
             .snapshot
@@ -810,63 +911,22 @@ impl PaperTradingEngine {
         else {
             return Ok(());
         };
-        if !order.status.is_working() {
-            return Ok(());
-        }
-        // An order stored on terms that no longer hold never fills, retired or not.
-        if !bookable(&self.account(order.account_id)?, &order.instrument) {
-            return Ok(());
-        }
-        let Some(quote) = self.snapshot.quotes.get(&order.instrument.key).cloned() else {
-            if order.kind == PaperOrderType::Market {
-                return Err(PaperTradingError::NoMarketData);
-            }
+        let quote = self.snapshot.quotes.get(&order.instrument.key);
+        let Some(reaction) = self.reaction(&order, quote)? else {
             return Ok(());
         };
-        if !quote.is_market_open {
-            return Ok(());
+        if reaction.triggers {
+            order.stop_triggered = true;
+            order.updated_at = now_ms();
+            self.replace(order.clone());
+            self.event(
+                order.clone(),
+                PaperOrderEventKind::Modified,
+                "Stop triggered; PAPER stop-limit activated".to_owned(),
+                PaperNote::StopTriggered,
+            );
         }
-        if now_ms() - quote.timestamp > self.quote_max_age_ms {
-            if order.kind == PaperOrderType::Market {
-                return Err(PaperTradingError::StaleMarketData);
-            }
-            return Ok(());
-        }
-        let Some((executable, source)) = quote.executable_price(order.side) else {
-            return Ok(());
-        };
-
-        let mut fill_price = None;
-        match order.kind {
-            PaperOrderType::Market => fill_price = Some(executable),
-            PaperOrderType::Limit => {
-                if limit_eligible(&order, executable) {
-                    fill_price = Some(better_price(&order, executable));
-                }
-            }
-            PaperOrderType::Stop => {
-                if stop_eligible(&order, executable) {
-                    fill_price = Some(executable);
-                }
-            }
-            PaperOrderType::StopLimit => {
-                if !order.stop_triggered && stop_eligible(&order, executable) {
-                    order.stop_triggered = true;
-                    order.updated_at = now_ms();
-                    self.replace(order.clone());
-                    self.event(
-                        order.clone(),
-                        PaperOrderEventKind::Modified,
-                        "Stop triggered; PAPER stop-limit activated".to_owned(),
-                        PaperNote::StopTriggered,
-                    );
-                }
-                if order.stop_triggered && limit_eligible(&order, executable) {
-                    fill_price = Some(better_price(&order, executable));
-                }
-            }
-        }
-        let Some(mut price) = fill_price else {
+        let Some((mut price, source)) = reaction.fill else {
             return Ok(());
         };
         let ticks = self

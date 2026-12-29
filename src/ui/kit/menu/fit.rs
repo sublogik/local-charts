@@ -91,6 +91,13 @@ pub fn fitted_menu<R>(
     fitted_menu_rows(ui, response, align, &rows, body)
 }
 
+/// Whether the menu under `response` is open or opens in this frame. For a menu whose rows take
+/// some reading: ask before gathering them.
+pub fn menu_wanted(ui: &Ui, response: &egui::Response) -> bool {
+    response.clicked()
+        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response))
+}
+
 /// `fitted_menu` for rows that carry a shortcut hint: `(label, shortcut)` per row.
 pub fn fitted_menu_rows<R>(
     ui: &Ui,
@@ -100,9 +107,7 @@ pub fn fitted_menu_rows<R>(
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<R> {
     // Menus hang off rows and cards drawn every frame: measure only once one is wanted.
-    let wanted = response.clicked()
-        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(response));
-    if !wanted {
+    if !menu_wanted(ui, response) {
         return None;
     }
     let width = menu_width_for_rows(ui, rows, 0.0);

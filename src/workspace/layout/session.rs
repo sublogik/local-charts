@@ -5,9 +5,10 @@
 use super::autosave::AutosaveState;
 use crate::model::LayoutSnapshot;
 use crate::model::drawings::market::MarketDrawings;
-use crate::store::frame_cache::ChangeStamp;
+use crate::store::chart::saved_view::LayoutsStamp;
 use crate::ui::workspace::layout_prompts::{NamePrompt, PendingLayout};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(in crate::workspace) struct LayoutSession {
@@ -19,8 +20,11 @@ pub(in crate::workspace) struct LayoutSession {
     /// Each chart's own drawings as of the last save or open: what unsaved ones differ from, and
     /// the common ancestor when the stored layout was changed elsewhere (`merge_stored_layout`).
     pub(super) saved_drawings: HashMap<u64, MarketDrawings>,
-    /// The database state when the stored layout was last merged in (`follow_stored_layout`).
-    pub(super) seen_stamp: Option<ChangeStamp>,
+    /// The saved layouts' state when the open one was last merged in (`follow_stored_layout`);
+    /// `None` when it has yet to be, onto what `saved_drawings` holds now.
+    pub(super) seen_stamp: Option<Arc<LayoutsStamp>>,
+    /// Whether the open layout saves edits by itself, as of `seen_stamp`.
+    pub(in crate::workspace) autosave_on: bool,
     pub(super) active_view_id: Option<u64>,
     pub(super) active_view_name: Option<String>,
     /// The name prompt that is open, if any, and the text in it.

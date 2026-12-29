@@ -44,14 +44,15 @@
   the tabs themselves were saved.
 - A tab saves its layout id (`PersistedWorkspace::active_view`). On restore, `Store::saved_view`
   loads just that row once for the name, studies and drawing merge. A deleted or unreadable
-  layout restores as Unnamed. Writes still read the whole collection strictly before replacing it.
+  layout restores as Unnamed. Saving one layout writes its row alone (`Store::edit_saved_view`, see
+  [Storage](storage.md)) and is still refused while any layout cannot be read.
   While a tab holds unsaved edits its row also keeps what
   they started from (`PersistedWorkspace::unsaved`), so a restart keeps them unsaved (a base
   stored before indicators and scripts were compared takes them from the layout's row); the open
   layout's stored drawings are then merged in three ways. Never take the stored layout as that
   base: what it gained while the tab was closed would count as deleted here.
 - The same layout can be open in several tabs. A visible tab merges the stored drawings in after
-  any database write (`follow_stored_layout`) and every save merges first
+  a write to any saved layout (`follow_stored_layout`) and every save merges first
   (`merge_stored_layout`), so no tab writes over drawings it never saw. New drawings that took the
   same id are both kept. Everything else a tab shows stays its own until the layout is opened again,
   so Autosave never writes the tab's whole layout: `model::chart::layout_merge` puts the tab's edits

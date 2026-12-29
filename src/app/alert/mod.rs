@@ -2,12 +2,14 @@
 //! agent does not, the FX rates sheets and alerts are priced with, the Alerts window and the
 //! banner that shows what fired.
 
+#[cfg(test)]
+pub(in crate::app) mod bench;
 mod fx;
 mod local;
 mod registration;
-mod trail;
 #[cfg(test)]
 mod tests;
+mod trail;
 mod window;
 
 pub(super) use fx::SharedFxRates;
@@ -171,12 +173,17 @@ impl AlertCoordinator {
 
         let events = if turn.decision == GuiRuntimeDecision::Foreground && turn.owns_lease {
             let mut host = lock(&self.host);
+            let mut events = if turn.took_lease {
+                host.reload_from_store(&lock(store), now)
+            } else {
+                Vec::new()
+            };
             let runtime_state = if turn.service_state == AlertServiceState::Enabled {
                 AlertServiceState::Disabled
             } else {
                 turn.service_state
             };
-            let events = self.runner.tick(
+            events.extend(self.runner.tick(
                 &mut host,
                 store,
                 quote_book,
@@ -186,7 +193,7 @@ impl AlertCoordinator {
                 self.fx.rates(),
                 runtime_state,
                 now,
-            );
+            ));
             self.activity.sync(host.active_instruments().len());
             events
         } else {
@@ -194,7 +201,12 @@ impl AlertCoordinator {
             self.activity.sync(0);
             self.runner.suspend_quotes(quote_coordinator);
             let store = lock(store);
-            lock(&self.host).reload_from_store(&store, now)
+            let mut host = lock(&self.host);
+            if let Some(lease) = turn.released {
+                host.save_if_dirty(&store);
+                drop(lease);
+            }
+            host.reload_from_store(&store, now)
         };
         // The login item can have delivered events while the GUI was away. Only recent
         // deliveries get a banner; older unseen events still contribute to the bell.
@@ -252,6 +264,14 @@ impl AlertCoordinator {
             self.trails.record(now, watched, |key| {
                 quote_book.get_by_key(key).and_then(|quote| quote.last)
             });
+        }
+    }
+
+    /// Saves what the runtime of this window has not saved yet, before the app goes.
+    pub(super) fn flush(&self, store: &SharedStore) {
+        if self.registration.owns_lease() {
+            let store = lock(store);
+            lock(&self.host).save_if_dirty(&store);
         }
     }
 }

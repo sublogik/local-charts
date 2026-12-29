@@ -1175,6 +1175,21 @@ impl DataSource {
             && self.market_grid(symbol).is_us_session()
     }
 
+    /// Oanda and Twelve Data cut currency and metal candles on UTC, but the markets
+    /// shut on the New York clock. Keep their trading hours separate from their bar stamps.
+    fn trading_grid(self, symbol: &str, session: SessionMode) -> Grid {
+        let (source, name) = self.hours_market(symbol);
+        if source == Self::Oanda || source.is_shutting_twelvedata_market(&name) {
+            if source.is_spot_metal(&name) {
+                Grid::Globex
+            } else {
+                Grid::Forex
+            }
+        } else {
+            source.session_grid(&name, session)
+        }
+    }
+
     /// Whether the market `symbol` names trades at `t_ms` while its chart shows `session`, where
     /// its hours are known: a Yahoo future or currency pair's, and a stock's, whose session is the
     /// chart's (a holiday and the nights and weekends around a session are shut). Any other
@@ -1183,7 +1198,7 @@ impl DataSource {
         if let Some(schedule) = self.schedule(symbol) {
             return schedule.is_open(t_ms);
         }
-        self.session_grid(symbol, session).is_market_open(t_ms)
+        self.trading_grid(symbol, session).is_market_open(t_ms)
     }
 
     /// Where trading stops in the bar of `timeframe` that the market `symbol` names opens at
@@ -1199,7 +1214,7 @@ impl DataSource {
         opened_ms: i64,
         next_ms: i64,
     ) -> i64 {
-        let grid = self.session_grid(symbol, session);
+        let grid = self.trading_grid(symbol, session);
         if grid.is_forex_day() {
             grid.trading_day_end_ms(opened_ms, next_ms)
         } else if grid.is_us_session() {

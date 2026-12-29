@@ -9,7 +9,7 @@
 //!
 //! The panel is shared by every window by construction: the venue's reads are the same in all of them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::time::{Duration, Instant};
 
 use degenview_brokers::{Decimal, OrderId, Side};
@@ -68,13 +68,15 @@ impl BrokerTab {
 /// One list that is read from the broker a page at a time.
 struct Paged<T> {
     items: Vec<T>,
+    ids: HashSet<String>,
     cursor: Option<String>,
+    cursors: HashSet<String>,
     pending: Option<Answer<Page<T>>>,
     loaded: bool,
     error: Option<String>,
     /// What was read may no longer be what the broker has: the first page is read again.
     stale: bool,
-    /// The page in flight is a re-read of the first one, and replaces the list when it arrives.
+    /// The next successful read replaces the list, including a retry after a failed refresh.
     refreshing: bool,
 }
 
@@ -82,7 +84,9 @@ impl<T> Default for Paged<T> {
     fn default() -> Self {
         Self {
             items: Vec::new(),
+            ids: HashSet::new(),
             cursor: None,
+            cursors: HashSet::new(),
             pending: None,
             loaded: false,
             error: None,
@@ -117,30 +121,53 @@ impl<T: Clone> Paged<T> {
         }
     }
 
-    /// Takes a page that arrived.
-    fn poll(&mut self) {
-        let Some(pending) = &mut self.pending else {
-            return;
-        };
-        let Some(answer) = pending.poll().cloned() else {
+    /// Pages can overlap, and an opaque cursor can even lead back to an earlier page.
+    fn poll(&mut self, id: impl Fn(&T) -> &str) {
+        let Some(answer) = self.pending.as_mut().and_then(Answer::poll).cloned() else {
             return;
         };
         self.pending = None;
         self.loaded = true;
-        let refreshing = std::mem::take(&mut self.refreshing);
         match answer {
             Ok(page) => {
-                if refreshing {
+                if std::mem::take(&mut self.refreshing) {
                     self.items.clear();
+                    self.ids.clear();
+                    self.cursors.clear();
                 }
-                self.items.extend(page.items);
-                self.cursor = page.next;
+                self.items.extend(
+                    page.items
+                        .into_iter()
+                        .filter(|row| self.ids.insert(id(row).to_owned())),
+                );
+                self.cursor = page.next.filter(|next| self.cursors.insert(next.clone()));
                 self.error = None;
             }
-            Err(error) => {
-                // A failed re-read keeps what is on screen, and is tried again at the next change.
-                self.error = Some(error);
-            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    fn more(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+        read: Option<impl FnOnce(Option<String>) -> Answer<Page<T>>>,
+    ) {
+        let enabled = self.pending.is_none() && read.is_some();
+        if (!self.loaded || self.cursor.is_some() || self.error.is_some())
+            && kit::sheet_button(ui, label, false, enabled).clicked()
+            && let Some(read) = read
+        {
+            self.error = None;
+            let cursor = if self.refreshing {
+                None
+            } else {
+                self.cursor.clone()
+            };
+            self.pending = Some(read(cursor));
+        }
+        if self.pending.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(120));
         }
     }
 }
@@ -237,7 +264,6 @@ pub fn dialogs_only(
         state.cancel_ask = None;
         return;
     }
-    poll_flights(state);
     dialogs(ctx, state, backend);
 }
 
@@ -247,9 +273,18 @@ impl BrokerPanelState {
         self.edit.is_some() || self.cancel_ask.is_some()
     }
 
-    /// The message the panel last showed, if it is still fresh: what a closed panel cannot show.
-    pub fn take_notice(&mut self) -> Option<(String, bool)> {
+    /// A chart can ask for a cancel without opening any dialog. Keep collecting the answers
+    /// even if the broker has since disconnected. The tab shows the message in place of the panel.
+    pub fn poll_closed(&mut self, ctx: &egui::Context) -> Option<(String, bool)> {
+        poll_flights(self);
+        self.wake_if_pending(ctx);
         self.notice.take().map(|(text, error, _)| (text, error))
+    }
+
+    fn wake_if_pending(&self, ctx: &egui::Context) {
+        if !self.flights.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(120));
+        }
     }
 
     /// Closes the edit sheet: a replay started, and no order may be changed from one.
@@ -387,6 +422,10 @@ pub fn ui(
     header(ui, state, bar, backend, &rows, &mut actions);
     kit::panel_divider(ui);
 
+    poll_flights(state);
+    if let Some((text, error, _)) = &state.notice {
+        note(ui, text, *error);
+    }
     let connection = backend.state();
     if connection == BackendState::NotConnected
         || (connection == BackendState::Connecting && backend.account().is_none())
@@ -396,6 +435,7 @@ pub fn ui(
         } else {
             tr!("Connect this broker in Settings ▸ Brokers to trade here.")
         };
+        state.wake_if_pending(ui.ctx());
         if empty_with_settings(ui, message) {
             actions.push(PanelEvent::OpenSettings);
         }
@@ -405,14 +445,6 @@ pub fn ui(
     for note_line in backend.notes() {
         note(ui, &note_line.text, note_line.error);
     }
-    if let Some((text, error, at)) = &state.notice {
-        if at.elapsed() < Duration::from_secs(12) {
-            note(ui, text, *error);
-        } else {
-            state.notice = None;
-        }
-    }
-    poll_flights(state);
     stats_strip::show(ui, stats);
     kit::panel_divider(ui);
 
@@ -421,7 +453,12 @@ pub fn ui(
     match state.tab {
         BrokerTab::Orders => orders_tab(ui, state, commands, &rows, context),
         BrokerTab::History => history_tab(ui, state, commands),
-        BrokerTab::Fills => fills_tab(ui, state, commands, backend.recent_fills()),
+        BrokerTab::Fills => fills_tab(
+            ui,
+            state,
+            commands.map(|c| move |cursor| c.fills(cursor)),
+            backend.recent_fills(),
+        ),
         BrokerTab::Balances => balances_tab(ui, backend),
     }
     // The tables leave room for the orders footer, which only the Orders tab draws. Whatever is
@@ -434,6 +471,7 @@ pub fn ui(
     }
 
     dialogs_with(ui.ctx(), state, commands, &rows);
+    state.wake_if_pending(ui.ctx());
     actions
 }
 
@@ -507,8 +545,16 @@ fn header(
 }
 
 fn poll_flights(state: &mut BrokerPanelState) {
-    let mut done = Vec::new();
-    for (index, flight) in state.flights.iter_mut().enumerate() {
+    if state
+        .notice
+        .as_ref()
+        .is_some_and(|(_, _, at)| at.elapsed() >= Duration::from_secs(12))
+    {
+        state.notice = None;
+    }
+    let mut errors = Vec::new();
+    let mut success = None;
+    state.flights.retain_mut(|flight| {
         let said = match flight {
             Flight::Cancel(task) => task
                 .poll()
@@ -519,17 +565,18 @@ fn poll_flights(state: &mut BrokerPanelState) {
                     .map(|()| (tr!("The order was found and is placed.").to_owned(), false))
             }),
         };
-        if let Some(said) = said {
-            done.push((index, said));
-        }
-    }
-    for (index, said) in done.into_iter().rev() {
-        state.flights.remove(index);
         match said {
-            Ok((text, error)) if !text.is_empty() => state.say(text, error),
-            Err(error) => state.say(error, true),
-            Ok(_) => {}
+            None => return true,
+            Some(Err(text) | Ok((text, true))) => errors.push(text),
+            Some(Ok((text, false))) if !text.is_empty() => success = Some(text),
+            Some(Ok(_)) => {}
         }
+        false
+    });
+    if !errors.is_empty() {
+        state.say(crate::i18n::join_sentences(&errors), true);
+    } else if let Some(text) = success {
+        state.say(text, false);
     }
 }
 
@@ -663,7 +710,7 @@ fn history_tab(
     state: &mut BrokerPanelState,
     commands: Option<&dyn BrokerCommands>,
 ) {
-    state.history.poll();
+    state.history.poll(|row| &row.id);
     let before = state.history_choice;
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(12, 4))
@@ -695,14 +742,21 @@ fn history_tab(
     {
         state.history.pending = Some(commands.history(state.history_choice, None));
     }
-    if state.history.pending.is_some() {
-        ui.ctx().request_repaint_after(Duration::from_millis(120));
-    }
-    if let Some(error) = &state.history.error {
+    let choice = state.history_choice;
+    history_table(ui, &state.history);
+    state.history.more(
+        ui,
+        tr!("Load more"),
+        commands.map(|c| move |cursor| c.history(choice, cursor)),
+    );
+}
+
+fn history_table(ui: &mut egui::Ui, history: &Paged<OrderRow>) {
+    if let Some(error) = &history.error {
         note(ui, error, true);
     }
-    if state.history.items.is_empty() {
-        if state.history.pending.is_some() {
+    if history.items.is_empty() {
+        if history.pending.is_some() {
             empty(
                 ui,
                 Icon::List,
@@ -719,8 +773,8 @@ fn history_tab(
         }
         return;
     }
-    let cols = history_columns(ui, &state.history.items);
-    let items = &state.history.items;
+    let cols = history_columns(ui, &history.items);
+    let items = &history.items;
     grid::show(
         ui,
         "broker-history",
@@ -756,14 +810,6 @@ fn history_tab(
             }
         },
     );
-    let more = state.history.cursor.is_some();
-    if more
-        && kit::sheet_button(ui, tr!("Load more"), false, state.history.pending.is_none()).clicked()
-        && let Some(commands) = commands
-    {
-        let cursor = state.history.cursor.clone();
-        state.history.pending = Some(commands.history(state.history_choice, cursor));
-    }
 }
 
 /// The History table's columns. Side and Status hold a tag and a badge, so they are as wide as those
@@ -802,13 +848,32 @@ fn fills_columns(ui: &egui::Ui) -> [Col; 7] {
 fn fills_tab(
     ui: &mut egui::Ui,
     state: &mut BrokerPanelState,
-    commands: Option<&dyn BrokerCommands>,
+    read: Option<impl FnOnce(Option<String>) -> Answer<Page<FillRow>>>,
     recent: Vec<FillRow>,
 ) {
-    state.fills_more.poll();
-    let mut all: Vec<&FillRow> = recent.iter().chain(state.fills_more.items.iter()).collect();
+    let pages = &mut state.fills_more;
+    pages.poll(|row| &row.id);
+    if let Some(error) = &pages.error {
+        note(ui, error, true);
+    }
+    // Keep the live version when the same execution is also on a history page.
+    let mut seen = HashSet::new();
+    let mut all: Vec<_> = recent
+        .iter()
+        .filter(|fill| seen.insert(fill.id.as_str()))
+        .collect();
+    all.extend(
+        pages
+            .items
+            .iter()
+            .filter(|fill| !seen.contains(fill.id.as_str())),
+    );
     all.sort_by_key(|fill| std::cmp::Reverse(fill.time_ms));
-    all.dedup_by(|a, b| a.id == b.id);
+    fills_table(ui, &all);
+    pages.more(ui, tr!("Load older fills"), read);
+}
+
+fn fills_table(ui: &mut egui::Ui, all: &[&FillRow]) {
     if all.is_empty() {
         empty(
             ui,
@@ -833,18 +898,6 @@ fn fills_tab(
             _ => grid::figure(ui, &short_id(&fill.order), weak),
         }
     });
-    if kit::sheet_button(
-        ui,
-        tr!("Load older fills"),
-        false,
-        state.fills_more.pending.is_none(),
-    )
-    .clicked()
-        && let Some(commands) = commands
-    {
-        let cursor = state.fills_more.cursor.clone();
-        state.fills_more.pending = Some(commands.fills(cursor));
-    }
 }
 
 fn short_id(id: &str) -> String {
@@ -1168,12 +1221,42 @@ fn draw_form(ctx: &egui::Context, session: &mut EditSession, form: &EditForm) ->
 }
 
 #[cfg(test)]
+mod paging_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn ids_are_short() {
         assert_eq!(short_id("abcdefghijkl"), "abcdefgh");
+    }
+
+    impl BrokerPanelState {
+        pub(crate) fn pending_cancel(&mut self, task: Answer<CancelReport>) {
+            self.flights.push(Flight::Cancel(task));
+        }
+    }
+
+    #[test]
+    fn a_success_in_the_same_frame_cannot_hide_a_rejection() {
+        let mut state = BrokerPanelState::default();
+        state
+            .flights
+            .push(Flight::Cancel(Answer::ready(Ok(CancelReport {
+                text: "Cancelled".into(),
+                error: false,
+            }))));
+        state
+            .flights
+            .push(Flight::Cancel(Answer::ready(Err("Already filled".into()))));
+        let ctx = egui::Context::default();
+        assert_eq!(
+            state.poll_closed(&ctx),
+            Some(("Already filled".into(), true))
+        );
+        assert!(state.flights.is_empty());
+        assert!(state.poll_closed(&ctx).is_none());
     }
 
     /// The Side and Status columns of History and Fills hold a tag and a badge: in a language whose

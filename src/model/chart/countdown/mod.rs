@@ -55,6 +55,8 @@ pub struct CountdownInput<'a> {
     /// The newest candle of the market, which is the forming bar while the market is live.
     pub newest: Option<&'a Kline>,
     pub now_ms: i64,
+    /// The delay shown for this feed, including one specific to the connected account.
+    pub delay: Option<Duration>,
     /// Milliseconds since data last arrived (a refresh or the live feed); `None` while none has,
     /// as on a first load.
     pub data_age_ms: Option<i64>,
@@ -87,9 +89,14 @@ impl Countdown {
         }
         // A late market is still filling the bar it traded that long ago, so its hours and the
         // close of its bar are read at the time its data has reached.
-        let market_ms = input
-            .source
-            .data_time_ms(input.symbol, input.session, input.now_ms);
+        let market_ms = match input.delay {
+            Some(delay) => input
+                .now_ms
+                .checked_sub(i64::try_from(delay.as_millis()).ok()?)?,
+            None => input
+                .source
+                .data_time_ms(input.symbol, input.session, input.now_ms),
+        };
         // A market that is shut has no bar forming, whatever its last answer says.
         if !input
             .source
@@ -101,10 +108,15 @@ impl Countdown {
         let newest = input.newest?;
         // A clock set back makes the last answer look as if it came from the future: as far from
         // now as it is out, it is not to be trusted either way.
-        if input.data_age_ms?.abs() > input.refresh_ms * STALE_AFTER_REFRESHES {
+        if input.data_age_ms?.checked_abs()?
+            > input.refresh_ms.checked_mul(STALE_AFTER_REFRESHES)?
+        {
             return None;
         }
         let candle_ms = grid.candle_time_ms(market_ms);
+        if newest.open_time > candle_ms {
+            return None;
+        }
         let next_ms = grid.next_bucket_start_ms(input.timeframe, candle_ms);
         // While the newest candle is the forming bar its own close must be where the grid puts
         // it; once the bar has rolled over, the candle is behind and only the clock speaks.
@@ -112,10 +124,12 @@ impl Countdown {
         let forming = opened == newest.open_time;
         // A repeated IBKR history response can be fresh even if its last
         // candle is from a prior interval. Do not time a missing bar.
-        if !forming && input.source.is_continuous_future(input.symbol) {
+        if !forming && input.source == DataSource::Ibkr {
             return None;
         }
-        if forming && (newest.close_time + 1 - next_ms).abs() > CLOSE_TOLERANCE_MS {
+        if forming
+            && newest.close_time.checked_add(1)?.abs_diff(next_ms) > CLOSE_TOLERANCE_MS as u64
+        {
             return None;
         }
         // A bar stops trading where its market shuts, which is not always where the next bucket

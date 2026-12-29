@@ -6,6 +6,8 @@ use super::{ChartWorkspace, WorkspaceAction};
 use crate::host::tradingview::Start;
 use crate::i18n::tr;
 use crate::model::ChartType;
+use crate::store::SharedStore;
+use crate::store::chart::saved_view::LayoutIndex;
 use crate::store::timeframe_picker::TimeframeEdit;
 use crate::ui::chart::settings::ChartSettingsState;
 use crate::ui::workspace::grid::menu::{GridMenu, Linking};
@@ -14,6 +16,33 @@ use crate::ui::workspace::quick_access::Tool;
 use crate::ui::workspace::toolbar::{self, ToolbarAction};
 use eframe::egui;
 use local_charts_market_core::{DataSource, InstrumentId, Listing};
+use std::cell::OnceCell;
+use std::sync::Arc;
+
+/// The saved layouts' names, read when the layout menu first asks for them.
+struct SavedLayouts {
+    store: SharedStore,
+    index: OnceCell<Arc<LayoutIndex>>,
+}
+
+impl SavedLayouts {
+    fn new(store: SharedStore) -> Self {
+        Self {
+            store,
+            index: OnceCell::new(),
+        }
+    }
+}
+
+impl AsRef<[(u64, String)]> for SavedLayouts {
+    fn as_ref(&self) -> &[(u64, String)] {
+        let read = || match self.store.lock() {
+            Ok(store) => store.layout_index(),
+            Err(_) => Default::default(),
+        };
+        &self.index.get_or_init(read).layouts
+    }
+}
 
 impl ChartWorkspace {
     pub(super) fn show_toolbar(
@@ -23,7 +52,6 @@ impl ChartWorkspace {
     ) -> Vec<WorkspaceAction> {
         let mut actions = Vec::new();
         let active_view_id = self.layout.active_view_id();
-        let layout_index = self.layout_index();
         let mut save_clicked = false;
         let mut new_clicked = false;
         let mut copy_clicked = false;
@@ -31,10 +59,10 @@ impl ChartWorkspace {
         let mut autosave_toggled = false;
         let mut open_id: Option<u64> = None;
         let mut delete_id: Option<u64> = None;
-        let layouts = &layout_index.layouts;
+        let layouts = SavedLayouts::new(self.store.clone());
         let dirty = self.is_dirty();
-        let autosave_on = active_view_id.is_some_and(|id| layout_index.autosave.contains(&id));
         self.follow_stored_layout();
+        let autosave_on = active_view_id.is_some() && self.layout.autosave_on;
         self.follow_shared_drawings();
         self.tick_autosave(ctx, dirty, autosave_on);
         let symbol = self
@@ -77,7 +105,7 @@ impl ChartWorkspace {
                 on: autosave_on,
                 failed: self.layout.autosave_failed(),
             },
-            layouts,
+            layouts: &layouts,
             active_layout: active_view_id,
             watchlist_visible: self.watchlist_pane.is_visible(),
             market_flow_visible: self.market_flow.is_visible(),
@@ -269,9 +297,54 @@ impl ChartWorkspace {
 }
 
 #[cfg(test)]
+impl ChartWorkspace {
+    /// The toolbar as a window draws it, for a benchmark outside this module.
+    pub(crate) fn draw_toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let _ = self.show_toolbar(ui, ctx);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::test_support::{chart_with_drawings, empty_workspace};
     use crate::model::ChartType;
+
+    /// Reading every layout took most of the first frame after a launch, for a menu not open.
+    #[test]
+    fn the_toolbar_reads_the_layout_library_only_for_its_open_menu() {
+        let mut workspace = empty_workspace(1);
+        chart_with_drawings(&mut workspace, "BTCUSDT", &[1]);
+        assert!(workspace.save_named("Open".to_owned(), Some(true)));
+        let mut size = 0;
+        {
+            let store = workspace.store.lock().unwrap();
+            let mut views = store.saved_views();
+            for id in 1..=30 {
+                let mut view = views[0].clone();
+                (view.id, view.name) = (id, format!("Layout {id}"));
+                size = serde_json::to_string(&view).unwrap().len() as u64;
+                views.push(view);
+            }
+            store.replace_saved_views(&views).unwrap();
+        }
+        let ctx = egui::Context::default();
+        let read = |workspace: &mut super::ChartWorkspace| {
+            let sql = workspace.store.lock().unwrap().count_sql();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                workspace.draw_toolbar(ui, &ctx);
+            });
+            output.textures_delta.clear();
+            workspace.store.lock().unwrap().stop_counting(sql).read
+        };
+
+        let closed = read(&mut workspace);
+        assert!(closed < size * 3, "{closed} bytes for layouts of {size}");
+        assert!(workspace.layout.autosave_on, "the open layout's own switch");
+
+        workspace.layout_key = true;
+        let open = read(&mut workspace);
+        assert!(open > size * 30, "{open} bytes for layouts of {size}");
+    }
 
     #[test]
     fn the_toolbar_chart_type_changes_the_focused_chart_alone() {

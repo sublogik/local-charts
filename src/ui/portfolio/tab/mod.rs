@@ -8,16 +8,18 @@ mod unpriced_memo;
 
 use crate::clock::now_ms;
 use crate::host::portfolio::import_flow::{self, PortfolioImportFlow};
+use crate::host::portfolio::valuation::ValuationMemo;
 use crate::host::portfolio::{PortfolioHost, PortfolioHostError, local_offset};
 use crate::i18n::{tr, tr_n};
 use crate::model::portfolio;
-use crate::model::portfolio::accounting::{holdings_and_closed, net_contributions};
 use crate::model::portfolio::format::{PORTFOLIO_CURRENCIES, PortfolioValueFormatter};
 use crate::model::portfolio::gaps::unpriced_assets;
+use crate::model::portfolio::ledger::PortfolioLedger;
 use crate::model::portfolio::statistics::PortfolioHistoryRange;
 use crate::model::portfolio::{
-    PortfolioAsset, PortfolioCurrency, PortfolioHoldingsSort, PortfolioLedgerSnapshot,
-    PortfolioSnapshot, PortfolioSource, PortfolioTransaction, PortfolioTransactionType,
+    PortfolioAsset, PortfolioCurrency, PortfolioError, PortfolioHoldingsSort,
+    PortfolioLedgerSnapshot, PortfolioSnapshot, PortfolioSource, PortfolioTransaction,
+    PortfolioTransactionType,
 };
 use crate::model::watchlist::{WatchlistInstrument, new_id};
 use crate::service::portfolio::asset_auto_mapper::asset_from_search_result;
@@ -47,6 +49,7 @@ use crate::ui::portfolio::transactions::{
 use crate::ui::theme;
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum PortfolioSection {
@@ -118,6 +121,7 @@ pub struct PortfolioTab {
     overview: OverviewState,
     intraday: IntradayFeed,
     unpriced: unpriced_memo::UnpricedMemo,
+    valuation: ValuationMemo,
     holdings: HoldingsState,
     /// Consumed by the tab window after the ledger lock is released.
     open_chart: Option<WatchlistInstrument>,
@@ -154,6 +158,7 @@ impl PortfolioTab {
             overview: OverviewState::default(),
             intraday: IntradayFeed::default(),
             unpriced: unpriced_memo::UnpricedMemo::default(),
+            valuation: ValuationMemo::default(),
             holdings: HoldingsState::default(),
             open_chart: None,
             transactions: TransactionsState::default(),
@@ -184,7 +189,10 @@ impl PortfolioTab {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, host: &mut PortfolioHost) {
         let ctx = ui.ctx().clone();
-        let snapshot = host.snapshot().clone();
+        // Together: drawing the page can publish another ledger, and what is kept for a revision must
+        // come from the ledger of that revision.
+        let (ledger, revision) = (host.ledger(), host.revision());
+        let snapshot = ledger.snapshot();
         let selected = snapshot.selected_portfolio_id;
         if !self.prefs_loaded {
             self.privacy = host.privacy_mode();
@@ -194,7 +202,7 @@ impl PortfolioTab {
             self.reporting_currency = host.reporting_currency_for(selected);
             self.loaded_selection = Some(selected);
         }
-        let scope = portfolio_scope(&snapshot);
+        let scope = portfolio_scope(snapshot);
         let has_transactions = snapshot
             .transactions
             .iter()
@@ -206,15 +214,15 @@ impl PortfolioTab {
         // With no portfolios at all the pickers, currency, privacy and import menus have nothing
         // to act on: the page is one call to action. (Everything archived keeps the header, its
         // picker is the way back to an archived portfolio.)
-        if shows_header(&snapshot) {
+        if shows_header(snapshot) {
             egui::Panel::top(egui::Id::unique(("portfolio-header", self.id)))
                 .exact_size(kit::bar::HEIGHT)
                 .frame(egui::Frame::new().fill(theme::chrome()))
-                .show(ui, |ui| self.show_bar(ui, host, &snapshot));
+                .show(ui, |ui| self.show_bar(ui, host, snapshot));
         }
 
         // With nothing in scope there is nothing to section: the page is one call to action.
-        if has_portfolio_scope(&snapshot) {
+        if has_portfolio_scope(snapshot) {
             egui::Panel::top(egui::Id::unique(("portfolio-sections", self.id)))
                 .exact_size(64.0)
                 .frame(
@@ -283,18 +291,18 @@ impl PortfolioTab {
                                         tr!("From CoinMarketCap…"),
                                     ) {
                                         self.import
-                                            .begin_import_cmc(&ctx, cmc_destination(&snapshot));
+                                            .begin_import_cmc(&ctx, cmc_destination(snapshot));
                                     }
                                 },
                             );
                         });
                         // No holdings means no quotes yet: the editor opens without a market price.
                         if let Some(asset) = self.new_asset.take() {
-                            self.open_new_editor(asset, &snapshot, selected, &HashMap::new());
+                            self.open_new_editor(asset, snapshot, selected, &HashMap::new());
                         }
                         return;
                     }
-                    self.show_content(ui, host, &snapshot, selected);
+                    self.show_content(ui, host, &ledger, revision, selected);
                 });
             });
 
@@ -306,14 +314,16 @@ impl PortfolioTab {
         &mut self,
         ui: &mut egui::Ui,
         host: &mut PortfolioHost,
-        snapshot: &PortfolioLedgerSnapshot,
+        ledger: &Arc<PortfolioLedger>,
+        revision: u64,
         selected: Option<u64>,
     ) {
+        let snapshot = ledger.snapshot();
         let portfolio_ids: HashSet<u64> = portfolio_scope(snapshot);
         let now_ms = now_ms();
         self.quote_feed.update(
             self.id,
-            snapshot,
+            ledger,
             &portfolio_ids,
             self.reporting_currency,
             true,
@@ -333,30 +343,21 @@ impl PortfolioTab {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(400));
         }
-        let transactions: Vec<PortfolioTransaction> = projected.map_or_else(
-            || {
-                snapshot
-                    .transactions
-                    .iter()
-                    .filter(|transaction| portfolio_ids.contains(&transaction.portfolio_id))
-                    .cloned()
-                    .collect()
-            },
-            |projection| projection.transactions.clone(),
-        );
-        let quotes = projected.map_or_else(HashMap::new, |projection| projection.quotes.clone());
+        let no_quotes = HashMap::new();
+        let quotes = projected.map_or(&no_quotes, |projection| &projection.quotes);
         if let Some(asset) = self.new_asset.take() {
-            self.open_new_editor(asset, snapshot, selected, &quotes);
+            self.open_new_editor(asset, snapshot, selected, quotes);
         }
+        let valuation = self
+            .valuation
+            .get(ledger, projected, &portfolio_ids, now_ms);
+        let transactions = valuation.transactions();
+        let holding_values = valuation.holdings.as_slice();
         // A ledger that cannot be replayed is not an empty portfolio: say so, and leave the
         // Transactions page usable so it can be fixed.
-        let (holding_values, closed_positions, ledger_error) =
-            match holdings_and_closed(&transactions, &portfolio_ids, None, &quotes, now_ms) {
-                Ok((held, closed)) => (held, closed, None),
-                Err(error) => (Vec::new(), Vec::new(), Some(error.message())),
-            };
-        let daily_history: Vec<PortfolioSnapshot> =
-            projected.map_or_else(Vec::new, |projection| projection.history.clone());
+        let ledger_error = valuation.error().map(PortfolioError::message);
+        let history: &[PortfolioSnapshot] =
+            projected.map_or(&[], |projection| projection.history.as_slice());
         // The 1D range replays the last day at 30-minute spacing when it can; otherwise (and for
         // every other tab) the daily history stands.
         let intraday = if self.section == PortfolioSection::Overview
@@ -371,27 +372,26 @@ impl PortfolioTab {
                     .map(|portfolio| (portfolio.id, portfolio.base_currency))
                     .collect(),
                 reporting_currency: self.reporting_currency,
-                transactions: transactions.clone(),
+                transactions: Arc::clone(transactions),
             };
             self.intraday
                 .points(ui.ctx(), &request, &self.quote_feed.fx_rates(), now_ms)
         } else {
-            Vec::new()
+            Arc::default()
         };
         let overview_history = if intraday.is_empty() {
-            &daily_history
+            history
         } else {
-            &intraday
+            intraday.as_slice()
         };
-        let history = &daily_history;
-        let unpriced = self.unpriced.assets(host.revision(), &portfolio_ids, || {
-            unpriced_assets(snapshot, &portfolio_ids, &holding_values)
+        let unpriced = self.unpriced.assets(revision, &portfolio_ids, || {
+            unpriced_assets(snapshot, &portfolio_ids, holding_values)
         });
         if let Some(export) = self.pending_export.take() {
             let (text, name) = match export {
                 PendingExport::Holdings => (
                     portfolio::csv::export_holdings(
-                        &holding_values,
+                        holding_values,
                         selected
                             .and_then(|id| {
                                 snapshot
@@ -419,12 +419,7 @@ impl PortfolioTab {
         });
         let formatter = PortfolioValueFormatter::new(self.reporting_currency, self.privacy);
         let subtitle = crate::ui::portfolio::transactions::asset_subtitle;
-        let net_contributions = net_contributions(&transactions, &portfolio_ids, None);
-        let total_value: f64 = holding_values
-            .iter()
-            .filter_map(|holding| holding.current_value)
-            .sum();
-        let market_value_caption = market_value_caption(&quote_state, &holding_values);
+        let market_value_caption = market_value_caption(&quote_state, holding_values);
 
         let blocked = ledger_error
             .as_deref()
@@ -447,15 +442,15 @@ impl PortfolioTab {
                         &OverviewInput {
                             portfolio_name: selected_portfolio
                                 .map(|portfolio| portfolio.name.as_str()),
-                            holdings: &holding_values,
+                            holdings: holding_values,
                             history: overview_history,
                             unpriced: if intraday.is_empty() { unpriced } else { &[] },
-                            total_value,
-                            net_contributions,
+                            total_value: valuation.total_value,
+                            net_contributions: valuation.net_contributions(),
                             formatter,
                             subtitle: &subtitle,
                             market_value_caption: &market_value_caption,
-                            price_status: price_status(&quote_state, &holding_values),
+                            price_status: price_status(&quote_state, holding_values),
                             is_loading_initial: projected.is_none(),
                             is_loading_history: host.is_rebuilding_history(&portfolio_ids),
                             now_ms,
@@ -483,7 +478,7 @@ impl PortfolioTab {
                         ui,
                         &mut self.holdings,
                         &HoldingsInput {
-                            holdings: &holding_values,
+                            holdings: holding_values,
                             saved_sort,
                             formatter,
                             is_loading: projected.is_none(),
@@ -531,7 +526,7 @@ impl PortfolioTab {
                         ui,
                         &mut self.transactions,
                         &TransactionsInput {
-                            ledger: &transactions,
+                            ledger: transactions,
                             projection: &projection,
                             subtitle: &subtitle,
                             formatter,
@@ -544,10 +539,10 @@ impl PortfolioTab {
                                 self.pending_delete_transaction = Some(id)
                             }
                             TransactionAction::Edit(id) => {
-                                self.open_editor(EditorMode::Edit, id, snapshot, &quotes)
+                                self.open_editor(EditorMode::Edit, id, snapshot, quotes)
                             }
                             TransactionAction::Duplicate(id) => {
-                                self.open_editor(EditorMode::Duplicate, id, snapshot, &quotes)
+                                self.open_editor(EditorMode::Duplicate, id, snapshot, quotes)
                             }
                             TransactionAction::Add => self.picker = Some(add_transaction_picker()),
                         }
@@ -556,11 +551,11 @@ impl PortfolioTab {
                 PortfolioSection::Statistics => statistics::show_statistics(
                     ui,
                     &StatisticsInput {
-                        holdings: &holding_values,
-                        closed: &closed_positions,
+                        holdings: holding_values,
+                        closed: valuation.closed(),
                         history,
                         unpriced,
-                        transactions: &transactions,
+                        transactions,
                         formatter,
                         now_ms,
                         utc_offset_secs: local_offset(),
@@ -609,10 +604,10 @@ impl PortfolioTab {
             for action in actions {
                 match action {
                     AssetDetailAction::Edit(id) => {
-                        self.open_editor(EditorMode::Edit, id, snapshot, &quotes)
+                        self.open_editor(EditorMode::Edit, id, snapshot, quotes)
                     }
                     AssetDetailAction::Duplicate(id) => {
-                        self.open_editor(EditorMode::Duplicate, id, snapshot, &quotes)
+                        self.open_editor(EditorMode::Duplicate, id, snapshot, quotes)
                     }
                     AssetDetailAction::Delete(id) => self.pending_delete_transaction = Some(id),
                     AssetDetailAction::Close => self.detail_key = None,
@@ -723,7 +718,8 @@ impl PortfolioTab {
         }
 
         if self.manage.is_some() {
-            let snapshot = host.snapshot().clone();
+            let ledger = host.ledger();
+            let snapshot = ledger.snapshot();
             let rows: Vec<ManageRow<'_>> = snapshot
                 .portfolios
                 .iter()
@@ -1081,5 +1077,7 @@ fn portfolio_sections(ui: &mut egui::Ui, selected: &mut PortfolioSection, id: u6
     );
 }
 
+#[cfg(test)]
+mod bench;
 #[cfg(test)]
 mod tests;

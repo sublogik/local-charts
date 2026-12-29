@@ -1,9 +1,11 @@
-//! Paper-trading storage. `PaperTradingEngine` persists whole snapshots, so each save replaces
-//! the paper tables in one transaction. Ported from `AppDatabase+PaperTrading.swift`.
+//! Paper-trading storage. `PaperTradingEngine` persists whole snapshots, so each save makes the
+//! paper tables equal to one, in one transaction, and writes only the rows that differ. Ported
+//! from `AppDatabase+PaperTrading.swift`.
 
 use crate::model::paper::{PaperAccount, PaperTradingSnapshot};
 use crate::store::{Document, Store};
 use rusqlite::params;
+use rusqlite::types::ValueRef;
 use serde::Serialize;
 
 const KEY_SELECTED_ACCOUNT: &str = "paper.selectedAccountID";
@@ -64,20 +66,52 @@ impl Store {
         })
     }
 
-    /// Replaces one account-scoped collection, kept in engine order via the rowid.
+    /// Makes `items` the rows of one account-scoped collection, kept in engine order via the
+    /// rowid. The history only grows at its end, so the stored rows are compared in place and an
+    /// order costs the few rows it adds or changes, not the whole history again.
     fn replace_paper_rows<T: Serialize>(
         &self,
         table: &str,
         items: &[T],
         account_id: impl Fn(&T) -> u64,
     ) -> rusqlite::Result<()> {
-        self.connection
-            .execute(&format!("DELETE FROM {table}"), [])?;
-        let mut statement = self.connection.prepare(&format!(
+        let mut wanted = items.iter();
+        let mut changed = Vec::new();
+        let mut surplus: Option<i64> = None;
+        {
+            let mut statement = self.connection.prepare(&format!(
+                "SELECT rowid, account_id, payload FROM {table} ORDER BY rowid"
+            ))?;
+            let mut stored = statement.query([])?;
+            while let Some(row) = stored.next()? {
+                let rowid: i64 = row.get(0)?;
+                let Some(item) = wanted.next() else {
+                    surplus = Some(rowid);
+                    break;
+                };
+                let (account, payload) = (account_id(item).to_string(), json(item)?);
+                if row.get_ref(1)? != ValueRef::Text(account.as_bytes())
+                    || row.get_ref(2)? != ValueRef::Text(payload.as_bytes())
+                {
+                    changed.push((rowid, account, payload));
+                }
+            }
+        }
+        if let Some(first) = surplus {
+            self.connection
+                .execute(&format!("DELETE FROM {table} WHERE rowid >= ?1"), [first])?;
+        }
+        let mut update = self.connection.prepare(&format!(
+            "UPDATE {table} SET account_id = ?2, payload = ?3 WHERE rowid = ?1"
+        ))?;
+        for (rowid, account, payload) in changed {
+            update.execute(params![rowid, account, payload])?;
+        }
+        let mut insert = self.connection.prepare(&format!(
             "INSERT INTO {table} (account_id, payload) VALUES (?1, ?2)"
         ))?;
-        for item in items {
-            statement.execute(params![account_id(item).to_string(), json(item)?])?;
+        for item in wanted {
+            insert.execute(params![account_id(item).to_string(), json(item)?])?;
         }
         Ok(())
     }
@@ -354,6 +388,194 @@ mod tests {
         let (snapshot, _) = traded(&["Paper"]);
         store.save_paper_trading(&snapshot).unwrap();
         assert!(outbox_ids(&store).is_empty());
+    }
+
+    /// What a save did when it deleted and inserted every row.
+    fn save_by_rewriting(store: &Store, snapshot: &PaperTradingSnapshot) -> rusqlite::Result<()> {
+        store.in_transaction(|| {
+            for table in OWNED {
+                store
+                    .connection
+                    .execute(&format!("DELETE FROM {table}"), [])?;
+            }
+            store.save_paper_trading(snapshot)
+        })
+    }
+
+    const OWNED: [&str; 6] = [
+        "paper_order",
+        "paper_fill",
+        "paper_position",
+        "paper_order_event",
+        "paper_closed_trade",
+        "paper_journal",
+    ];
+
+    /// The rows as text, in the order a load reads them.
+    fn rows(store: &Store, sql: &str) -> Vec<Vec<String>> {
+        let mut statement = store.connection.prepare(sql).unwrap();
+        let columns = statement.column_count();
+        statement
+            .query_map([], |row| {
+                (0..columns)
+                    .map(|at| Ok(format!("{:?}", row.get_ref(at)?)))
+                    .collect()
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    fn everything(store: &Store) -> Vec<Vec<Vec<String>>> {
+        OWNED
+            .iter()
+            .map(|table| format!("SELECT account_id, payload FROM {table} ORDER BY rowid"))
+            .chain([
+                "SELECT * FROM paper_account ORDER BY position".to_owned(),
+                "SELECT * FROM setting WHERE key <> 'paper.quotes' ORDER BY key".to_owned(),
+                "SELECT * FROM sync_entity ORDER BY entity_type, sync_id".to_owned(),
+                "SELECT * FROM sync_outbox ORDER BY seq".to_owned(),
+            ])
+            .map(|sql| rows(store, &sql))
+            .collect()
+    }
+
+    /// Rows are written in place, so a save must leave what deleting and inserting all of them
+    /// left: also after rows went from the middle, and over rows this build cannot read.
+    #[test]
+    fn a_save_leaves_the_rows_and_the_uploads_that_rewriting_everything_left() {
+        use crate::model::paper::PaperOrderChanges;
+        let clock = crate::clock::stopped::Stopped::new(1_700_000_000_000);
+        let path = crate::store::other_writer::database("paper-rows");
+        {
+            let store = Store::open(&path).unwrap();
+            let mut state = store.ensure_sync_state("Mac", "hw").unwrap();
+            state.enabled = true;
+            store.save_sync_state(&state).unwrap();
+        }
+        // The same device twice, so that both stores name everything alike.
+        let copy = path.with_file_name("copy.sqlite");
+        std::fs::copy(&path, &copy).unwrap();
+        let (store, rewriting) = (Store::open(&path).unwrap(), Store::open(&copy).unwrap());
+
+        let mut engine = PaperTradingEngine::new(PaperTradingSnapshot::default());
+        let mut accounts = Vec::new();
+        for step in 0..400i64 {
+            let now = 1_700_000_000_000 + step * 1_000;
+            clock.set(now);
+            let price = 100.0 + (step * 37 % 23) as f64;
+            if accounts.len() < 3 {
+                let id = engine.create_account("T", PaperCurrency::Usd, 1e5, Default::default());
+                accounts.push(id.unwrap());
+            }
+            let account = accounts[(step % 3) as usize];
+            engine.process(quote(price, now)).unwrap();
+            let working = engine
+                .snapshot()
+                .orders
+                .iter()
+                .filter(|order| order.status.is_working())
+                .map(|order| order.id)
+                .nth((step % 4) as usize);
+            let mut order = market_buy(account);
+            match (step % 11, working) {
+                (0 | 5, _) => {
+                    order.take_profit = Some(price + 9.0);
+                    order.stop_loss = Some(price - 9.0);
+                    engine.submit(order).unwrap();
+                }
+                (1 | 6, _) => {
+                    order.side = PaperOrderSide::Sell;
+                    engine.submit(order).unwrap();
+                }
+                (2 | 7, _) => {
+                    order.kind = PaperOrderType::Limit;
+                    order.limit_price = Some(price - 5.0);
+                    engine.submit(order).unwrap();
+                }
+                (3, Some(id)) => engine.cancel(id).unwrap(),
+                (4, Some(id)) => {
+                    let changes = PaperOrderChanges {
+                        quantity: Some(2.0),
+                        ..Default::default()
+                    };
+                    engine.modify(id, changes).unwrap();
+                }
+                _ => {}
+            }
+            // The rows of the one between two others go, and those after them move up.
+            if step % 90 == 44 {
+                let settings = Default::default();
+                let currency = PaperCurrency::Usd;
+                engine
+                    .reset_account(accounts[1], currency, 1e5, settings)
+                    .unwrap();
+            }
+            if step % 90 == 89 {
+                engine.delete_account(accounts.remove(1)).unwrap();
+            }
+            if step % 70 == 69 {
+                for store in [&store, &rewriting] {
+                    store
+                        .connection
+                        .execute_batch(
+                            "UPDATE paper_fill SET payload = '{' WHERE rowid % 5 = 0;
+                             UPDATE paper_journal SET payload = x'00' WHERE rowid % 7 = 0;
+                             DELETE FROM paper_order_event WHERE rowid % 3 = 0;",
+                        )
+                        .unwrap();
+                }
+            }
+            store.save_paper_trading(engine.snapshot()).unwrap();
+            save_by_rewriting(&rewriting, engine.snapshot()).unwrap();
+            assert_eq!(everything(&store), everything(&rewriting), "step {step}");
+            let loaded = store.paper_trading().unwrap();
+            assert_eq!(&loaded, engine.snapshot(), "step {step}");
+        }
+        assert!(engine.snapshot().closed_trades.len() > 20);
+    }
+
+    /// A disk that fills up or a table that locks midway: the rows already written go back too.
+    #[test]
+    fn a_save_that_fails_halfway_leaves_every_row_as_it_was() {
+        let store = Store::open_in_memory().unwrap();
+        let mut engine = PaperTradingEngine::new(PaperTradingSnapshot::default());
+        let settings = Default::default();
+        let account = engine
+            .create_account("T", PaperCurrency::Usd, 1e5, settings)
+            .unwrap();
+        engine
+            .process(quote(100.0, crate::clock::now_ms()))
+            .unwrap();
+        for _ in 0..3 {
+            let mut order = market_buy(account);
+            order.kind = PaperOrderType::Limit;
+            order.limit_price = Some(90.0);
+            engine.submit(order).unwrap();
+        }
+        store.save_paper_trading(engine.snapshot()).unwrap();
+        let before = everything(&store);
+
+        let first = engine.snapshot().orders[0].id;
+        engine.cancel(first).unwrap();
+        // FAIL, unlike a full disk, undoes nothing by itself. The orders come before the events.
+        store
+            .connection
+            .execute_batch(
+                "CREATE TEMP TRIGGER stop BEFORE INSERT ON main.paper_order_event
+                 WHEN (SELECT count(*) FROM main.paper_order WHERE payload LIKE '%\"canceled\"%') > 0
+                 BEGIN SELECT RAISE(FAIL, 'the disk is full'); END",
+            )
+            .unwrap();
+        let error = store.save_paper_trading(engine.snapshot()).unwrap_err();
+        assert!(error.to_string().contains("the disk is full"), "{error}");
+        assert_eq!(everything(&store), before);
+        store
+            .connection
+            .execute_batch("DROP TRIGGER temp.stop")
+            .unwrap();
+        store.save_paper_trading(engine.snapshot()).unwrap();
+        assert_eq!(&store.paper_trading().unwrap(), engine.snapshot());
     }
 
     #[test]

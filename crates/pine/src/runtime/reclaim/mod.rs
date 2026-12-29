@@ -19,7 +19,8 @@
 //!
 //! A checkpointed state (`runtime::rewind`) is never swept: its checkpoint holds values aside that
 //! name collections the state as it stands no longer reaches, and the evaluation it belongs to is
-//! thrown away, garbage and all. A nested request commits on such a state.
+//! thrown away, garbage and all. A nested request commits on such a state. An anchor alone does not
+//! stop a sweep: what is freed that it still names goes into its record, and comes back with it.
 //!
 //! A chart state is looked at after each confirmed bar, a request's own state after each candle it
 //! commits, and swept when due (`Schedule`): once it has made as much as the last sweep walked, so
@@ -255,7 +256,7 @@ impl Reclaimer {
         if !self.frees {
             return;
         }
-        if !state.marks.is_empty() {
+        if !state.marks.trials().is_empty() {
             #[cfg(test)]
             {
                 self.left_checkpointed += 1;
@@ -274,7 +275,7 @@ impl Reclaimer {
     /// Frees all that `state` and the states of its requests can no longer reach: what a loaded
     /// history leaves behind, which may be all the script ever runs.
     pub(crate) fn collect_all(&mut self, state: &mut RuntimeState) {
-        if !self.frees || !state.marks.is_empty() {
+        if !self.frees || !state.marks.trials().is_empty() {
             return;
         }
         weigh_new(state);
@@ -327,7 +328,8 @@ impl Reclaimer {
             sweep,
             bar_index,
             instructions: _,
-            // Empty: `collect` and `collect_all` leave a checkpointed state be.
+            // No trial: `collect` and `collect_all` leave a checkpointed state be. What an anchor
+            // names, its tables' records keep.
             marks: _,
         } = state;
         let mut heap = Heap {

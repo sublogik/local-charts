@@ -7,6 +7,7 @@ use crate::compiler::{self, LibraryResolver};
 use crate::fixtures::{MINUTE_MS, bars, run_script};
 use crate::outputs::PlotOutput;
 use crate::runtime::arrays::Array;
+use crate::runtime::rewind::Point;
 use crate::runtime::session::Session;
 use crate::runtime::state::RuntimeState;
 use crate::runtime::value::{RefKind, RuntimeValue};
@@ -472,13 +473,13 @@ fn a_checkpointed_state_keeps_what_its_checkpoint_holds_aside() {
         .insert(1, Array::Own(vec![RuntimeValue::Int(7)]));
     state.variables.insert("a".to_owned(), array.clone());
     // An evaluation that will be thrown away, and one nested inside it, let go of the array.
-    state.checkpoint();
-    state.checkpoint();
+    state.checkpoint(Point::Trial);
+    state.checkpoint(Point::Trial);
     state.variables.insert("a".to_owned(), RuntimeValue::Na);
     session.reclaim.collect(&mut state);
     assert_eq!(state.arrays.len(), 1, "swept under a checkpoint");
-    assert!(state.rewind());
-    assert!(state.rewind());
+    assert!(state.rewind(Point::Trial));
+    assert!(state.rewind(Point::Trial));
     assert_eq!(state.variables["a"], array);
     assert_eq!(state.arrays[&1].own(), [RuntimeValue::Int(7)]);
     // With no checkpoint left, the same state is swept.

@@ -22,6 +22,10 @@ pub(super) struct CurrentCache {
 pub(super) struct HistoricalCache {
     #[serde(default)]
     pub(super) rates_by_day: BTreeMap<String, HashMap<String, f64>>,
+    /// Days missing from a successful range, and when the range was read.
+    /// An older cache has no evidence that a gap was ever checked.
+    #[serde(default)]
+    pub(super) checked_empty: BTreeMap<String, i64>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

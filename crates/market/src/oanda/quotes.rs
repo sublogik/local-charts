@@ -128,27 +128,34 @@ fn parse(
         }) else {
             continue;
         };
-        let bid = number(price.pointer("/bids/0/price"))
-            .or_else(|| number(price.pointer("/closeoutBid")));
-        let ask = number(price.pointer("/asks/0/price"))
-            .or_else(|| number(price.pointer("/closeoutAsk")));
-        let mid = match (bid, ask) {
-            (Some(bid), Some(ask)) => (bid + ask) / 2.0,
-            _ => continue,
+        // A closeout price must never be paired with a live side.
+        let midpoint = |bid, ask| {
+            let bid = number(price.pointer(bid))?;
+            let ask = number(price.pointer(ask))?;
+            (bid > 0.0 && bid <= ask && ask.is_finite()).then(|| bid.midpoint(ask))
         };
-        if mid > 0.0 {
-            quotes.insert(
-                request.symbol.as_str().to_owned(),
-                SourceQuote {
-                    price: mid,
-                    timestamp_ms: price
-                        .pointer("/time")
-                        .and_then(Value::as_str)
-                        .and_then(local_charts_market_core::calendar::parse_iso8601),
-                    ..SourceQuote::default()
-                },
-            );
-        }
+        let inside = midpoint("/bids/0/price", "/asks/0/price");
+        let Some(mid) = inside.or_else(|| midpoint("/closeoutBid", "/closeoutAsk")) else {
+            continue;
+        };
+        let market_closed = inside.is_none()
+            || price.get("tradeable").and_then(Value::as_bool) == Some(false)
+            || price
+                .get("status")
+                .and_then(Value::as_str)
+                .is_some_and(|status| !status.eq_ignore_ascii_case("tradeable"));
+        quotes.insert(
+            request.symbol.as_str().to_owned(),
+            SourceQuote {
+                price: mid,
+                market_closed,
+                timestamp_ms: price
+                    .pointer("/time")
+                    .and_then(Value::as_str)
+                    .and_then(local_charts_market_core::calendar::parse_iso8601),
+                ..SourceQuote::default()
+            },
+        );
     }
     Ok(quotes)
 }
@@ -303,6 +310,8 @@ mod tests {
         assert_eq!(quotes["XAU_USD"].price, 2650.2);
         // A halted market still has a price, from its closeout levels.
         assert_eq!(quotes["HALTED"].price, 1.10010);
+        assert!(quotes["HALTED"].market_closed);
+        assert!(!quotes["EUR_USD"].market_closed);
         assert!(
             parse(
                 "not json",
@@ -324,6 +333,50 @@ mod tests {
             .expect_err("no prices"),
             ProviderError::malformed(DataSource::Oanda, "expected a price list")
         );
+    }
+
+    #[test]
+    fn a_quote_with_levels_can_still_be_halted() {
+        let requests = [QuoteRequest::plain(DataSource::Oanda, "EUR_USD")];
+        for (fields, closed) in [
+            (r#""tradeable":false"#, true),
+            (r#""status":"non-tradeable""#, true),
+            (r#""status":"tradeable","tradeable":false"#, true),
+            (r#""tradeable":true"#, false),
+        ] {
+            let body = format!(
+                r#"{{"prices":[{{"instrument":"EUR_USD","bids":[{{"price":"1.1"}}],"asks":[{{"price":"1.2"}}],{fields}}}]}}"#
+            );
+            assert_eq!(
+                parse(&body, &requests).unwrap()["EUR_USD"].market_closed,
+                closed,
+                "{fields}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_midpoint_needs_a_matched_pair_and_closeout_prices_are_never_live() {
+        let requests = [
+            "EMPTY", "ONE", "CROSSED", "BAD", "INFINITE", "HUGE", "PARTIAL",
+        ]
+        .map(|id| QuoteRequest::plain(DataSource::Oanda, id));
+        let body = r#"{"prices":[
+            {"instrument":"EMPTY","bids":[],"asks":[],"closeoutBid":"1","closeoutAsk":"3"},
+            {"instrument":"ONE","bids":[{"price":"1"}],"asks":[],"closeoutAsk":"3"},
+            {"instrument":"CROSSED","bids":[{"price":"5"}],"asks":[{"price":"4"}]},
+            {"instrument":"BAD","bids":[{"price":"-1"}],"asks":[{"price":"5"}]},
+            {"instrument":"INFINITE","bids":[{"price":"1"}],"asks":[{"price":"inf"}]},
+            {"instrument":"HUGE","bids":[{"price":"1e308"}],"asks":[{"price":"1e308"}]},
+            {"instrument":"PARTIAL","bids":[{"price":"2"}],"asks":[],"closeoutBid":"1","closeoutAsk":"3"}
+        ]}"#;
+        let quotes = parse(body, &requests).unwrap();
+        for id in ["EMPTY", "PARTIAL"] {
+            assert!(quotes[id].market_closed);
+            assert_eq!(quotes[id].price, 2.);
+        }
+        assert_eq!(quotes["HUGE"].price, 1e308);
+        assert_eq!(quotes.len(), 3);
     }
 
     #[test]

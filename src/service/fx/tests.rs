@@ -180,6 +180,12 @@ fn the_same_currency_needs_no_lookup() {
             is_cached: false
         }
     );
+    for currency in [Eur, Btc] {
+        let batch = f.service.conversions(currency, currency, &[DAY, T0]);
+        for date in [DAY, T0] {
+            assert_eq!(batch[&date].as_ref().unwrap().rate, 1.);
+        }
+    }
     assert!(f.transport.calls().is_empty());
 }
 
@@ -323,6 +329,158 @@ fn failures_retry_with_backoff_until_four_attempts() {
 }
 
 #[test]
+fn an_unreadable_day_cannot_panic_or_send_a_range_request() {
+    let f = fixture(None);
+    for day in [i64::MAX, i64::MIN, 1_709_596_800_000_000] {
+        assert!(f.service.conversion(Usd, Eur, Some(day)).is_err());
+        assert!(f.service.conversions(Usd, Eur, &[day])[&day].is_err());
+    }
+    assert!(f.transport.calls().is_empty());
+    f.transport.ok(
+        "to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95)]),
+    );
+    let mixed = f.service.conversions(Usd, Eur, &[i64::MIN, DAY, i64::MAX]);
+    assert_eq!(mixed[&DAY].as_ref().unwrap().rate, 0.95);
+    assert!(mixed[&i64::MIN].is_err() && mixed[&i64::MAX].is_err());
+    assert_eq!(f.transport.calls().len(), 1);
+}
+
+#[test]
+fn historical_ranges_skip_unasked_years_and_one_failure_does_not_mask_another_day() {
+    let f = fixture(None);
+    let older = parse_day("2010-01-04").unwrap();
+    f.transport.ok(
+        "from=2024-02-27&to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95)]),
+    );
+    f.transport.on(
+        "to=2010-01-04",
+        Ok(HttpReply {
+            status: 404,
+            body: String::new(),
+            retry_after: None,
+        }),
+    );
+    let rates = f.service.conversions(Usd, Eur, &[DAY, older]);
+    assert!(rates[&older].is_err());
+    assert_eq!(rates[&DAY].as_ref().unwrap().rate, 0.95);
+    assert_eq!(f.transport.calls().len(), 2);
+}
+
+#[test]
+fn without_a_connection_only_the_first_year_is_asked_for() {
+    let f = fixture(None);
+    let years = ["2010-01-04", "2015-01-05", "2020-01-06"].map(|day| parse_day(day).unwrap());
+    let rates = f.service.conversions(Usd, Eur, &years);
+    assert!(rates.values().all(Result::is_err));
+    assert_eq!(f.transport.calls().len(), 1);
+}
+
+#[test]
+fn invalid_market_rates_never_become_a_portfolio_price_or_a_cache_hit() {
+    for bad in [0., -1.] {
+        let f = fixture(None);
+        f.transport.ok(
+            "to=2024-03-05",
+            &history_body(&[("2024-03-05", "EUR", bad)]),
+        );
+        f.transport.ok(
+            "to=2024-03-05",
+            &history_body(&[("2024-03-05", "EUR", 0.95)]),
+        );
+        assert!(matches!(
+            f.service.conversion(Usd, Eur, Some(DAY)),
+            Err(FxError::InvalidResponse(_))
+        ));
+        assert_eq!(f.service.conversion(Usd, Eur, Some(T0)).unwrap().rate, 0.95);
+    }
+}
+
+#[test]
+fn old_bad_rates_and_overflowing_crosses_are_unavailable() {
+    let f = fixture(None);
+    f.service.lock().current = Some(CurrentCache {
+        fetched_at: T0,
+        rates: HashMap::from([("EUR".into(), 0.)]),
+        ..CurrentCache::default()
+    });
+    f.transport.ok("quotes=EUR", &current_body());
+    assert_eq!(f.service.rate(Usd, Eur), Some(0.5));
+    f.service.lock().historical.rates_by_day.insert(
+        day_key(DAY),
+        HashMap::from([("EUR".into(), -0.9), ("GBP".into(), -0.8)]),
+    );
+    f.transport.ok(
+        "to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95), ("2024-03-05", "GBP", 0.8)]),
+    );
+    assert_eq!(
+        f.service.conversion(Eur, Gbp, Some(DAY)).unwrap().rate,
+        0.8 / 0.95
+    );
+    let tiny = HashMap::from([("EUR".into(), 1e-320)]);
+    assert_eq!(cross_rate(Eur, Usd, &tiny, None), None);
+    assert_eq!(cross_rate(Eur, Btc, &tiny, Some(1.)), None);
+    assert_eq!(cross_rate(Btc, Usd, &tiny, Some(f64::INFINITY)), None);
+}
+
+#[test]
+fn a_stored_monday_does_not_answer_for_an_unchecked_weekday() {
+    for batch in [false, true] {
+        let f = fixture(None);
+        f.transport.ok(
+            "to=2024-03-04",
+            &history_body(&[("2024-03-04", "EUR", 0.9)]),
+        );
+        f.transport.ok(
+            "to=2024-03-05",
+            &history_body(&[("2024-03-05", "EUR", 0.95)]),
+        );
+        let monday = DAY - DAY_MS;
+        assert_eq!(
+            f.service.conversion(Usd, Eur, Some(monday)).unwrap().rate,
+            0.9
+        );
+        let tuesday = if batch {
+            let rates = f.service.conversions(Usd, Eur, &[T0, monday, DAY]);
+            assert_eq!(rates[&T0], rates[&DAY]);
+            assert!(rates[&monday].as_ref().unwrap().is_cached);
+            *rates[&T0].as_ref().unwrap()
+        } else {
+            f.service.conversion(Usd, Eur, Some(T0)).unwrap()
+        };
+        assert_eq!(
+            (tuesday.observation_ms, tuesday.rate, tuesday.is_cached),
+            (DAY, 0.95, false)
+        );
+        assert!(f.service.conversion(Usd, Eur, Some(T0)).unwrap().is_cached);
+        assert_eq!(f.transport.calls().len(), 2);
+    }
+}
+
+#[test]
+fn an_unrelated_response_cannot_seed_unrequested_days_or_hide_the_next_quote() {
+    let f = fixture(None);
+    f.transport.ok(
+        "to=2024-03-04",
+        &history_body(&[("2024-03-04", "EUR", 0.9), ("2024-03-05", "EUR", 99.)]),
+    );
+    f.service.conversion(Usd, Eur, Some(DAY - DAY_MS)).unwrap();
+    f.transport.ok("to=2024-03-05", "[]");
+    f.transport.ok(
+        "to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95)]),
+    );
+    let fallback = f.service.conversion(Usd, Eur, Some(DAY)).unwrap();
+    assert_eq!((fallback.rate, fallback.is_cached), (0.9, true));
+    assert_eq!(
+        f.service.conversion(Usd, Eur, Some(DAY)).unwrap().rate,
+        0.95
+    );
+}
+
+#[test]
 fn a_historical_rate_falls_back_up_to_a_week_and_is_cached() {
     let f = fixture(None);
     // The 5th is a Tuesday with no row; the 1st has one.
@@ -341,6 +499,14 @@ fn a_historical_rate_falls_back_up_to_a_week_and_is_cached() {
         f.service.conversion(Eur, Gbp, Some(DAY)).unwrap().rate,
         0.8 / 0.9
     );
+    // The previous observation was all that was available before publication.
+    f.clock.fetch_add(3_600_000, Ordering::SeqCst);
+    f.transport.replies.lock().unwrap().clear();
+    f.transport.ok(
+        "to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95)]),
+    );
+    assert_eq!(f.service.conversion(Usd, Eur, Some(T0)).unwrap().rate, 0.95);
 }
 
 #[test]
@@ -410,9 +576,16 @@ fn a_failed_range_fetch_still_answers_from_the_cache() {
     f.service.conversions(Usd, Eur, &[DAY - DAY_MS]);
     f.transport.replies.lock().unwrap().clear();
     let far = DAY + 30 * DAY_MS;
-    let results = f.service.conversions(Usd, Eur, &[DAY - DAY_MS, far]);
+    let results = f.service.conversions(Usd, Eur, &[DAY - DAY_MS, DAY, far]);
     assert!(results[&(DAY - DAY_MS)].is_ok());
+    let fallback = results[&DAY].as_ref().unwrap();
+    assert_eq!((fallback.rate, fallback.is_cached), (0.92, true));
     assert!(results[&far].is_err());
+    f.transport.ok(
+        "to=2024-03-05",
+        &history_body(&[("2024-03-05", "EUR", 0.95)]),
+    );
+    assert_eq!(f.service.conversion(Usd, Eur, Some(T0)).unwrap().rate, 0.95);
 }
 
 fn bitstamp(rows: &[(i64, f64)]) -> String {

@@ -546,6 +546,59 @@ fn a_bar_stamped_the_evening_before_belongs_to_the_next_day() {
     }
 }
 
+#[test]
+fn daily_legs_pair_by_trading_date_across_midnight_utc() {
+    const DAY: i64 = 86_400_000;
+    const MONDAY: i64 = 20_773;
+    for (leg, minutes) in [
+        ("YAHOO:7203.T", 540),
+        ("YAHOO:RELIANCE.NS", 330),
+        ("VCI:FPT", 420),
+    ] {
+        let lead = minutes * 60_000;
+        let formula = formula(&format!("{leg}/YAHOO:AAPL"));
+        let plan = Plan::new(&formula, Timeframe::DAY_1);
+        let mut series = [Vec::new(), Vec::new()];
+        for i in 0..5 {
+            let mut asia = flat(MONDAY + i, 10.0 * (i + 1) as f64);
+            asia.open_time -= lead;
+            asia.close_time -= lead;
+            series[0].push(asia);
+            series[1].push(flat(MONDAY + i, (i + 1) as f64));
+        }
+        let joined = plan.candles(&series);
+        assert_eq!(joined.len(), 5, "{leg}");
+        for (i, day) in joined.iter().enumerate() {
+            assert_eq!(
+                (day.open_time, day.close),
+                ((MONDAY + i as i64) * DAY, 10.0)
+            );
+        }
+        assert!(plan.reach(0, MONDAY * DAY, (MONDAY + 5) * DAY).0 <= MONDAY * DAY - lead);
+    }
+}
+
+#[test]
+fn asian_monday_on_the_first_rolls_into_its_own_week_and_month() {
+    const DAY: i64 = 86_400_000;
+    let monday = crate::calendar::days_from_civil(2026, 6, 1) * DAY;
+    let open = monday - 9 * 3_600_000;
+    let days = vec![
+        bar(open, 3.0, 5.0, 1.0, 3.0, 1.0),
+        bar(open + DAY, 2.0, 2.0, 2.0, 2.0, 1.0),
+    ];
+    let ratio = formula("YAHOO:7203.T/YAHOO:6758.T");
+    for timeframe in [Timeframe::WEEK_1, Timeframe::MONTH_1] {
+        let plan = Plan::new(&ratio, timeframe);
+        let bars = plan.candles(&[days.clone(), days.clone()]);
+        assert_eq!(bars.len(), 1);
+        assert_eq!((bars[0].open_time, bars[0].volume), (monday, 4.0));
+        assert_eq!(plan.missing(0, monday, &days[0]), None);
+        let (start, end) = plan.missing(0, monday, &days[1]).unwrap();
+        assert!(start <= open && end == open + DAY);
+    }
+}
+
 /// TradingView's week of `(BINANCE:ETHUSDT+BINANCE:SOLUSDT)/BINANCE:BNBUSDT` from 2026-11-30 and
 /// the seven days it is made of, read off its chart.
 #[test]

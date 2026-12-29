@@ -2,7 +2,7 @@ pub mod catalog;
 
 use crate::i18n::{tr, tr_c};
 use crate::model::chart::kind::Rgba;
-use local_charts_market_core::Kline;
+use local_charts_market_core::{Kline, same_bars};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -556,7 +556,7 @@ impl IndicatorCache {
         }
         if let Some(series) = &self.series
             && self.config == *config
-            && self.bars == candles
+            && same_bars(&self.bars, candles)
         {
             return Arc::clone(series);
         }
@@ -793,6 +793,13 @@ mod tests {
             Arc::ptr_eq(&first, &cache.series(&candles, &config)),
             "an unchanged frame computes nothing"
         );
+
+        // Nor does one of a market that reports no volume.
+        let mut unknown = candles.clone();
+        unknown.iter_mut().for_each(|bar| bar.volume = f64::NAN);
+        let without = cache.series(&unknown, &config);
+        assert!(Arc::ptr_eq(&without, &cache.series(&unknown, &config)));
+        let first = cache.series(&candles, &config);
 
         // The forming candle moves in place: same count, same times.
         candles.last_mut().expect("bars").close += 5.0;

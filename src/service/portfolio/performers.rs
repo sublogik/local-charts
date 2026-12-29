@@ -72,7 +72,7 @@ impl Default for PerformerFeed {
 }
 
 impl PerformerFeed {
-    fn with_fetcher(fetcher: Arc<Fetcher>) -> Self {
+    pub(crate) fn with_fetcher(fetcher: Arc<Fetcher>) -> Self {
         Self {
             state: Arc::default(),
             fetcher,

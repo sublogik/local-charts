@@ -55,7 +55,34 @@ pub(super) fn content(
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // A row out of view takes its room and no more, so that a frame costs what it shows.
+            let every_row =
+                scroll_to.is_some() || state.drag.is_some() || kit::scroll::needs_hidden_rows(ui);
+            let asks_hidden_logos = state.hidden_logos.due(ui);
             for (index, row) in rows.iter().enumerate() {
+                let height = match row {
+                    Row::Section { .. } => rows::section_height(index == 0),
+                    Row::Instrument { item, .. } => {
+                        rows::instrument_height(&list.display, item, input.quote)
+                    }
+                    Row::EmptySection { .. } => rows::EMPTY_SECTION_HEIGHT,
+                };
+                let size = Vec2::new(ui.available_width(), height);
+                let room = Rect::from_min_size(ui.next_widget_position(), size);
+                if !ui.is_rect_visible(room) {
+                    if asks_hidden_logos && let Row::Instrument { item, .. } = row {
+                        rows::request_logo(ui, room, item, &list.display);
+                    }
+                    // Shift+Tab leads from the start of the window back to its last widget: the
+                    // last row, or the heading of an empty section.
+                    if !every_row && index + 2 < rows.len() {
+                        // Takes the id the row would, so those after it keep theirs.
+                        rects.push(ui.allocate_space(size).1);
+                        previous_symbol_unlit = matches!(row, Row::Instrument { item, .. }
+                            if !state.group.contains(state.selected_entry.as_ref(), &item.id));
+                        continue;
+                    }
+                }
                 let dragged = state.drag.as_ref().is_some_and(|drag| drag.index == index);
                 let mut symbol_unlit = false;
                 let response = match row {

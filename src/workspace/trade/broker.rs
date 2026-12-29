@@ -256,16 +256,15 @@ impl ChartWorkspace {
     /// Draws the ticket, the edit sheet and the cancel question when the panel (which normally does)
     /// is closed, and passes on what it has to say.
     pub(in crate::workspace) fn show_broker_dialogs(&mut self, ctx: &egui::Context) {
-        let Some((backend, _)) = self.active_broker() else {
+        if self.trade.panel_visible && self.active_broker().is_some() {
             return;
-        };
-        if !self.trade.panel_visible && self.trade.broker_panel.has_dialog() {
+        }
+        if self.trade.broker_panel.has_dialog()
+            && let Some((backend, _)) = self.active_broker()
+        {
             panel::dialogs_only(ctx, &mut self.trade.broker_panel, &*backend);
         }
-        // The panel shows its own message; with it closed the tab's notice does.
-        if !self.trade.panel_visible
-            && let Some((text, error)) = self.trade.broker_panel.take_notice()
-        {
+        if let Some((text, error)) = self.trade.broker_panel.poll_closed(ctx) {
             self.say(text, error);
         }
     }
@@ -344,6 +343,44 @@ mod tests {
                 post_only: false,
             },
         }
+    }
+
+    #[test]
+    fn a_closed_panel_delivers_the_chart_cancel_even_after_disconnect() {
+        use crate::trading::broker::commands::Answer;
+        use crate::ui::render_tests::Screen;
+
+        let mut workspace = empty_workspace(1);
+        workspace.trade.panel_visible = false;
+        let (tx, rx) = std::sync::mpsc::channel();
+        workspace
+            .trade
+            .broker_panel
+            .pending_cancel(Answer::new(move || rx.try_recv().ok()));
+        assert!(!workspace.trade.broker_panel.has_dialog());
+        let mut screen = Screen::new(egui::vec2(960.0, 620.0));
+        let mut draw = |workspace: &mut ChartWorkspace| {
+            screen.run(vec![], |ui| workspace.show_broker_dialogs(ui.ctx()))
+        };
+        for _ in 0..4 {
+            draw(&mut workspace);
+        }
+        let delay = draw(&mut workspace).viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        assert!(workspace.context.notice.is_none());
+        tx.send(Err("Already filled".to_owned())).unwrap();
+        draw(&mut workspace);
+        let notice = workspace.context.notice.take().expect("the broker's reply");
+        assert_eq!(notice.text, "Already filled");
+        assert!(notice.error);
+        draw(&mut workspace);
+        assert!(
+            workspace.context.notice.is_none(),
+            "the answer was already shown"
+        );
+        assert!(
+            delay < std::time::Duration::from_secs(1),
+            "waiting for the broker"
+        );
     }
 
     /// A workspace with a broker's chart and another source's, trading at the broker.

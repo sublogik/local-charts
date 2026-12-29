@@ -244,6 +244,9 @@ impl WatchlistQuote {
             || self.delayed
             || matches!(self.freshness, Freshness::Frozen | Freshness::Unverified)
             || (source == DataSource::Ibkr && !self.verified_live(source, provided_ms))
+            // A candle can outlast a halt reported in the provider's quote.
+            || (self.freshness == Freshness::MarketClosed
+                && matches!(source, DataSource::Oanda | DataSource::TwelveData))
         {
             return self.clone();
         }
@@ -870,6 +873,31 @@ mod tests {
 
         let unpriced = WatchlistQuote::default();
         assert_eq!(unpriced.at_chart_price(tsla, 359.6, arrived), unpriced);
+    }
+
+    #[test]
+    fn a_provider_halt_stays_closed_when_a_chart_supplies_a_price() {
+        for market in [
+            ("EUR_USD", DataSource::Oanda),
+            ("EUR/USD", DataSource::TwelveData),
+        ] {
+            let halted = SourceQuote {
+                price: 1.14,
+                market_closed: true,
+                ..SourceQuote::default()
+            };
+            let row = WatchlistQuote::from_source(market, &halted, MONDAY_10AM_EST);
+            assert_eq!(row.freshness, Freshness::MarketClosed);
+            assert_eq!(
+                row.at_chart_price(market, 1.15, MONDAY_10AM_EST + 1000),
+                row
+            );
+            let saturday = 1_796_472_000_000;
+            assert_eq!(
+                evaluate_freshness(market, saturday, saturday),
+                Freshness::MarketClosed
+            );
+        }
     }
 
     #[test]

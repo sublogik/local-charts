@@ -312,6 +312,7 @@ fn a_message_is_sent_with_the_button_and_answered_in_the_chat() {
         let name = format!("my_trades_of_the_year_{index}.csv");
         f.host.attach_path(&temp_file(&name, b"a\n"));
     }
+    f.host.wait_for_attachments();
     let mut screen = Screen::new(SCREEN);
     settle(&mut screen, &mut f);
     let mut clicker = Clicker::new(SCREEN);
@@ -365,6 +366,7 @@ fn a_full_message_in_the_least_window_leaves_the_setup_button_to_click() {
         let name = format!("my_trades_of_the_year_{index}.csv");
         f.host.attach_path(&temp_file(&name, b"a\n"));
     }
+    f.host.wait_for_attachments();
     let mut asked = false;
     let mut clicker = Clicker::new(SCREEN);
     let mut body = |ui: &mut egui::Ui| {
@@ -389,6 +391,7 @@ fn a_click_on_a_waiting_question_does_not_reach_the_chat_behind_it() {
         ..crate::model::doji::WindowPrefs::default()
     });
     f.host.attach_path(&temp_file("levels.csv", b"a\n"));
+    f.host.wait_for_attachments();
     let waiting = [pending(1, true)];
     let mut clicker = Clicker::new(SCREEN);
     {
@@ -660,6 +663,7 @@ fn the_engine_is_under_the_title_whole_at_the_least_size() {
         ..crate::model::doji::WindowPrefs::default()
     });
     f.host.attach_path(&temp_file("a.txt", b"x"));
+    f.host.wait_for_attachments();
     let mut screen = Screen::new(SCREEN);
     let output = settle(&mut screen, &mut f);
     let words = Screen::words(&output);
@@ -790,6 +794,7 @@ fn chosen_files_show_as_pills_that_can_be_taken_back_and_a_refusal_says_why() {
     f.host.attach_path(&temp_file("levels.csv", b"a,b\n1,2\n"));
     f.host
         .attach_path(&temp_file("picture.png", &[0x89, b'P', 0, 1]));
+    f.host.wait_for_attachments();
     assert!(
         composer::height(&f.host, &f.state) > bare,
         "the box grows for the row"
@@ -806,6 +811,33 @@ fn chosen_files_show_as_pills_that_can_be_taken_back_and_a_refusal_says_why() {
     f.host.remove_attachment(0);
     assert!(f.host.attachments().is_empty());
     assert_eq!(composer::height(&f.host, &f.state), bare);
+}
+
+#[test]
+fn the_picker_can_be_cancelled_without_losing_the_draft() {
+    let mut f = fixture();
+    *f.host.draft() = "What is in this file?".into();
+    let (finish, wait) = std::sync::mpsc::channel();
+    f.host.choose_file(move || {
+        wait.recv_timeout(crate::service::work_queue::JOB_DEADLINE)
+            .ok()
+    });
+    let mut screen = Clicker::new(MIN_WINDOW.into());
+    let mut body = |ui: &mut egui::Ui| {
+        show_window(ui, &mut f.host, &mut f.state, &[]);
+    };
+    for _ in 0..4 {
+        screen.frame(vec![], &mut body);
+    }
+    screen.save("min-doji-pending", &mut body);
+    screen.click_text("Cancel", &mut body);
+    assert!(!f.host.is_attaching());
+    let _ = finish.send(temp_file("late.csv", b"late"));
+    f.host.attach_path(&temp_file("next.csv", b"next"));
+    f.host.wait_for_attachments();
+    assert_eq!(f.host.attachments().len(), 1);
+    assert_eq!(f.host.attachments()[0].name, "next.csv");
+    assert_eq!(f.host.draft(), "What is in this file?");
 }
 
 #[test]
@@ -828,6 +860,7 @@ fn a_file_dropped_on_the_window_is_attached_and_one_dropped_elsewhere_is_not() {
             .input_mut(|input| input.raw.dropped_files = vec![file.clone()]);
         show(ui.ctx(), &mut f.host, &mut f.state, area(), &[]);
     });
+    f.host.wait_for_attachments();
     assert_eq!(f.host.attachments().len(), 1);
     assert_eq!(f.host.attachments()[0].name, "dropped.txt");
 }
@@ -907,9 +940,21 @@ fn doji_window_gallery() {
     ));
     f.host
         .attach_path(&temp_file("chart.png", &[0x89, b'P', 0, 1]));
+    f.host.wait_for_attachments();
     *f.host.draft() = "Which levels in this file matter?".to_owned();
     let output = settle(&mut screen, &mut f);
     screen.save("doji-window-files", output);
+    let mut window = Screen::new(MIN_WINDOW.into());
+    let mut draw = || {
+        window.run(Vec::new(), |ui| {
+            show_window(ui, &mut f.host, &mut f.state, &[]);
+        })
+    };
+    for _ in 0..4 {
+        draw();
+    }
+    let output = draw();
+    window.save("min-doji-files", output);
     let mut claude = claude_fixture();
     *claude.host.draft() = "draw my buys on the chart".to_owned();
     let output = settle(&mut screen, &mut claude);

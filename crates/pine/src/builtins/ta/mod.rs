@@ -17,7 +17,7 @@
 pub mod call;
 pub mod extra;
 
-use crate::runtime::rewind::Log;
+use crate::runtime::rewind::{Log, Marks, Point};
 use crate::runtime::value::RuntimeValue;
 use extra::derived;
 use local_charts_market_core::Kline;
@@ -74,7 +74,7 @@ pub struct State {
     /// Boxed to keep `State` small: only a `timeframe.change` site has them.
     pub periods: Option<Box<Periods>>,
     /// Checkpoints not yet rewound (`runtime::rewind`).
-    marks: Vec<Mark>,
+    marks: Marks<Mark>,
 }
 
 /// What a checkpoint copies of a `State`: all it does not keep a value per evaluation of.
@@ -91,7 +91,7 @@ struct Mark {
 
 impl State {
     /// Marks the state so `rewind` can put it back, copying none of its histories.
-    pub fn checkpoint(&mut self) {
+    pub fn checkpoint(&mut self, point: Point) {
         let Self {
             // Told anew before every evaluation.
             bar: _,
@@ -116,17 +116,17 @@ impl State {
             marks,
         } = self;
         for values in [results, inputs, seconds] {
-            values.checkpoint();
+            values.checkpoint(point);
         }
         for values in [highs, lows, closes] {
-            values.checkpoint();
+            values.checkpoint(point);
         }
-        placed.checkpoint();
-        present.iter_mut().for_each(Log::checkpoint);
+        placed.checkpoint(point);
+        present.iter_mut().for_each(|log| log.checkpoint(point));
         if let Some(smoothers) = dmi {
-            smoothers.iter_mut().for_each(Self::checkpoint);
+            smoothers.iter_mut().for_each(|ta| ta.checkpoint(point));
         }
-        marks.push(Mark {
+        let mark = Mark {
             clock: *clock,
             hull: hull.clone(),
             sar: *sar,
@@ -134,42 +134,43 @@ impl State {
             derived: derived.clone(),
             pivot: pivot.clone(),
             periods: periods.clone(),
-        });
+        };
+        marks.set(point, mark);
     }
 
     /// Keeps what changed since the newest checkpoint and forgets it.
-    pub fn release(&mut self) {
-        if self.marks.pop().is_none() {
+    pub fn release(&mut self, point: Point) {
+        if self.marks.take(point).is_none() {
             return;
         }
         for values in [&mut self.results, &mut self.inputs, &mut self.seconds] {
-            values.release();
+            values.release(point);
         }
         for values in [&mut self.highs, &mut self.lows, &mut self.closes] {
-            values.release();
+            values.release(point);
         }
-        self.placed.release();
-        self.present.iter_mut().for_each(Log::release);
+        self.placed.release(point);
+        self.present.iter_mut().for_each(|log| log.release(point));
         if let Some(smoothers) = &mut self.dmi {
-            smoothers.iter_mut().for_each(Self::release);
+            smoothers.iter_mut().for_each(|ta| ta.release(point));
         }
     }
 
     /// Goes back to the newest checkpoint; false when there is none.
-    pub fn rewind(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+    pub fn rewind(&mut self, point: Point) -> bool {
+        let Some(mark) = self.marks.take(point) else {
             return false;
         };
         for values in [&mut self.results, &mut self.inputs, &mut self.seconds] {
-            values.rewind();
+            values.rewind(point);
         }
         for values in [&mut self.highs, &mut self.lows, &mut self.closes] {
-            values.rewind();
+            values.rewind(point);
         }
-        self.placed.rewind();
+        self.placed.rewind(point);
         // A series made after the checkpoint has no mark: all it holds came after it.
         for series in &mut self.present {
-            if !series.rewind() {
+            if !series.rewind(point) {
                 series.clear();
             }
         }
@@ -177,7 +178,7 @@ impl State {
         if let Some(smoothers) = &mut self.dmi {
             let mut marked = true;
             for smoother in smoothers.iter_mut() {
-                marked &= smoother.rewind();
+                marked &= smoother.rewind(point);
             }
             if !marked {
                 self.dmi = None;
@@ -1989,7 +1990,7 @@ mod tests {
         }
         // The live tick only has the three differences of the outer WMA to take back.
         assert_eq!(state.hull.as_ref().unwrap().differences.len(), 3);
-        state.checkpoint();
+        state.checkpoint(Point::Trial);
         assert_eq!(step(&mut state, f64::MAX), RuntimeValue::Na);
         for _ in 0..9 {
             assert_eq!(step(&mut state, 2.0), RuntimeValue::Na);
@@ -1997,7 +1998,7 @@ mod tests {
         // The first finite difference still has the huge sample at weight one in the slow WMA.
         assert!(step(&mut state, 2.0).number().unwrap() < 0.0);
         assert_eq!(step(&mut state, 2.0), float(2.0));
-        assert!(state.rewind());
+        assert!(state.rewind(Point::Trial));
         assert_eq!(step(&mut state, 7.0), float(7.0));
     }
 
@@ -2264,11 +2265,11 @@ mod tests {
             evaluate("ta.sma", &value, &RuntimeValue::Na, 2, state)
         };
         sma(float(1.0), &mut state);
-        state.checkpoint();
+        state.checkpoint(Point::Trial);
         // A series first made after the checkpoint has no mark and is emptied.
         state.keep(3, 1, Some(7.0));
         assert_eq!(sma(float(3.0), &mut state), float(2.0));
-        assert!(state.rewind());
+        assert!(state.rewind(Point::Trial));
         assert!(state.present[3].is_empty());
         assert_eq!(sma(float(5.0), &mut state), float(3.0), "1 and 5, not 3");
     }

@@ -39,8 +39,10 @@ pub struct ToolbarInput<'a> {
     pub layout_name: &'a str,
     pub unsaved: bool,
     pub autosave: AutosaveState,
-    /// `(id, name)` of every saved layout, and which one is open.
-    pub layouts: &'a [(u64, String)],
+    /// `(id, name)` of every saved layout, asked for only while the layout menu is open: reading
+    /// them all takes far longer than a frame.
+    pub layouts: &'a dyn AsRef<[(u64, String)]>,
+    /// Which one is open.
     pub active_layout: Option<u64>,
     pub watchlist_visible: bool,
     pub market_flow_visible: bool,
@@ -619,6 +621,10 @@ fn layout_popup(
     if input.open_layout_menu {
         egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(response));
     }
+    if !kit::menu_wanted(ui, response) {
+        return;
+    }
+    let layouts = input.layouts.as_ref();
     // As wide as the fixed rows and the layout names need. A layout row also holds a trash button
     // at its end, which the two em spaces stand in for when measuring.
     let save_hint = shortcut::SAVE.label();
@@ -631,8 +637,7 @@ fn layout_popup(
         (tr!("Import from TradingView…"), None),
     ];
     rows.extend(
-        input
-            .layouts
+        layouts
             .iter()
             .map(|(_, name)| (name.as_str(), Some("\u{2003}\u{2003}"))),
     );
@@ -687,7 +692,7 @@ fn layout_popup(
             actions.push(ToolbarAction::ImportTradingView);
             ui.close();
         }
-        if !input.layouts.is_empty() {
+        if !layouts.is_empty() {
             kit::menu_separator(ui);
             ui.add_space(2.0);
             ui.horizontal(|ui| {
@@ -700,7 +705,7 @@ fn layout_popup(
                 ));
             });
             ui.add_space(4.0);
-            for (id, name) in input.layouts {
+            for (id, name) in layouts {
                 match layout_row(ui, *id, name, input.active_layout == Some(*id)) {
                     Some(LayoutRow::Open) => {
                         actions.push(ToolbarAction::OpenLayout(*id));
@@ -866,7 +871,7 @@ mod tests {
         output.textures_delta.clear();
     }
 
-    fn input<'a>(layouts: &'a [(u64, String)], focused: bool) -> ToolbarInput<'a> {
+    fn input<'a>(layouts: &'a dyn AsRef<[(u64, String)]>, focused: bool) -> ToolbarInput<'a> {
         ToolbarInput {
             timeframe: Timeframe::DAY_1,
             can_pick_timeframe: true,
@@ -1040,7 +1045,7 @@ mod tests {
 
     #[test]
     fn labels_fall_back_to_icons_and_no_two_buttons_overlap() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let input = input(&layouts, true);
         let mut previous_labels = true;
         for width in [1600.0_f32, 1100.0, 900.0, 760.0] {
@@ -1291,7 +1296,7 @@ mod tests {
 
     #[test]
     fn one_button_names_the_timeframe_at_every_width() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let mut input = input(&layouts, true);
         input.timeframe = Timeframe::HOUR_4;
         let labelled = left_items(&input)
@@ -1378,7 +1383,7 @@ mod tests {
 
     #[test]
     fn a_timeframe_typed_in_the_picker_asks_to_chart_it() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let input = input(&layouts, true);
         let custom = Timeframe::new(22, local_charts_market_core::TimeUnit::Minute).unwrap();
         assert_eq!(
@@ -1389,7 +1394,7 @@ mod tests {
 
     #[test]
     fn shift_return_in_the_picker_asks_to_chart_and_add_it() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let input = input(&layouts, true);
         let custom = Timeframe::new(7, local_charts_market_core::TimeUnit::Hour).unwrap();
         assert_eq!(
@@ -1400,7 +1405,7 @@ mod tests {
 
     #[test]
     fn the_timeframe_button_asks_for_nothing_by_itself() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let input = input(&layouts, true);
         for width in [1400.0, 960.0] {
             let (at, _) = timeframe_button(&input, width);
@@ -1434,7 +1439,7 @@ mod tests {
     /// The grid menu is the only way to the link switches.
     #[test]
     fn the_grid_button_survives_the_narrowest_window() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let input = input(&layouts, true);
         for width in [1400.0, 960.0] {
             let ctx = egui::Context::default();
@@ -1453,7 +1458,7 @@ mod tests {
 
     #[test]
     fn indicators_are_off_on_a_chart_that_takes_none() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let mut input = input(&layouts, true);
         input.chart = input.chart.map(|chart| ToolbarChart {
             indicators: false,
@@ -1496,7 +1501,7 @@ mod tests {
 
     #[test]
     fn each_new_button_asks_for_its_action() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         let mut input = input(&layouts, true);
         input.can_undo = true;
         input.can_redo = true;
@@ -1517,7 +1522,7 @@ mod tests {
 
     #[test]
     fn a_disabled_button_never_asks_for_anything() {
-        let layouts = Vec::new();
+        let layouts = Vec::<(u64, String)>::new();
         // No focused chart, nothing to undo or redo, nothing to replay.
         let mut input = input(&layouts, false);
         input.can_undo = false;

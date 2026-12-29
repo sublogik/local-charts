@@ -6,8 +6,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, atomic::AtomicBool};
 
-use local_charts_market_core::{Kline, Timeframe};
+use local_charts_market_core::{Kline, Timeframe, same_bars};
 
+use super::session::resume::same_bar;
 use super::session::{RunError, Session};
 use super::state::AlertEvent;
 use super::support::SecurityDataProvider;
@@ -75,6 +76,9 @@ pub struct ExecutionController {
     /// does not run the script, so it must still say the script is failing: otherwise a failure
     /// would be reported once and then read as a success.
     last_error: Option<Diagnostic>,
+    /// How many replays ran only the newest bars.
+    #[cfg(test)]
+    resumed: usize,
 }
 
 impl ExecutionController {
@@ -127,6 +131,8 @@ impl ExecutionController {
             watching_since_ms: 0,
             settle_delay_ms: Some(0),
             last_error: None,
+            #[cfg(test)]
+            resumed: 0,
         })
     }
 
@@ -157,6 +163,14 @@ impl ExecutionController {
     /// closes by the clock, on the values it has then.
     pub fn with_settle_delay(mut self, delay_ms: Option<i64>) -> Self {
         self.settle_delay_ms = delay_ms;
+        self
+    }
+
+    /// Has a corrected recent bar run again from a few bars back instead of with the whole history,
+    /// where that is sure to come to the same ([`Session::resume_history`]). For a chart left open:
+    /// it costs a record of what the newest bars change.
+    pub fn with_recent_bars_kept(mut self) -> Self {
+        self.session.keeps_anchor = true;
         self
     }
 
@@ -206,6 +220,12 @@ impl ExecutionController {
     #[cfg(test)]
     pub(crate) fn session_mut(&mut self) -> &mut Session {
         &mut self.session
+    }
+
+    /// How many replays ran only the newest bars.
+    #[cfg(test)]
+    pub(crate) fn resumed(&self) -> usize {
+        self.resumed
     }
 
     /// How many candles of requests have something kept for their next live tick.
@@ -302,7 +322,7 @@ impl ExecutionController {
                 .last()
                 .is_some_and(|bar| self.has_settled(bar, clock.settle_ms));
         if !replay
-            && self.bars == bars
+            && same_bars(&self.bars, bars)
             && self.visible_range == visible_range
             && !live_bar_has_closed
         {
@@ -332,7 +352,7 @@ impl ExecutionController {
             .then(|| self.continuation(bars, clock.settle_ms))
             .flatten()
         else {
-            return self.rebuild(bars, clock.settle_ms);
+            return self.rebuild(bars, clock.settle_ms, keeps_view);
         };
         let seen = self.bars.len() - step.trimmed;
         if let Some(last) = self.bars.last() {
@@ -346,7 +366,7 @@ impl ExecutionController {
             // that gave a request no history at the load has it by now. What the forming bar alerted
             // once was delivered, so it stays alerted.
             let alerted = std::mem::take(&mut self.session.once_per_bar_ledger);
-            let (_, error, _) = self.rebuild(bars, clock.settle_ms);
+            let (_, error, _) = self.rebuild(bars, clock.settle_ms, false);
             if self.live_open_time.is_some() {
                 self.session.once_per_bar_ledger = alerted;
             }
@@ -380,7 +400,7 @@ impl ExecutionController {
         if step.added == 0 {
             // A correction to a finished bar alone is nothing happening to the newest one: the
             // script has no tick to run.
-            if new_last != old_last || live_bar_has_closed {
+            if !new_last.is_same_bar(&old_last) || live_bar_has_closed {
                 let (phase, deliver) = if self.has_settled(&new_last, clock.settle_ms) {
                     (
                         BarPhase::RealtimeClose { is_new: false },
@@ -454,11 +474,13 @@ impl ExecutionController {
 
     /// Runs `bars` from the start: history, then the forming bar's tick. Nothing it emits is
     /// delivered, so it leaves no once-per-bar guard behind either: an `alert()` true on the
-    /// forming bar is still delivered by the bar's next tick.
+    /// forming bar is still delivered by the bar's next tick. `same_view`: only the bars differ
+    /// from the last run's, so the ones that do not may be left as they ran.
     fn rebuild(
         &mut self,
         bars: &[Kline],
         settle_ms: i64,
+        same_view: bool,
     ) -> (Vec<AlertEvent>, Option<Diagnostic>, bool) {
         let mut alerts = Vec::new();
         let mut error = None;
@@ -470,13 +492,24 @@ impl ExecutionController {
         let live = bars.last().filter(|_| last_is_live);
         let history = &bars[..history_len];
         let seed = bars.last().map(bar_length);
-        let replayed = self.session.load_history(history, live, seed);
+        let resumed = same_view
+            && self.kept_bars_are_in(history)
+            && self.session.resume_history(history, live, seed);
+        let replayed = if resumed {
+            #[cfg(test)]
+            {
+                self.resumed += 1;
+            }
+            Ok(())
+        } else {
+            self.session.load_history(history, live, seed).map(|_| ())
+        };
         // A replay interrupted between bars leaves a partial state that only another replay can
         // continue from; one that finished, or stopped the script, takes ticks.
         let takes_ticks = replayed.is_ok() || self.session.is_halted();
         match replayed {
             Err(run_error) => error = script_error(run_error),
-            Ok(_) => {
+            Ok(()) => {
                 if let Some(live) = live {
                     self.execute_event(
                         history,
@@ -499,6 +532,22 @@ impl ExecutionController {
         self.bars = bars.to_vec();
         self.last_error = error.clone();
         (alerts, error, true)
+    }
+
+    /// Whether `history` starts with the bars the run can be taken up again after.
+    fn kept_bars_are_in(&self, history: &[Kline]) -> bool {
+        // A feed given time to settle has its corrections left out of what ran (`agrees_with`), so
+        // the bars seen are not the ones that ran.
+        let ran_as_seen = self.settle_delay_ms.unwrap_or(0) == 0;
+        self.session.anchored_bars().is_some_and(|kept| {
+            ran_as_seen
+                && kept < history.len()
+                && kept <= self.bars.len()
+                && self.bars[..kept]
+                    .iter()
+                    .zip(history)
+                    .all(|(seen, now)| same_bar(seen, now))
+        })
     }
 
     /// Whether a closed bar is still within the time its feed takes to be done with it. A bar that
@@ -554,7 +603,8 @@ impl ExecutionController {
         }
         let added = next.len() - seen.len();
         let was_forming = self.live_open_time == Some(old_last.open_time);
-        (was_forming || (added > 0 && now_last == old_last)).then_some(Step { trimmed, added })
+        (was_forming || (added > 0 && now_last.is_same_bar(old_last)))
+            .then_some(Step { trimmed, added })
     }
 
     /// Whether `next` has the bars `seen`, pairwise. A bar the feed may still be correcting counts
@@ -562,7 +612,7 @@ impl ExecutionController {
     /// instead of starting over.
     fn agrees_with(&self, seen: &[Kline], next: &[Kline], settle_ms: i64) -> bool {
         seen.iter().zip(next).all(|(seen, now)| {
-            seen == now
+            seen.is_same_bar(now)
                 || (seen.open_time == now.open_time && self.may_still_change(seen, settle_ms))
         })
     }
@@ -664,7 +714,7 @@ fn has_same_history(seen: &[Kline], next: &[Kline]) -> bool {
     let settled = seen.len().saturating_sub(2);
     next.len() >= seen.len()
         && seen.first().map(|bar| bar.open_time) == next.first().map(|bar| bar.open_time)
-        && seen[..settled] == next[..settled]
+        && same_bars(&seen[..settled], &next[..settled])
 }
 
 #[cfg(test)]

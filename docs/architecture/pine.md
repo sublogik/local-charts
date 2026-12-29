@@ -19,7 +19,9 @@ running bars (`running`), `expressions`, `statements`, `calls` with the plain-va
 the bars it draws, the `syminfo`, theme and visible range, and its instances; every visible instance
 gets a persistent `ExecutionController` on the work queue (`host/pine/chart/worker.rs`, latest
 request wins), run again only when its source, inputs, market, bar length, theme or bars changed
-(the visible range too, for a script that reads it). The card keeps only the outputs, failures,
+(the visible range too, for a script that reads it). A recent bar that changes after its close is
+run again from a few bars back rather than with the whole history, where that comes to the same
+(`runtime/session/resume.rs`). The card keeps only the outputs, failures,
 logs and busy state it is handed back. The bars are hashed only when they differ from the copy the
 runs were last handed (a bitwise comparison, cheaper than the hash). `host::pine::batch` runs a list
 of scripts once each over the same bars (the indicator picker's previews), and

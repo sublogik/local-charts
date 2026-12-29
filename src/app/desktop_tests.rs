@@ -17,6 +17,11 @@ use crate::workspace::screener::Screener;
 use eframe::egui::{self, pos2, vec2};
 use local_charts_market_core::{DataSource, Timeframe};
 
+#[path = "save_benchmark.rs"]
+mod save_benchmark;
+#[path = "two_builds.rs"]
+mod two_builds;
+
 fn screens() -> Vec<[i32; 4]> {
     vec![[-1920, 0, 1920, 1080], [0, 0, 2560, 1440]]
 }
@@ -188,6 +193,136 @@ fn measure_saved_layout_restore() {
         );
         drop(db);
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+/// What one toolbar frame costs with a library of saved layouts: with nothing new, after a write
+/// that has nothing to do with them, and after one layout was saved. Run in release mode with
+/// `--ignored --nocapture --test-threads=1` on each revision.
+#[test]
+#[ignore = "manual saved layout index benchmark"]
+fn measure_layout_index() {
+    use crate::model::{Anchor, Drawing, Tool};
+    use crate::store::cost::{Cpu, spread};
+    let PersistedTab::Chart(desk) = chart(1, DataSource::Ibkr, "NVDA") else {
+        unreachable!()
+    };
+    let drawing = |id: u64| {
+        let left = id as i64 * 86_400_000;
+        let anchors = [(left, 100.0), (left + 3_600_000, 101.5)]
+            .map(|(time_ms, price)| Anchor { time_ms, price });
+        let tool = Tool::Rectangle;
+        Drawing::build(tool, id, &anchors, tool.default_style()).unwrap()
+    };
+    let cpu = Cpu::new();
+    let ctx = egui::Context::default();
+    for drawings in [1, 20] {
+        for layouts in [1, 10, 50, 200] {
+            let path = crate::store::other_writer::database("layout-index");
+            let db = Arc::new(Mutex::new(Store::open(&path).unwrap()));
+            let mut charts = desk.charts.clone();
+            for pane in &mut charts {
+                let market = local_charts_market_core::InstrumentId::new(pane.source, &pane.symbol);
+                let set = (1..=drawings).map(drawing).collect();
+                pane.drawings.put(&market.key(), set);
+            }
+            let mut views: Vec<_> = (1..=layouts)
+                .map(|id| crate::model::SavedView {
+                    id,
+                    name: format!("Layout {id}"),
+                    timeframe: desk.timeframe,
+                    charts: charts.clone(),
+                    columns: Some(desk.columns.clone()),
+                    sync: desk.sync,
+                    created_at_ms: 1000,
+                    last_opened_at_ms: None,
+                    candle_count: 0,
+                    autosave: None,
+                })
+                .collect();
+            db.lock().unwrap().replace_saved_views(&views).unwrap();
+            let mut tab = desk.clone();
+            tab.charts = charts;
+            tab.active_view = Some(1);
+            let session = PersistedSession {
+                tabs: vec![PersistedTab::Chart(tab)],
+                desktop: Desktop::default(),
+                next_id: 2,
+            };
+            let tabs = open(&db, session);
+            let frame = || {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    tabs.each_chart(|workspace| workspace.draw_toolbar(ui, &ctx));
+                });
+                output.textures_delta.clear();
+            };
+            let bytes = serde_json::to_string(&views[0]).unwrap().len();
+            eprintln!("{layouts} layouts, {drawings} drawings a chart, {bytes} bytes each");
+            eprintln!("  first frame              {:8.3} ms", cpu.ms(frame).1);
+            let mut write = 0i64;
+            let mut case = |name: &str, change: &mut dyn FnMut(&Store, i64)| {
+                let mut change = || {
+                    write += 1;
+                    change(&db.lock().unwrap(), write);
+                };
+                change();
+                let sql = db.lock().unwrap().count_sql();
+                frame();
+                let sql = db.lock().unwrap().stop_counting(sql);
+                let started = Instant::now();
+                let mut times = Vec::new();
+                while times.len() < 5 || (started.elapsed().as_millis() < 700 && times.len() < 400)
+                {
+                    change();
+                    times.push(cpu.ms(frame).1);
+                }
+                eprintln!(
+                    "  {name:24} {}, {} statements, {} text bytes",
+                    spread(times),
+                    sql.statements,
+                    sql.read
+                );
+            };
+            case("nothing new", &mut |_, _| {});
+            case("after a setting write", &mut |store, write| {
+                store.set_setting("measure.write", &write).unwrap();
+            });
+            case("after one layout changed", &mut |store, write| {
+                // The last one: not the layout this tab has open, unless it is the only one.
+                let view = views.last_mut().unwrap();
+                view.last_opened_at_ms = Some(write);
+                let payload = serde_json::to_string(view).unwrap();
+                let sql = "UPDATE saved_view SET payload = ?1 WHERE id = ?2";
+                let row = [payload, view.id.to_string()];
+                store.raw_connection().execute(sql, row).unwrap();
+            });
+            let fresh = Store::open(&path).unwrap();
+            let list = || cpu.ms(|| fresh.layout_index()).1;
+            let first = list();
+            let mut again = Vec::new();
+            for write in 0..5 {
+                let view = views.last_mut().unwrap();
+                view.created_at_ms = 2_000 + write;
+                let payload = serde_json::to_string(view).unwrap();
+                let sql = "UPDATE saved_view SET payload = ?1 WHERE id = ?2";
+                let row = [payload, view.id.to_string()];
+                fresh.raw_connection().execute(sql, row).unwrap();
+                again.push(list());
+            }
+            eprintln!("  list for the menu, first {first:8.3} ms");
+            eprintln!("  list, one layout changed {}", spread(again));
+            drop(fresh);
+            let mut saves = Vec::new();
+            for write in 0..5 {
+                views[0].last_opened_at_ms = Some(write);
+                let store = db.lock().unwrap();
+                saves.push(cpu.ms(|| store.replace_saved_views(&views).unwrap()).1);
+            }
+            eprintln!("  (saving the library      {})", spread(saves));
+            drop(tabs);
+            drop(db);
+            let _ = std::fs::remove_dir_all(path.parent().unwrap());
+        }
     }
 }
 

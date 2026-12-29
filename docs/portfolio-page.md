@@ -13,6 +13,7 @@ cards are a separate surface: see [portfolio cards](portfolio-cards.md).
   `host/portfolio/import_flow.rs`: the import and export work (file dialogs, parsing, matching, the
   ledger write) the sheets drive.
 - `service/portfolio/quotes.rs`: `PortfolioQuoteFeed`, the valuation the views read.
+- `host/portfolio/valuation.rs`: `ValuationMemo`, holdings and totals kept between frames.
 - `ui/portfolio/overview/`: the Overview (hero, key figures, charts, lists); `ui/portfolio/statistics/`:
   the Statistics tab; `ui/portfolio/blocks.rs`: the painting helpers and stat cards both share.
 - `ui/portfolio/history_notice.rs`: the "Incomplete" badge and the sentences about what a value
@@ -38,6 +39,30 @@ rebuild the projection (holdings, history, cards) and flip `is_updating`, which 
 - A revaluation that produces the same projection does not repaint.
 - The hero shows no "Updating…" label. A dot beside the price caption says how current the prices
   are (`PriceStatus`: green live, orange cached or partly unpriced, red failed).
+
+## Kept between frames
+
+The tab and the cards ask for everything on every frame. What takes a pass over the ledger is kept
+until something it was worked out from changes, and shared (`Arc`), never copied:
+
+- **The ledger** is `PortfolioHost::ledger()`, an `Arc<PortfolioLedger>` no change writes into: every
+  change, `select` and `reload` (sync) included, publishes another one. Its address says whether
+  anything changed, for as long as whoever compares keeps the one compared.
+- **The markets asked for and the basis of the projection** (`PortfolioQuoteFeed`): ledger,
+  portfolios, currency. An equal ledger at another address is compared once and adopted.
+- **Holdings and totals** (`ValuationMemo`): positions by transactions and portfolios, then valued by
+  projection. A price tick values the positions again and replays nothing, since a projection shares
+  the transactions of the one before while they are equal.
+- **The clock** makes a price stale after five minutes and moves points out of a range. A kept answer
+  names the span of time it holds for; outside it, before it included, it is worked out again.
+
+The Transactions page is the exception: it still filters and sorts every row each frame.
+
+Text, currency formatting and the privacy switch are applied each frame and kept nowhere. Anything
+new a view reads must be part of what is compared: `host/portfolio/card/fresh_tests.rs` walks through
+random changes of every input and compares each card, bit for bit, with a computation from nothing.
+Cost per frame: `cargo test --release --lib frame_cost -- --ignored --nocapture --test-threads=1`
+(`portfolio_card_frame_cost`, `portfolio_tab_frame_cost`; add `--features alloc-count` for allocations).
 
 ## Value history
 

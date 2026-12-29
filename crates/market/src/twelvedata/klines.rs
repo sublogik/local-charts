@@ -17,8 +17,8 @@ use crate::ports::http::Retry;
 use crate::venue::candles::{CandleRequest, CandleSource};
 use crate::venue::ticker::{json, number};
 use local_charts_market_core::calendar::{civil_from_days, days_from_civil};
-use local_charts_market_core::market::bucket::next_bucket_start_ms;
-use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe};
+use local_charts_market_core::market::bucket::{FoldPlan, Grid};
+use local_charts_market_core::{DataSource, Kline, TimeUnit, Timeframe, VenueSymbol};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -82,18 +82,34 @@ impl Api {
         now_ms: i64,
         request: &CandleRequest<'_>,
     ) -> Result<Vec<Kline>, ProviderError> {
-        kline_endpoint::candles(&Klines { api: self, key }, now_ms, request)
+        let endpoint = Klines {
+            api: self,
+            key,
+            grid: request.symbol.grid(),
+        };
+        kline_endpoint::candles(&endpoint, now_ms, request)
     }
 }
 
 struct Klines<'a> {
     api: &'a Api,
     key: &'a str,
+    grid: Grid,
 }
 
 impl KlineEndpoint for Klines<'_> {
     const SOURCE: DataSource = DataSource::TwelveData;
     const PAGING: Paging = PAGING;
+    // The hours around the session come only with `prepost=true`, which is never asked for.
+    const SESSION_ONLY: bool = true;
+
+    fn fold_plan(
+        &self,
+        symbol: &VenueSymbol,
+        timeframe: Timeframe,
+    ) -> Result<FoldPlan, ProviderError> {
+        crate::candles::market_plan(symbol, timeframe)
+    }
 
     fn page(
         &self,
@@ -115,7 +131,7 @@ impl KlineEndpoint for Klines<'_> {
         let body = self
             .api
             .get(self.key, &path, MARKET_STATUSES, Retry::Transient)?;
-        let mut candles = parse(&body, base)?;
+        let mut candles = parse(&body, base, self.grid)?;
         candles.retain(|candle| before.is_none_or(|before| candle.open_time < before));
         Ok(candles)
     }
@@ -139,10 +155,15 @@ fn opens(text: &str) -> Option<i64> {
     };
     let mut parts = date.splitn(3, '-').map(|part| part.parse::<i64>().ok());
     let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
         return None;
     }
-    let mut seconds = days_from_civil(year, month, day) * 86_400;
+    let days = days_from_civil(year, month, day);
+    // Civil arithmetic rolls an impossible date into the next month.
+    if civil_from_days(days) != (year, month, day) {
+        return None;
+    }
+    let mut seconds = days * 86_400;
     if let Some(clock) = clock {
         let mut parts = clock.splitn(3, ':').map(|part| part.parse::<i64>().ok());
         let (hour, minute, second) = (parts.next()??, parts.next()??, parts.next()??);
@@ -156,18 +177,20 @@ fn opens(text: &str) -> Option<i64> {
 
 /// `{"values":[{"datetime","open","high","low","close","volume"}],"status":"ok"}`, the numbers
 /// written as text and the newest row last (`order=asc`). A currency pair has no `volume`.
-fn parse(body: &str, bar: Timeframe) -> Result<Vec<Kline>, ProviderError> {
+fn parse(body: &str, bar: Timeframe, grid: Grid) -> Result<Vec<Kline>, ProviderError> {
     let malformed = |what: &str| ProviderError::malformed(DataSource::TwelveData, what);
     let value = json(DataSource::TwelveData, body)?;
     let rows = value
         .get("values")
         .and_then(Value::as_array)
         .ok_or_else(|| malformed("expected a candle list"))?;
-    let mut candles = rows
+    let candles = rows
         .iter()
         .map(|row| {
             let field = |key: &str| {
-                number(row.get(key)).ok_or_else(|| malformed("expected candle numbers"))
+                number(row.get(key))
+                    .filter(|price| price.is_finite())
+                    .ok_or_else(|| malformed("expected candle numbers"))
             };
             let open_time = row
                 .get("datetime")
@@ -176,7 +199,7 @@ fn parse(body: &str, bar: Timeframe) -> Result<Vec<Kline>, ProviderError> {
                 .ok_or_else(|| malformed("invalid candle time"))?;
             Ok(Kline {
                 open_time,
-                close_time: next_bucket_start_ms(bar, open_time) - 1,
+                close_time: grid.next_bucket_start_ms(bar, open_time) - 1,
                 open: field("open")?,
                 high: field("high")?,
                 low: field("low")?,
@@ -185,8 +208,7 @@ fn parse(body: &str, bar: Timeframe) -> Result<Vec<Kline>, ProviderError> {
             })
         })
         .collect::<Result<Vec<_>, ProviderError>>()?;
-    candles.sort_by_key(|candle| candle.open_time);
-    Ok(candles)
+    Ok(crate::candles::normalize(candles))
 }
 
 #[cfg(test)]
@@ -194,7 +216,6 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ports::fakes::Rig;
-    use local_charts_market_core::VenueSymbol;
 
     const HOURS: &str = r#"{"meta":{"symbol":"AAPL"},"status":"ok","values":[
         {"datetime":"2026-12-21 19:30:00","open":"340.86","high":"341.79","low":"340.75","close":"341.61","volume":"2629860"},
@@ -210,6 +231,18 @@ mod tests {
         assert_eq!(opens("2026-12-21 19:30:00"), Some(1_797_881_400_000));
         assert_eq!(opens("2026-12-21"), Some(1_797_811_200_000));
         assert_eq!(opens("soon"), None);
+        assert!(opens("2024-02-29 23:59:59").is_some());
+        for invalid in ["2026-02-29", "2026-04-31 10:00:00", "0000-01-01"] {
+            assert_eq!(opens(invalid), None, "{invalid}");
+        }
+    }
+
+    #[test]
+    fn a_bad_year_must_not_overflow_the_candle_clock() {
+        for year in [i64::MAX, 1_000_000, 10_000] {
+            let body = HOURS.replace("2026-12-21", &format!("{year}-12-21"));
+            assert!(parse(&body, Timeframe::HOUR_1, Grid::UsEquities).is_err());
+        }
     }
 
     #[test]
@@ -218,7 +251,7 @@ mod tests {
             let body = format!(
                 r#"{{"values":[{{"datetime":"{month}","open":"1","high":"1","low":"1","close":"1"}}]}}"#
             );
-            parse(&body, Timeframe::MONTH_1).unwrap()[0].close_time + 1
+            parse(&body, Timeframe::MONTH_1, Grid::Utc).unwrap()[0].close_time + 1
         };
         for (month, next) in [
             ("2026-01-01", "2026-02-01"),
@@ -250,6 +283,85 @@ mod tests {
             end_date(Timeframe::MINUTE_1, midnight + 43_200_000),
             "2026-12-21%2011:59:59"
         );
+    }
+
+    #[test]
+    fn an_hour_counts_from_the_open_and_the_last_one_ends_at_the_close() {
+        let bars = parse(HOURS, Timeframe::HOUR_1, Grid::UsEquities).unwrap();
+        assert_eq!(bars[0].close_time + 1, bars[1].open_time);
+        assert_eq!(
+            bars[1].close_time + 1,
+            opens("2026-12-21 21:00:00").unwrap()
+        );
+    }
+
+    #[test]
+    fn a_share_chart_costs_one_request() {
+        let rig = Rig::new();
+        rig.http.on("/time_series", r#"{"values":[]}"#);
+        let venue = venue(&rig);
+        let stock = VenueSymbol::new(DataSource::TwelveData, "AAPL");
+        let four = Timeframe::parse("4h").unwrap();
+        let _ = venue.fetch_candles(&CandleRequest::latest(&stock, four, 500));
+        let mut urls: Vec<_> = rig.http.sent().into_iter().map(|sent| sent.url).collect();
+        urls.retain(|url| url.contains("/time_series"));
+        assert_eq!(urls.len(), 1, "{urls:?}");
+        assert!(urls[0].contains("outputsize=4008"), "{}", urls[0]);
+    }
+
+    #[test]
+    fn a_share_folds_half_hours_from_the_open_and_stops_at_the_bell() {
+        let rig = Rig::new();
+        let mut rows: Vec<_> = (0..=14)
+            .map(|i| {
+                serde_json::json!({
+                    "datetime": format!("2026-12-21 {:02}:{:02}:00", 14 + i / 2, 30 * (i % 2)),
+                    "open": i, "close": i, "high": i, "low": i, "volume": 1
+                })
+            })
+            .collect();
+        // The first regular half hour was corrected. Only the later row counts.
+        rows.insert(1, serde_json::json!({
+            "datetime":"2026-12-21 14:30:00", "open":98, "high":99, "low":97, "close":98, "volume":10
+        }));
+        let body = serde_json::json!({"values": rows}).to_string();
+        let venue = venue(&rig);
+        let stock = VenueSymbol::new(DataSource::TwelveData, "AAPL");
+        for hours in [1, 2, 3, 4] {
+            rig.http.on("/time_series", &body);
+            let timeframe = Timeframe::parse(&format!("{hours}h")).unwrap();
+            let candles = venue
+                .fetch_candles(&CandleRequest::latest(&stock, timeframe, 20))
+                .unwrap();
+            let first = &candles[0];
+            assert_eq!(first.open_time, opens("2026-12-21 14:30:00").unwrap());
+            assert_eq!(first.close_time + 1, first.open_time + hours * 3_600_000);
+            assert_eq!(
+                (first.open, first.close, first.volume),
+                (1., 2. * hours as f64, 2. * hours as f64)
+            );
+            let last = candles.last().unwrap();
+            assert_eq!(
+                (last.close, last.close_time + 1),
+                (13., opens("2026-12-21 21:00:00").unwrap())
+            );
+            assert_eq!(candles.iter().map(|c| c.volume).sum::<f64>(), 13.);
+        }
+        assert!(
+            rig.http
+                .sent()
+                .iter()
+                .filter(|r| r.url.contains("/time_series"))
+                .all(|r| r.url.contains("interval=30min"))
+        );
+    }
+
+    #[test]
+    fn a_nonfinite_half_hour_must_not_contribute_to_a_share_price() {
+        for bad in ["NaN", "inf", "-1e320"] {
+            let body = HOURS.replace("341.79", bad);
+            assert!(parse(&body, Timeframe::HOUR_1, Grid::UsEquities).is_err());
+        }
     }
 
     #[test]

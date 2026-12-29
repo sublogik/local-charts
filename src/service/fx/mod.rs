@@ -32,7 +32,7 @@ use cache::{
     BITCOIN_FILE, BitcoinCache, CURRENT_FILE, CurrentCache, HISTORICAL_FILE, HistoricalCache, load,
 };
 use current::binance_btc_spot;
-use day::{DAY_MS, start_of_day};
+use day::{DAY_MS, historical_day};
 use local_charts_market_core::lock::lock;
 use rate::{cross_rate, is_btc_or_usd};
 use std::collections::HashMap;
@@ -140,13 +140,16 @@ impl FxRateService {
         to: PortfolioCurrency,
         dates: &[i64],
     ) -> HashMap<i64, Result<Conversion, FxError>> {
-        let mut state = self.lock();
-        let mut unique_days: Vec<i64> = dates.iter().map(|d| start_of_day(*d)).collect();
+        let mut unique_days: Vec<i64> = dates.iter().filter_map(|d| historical_day(*d)).collect();
         unique_days.sort_unstable();
         unique_days.dedup();
 
+        let mut state = self.lock();
         let mut bitcoin_by_day: HashMap<i64, f64> = HashMap::new();
-        if from == PortfolioCurrency::Btc || to == PortfolioCurrency::Btc {
+        if !unique_days.is_empty()
+            && from != to
+            && (from == PortfolioCurrency::Btc || to == PortfolioCurrency::Btc)
+        {
             match self.refresh_bitcoin(&mut state, false) {
                 Ok(history) => {
                     for day in &unique_days {
@@ -161,7 +164,7 @@ impl FxRateService {
             }
         }
 
-        let needs_fiat = !(is_btc_or_usd(from) && is_btc_or_usd(to));
+        let needs_fiat = from != to && !(is_btc_or_usd(from) && is_btc_or_usd(to));
         let mut fresh: std::collections::HashSet<i64> = std::collections::HashSet::new();
         if needs_fiat {
             let missing: Vec<i64> = unique_days
@@ -172,30 +175,47 @@ impl FxRateService {
                         .is_none()
                 })
                 .collect();
-            if let (Some(first), Some(last)) = (missing.first(), missing.last()) {
-                let mut start = first - 7 * DAY_MS;
-                let mut failed = false;
-                while start <= *last {
-                    let range_end = (start + 364 * DAY_MS).min(*last);
-                    if self
-                        .fetch_historical_fiat(&mut state, start, range_end)
-                        .is_err()
-                    {
-                        // Cached days may still answer; the rest fail below.
-                        failed = true;
-                        break;
-                    }
-                    start = range_end + DAY_MS;
+            // Each request includes its own lookback. Skip unasked years and let a
+            // later range succeed independently of one whose fetch failed.
+            let mut pending = missing.as_slice();
+            while let Some(first) = pending.first() {
+                let start = first - 7 * DAY_MS;
+                let count = pending.partition_point(|day| *day <= start + 364 * DAY_MS);
+                let (batch, rest) = pending.split_at(count);
+                pending = rest;
+                let fetched = self.fetch_historical_fiat(&mut state, start, batch[count - 1]);
+                // Without a connection the other years fail too, each after its own retries.
+                if matches!(fetched, Err(FxError::Network(_))) {
+                    break;
                 }
-                if !failed {
-                    fresh.extend(missing.iter().copied());
+                if fetched.is_ok() {
+                    fresh.extend(batch.iter().copied().filter(|day| {
+                        self.stored_historical(
+                            &state,
+                            from,
+                            to,
+                            *day,
+                            bitcoin_by_day.get(day).copied(),
+                        )
+                        .is_some()
+                    }));
                 }
             }
         }
 
         let mut result = HashMap::new();
         for date in dates {
-            let day = start_of_day(*date);
+            let Some(day) = historical_day(*date) else {
+                result.insert(
+                    *date,
+                    Err(FxError::RateUnavailable {
+                        from,
+                        to,
+                        date_ms: Some(*date),
+                    }),
+                );
+                continue;
+            };
             let btc = bitcoin_by_day.get(&day).copied();
             let outcome = if from == to {
                 Ok(Conversion {

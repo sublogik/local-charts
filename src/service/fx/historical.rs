@@ -1,9 +1,9 @@
-//! The rate on a day: the newest stored one within a week before it, fetched by range when none is
-//! stored or the newest was stored without a currency asked for.
+//! Ask for an unchecked day before using a previous rate. A checked weekend or holiday
+//! can use the newest observation within a week, as can a request that failed offline.
 
 use super::bitcoin::close_on;
 use super::cache::{HISTORICAL_FILE, save};
-use super::day::{DAY_MS, day_key, start_of_day};
+use super::day::{DAY_MS, day_key, historical_day, parse_day, start_of_day};
 use super::error::FxError;
 use super::frankfurter::{QUOTES, RATES, parse_frankfurter};
 use super::rate::{Conversion, cross_rate, is_btc_or_usd};
@@ -19,7 +19,11 @@ impl FxRateService {
         to: PortfolioCurrency,
         date: i64,
     ) -> Result<Conversion, FxError> {
-        let requested = start_of_day(date);
+        let requested = historical_day(date).ok_or(FxError::RateUnavailable {
+            from,
+            to,
+            date_ms: Some(date),
+        })?;
         let involves_btc = from == PortfolioCurrency::Btc || to == PortfolioCurrency::Btc;
         let btc = if involves_btc {
             let history = self.refresh_bitcoin(state, false)?;
@@ -47,22 +51,23 @@ impl FxRateService {
                 .cached_historical(state, from, to, requested, btc)
                 .ok_or(error);
         }
-        match self.cached_historical(state, from, to, requested, btc) {
+        match self.stored_historical(state, from, to, requested, btc) {
             Some(found) => Ok(Conversion {
                 is_cached: false,
                 ..found
             }),
-            None => Err(FxError::RateUnavailable {
-                from,
-                to,
-                date_ms: Some(date),
-            }),
+            None => self
+                .cached_historical(state, from, to, requested, btc)
+                .ok_or(FxError::RateUnavailable {
+                    from,
+                    to,
+                    date_ms: Some(date),
+                }),
         }
     }
 
-    /// What needs no fetch: the rate of the newest day stored within a week before `requested`.
-    /// `None` also when that day lacks one of the currencies (stored by a version that asked for
-    /// fewer), so an older day that has it does not stand in without the newer one being asked for.
+    /// A stored observation answers only across days known to have no rate. Stop at
+    /// the first unchecked day or a rate saved without a currency now needed.
     pub(super) fn stored_historical(
         &self,
         state: &State,
@@ -71,16 +76,26 @@ impl FxRateService {
         requested: i64,
         btc_usd: Option<f64>,
     ) -> Option<Conversion> {
-        let (observation_ms, rates) = (0..=7).find_map(|offset| {
-            let candidate = requested - offset * DAY_MS;
-            let rates = state.historical.rates_by_day.get(&day_key(candidate))?;
-            Some((candidate, rates))
-        })?;
-        cross_rate(from, to, rates, btc_usd).map(|rate| Conversion {
-            rate,
-            observation_ms,
-            is_cached: true,
-        })
+        let now = self.now();
+        for offset in 0..=7 {
+            let observation_ms = requested - offset * DAY_MS;
+            let key = day_key(observation_ms);
+            if let Some(rates) = state.historical.rates_by_day.get(&key) {
+                return cross_rate(from, to, rates, btc_usd).map(|rate| Conversion {
+                    rate,
+                    observation_ms,
+                    is_cached: true,
+                });
+            }
+            let checked = *state.historical.checked_empty.get(&key)?;
+            // A check before publication must not hide the rate for the rest of the day.
+            if checked > now
+                || (checked < observation_ms + DAY_MS && now.saturating_sub(checked) >= 15 * 60_000)
+            {
+                return None;
+            }
+        }
+        None
     }
 
     /// The newest stored rate within a week before `requested` that covers both currencies.
@@ -115,16 +130,31 @@ impl FxRateService {
             day_key(end)
         );
         let items = parse_frankfurter(&self.request(&url)?)?;
+        let now = self.now();
+        let through = end.min(start_of_day(now));
+        let mut earliest = None;
         for (date, quote, rate) in items {
-            let Some(day) = date else {
+            let Some(day) = date else { continue };
+            let Some(at) = parse_day(&day).filter(|at| (start..=through).contains(at)) else {
                 continue;
             };
+            earliest = Some(earliest.map_or(at, |first: i64| first.min(at)));
+            state.historical.checked_empty.remove(&day);
             state
                 .historical
                 .rates_by_day
                 .entry(day)
                 .or_default()
                 .insert(quote, rate);
+        }
+        // Only a gap after a returned observation is evidence for carrying it forward.
+        // An empty or unrelated answer cannot make an old cached rate current.
+        let Some(first) = earliest else { return Ok(()) };
+        for day in (first..=through).step_by(DAY_MS as usize) {
+            let key = day_key(day);
+            if !state.historical.rates_by_day.contains_key(&key) {
+                state.historical.checked_empty.insert(key, now);
+            }
         }
         save(&self.directory, HISTORICAL_FILE, &state.historical);
         Ok(())

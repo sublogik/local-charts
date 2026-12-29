@@ -281,7 +281,7 @@ fn multi_asset_search_bars_and_quotes_work_across_futures_indices_forex_and_cryp
         .expect("multi-asset prices");
     assert_eq!(quotes.len(), 3);
     let eur_quote = quotes.iter().find(|p| p.ticker == eur_id).unwrap();
-    assert_eq!(eur_quote.basis, PriceBasis::Trade);
+    assert_eq!(eur_quote.basis, PriceBasis::Midpoint);
     assert!(eur_quote.last > 0.5 && eur_quote.last < 2.0);
 }
 

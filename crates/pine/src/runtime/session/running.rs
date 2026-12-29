@@ -5,6 +5,7 @@ use super::{Hooks, RunError, Session};
 use crate::compiler::program::{BarEvent, BarPhase, ScriptType, VisualOutput};
 use crate::outputs::drawings;
 use crate::runtime::fast_hash::FastMap;
+use crate::runtime::rewind::Point;
 use crate::runtime::security_call::{ChartNow, Loaded};
 use crate::runtime::state::AlertEvent;
 #[cfg(any(test, feature = "test-support"))]
@@ -80,6 +81,59 @@ impl Session {
         let goes_on = next.is_some();
         self.reset(None);
         self.start_deadline();
+        self.set_extent(bars, next, live, seed);
+        let mut place = self.anchor_place(bars.len()).unwrap_or(0);
+        if let Some(update) = within {
+            // More bars can follow in the update. A source asked now has them in its candles.
+            self.chart_now = update.chart_now;
+            self.loaded = self
+                .loaded
+                .zip(update.loaded)
+                .map(|(now, run)| now.of_run(run));
+            // The rest of the update is not told to a run that is taken up again.
+            place = 0;
+        }
+        self.bulk_replay = true;
+        let mut failed_bar = 0;
+        let mut result = self.replay_history(bars, 0..place, goes_on, &mut failed_bar);
+        if let Ok(states) = &mut result
+            && !self.reclaim.has_missed()
+        {
+            if place > 0 {
+                // What the anchor would otherwise hold on to.
+                self.reclaim.collect_all(&mut self.working);
+                self.anchor(bars, 0, place, i64::MIN);
+            }
+            match self.replay_history(bars, place..bars.len(), goes_on, &mut failed_bar) {
+                Ok(newest) => states.extend(newest),
+                Err(error) => result = Err(error),
+            }
+        }
+        self.bulk_replay = false;
+        self.answered.clear();
+        if self.reclaim.has_missed() {
+            return result;
+        }
+        if result.is_ok() {
+            self.reclaim.collect_all(&mut self.working);
+        }
+        if matches!(result, Err(RunError::Script(_))) && self.halted.is_some() {
+            self.settle_failed_replay(bars, failed_bar, goes_on);
+        }
+        self.deadline_at = None;
+        result
+    }
+
+    /// Takes in what `bars`, the bar opening at `next` after them and `live`, that bar if it is
+    /// live, say of the chart before any of them runs: its bar length, its price step and how far
+    /// it reaches.
+    pub(super) fn set_extent(
+        &mut self,
+        bars: &[Kline],
+        next: Option<i64>,
+        live: Option<&Kline>,
+        seed: Option<f64>,
+    ) {
         self.infer_mintick(bars);
         if let Some(seed) = seed.filter(|s| *s > 0.0) {
             // The seed is the newest bar's length: the next bar's when one follows.
@@ -96,7 +150,7 @@ impl Session {
                 (bars[bars.len() - 1].open_time - previous) as f64 / 1000.0,
             );
         }
-        self.last_bar_index = bars.len() as i64 - 1 + (goes_on as i64);
+        self.last_bar_index = bars.len() as i64 - 1 + i64::from(next.is_some());
         self.last_bar_time = next.or_else(|| bars.last().map(|bar| bar.open_time));
         self.first_bar_time = bars.first().map(|bar| bar.open_time).or(next);
         if self.keeps_series_bars {
@@ -116,29 +170,6 @@ impl Session {
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.loaded = self.loaded_with(bars, live);
         self.chart_now = Some(ChartNow::loaded(bars, live));
-        if let Some(update) = within {
-            // More bars can follow in the update. A source asked now has them in its candles.
-            self.chart_now = update.chart_now;
-            self.loaded = self
-                .loaded
-                .zip(update.loaded)
-                .map(|(now, run)| now.of_run(run));
-        }
-        self.bulk_replay = true;
-        let mut failed_bar = 0;
-        let result = self.replay_history(bars, bars.len(), goes_on, &mut failed_bar);
-        self.bulk_replay = false;
-        if self.reclaim.has_missed() {
-            return result;
-        }
-        if result.is_ok() {
-            self.reclaim.collect_all(&mut self.working);
-        }
-        if matches!(result, Err(RunError::Script(_))) && self.halted.is_some() {
-            self.settle_failed_replay(bars, failed_bar, goes_on);
-        }
-        self.deadline_at = None;
-        result
     }
 
     /// Where the chart bar opening at `open_time` ends, as the chart's buckets are cut.
@@ -151,17 +182,18 @@ impl Session {
         )
     }
 
-    /// Runs the first `upto` of `bars` as history. `failed_bar` ends up as the index of the bar that
-    /// failed, or of the last one run. With `goes_on` another bar follows all of `bars`.
-    fn replay_history(
+    /// Runs the bars of `bars` in `range` as history. `failed_bar` ends up as the index of the bar
+    /// that failed, or of the last one run. With `goes_on` another bar follows all of `bars`.
+    pub(super) fn replay_history(
         &mut self,
         bars: &[Kline],
-        upto: usize,
+        range: std::ops::Range<usize>,
         goes_on: bool,
         failed_bar: &mut usize,
     ) -> Result<Vec<BarFlags>, RunError> {
-        let mut states = Vec::with_capacity(upto);
-        for (index, bar) in bars[..upto].iter().enumerate() {
+        let mut states = Vec::with_capacity(range.len());
+        for index in range {
+            let bar = &bars[index];
             *failed_bar = index;
             self.check_interruption()?;
             let is_last_history = index == bars.len() - 1;
@@ -254,7 +286,7 @@ impl Session {
             self.restart_state();
             let mut reached = 0;
             // A cancelled run leaves no state, and nothing is waiting for what it made.
-            let _ = self.replay_history(bars, upto, goes_on, &mut reached);
+            let _ = self.replay_history(bars, 0..upto, goes_on, &mut reached);
             if self.halted.is_none() {
                 break;
             }
@@ -413,7 +445,7 @@ impl Session {
         // run on its own, whose failure must leave the bars before it. `load_history` settles a
         // failed replay by running it again instead.
         if !(replaying && self.bulk_replay) {
-            self.working.checkpoint();
+            self.working.checkpoint(Point::Trial);
             self.uncommitted = true;
         }
         self.working.bar_index += 1;
@@ -476,6 +508,7 @@ impl Session {
                 // so a replay starts over; anything else just drops it with the next tick.
                 if replaying {
                     self.working = self.fresh_state();
+                    self.anchor = None;
                     self.uncommitted = false;
                 }
             } else {
@@ -500,7 +533,7 @@ impl Session {
             let builtins = self.read_history_builtins(&mut context);
             self.commit_histories(candle, context.time, builtins);
             if self.uncommitted {
-                self.working.release();
+                self.working.release(Point::Trial);
                 self.uncommitted = false;
             }
             // After the release: a checkpointed state is never swept.
@@ -523,9 +556,9 @@ impl Session {
     }
 
     /// Takes back the bar that was not confirmed, if there is one.
-    fn discard_uncommitted(&mut self) {
+    pub(super) fn discard_uncommitted(&mut self) {
         if std::mem::take(&mut self.uncommitted) {
-            self.working.rewind();
+            self.working.rewind(Point::Trial);
         }
     }
 

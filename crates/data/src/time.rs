@@ -122,7 +122,11 @@ fn unix(text: &str, multiply: i64, divide: i64) -> Result<i64, TimeError> {
             scaled as i64
         }
     };
-    // The same span a calendar time can name.
+    checked_millis(millis)
+}
+
+/// Keep numeric times and delayed publication dates in the same range as calendar input.
+pub(crate) fn checked_millis(millis: i64) -> Result<i64, TimeError> {
     Timestamp::from_millisecond(millis)
         .map(Timestamp::as_millisecond)
         .map_err(|_| TimeError::OutOfRange)

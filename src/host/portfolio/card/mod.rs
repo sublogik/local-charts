@@ -6,15 +6,15 @@
 //! `CardRuntime` per card. A runtime releases its demand when the card goes away.
 
 use crate::clock::now_ms;
+use crate::host::portfolio::valuation::{RangeMemo, ValuationMemo};
 use crate::host::portfolio::{PortfolioHost, local_offset};
 use crate::i18n::tr;
-use crate::model::portfolio::accounting::{holdings, net_contributions};
 use crate::model::portfolio::card::{CardData, CardKind, Performance, PortfolioCard, performance};
 use crate::model::portfolio::format::PortfolioValueFormatter;
 use crate::model::portfolio::statistics::{
-    PortfolioHistoryRange, PortfolioPeriodChange, PortfolioStatistics,
+    PortfolioHistoryRange, PortfolioPeriodChange, day_change,
 };
-use crate::model::portfolio::{Portfolio, PortfolioAsset, PortfolioLedgerSnapshot};
+use crate::model::portfolio::{Portfolio, PortfolioError, PortfolioLedgerSnapshot};
 use crate::service::portfolio::history::{IntradayFeed, IntradayRequest};
 use crate::service::portfolio::performers::{MoveRequest, PerformerFeed};
 use crate::service::portfolio::quotes::PortfolioQuoteFeed;
@@ -36,11 +36,13 @@ pub struct PortfolioCardEnv {
     performers: PerformerFeed,
 }
 
-/// One card's own feeds and price demand.
+/// One card's own feeds and price demand, and what it last worked out from them.
 pub struct CardRuntime {
     owner: u64,
     feed: PortfolioQuoteFeed,
     intraday: IntradayFeed,
+    valuation: ValuationMemo,
+    range: RangeMemo,
 }
 
 impl Drop for CardRuntime {
@@ -58,11 +60,27 @@ impl PortfolioCardEnv {
         }
     }
 
+    /// [`Self::new`] ranking with `performers`, for a test that must not reach a provider.
+    #[cfg(test)]
+    pub(crate) fn with_performers(
+        host: Arc<Mutex<PortfolioHost>>,
+        quotes: PortfolioQuoteFeed,
+        performers: PerformerFeed,
+    ) -> Self {
+        Self {
+            host,
+            quotes,
+            performers,
+        }
+    }
+
     pub fn runtime(&self) -> CardRuntime {
         CardRuntime {
             owner: NEXT_OWNER.fetch_add(1, Ordering::Relaxed),
             feed: self.quotes.sibling(),
             intraday: IntradayFeed::default(),
+            valuation: ValuationMemo::default(),
+            range: RangeMemo::default(),
         }
     }
 
@@ -82,26 +100,37 @@ impl PortfolioCardEnv {
     }
 
     /// Everything `card` paints this frame. Starts whatever fetches are missing and asks for a
-    /// repaint while prices settle.
+    /// repaint while prices settle. What takes a pass over the ledger is shared with the frames
+    /// before for as long as nothing it depends on changed (see [`super::valuation`]).
     pub fn view(
         &self,
-        runtime: &CardRuntime,
+        runtime: &mut CardRuntime,
         card: &PortfolioCard,
         ctx: &egui::Context,
     ) -> CardData {
-        let now = now_ms();
+        self.view_at(runtime, card, ctx, now_ms())
+    }
+
+    fn view_at(
+        &self,
+        runtime: &mut CardRuntime,
+        card: &PortfolioCard,
+        ctx: &egui::Context,
+        now: i64,
+    ) -> CardData {
         let offset = local_offset();
         let Ok(mut host) = self.host.lock() else {
             return unavailable(card, now, offset);
         };
-        let snapshot = host.snapshot().clone();
+        let ledger = host.ledger();
+        let snapshot = ledger.snapshot();
         let selected = card.portfolio_id.filter(|id| {
             snapshot
                 .portfolios
                 .iter()
                 .any(|portfolio| portfolio.id == *id)
         });
-        let scope = scope_of(&snapshot, selected);
+        let scope = scope_of(snapshot, selected);
         if scope.is_empty() {
             return CardData {
                 has_portfolios: false,
@@ -115,7 +144,7 @@ impl PortfolioCardEnv {
 
         runtime
             .feed
-            .update(runtime.owner, &snapshot, &scope, currency, true, now);
+            .update(runtime.owner, &ledger, &scope, currency, true, now);
         if card.kind == CardKind::ValueChart {
             host.drive_history(ctx, &scope, now, &runtime.feed.fx_rates());
         }
@@ -128,30 +157,8 @@ impl PortfolioCardEnv {
             // Nothing else wakes the frame while a worker is still settling the prices.
             ctx.request_repaint_after(Duration::from_millis(400));
         }
-        let transactions = projected.map_or_else(
-            || {
-                snapshot
-                    .transactions
-                    .iter()
-                    .filter(|transaction| scope.contains(&transaction.portfolio_id))
-                    .cloned()
-                    .collect()
-            },
-            |projection| projection.transactions.clone(),
-        );
-        let quotes = projected.map_or_else(HashMap::new, |projection| projection.quotes.clone());
-        let (holding_values, ledger_error) =
-            match holdings(&transactions, &scope, None, &quotes, now) {
-                Ok(held) => (held, None),
-                Err(error) => (Vec::new(), Some(error.message())),
-            };
-        let total_value: f64 = holding_values
-            .iter()
-            .filter_map(|holding| holding.current_value)
-            .sum();
-        let net_contributions = net_contributions(&transactions, &scope, None);
-        let daily: Vec<_> =
-            projected.map_or_else(Vec::new, |projection| projection.history.clone());
+        let valuation = runtime.valuation.get(&ledger, projected, &scope, now);
+        let holdings = Arc::clone(&valuation.holdings);
 
         let history = match card.kind {
             CardKind::ValueChart => {
@@ -165,38 +172,46 @@ impl PortfolioCardEnv {
                             .map(|portfolio| (portfolio.id, portfolio.base_currency))
                             .collect(),
                         reporting_currency: currency,
-                        transactions: transactions.clone(),
+                        transactions: Arc::clone(valuation.transactions()),
                     };
                     runtime
                         .intraday
                         .points(ctx, &request, &runtime.feed.fx_rates(), now)
                 } else {
-                    Vec::new()
+                    Arc::default()
                 };
                 if intraday.is_empty() {
-                    card.range.filter(&daily, now)
+                    runtime.range.get(projected, card.range, now)
                 } else {
                     intraday
                 }
             }
             // The big number draws a month of context behind it.
-            CardKind::Value => PortfolioHistoryRange::OneMonth.filter(&daily, now),
-            CardKind::Allocation | CardKind::TopPerformers => Vec::new(),
+            CardKind::Value => runtime
+                .range
+                .get(projected, PortfolioHistoryRange::OneMonth, now),
+            CardKind::Allocation | CardKind::TopPerformers => Arc::default(),
         };
         let day_change = (card.kind == CardKind::Value)
-            .then(|| PortfolioStatistics::new(&holding_values, &daily, &transactions).day_change)
+            .then(|| day_change(&holdings))
             .flatten();
         let period_change = (card.kind == CardKind::ValueChart)
-            .then(|| PortfolioPeriodChange::new(&history, total_value, net_contributions))
+            .then(|| {
+                PortfolioPeriodChange::new(
+                    &history,
+                    valuation.total_value,
+                    valuation.net_contributions(),
+                )
+            })
             .flatten();
 
         let (performance, loading_performance) = if card.kind == CardKind::TopPerformers {
-            let requests = move_requests(&holding_values, &transactions, card.range, now);
+            let requests = move_requests(&holdings, valuation.first_acquired(), card.range, now);
             let moves = self.performers.moves(ctx, &requests, now);
             if moves.loading {
                 ctx.request_repaint_after(Duration::from_millis(400));
             }
-            (performance(&holding_values, &moves.moves), moves.loading)
+            (performance(&holdings, &moves.moves), moves.loading)
         } else {
             (Performance::default(), false)
         };
@@ -205,15 +220,17 @@ impl PortfolioCardEnv {
             has_portfolios: true,
             scope_name: card.scope_name(&snapshot.portfolios),
             unpriced: projected.map_or(0, |projection| projection.unpriced_asset_count),
-            holdings: holding_values,
+            holdings,
             history,
-            total_value,
+            total_value: valuation.total_value,
             day_change,
             period_change,
             formatter,
             loading: projected.is_none(),
             loading_history,
-            error: state.error.or(ledger_error),
+            error: state
+                .error
+                .or_else(|| valuation.error().map(PortfolioError::message)),
             performance,
             loading_performance,
             now_ms: now,
@@ -236,29 +253,19 @@ fn scope_of(snapshot: &PortfolioLedgerSnapshot, selected: Option<u64>) -> HashSe
 }
 
 /// Where each held asset's comparison starts: the range's start, or the day it was first
-/// acquired if that is later, so a recent buy is judged from its purchase.
+/// `acquired` if that is later, so a recent buy is judged from its purchase.
 fn move_requests(
     holdings: &[crate::model::portfolio::PortfolioHolding],
-    transactions: &[crate::model::portfolio::PortfolioTransaction],
+    acquired: &HashMap<String, i64>,
     range: PortfolioHistoryRange,
     now_ms: i64,
 ) -> Vec<MoveRequest> {
-    let mut first: HashMap<&str, i64> = HashMap::new();
-    for transaction in transactions
-        .iter()
-        .filter(|transaction| transaction.kind.adds_quantity())
-    {
-        first
-            .entry(transaction.asset.key.as_str())
-            .and_modify(|earliest| *earliest = (*earliest).min(transaction.timestamp))
-            .or_insert(transaction.timestamp);
-    }
     let range_start = range.duration_ms().map(|duration| now_ms - duration);
     holdings
         .iter()
         .filter(|holding| holding.quantity > 0.0)
         .filter_map(|holding| {
-            let acquired = first.get(holding.asset.key.as_str()).copied();
+            let acquired = acquired.get(&holding.asset.key).copied();
             let since_ms = match (range_start, acquired) {
                 (Some(start), Some(acquired)) => start.max(acquired),
                 (Some(start), None) => start,
@@ -266,7 +273,7 @@ fn move_requests(
                 (None, None) => return None,
             };
             Some(MoveRequest {
-                asset: holding.asset.clone() as PortfolioAsset,
+                asset: holding.asset.clone(),
                 since_ms,
             })
         })
@@ -278,8 +285,8 @@ fn unavailable(card: &PortfolioCard, now_ms: i64, utc_offset_secs: i64) -> CardD
     CardData {
         has_portfolios: true,
         scope_name: card.scope_name(&[]),
-        holdings: Vec::new(),
-        history: Vec::new(),
+        holdings: Arc::default(),
+        history: Arc::default(),
         total_value: 0.0,
         day_change: None,
         period_change: None,
@@ -299,11 +306,11 @@ fn unavailable(card: &PortfolioCard, now_ms: i64, utc_offset_secs: i64) -> CardD
 }
 
 #[cfg(test)]
+mod fresh_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::portfolio::{
-        PortfolioCurrency, PortfolioHolding, PortfolioTransaction, PortfolioTransactionType,
-    };
+    use crate::model::portfolio::{PortfolioAsset, PortfolioCurrency, PortfolioHolding};
     use local_charts_market_core::DataSource;
 
     const DAY: i64 = 86_400_000;
@@ -335,24 +342,8 @@ mod tests {
         }
     }
 
-    fn buy(symbol: &str, timestamp: i64) -> PortfolioTransaction {
-        PortfolioTransaction {
-            id: timestamp as u64,
-            portfolio_id: 1,
-            asset: asset(symbol),
-            kind: PortfolioTransactionType::Buy,
-            quantity: 1.0,
-            price: Some(1.0),
-            price_currency: PortfolioCurrency::Usd,
-            fee: 0.0,
-            fee_currency: PortfolioCurrency::Usd,
-            timestamp,
-            notes: String::new(),
-            source: Default::default(),
-            external_transaction_id: None,
-            created_at: 0,
-            updated_at: 0,
-        }
+    fn acquired(symbol: &str, at: i64) -> (String, i64) {
+        (asset(symbol).key, at)
     }
 
     #[test]
@@ -360,7 +351,10 @@ mod tests {
         let now = 100 * DAY;
         let requests = move_requests(
             &[holding("BTC"), holding("ETH")],
-            &[buy("BTC", now - 90 * DAY), buy("ETH", now - 2 * DAY)],
+            &HashMap::from([
+                acquired("BTC", now - 90 * DAY),
+                acquired("ETH", now - 2 * DAY),
+            ]),
             PortfolioHistoryRange::OneMonth,
             now,
         );
@@ -379,7 +373,7 @@ mod tests {
         let now = 100 * DAY;
         let requests = move_requests(
             &[holding("BTC")],
-            &[buy("BTC", now - 50 * DAY), buy("BTC", now - 10 * DAY)],
+            &HashMap::from([acquired("BTC", now - 50 * DAY)]),
             PortfolioHistoryRange::All,
             now,
         );

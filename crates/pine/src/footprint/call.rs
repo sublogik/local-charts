@@ -188,7 +188,7 @@ impl Session {
         let bar_index = self.working.bar_index;
         let bar = context.bar.clone();
         if let Some((built_for, _)) = self.footprints.bars.get(&bar_index)
-            && *built_for == bar
+            && built_for.is_same_bar(&bar)
         {
             return Ok(RuntimeValue::Ref(RefKind::Footprint, bar_index as usize));
         }
@@ -261,6 +261,7 @@ impl Session {
         if realtime && self.footprints.live_is_due(bar.open_time) {
             self.footprints.live = Some((bar.open_time, Instant::now()));
         }
+        self.read_moment.set(true);
         // The footprint cache above decides when its series is fetched again: no second policy.
         let candles = self.series(key, false, true)?;
         let found = inside(&candles);

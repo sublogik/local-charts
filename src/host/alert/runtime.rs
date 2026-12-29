@@ -187,7 +187,7 @@ impl AlertRuntimeRunner {
             build: crate::build_info::BUILD_ID.to_owned(),
         });
         let store = lock(store_handle);
-        host.save_if_dirty(&store);
+        host.save_due(&store, now_ms);
         events
     }
 }

@@ -7,6 +7,7 @@
 
 pub mod card;
 pub mod import_flow;
+pub mod valuation;
 
 use crate::clock::now_ms;
 use crate::model::portfolio::gaps::KeyState;
@@ -45,7 +46,8 @@ pub enum PortfolioHostError {
 
 pub struct PortfolioHost {
     store: SharedStore,
-    ledger: PortfolioLedger,
+    /// Never changed in place while a view holds it: [`Self::ledger`] says why.
+    ledger: Arc<PortfolioLedger>,
     load_error: Option<PortfolioHostError>,
     last_error: Option<PortfolioHostError>,
     history: HistoryRebuilder,
@@ -115,7 +117,7 @@ impl PortfolioHost {
         match loaded {
             Ok(snapshot) => Self {
                 store,
-                ledger: PortfolioLedger::new(snapshot),
+                ledger: Arc::new(PortfolioLedger::new(snapshot)),
                 load_error: None,
                 last_error: None,
                 history: HistoryRebuilder::default(),
@@ -126,7 +128,7 @@ impl PortfolioHost {
             },
             Err(error) => Self {
                 store,
-                ledger: PortfolioLedger::new(PortfolioLedgerSnapshot::default()),
+                ledger: Arc::new(PortfolioLedger::new(PortfolioLedgerSnapshot::default())),
                 load_error: Some(error.clone()),
                 last_error: Some(error),
                 history: HistoryRebuilder::default(),
@@ -140,6 +142,13 @@ impl PortfolioHost {
 
     pub fn snapshot(&self) -> &PortfolioLedgerSnapshot {
         self.ledger.snapshot()
+    }
+
+    /// The ledger itself, to share instead of copying it. Every change publishes another one, so
+    /// whoever keeps this can tell by its address ([`Arc::ptr_eq`]) that nothing changed, the
+    /// selection included.
+    pub fn ledger(&self) -> Arc<PortfolioLedger> {
+        Arc::clone(&self.ledger)
     }
 
     /// Which ledger [`Self::snapshot`] is: it changes whenever another one is published.
@@ -318,7 +327,7 @@ impl PortfolioHost {
             return self.fail(error);
         }
         // Checked above: this only moves the in-memory selection to match what was saved.
-        let _ = self.ledger.select(id);
+        let _ = Arc::make_mut(&mut self.ledger).select(id);
         self.last_error = None;
         Ok(())
     }
@@ -566,7 +575,7 @@ impl PortfolioHost {
 
     /// Publishes `ledger` in place of the one in memory, which the fingerprints were read from.
     fn replace_ledger(&mut self, ledger: PortfolioLedger) {
-        self.ledger = ledger;
+        self.ledger = Arc::new(ledger);
         self.bases.clear();
         self.revision += 1;
     }
@@ -648,5 +657,7 @@ pub(crate) fn local_offset() -> i64 {
     crate::service::system::timezone::local_utc_offset_secs(now_ms())
 }
 
+#[cfg(test)]
+pub(crate) mod bench;
 #[cfg(test)]
 mod tests;

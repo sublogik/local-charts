@@ -47,13 +47,17 @@ cards are non-market charts and must be skipped by market-data paths.
 - `Store` opens bundled-rusqlite `degenview.sqlite` in Application Support. Document tables are
   ordered `id/position/payload` JSON; `setting` and `window_group` are keyed tables. The schema is
   idempotent with no migrations. Serde defaults evolve nested models.
-- `replace_documents` refuses to replace a collection containing undecodable rows. Swift data
+- `replace_documents` refuses to replace a collection containing undecodable rows and writes only
+  the rows that changed (`store::changed_rows`). Swift data
   imports once through `store::import::run_once`, only into empty Rust tables.
 - `PortfolioLedger` serializes mutations and persists one snapshot transaction. Pure accounting
   replays weighted-average basis/P&L; historical edits invalidate only the affected suffix. Live
   quotes and cached FX update reporting projections separately.
 - `PaperTradingEngine` produces candidate snapshots. `PaperHost` persists and publishes every
   result, including rejected-order domain errors, and refuses writes after initial-load failure.
+  A quote no working order reacts to (`PaperTradingEngine::mark_except`) only moves the mark, in
+  place: no copy, no check, no save. What a quote does to an order is decided in one function,
+  `reaction`, for both paths; a rule that changes state on a quote (a trailing stop) belongs there.
   `PaperPanel` (`ui::paper::panel`) is per-window presentation over the app-wide host.
 - Paper converts no currency. `PaperInstrument::money_currency` reads the market's money
   (`DataSource::money_currency`; never stored) and an account books it only where

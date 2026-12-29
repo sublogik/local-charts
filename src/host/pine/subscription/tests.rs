@@ -461,3 +461,68 @@ fn a_panicking_script_stops_only_its_own_alerts_until_restarted() {
     tick(&mut data);
     assert_eq!(update(&mut host, &data, NOW + 5).len(), 2);
 }
+
+/// Forex, metals, CFDs and bonds report no volume (`NaN`): an alert on one hears each new price and
+/// each close, as on any other market, and nothing when nothing is new.
+#[test]
+fn a_market_without_volume_alerts_as_any_other_does() {
+    let calls = "//@version=6\nindicator(\"S\")\nalert(\"tick\", alert.freq_all)\n\
+        alert(\"close\", alert.freq_once_per_bar_close)";
+    for volume in [1.0, f64::NAN] {
+        let (_, mut host) = setup(&[row(1, calls)]);
+        let mut data = market();
+        for bar in Arc::make_mut(&mut data.bars) {
+            bar.volume = volume;
+        }
+        assert!(update(&mut host, &data, NOW).is_empty());
+        tick(&mut data);
+        let heard = |fired: Vec<(PineAlertSubscription, AlertEvent)>| -> Vec<String> {
+            fired.into_iter().map(|(_, event)| event.message).collect()
+        };
+        assert_eq!(heard(update(&mut host, &data, NOW + 1)), ["tick"]);
+        assert!(update(&mut host, &data, NOW + 2).is_empty());
+        follow(&mut host, &data, NOW + 3, 5 * HOUR);
+        let closed = heard(update(&mut host, &data, 5 * HOUR + 31_000));
+        assert_eq!(closed, ["tick", "close"], "volume {volume}");
+    }
+}
+
+/// An alert made before the app was last closed, on a market without volume: the bars that came
+/// meanwhile are caught up silently, and it speaks with the first price and the first close after.
+#[test]
+fn a_saved_alert_without_volume_says_nothing_of_the_bars_before_the_launch() {
+    let calls = "//@version=6\nindicator(\"S\")\nalert(\"tick\", alert.freq_all)\n\
+        alert(\"close\", alert.freq_once_per_bar_close)";
+    for volume in [1.0, f64::NAN] {
+        let (_, mut host) = setup(&[row(1, calls)]);
+        let hours = |range: std::ops::Range<i64>| -> MarketSnapshot {
+            let known = market();
+            // The market is shut in the hour of the launch.
+            let bars = range.filter(|index| *index != 9).map(|index| Kline {
+                open_time: index * HOUR,
+                close_time: (index + 1) * HOUR,
+                volume,
+                ..known.bars[0].clone()
+            });
+            MarketSnapshot {
+                bars: Arc::new(bars.collect()),
+                ..known
+            }
+        };
+        let heard = |fired: Vec<(PineAlertSubscription, AlertEvent)>| -> Vec<String> {
+            fired.into_iter().map(|(_, event)| event.message).collect()
+        };
+        // The saved history ends hours ago; the provider's then brings the rest, and older bars.
+        let launch = 9 * HOUR + HOUR / 2;
+        for (at, known) in [hours(3..5), hours(3..9), hours(0..9)].iter().enumerate() {
+            let told = heard(update(&mut host, known, launch + at as i64));
+            assert!(told.is_empty(), "volume {volume}, look {at}: {told:?}");
+        }
+        follow(&mut host, &hours(0..9), launch + 3, 10 * HOUR);
+        let opened = heard(update(&mut host, &hours(0..11), 10 * HOUR + 100));
+        assert_eq!(opened, ["tick"], "volume {volume}");
+        follow(&mut host, &hours(0..11), 10 * HOUR + 200, 11 * HOUR);
+        let closed = heard(update(&mut host, &hours(0..11), 11 * HOUR + 31_000));
+        assert_eq!(closed, ["tick", "close"], "volume {volume}");
+    }
+}

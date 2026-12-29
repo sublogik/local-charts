@@ -14,6 +14,7 @@ pub mod pine;
 pub mod preset;
 pub mod schedule;
 pub mod unit;
+pub mod unsaved;
 
 pub use unit::{FxRates, PriceUnit};
 
@@ -600,6 +601,25 @@ impl PriceAlert {
             && self.sound_choice == other.sound_choice
             && self.schedule == other.schedule
     }
+
+    /// Whether this alert, judged against any quote it has not seen, would do what `other` does.
+    /// A crossing asks only which side of the level the last price was on, not how far away; so
+    /// of two alerts that differ in nothing else, an older copy is as good as the latest. The
+    /// user's own series also ask when the last value was from and what it was made of, to know
+    /// a correction from a move.
+    pub fn judges_like(&self, other: &Self) -> bool {
+        let side = |alert: &Self| {
+            let target = alert.condition.target()?;
+            Some(alert.previous_value?.partial_cmp(&target))
+        };
+        self.state == other.state
+            && self.armed == other.armed
+            && self.previous_value.is_some() == other.previous_value.is_some()
+            && side(self) == side(other)
+            && self.previous_own == other.previous_own
+            && (self.asset.source() != DataSource::Custom
+                || self.previous_at_ms == other.previous_at_ms)
+    }
 }
 
 // MARK: Events
@@ -805,7 +825,19 @@ pub struct AlertRuntimeHealth {
     pub build: String,
 }
 
-/// Everything the alert runtime persists, written whole with a rising revision.
+impl AlertRuntimeHealth {
+    /// Whether the two say the same of who runs the alerts and with what rights, whenever each
+    /// was written and however the providers were doing.
+    pub fn same_standing(&self, other: &Self) -> bool {
+        self.owner == other.owner
+            && self.service_state == other.service_state
+            && self.notification_permission == other.notification_permission
+            && self.build == other.build
+    }
+}
+
+/// Everything the alert runtime persists. The revision rises with every save but that of the
+/// health alone, so another process can tell cheaply whether there is news to read.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct AlertPersistenceSnapshot {

@@ -2,16 +2,19 @@
 //! sidebar bell's "seen" timestamp. Ported from `AlertRuntimePersistence.swift` +
 //! `UnseenAlertsStore.swift`.
 
+use crate::model::alert::AlertId;
 use crate::model::alert::batch::{SelectedRule, SelectionChange};
 use crate::model::alert::feed::LAST_SEEN_KEY;
 use crate::model::alert::preset::NamedPreset;
+use crate::model::alert::unsaved::Unsaved;
 use crate::model::alert::{
     AlertCommandRejection, AlertNotificationSettings, AlertPersistenceSnapshot,
     AlertRuntimeCommand, AlertRuntimeHealth, AlertTriggerEvent, PriceAlert,
 };
-use crate::store::{Document, Store};
-use rusqlite::params;
+use crate::store::{Document, Store, undecodable};
+use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 const KEY_PRESETS: &str = "alerts.deliveryPresets";
 const KEY_REVISION: &str = "alert.revision";
@@ -19,6 +22,18 @@ const KEY_SETTINGS: &str = "alert.settings";
 const KEY_PROCESSED_COMMAND_IDS: &str = "alert.processedCommandIDs";
 const KEY_REJECTED_COMMANDS: &str = "alert.rejectedCommands";
 const KEY_HEALTH: &str = "alert.health";
+
+/// One save of a running alert runtime: what it changed since the last.
+pub(crate) struct AlertChanges<'a> {
+    pub snapshot: &'a AlertPersistenceSnapshot,
+    pub unsaved: &'a Unsaved,
+    pub revision: u64,
+    /// Also the alerts whose price only drifted.
+    pub with_drift: bool,
+    pub with_health: bool,
+    /// The commands `snapshot` already holds the effect of.
+    pub command_ids: &'a [u64],
+}
 
 impl Document for PriceAlert {
     fn document_id(&self) -> String {
@@ -164,8 +179,200 @@ impl Store {
         }))
     }
 
-    /// Writes the whole snapshot in one pass, bumping the revision so readers never see a
-    /// half-saved state (see note in the module docstring about the lock owner).
+    /// The revision of the stored snapshot: cheap to ask before loading it. `None` as
+    /// [`Self::load_alert_snapshot`].
+    pub(crate) fn alert_revision(&self) -> rusqlite::Result<Option<u64>> {
+        self.setting_strict(KEY_REVISION)
+    }
+
+    pub(crate) fn alert_health(&self) -> rusqlite::Result<AlertRuntimeHealth> {
+        Ok(self.setting_strict(KEY_HEALTH)?.unwrap_or_default())
+    }
+
+    /// The health alone, which leaves the revision where it is: a heartbeat is no reason for
+    /// another process to read every alert again.
+    pub(crate) fn save_alert_health(&self, health: &AlertRuntimeHealth) -> rusqlite::Result<()> {
+        self.set_setting(KEY_HEALTH, health)
+    }
+
+    /// Writes what the runtime changed since its last save, and nothing else, in one transaction
+    /// with the acknowledgement of the commands that asked for it. Only for the process that owns
+    /// the runtime, whose snapshot was loaded from this store or saved to it: every other row is
+    /// as it left it. A row this version cannot read is never written over or removed: the save
+    /// fails and its commands stay queued.
+    pub(crate) fn save_alert_changes(&self, changes: &AlertChanges) -> rusqlite::Result<()> {
+        let AlertChanges {
+            snapshot,
+            unsaved,
+            revision,
+            with_drift,
+            with_health,
+            command_ids,
+        } = *changes;
+        self.in_transaction(|| {
+            let mut rows = &unsaved.alerts | &unsaved.deleted;
+            if with_drift {
+                rows.extend(&unsaved.drifted);
+            }
+            if !rows.is_empty() {
+                self.write_alert_rows(&snapshot.alerts, &rows, &unsaved.deleted)?;
+            }
+            self.write_alert_events(&snapshot.history, unsaved)?;
+            self.set_setting(KEY_REVISION, &revision)?;
+            if unsaved.settings {
+                self.set_setting(KEY_SETTINGS, &snapshot.settings)?;
+            }
+            if unsaved.commands {
+                self.set_setting(KEY_PROCESSED_COMMAND_IDS, &snapshot.processed_command_ids)?;
+                self.set_setting(KEY_REJECTED_COMMANDS, &snapshot.rejected_commands)?;
+            }
+            if with_health {
+                self.set_setting(KEY_HEALTH, &snapshot.health)?;
+            }
+            self.acknowledge_alert_commands(command_ids)
+        })
+    }
+
+    /// Brings the stored rows named in `rows` in line with `alerts`. A new alert goes to the end,
+    /// where the runtime put it; so does one that was deleted and saved again under its id.
+    fn write_alert_rows(
+        &self,
+        alerts: &[PriceAlert],
+        rows: &BTreeSet<AlertId>,
+        deleted: &BTreeSet<AlertId>,
+    ) -> rusqlite::Result<()> {
+        // With sync on, the upload intent commits with the rows or not at all. The tracking takes
+        // the rows before and after a write. Those that changed are enough, unless some go: how
+        // much of the table that is decides whether the deletes wait for confirmation.
+        let every_row = if deleted.is_empty() {
+            None
+        } else {
+            self.tracked_old_rows("price_alert")?
+        };
+        let mut old = Vec::new();
+        let mut find = self
+            .connection
+            .prepare_cached("SELECT payload FROM price_alert WHERE id = ?1")?;
+        for id in rows {
+            let id = id.to_string();
+            let payload: Option<String> = find.query_row([&id], |row| row.get(0)).optional()?;
+            if let Some(payload) = payload {
+                serde_json::from_str::<PriceAlert>(&payload).map_err(undecodable)?;
+                old.push((id, payload));
+            }
+        }
+        for id in deleted {
+            self.connection
+                .prepare_cached("DELETE FROM price_alert WHERE id = ?1")?
+                .execute([id.to_string()])?;
+        }
+        let mut update = self
+            .connection
+            .prepare_cached("UPDATE price_alert SET payload = ?2 WHERE id = ?1")?;
+        let mut new = Vec::new();
+        for alert in alerts.iter().filter(|alert| rows.contains(&alert.id)) {
+            let (id, payload) = (alert.document_id(), json(alert)?);
+            if update.execute([&id, &payload])? == 0 {
+                self.connection
+                    .prepare_cached(
+                        "INSERT INTO price_alert (id, position, payload) VALUES
+                            (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM price_alert), ?2)",
+                    )?
+                    .execute([&id, &payload])?;
+            }
+            new.push((id, 0, payload));
+        }
+        if let Some(every_row) = every_row {
+            let changed: BTreeSet<String> = rows.iter().map(ToString::to_string).collect();
+            let kept = every_row.iter().filter(|(id, _)| !changed.contains(id));
+            new.extend(kept.map(|(id, payload)| (id.clone(), 0, payload.clone())));
+            self.track_documents("price_alert", &every_row, &new)
+        } else if self.sync_enabled() {
+            self.track_documents("price_alert", &old, &new)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Appends the new triggers and rewrites those delivered since they were stored.
+    fn write_alert_events(
+        &self,
+        history: &[AlertTriggerEvent],
+        unsaved: &Unsaved,
+    ) -> rusqlite::Result<()> {
+        if unsaved.history_cleared {
+            self.clear_alert_events()?;
+        }
+        if unsaved.fired.is_empty() && unsaved.redelivered.is_empty() {
+            return Ok(());
+        }
+        for event in history {
+            if unsaved.fired.contains(&event.id)
+                || (unsaved.redelivered.contains(&event.id) && !self.rewrite_alert_event(event)?)
+            {
+                self.append_alert_event(event)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn clear_alert_events(&self) -> rusqlite::Result<()> {
+        self.payloads_strict::<AlertTriggerEvent>(
+            "SELECT payload FROM alert_event ORDER BY rowid",
+        )?;
+        self.connection.execute("DELETE FROM alert_event", [])?;
+        Ok(())
+    }
+
+    fn append_alert_event(&self, event: &AlertTriggerEvent) -> rusqlite::Result<()> {
+        self.connection
+            .prepare_cached(
+                "INSERT INTO alert_event (alert_id, timestamp, payload) VALUES (?1, ?2, ?3)",
+            )?
+            .execute(params![
+                event.alert_id.to_string(),
+                event.timestamp_ms,
+                json(event)?,
+            ])?;
+        Ok(())
+    }
+
+    /// Writes `event` over its stored row; false when there is none. The table has no column for
+    /// the event's id, so the row is found among those its alert fired at that time.
+    fn rewrite_alert_event(&self, event: &AlertTriggerEvent) -> rusqlite::Result<bool> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT rowid, payload FROM alert_event WHERE alert_id = ?1 AND timestamp = ?2",
+        )?;
+        let rows = statement
+            .query_map(
+                params![event.alert_id.to_string(), event.timestamp_ms],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (rowid, payload) in rows {
+            let stored: AlertTriggerEvent = serde_json::from_str(&payload).map_err(undecodable)?;
+            if stored.id == event.id {
+                self.connection
+                    .prepare_cached("UPDATE alert_event SET payload = ?2 WHERE rowid = ?1")?
+                    .execute(params![rowid, json(event)?])?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn acknowledge_alert_commands(&self, ids: &[u64]) -> rusqlite::Result<()> {
+        for id in ids {
+            self.connection.execute(
+                "DELETE FROM alert_command WHERE id = ?1",
+                params![id.to_string()],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Writes the whole snapshot in one pass, in place of whatever is stored: a runtime's first
+    /// save. From then on it saves what changes ([`Self::save_alert_changes`]).
     pub fn save_alert_snapshot_and_acknowledge(
         &self,
         snapshot: &AlertPersistenceSnapshot,
@@ -173,32 +380,16 @@ impl Store {
     ) -> rusqlite::Result<()> {
         self.in_transaction(|| {
             self.replace_documents("price_alert", &snapshot.alerts)?;
-            self.payloads_strict::<AlertTriggerEvent>(
-                "SELECT payload FROM alert_event ORDER BY rowid",
-            )?;
-            self.connection.execute("DELETE FROM alert_event", [])?;
-            let mut event = self.connection.prepare(
-                "INSERT INTO alert_event (alert_id, timestamp, payload) VALUES (?1, ?2, ?3)",
-            )?;
-            for value in &snapshot.history {
-                event.execute(params![
-                    value.alert_id.to_string(),
-                    value.timestamp_ms,
-                    json(value)?,
-                ])?;
+            self.clear_alert_events()?;
+            for event in &snapshot.history {
+                self.append_alert_event(event)?;
             }
             self.set_setting(KEY_REVISION, &snapshot.revision)?;
             self.set_setting(KEY_SETTINGS, &snapshot.settings)?;
             self.set_setting(KEY_PROCESSED_COMMAND_IDS, &snapshot.processed_command_ids)?;
             self.set_setting(KEY_REJECTED_COMMANDS, &snapshot.rejected_commands)?;
             self.set_setting(KEY_HEALTH, &snapshot.health)?;
-            for id in command_ids {
-                self.connection.execute(
-                    "DELETE FROM alert_command WHERE id = ?1",
-                    params![id.to_string()],
-                )?;
-            }
-            Ok(())
+            self.acknowledge_alert_commands(command_ids)
         })
     }
 

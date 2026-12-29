@@ -108,12 +108,14 @@ pub struct Share {
 
 pub use local_charts_market_core::market::quote::MarketDataKind;
 
-/// Whether a quote's price came from a trade tick or only from the previous session's close.
+/// What the program priced in this round.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum PriceBasis {
     /// A `Last` or `DelayedLast` trade price.
     #[default]
     Trade,
+    /// The middle of a valid bid/ask pair on a midpoint contract.
+    Midpoint,
     /// Only a `Close` or `DelayedClose` tick arrived (no trade price).
     PreviousClose,
 }
@@ -137,7 +139,7 @@ pub struct Price {
     pub closed: bool,
     /// Which market-data mode the program reported or implied for this quote.
     pub data_kind: MarketDataKind,
-    /// Whether `last` is a trade price or fell back to the previous close.
+    /// Which ticks supplied `last`.
     pub basis: PriceBasis,
 }
 

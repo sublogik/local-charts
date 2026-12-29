@@ -238,6 +238,44 @@ fn a_candle_source_serves_every_length_it_can_fold_from_its_candles() {
 }
 
 #[test]
+fn utc_forex_bars_keep_their_clock_but_trading_stops_at_the_new_york_close() {
+    let at = |text| crate::calendar::parse_iso8601(text).unwrap();
+    let session = SessionMode::Regular;
+    let friday = at("2026-12-04T22:00:00Z");
+    let sunday = at("2026-12-06T22:00:00Z");
+    for (source, pair, metal) in [
+        (DataSource::Oanda, "EUR_USD", "XAU_USD"),
+        (DataSource::TwelveData, "EUR/USD", "XAU/USD"),
+    ] {
+        for name in [pair, metal] {
+            assert_eq!(source.market_grid(name), Grid::Utc);
+            assert!(source.trades_at(name, session, friday - 1));
+            assert!(!source.trades_at(name, session, friday));
+            assert!(!source.trades_at(name, session, sunday - 1));
+            assert!(source.trades_at(name, session, sunday + 3_600_000));
+            assert!(!source.trades_at(name, session, at("2026-07-10T21:00:00Z")));
+            assert_eq!(
+                source.bar_end_ms(
+                    name,
+                    tf("4h"),
+                    session,
+                    at("2026-12-04T20:00:00Z"),
+                    at("2026-12-05T00:00:00Z")
+                ),
+                friday
+            );
+        }
+        assert!(source.trades_at(pair, session, sunday));
+        assert!(!source.trades_at(metal, session, sunday));
+        let pause = at("2026-12-02T22:30:00Z");
+        assert!(source.trades_at(pair, session, pause));
+        assert!(!source.trades_at(metal, session, pause));
+    }
+    assert!(DataSource::TwelveData.trades_at("BTC/USD", session, friday));
+    assert!(!DataSource::Formula.trades_at("OANDA:EUR_USD*2", session, friday));
+}
+
+#[test]
 fn tiingo_charts_half_hours_and_everything_they_fold_into_on_the_forex_day() {
     let tiingo = DataSource::Tiingo;
     assert_eq!(tiingo.grid(), Grid::Forex);

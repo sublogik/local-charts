@@ -68,6 +68,7 @@ fn candles_with_closing_times_and_a_scale() {
         concat!(
             "{\"t\":7200000,\"o\":100,\"h\":300,\"l\":50,\"c\":200,\"v\":7}\n",
             "{\"t\":7199999,\"o\":100,\"h\":300,\"l\":50,\"c\":200}\n",
+            "{\"t\":7199000,\"o\":100,\"h\":300,\"l\":50,\"c\":200}\n",
         ),
     );
     for row in &rows {
@@ -86,6 +87,99 @@ fn candles_with_closing_times_and_a_scale() {
         rows[1].as_ref().unwrap().values,
         Values::Bar { volume: None, .. }
     ));
+    // A legal close does not guarantee that its opening time is representable.
+    let earliest = jiff::Timestamp::MIN.as_millisecond();
+    let row = format!(r#"{{"t":{earliest},"o":1,"h":2,"l":1,"c":2}}"#);
+    assert_eq!(
+        convert(&definition, &mapping, &row),
+        [Err(RowError::Time {
+            column: "t".into(),
+            error: TimeError::OutOfRange,
+        })]
+    );
+}
+
+#[test]
+fn a_short_last_candle_opens_on_its_own_grid() {
+    use local_charts_data_core::SessionCalendar::{Continuous, UsEquities};
+    let mut mapping = Mapping::new(
+        "t",
+        ValueColumns::Candles {
+            open: "o".into(),
+            high: "h".into(),
+            low: "l".into(),
+            close: "c".into(),
+            volume: None,
+        },
+    );
+    mapping.time_is_close = true;
+    let clock = TimeReader::new(TimeFormat::Iso8601, "UTC").unwrap();
+    for (calendar, zone, length, close, open) in [
+        (
+            UsEquities,
+            "UTC",
+            "1h",
+            "2026-12-21T21:00:00Z",
+            "2026-12-21T20:30:00Z",
+        ),
+        (
+            UsEquities,
+            "UTC",
+            "4h",
+            "2026-12-21T20:59:59Z",
+            "2026-12-21T18:30:00Z",
+        ),
+        (
+            UsEquities,
+            "UTC",
+            "1h",
+            "2026-11-27T17:59:59.999Z",
+            "2026-11-27T17:30:00Z",
+        ),
+        (
+            Continuous,
+            "UTC",
+            "22m",
+            "2026-12-22T00:00:00Z",
+            "2026-12-21T23:50:00Z",
+        ),
+        // Candles cut from 17:00 New York keep their own opening on a UTC day.
+        (
+            Continuous,
+            "UTC",
+            "4h",
+            "2026-12-21T21:00:00Z",
+            "2026-12-21T17:00:00Z",
+        ),
+        (
+            Continuous,
+            "UTC",
+            "1h",
+            "2026-12-21T15:29:59.999Z",
+            "2026-12-21T14:30:00Z",
+        ),
+        // The New York day that jumps from 01:59 to 03:00 has 23 real hours.
+        (
+            Continuous,
+            "America/New_York",
+            "4h",
+            "2026-03-09T04:00:00Z",
+            "2026-03-09T01:00:00Z",
+        ),
+    ] {
+        let mut series = definition(DataKind::Candles);
+        series.resolution = Some(Timeframe::parse(length).unwrap());
+        series.time_zone = zone.into();
+        series.calendar = calendar;
+        let text = format!(r#"{{"t":"{close}","o":1,"h":2,"l":1,"c":2}}"#);
+        let row = convert(&series, &mapping, &text).remove(0).unwrap();
+        let expected = clock.read(open).unwrap();
+        assert_eq!(
+            (row.event_ms, row.available_ms),
+            (expected, expected),
+            "{length} {close}"
+        );
+    }
 }
 
 #[test]
@@ -151,6 +245,14 @@ fn late_publication_comes_from_a_column_or_a_fixed_delay() {
     definition.availability = Availability::Lag { ms: 1_000 };
     let row = convert(&definition, &mapping, text).remove(0).unwrap();
     assert_eq!(row.available_ms, 1_010);
+    definition.availability = Availability::Lag { ms: i64::MAX };
+    assert!(matches!(
+        convert(&definition, &mapping, text).remove(0),
+        Err(RowError::Time {
+            error: TimeError::OutOfRange,
+            ..
+        })
+    ));
 }
 
 #[test]

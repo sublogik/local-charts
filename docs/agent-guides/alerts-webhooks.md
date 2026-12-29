@@ -18,6 +18,30 @@
   the login item). Script alerts: the scripts `PineWorker` runs, in the process that holds the Pine
   lease. A new alert engine on a thread of its own holds one the same way. Windows and Linux have
   nothing to hold (`Activity::begin` does nothing).
+- **What the price runtime saves, and when.** `AlertEngine` notes each row it changes
+  (`model::alert::unsaved::Unsaved`) and `AlertHost::save_due` writes those rows at the end of the
+  tick (`Store::save_alert_changes`), with the acknowledgement of the commands behind them in one
+  transaction. Triggers are appended. An idle second writes nothing: every write empties the
+  per-frame caches (`store::frame_cache`). A change to `AlertEngine` that changes a stored field
+  must note it, or it is never saved.
+  - At once: an edit, a trigger, a delivery, and any judgement after which the next one could come
+    out differently (`PriceAlert::judges_like`: state, armed, the side of the level the price is on,
+    and for the user's own series the last value's time and make-up). A field that a judgement reads
+    belongs in `judges_like`.
+  - Every 30 seconds, on quitting and before the lease is given up: a price that only moved on the
+    same side of its level. A crash loses that much, and no trigger with it. One difference is left:
+    a running app skips a quote with the very timestamp it judged last, and one restarted before
+    that row was saved judges it once more. That changes nothing unless the price under that
+    timestamp changed, or the alert was resumed since; then a real crossing can fire where the
+    running app would have waited for the next quote.
+  - The heartbeat: the login item saves it every second, alone (`alert.health`), without moving
+    `alert.revision`; the app's own stays in memory, where Settings reads it.
+  - `alert.revision` rises with every other save. `reload_from_store` reads the alerts only when it
+    moved.
+- **Handing the runtime over.** `AlertRegistration::decide` is the only place that gives the lease
+  up. It hands it to the coordinator (`RuntimeTurn::released`), which saves and then drops it: the
+  next owner loads the store the moment it gets the lease. Whoever takes the lease reloads first
+  (`took_lease`).
 - Alerts on the user's own data behave differently (what counts as current, corrections, negative
   levels, reading while the app is closed): [Custom data](../custom-data.md#alerts).
 - **The agent outlives an update.** It is a separate login-item process: replacing the bundle
@@ -123,7 +147,7 @@
   never in hostnames or bodies. Never log or persist resolved URLs or headers.
 - `service::webhook::delivery` is the only transport (currently osascript-backed). Claim the delivery
   row before sending so each trigger reaches each endpoint once. No retries or redirects.
-- Persisted alert/webhook fields need serde defaults for missing older fields: undecodable alert
-  rows are dropped when the snapshot is rewritten.
+- Persisted alert/webhook fields need serde defaults for missing older fields: one undecodable alert
+  or trigger row stops the runtime at load, and a save never writes over or removes such a row.
 
 Full flow: [architecture](../architecture/alerts-webhooks.md).

@@ -412,6 +412,61 @@ mod tests {
         );
     }
 
+    /// Every kind of tab, in one session: a change to one leaves the rows of the others alone, and
+    /// what is stored is always all of what is open.
+    #[test]
+    fn a_session_save_writes_the_tab_that_changed_and_no_other() {
+        let journal = unknown(json!({ "id": 4, "kind": "journal", "page": "stats" }));
+        let chart = |id: u64, watchlist: bool| {
+            decode(json!({
+                "id": id, "timeframe": "Hour", "watchlist_visible": watchlist,
+                "charts": [], "columns": [], "focused": null
+            }))
+        };
+        let screener = PersistedTab::Special(PersistedSpecialTab {
+            id: 10,
+            kind: PersistedSpecialTabKind::Screener,
+            editor: None,
+        });
+        let store: SharedStore = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
+        let mut state = SessionState::new(vec![journal.clone()]);
+        let mut save = |tabs: &[PersistedTab]| {
+            let changes = || -> i64 {
+                let store = store.lock().unwrap();
+                let count = "SELECT n FROM document_revision WHERE name = 'tab'";
+                let connection = store.raw_connection();
+                connection.query_row(count, [], |row| row.get(0)).unwrap()
+            };
+            let before = changes();
+            let session = PersistedSession {
+                next_id: 20,
+                tabs: tabs.to_vec(),
+                desktop: Desktop::default(),
+            };
+            assert!(state.save(&store, Ok(session)));
+            let expected: Vec<_> = tabs.iter().chain([&journal]).cloned().collect();
+            let stored = store.lock().unwrap().documents_strict("tab").unwrap();
+            assert_eq!(expected, stored);
+            changes() - before
+        };
+        let mut tabs = vec![
+            chart(2, true),
+            portfolio(3),
+            screener.clone(),
+            chart(5, true),
+        ];
+        assert_eq!(save(&tabs), 5);
+        tabs[3] = chart(5, false);
+        assert_eq!(save(&tabs), 1);
+        // The screener closes: the tab behind it and the kept row move up.
+        tabs.remove(2);
+        assert_eq!(save(&tabs), 3);
+        // It opens again in front of the others, all of which move.
+        tabs.insert(0, screener);
+        assert_eq!(save(&tabs), 5);
+        assert_eq!(save(&tabs), 0);
+    }
+
     #[test]
     fn a_save_error_shows_until_dismissed_and_again_when_it_changes() {
         let error = SessionSaveError::default();

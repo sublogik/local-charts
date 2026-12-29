@@ -717,6 +717,40 @@ fn only_us_stock_trades_from_the_current_realtime_session_get_an_extended_price(
 }
 
 #[test]
+fn only_open_realtime_midpoints_are_timed_by_the_sides_arrival() {
+    let rig = Rig::new();
+    let ticker = "EUR.USD@IDEALPRO.USD.CASH.1";
+    let requests = [QuoteRequest::plain(DataSource::Ibkr, ticker)];
+    for (closed, kind, received, expected) in [
+        (false, MarketDataKind::Realtime, OPEN, Some(OPEN)),
+        (true, MarketDataKind::Realtime, OPEN, None),
+        (false, MarketDataKind::Realtime, 0, None),
+        (false, MarketDataKind::Unknown, OPEN, None),
+        (false, MarketDataKind::Frozen, OPEN, None),
+        (false, MarketDataKind::Delayed, OPEN, None),
+    ] {
+        rig.gateway.answer_prices(vec![Price {
+            ticker: ticker.into(),
+            last: 1.2,
+            bid: Some(1.19),
+            ask: Some(1.21),
+            previous_close: Some(1.18),
+            trade_at_ms: Some(OPEN - 1_000),
+            received_at_ms: received,
+            closed,
+            data_kind: kind,
+            basis: PriceBasis::Midpoint,
+        }]);
+        let fetched = venue(&rig).fetch_quotes(Market::Spot, &requests).unwrap();
+        let quote = &fetched.outcome.quotes[ticker];
+        assert_eq!(quote.timestamp_ms, expected, "{closed} {kind:?} {received}");
+        assert_eq!(quote.trade_time_unknown, expected.is_none());
+        assert_eq!(quote.previous_day_price, Some(1.18));
+        assert!(!quote.previous_close_only);
+    }
+}
+
+#[test]
 fn delayed_frozen_untimed_and_close_only_quotes_propagate_honestly() {
     let rig = Rig::new();
     rig.gateway.answer_prices(vec![

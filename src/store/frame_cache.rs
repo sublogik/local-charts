@@ -6,8 +6,13 @@
 //! while nothing was written. Any write counts, through this connection (the app, sync applying
 //! remote records, a restore) or another (the background alert service, a second process): no
 //! writer can be forgotten, at the cost of one rebuild per write.
+//!
+//! That rebuild is a few microseconds for a setting. The saved layouts hold every chart and drawing
+//! and take far longer, so what is read of them is kept by a stamp of their own
+//! (`Store::layouts_stamp`), which is itself read again only when the database changed.
 
 use super::Store;
+use super::chart::saved_view::{LayoutHeads, LayoutIndex, LayoutsStamp};
 use super::chart::template::default_look::DefaultTemplate;
 use crate::model::alert::pine::PineAlertSubscription;
 use crate::model::drawings::favorites::{BarPrefs, Favorite};
@@ -24,12 +29,13 @@ use std::sync::Arc;
 /// PRAGMA data_version)`. The second moves when another connection commits.
 pub(crate) type ChangeStamp = (u64, i64);
 
-/// One value derived from the database, rebuilt only when the stamp moved.
-pub(crate) struct ChangeCached<T> {
-    slot: RefCell<Option<(ChangeStamp, Arc<T>)>>,
+/// One value derived from the database, rebuilt only when the stamp moved: the whole database's,
+/// or a narrower one of what the value is made from.
+pub(crate) struct ChangeCached<T, S = ChangeStamp> {
+    slot: RefCell<Option<(S, Arc<T>)>>,
 }
 
-impl<T> Default for ChangeCached<T> {
+impl<T, S> Default for ChangeCached<T, S> {
     fn default() -> Self {
         Self {
             slot: RefCell::new(None),
@@ -37,10 +43,10 @@ impl<T> Default for ChangeCached<T> {
     }
 }
 
-impl<T> ChangeCached<T> {
-    /// The value for `stamp`, building it when the database changed since the last build. With no
+impl<T, S: PartialEq> ChangeCached<T, S> {
+    /// The value for `stamp`, building it when that moved since the last build. With no
     /// stamp (an open transaction, which may yet roll back) the value is built and not kept.
-    pub(crate) fn get(&self, stamp: Option<ChangeStamp>, build: impl FnOnce() -> T) -> Arc<T> {
+    pub(crate) fn get(&self, stamp: Option<S>, build: impl FnOnce() -> T) -> Arc<T> {
         let Some(stamp) = stamp else {
             return Arc::new(build());
         };
@@ -99,7 +105,11 @@ pub(crate) struct FrameCaches {
     /// The calendar panel's filters.
     pub(super) calendar_filters: ChangeCached<local_charts_calendar::week::Filters>,
     /// The saved-layout index the workspace toolbar shows (`Store::layout_index`).
-    pub(super) layout_index: ChangeCached<super::chart::saved_view::LayoutIndex>,
+    pub(super) layout_index: ChangeCached<LayoutIndex, Arc<LayoutsStamp>>,
+    /// What the saved layouts' own stamp was when the database last changed.
+    pub(super) layouts_stamp: ChangeCached<LayoutsStamp>,
+    /// Each layout's part of the index, so that saving one does not decode the others.
+    pub(super) layout_heads: RefCell<LayoutHeads>,
     /// The Settings and Alerts windows list the script alerts every frame.
     pine_subscriptions: ChangeCached<Vec<PineAlertSubscription>>,
     pine_alert_history: ChangeCached<Vec<PineAlertHistoryEvent>>,
@@ -385,6 +395,90 @@ mod tests {
         assert_eq!(store.pine_subscriptions_cached().len(), 1);
         store.execute_raw("ROLLBACK").expect("rollback");
         assert!(store.pine_subscriptions_cached().is_empty());
+    }
+
+    /// What each cached read costs to build again, which it does after any write.
+    #[test]
+    #[ignore = "manual frame cache benchmark"]
+    fn measure_frame_cache_rebuilds() {
+        use crate::store::cost::{Cpu, spread};
+        use crate::store::timeframe_picker::TimeframeEdit;
+        let store = Store::open_in_memory().expect("open");
+        let source = "plot(ta.ema(close, 20)) // a script line\n".repeat(400);
+        let subscriptions: Vec<_> = (1..=20)
+            .map(|id| PineAlertSubscription {
+                source: source.clone(),
+                ..subscription(id)
+            })
+            .collect();
+        store.replace_pine_subscriptions(&subscriptions).unwrap();
+        store
+            .edit_timeframes(TimeframeEdit::ToggleFavorite(Timeframe::DAY_1))
+            .unwrap();
+        for id in 0..500 {
+            let event = serde_json::json!({
+                "id": id, "alert_id": 1, "revision": 1, "name": "Cross", "script_name": "EMA",
+                "symbol_key": "binance:BTCUSDT", "timeframe": "1h", "timestamp_ms": id,
+                "bar_time_ms": id, "site": 0, "message": "price crossed the average",
+                "frequency": "once_per_bar_close", "condition_frequency": null,
+                "confirmed": true, "realtime": true, "desktop_delivery": "Delivered",
+                "webhook_endpoint_ids": [],
+            });
+            let sql = "INSERT INTO pine_alert_history (id, timestamp, payload) VALUES (?1, ?2, ?3)";
+            let row = rusqlite::params![id.to_string(), id, event.to_string()];
+            store.connection.execute(sql, row).unwrap();
+        }
+        let cpu = Cpu::new();
+        let mut write = 0;
+        let mut case = |name: &str, read: &dyn Fn()| {
+            read();
+            let mut times = Vec::new();
+            for _ in 0..200 {
+                write += 1;
+                store.set_setting("measure.write", &write).unwrap();
+                times.push(cpu.ms(read).1);
+            }
+            eprintln!("{name:32} {}", spread(times));
+        };
+        case("change stamp alone", &|| {
+            std::hint::black_box(store.change_stamp());
+        });
+        case("pinned timeframes", &|| {
+            store.pinned_timeframes_cached();
+        });
+        case("hidden timeframes", &|| {
+            store.hidden_timeframes_cached();
+        });
+        case("favorite timeframes", &|| {
+            store.favorite_timeframes_cached();
+        });
+        case("drawing favorites", &|| {
+            store.drawing_favorites_cached();
+        });
+        case("drawing prefs", &|| {
+            store.drawing_prefs_cached();
+        });
+        case("favorites bar", &|| {
+            store.favorites_bar_cached();
+        });
+        case("indicator favorites", &|| {
+            store.indicator_favorites_cached();
+        });
+        case("default chart template", &|| {
+            store.default_chart_template_cached();
+        });
+        case("webhook endpoints", &|| {
+            store.webhook_endpoints_cached();
+        });
+        case("muted alerts", &|| {
+            store.muted_alerts_cached();
+        });
+        case("20 script alerts, 16 KB each", &|| {
+            assert_eq!(store.pine_subscriptions_cached().len(), 20);
+        });
+        case("500 script alert events", &|| {
+            assert_eq!(store.pine_alert_history_cached().len(), 500);
+        });
     }
 
     #[test]

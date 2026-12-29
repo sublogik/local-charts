@@ -7,7 +7,7 @@ use local_charts_market::error::ProviderError;
 use local_charts_market::venue::candles::CandleRequest;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::history;
-use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol, same_bars};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
@@ -149,7 +149,7 @@ impl ChartPublisher {
         let snapshot = &mut publication.chart.snapshot;
         if !self.has_readers() {
             snapshot.bars = Arc::default();
-        } else if snapshot.bars.as_slice() != bars {
+        } else if !same_bars(&snapshot.bars, bars) {
             snapshot.bars = Arc::new(bars.to_vec());
         }
         snapshot.restated = restated;
@@ -369,5 +369,36 @@ mod tests {
             asked(DataSource::MetaTrader, Timeframe::WEEK_1, None),
             [5_000]
         );
+    }
+
+    #[test]
+    fn a_reader_is_handed_the_same_copy_until_a_bar_changes_volume_or_not() {
+        let now = Instant::now();
+        for (name, volume) in [("COPY-VOLUME", 3.0), ("COPY-NO-VOLUME", f64::NAN)] {
+            let market = VenueSymbol::new(DataSource::Ibkr, name);
+            let publisher = ChartPublisher::new(market.clone(), Timeframe::MINUTE_1, now);
+            let mut reader = Reader::new(&market, Timeframe::MINUTE_1);
+            let mut bars = vec![
+                Kline {
+                    open_time: 0,
+                    close_time: 59_999,
+                    open: 1.0,
+                    high: 1.0,
+                    low: 1.0,
+                    close: 1.0,
+                    volume,
+                };
+                3
+            ];
+            let mut read = |bars: &[Kline]| {
+                publisher.publish(now, bars, 0, None, Freshness::default(), true);
+                reader.chart(now).expect("a chart").snapshot.bars
+            };
+            let first = read(&bars);
+            assert!(Arc::ptr_eq(&first, &read(&bars.clone())), "{name}");
+            bars[1].close = 0.5;
+            let changed = read(&bars);
+            assert!(!Arc::ptr_eq(&first, &changed) && changed[1].close == 0.5);
+        }
     }
 }

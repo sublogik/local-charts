@@ -1,9 +1,16 @@
 //! Persistence for named saved layouts, under the `saved_view` document table.
 
+use super::kept_timeframes;
 use crate::model::SavedView;
-use crate::store::{Document, Store};
-use std::collections::HashSet;
+use crate::store::frame_cache::ChangeStamp;
+use crate::store::revision::Revision;
+use crate::store::{Document, Records, Store, Writer, restore_kept};
+use rusqlite::OptionalExtension;
+use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
+
+pub(in crate::store) const TABLE: &str = "saved_view";
 
 impl Document for SavedView {
     fn document_id(&self) -> String {
@@ -11,13 +18,44 @@ impl Document for SavedView {
     }
 }
 
-/// What the workspace toolbar shows of the saved layouts: the menu entries and which ones
-/// write back by themselves. Reading it must not parse every layout's charts and drawings.
+/// The layouts the workspace toolbar's menu lists. Reading it must not parse every layout's charts
+/// and drawings each time.
 #[derive(Debug, Default, PartialEq)]
 pub struct LayoutIndex {
     /// `(id, name)` in saved order.
     pub layouts: Vec<(u64, String)>,
-    pub autosave: Vec<u64>,
+}
+
+/// Everything a read of the saved layouts is made from: while it is the same, so are they.
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) enum LayoutsStamp {
+    /// The rows, and the setting that puts back what an older build dropped from them.
+    Rows {
+        revision: Revision,
+        kept: Option<String>,
+    },
+    /// Changes to the rows are not being counted: any write may have been one.
+    Database(ChangeStamp),
+}
+
+/// The id and name of the layouts last read, by the length and hash of the stored text; `None` for a row
+/// this build cannot read, which only decoding all of it tells.
+#[derive(Default)]
+pub(in crate::store) struct LayoutHeads {
+    hasher: RandomState,
+    /// The records the rows were read with, which are a part of what they say.
+    kept: Option<Records>,
+    heads: HashMap<(usize, u64), Option<(u64, String)>>,
+}
+
+/// A layout from its stored text, or `None` when this build cannot read it.
+fn decode(payload: &str, kept: Option<&Records>) -> Option<SavedView> {
+    let Some(kept) = kept else {
+        return serde_json::from_str(payload).ok();
+    };
+    let mut row = serde_json::from_str(payload).ok()?;
+    restore_kept(kept, std::slice::from_mut(&mut row));
+    serde_json::from_value(row).ok()
 }
 
 impl Store {
@@ -35,13 +73,7 @@ impl Store {
             .ok()?
             .query_row([id.to_string()], |row| row.get::<_, String>(0))
             .ok()?;
-        let view: SavedView = if let Some(kept) = self.kept_of("saved_view") {
-            let mut row = serde_json::from_str(&payload).ok()?;
-            crate::store::restore_kept(&kept, std::slice::from_mut(&mut row));
-            serde_json::from_value(row).ok()?
-        } else {
-            serde_json::from_str(&payload).ok()?
-        };
+        let view = decode(&payload, self.kept_of(TABLE).as_ref())?;
         (view.id == id).then_some(view)
     }
 
@@ -52,42 +84,108 @@ impl Store {
             .query_row([id.to_string()], |row| row.get(0))
     }
 
-    /// The saved layouts' index, rebuilt only after a write to the database: the toolbar asks
-    /// every frame, and parsing every layout each time kept the UI thread busy.
+    /// The stamp of the saved layouts, for a read of them to be kept by; `None` inside an open
+    /// transaction. As cheap to ask every frame as [`Self::change_stamp`]: only a write to the
+    /// database has it read again.
+    pub(crate) fn layouts_stamp(&self) -> Option<Arc<LayoutsStamp>> {
+        let stamp = self.change_stamp()?;
+        let read = || {
+            self.read_layouts_stamp()
+                .unwrap_or(LayoutsStamp::Database(stamp))
+        };
+        Some(self.frame_caches.layouts_stamp.get(Some(stamp), read))
+    }
+
+    fn read_layouts_stamp(&self) -> Option<LayoutsStamp> {
+        let revision = self.revision(TABLE)?;
+        let kept = self
+            .connection
+            .prepare_cached("SELECT value FROM setting WHERE key = ?1")
+            .ok()?
+            .query_row([kept_timeframes::KEY], |row| row.get(0))
+            .optional()
+            .ok()?;
+        Some(LayoutsStamp::Rows { revision, kept })
+    }
+
+    /// The saved layouts' index, rebuilt only after a write to them: the open layout menu asks
+    /// every frame, and parsing every layout each time would keep the UI thread busy.
     pub fn layout_index(&self) -> Arc<LayoutIndex> {
-        // Any write counts, not only to `saved_view` (see `frame_cache`).
-        self.frame_caches.layout_index.get(self.change_stamp(), || {
-            let views = self.saved_views();
-            LayoutIndex {
-                layouts: views
-                    .iter()
-                    .map(|view| (view.id, view.name.clone()))
-                    .collect(),
-                autosave: views
-                    .iter()
-                    .filter(|view| view.autosave == Some(true))
-                    .map(|view| view.id)
-                    .collect(),
+        self.frame_caches
+            .layout_index
+            .get(self.layouts_stamp(), || self.read_layout_index())
+    }
+
+    /// Lists exactly the layouts [`Self::saved_views`] reads. Only those whose text was not there
+    /// the last time are decoded. SQLite does not sort them: it would copy every layout whole to
+    /// do so.
+    fn read_layout_index(&self) -> LayoutIndex {
+        let mut index = LayoutIndex::default();
+        let kept = self.kept_of(TABLE);
+        let mut known = self.frame_caches.layout_heads.borrow_mut();
+        if known.kept != kept {
+            known.heads.clear();
+        }
+        let mut before = std::mem::take(&mut known.heads);
+        let Ok(mut statement) = self
+            .connection
+            .prepare_cached("SELECT payload, position FROM saved_view")
+        else {
+            return index;
+        };
+        let Ok(mut rows) = statement.query([]) else {
+            return index;
+        };
+        let mut found = Vec::new();
+        while let Ok(Some(row)) = rows.next() {
+            let Some(payload) = row.get_ref(0).ok().and_then(|value| value.as_str().ok()) else {
+                continue;
+            };
+            let key = (payload.len(), known.hasher.hash_one(payload));
+            known.heads.entry(key).or_insert_with(|| {
+                before.remove(&key).unwrap_or_else(|| {
+                    decode(payload, kept.as_ref()).map(|view| (view.id, view.name))
+                })
+            });
+            found.push((row.get(1).unwrap_or(i64::MAX), key));
+        }
+        // Stable: rows of the same position stay in the order they are stored in, as in SQL.
+        found.sort_by_key(|(position, _)| *position);
+        for (_, key) in found {
+            if let Some(Some(head)) = known.heads.get(&key) {
+                index.layouts.push(head.clone());
             }
-        })
+        }
+        known.kept = kept;
+        index
     }
 
     /// Replaces the saved layouts. What is shared within a layout that is not among them any more
     /// goes with it.
     pub fn replace_saved_views(&self, views: &[SavedView]) -> rusqlite::Result<()> {
         self.in_transaction(|| {
-            let mut statement = self.connection.prepare("SELECT id FROM saved_view")?;
-            let mut gone = statement
-                .query_map([], |row| row.get::<_, String>(0))?
-                .filter_map(|id| id.map(|id| id.parse::<u64>().ok()).transpose())
-                .collect::<rusqlite::Result<HashSet<u64>>>()?;
-            for view in views {
-                gone.remove(&view.id);
-            }
-            self.replace_documents("saved_view", views)?;
-            self.remove_synced_of_layouts(&gone)
+            let gone = self.replace_reporting(TABLE, views, Writer::App)?;
+            self.remove_synced_of_layouts(&layout_ids(&gone))
         })
     }
+
+    /// Edits the saved layout `id` alone: `edit` is given it, or `None` when there is none, and
+    /// answers what it is to be, `None` for deleted. A new one goes last. Refused, like every
+    /// write of the library, while it holds a layout this build cannot read.
+    pub fn edit_saved_view(
+        &self,
+        id: u64,
+        edit: impl FnOnce(Option<SavedView>) -> Option<SavedView>,
+    ) -> rusqlite::Result<()> {
+        self.in_transaction(|| {
+            let gone = self.edit_document(TABLE, &id.to_string(), edit)?;
+            self.remove_synced_of_layouts(&layout_ids(&gone))
+        })
+    }
+}
+
+fn layout_ids(rows: &[String]) -> HashSet<u64> {
+    rows.iter().filter_map(|id| id.parse().ok()).collect()
 }
 
 #[cfg(test)]
@@ -336,24 +434,20 @@ mod tests {
     #[test]
     fn layout_index_is_reused_until_the_database_changes() {
         let store = Store::open_in_memory().expect("open");
-        let mut second = view(9);
-        second.autosave = Some(true);
         store
-            .replace_saved_views(&[view(7), second])
+            .replace_saved_views(&[view(7), view(9)])
             .expect("write");
         let first = store.layout_index();
         assert_eq!(
             first.layouts,
             [(7, "BTC watch".to_string()), (9, "BTC watch".to_string())]
         );
-        assert_eq!(first.autosave, [9]);
         assert!(Arc::ptr_eq(&first, &store.layout_index()));
 
         store.replace_saved_views(&[view(7)]).expect("write");
         let after = store.layout_index();
         assert!(!Arc::ptr_eq(&first, &after));
         assert_eq!(after.layouts.len(), 1);
-        assert!(after.autosave.is_empty());
     }
 
     #[test]

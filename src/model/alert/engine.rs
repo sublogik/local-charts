@@ -11,6 +11,7 @@
 //! two chances to fire.
 
 use crate::model::alert::AlertCondition;
+use crate::model::alert::unsaved::Unsaved;
 use crate::model::alert::{
     AlertAsset, AlertCommandRejection, AlertDeliveryRecord, AlertEventOrigin, AlertFrequency,
     AlertId, AlertNotificationSettings, AlertPersistenceSnapshot, AlertPrecondition,
@@ -35,6 +36,8 @@ pub struct AlertEngine {
     /// Alerts that stay defined here but are not evaluated on this Mac (synced from another Mac
     /// and not switched on here), so one alert never notifies from two Macs.
     muted: HashSet<AlertId>,
+    /// What a save has to write.
+    unsaved: Unsaved,
 }
 
 impl AlertEngine {
@@ -43,6 +46,7 @@ impl AlertEngine {
             snapshot: snapshot.unwrap_or_default(),
             index: HashMap::new(),
             muted: HashSet::new(),
+            unsaved: Unsaved::default(),
         };
         engine.rebuild_index();
         engine
@@ -52,9 +56,15 @@ impl AlertEngine {
         &self.snapshot
     }
 
-    /// Every store write bumps the revision, so a reader can tell it is looking at news.
-    fn touch(&mut self) {
-        self.snapshot.revision = self.snapshot.revision.wrapping_add(1);
+    /// What changed since the last save.
+    pub fn unsaved(&self) -> &Unsaved {
+        &self.unsaved
+    }
+
+    /// The store now holds this state as `revision`, what only drifted included or not.
+    pub fn saved(&mut self, revision: u64, with_drift: bool) {
+        self.snapshot.revision = revision;
+        self.unsaved.saved(with_drift);
     }
 
     /// Whether this Mac judges the alert against quotes.
@@ -75,11 +85,11 @@ impl AlertEngine {
                 alert.previous_at_ms = None;
                 alert.previous_own.clear();
                 alert.last_fingerprint = None;
+                self.unsaved.alert_changed(alert.id);
             }
         }
         self.muted = muted;
         self.rebuild_index();
-        self.touch();
         true
     }
 
@@ -97,7 +107,6 @@ impl AlertEngine {
 
     pub fn replace_health(&mut self, health: AlertRuntimeHealth) {
         self.snapshot.health = health;
-        self.touch();
     }
 
     pub fn mark_delivery(&mut self, event_id: u64, record: AlertDeliveryRecord) {
@@ -108,7 +117,7 @@ impl AlertEngine {
             .find(|event| event.id == event_id)
         {
             event.delivery = record;
-            self.touch();
+            self.unsaved.event_redelivered(event_id);
         }
     }
 
@@ -140,7 +149,7 @@ impl AlertEngine {
             let excess = ids.len() - PROCESSED_COMMAND_LIMIT;
             ids.drain(..excess);
         }
-        self.touch();
+        self.unsaved.commands = true;
     }
 
     fn apply_payload(&mut self, payload: &AlertRuntimeCommandPayload, now_ms: i64) {
@@ -214,6 +223,19 @@ impl AlertEngine {
             .map(|rejection| rejection.reason)
     }
 
+    /// The units the alerts judged on the market `key` are in.
+    pub fn units_on(&self, key: &str) -> HashSet<PriceUnit> {
+        let Some(ids) = self.index.get(key) else {
+            return HashSet::new();
+        };
+        self.snapshot
+            .alerts
+            .iter()
+            .filter(|alert| ids.contains(&alert.id) && self.evaluates(alert))
+            .map(|alert| alert.unit)
+            .collect()
+    }
+
     /// Assets with an active alert, once each, for the quote layer to poll.
     pub fn active_assets(&self) -> Vec<AlertAsset> {
         let mut seen = HashSet::new();
@@ -240,6 +262,7 @@ impl AlertEngine {
         {
             alert.armed = armed;
         }
+        self.unsaved.alert_changed(alert.id);
         match self
             .snapshot
             .alerts
@@ -250,7 +273,6 @@ impl AlertEngine {
             None => self.snapshot.alerts.push(alert),
         }
         self.rebuild_index();
-        self.touch();
     }
 
     pub fn set_state(
@@ -275,24 +297,24 @@ impl AlertEngine {
                 alert.armed = armed;
             }
         }
+        self.unsaved.alert_changed(id);
         self.rebuild_index();
-        self.touch();
     }
 
     pub fn delete(&mut self, id: AlertId) {
         self.snapshot.alerts.retain(|alert| alert.id != id);
+        self.unsaved.alert_deleted(id);
         self.rebuild_index();
-        self.touch();
     }
 
     pub fn clear_history(&mut self) {
         self.snapshot.history.clear();
-        self.touch();
+        self.unsaved.history_cleared();
     }
 
     pub fn update_settings(&mut self, settings: AlertNotificationSettings) {
         self.snapshot.settings = settings;
-        self.touch();
+        self.unsaved.settings = true;
     }
 
     /// An alert of the same asset, condition, unit and frequency as `candidate`, so a caller
@@ -392,6 +414,7 @@ impl AlertEngine {
                                 .sound_choice
                                 .filter(|_| allowed && self.snapshot.settings.sound_enabled),
                         };
+                        self.unsaved.fired.insert(event.id);
                         self.snapshot.history.push(event.clone());
                         events.push(event);
                         if alert.frequency == AlertFrequency::Once {
@@ -410,12 +433,17 @@ impl AlertEngine {
             alert.previous_at_ms = Some(quote.source_timestamp_ms);
             alert.previous_own.clone_from(&quote.own);
             alert.last_fingerprint = Some(quote.fingerprint.clone());
-            self.snapshot.alerts[position] = alert;
+            let judged = &mut self.snapshot.alerts[position];
+            if alert.judges_like(judged) {
+                self.unsaved.alert_drifted(id);
+            } else {
+                self.unsaved.alert_changed(id);
+            }
+            *judged = alert;
         }
         if !events.is_empty() {
             self.rebuild_index();
         }
-        self.touch();
         events
     }
 }
@@ -1121,12 +1149,32 @@ mod tests {
     }
 
     #[test]
-    fn every_write_bumps_the_revision() {
-        let mut engine = AlertEngine::new(None);
-        assert_eq!(engine.snapshot().revision, 0);
-        engine.update_settings(AlertNotificationSettings::default());
-        engine.clear_history();
-        assert_eq!(engine.snapshot().revision, 2);
+    fn a_price_that_crosses_nothing_can_wait_and_whatever_decides_a_trigger_cannot() {
+        let (mut engine, id) = engine_with(
+            AlertCondition::CrossesAbove { target: 100.0 },
+            AlertFrequency::EveryTime,
+        );
+        let mut step = |price: f64, at: i64| {
+            engine.saved(1, true);
+            engine.process(&quote("BTCUSDT", price, at, &at.to_string()), None, None);
+            engine.unsaved().clone()
+        };
+        let urgent = Unsaved {
+            alerts: [id].into(),
+            ..Default::default()
+        };
+        let waits = Unsaved {
+            drifted: [id].into(),
+            ..Default::default()
+        };
+        assert_eq!(step(90.0, T0), urgent, "the first price sets the side");
+        assert_eq!(step(95.0, T0 + 1), waits);
+        assert_eq!(step(95.0, T0 + 1), Unsaved::default(), "the same quote");
+        let fired = step(100.0, T0 + 2);
+        assert_eq!((&fired.alerts, fired.fired.len()), (&urgent.alerts, 1));
+        assert_eq!(step(101.0, T0 + 3), urgent, "no longer on the level itself");
+        assert_eq!(step(102.0, T0 + 4), waits);
+        assert_eq!(step(99.0, T0 + 5), urgent, "armed again");
     }
 
     #[test]
@@ -1191,6 +1239,31 @@ mod tests {
         assert_eq!(events.len(), 1, "previous_value survived the restart");
     }
 
+    #[test]
+    fn the_units_on_a_market_are_those_of_the_alerts_it_can_fire() {
+        let mut engine = AlertEngine::new(None);
+        let euros = PriceUnit::Converted(AlertCurrency::Eur);
+        let mut add = |id: u64, symbol: &str, unit: PriceUnit| {
+            let condition = AlertCondition::CrossesAbove { target: 100.0 };
+            let mut alert = PriceAlert::new(asset(symbol), condition, T0);
+            alert.id = id;
+            alert.unit = unit;
+            engine.save_alert(alert, None, T0);
+        };
+        add(1, "BTCUSDT", PriceUnit::Quote);
+        add(2, "BTCUSDT", euros);
+        add(3, "BTCUSDT", euros);
+        add(4, "ETHUSDT", PriceUnit::Quote);
+        let key = asset("btcusdt").key();
+        assert_eq!(engine.units_on(&key), [PriceUnit::Quote, euros].into());
+        engine.set_state(1, AlertState::Paused, None, T0);
+        assert_eq!(engine.units_on(&key), [euros].into());
+        engine.set_muted([2].into());
+        assert_eq!(engine.units_on(&key), [euros].into());
+        engine.delete(3);
+        assert!(engine.units_on(&key).is_empty());
+    }
+
     // MARK: Muted on this Mac
 
     #[test]
@@ -1245,15 +1318,18 @@ mod tests {
     }
 
     #[test]
-    fn setting_the_same_mute_set_does_not_touch_the_revision() {
+    fn setting_the_same_mute_set_changes_nothing() {
         let (mut engine, id) = engine_with(
             AlertCondition::CrossesAbove { target: 100.0 },
             AlertFrequency::Once,
         );
         engine.set_muted([id].into());
-        let revision = engine.snapshot().revision;
+        engine.saved(1, true);
         assert!(!engine.set_muted([id].into()));
-        assert_eq!(engine.snapshot().revision, revision);
+        assert_eq!(engine.unsaved(), &Unsaved::default());
+        // Switched on again, it starts afresh, and a restart must know that.
+        assert!(engine.set_muted(HashSet::new()));
+        assert_eq!(engine.unsaved().alerts, [id].into());
     }
 
     /// A value of the user's own series, of the time `at_secs` after the start, read at `T0 + 100 s`.

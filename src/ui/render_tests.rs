@@ -8,6 +8,211 @@ use crate::ui::accessibility::AccessNodes;
 use eframe::egui::{self, TexturesDelta, Vec2};
 use std::path::PathBuf;
 
+/// CPU time this thread has used, in milliseconds.
+#[cfg(windows)]
+pub(crate) fn thread_cpu_ms() -> f64 {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut born, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: the pseudo-handle is always this thread, and the four pointers are distinct live
+    // values.
+    unsafe {
+        GetThreadTimes(
+            GetCurrentThread(),
+            &raw mut born,
+            &raw mut ended,
+            &raw mut kernel,
+            &raw mut user,
+        );
+    }
+    let ticks =
+        |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+    (ticks(kernel) + ticks(user)) as f64 / 10_000.0
+}
+
+#[cfg(not(windows))]
+pub(crate) fn thread_cpu_ms() -> f64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_secs_f64()
+        * 1e3
+}
+
+/// CPU milliseconds of one `frame`, over a second of this thread's time after a few to settle.
+/// Turning the shapes into triangles is not in it.
+pub(crate) fn frame_cost(mut frame: impl FnMut(usize) -> egui::FullOutput) -> f64 {
+    for warm in 0..5 {
+        frame(warm);
+    }
+    let (mut frames, began) = (0, thread_cpu_ms());
+    loop {
+        for _ in 0..8 {
+            std::hint::black_box(frame(5 + frames));
+            frames += 1;
+        }
+        let spent = thread_cpu_ms() - began;
+        if spent >= 1_000.0 {
+            return spent / frames as f64;
+        }
+    }
+}
+
+/// Repeatable random numbers.
+pub(crate) struct Random(pub(crate) u64);
+
+impl Random {
+    pub(crate) fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut mixed = self.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
+    }
+
+    pub(crate) fn below(&mut self, end: usize) -> usize {
+        (self.next() % end as u64) as usize
+    }
+
+    pub(crate) fn one_in(&mut self, chance: usize) -> bool {
+        self.below(chance) == 0
+    }
+}
+
+/// Everything of `output` that puts a pixel on the screen, in the order it is painted.
+pub(crate) fn seen(output: &egui::FullOutput, size: Vec2) -> Vec<String> {
+    fn describe(shape: &egui::Shape, visible: egui::Rect, found: &mut Vec<String>) {
+        let bounds = shape.visual_bounding_rect().intersect(visible);
+        if !bounds.is_positive() {
+            return;
+        }
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    describe(shape, visible, found);
+                }
+            }
+            // A galley also says where its letters lie in the font texture, which depends on
+            // what was written before it.
+            egui::Shape::Text(text) => found.push(format!(
+                "{visible:?} {:?} {:?} {:?} {:?} {}",
+                text.pos,
+                text.galley.job,
+                text.galley.rect,
+                text.fallback_color,
+                text.opacity_factor
+            )),
+            other => found.push(format!("{visible:?} {other:?}")),
+        }
+    }
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+    let mut found = Vec::new();
+    for clipped in &output.shapes {
+        describe(
+            &clipped.shape,
+            clipped.clip_rect.intersect(screen),
+            &mut found,
+        );
+    }
+    found
+}
+
+pub(crate) fn wheel(points: f32) -> egui::Event {
+    egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: Vec2::new(0.0, points),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// What a hand on the mouse, the wheel and the keyboard does next.
+pub(crate) fn random_events(
+    size: Vec2,
+    random: &mut Random,
+    pointer: &mut egui::Pos2,
+    down: &mut bool,
+) -> Vec<egui::Event> {
+    use egui::{Event, Key, Modifiers, PointerButton, Pos2};
+    let button = |pos, button, pressed, modifiers| Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    };
+    let mut events = Vec::new();
+    let mut moved = |random: &mut Random, events: &mut Vec<Event>| {
+        *pointer = Pos2::new(
+            random.below(size.x as usize) as f32,
+            random.below(size.y as usize + 80) as f32 - 20.0,
+        );
+        events.push(Event::PointerMoved(*pointer));
+        *pointer
+    };
+    match random.below(20) {
+        0..=5 => events.push(wheel(random.below(3_000) as f32 - 1_700.0)),
+        6..=9 => {
+            moved(random, &mut events);
+        }
+        10..=13 => {
+            // Half the presses are clicks, the others drags.
+            let at = if random.one_in(2) {
+                moved(random, &mut events)
+            } else {
+                *pointer
+            };
+            *down = !*down;
+            let modifiers = if random.one_in(4) {
+                Modifiers::COMMAND
+            } else {
+                Modifiers::NONE
+            };
+            events.push(button(at, PointerButton::Primary, *down, modifiers));
+        }
+        14 => {
+            let at = moved(random, &mut events);
+            events.push(button(at, PointerButton::Secondary, true, Modifiers::NONE));
+            events.push(button(at, PointerButton::Secondary, false, Modifiers::NONE));
+        }
+        15..=17 => {
+            let keys = [
+                Key::ArrowDown,
+                Key::ArrowUp,
+                Key::Tab,
+                Key::Tab,
+                Key::Enter,
+                Key::Space,
+                Key::Delete,
+                Key::Escape,
+                Key::Home,
+                Key::End,
+                Key::A,
+            ];
+            let key = keys[random.below(keys.len())];
+            let modifiers = match random.below(4) {
+                0 => Modifiers::SHIFT,
+                1 if key == Key::A => Modifiers::COMMAND,
+                _ => Modifiers::NONE,
+            };
+            events.push(Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers,
+            });
+        }
+        _ => {}
+    }
+    events
+}
+
 /// The folder the gallery tests write to, if one was asked for.
 pub(crate) fn gallery_dir() -> Option<PathBuf> {
     std::env::var_os("DEGENVIEW_GALLERY_DIR").map(PathBuf::from)

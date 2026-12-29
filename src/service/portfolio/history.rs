@@ -384,13 +384,50 @@ fn in_currency(
 // MARK: Intraday
 
 /// The inputs an intraday series is computed from; a change in any of them recomputes it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct IntradayRequest {
     /// Portfolios in scope with their base currency.
     pub portfolios: Vec<(u64, PortfolioCurrency)>,
     pub reporting_currency: PortfolioCurrency,
     /// The scope's transactions, already in the reporting currency.
-    pub transactions: Vec<PortfolioTransaction>,
+    pub transactions: Arc<Vec<PortfolioTransaction>>,
+}
+
+impl IntradayRequest {
+    /// Whether this is `other`. Transactions that say the same at another address take the place
+    /// of the ones held, so the next frame does not read both again.
+    fn is(&mut self, other: &Self) -> bool {
+        if self.portfolios != other.portfolios
+            || self.reporting_currency != other.reporting_currency
+        {
+            return false;
+        }
+        if Arc::ptr_eq(&self.transactions, &other.transactions) {
+            return true;
+        }
+        let equal = self.transactions == other.transactions;
+        if equal {
+            self.transactions = Arc::clone(&other.transactions);
+        }
+        equal
+    }
+
+    /// Whether there is a series at all: the replay values dollar portfolios only.
+    fn is_replayable(&self) -> bool {
+        !self.portfolios.is_empty()
+            && self
+                .portfolios
+                .iter()
+                .all(|(_, base)| *base == PortfolioCurrency::Usd)
+    }
+
+    /// The assets whose candles the series is made from.
+    fn wanted(&self) -> Vec<PortfolioAsset> {
+        unique_assets(&self.transactions)
+            .into_iter()
+            .filter(|asset| asset.quote_currency == PortfolioCurrency::Usd)
+            .collect()
+    }
 }
 
 #[derive(Default)]
@@ -398,8 +435,10 @@ struct IntradayState {
     bars: HashMap<String, (i64, IntradayBars)>,
     in_flight: HashSet<String>,
     /// The series for `computed_for`, at the 30-minute `bucket` it was computed in.
-    points: Vec<PortfolioSnapshot>,
+    points: Arc<Vec<PortfolioSnapshot>>,
     computed_for: Option<(IntradayRequest, i64)>,
+    /// The keys of [`IntradayRequest::wanted`] of the transactions they were found for.
+    wanted: Option<(Arc<Vec<PortfolioTransaction>>, Vec<String>)>,
     working: bool,
 }
 
@@ -411,7 +450,33 @@ pub struct IntradayFeed {
     state: Arc<Mutex<IntradayState>>,
 }
 
+impl IntradayState {
+    /// Whether an asset of `request` has no candles yet, or old ones, and nobody is fetching them.
+    fn needs_bars(&mut self, request: &IntradayRequest, now_ms: i64) -> bool {
+        let known = self
+            .wanted
+            .take()
+            .filter(|(of, _)| Arc::ptr_eq(of, &request.transactions));
+        let (_, keys) = self.wanted.insert(known.unwrap_or_else(|| {
+            let keys = request.wanted().into_iter().map(|asset| asset.key);
+            (Arc::clone(&request.transactions), keys.collect())
+        }));
+        keys.iter().any(|key| {
+            !self.in_flight.contains(key)
+                && self
+                    .bars
+                    .get(key)
+                    .is_none_or(|(fetched, _)| now_ms - fetched >= INTRADAY_FRESH_MS)
+        })
+    }
+}
+
 impl IntradayFeed {
+    #[cfg(test)]
+    pub(crate) fn is_working(&self) -> bool {
+        lock(&self.state).working
+    }
+
     /// The current series, kicking off a fetch/recompute when it is stale. Call every frame
     /// while the 1D range is showing.
     pub fn points(
@@ -420,25 +485,15 @@ impl IntradayFeed {
         request: &IntradayRequest,
         fx: &Arc<dyn PortfolioFxRates>,
         now_ms: i64,
-    ) -> Vec<PortfolioSnapshot> {
+    ) -> Arc<Vec<PortfolioSnapshot>> {
         let bucket = now_ms.div_euclid(crate::model::portfolio::history::INTRADAY_STEP_MS);
         let mut state = lock(&self.state);
         let up_to_date = state
             .computed_for
-            .as_ref()
-            .is_some_and(|(computed, at)| computed == request && *at == bucket);
-        let needs_bars = request
-            .transactions
-            .iter()
-            .map(|transaction| &transaction.asset)
-            .any(|asset| {
-                asset.quote_currency == PortfolioCurrency::Usd
-                    && !state.in_flight.contains(&asset.key)
-                    && state
-                        .bars
-                        .get(&asset.key)
-                        .is_none_or(|(fetched, _)| now_ms - fetched >= INTRADAY_FRESH_MS)
-            });
+            .as_mut()
+            .is_some_and(|(computed, at)| *at == bucket && computed.is(request));
+        // Candles nothing is made from are never fetched, so waiting for them would never end.
+        let needs_bars = request.is_replayable() && state.needs_bars(request, now_ms);
         if !state.working && (!up_to_date || needs_bars) {
             state.working = true;
             let shared = Arc::clone(&self.state);
@@ -450,7 +505,7 @@ impl IntradayFeed {
                 notify.notify();
             });
         }
-        state.points.clone()
+        Arc::clone(&state.points)
     }
 }
 
@@ -461,22 +516,17 @@ fn refresh(
     now_ms: i64,
     bucket: i64,
 ) {
-    let replayable = !request.portfolios.is_empty()
-        && request
-            .portfolios
-            .iter()
-            .all(|(_, base)| *base == PortfolioCurrency::Usd);
-    if !replayable {
+    if !request.is_replayable() {
         let mut state = lock(shared);
-        state.points.clear();
+        state.points = Arc::default();
         state.computed_for = Some((request.clone(), bucket));
         state.working = false;
         return;
     }
 
-    let wanted: Vec<PortfolioAsset> = unique_assets(&request.transactions)
+    let wanted: Vec<PortfolioAsset> = request
+        .wanted()
         .into_iter()
-        .filter(|asset| asset.quote_currency == PortfolioCurrency::Usd)
         .filter(|asset| {
             let state = lock(shared);
             !state.in_flight.contains(&asset.key)
@@ -529,7 +579,7 @@ fn refresh(
         _ => sum_intraday(&series),
     };
     let mut state = lock(shared);
-    state.points = points;
+    state.points = Arc::new(points);
     state.computed_for = Some((request.clone(), bucket));
     state.working = false;
 }
@@ -595,6 +645,38 @@ mod tests {
             quote_currency,
             metadata: HashMap::new(),
         }
+    }
+
+    #[test]
+    fn a_selection_without_a_day_series_is_worked_out_once() {
+        use std::sync::atomic::AtomicUsize;
+        let woken = Arc::new(AtomicUsize::new(0));
+        let feed = IntradayFeed::default();
+        let fx: Arc<dyn PortfolioFxRates> = Arc::new(Fx { no_rate_on: None });
+        let held = asset("CoinMarketCap:X", PortfolioCurrency::Usd);
+        let request = IntradayRequest {
+            portfolios: vec![(1, PortfolioCurrency::Eur)],
+            reporting_currency: PortfolioCurrency::Eur,
+            transactions: Arc::new(vec![trade(
+                1,
+                held,
+                PortfolioTransactionType::Buy,
+                1.0,
+                1_000,
+            )]),
+        };
+        for frame in 0..5 {
+            let counter = Arc::clone(&woken);
+            let notify = Notify::new(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+            });
+            assert!(feed.points(notify, &request, &fx, 2_000 + frame).is_empty());
+            crate::service::work_queue::wait_until("the replay never ended", || {
+                !feed.is_working() && woken.load(Ordering::SeqCst) > 0
+            });
+        }
+        // Each wake-up draws a frame, and a frame that woke itself again would never stop.
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
     }
 
     fn trade(

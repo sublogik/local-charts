@@ -816,7 +816,8 @@ impl Chart {
             session: self.shown_session,
             newest: self.candles.last(),
             now_ms,
-            data_age_ms: self.last_data_ms.map(|at| now_ms - at),
+            delay: self.chart.shown_delay(&self.symbol, self.source),
+            data_age_ms: self.last_data_ms.and_then(|at| now_ms.checked_sub(at)),
             refresh_ms: self.refresh_cadence().as_millis() as i64,
             replay,
             said_open: self.said_open,
@@ -1200,6 +1201,58 @@ mod tests {
         let chart = live_chart();
         let left = seconds_left(&chart, Timeframe::MINUTE_5, false).expect("counts");
         assert!((0..=300).contains(&left), "{left}");
+    }
+
+    #[test]
+    fn a_gateway_countdown_follows_the_accounts_delay_and_requires_its_bar() {
+        let read = |symbol: &str, timeframe: Timeframe, now: &str, open: &str, delayed: bool| {
+            let at = |clock: &str| {
+                local_charts_market_core::calendar::parse_iso8601(&format!(
+                    "2026-12-16T{clock}:00Z"
+                ))
+                .unwrap()
+            };
+            let mut chart = Chart::blank(1, symbol, DataSource::Ibkr);
+            let mut newest = candle(at(open), 100.);
+            newest.close_time = newest.open_time + timeframe.nominal_ms() - 1;
+            chart.candles = vec![newest];
+            chart.last_data_ms = Some(at(now));
+            chart.data_timeframe = Some(timeframe);
+            chart
+                .chart
+                .set_feed_delay(delayed.then(|| service::ibkr::delay_of(symbol)));
+            chart
+                .bar_countdown(timeframe, false, at(now))
+                .map(|count| (count.close_ms - at("00:00"), count.remaining_ms))
+        };
+        let five = Timeframe::MINUTE_5;
+        let min = 60_000;
+        // 09:32, 10:02 and 16:02 New York. The feed is still 15 minutes behind.
+        assert_eq!(read("AAPL", five, "14:32", "14:30", true), None);
+        assert_eq!(
+            read("AAPL", five, "15:02", "14:45", true),
+            Some(((14 * 60 + 50) * min, 3 * min))
+        );
+        assert_eq!(
+            read("AAPL", five, "21:02", "20:45", true),
+            Some(((20 * 60 + 50) * min, 3 * min))
+        );
+        assert_eq!(read("AAPL", five, "15:02", "14:40", true), None);
+        assert_eq!(
+            read("AAPL", five, "15:02", "15:00", false),
+            Some(((15 * 60 + 5) * min, 3 * min))
+        );
+        // A continuous future has a ten-minute delay on this account.
+        assert_eq!(
+            read(
+                "ES@CME.USD.CONTFUT.1",
+                Timeframe::MINUTE_30,
+                "15:02",
+                "14:30",
+                true
+            ),
+            Some((15 * 60 * min, 8 * min))
+        );
     }
 
     #[test]

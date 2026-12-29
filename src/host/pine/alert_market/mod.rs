@@ -12,7 +12,7 @@ use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market_core::market::feed::SETTLED_POLL;
 use local_charts_market_core::market::history;
 use local_charts_market_core::market::live::{self, LiveFold, LiveMark};
-use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol};
+use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol, same_bars};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -349,7 +349,7 @@ impl Series {
             self.warmed = false;
         }
         history::bound(&mut refreshed.candles, history::SCRIPT_DEPTH);
-        if self.snapshot.bars.as_slice() != refreshed.candles.as_slice() {
+        if !same_bars(&self.snapshot.bars, &refreshed.candles) {
             self.snapshot.bars = Arc::new(refreshed.candles);
         }
     }

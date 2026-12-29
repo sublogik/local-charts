@@ -104,3 +104,39 @@ pub(super) fn unreadable(id: u64) -> Drawing {
         "Shape": {"id": id, "geometry": {"hologram": {"at": id}}}
     }))
 }
+
+/// What the save benchmark (`app/save_benchmark.rs`) does to a tab.
+impl ChartWorkspace {
+    /// Gives every chart `per_chart` rectangles.
+    pub(crate) fn draw_rectangles(&mut self, per_chart: u64) {
+        for chart in &mut self.charts {
+            *chart.drawings.shown_mut() = (1..=per_chart)
+                .map(|id| rectangle(id, id as i64 * 100))
+                .collect();
+        }
+    }
+
+    /// Moves the first chart's first rectangle to `left`.
+    pub(crate) fn move_first_rectangle(&mut self, left: i64) {
+        self.charts[0].drawings.shown_mut()[0] = rectangle(1, left);
+    }
+
+    /// The tab as the saved layout `id`.
+    pub(crate) fn as_layout(&self, id: u64) -> crate::model::SavedView {
+        self.build_view(id, format!("Layout {id}"), 1_000, None, None)
+    }
+
+    /// Has the saved layout `id` open, with nothing to save.
+    pub(crate) fn adopt_layout(&mut self, id: u64) {
+        self.layout.set_active_view(id, format!("Layout {id}"));
+        self.set_baseline();
+    }
+
+    pub(crate) fn remove_layout(&mut self, id: u64) {
+        self.delete_saved_view(id);
+    }
+
+    pub(crate) fn switch_autosave(&mut self, on: bool) {
+        self.set_autosave(on);
+    }
+}

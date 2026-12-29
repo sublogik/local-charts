@@ -111,14 +111,16 @@ impl ChartWorkspace {
     /// [`Self::tick_autosave`] for a tab that draws no frames: one behind another tab or in a
     /// minimized window, which Tab Linking, the assistant and scripts change all the same.
     pub fn tick_autosave_unseen(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.layout.active_view_id else {
+        if self.layout.active_view_id.is_none() {
             return;
-        };
+        }
         let looked = self.layout.autosave.looked;
         if looked.is_some_and(|looked| looked.elapsed() < UNSEEN_INTERVAL) {
             return;
         }
-        let enabled = self.layout_index().autosave.contains(&id);
+        // As in a drawn tab: another window may have written the layout or switched its Autosave.
+        self.follow_stored_layout();
+        let enabled = self.layout.autosave_on;
         let dirty = enabled && self.is_dirty();
         self.tick_autosave(ctx, dirty, enabled);
     }
@@ -265,7 +267,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut front = empty_workspace(8);
         let chart = chart_with_drawings(&mut front, "BTCUSDT", &[]);
-        assert!(front.save_named("Nico".to_owned(), Some(true)));
+        assert!(front.save_named("Desk".to_owned(), Some(true)));
         let mut hidden = ChartWorkspace::restored(
             front.persisted(),
             front.watchlist.clone(),

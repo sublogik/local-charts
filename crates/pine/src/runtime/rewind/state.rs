@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use super::Log;
+use super::Point;
 use super::outputs::{Marked, mark_all, restore_all};
-use crate::builtins::ta;
+use crate::builtins::random::Generators;
 use crate::outputs::{
     ArrowOutput, BoxOutput, CandleOutput, ColorOutput, FillOutput, HorizontalLine, LabelOutput,
     LineOutput, LinefillOutput, MarkerOutput, PlotOutput, PolylineOutput,
@@ -49,27 +49,29 @@ pub struct StateMark {
     sweep: Schedule,
     bar_index: i64,
     instructions: usize,
+    /// Only at an anchor: a trial's draws stay drawn when it is taken back, as on TradingView.
+    random: Option<Generators>,
 }
 
 impl RuntimeState {
-    /// Marks the state so `rewind` can put it back as it is now.
-    /// The last handle given out before the oldest checkpoint: a higher one names something made
-    /// since, which taking the checkpoints back would lose.
+    /// The last handle given out before the oldest running trial: a higher one names something
+    /// made since, which taking the trials back would lose.
     pub fn committed_reference(&self) -> usize {
         self.marks
+            .trials()
             .first()
             .map_or(self.next_reference, |mark| mark.next_reference)
     }
 
-    pub fn checkpoint(&mut self) {
+    /// Marks the state so `rewind` can put it back as it is now.
+    pub fn checkpoint(&mut self, point: Point) {
         let Self {
             variables,
             histories,
             local_history_bar,
             expression_values,
             ta_states,
-            // Stays drawn when the bar is taken back, as on TradingView.
-            random: _,
+            random,
             once_finished,
             plots,
             hlines,
@@ -100,16 +102,18 @@ impl RuntimeState {
             instructions,
             marks,
         } = self;
-        histories.values_mut().for_each(Log::checkpoint);
-        ta_states.values_mut().for_each(ta::State::checkpoint);
-        securities.values_mut().for_each(SecuritySite::checkpoint);
-        arrays.checkpoint();
-        maps.checkpoint();
-        matrices.checkpoint();
-        instances.checkpoint();
-        tables.checkpoint();
-        deleted_tables.checkpoint();
-        marks.push(StateMark {
+        histories.values_mut().for_each(|log| log.checkpoint(point));
+        ta_states.values_mut().for_each(|ta| ta.checkpoint(point));
+        securities
+            .values_mut()
+            .for_each(|site| site.checkpoint(point));
+        arrays.checkpoint(point, *next_reference);
+        maps.checkpoint(point, *next_reference);
+        matrices.checkpoint(point, *next_reference);
+        instances.checkpoint(point, *next_reference);
+        tables.checkpoint(point, *next_reference);
+        deleted_tables.checkpoint(point, *next_reference);
+        let mark = StateMark {
             variables: variables.clone(),
             local_history_bar: local_history_bar.clone(),
             expression_values: expression_values.clone(),
@@ -128,35 +132,41 @@ impl RuntimeState {
             polylines: polylines.clone(),
             candles: mark_all(candles),
             alerts: alerts.clone(),
-            broker: broker.checkpoint(),
+            broker: broker.checkpoint(point),
             next_reference: *next_reference,
             detached_copies: detached_copies.clone(),
             sweep: *sweep,
             bar_index: *bar_index,
             instructions: *instructions,
-        });
+            random: (point == Point::Anchor).then(|| random.clone()),
+        };
+        marks.set(point, mark);
     }
 
     /// Keeps what happened since the newest `checkpoint` and drops its mark.
-    pub fn release(&mut self) {
-        if self.marks.pop().is_none() {
+    pub fn release(&mut self, point: Point) {
+        if self.marks.take(point).is_none() {
             return;
         }
-        self.histories.values_mut().for_each(Log::release);
-        self.ta_states.values_mut().for_each(ta::State::release);
-        self.securities.values_mut().for_each(SecuritySite::release);
-        self.arrays.release();
-        self.maps.release();
-        self.matrices.release();
-        self.instances.release();
-        self.tables.release();
-        self.deleted_tables.release();
-        self.broker.release();
+        self.histories
+            .values_mut()
+            .for_each(|log| log.release(point));
+        self.ta_states.values_mut().for_each(|ta| ta.release(point));
+        self.securities
+            .values_mut()
+            .for_each(|site| site.release(point));
+        self.arrays.release(point);
+        self.maps.release(point);
+        self.matrices.release(point);
+        self.instances.release(point);
+        self.tables.release(point);
+        self.deleted_tables.release(point);
+        self.broker.release(point);
     }
 
     /// Puts the state back as the newest `checkpoint` found it; false when there is none.
-    pub fn rewind(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+    pub fn rewind(&mut self, point: Point) -> bool {
+        let Some(mark) = self.marks.take(point) else {
             return false;
         };
         let StateMark {
@@ -184,16 +194,17 @@ impl RuntimeState {
             sweep,
             bar_index,
             instructions,
+            random,
         } = mark;
-        self.histories.retain(|_, history| history.rewind());
-        self.ta_states.retain(|_, state| state.rewind());
-        self.securities.retain(|_, site| site.rewind());
-        self.arrays.rewind();
-        self.maps.rewind();
-        self.matrices.rewind();
-        self.instances.rewind();
-        self.tables.rewind();
-        self.deleted_tables.rewind();
+        self.histories.retain(|_, history| history.rewind(point));
+        self.ta_states.retain(|_, state| state.rewind(point));
+        self.securities.retain(|_, site| site.rewind(point));
+        self.arrays.rewind(point);
+        self.maps.rewind(point);
+        self.matrices.rewind(point);
+        self.instances.rewind(point);
+        self.tables.rewind(point);
+        self.deleted_tables.rewind(point);
         self.variables = variables;
         self.local_history_bar = local_history_bar;
         self.expression_values = expression_values;
@@ -212,12 +223,15 @@ impl RuntimeState {
         self.polylines = polylines;
         restore_all(&mut self.candles, candles);
         self.alerts = alerts;
-        self.broker.rewind(broker);
+        self.broker.rewind(broker, point);
         self.next_reference = next_reference;
         self.detached_copies = detached_copies;
         self.sweep = sweep;
         self.bar_index = bar_index;
         self.instructions = instructions;
+        if let Some(random) = random {
+            self.random = random;
+        }
         true
     }
 }
@@ -241,7 +255,7 @@ pub struct SiteMark {
 
 impl SecuritySite {
     /// Marks the site, one a request inside a throw-away evaluation may complete candles on.
-    fn checkpoint(&mut self) {
+    fn checkpoint(&mut self, point: Point) {
         let Self {
             bucket,
             accumulated,
@@ -259,9 +273,9 @@ impl SecuritySite {
             bar_result,
             marks,
         } = self;
-        state.checkpoint();
-        bars.checkpoint();
-        marks.push(SiteMark {
+        state.checkpoint(point);
+        bars.checkpoint(point);
+        let mark = SiteMark {
             bucket: *bucket,
             accumulated: accumulated.clone(),
             has_pending_bars: *has_pending_bars,
@@ -274,19 +288,20 @@ impl SecuritySite {
             last_result: last_result.clone(),
             processed_bar: *processed_bar,
             bar_result: bar_result.clone(),
-        });
+        };
+        marks.set(point, mark);
     }
 
-    fn release(&mut self) {
-        if self.marks.pop().is_none() {
+    fn release(&mut self, point: Point) {
+        if self.marks.take(point).is_none() {
             return;
         }
-        self.state.release();
-        self.bars.release();
+        self.state.release(point);
+        self.bars.release(point);
     }
 
-    fn rewind(&mut self) -> bool {
-        let Some(mark) = self.marks.pop() else {
+    fn rewind(&mut self, point: Point) -> bool {
+        let Some(mark) = self.marks.take(point) else {
             return false;
         };
         let SiteMark {
@@ -303,8 +318,8 @@ impl SecuritySite {
             processed_bar,
             bar_result,
         } = mark;
-        self.state.rewind();
-        self.bars.rewind();
+        self.state.rewind(point);
+        self.bars.rewind(point);
         self.bucket = bucket;
         self.accumulated = accumulated;
         self.has_pending_bars = has_pending_bars;

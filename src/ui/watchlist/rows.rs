@@ -367,12 +367,50 @@ fn extended_line(
     item: &WatchlistInstrument,
     quote: Option<&WatchlistQuote>,
 ) -> Option<ExtendedQuote> {
-    let room = display.shows_description
-        && display.columns.contains(&WatchlistColumn::Last)
-        && item.card.is_none();
-    quote.filter(|_| room)?.extended
+    quote.filter(|_| has_room_below(display, item))?.extended
 }
 
+fn has_room_below(display: &WatchlistDisplaySettings, item: &WatchlistInstrument) -> bool {
+    display.shows_description
+        && display.columns.contains(&WatchlistColumn::Last)
+        && item.card.is_none()
+}
+
+/// How tall [`instrument_row`] is.
+pub fn instrument_height(
+    display: &WatchlistDisplaySettings,
+    item: &WatchlistInstrument,
+    quote: QuoteLookup,
+) -> f32 {
+    // Asked for every row of the list, so the quote is looked up only where it can matter.
+    let below = has_room_below(display, item) && {
+        let quote = quote(&item.instrument);
+        extended_line(display, item, quote.as_ref()).is_some()
+    };
+    full_height(display, below)
+}
+
+fn full_height(display: &WatchlistDisplaySettings, has_line_below: bool) -> f32 {
+    row_height(display)
+        + if has_line_below {
+            EXTENDED_LINE_HEIGHT
+        } else {
+            0.0
+        }
+}
+
+/// Asks for the logo [`instrument_row`] would draw in `row`, which is out of view.
+pub fn request_logo(
+    ui: &egui::Ui,
+    row: Rect,
+    item: &WatchlistInstrument,
+    display: &WatchlistDisplaySettings,
+) {
+    let logo = Rect::from_min_size(row.min, Vec2::splat(style::logo_size(display)));
+    paint_logo(ui, &ui.painter_at(row), logo, item, 1.0);
+}
+
+/// A row out of view is only registered, not painted, unless a screen reader is on.
 pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowStyle) -> Response {
     let width = ui.available_width();
     let quote = (row.quote)(&item.instrument);
@@ -380,9 +418,13 @@ pub fn instrument_row(ui: &mut egui::Ui, item: &WatchlistInstrument, row: &RowSt
     let below = extended_line(row.display, item, quote);
     let height = row_height(row.display);
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(width, height + below.map_or(0.0, |_| EXTENDED_LINE_HEIGHT)),
+        Vec2::new(width, full_height(row.display, below.is_some())),
         Sense::click_and_drag(),
     );
+    // The words of the row, its hint and its icons all go to a screen reader.
+    if !ui.is_rect_visible(rect) && !kit::scroll::reads_screen(ui) {
+        return response;
+    }
     // What every row has is laid out as on one without an extended price; the line goes under.
     let body = Rect::from_min_size(rect.min, Vec2::new(width, height));
     let dimmed = quote.is_some_and(|quote| quote.last.is_some() && !quote.freshness.is_current());
@@ -839,6 +881,18 @@ pub(super) fn paint_logo(
 
 // MARK: Section row
 
+fn section_top_pad(is_first: bool) -> f32 {
+    if is_first { 6.0 } else { 16.0 }
+}
+
+/// How tall [`section_row`] is.
+pub fn section_height(is_first: bool) -> f32 {
+    section_top_pad(is_first) + 14.0 + 4.0
+}
+
+/// How tall [`empty_section_row`] is.
+pub const EMPTY_SECTION_HEIGHT: f32 = 34.0;
+
 /// A section heading: a small-caps title, a hairline to the right, then the count and
 /// a fold chevron. Sections are flat: the title starts on the same left edge as every
 /// symbol and the chevron ends on the same right edge as every value.
@@ -849,10 +903,10 @@ pub fn section_row(
     is_first: bool,
     dragged: bool,
 ) -> Response {
-    let top_pad = if is_first { 6.0 } else { 16.0 };
+    let top_pad = section_top_pad(is_first);
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(width, top_pad + 14.0 + 4.0),
+        Vec2::new(width, section_height(is_first)),
         Sense::click_and_drag(),
     );
     let painter = ui.painter_at(rect);
@@ -947,7 +1001,8 @@ pub fn section_row(
 /// as every row. Dropping a symbol anywhere under the heading puts it in the section.
 pub fn empty_section_row(ui: &mut egui::Ui) -> Response {
     let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 34.0), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, EMPTY_SECTION_HEIGHT), Sense::hover());
     let inner = Rect::from_min_max(
         Pos2::new(rect.left() + LEADING_INSET, rect.top() + 2.0),
         Pos2::new(rect.right() - TRAILING_INSET, rect.bottom() - 2.0),

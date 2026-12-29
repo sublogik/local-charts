@@ -134,6 +134,8 @@ pub struct AlertCenterState {
     cursor: Option<Id>,
     selection: kit::row_keys::Selection<Id>,
     scroll_to: Option<Id>,
+    /// The logos of the cards scrolled out of view.
+    hidden_logos: kit::scroll::HiddenPictures,
 }
 
 impl AlertCenterState {
@@ -770,10 +772,20 @@ pub(in crate::ui) fn day_header(ui: &mut egui::Ui, title: &str, count: usize) {
     );
 }
 
+fn card_size(ui: &egui::Ui) -> Vec2 {
+    Vec2::new(ui.available_width(), CARD_HEIGHT)
+}
+
+/// Where the next [`card`] goes when that is out of view. Such a card takes its room and no more,
+/// so that a frame costs what it shows and not what was ever logged.
+fn hidden_card(ui: &egui::Ui) -> Option<Rect> {
+    let rect = Rect::from_min_size(ui.next_widget_position(), card_size(ui));
+    (!ui.is_rect_visible(rect)).then_some(rect)
+}
+
 /// The card chrome shared by every alerts row; returns the card and its response.
 pub(in crate::ui) fn card(ui: &mut egui::Ui, id: Id) -> (Rect, egui::Response) {
-    let (rect, _) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), CARD_HEIGHT), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(card_size(ui), Sense::hover());
     let response = ui.interact(rect, id, Sense::click());
     let hovered = ui.rect_contains_pointer(rect);
     ui.painter()
@@ -1077,7 +1089,23 @@ fn rules_view(
         *time = (*time).max(event.timestamp_ms);
     }
     card_scroll(ui, height, |ui| {
-        for row in rows {
+        let every_card = state.scroll_to.is_some() || kit::scroll::needs_hidden_rows(ui);
+        let asks_hidden_logos = state.hidden_logos.due(ui);
+        let last = rows.len().saturating_sub(1);
+        for (index, row) in rows.into_iter().enumerate() {
+            let hidden = hidden_card(ui);
+            if let (Some(card), Row::Price(alert)) = (hidden, row)
+                && asks_hidden_logos
+            {
+                alert_icon(ui, icon_rect(card), &alert.asset);
+            }
+            // Shift+Tab leads from the start of the window back to its last widget.
+            if hidden.is_some() && !every_card && index != last {
+                // The card and what lies on it take an id each.
+                ui.allocate_space(card_size(ui));
+                ui.skip_ahead_auto_ids(1);
+                continue;
+            }
             match row {
                 Row::Price(alert) => rule_row(
                     ui,
@@ -1405,9 +1433,21 @@ fn history_view(ui: &mut egui::Ui, state: &mut AlertCenterState, input: &AlertCe
         state.row_keys(ui, &order);
         ui.allocate_ui(Vec2::new(ui.available_width(), body_height), |ui| {
             card_scroll(ui, body_height, |ui| {
+                let every_card = state.scroll_to.is_some() || kit::scroll::needs_hidden_rows(ui);
+                let asks_hidden_logos = state.hidden_logos.due(ui);
                 for section in sections {
                     day_header(ui, &section.title, section.items.len());
                     for event in section.items {
+                        let hidden = hidden_card(ui);
+                        if let (Some(card), Event::Price(event)) = (hidden, &event)
+                            && asks_hidden_logos
+                        {
+                            alert_icon(ui, icon_rect(card), &event.asset);
+                        }
+                        if hidden.is_some() && !every_card {
+                            ui.allocate_space(card_size(ui));
+                            continue;
+                        }
                         match event {
                             Event::Price(event) => {
                                 history_row(
@@ -1811,6 +1851,147 @@ mod tests {
             sync_enabled: false,
             now_ms: 10_000_000,
             utc_offset_secs: 0,
+        }
+    }
+
+    const WINDOW: Vec2 = Vec2::new(960.0, 710.0);
+
+    /// Vietnamese shares, for which no logo is looked for, so nothing goes to the network.
+    fn long_lists(count: usize) -> (Vec<PriceAlert>, Vec<AlertTriggerEvent>) {
+        let alerts: Vec<_> = (0..count)
+            .map(|index| {
+                let state = match index % 7 {
+                    3 => AlertState::Paused,
+                    5 => AlertState::Triggered,
+                    _ => AlertState::Active,
+                };
+                let mut alert = alert(&format!("V{index}"), "Vinamilk", state, index as i64);
+                alert.id = index as AlertId + 1;
+                alert.asset.instrument = InstrumentId::new(DataSource::Vci, format!("V{index}"));
+                alert
+            })
+            .collect();
+        // Some thirty a day.
+        let history = alerts
+            .iter()
+            .enumerate()
+            .map(|(index, alert)| event(alert, 1_000_000_000_000 - index as i64 * 2_880_000))
+            .collect();
+        (alerts, history)
+    }
+
+    /// One person's session with the window, as everything it showed and did in each frame.
+    fn session(seed: u64, reader: Option<bool>) -> Vec<Vec<String>> {
+        use crate::ui::render_tests::{Random, Screen, random_events, seen};
+        let mut random = Random(seed);
+        let (alerts, history) = long_lists([2, 15, 90][random.below(3)]);
+        let health = AlertRuntimeHealth::default();
+        let input = AlertCenterInput {
+            now_ms: 1_000_000_000_000,
+            ..input(&alerts, &history, &health)
+        };
+        let mut state = AlertCenterState {
+            tab: AlertTab::ALL[random.below(AlertTab::ALL.len())],
+            ..Default::default()
+        };
+        let mut screen = Screen::new(WINDOW);
+        let by_chance = random.one_in(3);
+        if reader.unwrap_or(by_chance) {
+            screen.ctx.enable_accesskit();
+        }
+        let (mut pointer, mut down) = (Pos2::new(300.0, 400.0), false);
+        let mut frames = Vec::new();
+        for _ in 0..50 {
+            let events = random_events(WINDOW, &mut random, &mut pointer, &mut down);
+            let mut actions = Vec::new();
+            let output = screen.run(events, |ui| actions = show(ui, &mut state, &input));
+            let mut log = seen(&output, WINDOW);
+            log.push(format!(
+                "cursor {:?} focus {:?} menu {} {:?}",
+                state.cursor,
+                screen.ctx.memory(|memory| memory.focused()),
+                egui::Popup::is_any_open(&screen.ctx),
+                output.platform_output.cursor_icon
+            ));
+            log.push(format!("actions {actions:?}"));
+            if let Some(update) = output.platform_output.accesskit_update {
+                let mut nodes: Vec<_> = update
+                    .nodes
+                    .iter()
+                    .map(|(id, node)| format!("{id:?} {node:?}"))
+                    .collect();
+                nodes.sort();
+                log.push(format!("spoken {:?} {nodes:?}", update.focus));
+            }
+            frames.push(log);
+        }
+        frames
+    }
+
+    /// With a screen reader every card is in every frame; without one the cards out of view are
+    /// left out. Nothing a person sees or does may tell the two apart.
+    #[test]
+    fn leaving_out_the_cards_out_of_view_changes_nothing() {
+        for seed in 0..60 {
+            let all = session(seed, Some(true));
+            let some = session(seed, Some(false));
+            for (step, (mut all, some)) in all.into_iter().zip(some).enumerate() {
+                all.retain(|line| !line.starts_with("spoken"));
+                for (all, some) in all.iter().zip(&some) {
+                    assert_eq!(all, some, "seed {seed} step {step}");
+                }
+                assert_eq!(all.len(), some.len(), "seed {seed} step {step}");
+            }
+        }
+    }
+
+    /// Prints one line per random session, for `diff` between two builds; `ALERT_SEED` shows
+    /// one in full.
+    #[test]
+    #[ignore = "prints digests to compare two builds"]
+    fn long_alert_digest() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        for seed in 0..200 {
+            let mut digest = DefaultHasher::new();
+            let frames = session(seed, None);
+            frames.hash(&mut digest);
+            if std::env::var("ALERT_SEED").is_ok_and(|wanted| wanted == seed.to_string()) {
+                for (step, frame) in frames.iter().enumerate() {
+                    for line in frame {
+                        println!("{step} {line}");
+                    }
+                }
+            }
+            println!("seed {seed} digest {:016x}", digest.finish());
+        }
+    }
+
+    /// What a frame of the alert window costs by how many alerts or triggers it lists.
+    #[test]
+    #[ignore = "benchmark"]
+    fn long_alert_list_frame_cost() {
+        use crate::ui::render_tests::{Screen, frame_cost};
+        println!("cards  tab       cpu ms/frame");
+        for count in [1, 10, 50, 400, 2_000, 5_000] {
+            let (alerts, history) = long_lists(count);
+            let health = AlertRuntimeHealth::default();
+            let input = AlertCenterInput {
+                now_ms: 1_000_000_000_000,
+                ..input(&alerts, &history, &health)
+            };
+            for tab in [AlertTab::All, AlertTab::History] {
+                let mut state = AlertCenterState {
+                    tab,
+                    ..Default::default()
+                };
+                let mut screen = Screen::new(WINDOW);
+                let cpu = frame_cost(|_| {
+                    screen.run(Vec::new(), |ui| {
+                        show(ui, &mut state, &input);
+                    })
+                });
+                println!("{count:>5}  {tab:<8?} {cpu:>13.3}");
+            }
         }
     }
 

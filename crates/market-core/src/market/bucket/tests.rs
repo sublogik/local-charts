@@ -646,6 +646,9 @@ fn a_folded_target_asks_for_one_more_buckets_worth_than_it_shows() {
     assert!(!odd.is_native());
     assert_eq!((odd.base(), odd.per_target()), (Timeframe::MINUTE_1, 22));
     assert_eq!(odd.base_count(500), 501 * 22);
+    assert_eq!(odd.base_count(usize::MAX / 2), usize::MAX);
+    assert_eq!(odd.base_count(usize::MAX), usize::MAX);
+    assert_eq!(odd.base_count(0), 0);
     let three_hours = plan(tf(3, TimeUnit::Hour), &SOME_NATIVES);
     assert_eq!(three_hours.base_count(100), 101 * 3);
 }
@@ -1233,6 +1236,10 @@ fn a_grid_that_drops_candles_asks_for_more_of_them() {
     // The session grid folds half hours (two to the hour) and asks for three times as many, so a
     // newest answer made of post market candles still holds the session.
     assert_eq!(hour(Grid::UsEquities).base_count(4), 3 * 5 * 2);
+    assert_eq!(
+        hour(Grid::UsEquities).base_count(usize::MAX / 4),
+        usize::MAX
+    );
     // Days are not cut on the session: nothing is left out of them.
     let day = FoldPlan::in_grid(Grid::UsEquities, Timeframe::DAY_1, &natives).unwrap();
     assert_eq!(day.base_count(4), 4);

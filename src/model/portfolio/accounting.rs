@@ -46,6 +46,14 @@ pub struct ClosedPosition {
     pub realized_pnl: f64,
 }
 
+/// How old a price may be before it is called stale.
+const PRICE_FRESH_MS: i64 = 300_000;
+
+/// The first moment at which `quote` is stale.
+pub fn stale_from(quote: &PortfolioQuote) -> i64 {
+    quote.timestamp.saturating_add(PRICE_FRESH_MS + 1)
+}
+
 /// Roll transactions up into per-asset holdings, priced by `quotes`. `through` is the
 /// inclusive upper bound on transaction time (None = all time). `now_ms` drives the
 /// quote staleness flag.
@@ -69,6 +77,26 @@ pub fn holdings_and_closed(
     quotes: &HashMap<String, PortfolioQuote>,
     now_ms: i64,
 ) -> Result<(Vec<PortfolioHolding>, Vec<ClosedPosition>), PortfolioError> {
+    let positions = positions(transactions, portfolio_ids, through)?;
+    Ok((positions.holdings(quotes, now_ms), positions.closed))
+}
+
+/// What transactions add up to before any price: it changes only with the ledger, and
+/// [`Positions::holdings`] values it as often as prices move without replaying a transaction.
+pub struct Positions {
+    /// By asset key: a fixed order keeps every list built from them from reshuffling between
+    /// frames, and their sums the same to the last bit.
+    open: Vec<Position>,
+    closed: Vec<ClosedPosition>,
+}
+
+/// Replays the transactions of `portfolio_ids` up to `through`, that moment included (None = all
+/// time).
+pub fn positions(
+    transactions: &[PortfolioTransaction],
+    portfolio_ids: &HashSet<u64>,
+    through: Option<i64>,
+) -> Result<Positions, PortfolioError> {
     let mut positions: HashMap<String, Position> = HashMap::new();
     let mut ordered: Vec<&PortfolioTransaction> = transactions
         .iter()
@@ -81,7 +109,7 @@ pub fn holdings_and_closed(
         apply(transaction, &mut positions)?;
     }
 
-    let (open, closed): (Vec<Position>, Vec<Position>) = positions
+    let (mut open, closed): (Vec<Position>, Vec<Position>) = positions
         .into_values()
         .partition(|position| position.quantity != 0.0);
     let mut closed: Vec<ClosedPosition> = closed
@@ -92,42 +120,56 @@ pub fn holdings_and_closed(
         })
         .collect();
     closed.sort_by(|a, b| a.asset.key.cmp(&b.asset.key));
+    open.sort_by(|a, b| a.asset.key.cmp(&b.asset.key));
+    Ok(Positions { open, closed })
+}
 
-    let mut holdings: Vec<PortfolioHolding> = open
-        .into_iter()
-        .map(|position| {
-            let quote = quotes.get(&position.asset.key);
-            let value = quote.map(|quote| position.quantity * quote.price);
-            let unrealized = value.map(|value| value - position.cost_basis);
-            PortfolioHolding {
-                asset: position.asset,
-                quantity: position.quantity,
-                cost_basis: position.cost_basis,
-                average_cost: position.cost_basis / position.quantity,
-                realized_pnl: position.realized_pnl,
-                current_price: quote.map(|quote| quote.price),
-                previous_day_price: quote.and_then(|quote| quote.previous_day_price),
-                current_value: value,
-                unrealized_pnl: unrealized,
-                allocation: 0.0,
-                is_price_stale: quote.is_none_or(|quote| now_ms - quote.timestamp > 300_000),
-            }
-        })
-        .collect();
-
-    // Positions come out of a hash map: a fixed order keeps every list built from them from
-    // reshuffling between frames.
-    holdings.sort_by(|a, b| a.asset.key.cmp(&b.asset.key));
-    let total: f64 = holdings
-        .iter()
-        .filter_map(|holding| holding.current_value)
-        .sum();
-    if total != 0.0 {
-        for holding in &mut holdings {
-            holding.allocation = holding.current_value.unwrap_or(0.0) / total;
-        }
+impl Positions {
+    /// The positions closed completely, by asset key.
+    pub fn closed(&self) -> &[ClosedPosition] {
+        &self.closed
     }
-    Ok((holdings, closed))
+
+    /// The open positions at the prices of `quotes`, by asset key. `now_ms` drives the staleness
+    /// flag alone (see [`stale_from`]).
+    pub fn holdings(
+        &self,
+        quotes: &HashMap<String, PortfolioQuote>,
+        now_ms: i64,
+    ) -> Vec<PortfolioHolding> {
+        let mut holdings: Vec<PortfolioHolding> = self
+            .open
+            .iter()
+            .map(|position| {
+                let quote = quotes.get(&position.asset.key);
+                let value = quote.map(|quote| position.quantity * quote.price);
+                let unrealized = value.map(|value| value - position.cost_basis);
+                PortfolioHolding {
+                    asset: position.asset.clone(),
+                    quantity: position.quantity,
+                    cost_basis: position.cost_basis,
+                    average_cost: position.cost_basis / position.quantity,
+                    realized_pnl: position.realized_pnl,
+                    current_price: quote.map(|quote| quote.price),
+                    previous_day_price: quote.and_then(|quote| quote.previous_day_price),
+                    current_value: value,
+                    unrealized_pnl: unrealized,
+                    allocation: 0.0,
+                    is_price_stale: quote.is_none_or(|quote| now_ms >= stale_from(quote)),
+                }
+            })
+            .collect();
+        let total: f64 = holdings
+            .iter()
+            .filter_map(|holding| holding.current_value)
+            .sum();
+        if total != 0.0 {
+            for holding in &mut holdings {
+                holding.allocation = holding.current_value.unwrap_or(0.0) / total;
+            }
+        }
+        holdings
+    }
 }
 
 /// A single forward pass over one portfolio for a sequence of increasing valuation times.

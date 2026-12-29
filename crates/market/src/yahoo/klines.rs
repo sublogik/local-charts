@@ -196,7 +196,11 @@ impl CandleSource for Yahoo {
             let Some(body) = self.bars_body(symbol, day, grid, start..end, true)? else {
                 return Ok(Vec::new());
             };
-            parse_with_adjustment(&body, day, end, Some(symbol))
+            let from = match span {
+                Span::Latest(_) => EARLIEST_MS,
+                Span::Between { .. } => start,
+            };
+            parse_with_adjustment(&body, day, end, Some((symbol, from)))
         })
     }
 
@@ -764,7 +768,7 @@ fn parse_with_adjustment(
     body: &str,
     length: Timeframe,
     until: i64,
-    adjusted_symbol: Option<&str>,
+    adjustment: Option<(&str, i64)>,
 ) -> Result<Vec<Kline>, ProviderError> {
     let value = json(body)?;
     let chart = value
@@ -783,7 +787,7 @@ fn parse_with_adjustment(
             .and_then(Value::as_str)
     };
     let symbol = meta("symbol").unwrap_or_default();
-    if let Some(expected) = adjusted_symbol
+    if let Some((expected, _)) = adjustment
         && (!expected.eq_ignore_ascii_case(symbol)
             || meta("dataGranularity") != Some("1d")
             || meta("currency") != Some("USD")
@@ -824,7 +828,7 @@ fn parse_with_adjustment(
     );
     let at = |column: Option<&Vec<Value>>, row: usize| column?.get(row)?.as_f64();
     let incomplete = || ProviderError::new(DataSource::Yahoo, ErrorKind::NoData);
-    let adjusted = if adjusted_symbol.is_some() && !stamps.is_empty() {
+    let adjusted = if adjustment.is_some() && !stamps.is_empty() {
         let values = result
             .pointer("/indicators/adjclose/0/adjclose")
             .and_then(Value::as_array);
@@ -844,33 +848,37 @@ fn parse_with_adjustment(
     let grid = DataSource::Yahoo.market_grid(symbol);
     let mut out = Vec::with_capacity(stamps.len());
     for (row, stamp) in stamps.iter().enumerate() {
-        let (Some(stamp), Some(o), Some(h), Some(l), Some(c)) = (
-            stamp.as_i64(),
-            at(open, row),
-            at(high, row),
-            at(low, row),
-            at(close, row),
-        ) else {
-            // A no-trade slot is a gap, not permission to slide the next factor left.
-            if adjusted.is_some()
-                && (!stamp.is_i64()
-                    || [open, high, low, close, adjusted]
-                        .into_iter()
-                        .flatten()
-                        .any(|column| !column[row].is_null()))
-            {
+        let Some(stamp) = stamp.as_i64() else {
+            if adjustment.is_some() {
                 return Err(incomplete());
             }
             continue;
         };
         let millis = stamp.checked_mul(1000).ok_or_else(incomplete)?;
-        if adjusted.is_some() && !(EARLIEST_MS..=until).contains(&millis) {
+        // Reject unit errors before computing the exchange date (years 1900–9999).
+        if !(EARLIEST_MS..253_402_300_800_000).contains(&millis) {
             return Err(incomplete());
         }
         let opened = open_ms(length, grid, symbol, millis);
-        if opened > until {
+        // The last print may arrive after the request cutoff, especially on a half day.
+        // Select adjusted days by their label before requiring an adjustment for each.
+        if opened > until || adjustment.is_some_and(|(_, from)| !(from..until).contains(&opened)) {
             continue;
         }
+        let (Some(o), Some(h), Some(l), Some(c)) =
+            (at(open, row), at(high, row), at(low, row), at(close, row))
+        else {
+            // A no-trade slot is a gap, not permission to slide the next factor left.
+            if adjusted.is_some()
+                && [open, high, low, close, adjusted]
+                    .into_iter()
+                    .flatten()
+                    .any(|column| !column[row].is_null())
+            {
+                return Err(incomplete());
+            }
+            continue;
+        };
         let (o, h, l, c, volume) = if let Some(values) = adjusted {
             let adjusted_close = values[row].as_f64().ok_or_else(incomplete)?;
             if c <= 0.0 || adjusted_close <= 0.0 {
@@ -949,6 +957,15 @@ mod tests {
     }
 
     #[test]
+    fn an_ordinary_yahoo_bar_must_also_have_a_usable_seconds_stamp() {
+        for stamp in [i64::MAX / 1_000, i64::MIN / 1_000, 1_700_000_000_000] {
+            let mut body: Value = serde_json::from_str(DAYS).unwrap();
+            body["chart"]["result"][0]["timestamp"][0] = Value::from(stamp);
+            assert!(parse_bars(&body.to_string(), Timeframe::DAY_1, i64::MAX).is_err());
+        }
+    }
+
+    #[test]
     fn adjusted_days_scale_ohlc_once_across_empty_slots_and_preserve_volume() {
         let rig = Rig::new();
         let body = adjusted_days().to_string();
@@ -976,6 +993,77 @@ mod tests {
     }
 
     #[test]
+    fn an_adjusted_day_is_selected_by_trading_date_not_the_time_of_the_last_print() {
+        const HOUR_MS: i64 = 3_600_000;
+        // A live response crosses a second boundary, or includes the extra half hour
+        // requested after the 13:00 New York close on the Friday after Thanksgiving.
+        for (elapsed, lag) in [
+            (4 * HOUR_MS, 1_000),
+            (11 * DAY_MS + 6 * HOUR_MS, 15 * 60_000),
+        ] {
+            let rig = Rig::new();
+            rig.clock
+                .advance(std::time::Duration::from_millis(elapsed as u64));
+            let now = rig.clock.now_ms();
+            let mut body = adjusted_days();
+            body["chart"]["result"][0]["timestamp"][2] = Value::from((now + lag) / 1_000);
+            rig.http.on("includeAdjustedClose=true", &body.to_string());
+            let bars = venue(&rig)
+                .fetch_dividend_adjusted_daily(&CandleRequest::latest(
+                    &symbol("AAPL"),
+                    Timeframe::DAY_1,
+                    3,
+                ))
+                .unwrap();
+            let last = bars.last().unwrap();
+            assert_eq!(
+                (last.open_time, last.close),
+                (now.div_euclid(DAY_MS) * DAY_MS, 3.5)
+            );
+        }
+    }
+
+    #[test]
+    fn a_trailing_adjusted_row_outside_the_range_does_not_erase_history() {
+        let rig = Rig::new();
+        let mut body = adjusted_days();
+        let end = 1_794_580_200_000_i64.div_euclid(DAY_MS) * DAY_MS;
+        body["chart"]["result"][0]["indicators"]["adjclose"][0]["adjclose"][2] = Value::Null;
+        rig.http.on("includeAdjustedClose=true", &body.to_string());
+        let bars = venue(&rig)
+            .fetch_dividend_adjusted_daily(&CandleRequest::between(
+                &symbol("AAPL"),
+                Timeframe::DAY_1,
+                end - 2 * DAY_MS,
+                end,
+                3,
+            ))
+            .unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close, 0.75);
+    }
+
+    #[test]
+    fn a_partial_row_before_an_adjusted_window_does_not_erase_the_requested_day() {
+        let rig = Rig::new();
+        let mut body = adjusted_days();
+        body["chart"]["result"][0]["indicators"]["quote"][0]["high"][0] = Value::Null;
+        rig.http.on("includeAdjustedClose=true", &body.to_string());
+        let start = 1_794_580_200_000_i64.div_euclid(DAY_MS) * DAY_MS;
+        let bars = venue(&rig)
+            .fetch_dividend_adjusted_daily(&CandleRequest::between(
+                &symbol("AAPL"),
+                Timeframe::DAY_1,
+                start,
+                start + DAY_MS,
+                3,
+            ))
+            .unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].close, 3.5);
+    }
+
+    #[test]
     fn adjusted_days_reject_missing_factors_mismatched_assets_and_unusable_prices() {
         for (path, value) in [
             ("/indicators/adjclose", Value::Null),
@@ -990,6 +1078,7 @@ mod tests {
             ("/meta/symbol", Value::from("MSFT")),
             ("/meta/dataGranularity", Value::from("1wk")),
             ("/timestamp/2", Value::from(i64::MAX)),
+            ("/timestamp/2", Value::from(i64::MAX / 1_000)),
         ] {
             let mut body = adjusted_days();
             *body["chart"]["result"][0].pointer_mut(path).unwrap() = value;

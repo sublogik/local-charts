@@ -12,8 +12,14 @@
 //! else is small and copied by `checkpoint` (see `state`). Marks nest: a request inside a tick, or
 //! inside another request. `rewind` returns false for a part that was never marked, which is one
 //! made after the checkpoint: its owner drops it.
+//!
+//! These are the marks of a [`Point::Trial`]. Beneath them all a state may have one more, its
+//! [`Point::Anchor`]: the confirmed bar a changed recent bar is run again from
+//! (`Session::resume_history`). It stays while bars are confirmed and says nothing about whether
+//! what the state holds is confirmed.
 
 mod log;
+mod marks;
 mod outputs;
 mod state;
 mod table;
@@ -23,5 +29,15 @@ mod tests;
 
 pub use log::Log;
 pub(crate) use log::append;
+pub(crate) use marks::Marks;
 pub use state::{SiteMark, StateMark};
 pub use table::{Lent, Table};
+
+/// What a checkpoint is for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Point {
+    /// Something that may have to be undone. Trials nest: `rewind` and `release` take the newest.
+    Trial,
+    /// The one place beneath every trial that later confirmed bars can be taken back to.
+    Anchor,
+}

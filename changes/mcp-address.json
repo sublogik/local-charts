@@ -12,5 +12,47 @@
       "zh": "在 MCP 地址栏中粘贴带重音符号或非拉丁字符的文本时，应用不再崩溃。",
       "zh-Hant": "在 MCP 位址欄中貼上含重音符號或非拉丁字元的文字時，應用程式不再當機。"
     }
+  },
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Charts stay responsive while you choose a file for Doji or wait for it to load.",
+      "de": "Charts reagieren weiter, während du eine Datei für Doji auswählst oder auf das Laden wartest.",
+      "es": "Los gráficos siguen respondiendo mientras eliges un archivo para Doji o esperas a que se cargue.",
+      "hi": "Doji के लिए फ़ाइल चुनते समय या उसके लोड होने तक भी चार्ट काम करते रहते हैं।",
+      "pl": "Wykresy reagują na polecenia także podczas wybierania i wczytywania pliku dla Doji.",
+      "ru": "Графики продолжают реагировать на ваши действия, пока вы выбираете файл для Doji или ждёте его загрузки.",
+      "zh": "为 Doji 选择文件或等待文件加载时，图表仍可正常操作。",
+      "zh-Hant": "為 Doji 選擇檔案或等待檔案載入時，圖表仍可正常操作。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 6,
+    "text": {
+      "en": "If a broker refuses to cancel an order from the chart, you now see the reason even with the trading panel closed.",
+      "de": "Lehnt der Broker die Stornierung einer Order im Chart ab, siehst du den Grund jetzt auch bei geschlossenem Handelsbereich.",
+      "es": "Si el bróker rechaza una cancelación de orden solicitada desde el gráfico, ahora verás el motivo incluso con el panel de operaciones cerrado.",
+      "hi": "अगर ब्रोकर चार्ट से भेजे गए ऑर्डर रद्द करने के अनुरोध को अस्वीकार करता है, तो अब ट्रेडिंग पैनल बंद होने पर भी कारण दिखता है।",
+      "pl": "Gdy broker odrzuci prośbę o anulowanie zlecenia z wykresu, przyczynę zobaczysz także przy zamkniętym panelu handlu.",
+      "ru": "Если брокер отклонил запрос на отмену заявки с графика, теперь вы увидите причину даже при закрытой торговой панели.",
+      "zh": "如果券商拒绝你在图表上发起的撤单请求，即使交易面板已关闭，现在也能看到原因。",
+      "zh-Hant": "如果券商拒絕你在圖表上提出的刪單要求，即使交易面板已關閉，現在也能看到原因。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "You can load older fills even when there are no recent ones. Fills and order history now let you retry a failed page and stop at the last one.",
+      "de": "Du kannst ältere Ausführungen laden, auch wenn es keine aktuellen gibt. Bei Ausführungen und im Orderverlauf kannst du fehlgeschlagene Seitenaufrufe wiederholen. Die Liste endet auf der letzten Seite.",
+      "es": "Puedes cargar ejecuciones anteriores aunque no haya ninguna reciente. En las ejecuciones y el historial de órdenes puedes reintentar la carga de una página si falla. La lista se detiene en la última página.",
+      "hi": "हाल में कोई ट्रेड पूरा न हुआ हो तब भी आप पुराने ट्रेड लोड कर सकते हैं। ट्रेड और ऑर्डर इतिहास में अगर कोई पेज लोड न हो तो दोबारा कोशिश कर सकते हैं। सूची आखिरी पेज पर रुक जाती है।",
+      "pl": "Możesz wczytać starsze realizacje, nawet jeśli ostatnio nie było żadnych. W realizacjach i historii zleceń możesz ponowić wczytywanie strony po błędzie. Lista kończy się na ostatniej stronie.",
+      "ru": "Старые сделки можно загрузить, даже если недавних нет. В списке сделок и истории заявок можно повторить загрузку страницы после ошибки. На последней странице загрузка останавливается.",
+      "zh": "即使近期没有成交，也能加载更早的成交记录。成交记录和订单历史中的页面加载失败后可以重试，到达末页后不再重复加载。",
+      "zh-Hant": "即使近期沒有成交，也能載入更早的成交紀錄。成交紀錄和委託歷史中的頁面載入失敗後可以重試，到達最後一頁後不再重複載入。"
+    }
   }
 ]

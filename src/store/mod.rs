@@ -16,7 +16,10 @@ pub mod app_theme;
 pub mod asset_store;
 mod calendar;
 pub mod candle_archive;
+mod changed_rows;
 pub mod chart;
+#[cfg(test)]
+pub(crate) mod cost;
 mod custom;
 pub mod daily_change;
 mod deferred;
@@ -40,6 +43,7 @@ pub mod paper;
 pub mod pine;
 pub mod portfolio;
 pub mod preferences;
+pub(crate) mod revision;
 pub mod script_settings;
 pub mod scripts;
 mod stock_screens;
@@ -202,6 +206,27 @@ impl Drop for Part<'_> {
     }
 }
 
+/// What was learned of the tables while a transaction ran, forgotten with it when it is undone.
+struct Learned<'a>(Option<&'a changed_rows::KnownTables>);
+
+impl<'a> Learned<'a> {
+    fn new(known: &'a changed_rows::KnownTables) -> Self {
+        Self(Some(known))
+    }
+
+    fn keep(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Learned<'_> {
+    fn drop(&mut self) {
+        if let Some(known) = self.0 {
+            known.forget();
+        }
+    }
+}
+
 pub struct Store {
     connection: Connection,
     /// What the UI reads every frame (the saved-layout index, script alerts, webhook endpoints),
@@ -209,6 +234,8 @@ pub struct Store {
     frame_caches: frame_cache::FrameCaches,
     /// Settings chosen and still being written (see `deferred`).
     deferred: deferred::Deferred,
+    /// The tables whose rows need not all be decoded before a write (see `changed_rows`).
+    known_tables: changed_rows::KnownTables,
 }
 
 impl Store {
@@ -220,6 +247,7 @@ impl Store {
             connection,
             frame_caches: Default::default(),
             deferred: Default::default(),
+            known_tables: Default::default(),
         };
         store.create_schema()?;
         Ok(store)
@@ -239,6 +267,7 @@ impl Store {
             connection,
             frame_caches: Default::default(),
             deferred: Default::default(),
+            known_tables: Default::default(),
         };
         store.create_schema()?;
         Ok(store)
@@ -265,6 +294,7 @@ impl Store {
             );",
         )?;
         self.create_synced_revision()?;
+        self.create_document_revisions()?;
 
         // Portfolio ledger. Transaction order is significant to validation, so `position`
         // preserves it; snapshots are append-only history kept in rowid order.
@@ -307,7 +337,7 @@ impl Store {
             ))?;
         }
 
-        // Alerts: fired events (rewritten whole on each snapshot save) and the GUI -> runtime
+        // Alerts: fired events (appended as alerts fire) and the GUI -> runtime
         // command queue (deleted once applied).
         self.connection.execute_batch(
             "CREATE TABLE IF NOT EXISTS alert_event (
@@ -419,96 +449,6 @@ impl Store {
         }
     }
 
-    /// Records what an older build would drop from the rows of `table` as they are written.
-    fn keep_timeframes(
-        &self,
-        table: &str,
-        encoded: &[(String, i64, String)],
-        writer: Writer,
-    ) -> rusqlite::Result<()> {
-        use chart::kept_timeframes::{KEY, Says, says};
-        let previous = self.kept_of(table);
-        let mut records = Records::new();
-        for (id, _, payload) in encoded {
-            // Most rows say nothing, and with nothing to carry over need no parsing.
-            if previous.is_none() && !payload.contains("\"timeframe\":false") {
-                continue;
-            }
-            let Ok(row) = serde_json::from_str(payload) else {
-                continue;
-            };
-            let record = match says(&row) {
-                Says::Unlinked(record) => Some(record),
-                Says::Linked => None,
-                Says::Nothing if writer == Writer::Elsewhere => previous
-                    .as_ref()
-                    .and_then(|previous| previous.get(id).cloned()),
-                Says::Nothing => None,
-            };
-            if let Some(record) = record {
-                records.insert(id.clone(), record);
-            }
-        }
-        let mut kept: Records = self.setting(KEY).unwrap_or_default();
-        if records.is_empty() {
-            if kept.remove(table).is_none() {
-                return Ok(());
-            }
-        } else {
-            kept.insert(table.to_owned(), records.into());
-        }
-        self.set_setting(KEY, &kept)
-    }
-
-    pub fn replace_documents<T: Serialize + DeserializeOwned + Document>(
-        &self,
-        table: &str,
-        items: &[T],
-    ) -> rusqlite::Result<()> {
-        self.replace_written_by(table, items, Writer::App)
-    }
-
-    /// [`Self::replace_documents`], saying whose rows these are.
-    pub(in crate::store) fn replace_written_by<T: Serialize + DeserializeOwned + Document>(
-        &self,
-        table: &str,
-        items: &[T],
-        writer: Writer,
-    ) -> rusqlite::Result<()> {
-        let encoded: Vec<_> = items
-            .iter()
-            .enumerate()
-            .map(|(position, item)| {
-                let payload = serde_json::to_string(item)
-                    .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-                Ok((item.document_id(), position as i64, payload))
-            })
-            .collect::<rusqlite::Result<_>>()?;
-        self.in_transaction(|| {
-            // Refuse to rewrite a collection containing rows this version cannot decode.
-            // This also protects callers still using the lossy `documents` read. Asked with
-            // the write lock held, so these are the rows that get replaced.
-            self.documents_strict::<T>(table)?;
-            // With sync on, the upload intent commits with the rows or not at all.
-            let tracked = self.tracked_old_rows(table)?;
-            self.connection
-                .execute(&format!("DELETE FROM {table}"), [])?;
-            let mut statement = self.connection.prepare(&format!(
-                "INSERT INTO {table} (id, position, payload) VALUES (?1, ?2, ?3)"
-            ))?;
-            for (id, position, payload) in &encoded {
-                statement.execute(rusqlite::params![id, position, payload])?;
-            }
-            if let Some(old) = tracked {
-                self.track_documents(table, &old, &encoded)?;
-            }
-            if chart::kept_timeframes::keeps(table) {
-                self.keep_timeframes(table, &encoded, writer)?;
-            }
-            Ok(())
-        })
-    }
-
     // MARK: Payload rows
 
     /// Decodes `payload` rows from an arbitrary query, skipping any that no longer decode.
@@ -565,17 +505,21 @@ impl Store {
         &self,
         f: impl FnOnce() -> Result<R, E>,
     ) -> Result<R, E> {
+        // Dropped before it is kept: on an error, a panic or a commit that failed.
+        let learned = Learned::new(&self.known_tables);
         if self.connection.is_autocommit() {
             // Rolls back when dropped: on an error, a panic or a commit that failed.
             let transaction =
                 Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
             let value = f()?;
             transaction.commit()?;
+            learned.keep();
             return Ok(value);
         }
         let part = Part::begin(&self.connection)?;
         let value = f()?;
         part.keep()?;
+        learned.keep();
         Ok(value)
     }
 

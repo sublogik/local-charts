@@ -4,6 +4,7 @@
 //! are `scalar`'s.
 
 use local_charts_market_core::market::bucket::Grid;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -27,6 +28,7 @@ mod build;
 mod calls;
 mod expressions;
 mod hooks;
+pub(crate) mod resume;
 mod running;
 mod scalar;
 pub(crate) mod slice_claims;
@@ -100,6 +102,9 @@ pub struct Session {
     pub linkage: LibraryLinkage,
     pub security_data: Option<Box<dyn SecurityDataProvider>>,
     pub security_series: HashMap<super::support::SecurityKey, SeriesAnswer>,
+    /// Answers the provider has just given for the history about to be loaded, which are taken
+    /// before it is asked again (`resume_history`).
+    pub(crate) answered: HashMap<super::support::SecurityKey, SeriesAnswer>,
     /// How long a series the provider did not give is not asked for again (see [`SeriesAnswer`]).
     pub security_retry_after: Duration,
     /// How old a series the provider gave may be before a realtime tick asks for it again, so a
@@ -112,6 +117,14 @@ pub struct Session {
     /// unmarked, as it settles a failure by running again.
     uncommitted: bool,
     pub working: RuntimeState,
+    /// Whether a loaded history keeps a bar near its end that its newest bars can be run again
+    /// from ([`Session::resume_history`]).
+    pub(crate) keeps_anchor: bool,
+    anchor: Option<Box<resume::Anchor>>,
+    /// Set by whatever tells the script something another load of the same bars may answer
+    /// differently: how far the chart reaches, what time it is, candles that are not compared or
+    /// that the source did not give ([`Session::resume_history`]).
+    pub(crate) read_moment: Cell<bool>,
     /// Frees the collections and objects a state can no longer reach.
     pub(crate) reclaim: super::reclaim::Reclaimer,
     pub intrabar: FastMap<String, RuntimeValue>,
@@ -186,6 +199,9 @@ pub struct Session {
     /// The series of the chart's own symbol whose candles from before the chart the source did not
     /// give when a request began ([`Session::history_came`]).
     pub(super) missed_history: Vec<super::support::SecurityKey>,
+    /// What history bars read of the source's candles of the periods the chart opens inside, in a
+    /// run that keeps an anchor ([`Session::openings_agree`]).
+    pub(super) openings: Vec<super::security_call::Opening>,
     /// What a bar replay may read of the series that look ahead ([`Session::cut_at_the_replay`]).
     pub(super) replay_cuts: HashMap<super::support::SecurityKey, super::security_call::ReplayCut>,
     /// The wall-clock time of the run (the app's update), when known. Not reset with the history.
@@ -402,12 +418,7 @@ impl Session {
             self.reclaim.read_sources(&self.inputs);
         }
         self.restart_state();
-        self.security_series.clear();
-        if let Some(provider) = &self.security_data {
-            provider.replay_started();
-        }
-        self.logs.restart();
-        self.lookahead_warned = false;
+        self.forget_answers();
         self.unseeded = Generator::seeded(self.random_seed);
         self.bar_seconds = self.known_bar_seconds().unwrap_or(0.0);
         self.last_bar_index = -1;
@@ -419,15 +430,30 @@ impl Session {
         self.history_close = None;
         self.loaded = None;
         self.chart_now = None;
-        self.replay_cuts.clear();
         self.mintick = self.supplied_mintick.unwrap_or(DEFAULT_MINTICK);
         self.deadline_at = None;
+    }
+
+    /// Lets go of what the run was given and wrote, as a history is about to be run again.
+    fn forget_answers(&mut self) {
+        self.security_series.clear();
+        self.replay_cuts.clear();
+        // With answers already here, the provider has been told and knows them as read.
+        if self.answered.is_empty()
+            && let Some(provider) = &self.security_data
+        {
+            provider.replay_started();
+        }
+        self.logs.restart();
+        self.lookahead_warned = false;
     }
 
     /// Back to before the first bar: the script's state, and the bookkeeping that belongs to it.
     /// Leaves the chart's own facts (bar length, mintick, the logs) as they are.
     fn restart_state(&mut self) {
         self.working = self.fresh_state();
+        self.anchor = None;
+        self.read_moment.set(false);
         self.uncommitted = false;
         self.intrabar.clear();
         self.intrabar_objects.clear();
@@ -441,12 +467,20 @@ impl Session {
         self.once_per_bar_ledger.clear();
         self.emitted_alerts.clear();
         self.footprints.clear();
-        self.series_bars.clear();
+        self.series_bars = Default::default();
         self.missed_history.clear();
+        self.openings.clear();
         // A rebuild is a new run: what the provider could not give is asked for again, what it
         // gave is kept.
         self.security_series
             .retain(|_, answer| answer.candles.is_some());
+    }
+
+    /// Makes `math.random()` draw what another run seeded alike does.
+    #[cfg(test)]
+    pub(crate) fn seed_random(&mut self, seed: i64) {
+        self.random_seed = seed;
+        self.unseeded = Generator::seeded(seed);
     }
 
     /// Installs a cooperative cancellation flag. Long history runs and instruction-heavy bars

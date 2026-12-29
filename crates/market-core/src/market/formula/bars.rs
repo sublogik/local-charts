@@ -35,7 +35,7 @@
 
 use super::Formula;
 use super::hours::Hours;
-use crate::market::bucket::{FoldPlan, bucket_start_ms, gcd, next_bucket_start_ms};
+use crate::market::bucket::{FoldPlan, Grid, bucket_start_ms, gcd, next_bucket_start_ms};
 use crate::market::natives::open_least;
 use crate::{Kline, TimeUnit, Timeframe};
 use std::borrow::Cow;
@@ -160,7 +160,7 @@ impl<'a> Plan<'a> {
     /// day may be stamped the evening before it, and the last bar's shorter candles run on past
     /// the end, where that is no bar's open.
     pub fn reach(&self, index: usize, start_ms: i64, end_ms: i64) -> (i64, i64) {
-        let start = start_ms.saturating_sub(self.lead_ms()).max(0);
+        let start = self.first_stamp(index, start_ms).max(0);
         let made = self.asked[index] != self.timeframe;
         let end = match end_ms.checked_sub(1) {
             Some(last) if made && last < LAST_MS => match self.hours {
@@ -177,23 +177,41 @@ impl<'a> Plan<'a> {
     /// may be missing: a range to ask it for. None where it starts no later than the bar.
     pub fn missing(&self, index: usize, open_ms: i64, first: &Kline) -> Option<(i64, i64)> {
         let made = self.asked[index] != self.timeframe;
-        let (start, _) = self.bar(self.asked[index], first.open_time);
-        (made && start > open_ms).then_some((open_ms - self.lead_ms(), first.open_time))
+        let start = self.leg_start(index)(first.open_time);
+        (made && start > open_ms).then(|| (self.first_stamp(index, open_ms), first.open_time))
     }
 
-    /// The longest a leg's candle may be stamped before the bar it belongs to.
-    fn lead_ms(&self) -> i64 {
-        if self.joined.is_intraday() {
-            0
-        } else {
-            EVENING_MS
+    fn daily_grid(&self, index: usize) -> Option<Grid> {
+        (!self.joined.is_intraday()).then(|| {
+            let leg = &self.formula.legs()[index];
+            leg.source.market_grid(&leg.symbol)
+        })
+    }
+
+    /// Include local midnight even when it falls on the previous UTC date.
+    fn first_stamp(&self, index: usize, start: i64) -> i64 {
+        match self.daily_grid(index) {
+            Some(Grid::Zoned(zone)) if (0..LAST_MS).contains(&start) => {
+                zone.utc_ms(start).min(start)
+            }
+            Some(_) => start.saturating_sub(EVENING_MS),
+            None => start,
+        }
+    }
+
+    /// Read a daily leg on its own clock before joining. Non-zoned venues can
+    /// stamp currency and futures candles on the preceding evening.
+    fn leg_start(&self, index: usize) -> impl Fn(i64) -> i64 + '_ {
+        let grid = self.daily_grid(index);
+        move |open| match grid {
+            Some(grid @ Grid::Zoned(_)) => grid.dated_ms(open),
+            Some(_) => bucket_start_ms(self.joined, open.saturating_add(EVENING_MS)),
+            None => self.bar(self.asked[index], open).0,
         }
     }
 
     /// Where the bucket of `timeframe` a candle that opens at `open_ms` belongs to starts, and
-    /// where the next one does. Venues stamp one day differently (Alpaca at New York's midnight, a
-    /// coin at 00:00 UTC, a currency pair the evening before): days and longer go by their open a
-    /// little later.
+    /// where the next one does. Joined days already carry their trading date.
     fn bar(&self, timeframe: Timeframe, open_ms: i64) -> (i64, i64) {
         match self.hours {
             Some(hours) if timeframe.is_intraday() => {
@@ -203,13 +221,10 @@ impl<'a> Plan<'a> {
                     grid.next_bucket_start_ms(timeframe, open_ms),
                 )
             }
-            _ => {
-                let dated = open_ms.saturating_add(self.lead_ms());
-                (
-                    bucket_start_ms(timeframe, dated),
-                    next_bucket_start_ms(timeframe, dated),
-                )
-            }
+            _ => (
+                bucket_start_ms(timeframe, open_ms),
+                next_bucket_start_ms(timeframe, open_ms),
+            ),
         }
     }
 
@@ -222,6 +237,7 @@ impl<'a> Plan<'a> {
         }
         let joined = combine(
             self.formula,
+            self.rolls_days_up(),
             &series
                 .iter()
                 .enumerate()
@@ -240,12 +256,10 @@ impl<'a> Plan<'a> {
     /// Leg `index`'s candles of the length the legs are put together at, by the bucket each is in.
     fn placed<'k>(&self, index: usize, candles: &'k [Kline]) -> BTreeMap<i64, Cow<'k, Kline>> {
         if self.asked[index] == self.joined {
+            let start = self.leg_start(index);
             return candles
                 .iter()
-                .map(|candle| {
-                    let (start, _) = self.bar(self.joined, candle.open_time);
-                    (start, Cow::Borrowed(candle))
-                })
+                .map(|candle| (start(candle.open_time), Cow::Borrowed(candle)))
                 .collect();
         }
         let values = stands(self.formula);
@@ -357,8 +371,12 @@ fn made_of<'k>(candles: impl Iterator<Item = (i64, i64, &'k Kline)>) -> Vec<Klin
 
 /// The candles of `formula` where every leg has one, `by_bucket[i]` being those of
 /// `formula.legs()[i]` by the bucket each is in. A bar keeps its legs' own times where they agree,
-/// else it takes the bucket's.
-fn combine(formula: &Formula, by_bucket: &[BTreeMap<i64, Cow<'_, Kline>>]) -> Vec<Kline> {
+/// except that a day used to build a longer bar always keeps the joined date.
+fn combine(
+    formula: &Formula,
+    rolls_days_up: bool,
+    by_bucket: &[BTreeMap<i64, Cow<'_, Kline>>],
+) -> Vec<Kline> {
     let stands = stands(formula);
     // Where there can be a bar: where a leg that does not stand has one, or, with every leg
     // standing, where any has a value.
@@ -408,7 +426,11 @@ fn combine(formula: &Formula, by_bucket: &[BTreeMap<i64, Cow<'_, Kline>>]) -> Ve
             };
             let first = own().next()?;
             let agreed = own().all(|c| c.open_time == first.open_time);
-            let open_time = if agreed { first.open_time } else { key };
+            let open_time = if agreed && !rolls_days_up {
+                first.open_time
+            } else {
+                key
+            };
             let close_time = own().map(|c| c.close_time).max().unwrap_or(open_time);
             Some(Kline {
                 open_time,

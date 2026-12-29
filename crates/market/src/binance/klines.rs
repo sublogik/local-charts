@@ -2,15 +2,16 @@
 //! the shape of a row.
 
 use super::{Binance, Endpoints, endpoints};
-use crate::candles::plan;
+use crate::candles::{normalize, plan};
 use crate::error::ProviderError;
-use crate::paging::no_later_than_forming;
+use crate::paging::{HistoryStart, Paging, no_later_than_forming};
 use crate::url::encode_component;
 use crate::venue::candles::{CandleRequest, CandleSource, Span};
 use local_charts_market_core::market::bucket::FoldPlan;
 use local_charts_market_core::market::grammar::perpetual::split_market;
-use local_charts_market_core::{DataSource, Kline, Listing, VenueSymbol};
+use local_charts_market_core::{DataSource, Kline, Listing, Timeframe, VenueSymbol};
 use serde_json::Value;
+use std::time::Duration;
 
 /// The most klines one Binance request returns.
 const MAX_PER_REQUEST: usize = 1_000;
@@ -50,6 +51,9 @@ impl CandleSource for Binance {
             timeframe,
             span,
         } = *request;
+        if matches!(span, Span::Latest(0) | Span::Between { max: 0, .. }) {
+            return Ok(Vec::new());
+        }
         if symbol.source().open_interest_of(symbol.as_str()).is_some() {
             return crate::open_interest::candles(self, self.clock.now_ms(), request);
         }
@@ -64,7 +68,8 @@ impl CandleSource for Binance {
             Span::Latest(count) => {
                 let requested = plan.base_count(count);
                 if requested <= MAX_PER_REQUEST {
-                    return self.newest(&target, plan, requested, count);
+                    let rows = self.page_before(&target, plan, None, requested)?;
+                    return Ok(plan.shape(rows, requested, count));
                 }
                 // More finer candles than one request holds: page back from now.
                 (0, self.clock.now_ms() + 1, count)
@@ -75,27 +80,29 @@ impl CandleSource for Binance {
 }
 
 impl Binance {
-    /// The newest `limit` candles of `plan`'s target, from one request for `requested` base
-    /// candles.
-    fn newest(
+    /// Without a start time Binance counts actual rows back from the end, across gaps.
+    fn page_before(
         &self,
         target: &Target,
         plan: FoldPlan,
+        before: Option<i64>,
         requested: usize,
-        limit: usize,
     ) -> Result<Vec<Kline>, ProviderError> {
-        let url = format!(
+        let mut url = format!(
             "{}?symbol={}&interval={}&limit={requested}",
             target.endpoints.klines_url,
             target.pair,
             plan.base().interval()
         );
+        if let Some(end) = before {
+            url.push_str(&format!("&endTime={}", end - 1));
+        }
         let body = self.get(
             target.listing,
             &url,
             super::kline_weight(target.listing, requested),
         )?;
-        Ok(plan.shape(parse_klines(target.listing, &body)?, requested, limit))
+        parse_klines(target.listing, &body).map(normalize)
     }
 
     /// The newest `max` candles of `plan`'s target that open in `[start_ms, end_ms)`.
@@ -114,10 +121,22 @@ impl Binance {
         let requested = plan.base_count(max);
         let step = plan.base().nominal_ms();
         let end_ms = no_later_than_forming(plan.base(), end_ms, self.clock.now_ms());
+        let start_ms = start_ms.max(EARLIEST_MS);
+        if start_ms >= end_ms {
+            return Ok(Vec::new());
+        }
         let page_ms = step * PAGE as i64;
-        let first = (end_ms - step * requested as i64)
-            .max(start_ms)
-            .max(EARLIEST_MS);
+        // Only fixed lengths can be fetched in parallel by counting back milliseconds.
+        // Months use the end cursor from the outset.
+        let first = if plan.base() == Timeframe::MONTH_1 {
+            end_ms
+        } else {
+            // An unbounded count still asks for at most the given time range.
+            let count = i64::try_from(requested).unwrap_or(i64::MAX);
+            end_ms
+                .saturating_sub(step.saturating_mul(count))
+                .max(start_ms)
+        };
         let starts: Vec<i64> = (0..)
             .map(|index| first + index * page_ms)
             .take_while(|start| *start < end_ms)
@@ -162,12 +181,28 @@ impl Binance {
                 candles.extend(page?);
             }
         }
-        candles.sort_by_key(|candle| candle.open_time);
-        candles.dedup_by_key(|candle| candle.open_time);
-        if candles.len() > requested {
+        candles.retain(|candle| (first..end_ms).contains(&candle.open_time));
+        candles = normalize(candles);
+        if candles.len() < requested && first > start_ms {
+            // A halt can span whole pages. Count only the missing rows, ending just before
+            // the windows already read, even if none of them held a candle.
+            let paging = Paging {
+                page: PAGE,
+                max_candles: requested,
+                pause: Duration::ZERO,
+                history_start: HistoryStart::ShortPage,
+            };
+            let earlier = paging.back(
+                start_ms,
+                first,
+                requested - candles.len(),
+                |before, wanted| self.page_before(target, plan, Some(before), wanted),
+            )?;
+            candles.splice(..0, earlier);
+        } else if candles.len() > requested {
             candles.drain(..candles.len() - requested);
         }
-        Ok(plan.shape(candles, requested, max))
+        Ok(plan.shape_since(candles, requested, start_ms, max))
     }
 }
 
@@ -184,23 +219,30 @@ fn parse_row(listing: Listing, row: &Value) -> Result<Kline, ProviderError> {
     let value = |index: usize| -> Result<f64, ProviderError> {
         row.get(index)
             .and_then(Value::as_str)
-            .and_then(|text| text.parse().ok())
+            .and_then(|text| text.parse::<f64>().ok())
+            .filter(|number| number.is_finite())
             .ok_or_else(|| ProviderError::malformed(listing, format!("invalid field {index}")))
     };
     let time = |index: usize| -> Result<i64, ProviderError> {
         row.get(index)
             .and_then(Value::as_i64)
+            .filter(|ms| (EARLIEST_MS..253_402_300_800_000).contains(ms))
             .ok_or_else(|| ProviderError::malformed(listing, format!("invalid timestamp {index}")))
     };
 
+    let open_time = time(0)?;
+    let close_time = time(6)?;
+    if close_time < open_time {
+        return Err(ProviderError::malformed(listing, "close before open"));
+    }
     Ok(Kline {
-        open_time: time(0)?,
+        open_time,
         open: value(1)?,
         high: value(2)?,
         low: value(3)?,
         close: value(4)?,
         volume: value(5)?,
-        close_time: time(6)?,
+        close_time,
     })
 }
 
@@ -287,6 +329,180 @@ mod tests {
         );
         assert_eq!((spot.len(), perpetual.len()), (3, 2));
         assert_eq!(spot[0].open_time, NOON - 3 * MINUTE);
+    }
+
+    #[test]
+    fn asking_for_no_klines_never_sends_an_invalid_limit() {
+        let rig = Rig::new();
+        let pair = symbol("BTCUSDT");
+        for length in ["1m", "22m", "1Y"] {
+            let tf = Timeframe::parse(length).unwrap();
+            let bars = venue(&rig)
+                .fetch_candles(&CandleRequest::latest(&pair, tf, 0))
+                .unwrap();
+            assert!(bars.is_empty());
+        }
+        assert!(rig.http.sent().is_empty());
+    }
+
+    #[test]
+    fn a_short_range_with_an_unlimited_count_uses_only_its_own_window() {
+        let rig = Rig::new();
+        let pair = symbol("BTCUSDT");
+        let first = NOON - 2 * MINUTE;
+        for limit in [usize::MAX, (i64::MAX / MINUTE) as usize + 1] {
+            rig.http.on("api.binance.com", &minute_rows(first, 2));
+            let request = CandleRequest::between(&pair, Timeframe::MINUTE_1, first, NOON, limit);
+            let bars = venue(&rig).fetch_candles(&request).unwrap();
+            assert_eq!(bars.len(), 2);
+        }
+        assert_eq!(rig.http.sent().len(), 2);
+    }
+
+    #[test]
+    fn unlimited_folded_counts_do_not_wrap_or_turn_into_empty_pages() {
+        let rig = Rig::new();
+        let pair = symbol("BTCUSDT");
+        let first = NOON - 2 * MINUTE;
+        rig.http.on("api.binance.com", &minute_rows(first, 2));
+        let tf = Timeframe::parse("2m").unwrap();
+        let request = CandleRequest::between(&pair, tf, first, NOON, usize::MAX);
+        let bars = venue(&rig).fetch_candles(&request).unwrap();
+        assert_eq!(bars.len(), 1);
+        assert_eq!(bars[0].volume, 3.);
+        assert_eq!(rig.http.sent().len(), 1);
+    }
+
+    #[test]
+    fn a_calendar_year_has_all_twelve_months_even_when_it_exceeds_360_days() {
+        use local_charts_market_core::calendar::days_from_civil;
+        let jan = |year| days_from_civil(year, 1, 1) * 86_400_000;
+        let end = jan(2026);
+        let mut months = Vec::new();
+        for month in 1..=12 {
+            let open = days_from_civil(2025, month, 1) * 86_400_000;
+            let close = local_charts_market_core::market::bucket::next_bucket_start_ms(
+                Timeframe::MONTH_1,
+                open,
+            ) - 1;
+            months.push(serde_json::json!([open, "10", "12", "9", "11", "1", close]));
+        }
+        for (length, limit) in [("1M", 12), ("3M", 4), ("1Y", 1)] {
+            let rig = Rig::new();
+            // A window counting back twelve 30-day intervals cannot see January 1.
+            let short = end - 360 * 86_400_000;
+            rig.http.on(
+                &format!("startTime={short}&"),
+                &serde_json::to_string(&months[1..]).unwrap(),
+            );
+            rig.http
+                .on("/klines?", &serde_json::to_string(&months).unwrap());
+            let bars = venue(&rig)
+                .fetch_candles(&CandleRequest::between(
+                    &symbol("BTCUSDT"),
+                    Timeframe::parse(length).unwrap(),
+                    0,
+                    end,
+                    limit,
+                ))
+                .unwrap();
+            assert_eq!(bars.len(), limit, "{length}");
+            assert_eq!(bars[0].open_time, jan(2025));
+            assert_eq!(bars.last().unwrap().close_time, end - 1);
+            assert_eq!(bars.iter().map(|bar| bar.volume).sum::<f64>(), 12.);
+            assert_eq!(rig.http.urls().len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_corrected_base_row_is_counted_once_in_a_fold() {
+        let rig = Rig::new();
+        let pair = symbol("BTCUSDT");
+        let hour = 60 * MINUTE;
+        let start = NOON - 3 * hour;
+        let rows = serde_json::json!([
+            [start, "20", "23", "19", "22", "9", start + hour - 1],
+            [start, "10", "12", "9", "11", "1", start + hour - 1],
+            [start + hour, "11", "13", "10", "12", "2", NOON - hour - 1],
+            [NOON - hour, "12", "14", "10", "13", "3", NOON - 1]
+        ]);
+        let timeframe = Timeframe::parse("3h").unwrap();
+        for request in [
+            CandleRequest::latest(&pair, timeframe, 1),
+            CandleRequest::between(&pair, timeframe, start, NOON, 1),
+        ] {
+            rig.http.on("/klines?", &rows.to_string());
+            let bars = venue(&rig).fetch_candles(&request).unwrap();
+            assert_eq!(bars.len(), 1);
+            let bar = &bars[0];
+            assert_eq!(
+                (bar.open, bar.high, bar.close, bar.volume),
+                (10., 14., 13., 6.)
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_never_returns_the_fragment_of_a_bucket_that_opened_before_it() {
+        let hour = 60 * MINUTE;
+        let first = NOON - 5 * hour;
+        for count in [2, 5] {
+            let rig = Rig::new();
+            let rows: Vec<_> = (0..count)
+                .map(|i| {
+                    let open = first + i * hour;
+                    serde_json::json!([open, "10", "12", "9", "11", "1", open + hour - 1])
+                })
+                .collect();
+            rig.http
+                .on("/klines?", &serde_json::to_string(&rows).unwrap());
+            let candles = venue(&rig)
+                .fetch_candles(&CandleRequest::between(
+                    &symbol("BTCUSDT"),
+                    Timeframe::parse("3h").unwrap(),
+                    first,
+                    first + count * hour,
+                    5,
+                ))
+                .unwrap();
+            assert_eq!(candles.len(), if count == 2 { 0 } else { 1 });
+            if count == 5 {
+                assert_eq!(
+                    (candles[0].open_time, candles[0].volume),
+                    (NOON - 3 * hour, 3.)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_halt_longer_than_a_page_does_not_end_the_history() {
+        let earlier = NOON - 4_000 * MINUTE;
+        for (market, recent) in [("BTCUSDT", 0), ("BTCUSDT.P", 15)] {
+            let rig = Rig::new();
+            rig.http.on(
+                "/klines?",
+                &minute_rows(NOON - recent * MINUTE, recent as usize),
+            );
+            rig.http
+                .on("/klines?", &minute_rows(earlier, 1_000 - recent as usize));
+            let bars = venue(&rig)
+                .fetch_candles(&CandleRequest::between(
+                    &symbol(market),
+                    Timeframe::MINUTE_1,
+                    0,
+                    NOON,
+                    1_000,
+                ))
+                .unwrap();
+            assert_eq!(bars.len(), 1_000);
+            assert_eq!(bars[0].open_time, earlier);
+            assert!(bars.windows(2).all(|p| p[0].open_time < p[1].open_time));
+            let urls = rig.http.urls();
+            assert_eq!(urls.len(), 2);
+            assert!(urls[1].contains(&format!("endTime={}", NOON - 1_000 * MINUTE - 1)));
+            assert!(!urls[1].contains("startTime"));
+        }
     }
 
     #[test]
@@ -468,6 +684,29 @@ mod tests {
                 "{limit}"
             );
             assert_eq!(super::super::kline_weight(spot, limit), 2, "{limit}");
+        }
+    }
+
+    #[test]
+    fn a_bad_price_cannot_be_hidden_inside_a_larger_bar() {
+        let listing = Listing::spot(DataSource::Binance);
+        for bad in ["NaN", "inf", "-1e320"] {
+            let body = minute_rows(NOON, 1).replace(r#""12""#, &format!(r#""{bad}""#));
+            assert!(parse_klines(listing, &body).is_err());
+        }
+    }
+
+    #[test]
+    fn a_binance_row_requires_an_ordered_pair_of_millisecond_times() {
+        let listing = Listing::spot(DataSource::Binance);
+        for (open, close) in [
+            (NOON, NOON - 1),
+            (i64::MIN, NOON),
+            (NOON, i64::MAX),
+            (NOON * 1000, (NOON + MINUTE) * 1000 - 1),
+        ] {
+            let body = serde_json::json!([[open, "10", "12", "9", "11", "1.5", close]]);
+            assert!(parse_klines(listing, &body.to_string()).is_err());
         }
     }
 

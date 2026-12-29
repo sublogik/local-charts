@@ -56,6 +56,8 @@ The private Windows build starts with IBKR. [Stock connections](../stock-data-so
      the newest page too, across several turns of a candle: a venue that writes a row late
      answers one short there (Bitstamp, MEXC, measured 2026-12-24). Return
      `Candles::Ranged` or `Candles::Newest`; the latter reports `NoTimeRange` for range requests.
+   - A volume the venue does not report is `NaN`, never 0. So `==` finds such a candle unequal to
+     itself: code that asks whether bars changed uses `Kline::is_same_bar` or `same_bars`.
 3. Classify failures with `degenview_market::error::ErrorKind` at the response boundary.
    - `http.fetch` treats 429 as `RateLimited` and uses each request's `Statuses` table for other
      codes (default `Transport`). Tables belong to request kinds. Only a request naming a market
@@ -1258,9 +1260,10 @@ Price alerts follow the same rule through `model::alert::PriceUnit`
   `watchlist::quote::is_shut` again when it reads a snapshot. Only the sidebar: alerts and MCP quotes
   stay on the book's `last`, since they must work with no chart open. Read a chart's price through
   `market_close`, never `candles.last()`.
-- A sidebar requests quotes only for market rows it draws (`WatchlistSidebarState::quote_demand`):
-  not other lists, filtered-out rows, collapsed sections or portfolio cards. The highlighted row is
-  always drawn, so Enter/Delete and the detail card never act on a hidden one.
+- A sidebar requests quotes only for the market rows of the list it draws, those scrolled out of
+  view included (`WatchlistSidebarState::quote_demand`): not other lists, filtered-out rows,
+  collapsed sections or portfolio cards. The highlighted row is always one of them, so Enter/Delete
+  and the detail card never act on one the list leaves out.
 - Sidebar demand is a lease (`set_sidebar_demand`, `SIDEBAR_LEASE_MS`): renewed each drawn frame,
   lapses 3 s after the last, so background tabs and hidden/covered windows stop polling. Closing the
   sidebar suspends it at once. The coordinator requests a repaint at half lease so an idle visible

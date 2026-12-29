@@ -143,6 +143,33 @@ fn the_login_item_is_left_alone_unless_it_is_enabled_and_running() {
 }
 
 #[test]
+fn the_lease_given_to_the_agent_is_still_held_until_the_app_has_saved() {
+    use crate::host::alert::runtime::AlertRuntimeLease;
+    let directory = std::env::temp_dir().join(format!(
+        "lc-alert-lease-{}",
+        crate::model::watchlist::new_id()
+    ));
+    let registration = AlertRegistration::new(
+        Arc::new(CountingNotifier::default()),
+        BackgroundAlertService::default(),
+        AlertRuntimeControl::new(AlertServiceState::Enabled, 0),
+    );
+    lock(&registration.runtime_control).lease = AlertRuntimeLease::try_acquire(&directory).unwrap();
+    assert!(registration.owns_lease());
+    let now = 20_000;
+    // A new registration alone does not drop it: only the next turn does, and hands it over.
+    lock(&registration.runtime_control).retrying(AlertServiceState::Enabled, now);
+    assert!(registration.owns_lease());
+    let mut turn = registration.decide_for_build(&agent_health("abc", now), now, "abc");
+    assert!(!turn.owns_lease && !registration.owns_lease());
+    let waiting = || AlertRuntimeLease::try_acquire(&directory).unwrap();
+    assert!(waiting().is_none(), "the agent cannot load the alerts yet");
+    drop(turn.released.take().expect("handed over"));
+    assert!(waiting().is_some());
+    std::fs::remove_dir_all(directory).ok();
+}
+
+#[test]
 fn a_finished_restart_is_a_registration_that_gives_the_new_agent_time() {
     let registration = AlertRegistration::new(
         Arc::new(CountingNotifier::default()),

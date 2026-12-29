@@ -18,6 +18,7 @@ use crate::service::work_queue::Pending;
 use crate::ui::fundamentals::financials::Place;
 use crate::ui::fundamentals::summary::SummaryState;
 use crate::ui::icons::{self, Icon};
+use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::watchlist::style;
 use content::content;
@@ -262,6 +263,8 @@ pub struct WatchlistSidebarState {
     /// The market the detail card drew this frame, for the volume feed.
     detail_demand: Option<InstrumentId>,
     drag: Option<Drag>,
+    /// The logos of the rows scrolled out of view.
+    hidden_logos: kit::scroll::HiddenPictures,
     synced_focus: Option<String>,
     synced_list: Option<EntryId>,
     /// Markets of the rows drawn this frame, for the quote feed.
@@ -296,6 +299,7 @@ impl Default for WatchlistSidebarState {
             summary: SummaryState::default(),
             detail_demand: None,
             drag: None,
+            hidden_logos: Default::default(),
             synced_focus: None,
             synced_list: None,
             demand: Vec::new(),
@@ -595,5 +599,7 @@ fn centered_message(ui: &mut egui::Ui, icon: Icon, title: &str, detail: &str) {
     });
 }
 
+#[cfg(test)]
+mod scroll_tests;
 #[cfg(test)]
 mod tests;

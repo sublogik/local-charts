@@ -16,6 +16,7 @@ use crate::model::portfolio::{
 };
 use local_charts_market_core::DataSource;
 
+#[derive(Clone)]
 pub struct PortfolioLedger {
     snapshot: PortfolioLedgerSnapshot,
     next_id: u64,

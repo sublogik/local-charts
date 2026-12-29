@@ -196,6 +196,7 @@ impl ChartWorkspace {
     pub(super) fn set_baseline(&mut self) {
         self.layout.opened = None;
         self.layout.baseline = Some(self.layout_snapshot());
+        self.layout.seen_stamp = None;
         self.layout.saved_drawings = self
             .charts
             .iter()
@@ -203,15 +204,20 @@ impl ChartWorkspace {
             .collect();
     }
 
-    /// Merges the stored layout in when the database has been written since this tab last looked.
+    /// Merges the stored layout in when a saved layout has been written since this tab last looked.
+    /// Merging the same row again changes nothing, so no other write needs it.
     pub(super) fn follow_stored_layout(&mut self) {
         let stamp = self
             .store
             .lock()
             .ok()
-            .and_then(|store| store.change_stamp());
+            .and_then(|store| store.layouts_stamp());
         if stamp.is_none() || stamp != self.layout.seen_stamp {
-            self.merge_stored_layout();
+            let view = self.active_view();
+            self.layout.autosave_on = view.as_ref().is_some_and(|v| v.autosave == Some(true));
+            if let Some(view) = view {
+                self.merge_saved_drawings(&view);
+            }
             self.layout.seen_stamp = stamp;
         }
     }
@@ -284,16 +290,6 @@ impl ChartWorkspace {
         self.store
             .lock()
             .map(|store| store.saved_views())
-            .unwrap_or_default()
-    }
-
-    /// The saved layouts' menu entries; cheap enough to ask every frame.
-    pub(super) fn layout_index(
-        &self,
-    ) -> std::sync::Arc<crate::store::chart::saved_view::LayoutIndex> {
-        self.store
-            .lock()
-            .map(|store| store.layout_index())
             .unwrap_or_default()
     }
 
@@ -506,7 +502,7 @@ impl ChartWorkspace {
     }
 
     /// Captures the live layout into a `SavedView` (without persisting it).
-    fn build_view(
+    pub(super) fn build_view(
         &self,
         id: u64,
         name: String,
@@ -540,12 +536,7 @@ impl ChartWorkspace {
         // and Save a Copy must leave the previous tab usable on any failure.
         store
             .in_transaction(|| {
-                let mut views = store.documents_strict::<SavedView>("saved_view")?;
-                match views.iter_mut().find(|existing| existing.id == id) {
-                    Some(existing) => *existing = view,
-                    None => views.push(view),
-                }
-                store.replace_saved_views(&views)?;
+                store.edit_saved_view(id, |_| Some(view))?;
                 if new_layout {
                     self.write_new_layout_drawings(&store, id)?;
                 }
@@ -564,15 +555,13 @@ impl ChartWorkspace {
         };
         let store = self.store.lock().map_err(|error| error.to_string())?;
         store
-            .in_transaction(|| {
-                let mut views = store.documents_strict::<SavedView>("saved_view")?;
-                if let Some(view) = views.iter_mut().find(|view| view.id == id) {
-                    edit(view);
-                    store.replace_saved_views(&views)?;
-                }
-                Ok(())
+            .edit_saved_view(id, |view| {
+                view.map(|mut view| {
+                    edit(&mut view);
+                    view
+                })
             })
-            .map_err(|error: rusqlite::Error| error.to_string())
+            .map_err(|error| error.to_string())
     }
 
     /// The menu's "open": write an autosave layout first, ask over unsaved changes, or apply.
@@ -683,9 +672,7 @@ impl ChartWorkspace {
                 store
                     .in_transaction(|| {
                         let carried = open.then(|| Self::shared_within(&store, id)).transpose()?;
-                        let mut views = store.documents_strict::<SavedView>("saved_view")?;
-                        views.retain(|view| view.id != id);
-                        store.replace_saved_views(&views)?;
+                        store.edit_saved_view(id, |_| None)?;
                         Ok(carried)
                     })
                     .map_err(|error: rusqlite::Error| error.to_string())
@@ -1282,7 +1269,7 @@ mod tests {
     fn a_market_opened_into_the_last_layout_is_saved_with_the_next_edit() {
         let mut first = empty_workspace(8);
         chart_with_drawings(&mut first, "BTCUSDT", &[]);
-        assert!(first.save_named("Nico".to_owned(), Some(true)));
+        assert!(first.save_named("Desk".to_owned(), Some(true)));
         let mut second = empty_workspace(9);
         second.store = first.store.clone();
         let chart = add_chart(&mut second, "ETHUSDT");
@@ -1307,6 +1294,83 @@ mod tests {
 
         assert_eq!(live_ids(&second, chart), [1, 2]);
         assert!(!second.drawings_dirty());
+    }
+
+    /// Looking at the layout only when one was written shows what merging it in on every frame
+    /// would, whatever two tabs, another Mac and unrelated writes do.
+    #[test]
+    fn following_the_saved_layouts_alone_misses_nothing() {
+        let ctx = egui::Context::default();
+        let state = |tab: &ChartWorkspace| {
+            let live: Vec<_> = tab
+                .charts
+                .iter()
+                .map(|chart| (chart.id, chart.stored_drawings()))
+                .collect();
+            (live, tab.layout.saved_drawings.clone())
+        };
+        let mut merged = 0;
+        for seed in 1..=40u64 {
+            let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut roll = |sides: u64| {
+                // xorshift64*
+                random ^= random >> 12;
+                random ^= random << 25;
+                random ^= random >> 27;
+                (random.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33) % sides
+            };
+            let (first, second, chart) = two_tabs();
+            let mut tabs = [first, second];
+            for step in 0..60i64 {
+                let tab = &mut tabs[roll(2) as usize];
+                let has_chart = tab.charts.iter().any(|c| c.id == chart);
+                let kind = roll(14);
+                match kind {
+                    0..=2 if has_chart => {
+                        draw_at(tab, chart, roll(6) + 1, step * 100);
+                    }
+                    // What the user asks to save, and what Autosave writes by itself.
+                    3 => drop(tab.save_active()),
+                    4 => drop(tab.flush_autosave()),
+                    5 => tab.undo(&ctx),
+                    6 => tab.redo(&ctx),
+                    7 | 8 => {
+                        let store = tab.store.lock().unwrap();
+                        store.set_setting("unrelated", &step).unwrap();
+                    }
+                    9 | 10 => {
+                        let drawings = (0..roll(4)).map(|n| rectangle(n * 2 + 1, step * 100));
+                        store_remote_drawings(tab, chart, drawings.collect());
+                    }
+                    11 => {
+                        let stored = tab.load_saved_views();
+                        if !stored.is_empty() {
+                            let pick = &stored[roll(stored.len() as u64) as usize];
+                            tab.apply_saved_view_by_id(pick.id, &ctx);
+                        }
+                    }
+                    12 => assert!(tab.save_named(format!("Copy {step}"), None)),
+                    13 if roll(4) == 0 => {
+                        if let Some(id) = tab.layout.active_view_id {
+                            tab.delete_saved_view(id);
+                        }
+                    }
+                    13 if roll(4) == 0 => tab.remove_chart(chart),
+                    13 => tab.set_autosave(roll(2) == 0),
+                    _ => {}
+                }
+                for tab in &mut tabs {
+                    let before = state(tab);
+                    tab.follow_stored_layout();
+                    let shown = state(tab);
+                    assert_eq!(tab.layout.autosave_on, tab.autosave_enabled());
+                    merged += usize::from(before != shown);
+                    tab.merge_stored_layout();
+                    assert_eq!(state(tab), shown, "seed {seed}, step {step}, action {kind}");
+                }
+            }
+        }
+        assert!(merged > 100, "the tabs had something to follow: {merged}");
     }
 
     #[test]

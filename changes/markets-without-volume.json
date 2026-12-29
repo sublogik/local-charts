@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Pine alerts on Interactive Brokers forex, metals, CFDs and bonds now fire on new prices and closed bars, and indicators on these charts follow the price without recalculating the whole history each time.",
+      "de": "Pine-Alarme auf Devisen, Metalle, CFDs und Anleihen von Interactive Brokers lösen jetzt bei neuen Kursen und geschlossenen Balken aus, und Indikatoren auf diesen Charts folgen dem Kurs, ohne jedes Mal die gesamte Historie neu zu berechnen.",
+      "es": "Las alertas de Pine sobre divisas, metales, CFD y bonos de Interactive Brokers ahora se activan con los precios nuevos y las barras cerradas, y los indicadores de esos gráficos siguen el precio sin recalcular cada vez todo el historial.",
+      "hi": "Interactive Brokers के फ़ॉरेक्स, धातु, CFD और बॉन्ड पर Pine अलर्ट अब नई कीमतों और बंद हुए बार पर सक्रिय होते हैं, और इन चार्ट के इंडिकेटर हर बार पूरा इतिहास दोबारा गिने बिना कीमत के साथ चलते हैं।",
+      "pl": "Alarmy Pine na walutach, metalach, kontraktach CFD i obligacjach z Interactive Brokers działają teraz przy nowych cenach i zamkniętych słupkach, a wskaźniki na tych wykresach podążają za ceną bez przeliczania za każdym razem całej historii.",
+      "ru": "Оповещения Pine по валютам, металлам, CFD и облигациям Interactive Brokers теперь срабатывают при новых ценах и закрытии баров, а индикаторы на этих графиках следуют за ценой, не пересчитывая каждый раз всю историю.",
+      "zh": "Interactive Brokers 的外汇、金属、差价合约和债券上的 Pine 提醒现在会在出现新价格和 K 线收盘时触发，这些图表上的指标也会跟随价格更新，不再每次都重新计算全部历史。",
+      "zh-Hant": "Interactive Brokers 的外匯、金屬、差價合約和債券上的 Pine 提醒現在會在出現新價格和 K 線收盤時觸發，這些圖表上的指標也會跟隨價格更新，不再每次都重新計算全部歷史。"
+    }
+  }
+]

@@ -41,8 +41,15 @@ fn a_late_kline_of_an_older_bar_is_ignored() {
 
 #[test]
 fn an_identical_kline_changes_nothing() {
-    let mut candles = vec![candle(1, 10.0)];
-    assert!(!apply_live(&mut candles, candle(1, 10.0)));
+    for volume in [1.0, f64::NAN] {
+        let kline = |close| Kline {
+            volume,
+            ..candle(1, close)
+        };
+        let mut candles = vec![kline(10.0)];
+        assert!(!apply_live(&mut candles, kline(10.0)));
+        assert!(apply_live(&mut candles, kline(10.5)));
+    }
 }
 
 #[test]
@@ -50,6 +57,20 @@ fn live_bars_win_over_an_older_rest_snapshot() {
     let fetched = vec![candle(1, 10.0), candle(2, 20.0)];
     let live = vec![candle(1, 10.0), candle(2, 25.0), candle(3, 30.0)];
     assert_eq!(merge_fetched(fetched.clone(), &live, Some(2), 500), live);
+    // Another candle can arrive before the refresh finishes. A mark names only
+    // the newest one, but the intervening closed candles must survive too.
+    let older = vec![candle(1, 11.)];
+    assert_eq!(
+        merge_fetched(older, &live, Some(3), 500),
+        vec![candle(1, 11.), live[1].clone(), live[2].clone()]
+    );
+}
+
+#[test]
+fn an_empty_in_flight_snapshot_cannot_delete_socket_history() {
+    let live = vec![candle(1, 10.), candle(2, 25.), candle(3, 30.)];
+    assert_eq!(merge_fetched(vec![], &live, Some(3), 2), live[1..]);
+    assert!(merge_fetched(vec![], &live, None, 2).is_empty());
 }
 
 #[test]
@@ -66,6 +87,23 @@ fn the_merge_keeps_the_newest_candles_up_to_the_limit() {
         merge_fetched(fetched, &[], None, 2),
         vec![candle(2, 2.0), candle(3, 3.0)]
     );
+    // The separate base-bar read can already be in the next bucket.
+    for limit in [0, 1] {
+        let mut fold = LiveFold::default();
+        let merged = fold.merge_fetched(
+            Grid::Utc,
+            five_minutes(),
+            vec![held_bucket()],
+            vec![bar(5 * MINUTE, 103., 4.)],
+            &[],
+            None,
+            limit,
+        );
+        assert_eq!(merged.len(), limit);
+        if limit > 0 {
+            assert_eq!(merged[0].open_time, 5 * MINUTE);
+        }
+    }
 }
 
 #[test]
@@ -302,6 +340,31 @@ fn merge_rest(
         live_open,
         500,
     )
+}
+
+#[test]
+fn a_refresh_cannot_roll_back_a_live_bar_on_a_volume_tie() {
+    for volume in [0.0, 3.0] {
+        let mut fold = LiveFold::default();
+        let snapshot = || vec![bar(0, 90.0, volume), bar(MINUTE, 95.0, volume)];
+        let mut candles = merge_rest(&mut fold, vec![held_bucket()], snapshot(), &[], None);
+        fold_into(&mut fold, &mut candles, bar(MINUTE, 112.0, volume));
+        let mut fetched = snapshot();
+        // A correction to a REST-only minute must still get through.
+        fetched[0].open = 88.0;
+        candles = merge_rest(&mut fold, vec![held_bucket()], fetched, &candles, Some(0));
+        assert_eq!(
+            (candles[0].open, candles[0].high, candles[0].close),
+            (88.0, 114.0, 112.0)
+        );
+        assert_eq!(candles[0].volume, 2.0 * volume);
+
+        // New ticks still advance without volume, and a later request may repair a quiet socket.
+        fold_into(&mut fold, &mut candles, bar(MINUTE, 115.0, volume));
+        assert_eq!(candles[0].close, 115.0);
+        let repaired = merge_rest(&mut fold, vec![held_bucket()], snapshot(), &candles, None);
+        assert_eq!(repaired[0].close, 95.0);
+    }
 }
 
 #[test]
@@ -543,6 +606,32 @@ fn a_seen_price_extends_the_held_candle_and_keeps_its_open_and_volume() {
     assert_eq!(extend(&mut Vec::new(), &seen(minute, 20.0)), None);
 }
 
+#[test]
+fn a_snapshot_and_a_price_tick_must_respect_the_stock_session_too() {
+    let at = |day, hour: i64| days_from_civil(2026, 12, day) * DAY + hour * 60 * MINUTE;
+    let grid = Grid::UsEquities;
+    let target = Timeframe::HOUR_1;
+    let inside = at(14, 20) + 30 * MINUTE;
+    let before = bar(inside, 100., 3.);
+    let after = bar(at(14, 21), 120., 9.);
+    let mut fold = LiveFold::default();
+    let mut candles = fold.merge_fetched(
+        grid,
+        target,
+        vec![],
+        vec![before, after.clone()],
+        &[],
+        None,
+        10,
+    );
+    let last = (candles[0].close, candles[0].volume);
+    let mut daily = vec![bar(at(14, 0), 100., 3.)];
+    let tick = extend_live(grid, Timeframe::DAY_1, &mut daily, &after);
+    let saturday = bar(at(19, 16), 120., 9.);
+    let update = fold.apply(grid, target, Timeframe::MINUTE_1, &mut candles, saturday);
+    assert_eq!((last, tick, update), ((100., 3.), None, None));
+}
+
 /// A price from after the close would move the last regular candle of a long intraday chart: the
 /// session grid counts the hour after the close into the last bucket.
 #[test]
@@ -582,6 +671,21 @@ fn a_price_outside_the_session_leaves_the_last_candle_alone() {
                 "{timeframe:?} at {outside}"
             );
             assert_eq!(candles, vec![held.clone()], "{timeframe:?} at {outside}");
+            for base in [timeframe, Timeframe::MINUTE_1] {
+                let mut fold = LiveFold::default();
+                assert_eq!(
+                    fold.apply(
+                        Grid::UsEquities,
+                        timeframe,
+                        base,
+                        &mut candles,
+                        bar(outside, 120., 5.)
+                    ),
+                    None,
+                    "an off-session {base} candle on {timeframe}"
+                );
+                assert_eq!(candles, vec![held.clone()]);
+            }
         }
         // The last minute of the session still extends it.
         let mut candles = vec![held.clone()];

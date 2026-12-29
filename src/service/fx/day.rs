@@ -14,6 +14,15 @@ pub fn start_of_day(epoch_ms: i64) -> i64 {
     epoch_ms.div_euclid(DAY_MS) * DAY_MS
 }
 
+/// The service and its cache use four-digit years. Check the date before rounding
+/// it to midnight or expanding a history request around it.
+pub(super) fn historical_day(epoch_ms: i64) -> Option<i64> {
+    let day = epoch_ms.div_euclid(DAY_MS);
+    (1..=9999)
+        .contains(&civil_from_days(day).0)
+        .then(|| start_of_day(epoch_ms))
+}
+
 /// The day `day_key` names, as its first millisecond.
 pub(super) fn parse_day(key: &str) -> Option<i64> {
     if key.len() != 10 || !key.is_ascii() {

@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Portfolio cards no longer slow the window down when a portfolio has thousands of transactions.",
+      "de": "Portfolio-Karten bremsen das Fenster nicht mehr aus, wenn ein Portfolio Tausende Transaktionen enthält.",
+      "es": "Las tarjetas de cartera ya no ralentizan la ventana cuando una cartera tiene miles de transacciones.",
+      "hi": "जब पोर्टफ़ोलियो में हज़ारों लेन-देन हों, तब भी पोर्टफ़ोलियो कार्ड अब विंडो को धीमा नहीं करते।",
+      "pl": "Karty portfela nie spowalniają już okna, gdy portfel ma tysiące transakcji.",
+      "ru": "Карточки портфеля больше не замедляют окно, когда в портфеле тысячи сделок.",
+      "zh": "当投资组合包含数千笔交易时，投资组合卡片不再拖慢窗口。",
+      "zh-Hant": "當投資組合包含數千筆交易時，投資組合卡片不再拖慢視窗。"
+    }
+  }
+]
