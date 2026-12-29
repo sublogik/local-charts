@@ -3078,6 +3078,7 @@ dependencies = [
  "local-charts-market",
  "local-charts-market-core",
  "local-charts-pine",
+ "local-charts-raster",
  "metatrader5",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3238,6 +3239,13 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "local-charts-raster"
+version = "0.0.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]

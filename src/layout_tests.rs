@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use proc_macro2::{TokenStream, TokenTree};
 use syn::spanned::Spanned;
@@ -233,9 +234,9 @@ const KNOWN_LAYERING_DEBT: &[(&str, &str)] = &[];
 
 /// The top-level modules a file's non-test code names through `crate::`, including those inside
 /// a `use crate::{a::.., b::..}` group.
-fn crate_imports(source: &str) -> BTreeSet<String> {
+fn crate_imports(source: &str, module: &[String]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
-    let code = production_code(source);
+    let code = production_code(source, module);
     let mut rest = code.as_str();
     while let Some(at) = rest.find("crate::") {
         rest = &rest[at + "crate::".len()..];
@@ -331,7 +332,7 @@ fn no_layer_imports_a_layer_above_it() {
     let mut found_debt = BTreeSet::new();
     for (module, forbidden) in FORBIDDEN_IMPORTS {
         for (file, text) in module_sources(module) {
-            for import in crate_imports(&text) {
+            for import in crate_imports(&text, &module_of(&file)) {
                 // A module's own paths (`crate::format::…` inside `format.rs`) are no dependency.
                 let own = module.split('/').next() == Some(import.as_str());
                 if own || !forbidden.contains(&import.as_str()) {
@@ -370,6 +371,7 @@ struct Import {
 }
 
 /// What reading a file as Rust finds.
+#[derive(Clone)]
 struct Survey {
     /// The characters of its test-only code: an item, field, parameter, match arm, statement or
     /// expression that carries `#[cfg(test)]`, attribute included.
@@ -392,7 +394,19 @@ fn survey_with_tests(source: &str, module: &[String]) -> Survey {
     survey_code(source, module, true)
 }
 
+/// Several tests ask the same of the same files, so each file is read as Rust once for all of them.
 fn survey_code(source: &str, module: &[String], with_tests: bool) -> Survey {
+    type Asked = (String, Vec<String>, bool);
+    type Answer = Arc<OnceLock<Survey>>;
+    static READ: Mutex<BTreeMap<Asked, Answer>> = Mutex::new(BTreeMap::new());
+    let asked = (source.to_owned(), module.to_vec(), with_tests);
+    let answer = Arc::clone(READ.lock().unwrap().entry(asked).or_default());
+    answer
+        .get_or_init(|| read_as_rust(source, module, with_tests))
+        .clone()
+}
+
+fn read_as_rust(source: &str, module: &[String], with_tests: bool) -> Survey {
     let file = syn::parse_file(source).expect("source is Rust");
     let mut lines = vec![0];
     let mut total = 0;
@@ -726,11 +740,11 @@ impl<'ast> Visit<'ast> for Reader {
 /// tests;`, a helper only tests use, a field, a parameter, a match arm or a statement), and with
 /// comment lines left out (doc links name other layers without depending on them). Tests import
 /// fixtures from anywhere; what follows a test item is still production code.
-fn production_code(source: &str) -> String {
+fn production_code(source: &str, module: &[String]) -> String {
     let chars: Vec<char> = source.chars().collect();
     let mut kept = String::new();
     let mut copied = 0;
-    for (from, to) in survey(source, &[]).test_only {
+    for (from, to) in survey(source, module).test_only {
         kept.extend(&chars[copied..from]);
         copied = to;
     }
@@ -1070,6 +1084,8 @@ const MARKET_CRATE_DEPENDENCIES: &[(&str, &[&str])] = &[
             "thiserror",
         ],
     ),
+    // Draws tessellated shapes as pixels: egui's shape and image types, and nothing of a window.
+    ("raster", &["egui"]),
 ];
 
 /// The crates written to run anywhere, a browser included, and what they may not name besides:
@@ -1443,7 +1459,7 @@ fn production_code_leaves_out_only_the_test_items() {
         #[cfg(not(test))]\n\
         fn not_a_test() {}\n\
         fn kept() {}";
-    let code = production_code(source);
+    let code = production_code(source, &[]);
     assert!(code.contains("use a::b;"));
     assert!(
         code.contains("use crate::service::depth::DepthFeed;"),
@@ -1487,7 +1503,9 @@ fn venues_are_built_only_by_the_wiring_and_tests() {
     let mut offenders = Vec::new();
     for module in EVERY_MODULE {
         for (file, text) in module_sources(module) {
-            if file != "service/wiring/mod.rs" && production_code(&text).contains("Venues::new(") {
+            if file != "service/wiring/mod.rs"
+                && production_code(&text, &module_of(&file)).contains("Venues::new(")
+            {
                 offenders.push(file);
             }
         }
@@ -1603,7 +1621,7 @@ fn nothing_outside_the_view_layers_draws() {
     let mut drawing = BTreeSet::new();
     for module in NON_DRAWING_MODULES {
         for (file, text) in module_sources(module) {
-            let code = production_code(&text);
+            let code = production_code(&text, &module_of(&file));
             if !DRAWING_SURFACES
                 .iter()
                 .any(|surface| code.contains(surface))
@@ -1658,7 +1676,7 @@ fn views_start_no_background_work_of_their_own() {
     let mut found = BTreeSet::new();
     for module in VIEW_MODULES {
         for (file, text) in module_sources(module) {
-            let code = production_code(&text);
+            let code = production_code(&text, &module_of(&file));
             if !OWN_THREADS.iter().any(|pattern| code.contains(pattern)) {
                 continue;
             }
@@ -1694,7 +1712,7 @@ fn the_metatrader_terminal_is_only_read() {
     const NEVER: &[&str] = &["order_send", "order_check", ".login(", "launch("];
     for module in EVERY_MODULE {
         for (file, text) in module_sources(module) {
-            let code = production_code(&text);
+            let code = production_code(&text, &module_of(&file));
             if file == ONLY {
                 for call in NEVER {
                     assert!(!code.contains(call), "{ONLY} must not use `{call}`");

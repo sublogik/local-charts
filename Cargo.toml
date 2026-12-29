@@ -3,8 +3,8 @@
 # `default-members` is every one of them, so a plain `cargo build` or `cargo test` at the root covers
 # the whole workspace and not only the app package.
 [workspace]
-members = [".", "crates/market-core", "crates/market", "crates/chart-core", "crates/calendar", "crates/data-core", "crates/data-sqlite", "crates/data", "crates/alert-core", "crates/bars", "crates/pine", "crates/doji"]
-default-members = [".", "crates/market-core", "crates/market", "crates/chart-core", "crates/calendar", "crates/data-core", "crates/data-sqlite", "crates/data", "crates/alert-core", "crates/bars", "crates/pine", "crates/doji"]
+members = [".", "crates/market-core", "crates/market", "crates/chart-core", "crates/calendar", "crates/data-core", "crates/data-sqlite", "crates/data", "crates/alert-core", "crates/bars", "crates/pine", "crates/doji", "crates/raster"]
+default-members = [".", "crates/market-core", "crates/market", "crates/chart-core", "crates/calendar", "crates/data-core", "crates/data-sqlite", "crates/data", "crates/alert-core", "crates/bars", "crates/pine", "crates/doji", "crates/raster"]
 
 [workspace.package]
 edition = "2024"
@@ -41,6 +41,9 @@ local-charts-bars = { path = "crates/bars", version = "0.0.0" }
 local-charts-pine = { path = "crates/pine", version = "0.0.0" }
 # The assistant Doji: conversation, tool loop and the Claude Code stream (docs/doji.md).
 local-charts-doji = { path = "crates/doji", version = "0.0.0" }
+# Draws a tessellated scene on the CPU, for chart pictures (docs/snapshots.md).
+local-charts-raster = { path = "crates/raster", version = "0.0.0" }
+egui = { version = "0.37.0", default-features = false }
 # Custom data sources: what a user's own series is and how it is read (docs/custom-data.md).
 local-charts-data = { path = "crates/data", version = "0.0.0" }
 local-charts-data-core = { path = "crates/data-core", version = "0.0.0" }
@@ -113,7 +116,7 @@ eframe = { package = "degenview-eframe", version = "=0.37.5", default-features =
 # Only for two features eframe does not forward; used through `eframe::egui`. The emoji fonts egui
 # moved behind a feature in 0.37 (signposts and market names need them), and `experimental`, which
 # only makes the widget theme API public (`ui::theme::text_fields`).
-egui = { version = "0.37.0", default-features = false, features = [
+egui = { workspace = true, features = [
     "experimental",
     "monochrome_emoji_fonts",
 ] }
@@ -212,6 +215,7 @@ local-charts-alert-core.workspace = true
 local-charts-bars.workspace = true
 local-charts-pine.workspace = true
 local-charts-doji.workspace = true
+local-charts-raster.workspace = true
 # Dividends, splits and company filings, in their own repository (degenview/fundamentals) and
 # published to crates.io. Its own HTTP client is off: requests go through `service::net`, which
 # follows the proxy setting.
@@ -317,6 +321,15 @@ debug = false
 # Dependencies are compiled once and cached, so optimising them is nearly free, and the unit tests
 # spend most of their time inside egui/epaint layout and the image codecs. At opt-level 0 a single
 # "draws at every size" test took 30-70 s.
+opt-level = 2
+
+# Every pixel of every picture test goes through this one: optimised it is about 20 times faster, and
+# it is small and rarely edited.
+[profile.dev.package.local-charts-raster]
+opt-level = 3
+
+# Its tests run whole scripts over long histories: 41 s unoptimised, 14 s at 2, and an edit builds as fast.
+[profile.dev.package.local-charts-pine]
 opt-level = 2
 
 [profile.release]

@@ -1,0 +1,19 @@
+[package]
+name = "local-charts-raster"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "Turns what egui tessellated into pixels on the CPU, for chart pictures"
+license.workspace = true
+publish = false
+
+# Shapes in, pixels out: no window, no GPU, no files and no clock.
+[dependencies]
+egui.workspace = true
+
+# Its tests draw text.
+[dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lib]
+doctest = false

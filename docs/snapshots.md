@@ -72,7 +72,7 @@ click / shortcut ─► ChartWorkspace::begin_snapshot(chart_id, action)        
   20-bar minimum. `ui/chart/snapshot_scene.rs` is the one scratch-context scene builder
   (`render`); a caller adds a logo or an icon by putting it, decoded, in the `images` it passes
   and reading it back with `asset_host::lookup`.
-- **Rasterizer.** `service/snapshot/raster.rs` draws egui's tessellated meshes on the CPU the way
+- **Rasterizer.** `crates/raster`, called through `service/snapshot/raster.rs`, draws egui's tessellated meshes on the CPU the way
   the wgpu shader does (gamma-space premultiplied blending, bilinear/nearest texture sampling,
   top-left fill rule, 8-bit rounding per draw). No window, GPU or readback is involved, so it works
   anywhere, at any scale, in tests. Text and lines are laid out at the image's scale: 2× is drawn
