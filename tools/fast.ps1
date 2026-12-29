@@ -84,10 +84,10 @@ function Get-Listed($Program) {
 function Start-Tests($Program, [string[]] $Arguments, [int] $AtOnce) {
     $script:run++
     $log = Join-Path $logs "$run-$($Program.Target)"
-    $env:CARGO_MANIFEST_DIR = $Program.Folder
-    $env:CARGO_PKG_NAME = $Program.Package
-    $env:CARGO_PKG_VERSION = $Program.Version
-    $process = Start-Process -FilePath $Program.Exe -WorkingDirectory $Program.Folder -NoNewWindow -PassThru `
+    # What cargo gives a test. Only here: cargo builds `ring` and all that uses it again when it finds
+    # these in its own environment.
+    $own = @{ CARGO_MANIFEST_DIR = $Program.Folder; CARGO_PKG_NAME = $Program.Package; CARGO_PKG_VERSION = $Program.Version }
+    $process = Start-Process -FilePath $Program.Exe -WorkingDirectory $Program.Folder -NoNewWindow -PassThru -Environment $own `
         -ArgumentList (@($Arguments) + "--test-threads=$AtOnce" | Where-Object { $_ }) `
         -RedirectStandardOutput "$log.log" -RedirectStandardError "$log.err"
     # Without a handle of its own the exit code is lost once the process is gone.
@@ -173,7 +173,7 @@ function Limit-Cache {
 }
 
 $kept = @{}
-foreach ($key in 'DEGENVIEW_BUILD_ID', 'LOCAL_CHARTS_TEST_REAL_GATEWAY', 'CARGO_MANIFEST_DIR', 'CARGO_PKG_NAME', 'CARGO_PKG_VERSION') {
+foreach ($key in 'DEGENVIEW_BUILD_ID', 'LOCAL_CHARTS_TEST_REAL_GATEWAY') {
     $kept[$key] = [Environment]::GetEnvironmentVariable($key)
 }
 $self = [Diagnostics.Process]::GetCurrentProcess()
@@ -235,7 +235,7 @@ try {
         $changed = if ($commit -ne (Invoke-Git rev-parse HEAD)) { 'the commit' }
             elseif ($files -cne (Get-FileState) -or $dirty -ne (@(Get-Changes).Count -gt 0)) { 'the files' }
             elseif ($rebuilt -or (Compare-Object @($programs.Exe) @($still.Exe))) { 'the programs' }
-        if ($changed) { "NO PROOF: $changed changed meanwhile."; exit 1 }
+        if ($changed) { "NO PROOF: $changed changed meanwhile. $(@($rebuilt | Select-Object -First 5) -join ' ')".Trim(); exit 1 }
         $summary = '{0} tests of {1} packages passed, {2} ignored, on commit {3}: build {4:n0} s, tests {5:n0} s.' -f `
             $counts.Passed, @($workspace.packages).Count, $counts.Ignored, $commit.Substring(0, 9), $built, ($seconds - $built)
         if ($dirty) { "$summary NO PROOF for a release: there are uncommitted changes."; exit 2 }
