@@ -1,6 +1,166 @@
 {
   "versions": [
     {
+      "version": "1.10.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Double-click an indicator on the chart, such as a moving average or the volume profile, to open its settings, and apply your changes to this chart, some charts or all of them. Right-click it for more actions, such as hiding it, removing it or adding it to other charts.",
+            "de": "Ein Doppelklick auf einen Indikator im Chart, etwa einen gleitenden Durchschnitt oder das Volumenprofil, öffnet seine Einstellungen. Änderungen lassen sich auf diesen Chart, einige oder alle Charts anwenden. Ein Rechtsklick bietet weitere Aktionen, etwa Ausblenden, Entfernen oder Hinzufügen zu anderen Charts.",
+            "es": "Haz doble clic en un indicador del gráfico, como una media móvil o el perfil de volumen, para abrir sus ajustes y aplica los cambios a este gráfico, a algunos o a todos. Haz clic derecho para ver más acciones, como ocultarlo, eliminarlo o añadirlo a otros gráficos.",
+            "hi": "चार्ट पर किसी इंडिकेटर, जैसे मूविंग एवरेज या वॉल्यूम प्रोफ़ाइल, पर डबल-क्लिक करके उसकी सेटिंग खोलें और बदलाव इस चार्ट, कुछ चार्ट या सभी चार्ट पर लागू करें। छिपाने, हटाने या दूसरे चार्ट में जोड़ने जैसे और विकल्पों के लिए उस पर राइट-क्लिक करें।",
+            "pl": "Kliknij dwukrotnie wskaźnik na wykresie, na przykład średnią kroczącą lub profil wolumenu, aby otworzyć jego ustawienia i zastosować zmiany na tym wykresie, na wybranych lub na wszystkich. Kliknij go prawym przyciskiem, aby zobaczyć więcej działań, takich jak ukrycie, usunięcie lub dodanie do innych wykresów.",
+            "ru": "Дважды щёлкните индикатор на графике, например скользящую среднюю или профиль объёма, чтобы открыть его настройки и применить изменения к этому графику, к нескольким или ко всем. Щёлкните его правой кнопкой, чтобы скрыть, удалить его или добавить на другие графики.",
+            "zh": "双击图表上的指标（例如均线或成交量分布图）即可打开其设置，并将更改应用到此图表、部分图表或所有图表。右键单击指标可进行更多操作，例如隐藏、移除或添加到其他图表。",
+            "zh-Hant": "按兩下圖表上的指標（例如均線或成交量分布圖）即可開啟其設定，並將變更套用到此圖表、部分圖表或所有圖表。在指標上按右鍵可執行更多操作，例如隱藏、移除或新增到其他圖表。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Scripts on intraday charts now show the right open, high, low and volume of the current week, month, quarter or year when it began before the chart's first candle. They counted only the candles on the chart. In a bar replay, only the open is known until the period ends.",
+            "de": "Skripte auf Intraday-Charts zeigen Eröffnung, Hoch, Tief und Volumen der laufenden Woche, des Monats, Quartals oder Jahres jetzt richtig an, wenn der Zeitraum vor der ersten Kerze des Charts begann. Bisher zählten nur die Kerzen im Chart. In einer Wiedergabe ist bis zum Ende des Zeitraums nur die Eröffnung bekannt.",
+            "es": "Los scripts en gráficos intradía muestran ahora correctamente la apertura, el máximo, el mínimo y el volumen de la semana, el mes, el trimestre o el año en curso cuando empezó antes de la primera vela del gráfico. Antes solo contaban las velas del gráfico. En una reproducción, solo se conoce la apertura hasta que termina el período.",
+            "hi": "इंट्राडे चार्ट पर स्क्रिप्ट अब मौजूदा सप्ताह, महीने, तिमाही या साल का ओपन, हाई, लो और वॉल्यूम सही दिखाती हैं, जब वह अवधि चार्ट की पहली कैंडल से पहले शुरू हुई हो। पहले केवल चार्ट की कैंडल गिनी जाती थीं। रीप्ले में अवधि खत्म होने तक केवल ओपन पता होता है।",
+            "pl": "Skrypty na wykresach śróddziennych pokazują teraz prawidłowe otwarcie, maksimum, minimum i wolumen bieżącego tygodnia, miesiąca, kwartału lub roku, gdy okres zaczął się przed pierwszą świecą wykresu. Wcześniej liczyły tylko świece na wykresie. W odtwarzaniu do końca okresu znane jest tylko otwarcie.",
+            "ru": "Скрипты на внутридневных графиках теперь правильно показывают открытие, максимум, минимум и объём текущей недели, месяца, квартала или года, если период начался раньше первой свечи графика. Раньше учитывались только свечи на графике. При воспроизведении до конца периода известно только открытие.",
+            "zh": "当本周、本月、本季度或本年早于图表第一根K线开始时，日内图表上的脚本现在会显示正确的开盘价、最高价、最低价和成交量。此前只计算图表上的K线。在回放中，周期结束前只知道开盘价。",
+            "zh-Hant": "當本週、本月、本季或本年早於圖表第一根K 線開始時，日內圖表上的腳本現在會顯示正確的開盤價、最高價、最低價和成交量。先前只計算圖表上的K 線。在重播中，週期結束前只知道開盤價。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "The stock screener can sit at the right of your charts, beside them or over them, or have its own tab or window. A running scan, the filters and the results stay with it when you move it.",
+            "de": "Der Aktien-Screener kann rechts neben oder über deinen Charts angezeigt werden oder einen eigenen Tab oder ein eigenes Fenster bekommen. Ein laufender Scan, die Filter und die Ergebnisse bleiben beim Verschieben erhalten.",
+            "es": "El filtro de acciones puede mostrarse a la derecha, junto a tus gráficos o sobre ellos, o tener su propia pestaña o ventana. La búsqueda en curso, los filtros y los resultados se conservan al moverlo.",
+            "hi": "शेयर स्क्रीनर आपके चार्ट के दाईं ओर, उनके बगल में या ऊपर रह सकता है, या उसका अपना टैब या विंडो हो सकती है। उसे ले जाने पर चल रहा स्कैन, फ़िल्टर और नतीजे बने रहते हैं।",
+            "pl": "Skaner akcji może znajdować się po prawej stronie, obok wykresów lub nad nimi, albo mieć własną kartę lub okno. Trwające skanowanie, filtry i wyniki zostają zachowane po przeniesieniu.",
+            "ru": "Скринер акций может располагаться справа, рядом с графиками или поверх них, либо в собственной вкладке или окне. При перемещении текущее сканирование, фильтры и результаты сохраняются.",
+            "zh": "股票筛选器可以停靠在右侧，显示在图表旁边或覆盖在图表上方，也可以使用独立的标签页或窗口。移动时，正在进行的扫描、筛选条件和结果都会保留。",
+            "zh-Hant": "股票篩選器可以停靠在右側，顯示在圖表旁邊或覆蓋在圖表上方，也可以使用獨立的分頁或視窗。移動時，進行中的掃描、篩選條件和結果都會保留。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Daily, weekly and monthly candles of US stocks on Interactive Brokers can include pre-market and after-hours trading. Turn it on with the RTH button on the chart. It is off by default and saved with each chart.",
+            "de": "Tages-, Wochen- und Monatskerzen von US-Aktien bei Interactive Brokers können den vor- und nachbörslichen Handel enthalten. Einschalten lässt es sich über die Schaltfläche RTH im Chart. Standardmäßig ist es aus und wird mit jedem Chart gespeichert.",
+            "es": "Las velas diarias, semanales y mensuales de acciones de EE. UU. en Interactive Brokers pueden incluir la negociación previa a la apertura y posterior al cierre. Se activa con el botón RTH del gráfico. Está desactivado de forma predeterminada y se guarda con cada gráfico.",
+            "hi": "Interactive Brokers पर अमेरिकी शेयरों की दैनिक, साप्ताहिक और मासिक कैंडल में बाज़ार खुलने से पहले और बंद होने के बाद के सौदे शामिल किए जा सकते हैं। इसे चार्ट के RTH बटन से चालू करें। यह डिफ़ॉल्ट रूप से बंद है और हर चार्ट के साथ सहेजा जाता है।",
+            "pl": "Świece dzienne, tygodniowe i miesięczne akcji z USA w Interactive Brokers mogą obejmować handel przed otwarciem i po zamknięciu. Włącza się to przyciskiem RTH na wykresie. Domyślnie jest wyłączone i zapisuje się z każdym wykresem.",
+            "ru": "Дневные, недельные и месячные свечи акций США в Interactive Brokers могут включать торги до открытия и после закрытия. Это включается кнопкой RTH на графике. По умолчанию выключено и сохраняется для каждого графика.",
+            "zh": "Interactive Brokers 美股的日线、周线和月线现在可以包含盘前和盘后交易。通过图表上的 RTH 按钮开启。默认关闭，并随每张图表保存。",
+            "zh-Hant": "Interactive Brokers 美股的日線、週線和月線現在可以包含盤前和盤後交易。透過圖表上的 RTH 按鈕開啟。預設關閉，並隨每張圖表儲存。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Script alerts set to once per bar no longer arrive twice for the same bar.",
+            "de": "Skriptalarme, die einmal pro Balken auslösen sollen, kommen für denselben Balken nicht mehr doppelt.",
+            "es": "Las alertas de scripts configuradas para una vez por barra ya no llegan dos veces en la misma barra.",
+            "hi": "हर बार पर एक बार के लिए सेट स्क्रिप्ट अलर्ट अब एक ही बार पर दो बार नहीं आते।",
+            "pl": "Alerty skryptów ustawione na raz na słupek nie przychodzą już dwa razy dla tego samego słupka.",
+            "ru": "Оповещения скриптов с частотой один раз за бар больше не приходят дважды на одном и том же баре.",
+            "zh": "设置为每根K线一次的脚本警报不再在同一根K线上触发两次。",
+            "zh-Hant": "設定為每根K 線一次的腳本警報不再於同一根K 線觸發兩次。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Local Charts uses less memory, most of all with several charts and studies open.",
+            "de": "Local Charts braucht weniger Arbeitsspeicher, vor allem mit mehreren offenen Charts und Indikatoren.",
+            "es": "Local Charts usa menos memoria, sobre todo con varios gráficos e indicadores abiertos.",
+            "hi": "Local Charts अब कम मेमोरी लेता है, खासकर जब कई चार्ट और इंडिकेटर खुले हों।",
+            "pl": "Local Charts zużywa mniej pamięci, zwłaszcza przy wielu otwartych wykresach i wskaźnikach.",
+            "ru": "Local Charts занимает меньше памяти, особенно когда открыто несколько графиков и индикаторов.",
+            "zh": "Local Charts 占用的内存更少，同时打开多个图表和指标时最明显。",
+            "zh-Hant": "Local Charts 占用的記憶體更少，同時開啟多個圖表和指標時最明顯。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "In a bar replay on an extended-hours or 24-hour chart, scripts that look ahead no longer read prices of the same stock from after the replay's position.",
+            "de": "Bei einer Wiedergabe auf einem Chart mit erweiterten Handelszeiten oder 24-Stunden-Handel lesen vorausschauende Skripte keine Kurse derselben Aktie mehr, die nach der Position der Wiedergabe liegen.",
+            "es": "En una reproducción sobre un gráfico de horario extendido o de 24 horas, los scripts que miran hacia adelante ya no leen precios de la misma acción posteriores a la posición de la reproducción.",
+            "hi": "विस्तारित समय या 24 घंटे वाले चार्ट के रीप्ले में, आगे देखने वाली स्क्रिप्ट अब उसी शेयर की वे कीमतें नहीं पढ़तीं जो रीप्ले की स्थिति के बाद की हैं।",
+            "pl": "Podczas odtwarzania na wykresie z rozszerzonymi godzinami lub handlem 24-godzinnym skrypty wybiegające w przód nie odczytują już cen tej samej akcji późniejszych niż pozycja odtwarzania.",
+            "ru": "При воспроизведении на графике с расширенными часами или круглосуточной торговлей скрипты, заглядывающие вперёд, больше не читают цены той же акции после текущей позиции воспроизведения.",
+            "zh": "在延长时段或24小时图表的回放中，使用前视的脚本不再读取同一股票在回放位置之后的价格。",
+            "zh-Hant": "在延長時段或24小時圖表的重播中，使用前視的腳本不再讀取同一股票在重播位置之後的價格。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "In its own tab, the screener lets you choose which chart tab its results open in. There, one click selects a result, and a double-click or Enter opens it.",
+            "de": "In einem eigenen Tab lässt sich beim Screener wählen, in welchem Chart-Tab die Ergebnisse geöffnet werden. Dort wählt ein Klick ein Ergebnis aus, ein Doppelklick oder die Eingabetaste öffnet es.",
+            "es": "En su propia pestaña, el filtro de acciones permite elegir en qué pestaña de gráfico se abren los resultados. Allí, un clic selecciona un resultado y un doble clic o Intro lo abre.",
+            "hi": "अपने अलग टैब में स्क्रीनर आपको चुनने देता है कि नतीजे किस चार्ट टैब में खुलें। वहाँ एक क्लिक से नतीजा चुना जाता है और डबल-क्लिक या Enter से खुलता है।",
+            "pl": "Na osobnej karcie skanera można wybrać kartę wykresu, na której otwierają się wyniki. Jedno kliknięcie zaznacza tam wynik, a dwukrotne kliknięcie lub Enter go otwiera.",
+            "ru": "В отдельной вкладке скринера можно выбрать, в какой вкладке графика открываются результаты. Один щелчок там выделяет результат, а двойной щелчок или Enter открывает его.",
+            "zh": "在独立标签页中，可以选择筛选结果在哪个图表标签页中打开。在那里，单击选中结果，双击或按 Enter 打开。",
+            "zh-Hant": "在獨立分頁中，可以選擇篩選結果在哪個圖表分頁中開啟。在那裡，按一下可選取結果，按兩下或按 Enter 可開啟。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Monthly candles from Twelve Data now close on the last day of the month. Alerts and scripts could take a month as finished a day early, or February two days late.",
+            "de": "Monatskerzen von Twelve Data schließen jetzt am letzten Tag des Monats. Alarme und Skripte konnten einen Monat einen Tag zu früh als beendet ansehen, den Februar bis zu zwei Tage zu spät.",
+            "es": "Las velas mensuales de Twelve Data ahora cierran el último día del mes. Las alertas y los scripts podían dar un mes por terminado un día antes, o febrero hasta dos días después.",
+            "hi": "Twelve Data की मासिक कैंडल अब महीने के आख़िरी दिन बंद होती हैं। पहले अलर्ट और स्क्रिप्ट किसी महीने को एक दिन पहले, या फ़रवरी को दो दिन तक देर से पूरा मान सकते थे।",
+            "pl": "Świece miesięczne z Twelve Data zamykają się teraz ostatniego dnia miesiąca. Alerty i skrypty mogły uznać miesiąc za zakończony dzień za wcześnie, a luty do dwóch dni za późno.",
+            "ru": "Месячные свечи Twelve Data теперь закрываются в последний день месяца. Оповещения и скрипты могли считать месяц завершённым на день раньше, а февраль — до двух дней позже.",
+            "zh": "Twelve Data 的月线现在在当月最后一天收盘。此前，提醒和脚本可能提前一天将某个月视为已结束，或将二月最多推迟两天。",
+            "zh-Hant": "Twelve Data 的月線現在於當月最後一天收盤。先前，提醒和腳本可能提前一天將某個月視為已結束，或將二月最多延後兩天。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 4,
+          "text": {
+            "en": "Charts no longer show the Local Charts icon and name in the bottom left corner. To bring them back on every chart, open Settings ▸ Appearance.",
+            "de": "Charts zeigen das Symbol und den Namen Local Charts unten links nicht mehr an. Unter Einstellungen ▸ Erscheinungsbild lassen sie sich auf allen Charts wieder einblenden.",
+            "es": "Los gráficos ya no muestran el icono y el nombre Local Charts en la esquina inferior izquierda. Para volver a verlos en todos los gráficos, abre Ajustes ▸ Apariencia.",
+            "hi": "चार्ट के निचले बाएँ कोने में अब Local Charts का आइकन और नाम नहीं दिखता। इन्हें सभी चार्ट पर फिर से दिखाने के लिए सेटिंग ▸ दिखावट खोलें।",
+            "pl": "Wykresy nie pokazują już ikony i nazwy Local Charts w lewym dolnym rogu. Aby przywrócić je na wszystkich wykresach, otwórz Ustawienia ▸ Wygląd.",
+            "ru": "На графиках больше нет значка и названия Local Charts в левом нижнем углу. Вернуть их на все графики можно в Настройки ▸ Вид.",
+            "zh": "图表左下角不再显示 Local Charts 图标和名称。如需在所有图表上重新显示，请打开“设置 ▸ 外观”。",
+            "zh-Hant": "圖表左下角不再顯示 Local Charts 圖示和名稱。如需在所有圖表上重新顯示，請開啟「設定 ▸ 外觀」。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "In a replay of a monthly chart that ends in February, scripts no longer see prices from the first days of March. Volume footprints on a monthly chart now count exactly the trades of their month.",
+            "de": "Endet das Replay eines Monatscharts im Februar, sehen Skripte keine Kurse der ersten Märztage mehr. Volumen-Footprints auf einem Monatschart zählen jetzt genau die Trades ihres Monats.",
+            "es": "En la repetición de un gráfico mensual que termina en febrero, los scripts ya no ven precios de los primeros días de marzo. Las huellas de volumen de un gráfico mensual ahora cuentan exactamente las operaciones de su mes.",
+            "hi": "फ़रवरी पर रुके मासिक चार्ट के रीप्ले में स्क्रिप्ट को अब मार्च के शुरुआती दिनों की कीमतें नहीं दिखतीं। मासिक चार्ट पर वॉल्यूम फ़ुटप्रिंट अब ठीक अपने महीने के सौदे ही गिनते हैं।",
+            "pl": "W odtwarzaniu wykresu miesięcznego kończącym się w lutym skrypty nie widzą już cen z pierwszych dni marca. Footprinty wolumenu na wykresie miesięcznym liczą teraz dokładnie transakcje ze swojego miesiąca.",
+            "ru": "При воспроизведении месячного графика, остановленном на феврале, скрипты больше не видят цены первых дней марта. Футпринты объёма на месячном графике теперь учитывают ровно сделки своего месяца.",
+            "zh": "回放停在二月的月线图时，脚本不再读取三月头几天的价格。月线图上的成交量足迹现在只统计当月的全部成交。",
+            "zh-Hant": "重播停在二月的月線圖時，腳本不再讀取三月頭幾天的價格。月線圖上的成交量足跡現在只統計當月的全部成交。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.9.1",
       "date": "2026-12-28",
       "changes": [

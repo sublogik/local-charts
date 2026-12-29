@@ -4,6 +4,25 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.0 (2026-12-28)
+
+### New
+
+- Double-click an indicator on the chart, such as a moving average or the volume profile, to open its settings, and apply your changes to this chart, some charts or all of them. Right-click it for more actions, such as hiding it, removing it or adding it to other charts.
+- The stock screener can sit at the right of your charts, beside them or over them, or have its own tab or window. A running scan, the filters and the results stay with it when you move it.
+- Daily, weekly and monthly candles of US stocks on Interactive Brokers can include pre-market and after-hours trading. Turn it on with the RTH button on the chart. It is off by default and saved with each chart.
+- Local Charts uses less memory, most of all with several charts and studies open.
+- In its own tab, the screener lets you choose which chart tab its results open in. There, one click selects a result, and a double-click or Enter opens it.
+- Charts no longer show the Local Charts icon and name in the bottom left corner. To bring them back on every chart, open Settings ▸ Appearance.
+
+### Fixed
+
+- Scripts on intraday charts now show the right open, high, low and volume of the current week, month, quarter or year when it began before the chart's first candle. They counted only the candles on the chart. In a bar replay, only the open is known until the period ends.
+- Script alerts set to once per bar no longer arrive twice for the same bar.
+- In a bar replay on an extended-hours or 24-hour chart, scripts that look ahead no longer read prices of the same stock from after the replay's position.
+- Monthly candles from Twelve Data now close on the last day of the month. Alerts and scripts could take a month as finished a day early, or February two days late.
+- In a replay of a monthly chart that ends in February, scripts no longer see prices from the first days of March. Volume footprints on a monthly chart now count exactly the trades of their month.
+
 ## 1.9.1 (2026-12-28)
 
 ### New
