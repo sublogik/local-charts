@@ -7,9 +7,9 @@ use crate::model::indicators::{VisibleProfile, profile::LevelLine};
 mod library;
 use crate::model::indicators::native::NativeStyle;
 use crate::model::{
-    BuiltIn, EMA_PERIODS, IndicatorConfig, VOLUME_FOLLOW_ALPHA, Visibility, VisibilityRow,
+    BuiltIn, EMA_LENGTHS, IndicatorConfig, VOLUME_FOLLOW_ALPHA, Visibility, VisibilityRow,
 };
-use crate::ui::chart::{canvas, scope::Selection, settings::style::number_field_sized};
+use crate::ui::chart::{canvas, scope::strip::Strip, settings::style::number_field_sized};
 use crate::ui::icons::{self, Icon};
 use crate::ui::kit::{self, size};
 use crate::ui::theme;
@@ -21,7 +21,6 @@ pub(crate) enum ProfilePage {
     Inputs,
     Style,
     Visibility,
-    Charts,
     Presets,
 }
 
@@ -31,7 +30,11 @@ pub(crate) struct ProfilePanel {
     pub candles: ([u8; 3], [u8; 3]),
     pub page: ProfilePage,
     pub docked: bool,
-    pub copy_all: bool,
+    /// How far the title has dragged the window from what opened it, and a drag of this frame.
+    offset: egui::Vec2,
+    drag: egui::Vec2,
+    /// What the strip took of the page in the frame before.
+    strip_height: f32,
 }
 
 const ROW: f32 = 30.;
@@ -364,7 +367,7 @@ fn controls(ui: &mut Ui, id: Id, page: ProfilePage, p: &mut VisibleProfile) {
         ProfilePage::Inputs => inputs(ui, id, p),
         ProfilePage::Style => style(ui, id, p),
         ProfilePage::Visibility => visibility(ui, p),
-        ProfilePage::Charts | ProfilePage::Presets => {}
+        ProfilePage::Presets => {}
     }
 }
 
@@ -388,19 +391,13 @@ pub fn profile_controls(ui: &mut Ui, profile: &mut VisibleProfile) {
 
 /// Compact underline tabs stay the same height as the content changes. At very
 /// small widths or for long translations the same choices fit a single menu.
-fn tabs(ui: &mut Ui, selected: ProfilePage, targets: &Selection, kind: BuiltIn) -> ProfilePage {
+fn tabs(ui: &mut Ui, selected: ProfilePage, kind: BuiltIn) -> ProfilePage {
     let mut items: Vec<_> = pages()
         .into_iter()
         .map(|p| (p.value, p.title.to_owned()))
         .collect();
     if kind != BuiltIn::Vrvp {
         items.truncate(1);
-    }
-    if targets.choices().len() > 1 {
-        items.push((
-            ProfilePage::Charts,
-            tr!("Charts ({count})", count = targets.len()),
-        ));
     }
     if items.len() == 1 {
         return selected;
@@ -441,9 +438,6 @@ fn tabs(ui: &mut Ui, selected: ProfilePage, targets: &Selection, kind: BuiltIn) 
         Stroke::new(1., theme::separator()),
     );
     for ((p, title), galley) in items.into_iter().zip(galleys) {
-        if p == ProfilePage::Charts {
-            x = rect.right() - galley.size().x;
-        }
         let cell = egui::Rect::from_min_size(
             egui::pos2(x, rect.top()),
             vec2(galley.size().x, rect.height()),
@@ -491,14 +485,17 @@ fn native_inputs(
     ui.spacing_mut().item_spacing.y = 2.;
     match kind {
         BuiltIn::Ema => {
-            let periods = EMA_PERIODS.map(|n| n.to_string());
             row(ui, tr!("Length"), 120., |ui| {
-                let index = EMA_PERIODS
-                    .iter()
-                    .position(|n| *n == settings.ema_period)
-                    .unwrap_or(1);
-                if let Some(i) = kit::menu_picker(ui, 120., &periods, index, true) {
-                    settings.ema_period = EMA_PERIODS[i];
+                if let Some(n) = number_field_sized(
+                    ui,
+                    id.with("length"),
+                    settings.ema_period as f64,
+                    1.,
+                    *EMA_LENGTHS.start() as f64..=*EMA_LENGTHS.end() as f64,
+                    0,
+                    78.,
+                ) {
+                    settings.ema_period = n.round() as usize;
                 }
             });
         }
@@ -579,47 +576,98 @@ impl ProfilePanel {
             candles,
             library: library::Library::new(book),
             page: Default::default(),
-            copy_all: false,
             docked: false,
+            offset: egui::Vec2::ZERO,
+            drag: egui::Vec2::ZERO,
+            strip_height: 0.,
         }
     }
-    pub(crate) fn sheet(
+    /// Whether anything was changed since it opened, here or in the presets.
+    pub(crate) fn edited(&self, draft: &IndicatorConfig) -> bool {
+        self.restyled(draft) || self.library.pending().is_some()
+    }
+
+    fn restyled(&self, draft: &IndicatorConfig) -> bool {
+        NativeStyle::of(self.original.kind(), draft) != self.original
+    }
+
+    /// Takes in a change made to the chart while this is up (its menu, an undo, MCP): what was not
+    /// edited here follows it, so that Apply does not write the old values back.
+    pub(crate) fn follow(&mut self, draft: &mut IndicatorConfig, now: &IndicatorConfig) {
+        let kind = self.original.kind();
+        let edited = NativeStyle::of(kind, draft);
+        *draft = *now;
+        edited.apply(draft, Some(self.original));
+        self.original = NativeStyle::of(kind, now);
+    }
+
+    pub(crate) fn forget_edits(&mut self, draft: &mut IndicatorConfig) {
+        self.original.apply(draft, None);
+        self.library = library::Library::new(Ok(Default::default()));
+    }
+
+    /// The settings in a window of their own beside `anchor`, over the charts so that the edits
+    /// can be seen on them. The title drags it. Returns whether to apply once it is finished.
+    pub(crate) fn popover(
         &mut self,
         ctx: &egui::Context,
         id: Id,
+        anchor: Option<egui::Rect>,
         p: &mut IndicatorConfig,
-        targets: &mut Selection,
+        strip: &mut Strip,
     ) -> Option<bool> {
-        let size = ctx.content_rect().size();
-        let width = 410.0_f32.min(size.x - 18.).max(230.);
-        let room = (size.y - 24.).clamp(212., 736.);
-        let typing = kit::focus::was_typing(ctx, id);
-        let popup = egui::Popup::is_any_open(ctx) || kit::popover::is_open(ctx);
-        let (answer, escaped) = kit::sheet::show_escapable(ctx, id, width, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin::symmetric(
-                    if width < 340. { 14 } else { 20 },
-                    14,
-                ))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    self.body(ui, id, room - 28., p, targets)
-                })
-                .inner
+        let window = ctx.content_rect();
+        let width = 410.0_f32.min(window.width() - 18.).max(230.);
+        let padding = if width < 340. { 14 } else { 18 };
+        let room = kit::popover::max_height(window.height()).clamp(212., 736.);
+        let room = room - 2. * f32::from(padding);
+        let anchor = anchor.unwrap_or_else(|| {
+            let top = window.center().y - window.height() * 0.3;
+            egui::Rect::from_center_size(egui::pos2(window.center().x, top), egui::Vec2::ZERO)
         });
-        if escaped {
+        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let wanted = self.offset + std::mem::take(&mut self.drag);
+        let mut answer = None;
+        // A press on the chart to look at it must not throw the edits away, nor what is still
+        // being typed, which only becomes one as the field lets go.
+        let keep = self.edited(p) || strip.is_choosing() || ctx.text_edit_focused();
+        let (dismissed, offset) = kit::popover::show_moved(
+            ctx,
+            id,
+            anchor,
+            kit::popover::Placement::Centered,
+            width,
+            padding,
+            true,
+            wanted,
+            keep,
+            |ui| answer = self.body(ui, id, room, p, strip),
+        );
+        self.offset = offset;
+        if dismissed {
+            if escape && strip.leave_chooser() {
+                return None;
+            }
             return Some(false);
         }
-        if !typing
+        if answer.is_none()
             && !self.library.editing()
             && self.page != ProfilePage::Presets
-            && !popup
-            && !targets.is_empty()
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+            && !strip.is_choosing()
+            && self.can_apply(p, strip)
+            && kit::focus::return_applies(ctx, id)
         {
             return Some(true);
         }
         answer
+    }
+
+    fn can_apply(&self, draft: &IndicatorConfig, strip: &Strip) -> bool {
+        let restyled = self.restyled(draft);
+        // Not on its own chart yet: applying puts it there.
+        let new = !self.original.kind().applied(draft);
+        !self.library.editing()
+            && (strip.can_apply(restyled || new, restyled) || self.library.pending().is_some())
     }
 
     pub(crate) fn body(
@@ -628,26 +676,38 @@ impl ProfilePanel {
         id: Id,
         height: f32,
         p: &mut IndicatorConfig,
-        targets: &mut Selection,
+        strip: &mut Strip,
     ) -> Option<bool> {
         let mut outcome = None;
         let kind = self.original.kind();
-        ui.spacing_mut().item_spacing.y = 0.;
+        let body_top = ui.cursor().top();
+        ui.spacing_mut().item_spacing = vec2(8., 0.);
+        if !self.docked {
+            let title = egui::Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 26.));
+            let grab = ui
+                .interact(title, id.with("title"), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::Grab);
+            if grab.dragged() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                self.drag += grab.drag_delta();
+            }
+        }
         ui.horizontal(|ui| {
-            ui.label(kit::text(
-                if kind == BuiltIn::Vrvp {
-                    "VRVP"
-                } else {
-                    kind.display_title()
-                },
-                17.,
-                kit::SEMIBOLD,
-                theme::text_primary(),
-            ))
+            ui.add(
+                egui::Label::new(kit::text(
+                    if kind == BuiltIn::Vrvp {
+                        "VRVP"
+                    } else {
+                        kind.display_title()
+                    },
+                    17.,
+                    kit::SEMIBOLD,
+                    theme::text_primary(),
+                ))
+                .selectable(false),
+            )
             .on_hover_text(kind.display_title());
-            if let Some(source) = targets.choices().iter().find(|s| targets.contains(s.id))
-                && targets.len() == 1
-            {
+            if let Some(source) = strip.current() {
                 let space = (ui.available_width() - 100.).max(48.);
                 ui.allocate_ui_with_layout(
                     vec2(space, 26.),
@@ -655,7 +715,7 @@ impl ProfilePanel {
                     |ui| {
                         ui.add(
                             egui::Label::new(kit::text(
-                                &source.symbol,
+                                format!("{} · {}", source.symbol, source.interval),
                                 size::BODY,
                                 kit::REGULAR,
                                 theme::text_secondary(),
@@ -680,12 +740,21 @@ impl ProfilePanel {
                     };
                     if icons::button(ui, Icon::Pin, 26., color, label).clicked() {
                         self.docked = !self.docked;
+                        self.offset = egui::Vec2::ZERO;
+                        self.drag = egui::Vec2::ZERO;
                         ui.ctx().request_repaint();
                     }
                 }
             });
         });
-        ui.add_space(5.);
+        ui.add_space(9.);
+        if strip.is_choosing() {
+            ui.scope(|ui| {
+                ui.set_max_height((height - 35.).max(150.));
+                strip.show_chooser(ui);
+            });
+            return outcome;
+        }
         let mut next = if self.page == ProfilePage::Presets {
             ui.horizontal(|ui| {
                 let back = kit::push_button(ui, Some(Icon::ChevronLeft), tr!("Back"), true);
@@ -704,61 +773,74 @@ impl ProfilePanel {
             })
             .inner
         } else {
-            tabs(ui, self.page, targets, kind)
+            // Where a script's settings have it.
+            let presets = kit::push_button(ui, Some(Icon::Layers), tr!("Presets"), true).clicked();
+            ui.add_space(10.);
+            let top = ui.cursor().top();
+            let picked = tabs(ui, self.page, kind);
+            if ui.cursor().top() > top {
+                ui.add_space(10.);
+            }
+            if presets {
+                ProfilePage::Presets
+            } else {
+                picked
+            }
         };
-        ui.add_space(10.);
-        let available = (height - 133.).max(66.);
-        if self.page == ProfilePage::Charts {
-            ui.scope(|ui|{
-                ui.set_max_height(available);
-                toggle(ui,tr!("Copy all settings"),&mut self.copy_all);
-                if !self.copy_all {
-                    super::view::subtle(ui,tr!("Only edited fields change on existing indicators. New copies get all settings."));
-                }
-                ui.add_space(9.);
-                targets.show(ui);
-            });
-        } else {
-            egui::ScrollArea::vertical()
-                .id_salt(id.with(("profile", self.page as u8)))
-                .max_height(available)
-                .min_scrolled_height(available)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if self.page == ProfilePage::Presets {
-                        if self.library.show(ui, kind, p) {
-                            self.copy_all = true;
-                            next = ProfilePage::Inputs;
-                        }
-                    } else if kind == BuiltIn::Vrvp {
-                        controls(ui, id, self.page, &mut p.profile);
-                    } else {
-                        native_inputs(ui, id, kind, p, self.candles);
-                    }
-                });
+        if self.page == ProfilePage::Presets {
+            ui.add_space(10.);
         }
+        let strip_height = self.strip_height + if self.strip_height > 0. { 12. } else { 0. };
+        // The gap, the rule and the buttons under the page.
+        let footer = 55.;
+        let above = ui.cursor().top() - body_top;
+        let available = (height - above - footer - strip_height).max(66.);
+        let page = egui::ScrollArea::vertical()
+            .id_salt(id.with(("profile", self.page as u8)))
+            .max_height(available)
+            .min_scrolled_height(available)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if self.page == ProfilePage::Presets {
+                    if self.library.show(ui, kind, p) {
+                        strip.only_changes = false;
+                        next = ProfilePage::Inputs;
+                    }
+                } else if kind == BuiltIn::Vrvp {
+                    controls(ui, id, self.page, &mut p.profile);
+                } else {
+                    native_inputs(ui, id, kind, p, self.candles);
+                }
+            });
+        let surface = if self.docked {
+            theme::chrome()
+        } else {
+            kit::menu_fill()
+        };
+        kit::scroll::fade_page(ui, &page, surface);
         if self.docked {
-            ui.add_space((ui.available_height() - 55.).max(0.));
+            ui.add_space((ui.available_height() - footer - strip_height).max(0.));
+        }
+        if self.page != ProfilePage::Presets {
+            if self.strip_height > 0. {
+                ui.add_space(12.);
+            }
+            let top = ui.cursor().top();
+            strip.show(ui, self.restyled(p));
+            let taken = ui.cursor().top() - top;
+            if (taken - self.strip_height).abs() > 0.5 {
+                self.strip_height = taken;
+                ui.ctx().request_repaint();
+            }
         }
         ui.add_space(12.);
         kit::divider(ui);
         ui.add_space(13.);
         ui.horizontal(|ui| {
-            if self.page != ProfilePage::Presets
-                && kit::sheet_button(ui, tr!("Presets"), false, true).clicked()
-            {
-                next = ProfilePage::Presets;
-            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if kit::sheet_button(
-                    ui,
-                    tr!("Apply"),
-                    true,
-                    !targets.is_empty() && !self.library.editing(),
-                )
-                .clicked()
-                {
+                let enabled = self.can_apply(p, strip);
+                if kit::sheet_button(ui, &strip.apply_label(), true, enabled).clicked() && enabled {
                     outcome = Some(true);
                 }
                 if kit::sheet_button(ui, tr!("Cancel"), false, true).clicked() {

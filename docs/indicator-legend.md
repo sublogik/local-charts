@@ -61,7 +61,8 @@ a fresh choice. Pine Studio's preview has no layout menu and snapshots omit both
 - Buttons: Hide/Show, Settings (scripts, EMA, VRVP), Source code (saved scripts only), Remove, More.
   Where the row has no room, source, bin and gear go in that order (the menu offers them all), then
   the name is cut: nothing reaches past the plot.
-- Right-click the title, the values row or an indicator row to open **Status line**. The menu
+- Right-click an indicator's row for that indicator's menu (`…` below).
+- Right-click the title or the values row to open **Status line**. The menu
   includes Symbol title, Chart values, Bar change values, Volume, Last day change values, Market
   session, Show Buy/Sell buttons, Indicator titles, Indicator inputs and Indicator values.
   **Title format** offers Name, Symbol, or Symbol and name. A missing name falls back to the
@@ -79,14 +80,75 @@ a fresh choice. Pine Studio's preview has no layout menu and snapshots omit both
   these settings to the chosen charts in the current layout. The fold state stays independent.
   Inputs are nested under titles (`StatusItem::parent`): while titles are off, the inputs switch
   is greyed out in the menu and on the settings page, keeping its choice.
-- `…`: Visual order (overlay scripts), EMA period, Source code, Reset points…, Pine
-  logs, Hide/Show, Remove, Object tree, Settings….
+- `…`, the same menu as a right-click on what the indicator draws: Create Alert (scripts), Add to
+  other charts…, Add to or Remove from favorites; Visual order (overlay scripts), EMA period,
+  Visibility on intervals… (VRVP), Move tables; Source code, Reset points…, Pine logs; Hide/Show,
+  Remove; Object tree; Settings….
 - Rows take the pointer from the plot (no pan, no drawing, the crosshair stays where it was); the
   wheel still zooms. They answer nothing while a point or a bar is being picked, during Select
   portion, during a drag begun on the plot, or while a drawing or a measurement waits for its next
   point: that point can be placed on a row. A press belongs to what it was made on until it is let go
   (`PressClaim`).
 - Rows that do not fit their pane are left out. A folded pane keeps one compact row, with its values, as TradingView does.
+
+## On the chart
+
+What an indicator draws answers as its row does (`ChartCard::watch_indicators`,
+`source_order::Click`):
+
+| Gesture | Does |
+| --- | --- |
+| Click | Selects it. |
+| Double-click | Opens its settings. A second one leaves them open, edits and all. |
+| Right-click | Opens its menu. |
+| Middle-click | Removes it. |
+| Drag | Pans the chart, as anywhere on the plot. |
+
+This covers built-ins and every Pine output with a line or a mark, on the price chart and in panes;
+[what counts as a hit](chart-canvas.md#the-price-charts-sources) is what is painted. Tables answer a
+double-click and a right-click only. A click would take what the pointer shows a hand over, and that
+indicator's legend row is lit to name it, in a pane as on the price chart. `bgcolor()` and `barcolor()` cover the whole plot or the
+candles, so an indicator that has nothing else is reached from its legend row. A compared market's
+line opens its style on a double-click.
+
+Script input points, then drawings, come before indicators; indicators come before the chart. So a
+double-click on a line in a pane opens settings, and one beside it enlarges the pane. Nothing
+answers with a drawing tool or Zoom In armed, while measuring, during Select portion or a pick, or
+under the Eraser or Demonstration cursor.
+
+## Settings for this chart, some or all
+
+Both settings windows (built-in: `workspace/chart/context/profile.rs`; scripts:
+`workspace/pine/preset_editor`) end in the same strip, `ui/chart/scope/strip.rs`: **Apply to This
+chart / All n charts / Choose…**, a radio group to a screen reader. **Presets** is at the top of
+both. The button names the count. It is left out when no other chart
+could take the settings.
+
+- **Same indicator**: the same built-in, or the same script id with the same source. One with
+  another source is listed, disabled, as a different version.
+- **All** changes one copy on each chart, its *counterpart* (`model/pine/counterpart.rs`): with
+  several copies on a chart, the one whose settings match, else the only one, else the one in the same place when
+  both charts have as many. Where none is clearly meant the chart is left out, the strip says so,
+  and Choose… lists its copies.
+- **Also add to n charts without it** is its own switch, off each time. A new copy gets every
+  reusable setting and starts visible. Charts that take no indicators, have no volume for a volume
+  study, or would need points set for a script are listed with the reason.
+- **Only the settings you changed** is the default; **All settings** copies inputs and style
+  (and the intervals of VRVP). Never copied: chart points, symbol inputs, confirmed inputs,
+  hidden state, pane height, order, table placement, alerts.
+- The tab remembers This or All for the next indicator, and a choice of charts for the same
+  indicator while the same charts are there. Nothing is saved. Settings that apply at once (Auto
+  apply, a docked script panel) always open on this chart.
+- Edits to a built-in are drawn on every chart they would go to before Apply and stored by Apply.
+  Live script edits reach their own chart at once and the others 300 ms after the last one.
+- Return applies, once a field being typed in has taken its number; not from the chooser, the presets or a
+  field of several lines. Esc leaves the chooser first, then the settings; in the **Discard changes?**
+  question it only answers the question, and the settings stay with their edits. A menu, sheet or
+  dialog over the settings has both keys to itself (`popover::is_covered`, `focus::any_menu_open`).
+- Open settings follow a change made to their indicator elsewhere (its menu, an undo, MCP): what was
+  edited in them stays, the rest is taken over. They close when the indicator is taken off the chart.
+- Apply is one undo step for all charts, and so is one session of live edits. A study template
+  applied meanwhile is a step after it (`settle_live_settings`).
 
 ## Visible range volume profile
 
@@ -146,10 +208,10 @@ columns and 65,536 grid positions. Larger grids show a message before layout.
 
 ## Not done
 
-- No click on a plotted line, no name or value tags on the price scale.
+- No name or value tags on the price scale.
 - No move-to-pane, merged panes or pin-to-scale.
-- The menu has no add-alert, indicator-on-indicator, favorite, "About", visibility on intervals or
-  copy entries.
+- The menu has no indicator-on-indicator, "About" or copy entries, no alerts on built-ins, and
+  visibility on intervals for VRVP only. It removes from one chart at a time.
 - The legend background opacity and per-indicator "Values/Inputs in status line" switches are not available.
 - Not probed on TradingView: script tables against the legend, whether `plotshape`/`plotchar` list
   values (they do not here), pane precision for low-priced markets, long rows on a narrow chart.

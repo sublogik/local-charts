@@ -227,6 +227,29 @@ impl Clicker {
         )
     }
 
+    /// Whether a screen reader is told that `name` is chosen; `None` when it is told neither.
+    pub(crate) fn chosen(&self, name: &str) -> Option<bool> {
+        let node = self.nodes.find(name);
+        let node = node.unwrap_or_else(|| panic!("nothing named {name:?} on screen"));
+        node.toggled()
+            .map(|on| on == egui::accesskit::Toggled::True)
+    }
+
+    /// Presses `key` and lets the screen settle.
+    pub(crate) fn press_key(&mut self, key: egui::Key, body: &mut impl FnMut(&mut egui::Ui)) {
+        for pressed in [true, false] {
+            let event = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            self.frame(vec![event], body);
+        }
+        self.frame(Vec::new(), body);
+    }
+
     /// Clicks the widget a screen reader calls `name`, or the field holding that text.
     pub(crate) fn click(&mut self, name: &str, body: &mut impl FnMut(&mut egui::Ui)) {
         let center = self.rect_of(name).center();

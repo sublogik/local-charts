@@ -8,7 +8,7 @@
 //! chart draws it, so the live layering is unchanged.
 
 use super::events::Placed as PlacedEvent;
-use super::indicator_hit::{self, Targets};
+use super::indicator_hit::Targets;
 use super::overlays::OverlayFrame;
 use super::scripts::shows_values;
 use super::*;
@@ -19,7 +19,7 @@ use crate::model::labels;
 use crate::ui::chart::brand_mark;
 use crate::ui::chart::legend as legend_ui;
 use crate::ui::chart::time_tag;
-use crate::ui::pine::chart_render::{hover_targets_in_order, target_at};
+use crate::ui::pine::chart_render::{NearBars, hover_targets_in_order, target_at};
 use local_charts_market_core::market::bucket::Grid;
 
 /// A script's output, how it is ordered against the chart, and the instance it belongs to.
@@ -213,18 +213,32 @@ pub(super) trait Overlays {
     }
 
     /// Lifts the source under the pointer over the rest: picks it from `stack`, whose order
-    /// stands as without it.
-    fn raised(&mut self, _stack: &Stack, _painter: &egui::Painter, _plot: Rect) -> Option<Source> {
+    /// stands as without it. `_prices` is the range the price scale shows.
+    fn raised(
+        &mut self,
+        _stack: &Stack,
+        _painter: &egui::Painter,
+        _plot: Rect,
+        _prices: (f64, f64),
+    ) -> Option<Source> {
         None
     }
+
+    /// The pointer, when it may be on what the script `_source` draws in its own pane.
+    fn pane_hover(&self, _source: Source) -> Option<PaneHover> {
+        None
+    }
+
+    /// Whether it is, and what that was looked for in.
+    fn hovered_in_pane(&mut self, _source: Source, _look: Look, _hit: bool) {}
 
     /// A click that is for whichever indicator lies under it.
     fn indicator_click(&self) -> Option<(Pos2, Click)> {
         None
     }
 
-    /// That indicator.
-    fn clicked_indicator(&mut self, _key: IndicatorKey, _click: Click) {}
+    /// The source that click, made at `_at`, was on.
+    fn clicked_source(&mut self, _source: Source, _at: Pos2, _click: Click) {}
 
     /// The tooltip a script gave the label or table cell under the pointer.
     fn pine_tooltip(&mut self, _target: &HoverTarget) {}
@@ -548,6 +562,7 @@ impl ChartCard {
                         y_for,
                         price_y: &price_y,
                         inverted: scale.inverted,
+                        near: None,
                     },
                     order.behind(pine.behind_chart),
                     *id,
@@ -652,7 +667,7 @@ impl ChartCard {
             None
         };
         // The order they are painted in; `source_order` says why.
-        let mut stack = Stack::default();
+        let mut stack = Stack::new(&slots, view.start);
         let built_in = |kind| Source::Indicator(IndicatorKey::BuiltIn(kind));
         if let Some(profile) = &profile {
             stack.push(built_in(BuiltIn::Vrvp), Targets::LINES, move |painter| {
@@ -674,15 +689,22 @@ impl ChartCard {
             });
         }
         if !line && drawn_indicators.show_volume {
-            stack.push(built_in(BuiltIn::Volume), Targets::LINES, |painter| {
+            let draw = |painter: &egui::Painter, near: Option<NearBars<'_>>| {
                 self.draw_volume(
                     painter,
                     plot,
                     &x_for,
                     &width_for,
                     VolumeBars::new(shown, previous_close, colors, &drawn_indicators),
+                    near,
                 );
-            });
+            };
+            stack.push_partly_hit(
+                built_in(BuiltIn::Volume),
+                Targets::LINES,
+                move |painter| draw(painter, None),
+                move |painter, near| draw(painter, Some(near)),
+            );
         }
         let script = |id| Source::Indicator(IndicatorKey::Script(id));
         for (pine_layer, _, id) in pine_layers.iter().rev().filter(|(_, behind, _)| *behind) {
@@ -690,18 +712,30 @@ impl ChartCard {
                 script(*id),
                 Targets::LINES_AND_MESHES,
                 |painter| pine_layer.draw_behind(painter),
-                |painter| pine_layer.draw_targets(painter),
+                |painter, near| pine_layer.reaching(near).draw_targets(painter),
             );
         }
         if drawn_indicators.show_ema {
-            stack.push(built_in(BuiltIn::Ema), Targets::LINES, |painter| {
-                self.draw_ema(painter, &x_for, scale, &series.ema);
-            });
+            let draw = |painter: &egui::Painter, near: Option<NearBars<'_>>| {
+                self.draw_ema(painter, &x_for, scale, &series.ema, near);
+            };
+            stack.push_partly_hit(
+                built_in(BuiltIn::Ema),
+                Targets::LINES,
+                move |painter| draw(painter, None),
+                move |painter, near| draw(painter, Some(near)),
+            );
         }
         if let Some(bands) = &series.bollinger {
-            stack.push(built_in(BuiltIn::Bollinger), Targets::LINES, |painter| {
-                self.draw_bollinger(painter, &x_for, scale, bands);
-            });
+            let draw = |painter: &egui::Painter, near: Option<NearBars<'_>>| {
+                self.draw_bollinger(painter, &x_for, scale, bands, near);
+            };
+            stack.push_partly_hit(
+                built_in(BuiltIn::Bollinger),
+                Targets::LINES,
+                move |painter| draw(painter, None),
+                move |painter, near| draw(painter, Some(near)),
+            );
         }
         if !series.trend_flips.is_empty() {
             stack.push(built_in(BuiltIn::TrendFlips), Targets::LINES, |painter| {
@@ -749,14 +783,27 @@ impl ChartCard {
                 script(*id),
                 Targets::LINES_AND_MESHES,
                 |painter| pine_layer.draw_behind(painter),
-                |painter| pine_layer.draw_targets(painter),
+                |painter, near| pine_layer.reaching(near).draw_targets(painter),
             );
+        }
+
+        // A strategy's trades are painted after the stack, whatever its plots lie behind.
+        for (pine_layer, _, id) in &pine_layers {
+            if pine_layer.pine.strategy.is_some() {
+                stack.push_over(script(*id), Targets::LINES_AND_MESHES, |painter, _| {
+                    pine_layer.draw_trades_in_front(painter);
+                });
+            }
         }
 
         if let Some(selected) = overlays.selected_indicator() {
             stack.raise(Source::Indicator(selected));
         }
-        if main_visible && let Some(raised) = overlays.raised(&stack, &clipped, plot) {
+        let prices = (scale.minimum, scale.maximum);
+        let raised = main_visible
+            .then(|| overlays.raised(&stack, &clipped, plot, prices))
+            .flatten();
+        if let Some(raised) = raised {
             stack.raise(raised);
         }
         let event_markers = if main_visible {
@@ -775,19 +822,18 @@ impl ChartCard {
 
         let click = overlays.indicator_click();
         if let Some((at, click)) = click.filter(|(at, _)| main_visible && plot.contains(*at)) {
-            let traded = pine_layers.iter().rev().find(|(pine_layer, _, _)| {
-                indicator_hit::covers(&clipped, at, Targets::LINES_AND_MESHES, |painter| {
-                    pine_layer.draw_trades_in_front(painter);
-                })
-            });
-            let hit = match traded {
+            // Tables lie over everything the scripts and the chart paint.
+            let table = pine_layers
+                .iter()
+                .rev()
+                .filter(|_| click.takes_tables())
+                .find(|(pine_layer, _, _)| pine_layer.table_at(&clipped, at));
+            let hit = match table {
                 Some((_, _, id)) => Some(script(*id)),
-                None => stack.under(&clipped, at, None),
+                None => stack.under(&clipped, at, raised),
             };
-            if let Some(Source::Indicator(key)) = hit
-                && key != IndicatorKey::Script(PREVIEW_INSTANCE)
-            {
-                overlays.clicked_indicator(key, click);
+            if let Some(source) = hit {
+                overlays.clicked_source(source, at, click);
             }
         }
 
@@ -970,6 +1016,7 @@ impl ChartCard {
             // Shown but with no output (it failed, or has not answered since it was edited): the
             // pane stands on the scale it last had.
             let held = data.held_panes.contains_key(id);
+            let hover = overlays.pane_hover(script(*id));
             // The pane's drawings, which a script shown or not keeps: they are the user's.
             let mut pane_drawings =
                 |pass: Pass, painter: &egui::Painter, area: Rect, scale: &PriceScale| {
@@ -1014,13 +1061,20 @@ impl ChartCard {
                     style,
                     &tick_xs,
                     pointer,
-                    click.map(|(at, _)| at),
+                    click,
+                    script(*id),
+                    hover,
+                    &slots,
+                    view.start,
                     &mut pane_drawings,
                 );
-                if let Some((_, click)) = click.filter(|_| {
-                    drawn.clicked && !layer.is_over_drawing() && *id != PREVIEW_INSTANCE
-                }) {
-                    overlays.clicked_indicator(IndicatorKey::Script(*id), click);
+                if let Some((at, click)) =
+                    click.filter(|_| drawn.clicked && !layer.is_over_drawing())
+                {
+                    overlays.clicked_source(script(*id), at, click);
+                }
+                if let Some((look, hit)) = drawn.hovered {
+                    overlays.hovered_in_pane(script(*id), look, hit);
                 }
                 tooltip = tooltip.or(drawn.tooltip);
                 pane_tables = drawn.tables;

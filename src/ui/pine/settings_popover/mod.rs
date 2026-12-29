@@ -12,6 +12,7 @@ use crate::i18n::{tr, tr_c};
 use crate::model::pine::instance::PineInstance;
 use crate::pine_studio::inputs;
 use crate::store::scripts::registry::LibraryRegistry;
+use crate::ui::chart::scope::strip::Strip;
 use crate::ui::icons::Icon;
 use crate::ui::kit::popover::{self, Placement};
 use crate::ui::kit::{self, SEMIBOLD};
@@ -221,18 +222,25 @@ impl PineSettingsPopover {
         }
         let id = self.id();
         let mut outcome = Outcome::Open;
-        let content_width = WIDTH - 2.0 * f32::from(PADDING) - 2.0;
+        let width = WIDTH.min(ctx.content_rect().width() - 18.0).max(230.0);
+        let content_width = width - 2.0 * f32::from(PADDING) - 2.0;
         let page_height = page_height(ctx.content_rect().height(), self.switcher());
         let wanted = self.offset + std::mem::take(&mut self.drag);
+        let escape = ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        // A press on the chart to look at it must not throw the edits away, nor what is still
+        // being typed, which only becomes one as the field lets go.
+        let choosing = self.strip().is_some_and(Strip::is_choosing);
+        let keep = self.has_unapplied() || choosing || ctx.text_edit_focused();
         let (dismissed, offset) = popover::show_moved(
             ctx,
             id,
             self.anchor,
             Placement::Centered,
-            WIDTH,
+            width,
             PADDING,
             true,
             wanted,
+            keep,
             |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 outcome = self.contents(ui, id, content_width, Some(page_height));
@@ -240,9 +248,34 @@ impl PineSettingsPopover {
         );
         self.offset = offset;
         if dismissed {
+            // Esc goes back from the chooser first, as its Back does.
+            if escape && self.strip_mut().is_some_and(Strip::leave_chooser) {
+                return Outcome::Open;
+            }
             return Outcome::Cancel;
         }
+        if outcome == Outcome::Open && self.return_applies(ctx) {
+            outcome = self.applied();
+        }
         self.live(outcome)
+    }
+
+    /// Whether Return is for Apply now: on the settings themselves, with something to apply.
+    fn return_applies(&self, ctx: &Context) -> bool {
+        !self.is_live()
+            && !self.is_elsewhere()
+            && self.apply_button().1
+            && kit::focus::return_applies(ctx, self.id())
+    }
+
+    /// Whether something edited here has reached neither the chart nor the presets.
+    pub(crate) fn has_unapplied(&self) -> bool {
+        !self.is_live() && (self.edits() != (None, None) || self.pending_presets().is_some())
+    }
+
+    /// What the title says: the script's own title.
+    pub(crate) fn title(&self) -> &str {
+        &self.title
     }
 
     /// Draws the popover as the panel's contents, beside the charts.
@@ -268,6 +301,11 @@ impl PineSettingsPopover {
     /// Apply.
     pub(crate) fn is_live(&self) -> bool {
         self.auto_apply || self.docked
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_auto_apply_for_test(&mut self) {
+        self.auto_apply = true;
     }
 
     /// A frame that left the popover open sends any edit on, when edits apply as they are made.
@@ -303,7 +341,9 @@ impl PineSettingsPopover {
             };
         }
         let bar = self.preset_bar(ui);
-        let page_height = page_height.map(|h| (h - bar).max(MIN_PAGE_HEIGHT));
+        let strip = self.strip_height();
+        let strip = strip + if strip > 0. { 12. } else { 0. };
+        let page_height = page_height.map(|h| (h - bar - strip).max(MIN_PAGE_HEIGHT));
         // Only a script with both kinds of setting gets the page switcher.
         self.page = self.visible_page();
         if self.switcher() {
@@ -330,8 +370,9 @@ impl PineSettingsPopover {
             );
             ui.add_space(12.0);
         }
-        let height = page_height
-            .unwrap_or_else(|| (ui.available_height() - DOCKED_FOOTER_HEIGHT).max(MIN_PAGE_HEIGHT));
+        let height = page_height.unwrap_or_else(|| {
+            (ui.available_height() - DOCKED_FOOTER_HEIGHT - strip).max(MIN_PAGE_HEIGHT)
+        });
         let mut area = ScrollArea::vertical()
             .id_salt(("pine-settings-page", self.page as u8))
             .max_height(height)
@@ -340,10 +381,16 @@ impl PineSettingsPopover {
             // Without this the area's own first guess at its size caps the page.
             area = area.min_scrolled_height(height);
         }
-        area.show(ui, |ui| {
+        let page = area.show(ui, |ui| {
             ui.set_width(content_width);
             self.page_content(ui);
         });
+        let surface = if self.docked {
+            theme::chrome()
+        } else {
+            kit::menu_fill()
+        };
+        kit::scroll::fade_page(ui, &page, surface);
         ui.add_space(12.0);
         let footer = self.footer(ui);
         if footer != Outcome::Open {
@@ -352,35 +399,30 @@ impl PineSettingsPopover {
         outcome
     }
 
-    /// The title, which drags the popover, with the pin and, once the popover stays by itself, a
-    /// close button. Returns whether the close button was pressed.
+    /// The title and the chart it is about, which drag the popover, with the pin and the close
+    /// button. Returns whether the close button was pressed.
     fn header(&mut self, ui: &mut Ui, id: Id) -> bool {
         let (row, _) =
             ui.allocate_exact_size(vec2(ui.available_width(), HEADER_HEIGHT), Sense::hover());
-        let stays = self.docked || self.offset != Vec2::ZERO;
         let button = |index: f32| {
             Rect::from_min_size(
                 egui::pos2(row.right() - (index + 1.0) * HEADER_BUTTON, row.top()),
                 vec2(HEADER_BUTTON, HEADER_HEIGHT),
             )
         };
-        let mut closed = false;
-        let mut left = row.right();
-        if stays {
-            left = button(0.0).left();
-            closed = kit::hover_button(
-                ui,
-                button(0.0),
-                id.with("close"),
-                Icon::Xmark,
-                tr!("Close"),
-                true,
-                true,
-            )
-            .clicked();
-        }
+        let mut left = button(0.0).left();
+        let closed = kit::hover_button(
+            ui,
+            button(0.0),
+            id.with("close"),
+            Icon::Xmark,
+            tr!("Close"),
+            true,
+            true,
+        )
+        .clicked();
         if self.dockable {
-            let pin = button(if stays { 1.0 } else { 0.0 });
+            let pin = button(1.0);
             left = left.min(pin.left());
             if self.docked {
                 ui.painter().rect_filled(pin, 6.0, kit::primary(0.12));
@@ -405,16 +447,31 @@ impl PineSettingsPopover {
                 .max_rect(title)
                 .layout(Layout::left_to_right(Align::Center)),
             |ui| {
-                ui.add(
-                    Label::new(kit::text(
-                        &self.title,
-                        kit::size::BODY + 1.0,
-                        SEMIBOLD,
-                        theme::text_primary(),
-                    ))
-                    .truncate()
-                    .selectable(false),
-                );
+                ui.spacing_mut().item_spacing.x = 8.0;
+                // The chart keeps its room: a long title is the one to be cut.
+                let chart = self.strip().and_then(Strip::current).map(|chart| {
+                    let text = format!("{} · {}", chart.symbol, chart.interval);
+                    let quiet = theme::text_secondary();
+                    let room = title.width() * 0.5;
+                    kit::galley(ui, &text, kit::size::BODY, kit::REGULAR, quiet, room)
+                });
+                let taken = chart.as_ref().map_or(0.0, |chart| chart.size().x + 8.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(title.width() - taken);
+                    ui.add(
+                        Label::new(kit::text(
+                            &self.title,
+                            kit::size::BODY + 1.0,
+                            SEMIBOLD,
+                            theme::text_primary(),
+                        ))
+                        .truncate()
+                        .selectable(false),
+                    );
+                });
+                if let Some(chart) = chart {
+                    ui.add(Label::new(chart).selectable(false));
+                }
             },
         );
         if !self.docked {
@@ -495,6 +552,10 @@ impl PineSettingsPopover {
                 );
             }
         });
+        if self.strip_height() > 0. {
+            ui.add_space(12.0);
+        }
+        self.show_strip(ui);
         if self.docked {
             return outcome;
         }
@@ -504,6 +565,7 @@ impl PineSettingsPopover {
     }
 
     fn apply_buttons(&self, ui: &mut Ui, outcome: &mut Outcome) {
+        let mut below = None;
         // In a row: a right-to-left layout straight in this column would take all the height left.
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -514,15 +576,42 @@ impl PineSettingsPopover {
                         *outcome = self.applied();
                     }
                 } else {
-                    if kit::sheet_button(ui, tr!("Apply"), true, true).clicked() {
+                    let (label, enabled) = self.apply_button();
+                    if kit::sheet_button(ui, &label, true, enabled).clicked() && enabled {
                         *outcome = self.applied();
                     }
                     if kit::sheet_button(ui, tr!("Cancel"), false, true).clicked() {
                         *outcome = Outcome::Cancel;
                     }
+                    // These charts run the script again only once it is applied, unlike the
+                    // built-in indicators, which show an edit at once.
+                    if self.edits() != (None, None) {
+                        let note = kit::text(
+                            tr!("Shown after Apply"),
+                            kit::size::CALLOUT,
+                            kit::REGULAR,
+                            theme::text_secondary(),
+                        );
+                        let galley = egui::WidgetText::from(note.clone()).into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Body,
+                        );
+                        if galley.size().x <= ui.available_width() {
+                            ui.add(Label::new(note).selectable(false));
+                        } else {
+                            below = Some(note);
+                        }
+                    }
                 }
             });
         });
+        // Beside the buttons only where all of it fits.
+        if let Some(note) = below {
+            ui.add_space(6.0);
+            ui.add(Label::new(note).wrap().selectable(false));
+        }
     }
 
     /// What Apply asks for. Values nobody touched stay as they were saved: handing them back
@@ -534,7 +623,7 @@ impl PineSettingsPopover {
 
     /// What differs from the script as it was saved: the inputs and the style, each None when
     /// untouched.
-    fn edits(&self) -> (Option<InputValues>, Option<HashMap<String, String>>) {
+    pub(crate) fn edits(&self) -> (Option<InputValues>, Option<HashMap<String, String>>) {
         (
             (self.inputs != self.opened).then(|| self.inputs.clone()),
             (self.style != self.opened_style).then(|| self.applied_style()),

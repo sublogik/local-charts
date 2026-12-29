@@ -129,8 +129,8 @@ settings dialog (510 px of content):
 
 ## Selecting an indicator
 
-A click on a [legend row](indicator-legend.md) selects, a double click opens the settings where
-there are any (scripts, EMA). The selection is one per workspace (`workspace/pine/selection.rs`),
+A click on a [legend row](indicator-legend.md), or on what the indicator draws, selects; a double click
+opens its settings. The selection is one per workspace (`workspace/pine/selection.rs`),
 exclusive with the drawing selection; Esc and a click on an empty plot let go. A selected Volume,
 Bollinger or trend-flip row only keeps its buttons showing. Rows answer no pointer while a point is
 being asked for. Markers are drawn
@@ -139,7 +139,6 @@ gestures do, so dragging one never pans.
 
 ## Not done
 
-- A click on a script's plotted line does not select it (TradingView does); only its legend row does.
 - Time inputs are a text field, not a date picker.
 - The Pine Studio preview does not ask; it uses its Inputs tab.
 - Symbol change mid-pick, a second add mid-pick, a half-`confirm` pair and a reset on a running

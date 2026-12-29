@@ -60,6 +60,12 @@ fn reusable(input: &InputDefinition) -> bool {
         && !matches!(input.control, InputControl::Price | InputControl::Symbol)
 }
 
+/// Whether the script has inputs that belong to one chart (a symbol, a point, a confirmed one)
+/// and are never copied to another.
+pub fn has_own_inputs(schema: &InputSchema) -> bool {
+    !schema.inputs.iter().all(reusable)
+}
+
 /// A saved script can acquire new inputs, options or limits between revisions.
 /// Only carry an override whose destination still accepts it.
 fn compatible(input: &InputDefinition, value: &StoredInput) -> Option<StoredInput> {
@@ -126,6 +132,23 @@ impl Settings {
         }
         changed
     }
+}
+
+/// The settings that tell one copy of a script from another, each input at its value whether it
+/// was set or is the script's own. What belongs to one chart (a symbol, a point) is left out.
+pub fn reusable_inputs(instance: &PineInstance, schema: &InputSchema) -> Vec<StoredInput> {
+    schema
+        .inputs
+        .iter()
+        .filter(|input| reusable(input))
+        .map(|input| {
+            instance
+                .inputs
+                .get(&input.id)
+                .and_then(|value| compatible(input, value))
+                .unwrap_or_else(|| StoredInput::from(&input.default_value))
+        })
+        .collect()
 }
 
 pub fn copy_settings(

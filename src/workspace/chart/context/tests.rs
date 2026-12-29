@@ -4,9 +4,11 @@ use crate::model::chart::context::{QuickOrder, Target};
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::pine::command::NewScript;
 use crate::model::{Anchor, IndicatorKey, Tool};
+use crate::ui::chart::scope::strip::{Destination, Reach};
 use eframe::egui::{OutputCommand, pos2, vec2};
 use local_charts_market_core::Kline;
 use local_charts_market_core::lock::lock;
+use local_charts_pine::compiler::program::InputValue;
 
 struct Rig {
     workspace: ChartWorkspace,
@@ -1203,6 +1205,14 @@ fn legend_clear_counts_a_standalone_visible_range_profile_and_restores_its_custo
     assert_eq!(rig.chart_mut(chart).indicators, before);
 }
 
+fn change(chart: u64) -> Destination {
+    Destination::Change { chart, instance: 0 }
+}
+
+fn add(chart: u64) -> Destination {
+    Destination::Add { chart }
+}
+
 #[test]
 fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
     let mut rig = Rig::new();
@@ -1219,13 +1229,13 @@ fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
         .apply_tree_action(&rig.ctx, first, TreeAction::ToggleShown(item));
     let config = rig.chart_mut(first).indicators;
     assert!(config.hide_volume_profile && config.visible_volume_profile);
-    let facts = rig.workspace.indicator_facts(first, key).unwrap();
+    let facts = rig.workspace.indicator_facts(&rig.ctx, first, key).unwrap();
     assert!(facts.has_settings && !facts.visible);
     let mut menu = rig.open(first, 100.);
     menu.target = Target::Indicator { key };
     rig.run(menu, Command::IndicatorSettings(key));
     let draft = rig.workspace.context.profile_editor.as_mut().unwrap();
-    assert_eq!(draft.targets.selected(), [first]);
+    assert_eq!(draft.strip.targets(), [change(first)]);
     draft.draft.profile.rows = 35;
     rig.workspace.finish_profile_settings(false);
     assert_eq!(rig.chart_mut(first).indicators, config);
@@ -1233,7 +1243,8 @@ fn vrvp_open_from_menu_or_tree_and_apply_to_chosen_charts_in_one_undo() {
         .apply_tree_action(&rig.ctx, first, TreeAction::Settings(item));
     let steps = rig.workspace.history.steps();
     let draft = rig.workspace.context.profile_editor.as_mut().unwrap();
-    draft.targets.set_selected(second, true);
+    draft.strip.tick(add(second), true);
+    draft.strip.tick(add(third), false);
     draft.draft.profile.rows = 47;
     draft.draft.profile.right = true;
     rig.workspace.finish_profile_settings(true);
@@ -1266,19 +1277,23 @@ fn vrvp_applies_reset_to_all_eligible_charts_and_rejects_a_changed_grid() {
     rig.chart_mut(a).indicators.profile.rows = 30;
     rig.workspace.open_profile_settings(a);
     let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
-    editor.targets.select_all();
-    assert_eq!(editor.targets.len(), 2);
-    editor.draft = Default::default();
+    editor.strip.set_add(true);
+    assert_eq!(editor.strip.targets(), [change(a), add(b)]);
+    editor.draft.profile = Default::default();
     rig.workspace.finish_profile_settings(true);
     assert_eq!(rig.chart_mut(a).indicators.profile, Default::default());
     assert!(rig.chart_mut(b).indicators.visible_volume_profile);
     assert!(!rig.chart_mut(c).indicators.visible_volume_profile);
     rig.workspace.open_profile_settings(a);
     let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
-    editor.targets.select_all();
+    editor.strip.set_reach(Reach::Some);
+    editor.strip.tick(change(b), true);
     editor.draft.profile.rows = 71;
     rig.chart_mut(c).chart.set_market_volume(true);
     rig.workspace.finish_profile_settings(true);
+    let editor = rig.workspace.context.profile_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.profile.rows, 71, "the edits are kept");
+    assert_eq!(editor.strip.targets(), [change(a)]);
     assert_eq!(rig.chart_mut(a).indicators.profile, Default::default());
     assert_eq!(rig.chart_mut(b).indicators.profile, Default::default());
 }
@@ -1296,9 +1311,10 @@ fn native_settings_apply_only_changed_fields_to_selected_charts_and_undo_once() 
     rig.chart_mut(b).indicators.bands.period = 50;
     rig.chart_mut(b).indicators.hide_bollinger = true;
     let steps = rig.workspace.history.steps();
-    rig.workspace.open_native_settings(a, BuiltIn::Bollinger);
+    rig.workspace
+        .open_native_settings(a, BuiltIn::Bollinger, None);
     let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
-    editor.targets.set_selected(b, true);
+    editor.strip.tick(change(b), true);
     editor.draft.bands.multiplier = 350;
     rig.workspace.finish_profile_settings(true);
     assert_eq!(rig.workspace.history.steps(), steps + 1);
@@ -1310,10 +1326,11 @@ fn native_settings_apply_only_changed_fields_to_selected_charts_and_undo_once() 
     rig.workspace.undo(&rig.ctx);
     assert_eq!(rig.chart_mut(b).indicators.bands.factor(), 2.);
     assert_eq!(rig.chart_mut(a).indicators.bands.factor(), 2.);
-    rig.workspace.open_native_settings(a, BuiltIn::Bollinger);
+    rig.workspace
+        .open_native_settings(a, BuiltIn::Bollinger, None);
     let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
-    editor.targets.select_all();
-    editor.panel.copy_all = true;
+    editor.strip.set_reach(Reach::All);
+    editor.strip.only_changes = false;
     rig.workspace.finish_profile_settings(true);
     assert_eq!(rig.chart_mut(b).indicators.bands.period, 20);
 }
@@ -1334,9 +1351,11 @@ fn vrvp_reset_side_and_chart_selection_work_through_the_rendered_editor() {
     clicker.click_text("Reset to defaults", &mut show);
     clicker.click_text("Style", &mut show);
     clicker.click_text("Right", &mut show);
-    clicker.click_text("Charts (1)", &mut show);
+    // Only this chart has it, so all there is to do with the others is to add it.
+    clicker.click_text("Choose…", &mut show);
     clicker.click_text("All", &mut show);
-    clicker.click_text("Apply", &mut show);
+    clicker.click_text("Select 2 charts", &mut show);
+    clicker.click_text("Apply to 2 charts", &mut show);
     assert!(rig.workspace.context.profile_editor.is_none());
     for id in [first, second] {
         let config = rig.chart_mut(id).indicators;
@@ -1344,6 +1363,131 @@ fn vrvp_reset_side_and_chart_selection_work_through_the_rendered_editor() {
         assert_eq!(config.profile.rows, IndicatorConfig::default().profile.rows);
         assert!(config.profile.right);
     }
+}
+
+#[test]
+fn a_draft_shows_on_the_charts_it_would_go_to_and_is_stored_on_none() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("ETHUSDT", 90.);
+    let c = rig.chart("SOLUSDT", 60.);
+    for id in [a, b] {
+        rig.workspace
+            .apply_indicator_action(id, &Action::Add(BuiltIn::Ema));
+    }
+    let before = [a, b, c].map(|id| rig.chart_mut(id).indicators);
+    let steps = rig.workspace.history.steps();
+    rig.workspace.open_native_settings(a, BuiltIn::Ema, None);
+    let shown = |rig: &mut Rig, id| {
+        let config = rig.chart_mut(id).indicators;
+        rig.workspace.context.previewed(id, &config)
+    };
+    assert_eq!(shown(&mut rig, a), None, "nothing is edited yet");
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.draft.ema_period = 200;
+    assert_eq!(
+        shown(&mut rig, a).map(|config| config.ema_period),
+        Some(200)
+    );
+    assert_eq!(shown(&mut rig, b), None);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.strip.set_reach(Reach::All);
+    editor.strip.set_add(true);
+    assert_eq!(
+        shown(&mut rig, b).map(|config| config.ema_period),
+        Some(200)
+    );
+    assert!(shown(&mut rig, c).is_some_and(|config| config.show_ema));
+    assert_eq!([a, b, c].map(|id| rig.chart_mut(id).indicators), before);
+    rig.workspace.finish_profile_settings(false);
+    for id in [a, b, c] {
+        assert_eq!(shown(&mut rig, id), None);
+    }
+    assert_eq!([a, b, c].map(|id| rig.chart_mut(id).indicators), before);
+    assert_eq!(rig.workspace.history.steps(), steps);
+}
+
+#[test]
+fn settings_open_from_the_chart_select_the_indicator_and_ask_before_dropping_edits() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    for kind in [BuiltIn::Ema, BuiltIn::Bollinger] {
+        rig.workspace.apply_indicator_action(a, &Action::Add(kind));
+    }
+    let open = |rig: &mut Rig, kind| {
+        let action = Action::OpenSettings(IndicatorKey::BuiltIn(kind), Rect::ZERO);
+        rig.workspace.apply_indicator_action(a, &action);
+        let editor = rig.workspace.context.profile_editor.as_ref().unwrap();
+        editor.panel.original.kind()
+    };
+    assert_eq!(open(&mut rig, BuiltIn::Ema), BuiltIn::Ema);
+    assert_eq!(
+        rig.workspace.selected_on(a),
+        Some(IndicatorKey::BuiltIn(BuiltIn::Ema))
+    );
+    assert_eq!(open(&mut rig, BuiltIn::Bollinger), BuiltIn::Bollinger);
+    let editor = rig.workspace.context.profile_editor.as_mut().unwrap();
+    editor.draft.bands.period = 33;
+    // Opened again, or another one asked for: the edits are still there.
+    open(&mut rig, BuiltIn::Bollinger);
+    assert_eq!(open(&mut rig, BuiltIn::Ema), BuiltIn::Bollinger);
+    let editor = rig.workspace.context.profile_editor.as_ref().unwrap();
+    assert_eq!(editor.draft.bands.period, 33);
+    let mut clicker = crate::ui::render_tests::Clicker::new(vec2(780., 605.));
+    let mut show = |ui: &mut egui::Ui| {
+        rig.workspace.show_script_popover(ui.ctx());
+        rig.workspace.show_profile_settings(ui.ctx());
+    };
+    for _ in 0..4 {
+        clicker.frame(Vec::new(), &mut show);
+    }
+    clicker.click_text("Discard", &mut show);
+    let editor = rig.workspace.context.profile_editor.as_ref().unwrap();
+    assert_eq!(editor.panel.original.kind(), BuiltIn::Ema);
+    assert_eq!(rig.chart_mut(a).indicators.bands.period, 20);
+}
+
+#[test]
+fn an_indicator_is_added_to_the_charts_without_it_in_one_step() {
+    let mut rig = Rig::new();
+    let a = rig.chart("BTCUSDT", 100.);
+    let b = rig.chart("ETHUSDT", 90.);
+    let c = rig.chart("SOLUSDT", 60.);
+    let source = "//@version=6\nindicator(\"MA\", overlay = true)\nlength = input.int(9)\nplot(ta.sma(close, length))\n";
+    let mut script = NewScript::new(Some("ma".into()), "MA", source);
+    script.inputs = [("length".to_owned(), InputValue::Int(34))].into();
+    let id = rig.workspace.insert_script(a, script).unwrap();
+    rig.workspace
+        .apply_indicator_action(b, &Action::Add(BuiltIn::Ema));
+    rig.chart_mut(b).indicators.ema_period = 50;
+    let steps = rig.workspace.history.steps();
+    let mut run = |chart, key| {
+        let mut menu = rig.open(chart, 100.);
+        menu.target = Target::Indicator { key };
+        rig.run(menu, Command::AddToCharts(key));
+        rig.workspace.finish_adding_to_charts(true);
+    };
+    run(a, IndicatorKey::Script(id));
+    run(b, IndicatorKey::BuiltIn(BuiltIn::Ema));
+    assert_eq!(rig.workspace.history.steps(), steps + 2);
+    for id in [a, b, c] {
+        let chart = rig.chart_mut(id);
+        assert_eq!(chart.indicators.ema_period, 50);
+        assert!(chart.indicators.show_ema);
+        let scripts = chart.chart.pine_instances();
+        let lengths: Vec<_> = scripts
+            .iter()
+            .map(|script| script.input_values()["length"].clone())
+            .collect();
+        assert_eq!(lengths, [InputValue::Int(34)]);
+    }
+    let facts = rig
+        .workspace
+        .indicator_facts(&rig.ctx, a, IndicatorKey::BuiltIn(BuiltIn::Ema))
+        .unwrap();
+    assert_eq!(facts.others, chart::context::OtherCharts::HaveIt);
+    rig.workspace.undo(&rig.ctx);
+    assert!(!rig.chart_mut(c).indicators.show_ema);
 }
 
 #[test]
@@ -1520,13 +1664,12 @@ fn gallery_of_legend_actions() {
             let editor = workspace.context.profile_editor.as_mut().unwrap();
             use crate::ui::workspace::studies::ProfilePage;
             editor.panel.page = match name {
-                "vrvp-targets" => ProfilePage::Charts,
                 "vrvp-style" | "vrvp-dock" => ProfilePage::Style,
                 "vrvp-visibility" => ProfilePage::Visibility,
                 _ => ProfilePage::Inputs,
             };
             editor.panel.docked = name == "vrvp-dock";
-            editor.targets.set_selected(3, true);
+            editor.strip.set_add(true);
         } else if let Some(action) = action {
             workspace.start_legend_action(1, action);
             workspace

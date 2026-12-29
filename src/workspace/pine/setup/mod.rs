@@ -221,9 +221,9 @@ impl ChartWorkspace {
                 selected.push(id);
             }
         }
-        let Some(&first) = selected.first() else {
+        if selected.is_empty() {
             return AddOutcome::Refused;
-        };
+        }
         // Parse and load defaults once. Each copy owns its inputs and styles
         // but shares the immutable script text and interactive declaration.
         let declaration = Arc::new(ScriptDeclaration::of(&script.source));
@@ -235,13 +235,24 @@ impl ChartWorkspace {
         {
             presets.apply_preferred(&mut prototype);
         }
+        self.place_copies(&selected, prototype, declaration)
+    }
+
+    /// Puts a copy of `prototype` on each chart as one undo step, or asks for its inputs there
+    /// first when it marks some to be confirmed.
+    pub(super) fn place_copies(
+        &mut self,
+        selected: &[u64],
+        prototype: PineInstance,
+        declaration: Arc<ScriptDeclaration>,
+    ) -> AddOutcome {
         let setup = declaration
             .valid
             .then(|| InputSetup::adding(&declaration.schema))
             .flatten();
         let mut previous = Vec::new();
         let mut result = None;
-        for chart_id in selected {
+        for &chart_id in selected {
             let Some(chart) = self.charts.iter_mut().find(|chart| chart.id == chart_id) else {
                 continue;
             };
@@ -256,7 +267,7 @@ impl ChartWorkspace {
                     name: declaration
                         .title
                         .clone()
-                        .unwrap_or_else(|| script.name.clone()),
+                        .unwrap_or_else(|| prototype.name.clone()),
                     target: Target::Add(Box::new(instance)),
                     declaration: declaration.clone(),
                     setup: setup.clone(),
@@ -269,7 +280,9 @@ impl ChartWorkspace {
                 result.get_or_insert(AddOutcome::Added(id));
             }
         }
-        self.history.record_change(first, previous);
+        if let Some(&first) = selected.first() {
+            self.history.record_change(first, previous);
+        }
         result.unwrap_or(AddOutcome::Refused)
     }
 
@@ -332,7 +345,7 @@ impl ChartWorkspace {
             Target::Add(_) => self.script_setups.queue.push_back(session),
         }
         self.settings_chart = None;
-        self.script_popover = None;
+        self.close_script_popover();
         self.overlay_popover = None;
         self.indicator_picker.close();
         self.put_down_tool();

@@ -921,6 +921,146 @@ fn time_axis_frame_cost() {
     });
 }
 
+/// What looking for the indicator under the pointer adds to a frame: many bars, eight scripts, the
+/// pointer moving over the plot, resting on it and away from it. Run with
+/// `cargo test --locked -p local-charts --lib indicator_hit_cost -- --ignored --nocapture`.
+#[test]
+#[ignore = "manual frame timings"]
+fn indicator_hit_cost() {
+    use std::time::{Duration, Instant};
+    const CHARTS: u32 = 10;
+    let mut chart = Harness::new(ChartCanvas::default());
+    theme::install_offscreen(&chart.ctx);
+    chart.size = vec2(760.0, 460.0);
+    chart.candles = series(100_000);
+    chart.indicators.show_ema = true;
+    chart.indicators.show_volume = true;
+    chart.indicators.visible_volume_profile = true;
+    let ids = [9, 20, 50, 100, 200].map(|length| {
+        format!("//@version=6\nindicator(\"MA\", overlay = true)\nplot(ta.sma(close, {length}))\n")
+    });
+    let sources = ids.into_iter().chain([
+        "//@version=6\nindicator(\"Band\", overlay = true)\na = plot(high + 5)\nb = plot(low - 5)\nfill(a, b, color.new(color.red, 80))\n".to_owned(),
+        "//@version=6\nindicator(\"Marks\", overlay = true)\nplotshape(close > open, text = \"up\")\n".to_owned(),
+        "//@version=6\nindicator(\"Pane\")\nplot(close - open, style = plot.style_columns)\n".to_owned(),
+    ]);
+    for source in sources {
+        let id = chart.card.add_pine_instance(None, "Script", &source);
+        wait_for_run(&mut chart, id);
+    }
+    for visible in [120, 1_500] {
+        chart.card.viewport.horizontal.visible = visible;
+        for _ in 0..4 {
+            chart.frame();
+        }
+        let plot = chart.card.probe.expect("a plot").plot;
+        // An armed tool looks for nothing, so its frames are the same ones without the search.
+        let mut median = |searching: bool, at: &dyn Fn(u32) -> Option<Pos2>| {
+            chart.tool = if searching {
+                crate::model::Tool::Cursor
+            } else {
+                crate::model::Tool::TrendLine
+            };
+            let mut times: Vec<Duration> = (0..241)
+                .map(|n| {
+                    chart.pointer = at(n);
+                    chart.clock += 1.0 / 60.0;
+                    let start = Instant::now();
+                    std::hint::black_box(chart.frame());
+                    start.elapsed()
+                })
+                .collect();
+            times.sort_unstable();
+            times[times.len() / 2]
+        };
+        let along =
+            |n: u32| Some(plot.left_top() + plot.size() * vec2(0.2 + n as f32 * 0.0025, 0.5));
+        let still = |_| Some(plot.center());
+        let away = median(true, &|_| Some(Pos2::new(1.0, 1.0)));
+        let resting = [false, true].map(|searching| median(searching, &still));
+        let moving = [false, true].map(|searching| median(searching, &along));
+        eprintln!(
+            "{visible} bars on screen, one chart's frame without and with the search: resting {resting:?}, moving {moving:?}; {CHARTS} charts with the pointer moving over one {:?}",
+            away * (CHARTS - 1) + moving[1]
+        );
+    }
+}
+
+/// The same for a desk: eight charts with 5,000 bars each and the desk studies, the pointer over
+/// one of them. Run with `cargo test --release --locked -p local-charts --lib desk_hit_cost --
+/// --ignored --nocapture`.
+#[test]
+#[ignore = "manual frame timings"]
+fn desk_hit_cost() {
+    use crate::model::study_templates::Starter;
+    use std::time::{Duration, Instant};
+    let studies = Starter::Desk.studies(Timeframe::HOUR_1);
+    let mut charts: Vec<Harness> = (0..8)
+        .map(|_| {
+            let mut chart = Harness::new(ChartCanvas::default());
+            theme::install_offscreen(&chart.ctx);
+            // A quarter of a 1920 px wide window, in two rows.
+            chart.size = vec2(480.0, 500.0);
+            chart.card.set_timeframe(Timeframe::HOUR_1);
+            chart.candles = series(5_000);
+            chart.indicators = studies.native;
+            chart.card.set_pine_instances(studies.scripts.clone());
+            for script in studies.scripts.iter().filter(|script| script.visible) {
+                wait_for_run(&mut chart, script.id);
+            }
+            chart
+        })
+        .collect();
+    let outputs = studies.scripts.iter().filter_map(|script| {
+        let output = charts[0].card.pine.output(script.id)?;
+        let drawn = output.plots.iter();
+        Some(drawn.filter(|plot| plot.values.iter().any(Option::is_some)))
+    });
+    let lines = outputs.map(Iterator::count).sum::<usize>();
+    eprintln!("{} scripts, {lines} lines a chart", studies.scripts.len());
+    // The first two are the same but for an armed tool, which looks for nothing. Drawn in turn, they
+    // meet the same load on the machine, so their difference is the search.
+    charts[1].tool = crate::model::Tool::TrendLine;
+    for visible in [500, 5_000] {
+        for chart in &mut charts {
+            chart.card.viewport.horizontal.visible = visible;
+            (0..4).for_each(|_| drop(chart.frame()));
+        }
+        let plot = charts[0].card.probe.expect("a plot").plot;
+        let mut timed = |at: &dyn Fn(u32) -> Pos2| {
+            let mut searching = Vec::new();
+            let mut whole = Vec::new();
+            for n in 0..481 {
+                let mut spent = [Duration::ZERO; 8];
+                for (index, chart) in charts.iter_mut().enumerate() {
+                    chart.pointer = (index < 2).then(|| at(n));
+                    chart.clock += 1.0 / 60.0;
+                    let start = Instant::now();
+                    std::hint::black_box(chart.frame());
+                    spent[index] = start.elapsed();
+                }
+                searching.push((spent[0].as_secs_f64() - spent[1].as_secs_f64()) * 1e6);
+                whole.push(spent.iter().sum::<Duration>());
+            }
+            searching.sort_unstable_by(f64::total_cmp);
+            whole.sort_unstable();
+            let quarters = [1, 2, 3].map(|quarter| searching[searching.len() * quarter / 4]);
+            (quarters, whole[whole.len() / 2])
+        };
+        let along = |n: u32| plot.left_top() + plot.size() * vec2(0.2 + n as f32 * 0.00125, 0.5);
+        let still = |_| plot.center();
+        for (name, at) in [
+            ("resting", &still as &dyn Fn(u32) -> Pos2),
+            ("moving", &along),
+        ] {
+            let (quarters, whole) = timed(at);
+            eprintln!(
+                "{visible} bars on screen, pointer {name}: the search adds {quarters:.0?} µs (quartiles) to a frame of all 8 charts of {whole:?}"
+            );
+        }
+    }
+}
+
 /// What the other charts of a workspace are told, and what a drawing anchored there stores: past
 /// the newest bar both are the times the axis names, on a stock across Christmas.
 #[test]
@@ -3135,10 +3275,31 @@ fn double_click_focuses_panes_and_command_double_click_folds_only_its_target() {
         harness.frame();
     }
     let mut harness = with_panes(ChartCanvas::default());
-    harness.draw();
+    let (drawn, _) = harness.draw();
     let (heights, line) = pane_heights(&harness);
     let area = harness.card.body_rect;
-    let first = Pos2::new(area.center().x, line + heights.panes[0] * 0.6);
+    // Beside the pane's plot: on it, a double click opens the script's settings.
+    let across = area.center().x;
+    let pane = line..=line + heights.panes[0];
+    let plotted: Vec<f32> = drawn
+        .paths
+        .iter()
+        .flatten()
+        .filter(|at| (at.x - across).abs() < 25.0 && pane.contains(&at.y))
+        .map(|at| at.y)
+        .collect();
+    let first = [0.35, 0.5, 0.65, 0.8, 0.92]
+        .map(|share| line + heights.panes[0] * share)
+        .into_iter()
+        .max_by(|a, b| {
+            let room = |y: &f32| {
+                let gaps = plotted.iter().map(|at| (at - y).abs());
+                gaps.fold(f32::INFINITY, f32::min)
+            };
+            room(a).total_cmp(&room(b))
+        })
+        .map(|y| Pos2::new(across, y))
+        .expect("a place");
     let id = harness.card.pane_ids[0];
     twice(&mut harness, first, false);
     assert_eq!(harness.card.pane_focus, PaneFocus::Script(id));

@@ -13,8 +13,9 @@ A right-click is answered by exactly one menu, chosen by what is under the point
 | A drawing (Cursor tool, no gesture in progress) | The drawing menu (`ui::drawing::layer::menu`): Settings, Copy, Duplicate, style copy/paste, lock, hide, stacking order, vertices, Delete. |
 | A paper order or position tag | Cancel order / Close position, Show in Paper panel. |
 | A price alert's arrow or pill | Edit, Pause or Resume, Delete (the pause and play icons mark the toggle). |
-| A script's pane | Settings, Hide or Show, Visual order, Pine logs, Open Pine Studio, Remove from chart. |
-| The chart heading, its values row or a legend row | [Status line](indicator-legend.md) switches, a choice of charts to apply them to in a multi-chart layout, and a link to chart settings. The heading remains available even when its title and values are hidden. |
+| An indicator's line, mark or table, on the price chart or in a pane, or its legend row | The menu of its [legend row](indicator-legend.md#what-a-row-does): alert, other charts, favorites, order, source, Hide, Remove, Settings. |
+| A script's pane, beside what it draws | Settings, Hide or Show, Visual order, Pine logs, Open Pine Studio, Remove from chart. |
+| The chart heading or its values row | [Status line](indicator-legend.md) switches, a choice of charts to apply them to in a multi-chart layout, and a link to chart settings. The heading remains available even when its title and values are hidden. |
 | The price axis | Auto (fits data to screen), Scale price chart only and Invert scale (checks; [what the range fits](price-scale.md#what-the-automatic-range-fits)), then the four [price scale modes](price-scale.md) (Regular, Percent, Indexed to 100, Logarithmic; the active one checked), then the *Labels* submenu (Last price label, Countdown to bar close) and the *Lines* submenu (Last price line), all checks; the countdown is greyed out where the chart's type or market has no bars that close on a clock, see [chart canvas](chart-canvas.md#countdown-to-bar-close)). |
 | The time axis | Reset chart view (⌥R / Alt+R). |
 | Empty plot | The background menu (below). |
@@ -344,8 +345,8 @@ Not verifiable from the documentation, so built from the specification and marke
 
 - Copy price's label uses the chart's price format (`118,151` above 1,000), while the clipboard
   keeps the cents.
-- The main series and a script's overlay plots are not separate targets; they answer with the
-  background menu. A built-in indicator has a [legend row menu](indicator-legend.md), not a plot target.
+- The main series is not a separate target; it answers with the background menu. So does the middle of
+  a fill, a band or a `bgcolor()`, which [are no targets](chart-canvas.md#the-price-charts-sources).
 - Alerts and paper orders are disabled during replay. The paper engine itself still fills against
   the live price during a replay; that is unchanged.
 - An alert's line is drawn at its level converted to USD with the app's FX rates; an alert in a

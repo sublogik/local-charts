@@ -3,6 +3,7 @@
 
 pub mod bundled;
 pub mod command;
+pub mod counterpart;
 pub mod instance;
 pub mod logs_view;
 pub(crate) mod presets;

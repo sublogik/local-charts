@@ -414,7 +414,7 @@ fn tip(button: Button, row: &Row) -> &'static str {
 fn settings_action(row: &Row, anchor: Rect) -> Action {
     match row.key {
         IndicatorKey::Script(id) => Action::ConfigureScript(id, anchor),
-        IndicatorKey::BuiltIn(kind) => Action::NativeSettings(kind),
+        IndicatorKey::BuiltIn(kind) => Action::NativeSettings(kind, anchor),
     }
 }
 
@@ -429,6 +429,8 @@ fn remove_action(row: &Row) -> Action {
 #[derive(Clone, Copy, Default)]
 pub struct Live {
     pub selected: Option<IndicatorKey>,
+    /// The one whose line is under the pointer: its row is lit to say which it is.
+    pub hovered: Option<IndicatorKey>,
     /// Pine Studio has a preview, never a chart layout to edit.
     pub preview: bool,
     /// The script whose settings popover is up: its row keeps its buttons meanwhile.
@@ -444,8 +446,6 @@ pub struct Outcome {
     pub action: Option<Action>,
     /// Open this indicator's menu here.
     pub menu: Option<(IndicatorKey, Pos2)>,
-    /// A row was right-clicked: open the status line's menu here.
-    pub status_menu: Option<Pos2>,
     /// The menu beside the legend's fold toggle.
     pub legend_menu: Option<Pos2>,
     /// Open this script's source.
@@ -548,16 +548,29 @@ fn show_row(
                 .interact_pointer_pos()
                 .map_or(resting.left(), |at| at.x);
             let anchor = Rect::from_x_y_ranges(x..=x, resting.y_range());
-            outcome.action = Some(settings_action(row, anchor));
+            outcome.action = Some(Action::OpenSettings(row.key, anchor));
         } else if name.clicked() {
             outcome.action = Some(Action::Select(row.key));
         }
-        if name.secondary_clicked() {
-            outcome.status_menu = name.interact_pointer_pos();
+        // As a right-click on what the indicator draws. The preview's script has no menu.
+        if name.secondary_clicked()
+            && !live.preview
+            && let Some(at) = name.interact_pointer_pos()
+        {
+            outcome.action = Some(Action::Select(row.key));
+            outcome.menu = Some((row.key, at));
         }
     }
     name.on_hover_ui(|ui| {
         ui.label(&row.full_title);
+        if row.has_settings && !row.pending {
+            ui.label(kit::text(
+                tr!("Double-click for settings"),
+                12.5,
+                kit::MEDIUM,
+                theme::text_secondary(),
+            ));
+        }
         let detail = match row.mark {
             Some(Mark::HistoryNeeded(study, periods)) => {
                 use crate::model::chart::ib_desk::HistoryStudy;
@@ -596,6 +609,9 @@ fn show_row(
 
     if !open {
         paint_resting(Some(ui), painter, row, &rest, place, look);
+        if live.hovered == Some(row.key) {
+            painter.rect_filled(resting, 4.0, kit::primary(0.12));
+        }
         // A hidden indicator keeps its crossed eye in view: the way back.
         if !row.visible {
             let slot = Rect::from_min_size(

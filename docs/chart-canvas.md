@@ -413,8 +413,22 @@ included:
   drawing tool, over a drawing, over the legend, or by hovering a legend row.
 
 What can be hit is what is painted (`indicator_hit.rs`): lines, marks, labels and plot columns,
-with a few pixels of room; fills, backgrounds, band interiors and tables are not targets. The
-candles get almost no room, or they would take every line running beside them.
+with a few pixels of room. An area counts by its top edge, a fill by its two edges, a box by its
+border and text (its outline when it has no border). Transparent strokes, `bgcolor` and `barcolor`
+are no targets; a table is one for a double-click and a right-click, never for the hover.
+
+The nearest source wins, not the topmost: each is scored by the distance of the pointer from its
+painted edge, and a solid one (candles, columns, volume) counts as 2 px further off, so a line
+running past the candles can be picked. Sources within 0.25 px of each other go to the topmost, and
+the lifted one stays until another is 1.5 px nearer, so the choice does not flicker.
+
+A script's own pane has the one source, so there the search only asks whether the pointer is on it
+(`draw_script_pane`), for the hand and the lit row.
+
+The search paints only the bars near the pointer (`Slots::near`, `NearBars`) and is skipped while
+neither the pointer nor what is drawn has changed (`source_order::Look`). Trend flips, the volume
+profile and markers with text are looked for over every visible bar. Measure it with
+`cargo test -p local-charts --lib indicator_hit_cost -- --ignored --nocapture`.
 
 Read from TradingView's web chart (2026-12-10): built-in studies and v5 and v6 `indicator()` and
 `strategy()` overlays sit under the main series unless `behind_chart = false`; a `force_overlay`

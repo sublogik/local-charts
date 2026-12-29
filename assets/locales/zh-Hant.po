@@ -29491,10 +29491,6 @@ msgstr "套用平移設定"
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "選擇「套用」儲存對預設集的變更，選擇「取消」將其捨棄。"
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply selection"
-msgstr "套用選取項目"
-
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
 msgstr "套用狀態列"
@@ -29506,10 +29502,6 @@ msgstr "將狀態列套用至圖表…"
 #: src/model/chart/context/mod.rs
 msgid "Apply to charts…"
 msgstr "套用至圖表…"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply to…"
-msgstr "套用至…"
 
 #: src/ui/chart/card/currency/mod.rs
 msgid "Apply {currency} to charts…"
@@ -29585,17 +29577,9 @@ msgstr "變更其他資料來源的同步模式？"
 msgid "Changes already apply to this chart."
 msgstr "變更已套用至此圖表。"
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Changes only"
-msgstr "僅變更項目"
-
 #: src/ui/chart/card/market_hours.rs
 msgid "Chart session"
 msgstr "圖表時段"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Charts ({count})"
-msgstr "圖表 ({count})"
 
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Charts ({selected}/{total})"
@@ -29641,12 +29625,6 @@ msgstr "選擇要編輯的圖表"
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Choose destination charts"
 msgstr "選擇目標圖表"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid ""
-"Choose matching indicators in this layout. Each keeps its symbol, points and "
-"confirmed inputs."
-msgstr "選擇此版面配置中符合的指標。每個指標都會保留自己的商品、標記點和已確認的輸入。"
 
 #: src/ui/workspace/studies/copy.rs
 msgid ""
@@ -29713,10 +29691,6 @@ msgstr "僅相容圖表"
 #: src/ui/chart/symbol_info.rs
 msgid "Continuous future"
 msgstr "連續期貨"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Copy all settings"
-msgstr "複製所有設定"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Copy chart settings"
@@ -30184,11 +30158,6 @@ msgstr "已在所有圖表上"
 #: src/ui/chart/indicator_host/mod.rs
 msgid "On some charts"
 msgstr "已在部分圖表上"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid ""
-"Only edited fields change on existing indicators. New copies get all settings."
-msgstr "現有指標僅變更編輯過的欄位。新副本會套用所有設定。"
 
 #: src/ui/alert/center.rs
 msgid "Only the selected alerts are removed. Trigger history is kept."
@@ -30898,6 +30867,152 @@ msgstr "選取群組"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "群組"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Choose which copy"
+msgstr "選擇要用哪個副本"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Uses a different version of this script"
+msgstr "使用此指令碼的其他版本"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Needs its points set on that chart"
+msgstr "需要在該圖表上設定點位"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Takes no indicators"
+msgstr "不支援指標"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to"
+msgstr "套用到"
+
+#: src/ui/chart/scope/strip.rs
+msgid "This chart"
+msgstr "此圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose…"
+msgstr "選擇…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{chosen} of {total}…"
+msgstr "{chosen}/{total}…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Only the settings you changed"
+msgstr "僅你變更的設定"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose charts"
+msgstr "選擇圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Each chart keeps its symbol, points and confirmed inputs."
+msgstr "每個圖表都會保留自己的標的、點位和已確認的輸入。"
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to other charts"
+msgstr "新增到其他圖表"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The charts without it get the indicator with its current settings. Each keeps its symbol and points."
+msgstr "沒有該指標的圖表將依其目前設定新增。每個圖表都會保留自己的標的和點位。"
+
+#: src/workspace/chart/context/profile.rs
+msgid "Discard changes?"
+msgstr "放棄變更？"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The changes to {name} have not been applied."
+msgstr "對 {name} 的變更尚未套用。"
+
+#: src/model/chart/context/mod.rs
+msgid "Add to other charts…"
+msgstr "新增到其他圖表…"
+
+#: src/model/chart/context/mod.rs
+msgid "Every chart in this layout has it."
+msgstr "此版面中的每個圖表都已有該指標。"
+
+#: src/model/chart/context/mod.rs
+msgid "Visibility on intervals…"
+msgstr "各週期的可見性…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "All {count} chart"
+msgid_plural "All {count} charts"
+msgstr[0] "全部 {count} 個圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Also add to {count} chart without it"
+msgid_plural "Also add to {count} charts without it"
+msgstr[0] "同時新增到 {count} 個沒有它的圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} chart"
+msgid_plural "Apply to {count} charts"
+msgstr[0] "套用到 {count} 個圖表"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} copy"
+msgid_plural "Apply to {count} copies"
+msgstr[0] "套用到 {count} 個副本"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{count} chart has several copies and none clearly matches. Use Choose… to pick one."
+msgid_plural "{count} charts have several copies and none clearly matches. Use Choose… to pick them."
+msgstr[0] "{count} 個圖表有多個副本，且沒有明確相符的副本。用「選擇…」指定。"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Changed on {count} chart"
+msgid_plural "Changed on {count} charts"
+msgstr[0] "已變更 {count} 個圖表"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Added to {count} chart"
+msgid_plural "Added to {count} charts"
+msgstr[0] "已新增到 {count} 個圖表"
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to {count} chart"
+msgid_plural "Add to {count} charts"
+msgstr[0] "新增到 {count} 個圖表"
+
+msgid "Changes apply at once to {count} chart."
+msgid_plural "Changes apply at once to {count} charts."
+msgstr[0] "變更會立即套用到 {count} 個圖表。"
+
+msgid "Double-click for settings"
+msgstr "按兩下開啟設定"
+
+msgid "Length {length}"
+msgstr "長度 {length}"
+
+msgid "Length {length}, multiplier {multiplier}"
+msgstr "長度 {length}，乘數 {multiplier}"
+
+msgid "Not on this chart, adds it"
+msgstr "此圖表上沒有，將會新增"
+
+msgid "Select {count} chart"
+msgid_plural "Select {count} charts"
+msgstr[0] "選擇 {count} 個圖表"
+
+msgid "Shown after Apply"
+msgstr "套用後顯示"
+
+msgid "{count} chart uses a different version of this script and will not change."
+msgid_plural "{count} charts use a different version of this script and will not change."
+msgstr[0] "{count} 個圖表使用此指令碼的其他版本，不會變更。"
+
+msgid "{name}, copy {number}"
+msgstr "{name}，副本 {number}"
+
+msgctxt "settings to other charts"
+msgid "Copy"
+msgstr "複製"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Add to this layout"

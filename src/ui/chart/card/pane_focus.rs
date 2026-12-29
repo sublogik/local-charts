@@ -59,22 +59,30 @@ impl PaneFocus {
     }
 }
 
+/// What a double click asks of the panes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Focusing {
+    Pane(u64, PaneAction),
+    Restore,
+    To(PaneFocus),
+}
+
 impl ChartCard {
-    pub(super) fn handle_pane_double_click(
-        &mut self,
+    /// What this frame's double click means for the panes, if it is on one. It is only carried
+    /// out ([`Self::focus_pane`]) once the frame is painted and no indicator was under it.
+    pub(super) fn pane_double_click(
+        &self,
         ui: &egui::Ui,
         response: &Response,
         layout: &frame::FrameLayout<'_>,
-    ) -> bool {
+    ) -> Option<Focusing> {
         if layout.pane_specs.is_empty() || !response.double_clicked() {
-            return false;
+            return None;
         }
-        let Some(at) = response.interact_pointer_pos() else {
-            return false;
-        };
+        let at = response.interact_pointer_pos()?;
         let modifiers = ui.input(|input| input.modifiers);
         if modifiers.alt || modifiers.shift || !layout.plot.x_range().contains(at.x) {
-            return false;
+            return None;
         }
         let collapse = modifiers.command;
         if let Some(index) = layout.pane_rects.iter().position(|rect| rect.contains(at)) {
@@ -84,23 +92,28 @@ impl ChartCard {
             } else {
                 PaneAction::ToggleMaximize
             };
-            self.apply_pane_action(pane.id, action);
+            Some(Focusing::Pane(pane.id, action))
         } else if layout.heights.main_collapsed && at.y <= layout.plot.bottom() {
-            self.restore_panes();
+            Some(Focusing::Restore)
         } else if layout.plot.contains(at) {
-            self.pane_focus = match (self.pane_focus, collapse) {
+            Some(Focusing::To(match (self.pane_focus, collapse) {
                 (PaneFocus::Price, false) => PaneFocus::Normal,
                 (_, false) => PaneFocus::Price,
                 (_, true) if layout.pane_specs.iter().any(|p| !p.collapsed) => {
                     PaneFocus::Indicators
                 }
                 _ => PaneFocus::Normal,
-            };
+            }))
         } else {
-            return false;
+            None
         }
-        self.indicator_click = None;
-        ui.ctx().request_repaint();
-        true
+    }
+
+    pub(super) fn focus_pane(&mut self, focusing: Focusing) {
+        match focusing {
+            Focusing::Pane(id, action) => self.apply_pane_action(id, action),
+            Focusing::Restore => self.restore_panes(),
+            Focusing::To(focus) => self.pane_focus = focus,
+        }
     }
 }

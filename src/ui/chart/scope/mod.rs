@@ -2,6 +2,7 @@
 //! Indices and labels tell copies apart. Only stable chart or instance keys leave here.
 
 mod groups;
+pub mod strip;
 
 use crate::i18n::tr;
 use crate::ui::accessibility;
@@ -27,9 +28,22 @@ pub struct Choice<K = u64> {
     pub detail: String,
 }
 
+/// What can be done with a choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Offer {
+    #[default]
+    Free,
+    /// It can be ticked, but is not part of All.
+    Extra,
+    /// It is only listed, for its detail to say why it cannot be chosen.
+    Blocked,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection<K = u64> {
     choices: Vec<Choice<K>>,
+    /// One for each choice.
+    offers: Vec<Offer>,
     checked: Vec<bool>,
     current: Option<usize>,
     keep_current: bool,
@@ -54,6 +68,7 @@ impl<K: Copy + Eq> Selection<K> {
             checked[index] = true;
         }
         let mut picker = Self {
+            offers: vec![Offer::Free; choices.len()],
             choices,
             checked,
             current,
@@ -72,6 +87,17 @@ impl<K: Copy + Eq> Selection<K> {
             self.keep_current = true;
             self.groups = self.groups();
         }
+        self
+    }
+
+    /// Limits what can be chosen, one [`Offer`] for each choice. The current one stays ticked.
+    pub fn offering(mut self, offers: Vec<Offer>) -> Self {
+        debug_assert_eq!(offers.len(), self.choices.len());
+        self.offers = offers;
+        for (checked, offer) in self.checked.iter_mut().zip(&self.offers) {
+            *checked &= *offer != Offer::Blocked;
+        }
+        self.groups = self.groups();
         self
     }
 
@@ -106,13 +132,36 @@ impl<K: Copy + Eq> Selection<K> {
     pub fn set_selected(&mut self, id: K, active: bool) {
         self.anchor = None;
         if let Some(index) = self.choices.iter().position(|choice| choice.id == id) {
-            self.checked[index] = active || self.locked(index);
+            self.set(index, active);
         }
     }
 
     pub fn select_all(&mut self) {
         self.anchor = None;
-        self.checked.fill(true);
+        for (index, offer) in self.offers.iter().enumerate() {
+            self.checked[index] = *offer == Offer::Free;
+        }
+        // An edit already made here is not taken back by choosing the others.
+        if self.keep_current
+            && let Some(index) = self.current
+        {
+            self.checked[index] = true;
+        }
+    }
+
+    fn all_selected(&self) -> bool {
+        self.checked
+            .iter()
+            .zip(&self.offers)
+            .all(|(checked, offer)| *checked == (*offer == Offer::Free))
+    }
+
+    fn blocked(&self, index: usize) -> bool {
+        self.offers[index] == Offer::Blocked
+    }
+
+    fn set(&mut self, index: usize, active: bool) {
+        self.checked[index] = !self.blocked(index) && (active || self.locked(index));
     }
 
     fn locked(&self, index: usize) -> bool {
@@ -137,12 +186,14 @@ impl<K: Copy + Eq> Selection<K> {
 
     fn shortcuts(&mut self, ui: &mut Ui) {
         let n = self.len();
-        let total = self.choices.len();
+        let total = (0..self.choices.len())
+            .filter(|index| !self.blocked(*index))
+            .count();
         let selected = if n == 0 {
             Pick::None
         } else if n == 1 && self.current.is_some_and(|i| self.checked[i]) {
             Pick::Current
-        } else if n == total {
+        } else if self.all_selected() {
             Pick::All
         } else {
             Pick::Custom
@@ -218,15 +269,14 @@ impl<K: Copy + Eq> Selection<K> {
                 .auto_shrink([false, true])
                 .show_rows(ui, ROW_HEIGHT, self.choices.len(), |ui, range| {
                     for index in range {
-                        let locked = self.locked(index);
-                        let response = row(
-                            ui,
-                            &self.choices[index],
-                            self.checked[index],
-                            locked,
-                            columns,
-                        );
-                        if response.clicked() && !locked {
+                        let held = if self.blocked(index) {
+                            Some(Held::Off)
+                        } else {
+                            self.locked(index).then_some(Held::On)
+                        };
+                        let response =
+                            row(ui, &self.choices[index], self.checked[index], held, columns);
+                        if response.clicked() && held.is_none() {
                             self.toggle(index, ui.input(|i| i.modifiers.shift));
                             response.request_focus();
                             ui.ctx().request_repaint();
@@ -314,13 +364,21 @@ impl Columns {
     }
 }
 
+/// A row that cannot be changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Held {
+    On,
+    Off,
+}
+
 fn row<K>(
     ui: &mut Ui,
     choice: &Choice<K>,
     checked: bool,
-    locked: bool,
+    held: Option<Held>,
     columns: Columns,
 ) -> egui::Response {
+    let locked = held.is_some();
     let sense = if locked {
         Sense::hover()
     } else {
@@ -340,10 +398,11 @@ fn row<K>(
         format!("{index}   {symbol} · {interval} · {detail}")
     };
     let response = accessibility::selected_as(response, Role::CheckBox, &label, checked);
-    let response = if locked {
-        response.on_hover_text(tr!("Changes already apply to this chart."))
-    } else {
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    let response = match held {
+        Some(Held::On) => response.on_hover_text(tr!("Changes already apply to this chart.")),
+        // Its detail says why.
+        Some(Held::Off) => response,
+        None => response.on_hover_cursor(egui::CursorIcon::PointingHand),
     };
     let hovered = response.hovered() && !locked;
     let painter = ui.painter();
@@ -364,14 +423,17 @@ fn row<K>(
     }
     let middle = rect.center().y;
     let mark = Rect::from_center_size(pos2(rect.left() + 15., middle), Vec2::splat(14.));
-    let primary = theme::text_primary();
-    let secondary = theme::text_secondary();
+    let (primary, secondary) = if held == Some(Held::Off) {
+        (theme::text_tertiary(), theme::text_tertiary())
+    } else {
+        (theme::text_primary(), theme::text_secondary())
+    };
     let color = if checked && !locked {
         primary
     } else {
         secondary
     };
-    if locked {
+    if held == Some(Held::On) {
         icons::paint(painter, mark, Icon::Pin, secondary);
     } else {
         painter.rect_stroke(mark, 3., Stroke::new(1., color), StrokeKind::Inside);
@@ -455,7 +517,7 @@ fn row<K>(
     } else {
         cut |= !detail.is_empty();
     }
-    if cut && !locked {
+    if cut && held != Some(Held::On) {
         response.on_hover_text(label)
     } else {
         response

@@ -9,7 +9,7 @@ use super::navigation::{Region, Regions};
 use super::plus_button::PlusButton;
 use super::{ChartCard, PriceScale};
 use crate::model::chart::context::Target;
-use crate::model::{Anchor, MagnetMode, Tool};
+use crate::model::{Anchor, IndicatorKey, MagnetMode, Tool};
 use crate::ui::alert::lines;
 use crate::ui::drawing::layer::DrawingFrame;
 use crate::ui::drawing::layer::Projection;
@@ -36,6 +36,20 @@ impl ContextRequest {
             price: None,
             time_ms: None,
             button: None,
+        }
+    }
+}
+
+impl ContextRequest {
+    /// The click was on this indicator, which was only known once the chart was painted. It takes
+    /// a click on the bare chart or pane, and on the strip of the heading and the values, which
+    /// is as wide as the chart; anything else that answers comes before an indicator.
+    pub(super) fn land_on(&mut self, key: IndicatorKey) {
+        if matches!(
+            self.target,
+            Target::Background | Target::Pane { .. } | Target::StatusLine
+        ) {
+            self.target = Target::Indicator { key };
         }
     }
 }
@@ -297,6 +311,33 @@ mod tests {
         assert!(!answered_by_layer(Spot::Pane(1), false));
         assert!(!answered_by_layer(Spot::PriceAxis, true));
         assert!(!answered_by_layer(Spot::TimeAxis, true));
+    }
+
+    /// The bare chart, a bare pane and the strip along the top give way to the indicator drawn
+    /// under the click. What the click was already for does not.
+    #[test]
+    fn a_click_on_an_indicator_takes_the_chart_and_the_pane_only() {
+        let key = IndicatorKey::Script(7);
+        for (target, taken) in [
+            (Target::Background, true),
+            (Target::Pane { instance: 7 }, true),
+            (Target::StatusLine, true),
+            (Target::PriceAxis, false),
+            (Target::Alert { id: 3 }, false),
+            (Target::Order { id: 3 }, false),
+        ] {
+            let mut request = ContextRequest {
+                target: target.clone(),
+                ..ContextRequest::status_line(pos2(1.0, 2.0))
+            };
+            request.land_on(key);
+            let expected = if taken {
+                Target::Indicator { key }
+            } else {
+                target
+            };
+            assert_eq!(request.target, expected);
+        }
     }
 
     #[test]

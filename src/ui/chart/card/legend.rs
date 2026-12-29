@@ -269,7 +269,6 @@ impl ChartCard {
             .menu
             .filter(|(key, _)| *key != IndicatorKey::Script(PREVIEW_INSTANCE))
             .map(|(key, at)| (Target::Indicator { key }, at))
-            .or(outcome.status_menu.map(|at| (Target::StatusLine, at)))
             .or(outcome.legend_menu.map(|at| (Target::Legends, at)));
         if let Some(menu) = menu {
             self.indicator_menu = Some(menu);

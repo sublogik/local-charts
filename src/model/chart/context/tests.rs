@@ -965,6 +965,7 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
             .collect::<Vec<_>>()
     };
     let ema = IndicatorFacts {
+        title: "EMA 20 close".into(),
         visible: true,
         pending: false,
         has_settings: true,
@@ -973,10 +974,39 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         has_points: false,
         tables_below: None,
         has_source: false,
+        others: OtherCharts::SomeLackIt,
+        favorite: Some(false),
+        has_intervals: false,
     };
     assert_eq!(
         labels(IndicatorKey::BuiltIn(BuiltIn::Ema), ema.clone()),
-        ["EMA period", "Hide", "Remove", "Object tree", "Settings…"]
+        [
+            "Add to other charts…",
+            "Add to favorites",
+            "EMA period",
+            "Hide",
+            "Remove",
+            "Object tree",
+            "Settings…"
+        ]
+    );
+    let profile = IndicatorFacts {
+        ema_period: None,
+        others: OtherCharts::None,
+        favorite: Some(true),
+        has_intervals: true,
+        ..ema.clone()
+    };
+    assert_eq!(
+        labels(IndicatorKey::BuiltIn(BuiltIn::Vrvp), profile),
+        [
+            "Remove from favorites",
+            "Visibility on intervals…",
+            "Hide",
+            "Remove",
+            "Object tree",
+            "Settings…"
+        ]
     );
     let script = IndicatorFacts {
         visible: false,
@@ -984,15 +1014,17 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         order: Some(VisualOrder::Script),
         has_points: true,
         has_source: true,
+        favorite: None,
         ..ema.clone()
     };
     assert_eq!(
         labels(IndicatorKey::Script(4), script.clone()),
         [
+            "Create Alert",
+            "Add to other charts…",
             "Visual order",
             "Source code",
             "Reset points…",
-            "Create Alert",
             "Pine logs",
             "Show",
             "Remove",
@@ -1016,6 +1048,38 @@ fn a_legend_rows_menu_offers_what_its_indicator_can_do() {
         ..ema
     };
     assert_eq!(labels(IndicatorKey::Script(9), waiting), ["Remove"]);
+}
+
+#[test]
+fn adding_to_other_charts_is_greyed_once_every_chart_has_the_indicator() {
+    let facts = Facts {
+        indicator: Some(IndicatorFacts {
+            title: "MA 20".into(),
+            visible: true,
+            pending: false,
+            has_settings: true,
+            ema_period: None,
+            order: None,
+            has_points: false,
+            tables_below: None,
+            has_source: false,
+            others: OtherCharts::HaveIt,
+            favorite: None,
+            has_intervals: false,
+        }),
+        ..Facts::default()
+    };
+    let mut asked = context(None);
+    asked.target = Target::Indicator {
+        key: IndicatorKey::Script(4),
+    };
+    let menu = menu(&asked, &facts);
+    assert_eq!(menu.first(), Some(&Entry::Heading("MA 20".into())));
+    let row = items(&menu)
+        .into_iter()
+        .find(|item| matches!(item.command, Some(Command::AddToCharts(_))))
+        .expect("the row");
+    assert!(!row.is_enabled());
 }
 
 #[test]

@@ -622,11 +622,18 @@ pub struct ChartCard {
     legend_controls: Vec<Rect>,
     /// A menu requested by a legend row or the controls beneath it.
     indicator_menu: Option<(crate::model::chart::context::Target, Pos2)>,
-    /// This frame's click that no drawing was under: it selects or removes the indicator there.
+    /// This frame's click that no drawing was under, for the indicator there.
     indicator_click: Option<(Pos2, Click)>,
+    /// A click now would be an indicator's, were the pointer on one.
+    offers_click: bool,
     /// Whether the pointer lifts a source to the front this frame, and the one lifted last.
     raising: Raising,
     raised: Option<Source>,
+    /// What `raised` was looked for in: until that changes it is not looked for again.
+    looked: Option<Look>,
+    /// This frame's double click on a pane or the price chart, which focuses or folds one unless
+    /// it turns out to be on an indicator.
+    pane_double_click: Option<pane_focus::Focusing>,
     configuring: Option<u64>,
     /// The highest instance id this card has given out.
     last_instance_id: u64,
@@ -777,8 +784,11 @@ impl Default for ChartCard {
             legend_controls: Vec::new(),
             indicator_menu: None,
             indicator_click: None,
+            offers_click: false,
             raising: Raising::default(),
             raised: None,
+            looked: None,
+            pane_double_click: None,
             configuring: None,
             last_instance_id: 0,
             selected_indicator: None,
@@ -1399,7 +1409,7 @@ mod snapshot_title;
 mod source_order;
 #[cfg(test)]
 mod source_order_tests;
-use source_order::{Click, Raising, Source, Stack};
+use source_order::{Click, Look, PaneHover, Raising, Source, Stack};
 mod sync;
 mod table;
 mod values_line;

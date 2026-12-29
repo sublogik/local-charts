@@ -10,7 +10,7 @@ use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::drawings::groups as drawing_groups;
 use crate::model::drawings::market::MarketDrawings;
 use crate::model::drawings::synced::SyncedDrawing;
-use crate::model::indicators::EMA_PERIODS;
+use crate::model::indicators::EMA_LENGTHS;
 use crate::model::pine::bundled;
 use crate::model::pine::instance::PineInstance;
 use crate::model::tradingview::drawing::RawDrawing;
@@ -333,11 +333,11 @@ fn indicators(
         let (kind, package) = study.id.split_once('@').unwrap_or((&study.id, ""));
         let built_in = package == "tv-basicstudies";
         let instance_id = chart.pine_instances.len() as u64 + 1;
-        // The native EMA is one line, at one of a few lengths.
+        // The native EMA is one line, so a second one has no place.
         if built_in && kind == "MAExp" {
             // TradingView's default length, when the study does not say.
             let length = study.length.map_or(9, |length| length as usize);
-            if chart.indicators.show_ema || !EMA_PERIODS.contains(&length) {
+            if chart.indicators.show_ema || !EMA_LENGTHS.contains(&length) {
                 left_out.push(LeftOut::Indicator(format!("EMA {length}")));
             } else {
                 BuiltIn::Ema.set_applied(&mut chart.indicators, true);

@@ -7,6 +7,7 @@ use crate::model::IndicatorConfig;
 use crate::model::VOLUME_FOLLOW_ALPHA;
 use crate::ui::chart::series::snap_column;
 use crate::ui::chart::time_tag;
+use crate::ui::pine::chart_render::{NearBars, POINTER_REACH, bars_drawn};
 use local_charts_market_core::market::bucket::Grid;
 
 /// The bars whose volume is drawn and the colours it is drawn in.
@@ -190,6 +191,7 @@ impl ChartCard {
         x_for: &dyn Fn(usize) -> f32,
         width_for: &dyn Fn(usize) -> f32,
         bars: VolumeBars<'_>,
+        near: Option<NearBars<'_>>,
     ) {
         let VolumeBars {
             candles,
@@ -213,7 +215,8 @@ impl ChartCard {
         // each other would darken it, so a column shows its tallest bar once.
         let mut column: Option<(Rect, Color32)> = None;
         let paint = |(bar, color): (Rect, Color32)| painter.rect_filled(bar, 0.0, color);
-        for (index, candle) in candles.iter().enumerate() {
+        for index in bars_drawn(near, candles.len(), POINTER_REACH) {
+            let candle = &candles[index];
             if !(candle.volume.is_finite() && candle.volume > 0.0) {
                 continue;
             }
@@ -252,12 +255,15 @@ impl ChartCard {
         x_for: &dyn Fn(usize) -> f32,
         scale: &PriceScale,
         values: &[Option<f64>],
+        near: Option<NearBars<'_>>,
     ) {
         let stroke = Stroke::new(1.5, theme::EMA);
         let mut previous: Option<Pos2> = None;
-        for (index, value) in values.iter().enumerate() {
-            let Some(value) = value else { continue };
-            let point = Pos2::new(x_for(index), scale.y(*value));
+        for index in bars_drawn(near, values.len(), POINTER_REACH) {
+            let Some(value) = values[index] else {
+                continue;
+            };
+            let point = Pos2::new(x_for(index), scale.y(value));
             if let Some(previous) = previous {
                 painter.line_segment([previous, point], stroke);
             }
@@ -271,10 +277,12 @@ impl ChartCard {
         x_for: &dyn Fn(usize) -> f32,
         scale: &PriceScale,
         bands: &BollingerSeries,
+        near: Option<NearBars<'_>>,
     ) {
+        let bars = bars_drawn(near, bands.upper.len(), POINTER_REACH);
         let mut upper_points = Vec::new();
         let mut lower_points = Vec::new();
-        for index in 0..bands.upper.len() {
+        for index in bars.clone() {
             if let (Some(upper), Some(lower)) = (bands.upper[index], bands.lower[index]) {
                 let x = x_for(index);
                 upper_points.push(Pos2::new(x, scale.y(upper)));
@@ -310,9 +318,11 @@ impl ChartCard {
         }
 
         let mut previous: Option<Pos2> = None;
-        for (index, value) in bands.middle.iter().enumerate() {
-            let Some(value) = value else { continue };
-            let point = Pos2::new(x_for(index), scale.y(*value));
+        for index in bars {
+            let Some(value) = bands.middle.get(index).copied().flatten() else {
+                continue;
+            };
+            let point = Pos2::new(x_for(index), scale.y(value));
             if let Some(previous) = previous {
                 painter.add(egui::Shape::dashed_line(
                     &[previous, point],

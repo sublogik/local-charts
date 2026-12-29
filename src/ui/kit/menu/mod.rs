@@ -272,6 +272,14 @@ pub(super) fn menu_item_marked_response(
 /// with it.
 pub const HEADING_INSET: f32 = 14.0;
 
+/// The room [`menu_heading`] needs to show `text` whole.
+pub fn menu_heading_width(ui: &Ui, text: &str) -> f32 {
+    let color = theme::text_tertiary();
+    let text = text.to_uppercase();
+    let label = galley(ui, &text, size::CAPTION, SEMIBOLD, color, f32::INFINITY);
+    label.size().x.ceil() + 2.0 * HEADING_INSET
+}
+
 /// A small label over a group of menu rows ("My templates"): not a row, never focused or clicked.
 pub fn menu_heading(ui: &mut Ui, text: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());

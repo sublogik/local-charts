@@ -127,6 +127,16 @@ impl Slots {
         }
     }
 
+    /// The bars whose slots come within `reach` points of `x`, with one more on each side so a
+    /// line to a neighbour counts too. Counted from bar `start`; bars before it are left out, and
+    /// the caller cuts the end to the bars it has.
+    pub fn near(&self, x: f32, reach: f32, start: usize) -> std::ops::Range<usize> {
+        let start = start as f64;
+        let from = (self.at(x - reach) - start).floor() - 1.0;
+        let to = (self.at(x + reach) - start).ceil() + 1.0;
+        from.max(0.0) as usize..to.max(0.0) as usize
+    }
+
     /// The `x` of the middle of the slot under `x`, where the crosshair stands. A slot cut by an
     /// edge of `from..=to` so far that its middle lies outside gives way to its neighbour inside;
     /// with no slot middle in that range, `x` stays.

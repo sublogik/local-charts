@@ -25,6 +25,8 @@ const OFFSET: f32 = 2.0;
 /// Only so a menu of one tiny label keeps a shape: every other menu is as wide as its rows.
 const MIN_WIDTH: f32 = 72.0;
 const MAX_WIDTH: f32 = 420.0;
+/// The most a heading widens its menu.
+const MAX_HEADING: f32 = 260.0;
 
 /// What a frame of the menu decided.
 #[derive(Clone, Debug, PartialEq)]
@@ -255,6 +257,10 @@ fn icon_for(item: &Item) -> Option<Icon> {
         Command::HideNameMark => Icon::EyeSlash,
         Command::IndicatorSettings(_) | Command::OpenStatusSettings => Icon::Sliders,
         Command::IndicatorSource(_) => Icon::Braces,
+        Command::AddToCharts(_) => Icon::Plus,
+        Command::SetFavorite(_, true) => Icon::Star,
+        Command::SetFavorite(_, false) => Icon::StarFill,
+        Command::IndicatorIntervals(_) => Icon::Clock,
         Command::CancelOrder(_) | Command::ClosePosition(_) | Command::RemoveChart => Icon::Xmark,
         _ => return None,
     })
@@ -390,7 +396,12 @@ fn measure(ui: &egui::Ui, entries: &[Entry]) -> f32 {
             row_width(text_left, label, hint, chevron)
         })
         .fold(0.0f32, f32::max);
-    widest.clamp(MIN_WIDTH, MAX_WIDTH)
+    // A heading names what the menu is about; a very long one is cut rather than set the width.
+    let headings = entries.iter().filter_map(|entry| match entry {
+        Entry::Heading(text) => Some(kit::menu_heading_width(ui, text).min(MAX_HEADING)),
+        Entry::Item(_) | Entry::Separator => None,
+    });
+    headings.fold(widest, f32::max).clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
 /// Draws one column in an area at `origin`.
@@ -425,10 +436,44 @@ fn column(
     (out, area.response.rect)
 }
 
+fn open_key(ctx: &Context) -> Id {
+    Id::unique(("chart-menu-open", ctx.viewport_id()))
+}
+
+/// Whether a chart's menu was up on this window's last frame. It is no popup to egui, so whatever
+/// asks for those must ask this too ([`kit::focus::any_menu_open`]).
+pub(crate) fn is_open(ctx: &Context) -> bool {
+    let key = open_key(ctx);
+    let shown: Option<u64> = ctx.data(|data| data.get_temp(key));
+    shown.is_some_and(|frame| ctx.cumulative_frame_nr() <= frame + 1)
+}
+
+/// Draws the menu as [`show_menu`] does, and notes whether it stays up for [`is_open`].
+pub fn show(
+    ctx: &Context,
+    id: Id,
+    anchor: Pos2,
+    entries: &[Entry],
+    state: &mut MenuState,
+    bounds: Rect,
+    button: Option<Rect>,
+) -> Outcome {
+    let outcome = show_menu(ctx, id, anchor, entries, state, bounds, button);
+    let (key, frame) = (open_key(ctx), ctx.cumulative_frame_nr());
+    ctx.data_mut(|data| {
+        if matches!(outcome, Outcome::Open) {
+            data.insert_temp(key, frame);
+        } else {
+            data.remove::<u64>(key);
+        }
+    });
+    outcome
+}
+
 /// Shows the menu for the entries of a click at `anchor` and returns what happened this frame.
 /// `bounds` is the window area the menu may use (the egui content rect). `button` is the plus
 /// button the menu hangs from, when it opened it: a press there is the button's to answer.
-pub fn show(
+fn show_menu(
     ctx: &Context,
     id: Id,
     anchor: Pos2,

@@ -2054,28 +2054,36 @@ fn listens_on_loopback_only() {
 
 #[test]
 fn stopping_closes_the_port_at_once_and_it_can_be_reused() {
-    let mut harness = Harness::start(&[("c1", "tok", BOTH)]);
-    let port = harness.port;
-    assert_eq!(
-        rpc(&harness.url(), Some("tok"), "tools/list", json!({})).status,
-        200
-    );
-    harness.stop_server();
-    assert_eq!(
-        harness.shared.status(),
-        crate::mcp::state::McpStatus::Disabled
-    );
-    assert_eq!(
-        rpc(
-            &format!("http://127.0.0.1:{port}/mcp"),
-            Some("tok"),
-            "tools/list",
-            json!({})
-        )
-        .status,
-        0
-    );
-    assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
+    // The port is free from the moment the server stops, for any program on this computer: one
+    // may take it before it is asked for here. So it is taken at once, which no listener of ours
+    // would allow, and where another program was faster the server is stopped on another port.
+    let mut answers = Vec::new();
+    for _ in 0..3 {
+        // Known to no other server, so that only this one would answer it with 200.
+        let token = format!("tok-{}", crate::model::watchlist::new_id());
+        let mut harness = Harness::start(&[("c1", &token, BOTH)]);
+        let (port, url) = (harness.port, harness.url());
+        let ask = || rpc(&url, Some(&token), "tools/list", json!({}));
+        assert_eq!(ask().status, 200);
+        harness.stop_server();
+        assert_eq!(
+            harness.shared.status(),
+            crate::mcp::state::McpStatus::Disabled
+        );
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return;
+        }
+        let reply = ask();
+        // No answer at all is not proof of another program: ours could hold the port, deaf.
+        assert!(
+            !matches!(reply.status, 0 | 200),
+            "the stopped server still holds port {port}: {} {}",
+            reply.status,
+            reply.body
+        );
+        answers.push((port, reply.status, reply.body));
+    }
+    panic!("the port was never free after stopping: {answers:?}");
 }
 
 #[test]

@@ -36,6 +36,7 @@ use local_charts_pine::outputs::{
     TableOutput, TextAlign, YLocation,
 };
 use local_charts_pine::strategy::StrategyReport;
+use std::ops::Range;
 
 /// Profit and loss colours, shared with the strategy report.
 pub const WIN_COLOR: u32 = 0x26a6_9aff;
@@ -86,6 +87,7 @@ pub fn hover_targets_in_order(layers: &[&PineLayer<'_>], painter: &Painter) -> V
     targets
 }
 
+#[derive(Clone, Copy)]
 pub struct PineLayer<'a> {
     pub pine: &'a VisualOutput,
     /// The candles in view; per-bar series are right-aligned with these, ending `tail` bars before
@@ -117,7 +119,25 @@ pub struct PineLayer<'a> {
     /// swaps its side of the screen: `location.abovebar` stands past the high, which is now
     /// lower down. Shapes and labels are not turned over; they point as they always do.
     pub inverted: bool,
+    /// Set while the pointer is looked for: only the bars it can reach are drawn.
+    pub near: Option<NearBars<'a>>,
 }
+
+/// The bars in view that come within so many points of the pointer, counted from the first one.
+pub type NearBars<'a> = &'a dyn Fn(f32) -> Range<usize>;
+
+/// What of `count` bars is drawn: all of them, or while the pointer is looked for those within
+/// `reach` points of it.
+pub fn bars_drawn(near: Option<NearBars<'_>>, count: usize, reach: f32) -> Range<usize> {
+    let Some(near) = near else {
+        return 0..count;
+    };
+    let bars = near(reach);
+    bars.start.min(count)..bars.end.min(count)
+}
+
+/// How far a mark no wider than its bar's slot can reach from it, with the pointer's own reach.
+pub const POINTER_REACH: f32 = 12.0;
 
 /// `barcolor()` for visible candle `index` of `count` (the last of them `tail` bars before the
 /// newest), if the script coloured it. A script may call `barcolor()` more than once; the last
@@ -188,6 +208,22 @@ fn fan(mesh: &mut Mesh, points: &[Pos2], color: Color32) {
     }
 }
 
+/// What stands for the edge of a filled shape while the pointer is looked for; never on screen.
+const EDGE: Stroke = Stroke {
+    width: 1.0,
+    color: Color32::WHITE,
+};
+
+/// The top and bottom edges of a piece of a fill, from `p` to `q`, each `(x, top y, bottom y)`.
+fn edge_lines(painter: &Painter, p: (f32, f32, f32), q: (f32, f32, f32)) {
+    painter.line_segment([Pos2::new(p.0, p.1), Pos2::new(q.0, q.1)], EDGE);
+    painter.line_segment([Pos2::new(p.0, p.2), Pos2::new(q.0, q.2)], EDGE);
+}
+
+fn gradient_seen(gradient: &FillGradient) -> bool {
+    is_visible(gradient.top_color) || is_visible(gradient.bottom_color)
+}
+
 fn paint_mesh(painter: &Painter, mesh: Mesh) {
     if !mesh.is_empty() {
         painter.add(Shape::mesh(mesh));
@@ -249,6 +285,14 @@ fn measure(painter: &Painter, text: &str, font: FontId) -> Vec2 {
 }
 
 impl PineLayer<'_> {
+    /// The same layer with only the bars near the pointer, to look for what lies under it.
+    pub fn reaching<'n>(&'n self, near: NearBars<'n>) -> PineLayer<'n> {
+        PineLayer {
+            near: Some(near),
+            ..*self
+        }
+    }
+
     // MARK: Coordinates
 
     fn count(&self) -> usize {
@@ -271,6 +315,12 @@ impl PineLayer<'_> {
             count if count > 0 && self.tail == 0 => count + ahead,
             count => count,
         }
+    }
+
+    /// The slots drawn of a series reaching `ahead` bars past the last, whose marks reach `mark`
+    /// points from their bar.
+    fn drawn(&self, ahead: usize, mark: f32) -> Range<usize> {
+        bars_drawn(self.near, self.slots(ahead), POINTER_REACH + mark)
     }
 
     /// Where [`Self::slot`] reads the `i`th bar in view of a series of `len` bars: a position
@@ -393,14 +443,17 @@ impl PineLayer<'_> {
         self.draw_labels(painter);
     }
 
-    /// What of the script's visuals a pointer can take hold of: its plots, lines and marks.
-    /// Backgrounds, fills and tables are left out; the strategy's trades are
-    /// [`Self::draw_trades_in_front`], which has its own place in the paint order.
+    /// What of the script's visuals a pointer can take hold of: its plots, lines and marks, and
+    /// the edges of its fills, areas and boxes, never their insides. Backgrounds are left out;
+    /// tables are [`Self::table_at`], and the strategy's trades [`Self::draw_trades_in_front`],
+    /// which have their own places in the paint order.
     pub fn draw_targets(&self, painter: &Painter) {
         let painter = painter.with_clip_rect(self.plot);
+        self.draw_fills_as(&painter, true);
         self.draw_boxes(&painter, false);
         self.draw_candles(&painter);
-        self.draw_plots(&painter);
+        self.draw_plots_as(&painter, true);
+        self.draw_linefill_edges(&painter);
         self.draw_polylines(&painter, false);
         self.draw_lines(&painter);
         self.draw_horizontal_lines(&painter);
@@ -437,6 +490,11 @@ impl PineLayer<'_> {
     /// Contiguous `plot()` segments. A missing value ends the segment so Pine gaps are not
     /// bridged; the segment ending at a bar takes that bar's colour.
     pub fn draw_plots(&self, painter: &Painter) {
+        self.draw_plots_as(painter, false);
+    }
+
+    /// As `edges` an area is only the line along its top.
+    fn draw_plots_as(&self, painter: &Painter, edges: bool) {
         for output in self
             .pine
             .plots
@@ -462,7 +520,7 @@ impl PineLayer<'_> {
             ) {
                 self.draw_line_plot(painter, output, &point, &color);
             } else {
-                self.draw_discrete_plot(painter, output, &point, &color);
+                self.draw_discrete_plot(painter, output, &point, &color, edges);
             }
         }
     }
@@ -474,8 +532,10 @@ impl PineLayer<'_> {
         point: &dyn Fn(usize) -> Option<Pos2>,
         color: &dyn Fn(usize) -> u32,
     ) {
-        let count = self.slots(output.ahead.values.len());
-        let mut i = 0;
+        let Range {
+            start: mut i,
+            end: count,
+        } = self.drawn(output.ahead.values.len(), output.line_width as f32);
         while i < count {
             let Some(start) = point(i) else {
                 i += 1;
@@ -539,16 +599,17 @@ impl PineLayer<'_> {
         output: &PlotOutput,
         point: &dyn Fn(usize) -> Option<Pos2>,
         color: &dyn Fn(usize) -> u32,
+        edges: bool,
     ) {
         let base = self.y(output.hist_base);
         if output.style == PlotStyle::Area {
-            self.draw_area(painter, output, point, color, base);
+            self.draw_area(painter, output, point, color, base, edges);
             return;
         }
         let ppp = painter.ctx().pixels_per_point();
         let size = output.line_width.max(1) as f32;
         let mut mesh = Mesh::default();
-        for i in 0..self.slots(output.ahead.values.len()) {
+        for i in self.drawn(output.ahead.values.len(), size) {
             let Some(p) = point(i) else { continue };
             if !is_visible(color(i)) {
                 continue;
@@ -592,9 +653,12 @@ impl PineLayer<'_> {
         point: &dyn Fn(usize) -> Option<Pos2>,
         color: &dyn Fn(usize) -> u32,
         base: f32,
+        edges: bool,
     ) {
-        let count = self.slots(output.ahead.values.len());
-        let mut i = 0;
+        let Range {
+            start: mut i,
+            end: count,
+        } = self.drawn(output.ahead.values.len(), 0.0);
         while i < count {
             let Some(first) = point(i) else {
                 i += 1;
@@ -607,6 +671,12 @@ impl PineLayer<'_> {
             {
                 run.push(next);
                 j += 1;
+            }
+            if edges {
+                let edge = Stroke::new(1.0, rgba(color(j)));
+                stroke_path(painter, &run, edge, &[]);
+                i = j + 1;
+                continue;
             }
             let tint = faded(color(j), AREA_OPACITY);
             let mut mesh = Mesh::default();
@@ -643,7 +713,7 @@ impl PineLayer<'_> {
             .iter()
             .filter(|o| o.display & DISPLAY_PANE != 0)
         {
-            for i in 0..self.count() {
+            for i in bars_drawn(self.near, self.count(), POINTER_REACH) {
                 let Some(bar) = self.visible(&output.bars, i).and_then(Option::as_ref) else {
                     continue;
                 };
@@ -724,15 +794,28 @@ impl PineLayer<'_> {
     /// `fill()` between two plots or two hlines: one strip per run of bars where both have values
     /// and the fill colour stays the same (or per-bar gradient quads).
     pub fn draw_fills(&self, painter: &Painter) {
+        self.draw_fills_as(painter, false);
+    }
+
+    /// As `edges` a fill is the lines along its top and bottom, which is what a pointer takes
+    /// hold of: a cloud whose plots are hidden has nothing else.
+    fn draw_fills_as(&self, painter: &Painter, edges: bool) {
         for fill in &self.pine.fills {
             match fill.anchors {
-                FillAnchors::Plots(a, b) => self.draw_plot_fill(painter, fill, a, b),
-                FillAnchors::Hlines(a, b) => self.draw_hline_fill(painter, fill, a, b),
+                FillAnchors::Plots(a, b) => self.draw_plot_fill(painter, fill, a, b, edges),
+                FillAnchors::Hlines(a, b) => self.draw_hline_fill(painter, fill, a, b, edges),
             }
         }
     }
 
-    fn draw_plot_fill(&self, painter: &Painter, fill: &FillOutput, a: usize, b: usize) {
+    fn draw_plot_fill(
+        &self,
+        painter: &Painter,
+        fill: &FillOutput,
+        a: usize,
+        b: usize,
+        edges: bool,
+    ) {
         let plot = |id| self.pine.plots.iter().find(|p| p.id == id);
         let (Some(a), Some(b)) = (plot(a), plot(b)) else {
             return;
@@ -765,7 +848,7 @@ impl PineLayer<'_> {
                 let (top, bottom) = bridged.get(i).copied().flatten().filter(|_| shown(i))?;
                 Some((self.x_at(i), top as f32, bottom as f32))
             };
-            return self.draw_fill_strips(painter, fill, self.slots(ahead), &pair);
+            return self.draw_fill_strips(painter, fill, self.slots(ahead), &pair, edges);
         }
         let pair = |i: usize| -> Option<(f32, f32, f32)> {
             let top = self
@@ -774,12 +857,19 @@ impl PineLayer<'_> {
             let bottom = self.slot_opt(&b.values, &b.ahead.values, i)?;
             Some((self.x_at(i), self.y(top), self.y(bottom)))
         };
-        self.draw_fill_strips(painter, fill, self.slots(ahead), &pair);
+        self.draw_fill_strips(painter, fill, self.slots(ahead), &pair, edges);
     }
 
     /// The band between two levels. With `const` colours it belongs to no bar and spans the plot,
     /// as the levels' lines do; any other colour is drawn bar by bar, as a fill between plots is.
-    fn draw_hline_fill(&self, painter: &Painter, fill: &FillOutput, a: usize, b: usize) {
+    fn draw_hline_fill(
+        &self,
+        painter: &Painter,
+        fill: &FillOutput,
+        a: usize,
+        b: usize,
+        edges: bool,
+    ) {
         let level = |id| self.pine.hlines.iter().find(|line| line.id == id);
         // A level without a price (`na`) is not in the output.
         let (Some(a), Some(b)) = (level(a), level(b)) else {
@@ -788,10 +878,24 @@ impl PineLayer<'_> {
         let (top, bottom) = (self.y(a.value), self.y(b.value));
         if !fill.constant {
             let pair = |i: usize| Some((self.x_at(i), top, bottom));
-            return self.draw_fill_strips(painter, fill, self.count(), &pair);
+            return self.draw_fill_strips(painter, fill, self.count(), &pair, edges);
         }
         let left = (self.plot.min.x, top, bottom);
         let right = (self.plot.max.x, top, bottom);
+        if edges {
+            let shown = |color: &u32| is_visible(*color);
+            if fill
+                .gradients
+                .iter()
+                .flatten()
+                .next()
+                .is_some_and(gradient_seen)
+                || fill.colors.iter().flatten().next().is_some_and(shown)
+            {
+                edge_lines(painter, left, right);
+            }
+            return;
+        }
         let mut mesh = Mesh::default();
         if let Some(gradient) = fill.gradients.iter().flatten().next() {
             self.gradient_quad(&mut mesh, *gradient, left, right);
@@ -816,8 +920,24 @@ impl PineLayer<'_> {
         fill: &FillOutput,
         count: usize,
         pair: &dyn Fn(usize) -> Option<(f32, f32, f32)>,
+        edges: bool,
     ) {
-        if fill.gradients.is_empty() {
+        if edges {
+            let bars = bars_drawn(self.near, count, POINTER_REACH);
+            for i in bars.start..bars.end.saturating_sub(1) {
+                let shown = if fill.gradients.is_empty() {
+                    self.slot_opt(&fill.colors, &fill.ahead.colors, i + 1)
+                        .is_some_and(is_visible)
+                } else {
+                    self.slot_opt(&fill.gradients, &fill.ahead.gradients, i + 1)
+                        .as_ref()
+                        .is_some_and(gradient_seen)
+                };
+                if shown && let (Some(p), Some(q)) = (pair(i), pair(i + 1)) {
+                    edge_lines(painter, p, q);
+                }
+            }
+        } else if fill.gradients.is_empty() {
             self.draw_flat_fill(painter, fill, count, pair);
         } else {
             self.draw_gradient_fill(painter, fill, count, pair);
@@ -973,6 +1093,19 @@ impl PineLayer<'_> {
                     dash_pattern(item.border_style),
                 );
             }
+            // One without a border anyone can see is taken hold of by the edge of its colour.
+            let bordered = item.border_width > 0 && item.border_color.is_some_and(is_visible);
+            if !filled && !bordered && item.background_color.is_some_and(is_visible) {
+                painter.add(Shape::closed_line(
+                    vec![
+                        rect.left_top(),
+                        rect.right_top(),
+                        rect.right_bottom(),
+                        rect.left_bottom(),
+                    ],
+                    EDGE,
+                ));
+            }
             if !item.text.is_empty() && is_visible(item.text_color) {
                 // As on TradingView, extending a box does not move its text: it is placed by the
                 // box's own coordinates.
@@ -1002,26 +1135,45 @@ impl PineLayer<'_> {
     /// size past every edge: that shows when the lines run opposite ways, as the joins of their
     /// ends then cross the view.
     pub fn draw_linefills(&self, painter: &Painter) {
-        let bounds = self.plot.expand2(self.plot.size());
-        for fill in &self.pine.linefills {
-            let (Some(first), Some(second)) = (
-                self.pine.lines.iter().find(|l| l.id == fill.line1),
-                self.pine.lines.iter().find(|l| l.id == fill.line2),
-            ) else {
-                continue;
-            };
-            if !first.is_complete() || !second.is_complete() {
-                continue;
-            }
-            let shared = first.extend.shared(second.extend);
-            let (a0, a1) = self.line_ends(first, shared, bounds);
-            let (b0, b1) = self.line_ends(second, shared, bounds);
+        for (color, [(a0, a1), (b0, b1)]) in self.linefill_bands() {
             let mut mesh = Mesh::default();
             for corners in band_triangles([a0, a1, b1, b0]) {
-                triangle(&mut mesh, corners, rgba(fill.color));
+                triangle(&mut mesh, corners, rgba(color));
             }
             paint_mesh(painter, mesh);
         }
+    }
+
+    /// The lines a linefill lies between, for the pointer: they may be hidden themselves.
+    fn draw_linefill_edges(&self, painter: &Painter) {
+        for (_, ends) in self
+            .linefill_bands()
+            .filter(|(color, _)| is_visible(*color))
+        {
+            for (from, to) in ends {
+                painter.line_segment([from, to], EDGE);
+            }
+        }
+    }
+
+    /// The colour of each linefill and the ends of the two lines it lies between.
+    fn linefill_bands(&self) -> impl Iterator<Item = (u32, [(Pos2, Pos2); 2])> + '_ {
+        let bounds = self.plot.expand2(self.plot.size());
+        self.pine.linefills.iter().filter_map(move |fill| {
+            let line = |id| {
+                self.pine
+                    .lines
+                    .iter()
+                    .find(|line| line.id == id)
+                    .filter(|line| line.is_complete())
+            };
+            let (first, second) = (line(fill.line1)?, line(fill.line2)?);
+            let shared = first.extend.shared(second.extend);
+            Some((
+                fill.color,
+                [first, second].map(|line| self.line_ends(line, shared, bounds)),
+            ))
+        })
     }
 
     /// Segments (or a spline) through each polyline's points: filled when closed with a fill
@@ -1041,6 +1193,15 @@ impl PineLayer<'_> {
                 let mut mesh = Mesh::default();
                 fan(&mut mesh, &path, rgba(fill));
                 paint_mesh(painter, mesh);
+            }
+            // One without an outline anyone can see is taken hold of by the edge of its colour.
+            let outlined = polyline.width > 0 && polyline.line_color.is_some_and(is_visible);
+            if !filled
+                && !outlined
+                && polyline.closed
+                && polyline.fill_color.is_some_and(is_visible)
+            {
+                painter.add(Shape::closed_line(path.clone(), EDGE));
             }
             let Some(color) = polyline.line_color else {
                 continue;
@@ -1103,7 +1264,7 @@ impl PineLayer<'_> {
         {
             let largest = arrow.largest();
             let ahead = &arrow.ahead;
-            for i in 0..self.slots(ahead.values.len()) {
+            for i in self.drawn(ahead.values.len(), 0.0) {
                 let Some(value) = self
                     .slot_opt(&arrow.values, &ahead.values, i)
                     .filter(|v| *v != 0.0)
@@ -1219,7 +1380,17 @@ impl PineLayer<'_> {
             .filter(|m| m.display & DISPLAY_PANE != 0)
         {
             let ahead = &marker.ahead;
-            for i in 0..self.slots(ahead.values.len()) {
+            // A marker's text can be any width, so one with text is drawn whichever bar it is on.
+            let worded = marker.texts.iter().chain(&ahead.texts).any(Option::is_some)
+                || matches!(marker.style, MarkerShape::LabelUp | MarkerShape::LabelDown);
+            let bars = if worded {
+                0..self.slots(ahead.values.len())
+            } else {
+                let font = geometry::char_font_size(marker.size, self.slot_width);
+                let size = geometry::marker_size(marker.size, self.slot_width);
+                self.drawn(ahead.values.len(), font.max(size))
+            };
+            for i in bars {
                 if self.slot(&marker.values, &ahead.values, i) != Some(&true) {
                     continue;
                 }
@@ -1472,6 +1643,24 @@ impl PineLayer<'_> {
                 (table, layout, origin)
             })
             .collect()
+    }
+
+    /// Whether `at` is on a cell of one of the script's tables that shows something. What an empty
+    /// cell lies over shows through it, to the pointer too.
+    pub fn table_at(&self, painter: &Painter, at: Pos2) -> bool {
+        self.table_placements(painter)
+            .into_iter()
+            .any(|(table, layout, origin)| {
+                Rect::from_min_size(origin, layout.size()).contains(at)
+                    && (table.background_color.is_some_and(is_visible)
+                        || table.cells.iter().any(|cell| {
+                            cell.column < table.columns
+                                && cell.row < table.rows
+                                && (cell.background_color.is_some_and(is_visible)
+                                    || !cell.text.trim().is_empty())
+                                && layout.rect_of(cell, origin).contains(at)
+                        }))
+            })
     }
 
     // MARK: Tooltips
@@ -2015,6 +2204,7 @@ mod tests {
             y_for: y,
             price_y: y,
             inverted: false,
+            near: None,
         }
     }
 

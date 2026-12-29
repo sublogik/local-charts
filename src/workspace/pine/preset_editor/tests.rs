@@ -1,8 +1,11 @@
 use super::*;
+use crate::ui::chart::scope::strip::Reach;
 use crate::ui::render_tests::Clicker;
 use crate::workspace::test_support::empty_workspace;
 use local_charts_market_core::DataSource;
 use local_charts_pine::compiler::program::InputValue::{Float, Int};
+use local_charts_pine::inputs::values::InputValues;
+use std::collections::HashMap;
 
 const SOURCE: &str = r#"//@version=6
 indicator("Moving average")
@@ -74,6 +77,7 @@ fn applies_only_selected_copies_preserving_points_visibility_and_one_undo() {
         (c, foreign),
     ];
     assert_ne!(other, targets[1].1);
+    let targets = targets.map(|(chart, instance)| Destination::Change { chart, instance });
     let outcome = Outcome::Apply {
         inputs: Some(InputValues::from([
             ("length".into(), Int(55)),
@@ -81,7 +85,8 @@ fn applies_only_selected_copies_preserving_points_visibility_and_one_undo() {
         ])),
         style: Some(HashMap::from([("plot.0.color".into(), "#AA33AA".into())])),
     };
-    w.apply_preset_targets(&pop, &targets, draft.clone(), &outcome);
+    let draft = drafted(&draft, &outcome);
+    w.apply_script_settings(&pop, &targets, &draft);
     let source = &scripts(&w, a)[0];
     let matched = &scripts(&w, b)[0];
     assert_eq!(source.input_values()["length"], Int(55));
@@ -92,15 +97,34 @@ fn applies_only_selected_copies_preserving_points_visibility_and_one_undo() {
     assert!(!matched.visible);
     assert_eq!(&scripts(&w, b)[1..], &original[1][1..]);
     assert_eq!(scripts(&w, c), original[2]);
-    w.apply_preset_targets(&pop, &targets, draft, &outcome);
+    w.apply_script_settings(&pop, &targets, &draft);
     assert_eq!(w.history.steps(), steps + 1);
     w.undo(&egui::Context::default());
     assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), original);
 }
 
+/// The copies the strip would change, by chart.
+fn reached(w: &ChartWorkspace) -> Vec<Destination> {
+    w.script_popover.as_ref().unwrap().targets()
+}
+
+/// One frame with the popover up, which is when the strip learns what is on the charts.
+fn frame(w: &mut ChartWorkspace) {
+    let ctx = egui::Context::default();
+    w.run_script_popover(&ctx, |_| Outcome::Open);
+}
+
+fn strip(w: &mut ChartWorkspace) -> &mut Strip {
+    w.script_popover.as_mut().unwrap().strip_mut().unwrap()
+}
+
 #[test]
-fn apply_to_lists_copies_and_sends_one_manual_edit_to_all_only_on_confirmation() {
+fn all_charts_takes_one_copy_each_and_the_chooser_reaches_the_rest() {
     let (mut w, [a, b, c]) = setup();
+    // The copy on the last chart that is set up like this one, and another beside it.
+    let twin = scripts(&w, a)[0].clone();
+    let chart = w.charts.iter_mut().find(|chart| chart.id == c).unwrap();
+    chart.chart.set_pine_instances(vec![twin]);
     let extra = NewScript::new(Some("ma".into()), "SMA", SOURCE);
     w.insert_script(c, extra).unwrap();
     let mut screen = Clicker::new(egui::vec2(704., 616.));
@@ -110,29 +134,295 @@ fn apply_to_lists_copies_and_sends_one_manual_edit_to_all_only_on_confirmation()
         .unwrap()
         .edit_for_test("length", Int(89));
     let steps = w.history.steps();
-    {
-        let mut draw = |ui: &mut egui::Ui| w.run_script_popover(|p| p.show(ui.ctx()));
-        settle(&mut screen, &mut draw);
-        screen.click_text("Apply to…", &mut draw);
-        screen.click_text("All", &mut draw);
-        screen.save("indicator-apply-to", &mut draw);
-        screen.click_text("Back", &mut draw);
-    }
-    assert_eq!(w.history.steps(), steps);
-    assert_eq!(scripts(&w, a)[0].input_values()["length"], Int(5));
-    {
-        let mut draw = |ui: &mut egui::Ui| w.run_script_popover(|p| p.show(ui.ctx()));
-        screen.click_text("Apply to…", &mut draw);
-        screen.click_text("All", &mut draw);
-        screen.click_text("Apply selection", &mut draw);
-    }
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+    settle(&mut screen, &mut draw);
+    assert_eq!(screen.chosen("This chart"), Some(true));
+    assert_eq!(screen.chosen("All 3 charts"), Some(false));
+    screen.click_text("All 3 charts", &mut draw);
+    assert_eq!(screen.chosen("This chart"), Some(false));
+    assert_eq!(screen.chosen("All 3 charts"), Some(true));
+    assert_eq!(screen.chosen("Choose…"), Some(false));
+    screen.save("indicator-apply-to", &mut draw);
+    screen.click_text("Choose…", &mut draw);
+    screen.save("indicator-apply-chooser", &mut draw);
+    screen.click_text("Back", &mut draw);
+    screen.click_text("Choose…", &mut draw);
+    screen.press_key(egui::Key::Escape, &mut draw);
+    screen.click_text("Apply to 3 charts", &mut draw);
     assert!(w.script_popover.is_none());
     assert_eq!(w.history.steps(), steps + 1);
-    for chart in [a, b, c] {
-        for script in scripts(&w, chart) {
-            assert_eq!(script.input_values()["length"], Int(89));
-        }
+    let lengths = |w: &ChartWorkspace, chart| -> Vec<_> {
+        let scripts = scripts(w, chart).iter();
+        scripts
+            .map(|script| script.input_values().get("length").cloned())
+            .collect()
+    };
+    assert_eq!(lengths(&w, a), [Some(Int(89))]);
+    assert_eq!(lengths(&w, b), [Some(Int(89))]);
+    assert_eq!(
+        lengths(&w, c),
+        [Some(Int(89)), None],
+        "the other copy stays"
+    );
+}
+
+/// Return presses Apply, with the number still being typed in it, and never from the chooser.
+#[test]
+fn return_applies_the_number_just_typed_to_the_charts_chosen() {
+    let (mut w, ids) = setup();
+    let steps = w.history.steps();
+    let mut screen = Clicker::new(egui::vec2(704., 616.));
+    open(&mut w, ids[0]);
+    {
+        let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+        settle(&mut screen, &mut draw);
+        screen.click_text("All 3 charts", &mut draw);
+        screen.click_text("Choose…", &mut draw);
+        screen.press_key(egui::Key::Enter, &mut draw);
+        screen.click_text("Back", &mut draw);
     }
+    assert!(w.script_popover.is_some(), "the chooser is not applied");
+    assert_eq!(w.history.steps(), steps);
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
+    screen.click_text("5", &mut draw);
+    for _ in 0..3 {
+        screen.press_key(egui::Key::Delete, &mut draw);
+        screen.press_key(egui::Key::Backspace, &mut draw);
+    }
+    screen.frame(vec![egui::Event::Text("34".into())], &mut draw);
+    screen.press_key(egui::Key::Enter, &mut draw);
+    assert!(w.script_popover.is_none(), "{:?}", screen.words());
+    for id in ids {
+        assert_eq!(scripts(&w, id)[0].input_values()["length"], Int(34));
+    }
+    assert_eq!(w.history.steps(), steps + 1);
+}
+
+/// The case the strip is for: the same three averages on every chart, each edited apart.
+#[test]
+fn each_average_goes_with_the_same_one_on_the_other_charts() {
+    let (mut w, ids) = setup();
+    for id in ids {
+        let mut copies = scripts(&w, id)[..1].to_vec();
+        for (i, length) in [20, 50, 200].into_iter().enumerate() {
+            let mut copy = copies[0].clone();
+            copy.id = 100 + i as u64;
+            copy.set_input_values(&InputValues::from([("length".into(), Int(length))]));
+            copies.push(copy);
+        }
+        copies.remove(0);
+        let chart = w.charts.iter_mut().find(|chart| chart.id == id).unwrap();
+        chart.chart.set_pine_instances(copies);
+    }
+    let anchor = egui::Rect::ZERO;
+    w.open_script_popover(ids[0], 101, anchor);
+    frame(&mut w);
+    strip(&mut w).set_reach(Reach::All);
+    let reach = reached(&w);
+    assert_eq!(reach.len(), 3);
+    for chart in ids {
+        assert!(reach.contains(&Destination::Change {
+            chart,
+            instance: 101
+        }));
+    }
+    let popover = w.script_popover.take().unwrap();
+    let mut draft = scripts(&w, ids[0])[1].clone();
+    draft.set_input_values(&InputValues::from([("length".into(), Int(55))]));
+    w.apply_script_settings(&popover, &popover.targets(), &draft);
+    for id in ids {
+        let lengths = scripts(&w, id)
+            .iter()
+            .map(|s| s.input_values()["length"].clone());
+        assert_eq!(lengths.collect::<Vec<_>>(), [Int(20), Int(55), Int(200)]);
+    }
+}
+
+#[test]
+fn charts_without_the_script_get_it_only_when_asked_and_undo_takes_all_back() {
+    let (mut w, [a, b, c]) = setup();
+    let other_version = NewScript::new(Some("ma".into()), "SMA", "plot(high)");
+    for id in [b, c] {
+        let chart = w.charts.iter_mut().find(|chart| chart.id == id).unwrap();
+        chart.chart.set_pine_instances(Vec::new());
+    }
+    let older = w.insert_script(c, other_version).unwrap();
+    open(&mut w, a);
+    frame(&mut w);
+    let here = reached(&w);
+    strip(&mut w).set_reach(Reach::All);
+    assert_eq!(reached(&w), here, "adding is off until asked for");
+    let blocked = Destination::Change {
+        chart: c,
+        instance: older,
+    };
+    let row = strip(&mut w)
+        .places()
+        .iter()
+        .find(|place| place.choice.id == blocked)
+        .cloned()
+        .expect("the older version is listed");
+    assert_eq!(row.offer, Offer::Blocked);
+    assert_eq!(row.choice.detail, "Uses a different version of this script");
+    let own = &strip(&mut w).current().unwrap().detail;
+    assert_eq!(own, "SMA 5 30");
+
+    strip(&mut w).set_add(true);
+    let steps = w.history.steps();
+    let popover = w.script_popover.take().unwrap();
+    let draft = scripts(&w, a)[0].clone();
+    let added = w.apply_script_settings(&popover, &popover.targets(), &draft);
+    assert_eq!(added.len(), 1);
+    let copy = &scripts(&w, b)[0];
+    // Every reusable setting, and not the price that belongs to the chart it came from.
+    assert_eq!(copy.input_values()["length"], Int(5));
+    assert!(!copy.input_values().contains_key("level"));
+    assert!(copy.visible);
+    assert_eq!(scripts(&w, c).len(), 1);
+    assert_eq!(w.history.steps(), steps + 1);
+    w.undo(&egui::Context::default());
+    assert!(scripts(&w, b).is_empty());
+}
+
+#[test]
+fn live_edits_reach_every_chosen_chart_as_one_step_with_one_joining_midway() {
+    let (mut w, [a, b, c]) = setup();
+    let steps = w.history.steps();
+    let original = [a, b, c].map(|id| scripts(&w, id).to_vec());
+    open(&mut w, a);
+    frame(&mut w);
+    let edit = |w: &mut ChartWorkspace, length| {
+        let mut popover = w.script_popover.take().unwrap();
+        popover.set_auto_apply_for_test();
+        let applied = scripts(w, a)[0].clone();
+        let mut inputs = applied.input_values();
+        inputs.insert("length".into(), Int(length));
+        let outcome = Outcome::Live {
+            inputs: Some(inputs),
+            style: None,
+        };
+        w.apply_live(&mut popover, &applied, &outcome);
+        w.script_popover = Some(popover);
+    };
+    let length = |w: &ChartWorkspace, id| scripts(w, id)[0].input_values()["length"].clone();
+    edit(&mut w, 60);
+    assert_eq!(length(&w, a), Int(60));
+    assert_eq!(length(&w, b), Int(6));
+    let copy_on = |w: &ChartWorkspace, chart| Destination::Change {
+        chart,
+        instance: scripts(w, chart)[0].id,
+    };
+    let to = copy_on(&w, b);
+    strip(&mut w).tick(to, true);
+    edit(&mut w, 61);
+    assert_eq!(length(&w, b), Int(6), "it waits for the typing to stop");
+    let to = copy_on(&w, c);
+    strip(&mut w).tick(to, true);
+    edit(&mut w, 62);
+    // Closing does not wait, and loses nothing.
+    w.close_script_popover();
+    for id in [a, b, c] {
+        assert_eq!(length(&w, id), Int(62));
+    }
+    assert_eq!(w.history.steps(), steps + 1);
+    w.undo(&egui::Context::default());
+    assert_eq!([a, b, c].map(|id| scripts(&w, id).to_vec()), original);
+}
+
+/// Edits waiting for the other charts are older than a template applied meanwhile: they go first.
+#[test]
+fn a_template_applied_right_after_a_live_edit_is_not_changed_by_it() {
+    use crate::model::study_templates::Studies;
+    use crate::ui::workspace::studies::Target;
+    let (mut w, [a, b, _]) = setup();
+    open(&mut w, a);
+    frame(&mut w);
+    let mut popover = w.script_popover.take().unwrap();
+    popover.set_auto_apply_for_test();
+    let to = Destination::Change {
+        chart: b,
+        instance: scripts(&w, b)[0].id,
+    };
+    popover.strip_mut().unwrap().tick(to, true);
+    let applied = scripts(&w, a)[0].clone();
+    let mut inputs = applied.input_values();
+    inputs.insert("length".into(), Int(60));
+    let outcome = Outcome::Live {
+        inputs: Some(inputs),
+        style: None,
+    };
+    w.apply_live(&mut popover, &applied, &outcome);
+    w.script_popover = Some(popover);
+    let steps = w.history.steps();
+    let mut script = scripts(&w, b)[0].clone();
+    script.set_input_values(&InputValues::from([("length".into(), Int(9))]));
+    let template = Studies::from_chart(Default::default(), &[script]);
+    w.apply_studies(Target::Custom(Box::new(template)), &[b]);
+    let length = |w: &ChartWorkspace, id| scripts(w, id)[0].input_values()["length"].clone();
+    assert_eq!(length(&w, b), Int(9));
+    assert_eq!(w.history.steps(), steps + 1);
+    let ctx = egui::Context::default();
+    w.undo(&ctx);
+    assert_eq!([a, b].map(|id| length(&w, id)), [Int(60), Int(60)]);
+    w.undo(&ctx);
+    assert_eq!([a, b].map(|id| length(&w, id)), [Int(5), Int(6)]);
+}
+
+/// What went to the other charts is what an edit is measured by from then on: putting a value back
+/// is an edit too.
+#[test]
+fn a_live_edit_put_back_is_put_back_on_the_other_charts() {
+    let (mut w, [a, b, _]) = setup();
+    let color = "plot.0.color";
+    open(&mut w, a);
+    frame(&mut w);
+    let to = Destination::Change {
+        chart: b,
+        instance: scripts(&w, b)[0].id,
+    };
+    strip(&mut w).tick(to, true);
+    let edit = |w: &mut ChartWorkspace, length, styled: bool| {
+        let mut popover = w.script_popover.take().unwrap();
+        popover.set_auto_apply_for_test();
+        let applied = scripts(w, a)[0].clone();
+        let mut inputs = applied.input_values();
+        inputs.insert("length".into(), Int(length));
+        let style = styled.then(|| (color.to_owned(), "#AA33AA".to_owned()));
+        let outcome = Outcome::Live {
+            inputs: Some(inputs),
+            style: Some(style.into_iter().collect()),
+        };
+        w.apply_live(&mut popover, &applied, &outcome);
+        // As closing does, without the wait.
+        w.follow_live(None, &mut popover);
+        w.script_popover = Some(popover);
+    };
+    let on_b = |w: &ChartWorkspace| {
+        let script = &scripts(w, b)[0];
+        let styled = script.style_overrides.contains_key(color);
+        (script.input_values()["length"].clone(), styled)
+    };
+    edit(&mut w, 60, true);
+    assert_eq!(on_b(&w), (Int(60), true));
+    // 5 is what it was opened with.
+    edit(&mut w, 5, false);
+    assert_eq!(on_b(&w), (Int(5), false));
+    edit(&mut w, 61, false);
+    assert_eq!(on_b(&w), (Int(61), false));
+}
+
+#[test]
+fn opening_the_settings_twice_leaves_them_open() {
+    let (mut w, [a, ..]) = setup();
+    let id = scripts(&w, a)[0].id;
+    w.open_script_popover(a, id, egui::Rect::ZERO);
+    w.script_popover
+        .as_mut()
+        .unwrap()
+        .edit_for_test("length", Int(33));
+    w.open_script_popover(a, id, egui::Rect::ZERO);
+    let popover = w.script_popover.as_ref().expect("still open");
+    assert!(popover.edits().0.is_some(), "with its edits");
 }
 
 #[test]
@@ -146,7 +436,7 @@ fn stages_preset_and_preference_until_apply_and_reloads_across_editors() {
             .as_mut()
             .unwrap()
             .edit_for_test("length", Int(21));
-        let mut draw = |ui: &mut egui::Ui| w.run_script_popover(|p| p.show(ui.ctx()));
+        let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
         settle(&mut screen, &mut draw);
         screen.click_text("Presets", &mut draw);
         screen.click_text("Save as…", &mut draw);
@@ -170,7 +460,7 @@ fn stages_preset_and_preference_until_apply_and_reloads_across_editors() {
         );
     }
     open(&mut w, b);
-    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(|p| p.show(ui.ctx()));
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
     settle(&mut screen, &mut draw);
     screen.click_text("Presets", &mut draw);
     screen.click_text("Swing 21", &mut draw);
@@ -193,7 +483,9 @@ fn closing_stale_settings_never_writes_to_a_replacement_script() {
         .unwrap()
         .chart
         .set_pine_instances(scripts);
-    w.run_script_popover(|_| panic!("obsolete schema should close before display"));
+    w.run_script_popover(&egui::Context::default(), |_| {
+        panic!("obsolete schema should close before display")
+    });
     assert!(w.script_popover.is_none());
 }
 
@@ -202,14 +494,14 @@ fn copying_without_an_edit_requires_the_explicit_all_settings_option() {
     let (mut w, [a, b, c]) = setup();
     open(&mut w, a);
     let mut screen = Clicker::new(egui::vec2(704., 728.));
-    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(|p| p.show(ui.ctx()));
+    let mut draw = |ui: &mut egui::Ui| w.run_script_popover(ui.ctx(), |p| p.show(ui.ctx()));
     settle(&mut screen, &mut draw);
-    screen.click_text("Apply to…", &mut draw);
-    screen.click_text("All", &mut draw);
-    screen.click_text("Apply selection", &mut draw);
-    assert!(screen.words().iter().any(|s| s == "All settings"));
+    screen.click_text("All 3 charts", &mut draw);
+    screen.click_text("Apply to 3 charts", &mut draw);
+    screen.click_text("Only the settings you changed", &mut draw);
     screen.click_text("All settings", &mut draw);
-    screen.click_text("Apply selection", &mut draw);
+    screen.click_text("Apply to 3 charts", &mut draw);
+    assert!(w.script_popover.is_none());
     for id in [b, c] {
         assert_eq!(scripts(&w, id)[0].input_values()["length"], Int(5));
     }

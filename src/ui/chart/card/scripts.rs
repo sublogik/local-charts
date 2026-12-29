@@ -6,6 +6,7 @@ use super::*;
 use crate::model::SmallPrices;
 use crate::model::chart::price_format::MAX_DECIMALS;
 use crate::model::chart::value_format::ValueFormat;
+use crate::model::chart::viewport::zoom::Slots;
 use crate::model::pine::command::ScriptCommand;
 use local_charts_pine::outputs::{MarkerLocation, YLocation};
 
@@ -786,7 +787,11 @@ pub(super) fn draw_script_pane(
     style: &CanvasStyle,
     tick_xs: &[f32],
     pointer: Option<Pos2>,
-    click: Option<Pos2>,
+    click: Option<(Pos2, Click)>,
+    source: Source,
+    hover: Option<PaneHover>,
+    slots: &Slots,
+    first: usize,
     drawings: &mut dyn FnMut(Pass, &egui::Painter, Rect, &PriceScale),
 ) -> DrawnPane {
     let plot = pane_plot(price_plot, pane);
@@ -842,6 +847,7 @@ pub(super) fn draw_script_pane(
         // What hangs off a bar stands at that bar's price, read on the pane's own scale.
         price_y: &y_for,
         inverted: false,
+        near: None,
     };
     let clipped = painter.with_clip_rect(plot.expand2(Vec2::new(0.0, 0.0)));
     layer.draw_background(&clipped);
@@ -856,17 +862,30 @@ pub(super) fn draw_script_pane(
         .and_then(|pointer| {
             chart_render::target_at(&layer.hover_targets(painter), pointer).cloned()
         });
-    let clicked = click.is_some_and(|at| {
-        plot.contains(at)
-            && indicator_hit::covers(painter, at, Targets::LINES_AND_MESHES, |painter| {
-                layer.draw_targets(painter);
-                layer.draw_trades_in_front(painter);
-            })
+    let on_mark = |at: Pos2| {
+        let near = |reach: f32| slots.near(at.x, reach, first);
+        indicator_hit::nearest(painter, at, Targets::LINES_AND_MESHES, |painter| {
+            layer.reaching(&near).draw_targets(painter);
+        })
+        .is_some()
+    };
+    let clicked = click.is_some_and(|(at, click)| {
+        plot.contains(at) && (click.takes_tables() && layer.table_at(painter, at) || on_mark(at))
+    });
+    // As on the price chart, a pointer at rest over the same picture is not looked under again.
+    let hovered = hover.filter(|hover| plot.contains(hover.at)).map(|hover| {
+        let look = Look::in_pane(hover.at, slots, (scale.minimum, scale.maximum), source);
+        let hit = match hover.last {
+            Some((last, hit)) if last == look => hit,
+            _ => on_mark(hover.at),
+        };
+        (look, hit)
     });
     DrawnPane {
         tooltip,
         tables,
         clicked,
+        hovered,
     }
 }
 
@@ -879,4 +898,7 @@ pub(super) struct DrawnPane {
     pub tables: Vec<Rect>,
     /// Whether the click given was on what the script drew.
     pub clicked: bool,
+    /// Whether the pointer rests on what it drew, and what that was looked for in; `None` when it
+    /// is not over the pane.
+    pub hovered: Option<(Look, bool)>,
 }

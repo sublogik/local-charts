@@ -380,6 +380,8 @@ impl ChartWorkspace {
                         adjustment_error.is_some(),
                     );
                     let candles = chart.adjustment.display(&chart.candles, replay_ms);
+                    // Settings being edited show on the charts they would go to before they do.
+                    let previewed = self.context.previewed(chart_id, &chart.indicators);
                     if linked {
                         chart.chart.follow_sync(
                             &mut self.sync_hub,
@@ -513,7 +515,7 @@ impl ChartWorkspace {
                             adjustment_error.or(chart.error.as_ref()),
                             chart.scale_mode,
                             chart.source,
-                            &chart.indicators,
+                            previewed.as_ref().unwrap_or(&chart.indicators),
                             crosshair
                                 .as_ref()
                                 .filter(|c| share_crosshair || c.owner_id == chart_id),
@@ -617,7 +619,12 @@ impl ChartWorkspace {
                             // Nor does the click that selects one.
                             let selects = matches!(
                                 pointer.overlay_action,
-                                Some(crate::ui::chart::indicator_action::Action::Select(_))
+                                Some(
+                                    crate::ui::chart::indicator_action::Action::Select(_)
+                                        | crate::ui::chart::indicator_action::Action::OpenSettings(
+                                            ..
+                                        )
+                                )
                             );
                             deselect_indicator |= !selects
                                 && asking_chart != Some(chart_id)
@@ -952,17 +959,18 @@ impl ChartWorkspace {
         }
     }
 
-    /// Whether a menu or popover is up, which the next press outside it only shuts.
-    fn menu_over_charts(&self, ctx: &egui::Context) -> bool {
+    /// Whether a menu or popover is up that the next press outside it only shuts.
+    fn press_shuts_something(&self, ctx: &egui::Context) -> bool {
         ui::kit::focus::any_menu_open(ctx)
-            || ui::kit::popover::is_open(ctx)
+            || ui::kit::popover::closes_on_press(ctx)
             || self.context_menu_open()
     }
 
     /// Whether something lies over the charts that a plain key press is for, Esc or typing: any
     /// sheet or dialog, menu or popover, a text field, or the drawing properties window.
     pub(in crate::workspace) fn covered_for_keys(&self, ctx: &egui::Context) -> bool {
-        self.menu_over_charts(ctx)
+        self.press_shuts_something(ctx)
+            || ui::kit::popover::is_open(ctx)
             || ctx.memory(|memory| memory.top_modal_layer().is_some())
             || self.tools.properties_open()
             || ui::kit::focus::was_typing(ctx, self.typing_id())
@@ -970,7 +978,7 @@ impl ChartWorkspace {
 
     /// Ends a frame: records what lies over the charts now that everything is drawn.
     pub(in crate::workspace) fn note_over_charts(&mut self, ctx: &egui::Context) {
-        self.over_charts.menu = self.menu_over_charts(ctx);
+        self.over_charts.menu = self.press_shuts_something(ctx);
         self.over_charts.anything = self.covered_for_keys(ctx);
     }
 
@@ -1019,6 +1027,7 @@ impl ChartWorkspace {
 /// What lies over the charts, as of the last frame drawn.
 #[derive(Clone, Copy, Debug, Default)]
 pub(in crate::workspace) struct OverCharts {
+    /// A menu or popover that a press outside it shuts.
     pub(in crate::workspace) menu: bool,
     anything: bool,
     /// The button is down on a press that was made to shut a menu.

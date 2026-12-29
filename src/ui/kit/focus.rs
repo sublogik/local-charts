@@ -71,9 +71,22 @@ pub fn chords_reach(ui: &egui::Ui) -> bool {
     !ui.ctx().text_edit_focused() && ui.memory(|memory| memory.allows_interaction(ui.layer_id()))
 }
 
-/// Whether a menu or popup is up in this window, a text field's right-click menu among them.
+/// Whether a menu or popup is up in this window, a text field's and a chart's right-click menu
+/// among them.
 pub fn any_menu_open(ctx: &egui::Context) -> bool {
-    egui::Popup::is_any_open(ctx) || crate::ui::kit::text_edit::menu::any_open(ctx)
+    egui::Popup::is_any_open(ctx)
+        || crate::ui::kit::text_edit::menu::any_open(ctx)
+        || crate::ui::chart::context_menu::is_open(ctx)
+}
+
+/// Whether Return was pressed for the main button of the popover `id`, and spends the press. Ask after drawing the window: a one-line field has let go of the focus and handed its
+/// text over by then, so typing a number and Return applies it, while a field of several lines, a
+/// focused button, an open menu and a sheet or dialog over the popover still have the press to themselves.
+pub fn return_applies(ctx: &egui::Context, id: Id) -> bool {
+    !crate::ui::kit::popover::is_covered(ctx, id)
+        && ctx.memory(|memory| memory.focused()).is_none()
+        && !any_menu_open(ctx)
+        && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
 }
 
 /// Whether Esc was pressed for what lies under any popup. While one is open the press is its

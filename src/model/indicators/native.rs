@@ -84,7 +84,7 @@ impl NativeStyle {
             (Self::Profile(new), Some(Self::Profile(old))) => to.profile.apply_changes(old, new),
             (Self::Profile(new), _) => to.profile = new,
             (Self::Ema(n), _) => {
-                if earlier != Some(self) && super::EMA_PERIODS.contains(&n) {
+                if earlier != Some(self) && super::EMA_LENGTHS.contains(&n) {
                     to.ema_period = n
                 }
             }

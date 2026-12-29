@@ -179,6 +179,7 @@ impl ChartWorkspace {
                             .any(|instance| instance.id == popup.instance_id())
                 }) {
                     self.script_popover = None;
+                    self.history.end_live_settings();
                 }
                 parts.push(Snapshot::built_ins_of(chart));
                 parts.push(Snapshot::scripts_of(chart));

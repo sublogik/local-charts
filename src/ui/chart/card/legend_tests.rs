@@ -93,10 +93,10 @@ fn a_click_selects_and_a_second_one_asks_for_the_settings() {
     assert!(!first.clicked, "the chart under the row is not clicked");
     harness.tap = true;
     let (_, second) = harness.frame();
-    assert_eq!(
+    assert!(matches!(
         second.overlay_action,
-        Some(Action::NativeSettings(BuiltIn::Ema))
-    );
+        Some(Action::OpenSettings(IndicatorKey::BuiltIn(BuiltIn::Ema), _))
+    ));
 }
 
 #[test]
@@ -112,10 +112,13 @@ fn vrvp_has_a_selectable_legend_row_and_dedicated_settings_when_hidden_too() {
     );
     harness.tap = true;
     let (_, second) = harness.frame();
-    assert_eq!(
+    assert!(matches!(
         second.overlay_action,
-        Some(Action::NativeSettings(BuiltIn::Vrvp))
-    );
+        Some(Action::OpenSettings(
+            IndicatorKey::BuiltIn(BuiltIn::Vrvp),
+            _
+        ))
+    ));
 }
 
 #[test]
@@ -135,7 +138,7 @@ fn a_drag_begun_on_a_row_does_not_pan_the_chart() {
 }
 
 #[test]
-fn a_right_click_on_a_row_asks_for_the_status_line_menu() {
+fn a_right_click_on_a_row_opens_the_menu_of_its_indicator() {
     let mut harness = with_ema();
     let name = at(&mut harness, "EMA") + Vec2::new(4.0, 6.0);
     harness.held_button = egui::PointerButton::Secondary;
@@ -143,7 +146,9 @@ fn a_right_click_on_a_row_asks_for_the_status_line_menu() {
     let (_, pointer) = harness.frame();
     assert_eq!(
         pointer.context.map(|request| request.target),
-        Some(Target::StatusLine)
+        Some(Target::Indicator {
+            key: IndicatorKey::BuiltIn(BuiltIn::Ema)
+        })
     );
 }
 

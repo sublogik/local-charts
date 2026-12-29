@@ -20,7 +20,7 @@ Open a Pine indicator's settings on the chart, adjust **Inputs** or **Style**, t
 
 - Select the star **Use for new indicators** to make that preset the default for this indicator across tabs and windows. Select the star again to clear the preference. New copies and starter templates use the preference. Existing charts and restored layouts keep their values. Saved templates also keep their own settings unless you turn on **Use preferred preset with saved templates** for the starred preset. This applies the preference when loading a template and leaves the saved template intact. Deleting a preset leaves those charts intact.
 - **Reset to defaults** restores the script's original inputs and style on this copy. It keeps the preset library and the star. Chart points, symbol inputs and values requiring confirmation stay specific to each chart.
-- **Apply to…** lets you choose one, several or all matching copies in this layout. Check the destinations, then choose **Apply selection**. By default only the settings you edited change on the selected copies. An explicit reset clears its matching override. Choose the full settings option to replace all reusable inputs and styles. Copies running a different script revision are excluded.
+- **Apply to** above the buttons chooses where the settings go: **This chart**, **All charts** or **Choose…** for some of them. All changes one matching copy on each chart. The button shows how many charts change. By default only the settings you edited change on the others. An explicit reset clears its matching override. Choose **All settings** to replace all reusable inputs and styles. **Also add to charts without it** puts the indicator on charts that lack it. Copies running a different script revision are listed but cannot be chosen.
 - In manual mode, **Apply** saves the edits to this indicator and the preset library. **Cancel** discards pending edits. With **Auto apply** enabled or the settings panel docked, edits take effect immediately.
 
 Presets are local to this device. They stay out of cloud sync and settings exports. If the code of a saved script changes, review the preset in the updated indicator's settings and use **Update preset** before it takes effect automatically again.
@@ -52,15 +52,15 @@ The purple, yellow, white and green lines are 20, 50, 100 and 200-period simple 
 **Visible range volume profile** uses 24 price rows by default. Each candle contributes its volume across the price levels it spans. Up/down is based on candle direction. Treat this as an estimate of traded volume by price. The template includes volume and adds ADR on daily and longer charts.
 
 You can add it separately by searching for **VRVP** in **Indicators**. Double-click the
-**VRVP** row or choose **Settings…** from its menu. Under **Inputs**, set a row count
+profile or its **VRVP** row, or choose **Settings…** from its menu. Under **Inputs**, set a row count
 or ticks per row, a volume mode and the value area percentage. Under **Style**, choose
 width, placement, colors, labels, values and developing lines. **Visibility** limits
 the intervals where the profile appears. **Presets** saves named versions and lets you
-restore the defaults. Open **Charts**
-to choose one, several or all eligible charts, including charts hidden in a maximized
-layout. **Apply** changes just the profile on those charts. It adds a missing profile
-and keeps hidden profiles hidden. Existing profiles receive just your edits unless you
-enable **Copy all settings**. Undo reverses the whole edit in one step.
+restore the defaults. **Apply to** chooses this chart, all charts with a profile or some of
+them, including charts hidden in a maximized layout. The charts show your edits before you
+apply them. **Apply** changes just the profile on those charts and keeps hidden profiles
+hidden. Turn on **Also add to charts without it** to add a missing profile. Existing profiles
+receive just your edits unless you choose **All settings**. Undo reverses the whole edit in one step.
 
 The histogram estimates volume by price from the visible candles. It distributes volume
 across each candle’s price range, so the result depends on your chart interval and data

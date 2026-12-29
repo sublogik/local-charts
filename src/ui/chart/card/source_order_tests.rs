@@ -256,3 +256,67 @@ fn a_compared_market_under_the_pointer_comes_to_the_front() {
     });
     assert!(lifted);
 }
+
+/// Between two lines close together the one lifted stays until the other is clearly nearer: the
+/// chart would flicker otherwise.
+#[test]
+fn the_lifted_line_stays_until_another_is_clearly_nearer() {
+    let mut harness = Harness::new(ChartCanvas::default());
+    harness.draw();
+    let mut ids = Vec::new();
+    for value in ["200", "200.4"] {
+        let source = format!("//@version=6\nindicator(\"Flat\", overlay = true)\nplot({value})\n");
+        let id = harness.card.add_pine_instance(None, "Flat", &source);
+        wait_for_run(&mut harness, id);
+        ids.push(id);
+    }
+    harness.draw();
+    let probe = harness.card.probe.expect("a plot");
+    let y = |price: f64| {
+        let share = (price - probe.minimum) / (probe.maximum - probe.minimum);
+        probe.plot.bottom() - probe.plot.height() * share as f32
+    };
+    let x = probe.plot.left() + probe.plot.width() * 0.75;
+    let gap = y(200.0) - y(200.4);
+    assert!((0.4..2.6).contains(&gap), "two lines within reach: {gap}");
+    let script = |id| Some(Source::Indicator(IndicatorKey::Script(id)));
+    let mut raised_at = |y: f32| {
+        hover(&mut harness, Pos2::new(x, y));
+        harness.card.raised
+    };
+    assert_eq!(raised_at(y(200.0) + 3.0), script(ids[0]));
+    // Just past half way the other is nearer, but not by enough.
+    let past_half_way = y(200.0) - gap * 0.6;
+    assert_eq!(raised_at(past_half_way), script(ids[0]));
+    // Reached from away, it is the nearer one.
+    raised_at(y(200.4) - 60.0);
+    assert_eq!(raised_at(y(200.4) - 3.0), script(ids[1]));
+}
+
+/// The search looks at the bars near the pointer only, which must find what looking at them all
+/// does. Every bar on screen is asked at several heights.
+#[test]
+fn looking_near_the_pointer_finds_what_looking_everywhere_would() {
+    let (mut harness, id) = scripted(
+        "",
+        "bar_index % 7 == 0 ? low - 15 : na, style = plot.style_circles",
+    );
+    let line = Some(Source::Indicator(IndicatorKey::Script(id)));
+    let shapes = painted(&mut harness);
+    let plot = harness.card.probe.expect("a plot").plot;
+    let marks: Vec<Pos2> = shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Circle(circle) if circle.fill == PLOT => Some(circle.center),
+            _ => None,
+        })
+        .filter(|at| plot.shrink(20.0).contains(*at))
+        .collect();
+    assert!(marks.len() > 5, "{marks:?}");
+    for at in marks {
+        hover(&mut harness, at);
+        assert_eq!(harness.card.raised, line, "{at:?}");
+        hover(&mut harness, at + egui::vec2(0.0, 30.0));
+        assert_ne!(harness.card.raised, line, "{at:?}");
+    }
+}

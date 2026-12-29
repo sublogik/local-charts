@@ -27,8 +27,6 @@ use crate::workspace::pine::setup::AddOutcome;
 use eframe::egui;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::{InstrumentId, Timeframe};
-use local_charts_pine::inputs::values::InputValues;
-use std::collections::HashMap;
 
 /// What a script alert watches on `chart`: its market, over the hours it shows. An alert armed on
 /// extended hours does not run on the regular session, as one armed on 5m does not on 1h.
@@ -370,8 +368,16 @@ impl ChartWorkspace {
             Action::EmaPeriod(period) => {
                 self.edit_built_ins(chart_id, |config| config.ema_period = *period)
             }
-            Action::NativeSettings(kind) => {
-                self.open_native_settings(chart_id, *kind);
+            Action::NativeSettings(kind, anchor) => {
+                self.open_native_settings(chart_id, *kind, Some(*anchor));
+                false
+            }
+            Action::OpenSettings(IndicatorKey::BuiltIn(kind), anchor) => {
+                self.open_native_settings(chart_id, *kind, Some(*anchor));
+                false
+            }
+            Action::OpenSettings(IndicatorKey::Script(id), anchor) => {
+                self.open_script_popover(chart_id, *id, *anchor);
                 false
             }
             Action::ConfigureScript(id, anchor) => {
@@ -467,14 +473,15 @@ impl ChartWorkspace {
     }
 
     /// Puts the script settings away because something else took the chart's attention, except a
-    /// docked panel: that one stays until its own close button, since it points at nothing.
+    /// docked panel, which points at nothing, and ones with changes not applied yet: those stay
+    /// until their own buttons say what becomes of them.
     pub(in crate::workspace) fn dismiss_script_popover(&mut self) {
         if !self
             .script_popover
             .as_ref()
-            .is_some_and(PineSettingsPopover::is_docked)
+            .is_some_and(|popover| popover.is_docked() || popover.has_unapplied())
         {
-            self.script_popover = None;
+            self.close_script_popover();
         }
     }
 
@@ -491,14 +498,37 @@ impl ChartWorkspace {
             .as_ref()
             .is_some_and(|popover| popover.is_for(chart_id, instance_id))
         {
-            self.script_popover = None;
+            self.close_script_popover();
+        } else {
+            self.open_script_popover(chart_id, instance_id, anchor);
+        }
+    }
+
+    /// Opens an applied script's settings beside `anchor`; ones already up for it stay as they
+    /// are, edits and all, and another indicator's with changes not applied yet ask first.
+    pub(in crate::workspace) fn open_script_popover(
+        &mut self,
+        chart_id: u64,
+        instance_id: u64,
+        anchor: egui::Rect,
+    ) {
+        if self
+            .script_popover
+            .as_ref()
+            .is_some_and(|popover| popover.is_for(chart_id, instance_id))
+        {
             return;
         }
+        if self.asks_before_settings(chart_id, IndicatorKey::Script(instance_id), Some(anchor)) {
+            return;
+        }
+        self.dismiss_native_settings();
         // A docked panel stays docked as it moves on to another script.
         let docked = self
             .script_popover
             .as_ref()
             .is_some_and(PineSettingsPopover::is_docked);
+        self.close_script_popover();
         self.script_popover = self
             .charts
             .iter()
@@ -530,10 +560,11 @@ impl ChartWorkspace {
     }
 
     /// Draws the script popover, if one is up and not docked, and applies what it returns.
-    pub(super) fn show_script_popover(&mut self, ctx: &egui::Context) {
+    pub(in crate::workspace) fn show_script_popover(&mut self, ctx: &egui::Context) {
+        self.confirm_settings_replace(ctx);
         // The Confirm Inputs sheet takes over: the same inputs are never edited in two places.
         if self.script_setups.dialog_open() {
-            self.script_popover = None;
+            self.close_script_popover();
         }
         if self
             .script_popover
@@ -542,7 +573,7 @@ impl ChartWorkspace {
         {
             return;
         }
-        self.run_script_popover(|popover| popover.show(ctx));
+        self.run_script_popover(ctx, |popover| popover.show(ctx));
     }
 
     /// Draws the script settings as a panel beside the charts when they are docked.
@@ -555,11 +586,12 @@ impl ChartWorkspace {
             return;
         }
         if self.script_setups.dialog_open() {
-            self.script_popover = None;
+            self.close_script_popover();
             return;
         }
         let id = egui::Id::unique(("pine_script_dock", self.id));
-        self.run_script_popover(|popover| {
+        let ctx = ui.ctx().clone();
+        self.run_script_popover(&ctx, |popover| {
             egui::Panel::right(id)
                 .resizable(true)
                 .default_size(settings_popover::DOCK_WIDTH)
@@ -579,6 +611,7 @@ impl ChartWorkspace {
     /// applied to the script or ends it.
     fn run_script_popover(
         &mut self,
+        ctx: &egui::Context,
         show: impl FnOnce(&mut PineSettingsPopover) -> settings_popover::Outcome,
     ) {
         let Some(mut popover) = self.script_popover.take() else {
@@ -596,14 +629,16 @@ impl ChartWorkspace {
                     .iter()
                     .find(|instance| instance.id == instance_id)
             });
-        let Some(applied) = applied else {
+        // The script may be gone, or another one in its place: nothing edited here is for it.
+        let Some(applied) = applied
+            .filter(|applied| popover.still_editing(applied))
+            .cloned()
+        else {
+            self.history.end_live_settings();
             return;
         };
-        if !popover.still_editing(applied) {
-            return;
-        }
-        self.prepare_preset_targets(&mut popover, applied);
-        popover.follow(applied);
+        self.prepare_strip(&mut popover, &applied);
+        popover.follow(&applied);
         let (compact, auto_apply) = (popover.is_compact(), popover.is_auto_apply());
         let outcome = show(&mut popover);
         if popover.is_compact() != compact {
@@ -616,44 +651,32 @@ impl ChartWorkspace {
             self.script_popover = Some(popover);
             return;
         }
-        if let Some(targets) = popover.take_targets() {
-            self.apply_preset_targets(&popover, &targets, applied.clone(), &outcome);
-            if matches!(
-                outcome,
-                settings_popover::Outcome::Open | settings_popover::Outcome::Live { .. }
-            ) {
-                self.script_popover = Some(popover);
-            }
-            return;
+        if popover.take_redirected() && popover.is_live() {
+            popover.follow_soon();
         }
         match outcome {
             settings_popover::Outcome::Open => {
+                self.follow_live(Some(ctx), &mut popover);
                 self.script_popover = Some(popover);
             }
-            settings_popover::Outcome::Cancel => {}
-            settings_popover::Outcome::Apply { inputs, style } => {
-                self.change_script(chart_id, instance_id, inputs, style);
-            }
-            settings_popover::Outcome::Live { inputs, style } => {
+            settings_popover::Outcome::Live { .. } => {
+                self.apply_live(&mut popover, &applied, &outcome);
+                self.follow_live(Some(ctx), &mut popover);
                 self.script_popover = Some(popover);
-                self.change_script(chart_id, instance_id, inputs, style);
+            }
+            settings_popover::Outcome::Apply { .. } if !popover.is_live() => {
+                self.apply_from_popover(&popover, &applied, &outcome);
+            }
+            settings_popover::Outcome::Apply { .. } | settings_popover::Outcome::Cancel => {
+                // Closing leaves nothing behind that already applies: the edit of this frame, and
+                // what the other charts were waiting for.
+                if popover.is_live() {
+                    self.apply_live(&mut popover, &applied, &outcome);
+                }
+                self.script_popover = Some(popover);
+                self.close_script_popover();
             }
         }
-    }
-
-    fn change_script(
-        &mut self,
-        chart_id: u64,
-        instance_id: u64,
-        inputs: Option<InputValues>,
-        style: Option<HashMap<String, String>>,
-    ) {
-        let change = ScriptChange {
-            inputs,
-            style,
-            ..ScriptChange::default()
-        };
-        self.edit_script(chart_id, &ScriptCommand::Change(instance_id, change));
     }
 }
 
@@ -1305,7 +1328,10 @@ mod tests {
         assert!(!workspace.charts[0].indicators.show_bollinger);
 
         // Opening a window changes nothing on the chart; neither does a missing chart.
-        assert!(!workspace.apply_indicator_action(a, &Action::NativeSettings(BuiltIn::Ema)));
+        assert!(
+            !workspace
+                .apply_indicator_action(a, &Action::NativeSettings(BuiltIn::Ema, egui::Rect::ZERO))
+        );
         assert!(!workspace.apply_indicator_action(999, &Action::Add(BuiltIn::Bollinger)));
         assert!(!workspace.apply_indicator_action(999, &Action::AddBundled(macd)));
 

@@ -24,9 +24,13 @@ pub enum Action {
     OpenSource(u64),
     /// Open (or put away) a script's settings popover, pointing at the row `Rect`.
     ConfigureScript(u64, Rect),
+    /// Open an indicator's settings, pointing at the `Rect`. Unlike [`Self::ConfigureScript`] this
+    /// never puts them away: a double click on what is being edited already changes nothing.
+    OpenSettings(IndicatorKey, Rect),
     /// Select an indicator: a script then shows its points on the chart.
     Select(IndicatorKey),
-    NativeSettings(BuiltIn),
+    /// Open a built-in indicator's settings, pointing at the row `Rect`.
+    NativeSettings(BuiltIn, Rect),
     /// Open (or put away) a compared market's settings popover, pointing at its row `Rect` on
     /// the chart's overlay card.
     ConfigureOverlay(OverlayId, Rect),

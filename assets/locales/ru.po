@@ -31262,10 +31262,6 @@ msgstr "Применить режим перемещения"
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Кнопка «Применить» сохраняет изменения пресетов. Кнопка «Отмена» отклоняет их."
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply selection"
-msgstr "Применить выбор"
-
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
 msgstr "Применить строку состояния"
@@ -31277,10 +31273,6 @@ msgstr "Применить строку состояния к графикам�
 #: src/model/chart/context/mod.rs
 msgid "Apply to charts…"
 msgstr "Применить к графикам…"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply to…"
-msgstr "Применить к…"
 
 #: src/ui/chart/card/currency/mod.rs
 msgid "Apply {currency} to charts…"
@@ -31356,17 +31348,9 @@ msgstr "Изменить синхронизацию в другом источн
 msgid "Changes already apply to this chart."
 msgstr "Изменения уже применены к этому графику."
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Changes only"
-msgstr "Только изменения"
-
 #: src/ui/chart/card/market_hours.rs
 msgid "Chart session"
 msgstr "Сессия на графике"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Charts ({count})"
-msgstr "Графики ({count})"
 
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Charts ({selected}/{total})"
@@ -31412,12 +31396,6 @@ msgstr "Выберите графики для изменения"
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Choose destination charts"
 msgstr "Выберите графики"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid ""
-"Choose matching indicators in this layout. Each keeps its symbol, points and "
-"confirmed inputs."
-msgstr "Выберите подходящие индикаторы в этом макете. Каждый сохранит свой символ, точки и подтверждённые входные параметры."
 
 #: src/ui/workspace/studies/copy.rs
 msgid ""
@@ -31484,10 +31462,6 @@ msgstr "Только совместимые"
 #: src/ui/chart/symbol_info.rs
 msgid "Continuous future"
 msgstr "Непрерывный фьючерс"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Copy all settings"
-msgstr "Копировать все настройки"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Copy chart settings"
@@ -31955,11 +31929,6 @@ msgstr "На всех графиках"
 #: src/ui/chart/indicator_host/mod.rs
 msgid "On some charts"
 msgstr "На части графиков"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid ""
-"Only edited fields change on existing indicators. New copies get all settings."
-msgstr "В существующих индикаторах меняются только отредактированные поля. Новые копии получают все настройки."
 
 #: src/ui/alert/center.rs
 msgid "Only the selected alerts are removed. Trigger history is kept."
@@ -32669,6 +32638,174 @@ msgstr "Выбрать группу"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "Группы"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Choose which copy"
+msgstr "Выберите, какую копию"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Uses a different version of this script"
+msgstr "Использует другую версию этого скрипта"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Needs its points set on that chart"
+msgstr "Нужно задать точки на том графике"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Takes no indicators"
+msgstr "Не поддерживает индикаторы"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to"
+msgstr "Применить к"
+
+#: src/ui/chart/scope/strip.rs
+msgid "This chart"
+msgstr "Этот график"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose…"
+msgstr "Выбрать…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{chosen} of {total}…"
+msgstr "{chosen} из {total}…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Only the settings you changed"
+msgstr "Только изменённые настройки"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose charts"
+msgstr "Выбор графиков"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Each chart keeps its symbol, points and confirmed inputs."
+msgstr "Каждый график сохраняет свой символ, точки и подтверждённые параметры."
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to other charts"
+msgstr "Добавить на другие графики"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The charts without it get the indicator with its current settings. Each keeps its symbol and points."
+msgstr "Графики без индикатора получат его с текущими настройками. Каждый сохраняет свой символ и точки."
+
+#: src/workspace/chart/context/profile.rs
+msgid "Discard changes?"
+msgstr "Отбросить изменения?"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The changes to {name} have not been applied."
+msgstr "Изменения в {name} не применены."
+
+#: src/model/chart/context/mod.rs
+msgid "Add to other charts…"
+msgstr "Добавить на другие графики…"
+
+#: src/model/chart/context/mod.rs
+msgid "Every chart in this layout has it."
+msgstr "Он уже есть на всех графиках этого макета."
+
+#: src/model/chart/context/mod.rs
+msgid "Visibility on intervals…"
+msgstr "Видимость на интервалах…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "All {count} chart"
+msgid_plural "All {count} charts"
+msgstr[0] "Все: {count} график"
+msgstr[1] "Все: {count} графика"
+msgstr[2] "Все: {count} графиков"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Also add to {count} chart without it"
+msgid_plural "Also add to {count} charts without it"
+msgstr[0] "Добавить и на {count} график без него"
+msgstr[1] "Добавить и на {count} графика без него"
+msgstr[2] "Добавить и на {count} графиков без него"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} chart"
+msgid_plural "Apply to {count} charts"
+msgstr[0] "Применить к {count} графику"
+msgstr[1] "Применить к {count} графикам"
+msgstr[2] "Применить к {count} графикам"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} copy"
+msgid_plural "Apply to {count} copies"
+msgstr[0] "Применить к {count} копии"
+msgstr[1] "Применить к {count} копиям"
+msgstr[2] "Применить к {count} копиям"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{count} chart has several copies and none clearly matches. Use Choose… to pick one."
+msgid_plural "{count} charts have several copies and none clearly matches. Use Choose… to pick them."
+msgstr[0] "На {count} графике несколько копий, и ни одна не подходит однозначно. Укажите её через «Выбрать…»."
+msgstr[1] "На {count} графиках несколько копий, и ни одна не подходит однозначно. Укажите их через «Выбрать…»."
+msgstr[2] "На {count} графиках несколько копий, и ни одна не подходит однозначно. Укажите их через «Выбрать…»."
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Changed on {count} chart"
+msgid_plural "Changed on {count} charts"
+msgstr[0] "Изменено на {count} графике"
+msgstr[1] "Изменено на {count} графиках"
+msgstr[2] "Изменено на {count} графиках"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Added to {count} chart"
+msgid_plural "Added to {count} charts"
+msgstr[0] "Добавлено на {count} график"
+msgstr[1] "Добавлено на {count} графика"
+msgstr[2] "Добавлено на {count} графиков"
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to {count} chart"
+msgid_plural "Add to {count} charts"
+msgstr[0] "Добавить на {count} график"
+msgstr[1] "Добавить на {count} графика"
+msgstr[2] "Добавить на {count} графиков"
+
+msgid "Changes apply at once to {count} chart."
+msgid_plural "Changes apply at once to {count} charts."
+msgstr[0] "Изменения сразу применяются к {count} графику."
+msgstr[1] "Изменения сразу применяются к {count} графикам."
+msgstr[2] "Изменения сразу применяются к {count} графикам."
+
+msgid "Double-click for settings"
+msgstr "Двойной щелчок открывает настройки"
+
+msgid "Length {length}"
+msgstr "Длина {length}"
+
+msgid "Length {length}, multiplier {multiplier}"
+msgstr "Длина {length}, множитель {multiplier}"
+
+msgid "Not on this chart, adds it"
+msgstr "Нет на этом графике, будет добавлен"
+
+msgid "Select {count} chart"
+msgid_plural "Select {count} charts"
+msgstr[0] "Выбрать {count} график"
+msgstr[1] "Выбрать {count} графика"
+msgstr[2] "Выбрать {count} графиков"
+
+msgid "Shown after Apply"
+msgstr "Появится после применения"
+
+msgid "{count} chart uses a different version of this script and will not change."
+msgid_plural "{count} charts use a different version of this script and will not change."
+msgstr[0] "{count} график использует другую версию этого скрипта и не изменится."
+msgstr[1] "{count} графика используют другую версию этого скрипта и не изменятся."
+msgstr[2] "{count} графиков используют другую версию этого скрипта и не изменятся."
+
+msgid "{name}, copy {number}"
+msgstr "{name}, копия {number}"
+
+msgctxt "settings to other charts"
+msgid "Copy"
+msgstr "Копировать"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Add to this layout"

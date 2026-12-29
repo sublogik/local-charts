@@ -164,7 +164,7 @@ impl ChartCard {
                     theme::text_secondary(),
                 );
             } else if let Some(waited) = args.waited {
-                if args.source == DataSource::Ibkr && self.paint_history_preview(painter,rect) {
+                if args.source == DataSource::Ibkr && self.paint_history_preview(painter, rect) {
                     return true;
                 }
                 let left = loading::SHOWN_AFTER.saturating_sub(waited);
@@ -319,6 +319,8 @@ impl ChartCard {
                             }
             })
             .map(ContextRequest::status_line);
+        // The strip along the top gives way to an indicator under the click, and to nothing else.
+        let taken_from_indicators = replay.selecting || held || picking;
         let held = held || status.is_some();
         // A press on a marked script's point is taken before anything else on the plot.
         if let Some(view) = &view {
@@ -342,6 +344,8 @@ impl ChartCard {
             );
         }
         let moving = self.marker_claims_drag();
+        // Asked before the layer has this frame's press, which is what ends a measurement.
+        let measuring = self.layer.is_measuring();
         if !drawing.keys_blocked {
             drawing.escape_consumed |= self.layer.cancel_measure_on_escape(ui, response);
         }
@@ -358,7 +362,8 @@ impl ChartCard {
             }
         }
         let taken = replay.selecting || held || picking || moving;
-        self.watch_indicators(ui, response, drawing, taken);
+        let taken_from_indicators = taken_from_indicators || moving;
+        self.watch_indicators(ui, response, drawing, taken_from_indicators, measuring);
         drawing.escape_consumed |=
             self.handle_zoom(ui, response, view.as_ref(), &regions, bars.len(), zooming);
         // A range being picked (replay start, Pine Logs) has the drag to itself: no stroke over the
@@ -445,15 +450,18 @@ impl ChartCard {
         drawing.escape_consumed |= self.handle_input(ui, &navigation);
         self.set_marker_cursor(ui.ctx());
         let pane_click = !taken
+            && !measuring
             && !zooming
             && !self.snapshot_select
             && drawing.tool == crate::model::Tool::Cursor
             && self.cursor.caps().edits_drawings
             && !self.layer.is_over_drawing()
             && !self.layer.is_placing()
-            && !self.setup.press_spent
-            && self.handle_pane_double_click(ui, response, layout);
-        if !pane_click {
+            && !self.setup.press_spent;
+        self.pane_double_click = pane_click
+            .then(|| self.pane_double_click(ui, response, layout))
+            .flatten();
+        if self.pane_double_click.is_none() {
             self.handle_axis_double_click(response, &regions);
         }
         let view = if self.viewport == before {
@@ -466,12 +474,14 @@ impl ChartCard {
 
     /// What the pointer is to the indicators this frame: the source it lifts to the front, and
     /// the indicator it clicks. Run once the drawings have had it, which lie over them all.
+    /// `measuring`: a measurement was under way as the frame began, whose points the clicks are.
     fn watch_indicators(
         &mut self,
         ui: &egui::Ui,
         response: &egui::Response,
         drawing: &DrawingFrame,
         taken: bool,
+        measuring: bool,
     ) {
         let caps = self.cursor.caps();
         let free = (caps.edits_drawings || caps.erases) && !taken;
@@ -488,16 +498,42 @@ impl ChartCard {
             .then(|| click::position(ui, response, egui::PointerButton::Middle))
             .flatten()
             .map(|at| (at, Click::Remove));
-        let primary = (cursor
+        // Everything that arms the pointer for something else comes before the indicators. The
+        // middle button has no other use, so it is not held back.
+        let picks = cursor
             && caps.edits_drawings
-            && !modified
+            && !measuring
+            && !self.is_zoom_armed()
             && !self.setup.press_spent
-            && !self.layer.is_over_drawing()
-            && response.clicked())
-        .then(|| click::position(ui, response, egui::PointerButton::Primary))
-        .flatten()
-        .map(|at| (at, Click::Select));
-        self.indicator_click = middle.or(primary);
+            && !self.layer.is_over_drawing();
+        self.offers_click = picks && !down && !modified;
+        let primary = (picks && !modified && response.clicked())
+            .then(|| click::position(ui, response, egui::PointerButton::Primary))
+            .flatten()
+            .map(|at| {
+                let opens = response.double_clicked();
+                (at, if opens { Click::Open } else { Click::Select })
+            });
+        let menu = (picks && drawing.is_menu_click(response))
+            .then(|| click::position(ui, response, egui::PointerButton::Secondary))
+            .flatten()
+            .map(|at| (at, Click::Menu));
+        self.indicator_click = middle.or(primary).or(menu);
+    }
+
+    /// Focuses or folds the pane that was double clicked, unless the click opened something that
+    /// was drawn there.
+    fn settle_pane_double_click(
+        &mut self,
+        ctx: &egui::Context,
+        opened: Option<&indicator_action::Action>,
+    ) {
+        if let Some(focusing) = self.pane_double_click.take()
+            && opened.is_none()
+        {
+            self.focus_pane(focusing);
+            ctx.request_repaint();
+        }
     }
 
     /// What the overlays asked for while painting.
@@ -872,6 +908,7 @@ impl ChartCard {
         let Some(view) = view else {
             pointer.context = status;
             self.plus = None;
+            self.settle_pane_double_click(ui.ctx(), None);
             return pointer;
         };
         self.near_oldest = view.start <= self.viewport.horizontal.visible * NEAR_OLDEST_SCREENS;
@@ -945,7 +982,9 @@ impl ChartCard {
             session: None,
             overlay_action: None,
             indicator_clicked: None,
+            indicator_menu: None,
             raised: None,
+            looked: None,
             on_overlay_card: false,
             controls: Vec::new(),
             events: Default::default(),
@@ -980,7 +1019,9 @@ impl ChartCard {
             session,
             overlay_action,
             indicator_clicked,
+            indicator_menu,
             raised,
+            looked,
             on_overlay_card,
             controls,
             events,
@@ -988,6 +1029,12 @@ impl ChartCard {
             ..
         } = overlays;
         self.raised = raised;
+        self.looked = looked;
+        self.settle_pane_double_click(ui.ctx(), indicator_clicked.as_ref());
+        // The click was put down as the chart's or the pane's; what it was on is known by now.
+        if let (Some(key), Some(request)) = (indicator_menu, &mut pointer.context) {
+            request.land_on(key);
+        }
         let offered = !self.preview
             && style.axis_plus
             && self.cursor.caps().axis_tags
@@ -1004,6 +1051,14 @@ impl ChartCard {
         self.plot_controls = controls;
         pointer.on_control = on_overlay_card || self.control_has_pointer(ui.ctx());
         self.apply_legend(ui.ctx(), legend, &mut pointer);
+        // What a click would take answers with the hand. The Dot stands in for the pointer.
+        if self.offers_click
+            && !self.dot_shown
+            && !pointer.on_control
+            && matches!(raised, Some(Source::Indicator(_) | Source::Compared(_)))
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
         match scale_pick {
             Some(scale_menu::Pick::ToggleAuto) => {
                 self.toggle_price_autoscale();

@@ -12,7 +12,9 @@ pub const BOLLINGER_MULTIPLIER: f64 = 2.0;
 pub const SUPERTREND_PERIOD: usize = 10;
 pub const SUPERTREND_MULTIPLIER: f64 = 3.0;
 pub const EMA_DEFAULT_PERIOD: usize = 20;
+/// The lengths offered to pick from. Any in [`EMA_LENGTHS`] can be typed.
 pub const EMA_PERIODS: [usize; 5] = [9, 20, 50, 100, 200];
+pub const EMA_LENGTHS: std::ops::RangeInclusive<usize> = 1..=1000;
 /// How opaque (out of 255) the volume is where it follows the bars' colours.
 pub const VOLUME_FOLLOW_ALPHA: u8 = 89;
 

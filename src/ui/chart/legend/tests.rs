@@ -87,6 +87,7 @@ fn a_long_name_never_pushes_a_rows_buttons_past_the_plot() {
         };
         let live = Live {
             selected: selected.then_some(key),
+            hovered: None,
             open: None,
             interactive: true,
             preview: false,

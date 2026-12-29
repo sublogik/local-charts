@@ -294,6 +294,8 @@ pub struct ChartWorkspace {
     error_outbox: Vec<WorkspaceAction>,
     /// The Inputs and Style popover of an applied script, up beside its chip or settings row.
     script_popover: Option<PineSettingsPopover>,
+    /// Which charts the last indicator's settings went to, for the next one opened in this tab.
+    scope_memory: ui::chart::scope::strip::Memory,
     /// Scripts being set up by clicking their chart.
     script_setups: pine::setup::ScriptSetups,
     /// The indicator selected from its chip, and its chart.
@@ -468,6 +470,7 @@ impl ChartWorkspace {
             settings_chart: None,
             error_outbox: Vec::new(),
             script_popover: None,
+            scope_memory: Default::default(),
             script_setups: Default::default(),
             selected_indicator: None,
             over_charts: Default::default(),

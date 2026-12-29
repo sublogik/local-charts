@@ -29632,10 +29632,6 @@ msgstr "Verschiebemodus übernehmen"
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr "Mit „Anwenden“ speicherst du deine Änderungen an den Voreinstellungen. Mit „Abbrechen“ verwirfst du sie."
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply selection"
-msgstr "Auswahl anwenden"
-
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
 msgstr "Statuszeile anwenden"
@@ -29647,10 +29643,6 @@ msgstr "Statuszeile auf Charts anwenden…"
 #: src/model/chart/context/mod.rs
 msgid "Apply to charts…"
 msgstr "Auf Charts anwenden…"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply to…"
-msgstr "Anwenden auf…"
 
 #: src/ui/chart/card/currency/mod.rs
 msgid "Apply {currency} to charts…"
@@ -29726,17 +29718,9 @@ msgstr "Synchronisierung für einen anderen Datenfeed ändern?"
 msgid "Changes already apply to this chart."
 msgstr "Die Änderungen gelten bereits für diesen Chart."
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Changes only"
-msgstr "Nur Änderungen"
-
 #: src/ui/chart/card/market_hours.rs
 msgid "Chart session"
 msgstr "Handelszeit im Chart"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Charts ({count})"
-msgstr "Charts ({count})"
 
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Charts ({selected}/{total})"
@@ -29782,12 +29766,6 @@ msgstr "Zu bearbeitende Charts auswählen"
 #: src/ui/chart/indicator_host/destinations.rs
 msgid "Choose destination charts"
 msgstr "Zielcharts auswählen"
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid ""
-"Choose matching indicators in this layout. Each keeps its symbol, points and "
-"confirmed inputs."
-msgstr "Wähle passende Indikatoren in diesem Layout aus. Jeder behält sein Symbol, seine Punkte und seine bestätigten Eingaben."
 
 #: src/ui/workspace/studies/copy.rs
 msgid ""
@@ -29854,10 +29832,6 @@ msgstr "Nur kompatible"
 #: src/ui/chart/symbol_info.rs
 msgid "Continuous future"
 msgstr "Endlos-Future"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Copy all settings"
-msgstr "Alle Einstellungen kopieren"
 
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Copy chart settings"
@@ -30325,11 +30299,6 @@ msgstr "Auf allen Charts"
 #: src/ui/chart/indicator_host/mod.rs
 msgid "On some charts"
 msgstr "Auf einigen Charts"
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid ""
-"Only edited fields change on existing indicators. New copies get all settings."
-msgstr "Bei vorhandenen Indikatoren ändern sich nur bearbeitete Felder. Neue Kopien erhalten alle Einstellungen."
 
 #: src/ui/alert/center.rs
 msgid "Only the selected alerts are removed. Trigger history is kept."
@@ -31039,6 +31008,163 @@ msgstr "Gruppe auswählen"
 #: src/ui/chart/scope/groups.rs
 msgid "Groups"
 msgstr "Gruppen"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Choose which copy"
+msgstr "Wähle, welche Kopie"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Uses a different version of this script"
+msgstr "Verwendet eine andere Version dieses Skripts"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Needs its points set on that chart"
+msgstr "Punkte müssen auf diesem Chart gesetzt werden"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Takes no indicators"
+msgstr "Unterstützt keine Indikatoren"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to"
+msgstr "Anwenden auf"
+
+#: src/ui/chart/scope/strip.rs
+msgid "This chart"
+msgstr "Dieser Chart"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose…"
+msgstr "Auswählen…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{chosen} of {total}…"
+msgstr "{chosen} von {total}…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Only the settings you changed"
+msgstr "Nur geänderte Einstellungen"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose charts"
+msgstr "Charts auswählen"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Each chart keeps its symbol, points and confirmed inputs."
+msgstr "Jeder Chart behält sein Symbol, seine Punkte und bestätigten Eingaben."
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to other charts"
+msgstr "Zu anderen Charts hinzufügen"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The charts without it get the indicator with its current settings. Each keeps its symbol and points."
+msgstr "Die Charts ohne den Indikator erhalten ihn mit seinen aktuellen Einstellungen. Jeder behält sein Symbol und seine Punkte."
+
+#: src/workspace/chart/context/profile.rs
+msgid "Discard changes?"
+msgstr "Änderungen verwerfen?"
+
+#: src/workspace/chart/context/profile.rs
+msgid "The changes to {name} have not been applied."
+msgstr "Die Änderungen an {name} wurden nicht angewendet."
+
+#: src/model/chart/context/mod.rs
+msgid "Add to other charts…"
+msgstr "Zu anderen Charts hinzufügen…"
+
+#: src/model/chart/context/mod.rs
+msgid "Every chart in this layout has it."
+msgstr "Jeder Chart in diesem Layout hat ihn."
+
+#: src/model/chart/context/mod.rs
+msgid "Visibility on intervals…"
+msgstr "Sichtbarkeit nach Intervall…"
+
+#: src/ui/chart/scope/strip.rs
+msgid "All {count} chart"
+msgid_plural "All {count} charts"
+msgstr[0] "Alle {count} Charts"
+msgstr[1] "Alle {count} Charts"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Also add to {count} chart without it"
+msgid_plural "Also add to {count} charts without it"
+msgstr[0] "Auch zu {count} Chart ohne ihn hinzufügen"
+msgstr[1] "Auch zu {count} Charts ohne ihn hinzufügen"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} chart"
+msgid_plural "Apply to {count} charts"
+msgstr[0] "Auf {count} Chart anwenden"
+msgstr[1] "Auf {count} Charts anwenden"
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} copy"
+msgid_plural "Apply to {count} copies"
+msgstr[0] "Auf {count} Kopie anwenden"
+msgstr[1] "Auf {count} Kopien anwenden"
+
+#: src/ui/chart/scope/strip.rs
+msgid "{count} chart has several copies and none clearly matches. Use Choose… to pick one."
+msgid_plural "{count} charts have several copies and none clearly matches. Use Choose… to pick them."
+msgstr[0] "{count} Chart hat mehrere Kopien, und keine passt eindeutig. Wähle sie über „Auswählen…“ aus."
+msgstr[1] "{count} Charts haben mehrere Kopien, und keine passt eindeutig. Wähle sie über „Auswählen…“ aus."
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Changed on {count} chart"
+msgid_plural "Changed on {count} charts"
+msgstr[0] "Auf {count} Chart geändert"
+msgstr[1] "Auf {count} Charts geändert"
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Added to {count} chart"
+msgid_plural "Added to {count} charts"
+msgstr[0] "Zu {count} Chart hinzugefügt"
+msgstr[1] "Zu {count} Charts hinzugefügt"
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to {count} chart"
+msgid_plural "Add to {count} charts"
+msgstr[0] "Zu {count} Chart hinzufügen"
+msgstr[1] "Zu {count} Charts hinzufügen"
+
+msgid "Changes apply at once to {count} chart."
+msgid_plural "Changes apply at once to {count} charts."
+msgstr[0] "Änderungen gelten sofort für {count} Chart."
+msgstr[1] "Änderungen gelten sofort für {count} Charts."
+
+msgid "Double-click for settings"
+msgstr "Doppelklick für Einstellungen"
+
+msgid "Length {length}"
+msgstr "Länge {length}"
+
+msgid "Length {length}, multiplier {multiplier}"
+msgstr "Länge {length}, Multiplikator {multiplier}"
+
+msgid "Not on this chart, adds it"
+msgstr "Nicht auf diesem Chart, wird hinzugefügt"
+
+msgid "Select {count} chart"
+msgid_plural "Select {count} charts"
+msgstr[0] "{count} Chart auswählen"
+msgstr[1] "{count} Charts auswählen"
+
+msgid "Shown after Apply"
+msgstr "Sichtbar nach „Anwenden“"
+
+msgid "{count} chart uses a different version of this script and will not change."
+msgid_plural "{count} charts use a different version of this script and will not change."
+msgstr[0] "{count} Chart verwendet eine andere Version dieses Skripts und bleibt unverändert."
+msgstr[1] "{count} Charts verwenden eine andere Version dieses Skripts und bleiben unverändert."
+
+msgid "{name}, copy {number}"
+msgstr "{name}, Kopie {number}"
+
+msgctxt "settings to other charts"
+msgid "Copy"
+msgstr "Kopieren"
 
 #: src/ui/workspace/screener/controls/place.rs
 msgid "Add to this layout"

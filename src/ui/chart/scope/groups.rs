@@ -37,12 +37,12 @@ pub(super) struct Group {
 
 impl<K: Copy + Eq> Selection<K> {
     pub(super) fn toggle(&mut self, index: usize, shift: bool) {
-        if self.locked(index) {
+        if self.locked(index) || self.blocked(index) {
             return;
         }
         if shift && let Some((anchor, on)) = self.anchor {
             for i in anchor.min(index)..=anchor.max(index) {
-                self.checked[i] = on || self.locked(i);
+                self.set(i, on);
             }
         } else {
             let on = !self.checked[index];
@@ -54,14 +54,14 @@ impl<K: Copy + Eq> Selection<K> {
     pub(super) fn invert(&mut self) {
         self.anchor = None;
         for i in 0..self.checked.len() {
-            self.checked[i] = self.locked(i) || !self.checked[i];
+            self.set(i, !self.checked[i]);
         }
     }
 
     pub(super) fn select_group(&mut self, group: &Group) {
         self.pick(super::Pick::None);
         for &i in &group.members {
-            self.checked[i] = true;
+            self.set(i, true);
         }
     }
 
@@ -82,6 +82,9 @@ impl<K: Copy + Eq> Selection<K> {
                 let Some((market, time)) = &choice.market else {
                     continue;
                 };
+                if self.blocked(index) {
+                    continue;
+                }
                 let key = match by {
                     By::Market => Key::Market(market),
                     By::Interval => Key::Interval(*time),

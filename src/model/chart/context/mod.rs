@@ -157,6 +157,8 @@ pub struct PaneFacts {
 /// What a legend row's menu needs to know about its indicator.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IndicatorFacts {
+    /// Its name and inputs, which head the menu: lines run close together, and Remove is in it.
+    pub title: String,
     pub visible: bool,
     /// A script still waiting for its inputs: it can only be taken off.
     pub pending: bool,
@@ -169,6 +171,22 @@ pub struct IndicatorFacts {
     pub tables_below: Option<bool>,
     /// It came from a saved script the editor can open.
     pub has_source: bool,
+    pub others: OtherCharts,
+    /// Whether it is starred in the indicator picker; `None` when the picker does not list it.
+    pub favorite: Option<bool>,
+    /// Its settings choose the intervals it shows on.
+    pub has_intervals: bool,
+}
+
+/// What the other charts of the layout have of an indicator.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OtherCharts {
+    /// No other chart takes indicators.
+    #[default]
+    None,
+    /// None could still get it.
+    HaveIt,
+    SomeLackIt,
 }
 
 /// What an order pill's menu needs to know about its order.
@@ -400,6 +418,12 @@ pub enum Command {
     ToggleIndicator(IndicatorKey),
     RemoveIndicator(IndicatorKey),
     IndicatorSettings(IndicatorKey),
+    /// Open the settings of a built-in on the intervals it shows on.
+    IndicatorIntervals(BuiltIn),
+    /// Ask which of the charts without an indicator get it.
+    AddToCharts(IndicatorKey),
+    /// Star an indicator in the picker, or take its star away.
+    SetFavorite(IndicatorKey, bool),
     /// Open the saved script an instance came from in the editor.
     IndicatorSource(u64),
     EmaPeriod(usize),
@@ -900,7 +924,8 @@ fn table_destination(instance: u64, below: bool) -> Item {
     )
 }
 
-/// The `…` menu of a legend row, in TradingView's order, with what this app can do.
+/// The menu of an indicator, from the `…` of its legend row and from a right-click on what it draws:
+/// in TradingView's order, with what this app can do.
 fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
     let Some(about) = &facts.indicator else {
         return Vec::new();
@@ -908,6 +933,31 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
     let remove = Item::new(Command::RemoveIndicator(key), tr!("Remove")).destructive();
     if about.pending {
         return grouped(vec![vec![remove]]);
+    }
+    let mut add = Vec::new();
+    if let IndicatorKey::Script(instance) = key {
+        add.push(Item::new(
+            Command::AddPineAlert(instance),
+            tr!("Create Alert"),
+        ));
+    }
+    if about.others != OtherCharts::None {
+        add.push(
+            Item::new(Command::AddToCharts(key), tr!("Add to other charts…")).disabled_unless(
+                about.others == OtherCharts::SomeLackIt,
+                tr!("Every chart in this layout has it."),
+            ),
+        );
+    }
+    if let Some(starred) = about.favorite {
+        add.push(Item::new(
+            Command::SetFavorite(key, !starred),
+            if starred {
+                tr!("Remove from favorites")
+            } else {
+                tr!("Add to favorites")
+            },
+        ));
     }
     let mut look = Vec::new();
     if let (IndicatorKey::Script(instance), Some(current)) = (key, about.order) {
@@ -940,8 +990,19 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
             .collect();
         look.push(Item::submenu(tr!("EMA period"), periods));
     }
+    if let IndicatorKey::BuiltIn(kind) = key
+        && about.has_intervals
+    {
+        look.push(Item::new(
+            Command::IndicatorIntervals(kind),
+            tr!("Visibility on intervals…"),
+        ));
+    }
     let mut script = Vec::new();
     if let IndicatorKey::Script(instance) = key {
+        if let Some(below) = about.tables_below {
+            look.push(table_destination(instance, below));
+        }
         if about.has_source {
             script.push(Item::new(
                 Command::IndicatorSource(instance),
@@ -953,13 +1014,6 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
                 Command::PaneResetPoints(instance),
                 tr!("Reset points…"),
             ));
-        }
-        script.push(Item::new(
-            Command::AddPineAlert(instance),
-            tr!("Create Alert"),
-        ));
-        if let Some(below) = about.tables_below {
-            script.push(table_destination(instance, below));
         }
         script.push(Item::new(Command::PineLogs(instance), tr!("Pine logs")));
     }
@@ -975,13 +1029,18 @@ fn indicator(key: IndicatorKey, facts: &Facts) -> Vec<Entry> {
     if about.has_settings {
         last.push(Item::new(Command::IndicatorSettings(key), tr!("Settings…")));
     }
-    grouped(vec![
+    let mut entries = grouped(vec![
+        add,
         look,
         script,
         vec![shown, remove],
         vec![Item::new(Command::ToggleObjectTree, tr!("Object tree"))],
         last,
-    ])
+    ]);
+    if !about.title.is_empty() {
+        entries.insert(0, Entry::Heading(about.title.clone()));
+    }
+    entries
 }
 
 fn constructed_prices() -> &'static str {

@@ -1,4 +1,6 @@
 use super::*;
+use crate::ui::chart::scope::strip::{Place, Reach};
+use crate::ui::chart::scope::{Choice, Offer};
 use crate::ui::render_tests::{Clicker, gallery_dir};
 use local_charts_pine::compiler::program::InputValue::Int;
 
@@ -25,45 +27,56 @@ plot(ta.sma(close, length))"#;
     }
     instance.inputs.clear();
     settings.enable_presets(&instance, Ok(book));
-    settings.set_multiple(true);
     settings
 }
 
-#[test]
-fn stale_choices_cannot_add_targets_and_live_mode_preserves_current() {
-    let mut p = sample();
-    let choice = |index: usize| Choice {
-        market: None,
-        id: (index as u64, 11),
-        index,
-        symbol: format!("S{index}"),
-        interval: "1D".into(),
-        detail: "SMA".into(),
+fn places(rows: &[(u64, u64, &str, &str, u32)]) -> Vec<Place> {
+    rows.iter()
+        .map(|&(chart, instance, symbol, interval, length)| Place {
+            choice: Choice {
+                market: None,
+                id: Destination::Change { chart, instance },
+                index: chart as usize,
+                symbol: symbol.into(),
+                interval: interval.into(),
+                detail: format!("{length}  SMA"),
+            },
+            offer: if instance == 12 {
+                Offer::Extra
+            } else {
+                Offer::Free
+            },
+        })
+        .collect()
+}
+
+fn with_strip(p: &mut PineSettingsPopover, rows: &[(u64, u64, &str, &str, u32)]) {
+    let here = Destination::Change {
+        chart: 1,
+        instance: 11,
     };
-    p.set_choices(vec![choice(1), choice(2)]);
-    p.presets
-        .as_mut()
-        .unwrap()
-        .picker
-        .as_mut()
-        .unwrap()
-        .select_all();
-    p.set_choices(vec![choice(1), choice(2)]);
-    assert_eq!(
-        p.presets.as_ref().unwrap().picker.as_ref().unwrap().len(),
-        2
+    p.set_strip(
+        Strip::new(here, places(rows), 0),
+        &Memory::default(),
+        "script:sma",
     );
-    p.set_choices(vec![choice(1), choice(3)]);
-    let editor = p.presets.as_mut().unwrap();
-    assert!(editor.changed);
-    assert_eq!(editor.picker.as_ref().unwrap().selected(), vec![(1, 11)]);
-    editor.picker.as_mut().unwrap().set_selected((1, 11), false);
-    assert!(editor.picker.as_ref().unwrap().is_empty());
-    p.set_docked(true);
-    p.set_choices(vec![choice(1), choice(3), choice(4)]);
-    let picker = p.presets.as_mut().unwrap().picker.as_mut().unwrap();
-    picker.set_selected((1, 11), false);
-    assert!(picker.contains((1, 11)));
+}
+
+/// A docked panel has no Apply that would say how many charts an edit reaches.
+#[test]
+fn settings_that_apply_at_once_open_on_this_chart_whatever_was_chosen_before() {
+    let rows = [(1, 11, "SPY", "15m", 20), (2, 14, "AAPL", "1D", 20)];
+    let mut p = sample();
+    with_strip(&mut p, &rows);
+    p.strip_mut().unwrap().set_reach(Reach::All);
+    let memory = p.strip().unwrap().remember("script:sma");
+    for (docked, reached) in [(false, 2), (true, 1)] {
+        let mut p = sample();
+        p.set_docked(docked);
+        let here = p.targets()[0];
+        p.set_strip(Strip::new(here, places(&rows), 0), &memory, "script:sma");
+        assert_eq!(p.targets().len(), reached);
+    }
 }
 
 #[test]
@@ -77,12 +90,10 @@ fn failed_preset_write_blocks_batch_and_reload_preserves_unsaved_inputs() {
     e.name = "Breakout".into();
     e.save_name(&p, None);
     assert!(!e.invalid);
-    e.confirmed = Some(vec![(2, 11)]);
     p.presets = Some(e);
     let before = p.pending_presets().unwrap().0.clone();
     assert!(!p.presets_written(Err("Conflict".into())));
     assert!(p.preset_conflict());
-    assert!(p.take_targets().is_none());
     p.reloaded_presets(Ok(before));
     assert!(p.pending_presets().is_none());
     assert!(!p.preset_conflict());
@@ -155,27 +166,17 @@ fn indicator_presets_gallery() {
         screen.save(name, &mut draw);
 
         p.inputs.insert("length".into(), Int(50));
-        p.presets.as_mut().unwrap().screen = Screen::Targets;
-        p.set_choices(
-            [
+        p.presets.as_mut().unwrap().screen = Screen::Settings;
+        with_strip(
+            &mut p,
+            &[
                 (1, 11, "SPY", "15m", 20),
                 (1, 12, "SPY", "15m", 200),
                 (2, 14, "AAPL", "1D", 20),
                 (3, 16, "NVDA", "1W", 20),
-            ]
-            .into_iter()
-            .map(|(index, id, symbol, interval, length)| Choice {
-                market: None,
-                id: (index as u64, id),
-                index,
-                symbol: symbol.into(),
-                interval: interval.into(),
-                detail: format!("{} · {length}  SMA", if id == 12 { 2 } else { 1 }),
-            })
-            .collect(),
+            ],
         );
-        let picker = p.presets.as_mut().unwrap().picker.as_mut().unwrap();
-        picker.set_selected((2, 14), true);
+        p.strip_mut().unwrap().set_reach(Reach::All);
         let mut targets = |ui: &mut Ui| {
             if docked {
                 p.show_docked(ui);
@@ -202,6 +203,10 @@ fn live_preset_and_style_edits_keep_a_session_baseline_and_exclude_external_chan
     let mut e = p.presets.take().unwrap();
     let id = e.book.preferred(&e.source).unwrap();
     let mut target = e.source.clone();
+    let other = Destination::Change {
+        chart: 2,
+        instance: 1,
+    };
     target.set_input_values(&InputValues::from([("length".into(), Int(200))]));
     let mut applied = e.source.clone();
     e.load(&mut p, Some(id));
@@ -210,7 +215,7 @@ fn live_preset_and_style_edits_keep_a_session_baseline_and_exclude_external_chan
     applied.set_input_values(&p.inputs);
     p.follow(&applied);
     assert!(presets::copy_changes(
-        p.preset_baseline().unwrap(),
+        p.baseline_for(other).unwrap(),
         &applied,
         &mut target,
         &p.schema
@@ -223,7 +228,7 @@ fn live_preset_and_style_edits_keep_a_session_baseline_and_exclude_external_chan
     applied.style_overrides.clone_from(&p.style);
     p.follow(&applied);
     assert!(presets::copy_changes(
-        p.preset_baseline().unwrap(),
+        p.baseline_for(other).unwrap(),
         &applied,
         &mut target,
         &p.schema

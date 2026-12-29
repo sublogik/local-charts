@@ -655,6 +655,7 @@ impl ChartWorkspace {
         self.selected_indicator = None;
         self.settings_chart = None;
         self.script_popover = None;
+        self.scope_memory = Default::default();
         self.overlay_popover = None;
         self.removing_chart = None;
         self.applying_preset = None;

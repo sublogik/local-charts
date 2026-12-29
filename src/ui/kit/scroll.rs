@@ -59,6 +59,19 @@ pub fn keep_bars_visible(ui: &mut Ui) {
     }
 }
 
+/// [`fade_edges`] for the vertical `area` just drawn on `surface`: its cut edges show that the page
+/// goes on.
+pub fn fade_page<R>(
+    ui: &Ui,
+    area: &eframe::egui::scroll_area::ScrollAreaOutput<R>,
+    surface: Color32,
+) {
+    let rect = area.inner_rect;
+    let offset = area.state.clamped_offset().y;
+    let beyond = Beyond::of(offset, area.content_size.y, rect.height());
+    fade_edges(ui.painter(), rect, surface, beyond);
+}
+
 /// Paints `color` over the edges of `viewport` named by `beyond`, solid at the edge and gone
 /// `FADE_HEIGHT` inside it. Call it after the list, so it lies on top. `color` is what the list
 /// sits on, so the text seems to dissolve into the background.

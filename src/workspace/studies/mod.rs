@@ -349,7 +349,8 @@ impl ChartWorkspace {
         }
     }
 
-    fn apply_studies(&mut self, target: Target, ids: &[u64]) {
+    pub(super) fn apply_studies(&mut self, target: Target, ids: &[u64]) {
+        self.settle_live_settings();
         let presets = presets::read(&lock(&self.store)).unwrap_or_default();
         let mut previous = vec![];
         for chart in &mut self.charts {
@@ -410,7 +411,7 @@ impl ChartWorkspace {
             previous.push((chart.id, before));
         }
         if let Some((first, _)) = previous.first() {
-            self.script_popover = None;
+            self.close_script_popover();
             let anchor = self
                 .resolved_focused_id()
                 .filter(|id| ids.contains(id))

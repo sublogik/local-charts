@@ -24,16 +24,21 @@ impl PreviewState {
                     self.card.set_pine_visible(PREVIEW_INSTANCE, !visible);
                 }
             }
-            Action::ConfigureScript(_, anchor) => self.toggle_settings(anchor),
+            Action::ConfigureScript(_, anchor) => {
+                if self.settings.take().is_none() {
+                    self.open_settings(anchor);
+                }
+            }
+            // A second double click leaves them open, with the edits in them.
+            Action::OpenSettings(_, anchor) if self.settings.is_none() => {
+                self.open_settings(anchor);
+            }
             // The rest adds, removes or moves indicators, which a preview of one script has not.
             _ => {}
         }
     }
 
-    fn toggle_settings(&mut self, anchor: Rect) {
-        if self.settings.take().is_some() {
-            return;
-        }
+    fn open_settings(&mut self, anchor: Rect) {
         let Some(instance) = self.card.pine_instances().first() else {
             return;
         };

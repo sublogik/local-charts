@@ -4,9 +4,7 @@ mod details;
 mod preview;
 mod profile;
 mod view;
-#[cfg(test)]
-pub(crate) use profile::ProfilePage;
-pub(crate) use profile::{ProfilePanel, profile_controls};
+pub(crate) use profile::{ProfilePage, ProfilePanel, profile_controls};
 #[cfg(test)]
 mod tests;
 use crate::i18n::tr;

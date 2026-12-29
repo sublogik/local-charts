@@ -19,17 +19,19 @@ use crate::model::alert::{AlertCondition, Way};
 use crate::model::chart;
 use crate::model::chart::canvas::{MenuPreference, axis::AxisOption};
 use crate::model::chart::clipboard::{DrawingClip, Origin};
-use crate::model::chart::context::IndicatorFacts;
 use crate::model::chart::context::{
     ChartContext, Command, Entry, Facts, Hint, Live, OrderFacts, PaneFacts, PaperAccess,
     TemplateRow,
 };
+use crate::model::chart::context::{IndicatorFacts, OtherCharts};
+use crate::model::chart::legend::inputs_text;
 use crate::model::chart::object_tree::Key as TreeKey;
 use crate::model::chart::price_scale::PriceScaleMode;
 use crate::model::chart::template::ApplyScope;
 use crate::model::drawings::filing::{MAX_GROUP_DEPTH, new_group_id};
 use crate::model::drawings::groups;
 use crate::model::drawings::template::style_for;
+use crate::model::indicators::catalog::EntryKey;
 use crate::model::overlay::{Move, OverlayCommand};
 use crate::model::paper::{PaperOrderSide, PaperOrderType};
 use crate::model::pine::command::ScriptCommand;
@@ -44,12 +46,14 @@ use crate::ui::chart::scope::Selection;
 use crate::ui::chart::session_stats_view::{self, StatsViewState};
 use crate::ui::chart::settings::templates::{self, TemplateState};
 use crate::ui::chart::table_view::{self, TableAction, TableViewState};
+use crate::ui::pine::script_catalog;
 use crate::ui::{PlusButton, PlusSpot, shortcut};
 use crate::workspace::alerts::AlertRequest;
 use crate::workspace::overlay::actions::reverts_to_regular;
 use crate::workspace::undo::Snapshot;
 use crate::workspace::*;
 use eframe::egui::{Context, Id, Pos2, Rect, Vec2};
+use local_charts_market_core::lock::lock;
 
 mod legends;
 mod paste;
@@ -97,6 +101,10 @@ pub(in crate::workspace) struct ContextState {
     /// A snapshot of the originating chart's settings, and the chosen destinations.
     apply_targets: Option<(u64, MenuPreference, Selection)>,
     profile_editor: Option<profile::Editor>,
+    /// The indicator whose settings asked to take the place of others with changes in them.
+    settings_wanted: Option<(u64, IndicatorKey, Option<Rect>)>,
+    /// The indicator to add to other charts, its chart, and the ones chosen.
+    add_to_charts: Option<(u64, IndicatorKey, Selection)>,
     pub(in crate::workspace) symbol_info_chart: Option<u64>,
     /// The template dialogs opened from the menu, and the chart they act on.
     templates: TemplateState,
@@ -124,6 +132,8 @@ impl ContextState {
         self.legend_action = None;
         self.apply_targets = None;
         self.profile_editor = None;
+        self.settings_wanted = None;
+        self.add_to_charts = None;
         self.symbol_info_chart = None;
         self.apply_currency = None;
         self.apply_sessions = None;
@@ -151,6 +161,16 @@ enum Placement {
     Original,
     Screen,
     Offset,
+}
+
+/// An indicator as its legend row writes it: the name, then what it is computed with.
+fn named(name: &str, inputs: &str) -> String {
+    format!("{name} {inputs}").trim_end().to_owned()
+}
+
+/// Where a window asked for from a menu row stands: beside the row.
+fn pointer_anchor(ctx: &Context) -> Rect {
+    Rect::from_min_size(ctx.pointer_latest_pos().unwrap_or_default(), Vec2::ZERO)
 }
 
 fn stored_clip(ctx: &Context) -> Option<DrawingClip> {
@@ -389,11 +409,8 @@ impl ChartWorkspace {
     pub(in crate::workspace) fn context_menu_open(&self) -> bool {
         self.context.menu.is_some()
             || self.context.apply_targets.is_some()
-            || self
-                .context
-                .profile_editor
-                .as_ref()
-                .is_some_and(|editor| !editor.panel.docked)
+            || self.context.settings_wanted.is_some()
+            || self.context.add_to_charts.is_some()
             || self.context.symbol_info_chart.is_some()
             || self.context.apply_currency.is_some()
             || self.context.apply_sessions.is_some()
@@ -596,7 +613,7 @@ impl ChartWorkspace {
                     });
             }
             chart::context::Target::Indicator { key } => {
-                facts.indicator = self.indicator_facts(context.chart_id, *key);
+                facts.indicator = self.indicator_facts(ctx, context.chart_id, *key);
             }
             chart::context::Target::Alert { id } => {
                 facts.alert = self
@@ -703,6 +720,7 @@ impl ChartWorkspace {
         }
         self.confirm_indicators_removal(ctx);
         self.show_legend_action(ctx);
+        self.show_adding_to_charts(ctx);
         self.confirm_preference_targets(ctx);
         self.show_profile_settings(ctx);
         if let Some(id) = self.context.symbol_info_chart
@@ -720,10 +738,20 @@ impl ChartWorkspace {
     }
 
     /// What the menu of the legend row `key` on `chart_id` offers.
-    fn indicator_facts(&self, chart_id: u64, key: IndicatorKey) -> Option<IndicatorFacts> {
+    fn indicator_facts(
+        &self,
+        ctx: &Context,
+        chart_id: u64,
+        key: IndicatorKey,
+    ) -> Option<IndicatorFacts> {
+        let others = self.other_charts(chart_id, key);
+        let favorite = self
+            .library_entry(chart_id, key)
+            .and_then(|entry| self.is_favorite(ctx, &entry));
         let chart = self.charts.iter().find(|chart| chart.id == chart_id)?;
         match key {
             IndicatorKey::BuiltIn(kind) => Some(IndicatorFacts {
+                title: named(kind.legend_title(), &kind.legend_inputs(&chart.indicators)),
                 visible: !kind.hidden(&chart.indicators),
                 pending: false,
                 has_settings: kind.has_settings(),
@@ -732,6 +760,9 @@ impl ChartWorkspace {
                 has_points: false,
                 tables_below: None,
                 has_source: false,
+                others,
+                favorite,
+                has_intervals: kind == BuiltIn::Vrvp,
             }),
             IndicatorKey::Script(id) => {
                 let Some(instance) = chart
@@ -741,6 +772,7 @@ impl ChartWorkspace {
                     .find(|instance| instance.id == id)
                 else {
                     return Some(IndicatorFacts {
+                        title: String::new(),
                         visible: true,
                         pending: true,
                         has_settings: false,
@@ -749,10 +781,22 @@ impl ChartWorkspace {
                         has_points: false,
                         tables_below: None,
                         has_source: false,
+                        others: OtherCharts::None,
+                        favorite: None,
+                        has_intervals: false,
                     });
                 };
-                let overlay = chart.chart.declaration(instance).overlay;
+                let declared = chart.chart.declaration(instance);
+                let overlay = declared.overlay;
+                let title = declared
+                    .short_title
+                    .as_deref()
+                    .or(declared.title.as_deref());
                 Some(IndicatorFacts {
+                    title: named(
+                        title.unwrap_or(&instance.name),
+                        &inputs_text(&declared.schema, &instance.input_values()),
+                    ),
                     visible: instance.visible,
                     pending: false,
                     has_settings: true,
@@ -761,7 +805,63 @@ impl ChartWorkspace {
                     has_points: chart.chart.has_point_inputs(id),
                     tables_below: self.table_destination(chart, instance),
                     has_source: instance.saved_script_id().is_some(),
+                    others,
+                    favorite,
+                    has_intervals: false,
                 })
+            }
+        }
+    }
+
+    /// Whether the other charts of the layout have the indicator too.
+    fn other_charts(&self, chart_id: u64, key: IndicatorKey) -> OtherCharts {
+        let lacking = match key {
+            IndicatorKey::BuiltIn(kind) => self.charts_without_native(kind),
+            IndicatorKey::Script(id) => self.charts_without_script(chart_id, id),
+        };
+        let others = self
+            .charts
+            .iter()
+            .any(|chart| chart.id != chart_id && chart.takes_indicators());
+        match (others, lacking.is_empty()) {
+            (false, _) => OtherCharts::None,
+            (true, true) => OtherCharts::HaveIt,
+            (true, false) => OtherCharts::SomeLackIt,
+        }
+    }
+
+    /// The indicator picker's entry an applied indicator came from.
+    fn library_entry(&self, chart_id: u64, key: IndicatorKey) -> Option<EntryKey> {
+        match key {
+            IndicatorKey::BuiltIn(kind) => Some(EntryKey::Native(kind)),
+            IndicatorKey::Script(id) => {
+                let chart = self.charts.iter().find(|chart| chart.id == chart_id)?;
+                let mut scripts = chart.chart.pine_instances().iter();
+                let script = scripts.find(|script| script.id == id)?;
+                script.script_id.as_deref().map(EntryKey::of_script_id)
+            }
+        }
+    }
+
+    /// Whether the picker's entry is starred; `None` for a script that is no longer saved.
+    fn is_favorite(&self, ctx: &Context, entry: &EntryKey) -> Option<bool> {
+        match entry {
+            EntryKey::Script(id) => script_catalog::scripts(ctx)
+                .iter()
+                .find(|script| script.id == *id)
+                .map(|script| script.is_favorite),
+            _ => Some(lock(&self.store).indicator_favorites().contains(entry)),
+        }
+    }
+
+    fn set_favorite(&mut self, ctx: &Context, entry: &EntryKey, on: bool) {
+        if self.is_favorite(ctx, entry) != Some(!on) {
+            return;
+        }
+        match entry {
+            EntryKey::Script(id) => script_catalog::set_favorite(ctx, id, on),
+            _ => {
+                let _ = lock(&self.store).toggle_indicator_favorite(entry);
             }
         }
     }
@@ -1030,12 +1130,20 @@ impl ChartWorkspace {
             }
             Command::IndicatorSettings(IndicatorKey::Script(instance)) => {
                 // The popover stands beside the menu row that asked for it.
-                let at = ctx.pointer_latest_pos().unwrap_or_default();
-                let anchor = Rect::from_min_size(at, Vec2::ZERO);
-                self.apply_indicator_action(chart_id, &Action::ConfigureScript(instance, anchor));
+                let anchor = pointer_anchor(ctx);
+                self.open_script_popover(chart_id, instance, anchor);
             }
             Command::IndicatorSettings(IndicatorKey::BuiltIn(kind)) => {
-                self.open_native_settings(chart_id, kind)
+                self.open_native_settings(chart_id, kind, Some(pointer_anchor(ctx)));
+            }
+            Command::IndicatorIntervals(kind) => {
+                self.open_native_visibility(chart_id, kind, Some(pointer_anchor(ctx)));
+            }
+            Command::AddToCharts(key) => self.start_adding_to_charts(chart_id, key),
+            Command::SetFavorite(key, on) => {
+                if let Some(entry) = self.library_entry(chart_id, key) {
+                    self.set_favorite(ctx, &entry, on);
+                }
             }
             Command::IndicatorSource(instance) => {
                 self.apply_indicator_action(chart_id, &Action::OpenSource(instance));
@@ -1750,14 +1858,11 @@ impl ChartWorkspace {
                 self.open_drawing_properties(chart_id, id);
             }
             TreeAction::Settings(TreeKey::Indicator(IndicatorKey::BuiltIn(kind))) => {
-                self.open_native_settings(chart_id, kind)
+                self.open_native_settings(chart_id, kind, None);
             }
             TreeAction::Settings(TreeKey::Indicator(IndicatorKey::Script(id))) => {
                 let at = ctx.content_rect().center();
-                self.apply_indicator_action(
-                    chart_id,
-                    &Action::ConfigureScript(id, Rect::from_min_size(at, Vec2::ZERO)),
-                );
+                self.open_script_popover(chart_id, id, Rect::from_min_size(at, Vec2::ZERO));
             }
             TreeAction::Settings(TreeKey::Overlay(_)) => {
                 // The Compare page, as from the legend's pill.
@@ -2063,5 +2168,7 @@ fn toggled(current: Option<u64>, id: u64) -> Option<u64> {
     if current == Some(id) { None } else { Some(id) }
 }
 
+#[cfg(test)]
+mod click_tests;
 #[cfg(test)]
 mod tests;

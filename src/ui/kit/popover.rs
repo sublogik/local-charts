@@ -8,8 +8,8 @@
 use crate::ui::kit;
 use crate::ui::window::tab_bar;
 use eframe::egui::{
-    self, Align2, Area, Color32, Context, Frame, Id, Margin, Order, Pos2, Rect, Shadow, Shape,
-    Stroke, Ui, Vec2, pos2, vec2,
+    self, Align2, Area, Color32, Context, Frame, Id, LayerId, Margin, Order, Pos2, Rect, Shadow,
+    Shape, Stroke, Ui, Vec2, pos2, vec2,
 };
 
 /// The pointed edge: how wide its base is and how far it stands out of the panel.
@@ -87,13 +87,35 @@ fn shown_key(ctx: &Context) -> Id {
     Id::unique(("popover-shown", ctx.viewport_id()))
 }
 
+/// Whether the popover `id` lies under a sheet or dialog, whose keys and presses are then not the
+/// popover's. One that was not up on the frame before opens over whatever is there.
+pub fn is_covered(ctx: &Context, id: Id) -> bool {
+    let layer = LayerId::new(Order::Foreground, id);
+    ctx.memory(|memory| {
+        memory.areas().visible_last_frame(&layer) && !memory.is_above_modal_layer(layer)
+    })
+}
+
 /// Whether a popover of this window was up on this frame or the previous one, so an Esc is its own.
+/// One under a sheet or dialog does not count.
 pub fn is_open(ctx: &Context) -> bool {
     // The key first: made inside `data` it would lock the context a second time, which hangs for
     // good when another thread (a worker asking for a repaint) wants the lock in between.
     let key = shown_key(ctx);
     let shown: Option<u64> = ctx.data(|data| data.get_temp(key));
     shown.is_some_and(|frame| ctx.cumulative_frame_nr() <= frame + 1)
+}
+
+fn closing_key(ctx: &Context) -> Id {
+    Id::unique(("popover-closing", ctx.viewport_id()))
+}
+
+/// Whether the next press outside only shuts a popover of this window. One that has been moved,
+/// or holds edits, stays up, and the press is for what it landed on.
+pub fn closes_on_press(ctx: &Context) -> bool {
+    let key = closing_key(ctx);
+    let closing: Option<u64> = ctx.data(|data| data.get_temp(key));
+    closing.is_some_and(|frame| ctx.cumulative_frame_nr() <= frame + 1)
 }
 
 /// [`show`], with the panel placed along its anchor as `placement` says.
@@ -117,6 +139,7 @@ pub fn show_placed(
         padding,
         consume_escape,
         Vec2::ZERO,
+        false,
         body,
     )
     .0
@@ -125,7 +148,7 @@ pub fn show_placed(
 /// [`show_placed`] for a panel the user can move: `offset` is how far from where its anchor puts it
 /// it has been dragged (the body reads the drag; this draws it). Moved, it no longer points at
 /// its anchor and a press outside no longer dismisses it, so it can sit beside what it edits;
-/// only Esc does. Returns whether it was dismissed and the offset kept inside the window, the
+/// only Esc does. `keep` says the same of one that would lose something. Returns whether it was dismissed and the offset kept inside the window, the
 /// whole panel in it when it fits.
 #[allow(clippy::too_many_arguments)]
 pub fn show_moved(
@@ -137,15 +160,25 @@ pub fn show_moved(
     padding: i8,
     consume_escape: bool,
     offset: Vec2,
+    keep: bool,
     body: impl FnOnce(&mut Ui),
 ) -> (bool, Vec2) {
-    let moved = offset != Vec2::ZERO;
+    let stays = keep || offset != Vec2::ZERO;
+    let covered = is_covered(ctx, id);
     let frame = ctx.cumulative_frame_nr();
-    let key = shown_key(ctx);
-    ctx.data_mut(|data| data.insert_temp(key, frame));
+    let (shown, closing) = (shown_key(ctx), closing_key(ctx));
+    ctx.data_mut(|data| {
+        if covered {
+            return;
+        }
+        data.insert_temp(shown, frame);
+        if !stays {
+            data.insert_temp(closing, frame);
+        }
+    });
     // A menu or colour picker opened from inside is not "outside": its clicks and its Esc are its
-    // own.
-    let nested_open = crate::ui::kit::focus::any_menu_open(ctx);
+    // own. So are those of a chart's menu, or of a sheet or dialog, over a panel that stayed up.
+    let elsewhere = covered || crate::ui::kit::focus::any_menu_open(ctx);
     let (rect, offset) = panel(
         ctx, id, anchor, placement, width, padding, true, offset, body,
     );
@@ -153,15 +186,15 @@ pub fn show_moved(
     // already.
     let seen = seen_before(ctx, id, frame, rect);
 
-    let pressed_outside = !nested_open
-        && !moved
+    let pressed_outside = !elsewhere
+        && !stays
         && ctx.input(|input| {
             input.pointer.any_pressed()
                 && input.pointer.interact_pos().is_some_and(|pos| {
                     !rect.contains(pos) && !seen.contains(pos) && !anchor.contains(pos)
                 })
         });
-    let escaped = !nested_open
+    let escaped = !elsewhere
         && if consume_escape {
             ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
         } else {
@@ -513,6 +546,7 @@ mod tests {
                     true,
                     // Far past the window's edge.
                     vec2(5000.0, 5000.0),
+                    false,
                     |ui| {
                         ui.label("Hello");
                     },
@@ -523,6 +557,53 @@ mod tests {
         assert!(!dismissed, "a moved panel stays until closed");
         // Its offset was kept where its title can still be grabbed.
         assert!(seen.x < 5000.0 && seen.y < 5000.0, "{seen:?}");
+    }
+
+    #[test]
+    fn esc_is_for_whichever_of_a_popover_and_a_sheet_lies_on_top() {
+        use crate::ui::kit::sheet;
+        // Which one opens second and so lies over the other.
+        for popover_on_top in [true, false] {
+            let ctx = Context::default();
+            let anchor = Rect::from_min_size(pos2(500.0, 100.0), vec2(60.0, 20.0));
+            let (mut popover_left, mut sheet_left) = (false, false);
+            for frame in 0..8 {
+                let escape = egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                let input = egui::RawInput {
+                    screen_rect: Some(window()),
+                    events: if frame == 6 { vec![escape] } else { vec![] },
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    if popover_on_top || frame < 7 {
+                        let id = Id::unique("esc-popover");
+                        if frame >= 2 || !popover_on_top {
+                            popover_left |= show(ui.ctx(), id, anchor, 300.0, 16, true, |ui| {
+                                ui.label("Hello");
+                            });
+                        }
+                    }
+                    if frame >= 2 || popover_on_top {
+                        let id = Id::unique("esc-sheet");
+                        let (_, left) = sheet::show_escapable(ui.ctx(), id, 300.0, |ui| {
+                            ui.label("Sheet");
+                        });
+                        sheet_left |= left;
+                    }
+                });
+                output.textures_delta.clear();
+            }
+            assert_eq!(
+                (popover_left, sheet_left),
+                (popover_on_top, !popover_on_top)
+            );
+        }
     }
 
     #[test]

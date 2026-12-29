@@ -3,10 +3,13 @@
 //! both. A docked or auto-apply popover saves each completed action.
 use super::*;
 use crate::model::pine::presets::{self, IndicatorPresets};
-use crate::ui::chart::scope::{Choice, Selection};
+use crate::ui::chart::scope::strip::{Destination, Memory, Strip};
 use crate::ui::icons;
+use std::time::{Duration, Instant};
 
-type Target = (u64, u64);
+/// How long after the last edit the other charts follow one that applies at once, so that typing
+/// a number does not run the script on every chart for each digit.
+const FOLLOW_DELAY: Duration = Duration::from_millis(300);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Screen {
@@ -15,11 +18,13 @@ enum Screen {
     Name(Option<u64>),
     Update(u64),
     Delete(u64),
-    Targets,
 }
 
 pub(super) struct Editor {
     source: PineInstance,
+    /// What each other copy was last sent while edits apply as they are made. The next edit is
+    /// told apart from this, not from `source`: a value put back is an edit too.
+    sent: HashMap<Destination, PineInstance>,
     book: IndicatorPresets,
     before: Option<IndicatorPresets>,
     problem: Option<String>,
@@ -28,13 +33,14 @@ pub(super) struct Editor {
     name: String,
     focus_name: bool,
     invalid: bool,
-    multiple: bool,
-    picker: Option<Selection<Target>>,
-    picker_live: bool,
-    only_changes: bool,
-    reusable_changes: Option<bool>,
-    changed: bool,
-    confirmed: Option<Vec<Target>>,
+    /// Which charts the settings go to, once the workspace has said where they can.
+    strip: Option<Strip>,
+    /// What the strip took of the page in the frame before.
+    strip_height: f32,
+    /// Where the settings go was changed in the frame just drawn.
+    redirected: bool,
+    /// When the other charts take the edits already on this one.
+    follow_at: Option<Instant>,
 }
 
 impl PineSettingsPopover {
@@ -45,6 +51,7 @@ impl PineSettingsPopover {
     ) {
         let mut editor = Editor {
             source: source.clone(),
+            sent: HashMap::new(),
             book: IndicatorPresets::default(),
             before: None,
             problem: None,
@@ -53,13 +60,10 @@ impl PineSettingsPopover {
             name: String::new(),
             focus_name: false,
             invalid: false,
-            multiple: false,
-            picker: None,
-            picker_live: false,
-            only_changes: true,
-            reusable_changes: None,
-            changed: false,
-            confirmed: None,
+            strip: None,
+            strip_height: 0.,
+            redirected: false,
+            follow_at: None,
         };
         editor.loaded(loaded);
         self.presets = Some(Box::new(editor));
@@ -73,11 +77,38 @@ impl PineSettingsPopover {
             .is_none_or(|editor| presets::same_indicator(&editor.source, script))
     }
 
-    /// The starting point for a partial copy spans the entire editing session.
-    /// Each live edit already reached its chart by the time the chooser opens.
-    pub(crate) fn preset_baseline(&self) -> Option<&PineInstance> {
+    /// What the script was when `to` last heard of it, for a partial copy; `None` copies every
+    /// setting. A copy not sent anything yet starts from the script as its settings opened: each
+    /// live edit already reached its chart by the time the chooser opens.
+    pub(crate) fn baseline_for(&self, to: Destination) -> Option<&PineInstance> {
         let editor = self.presets.as_ref()?;
-        editor.only_changes.then_some(&editor.source)
+        editor
+            .strip
+            .as_ref()
+            .is_none_or(|strip| strip.only_changes)
+            .then(|| editor.sent.get(&to).unwrap_or(&editor.source))
+    }
+
+    /// The copies in `to` now hold what was edited in `script`.
+    pub(crate) fn note_sent(&mut self, to: &[Destination], script: &PineInstance) {
+        if let Some(editor) = &mut self.presets {
+            editor
+                .sent
+                .extend(to.iter().map(|copy| (*copy, script.clone())));
+        }
+    }
+
+    /// Whether a page other than the settings is up: the presets or the chart chooser.
+    pub(super) fn is_elsewhere(&self) -> bool {
+        self.presets
+            .as_ref()
+            .is_some_and(|editor| editor.screen != Screen::Settings)
+            || self.strip().is_some_and(Strip::is_choosing)
+    }
+
+    /// The script as it was when its settings opened.
+    pub(crate) fn as_opened(&self) -> Option<&PineInstance> {
+        self.presets.as_ref().map(|editor| &editor.source)
     }
 
     /// An undo, sync or external update follows the chart without turning
@@ -86,20 +117,26 @@ impl PineSettingsPopover {
         let Some(editor) = self.presets.as_mut() else {
             return;
         };
-        if &self.opened != saved && &self.inputs != saved {
-            let mut start = editor.source.input_values();
-            follow_external(&mut start, &self.opened, &self.inputs, saved);
-            editor.source.set_input_values(&start);
-            editor.reusable_changes = None;
+        let inputs = &self.opened != saved && &self.inputs != saved;
+        let style =
+            self.opened_style != current.style_overrides && self.style != current.style_overrides;
+        if !inputs && !style {
+            return;
         }
-        if self.opened_style != current.style_overrides && self.style != current.style_overrides {
-            follow_external(
-                &mut editor.source.style_overrides,
-                &self.opened_style,
-                &self.style,
-                &current.style_overrides,
-            );
-            editor.reusable_changes = None;
+        for start in std::iter::once(&mut editor.source).chain(editor.sent.values_mut()) {
+            if inputs {
+                let mut values = start.input_values();
+                follow_external(&mut values, &self.opened, &self.inputs, saved);
+                start.set_input_values(&values);
+            }
+            if style {
+                follow_external(
+                    &mut start.style_overrides,
+                    &self.opened_style,
+                    &self.style,
+                    &current.style_overrides,
+                );
+            }
         }
     }
 
@@ -107,37 +144,124 @@ impl PineSettingsPopover {
         &self.schema
     }
 
-    pub(crate) fn choosing_targets(&self) -> bool {
-        self.presets
-            .as_ref()
-            .is_some_and(|e| e.screen == Screen::Targets)
+    pub(crate) fn strip(&self) -> Option<&Strip> {
+        self.presets.as_ref()?.strip.as_ref()
     }
 
-    pub(crate) fn set_multiple(&mut self, multiple: bool) {
+    pub(crate) fn strip_mut(&mut self) -> Option<&mut Strip> {
+        self.presets.as_mut()?.strip.as_mut()
+    }
+
+    /// Says where the settings can go. It starts where the tab last applied some, except while
+    /// edits apply at once: then no button would confirm it.
+    pub(crate) fn set_strip(&mut self, mut strip: Strip, memory: &Memory, subject: &str) {
+        let live = self.is_live();
+        if !live {
+            strip.recall(memory, subject);
+        }
         if let Some(editor) = &mut self.presets {
-            editor.multiple = multiple;
+            editor.strip = Some(strip);
         }
     }
 
-    pub(crate) fn set_choices(&mut self, choices: Vec<Choice<Target>>) {
+    /// Where the settings go now: the script itself where there is nowhere else.
+    pub(crate) fn targets(&self) -> Vec<Destination> {
+        self.strip().map_or_else(
+            || {
+                vec![Destination::Change {
+                    chart: self.chart_id,
+                    instance: self.instance_id,
+                }]
+            },
+            Strip::targets,
+        )
+    }
+
+    /// An edit reached this chart by itself; the others follow in a moment.
+    pub(crate) fn follow_soon(&mut self) {
+        if let Some(editor) = &mut self.presets
+            && editor.strip.as_ref().is_some_and(Strip::reaches_others)
+        {
+            editor.follow_at = Some(Instant::now() + FOLLOW_DELAY);
+        }
+    }
+
+    /// Whether the other charts are to take the edits now; `closing` does not wait. While they
+    /// are to wait, how long.
+    pub(crate) fn take_follow(&mut self, closing: bool) -> Result<(), Option<Duration>> {
+        let editor = self.presets.as_mut().ok_or(None)?;
+        let left = editor
+            .follow_at
+            .ok_or(None)?
+            .saturating_duration_since(Instant::now());
+        if left.is_zero() || closing {
+            editor.follow_at = None;
+            Ok(())
+        } else {
+            Err(Some(left))
+        }
+    }
+
+    /// Whether anything edited since the settings opened can go to another chart.
+    fn has_reusable_changes(&self) -> bool {
+        let Some(editor) = &self.presets else {
+            return false;
+        };
+        let draft = editor.draft(self);
+        presets::copy_changes(
+            &editor.source,
+            &draft,
+            &mut editor.source.clone(),
+            &self.schema,
+        )
+    }
+
+    fn reusable_if_asked(&self) -> bool {
+        !self.strip().is_some_and(Strip::reaches_others) || self.has_reusable_changes()
+    }
+
+    /// What the button that applies says, and whether there is anything for it to do.
+    pub(super) fn apply_button(&self) -> (String, bool) {
+        let Some(strip) = self.strip() else {
+            return (tr!("Apply").to_owned(), true);
+        };
+        let edited = self.edits() != (None, None);
+        let enabled =
+            strip.can_apply(edited, self.reusable_if_asked()) || self.pending_presets().is_some();
+        (strip.apply_label(), enabled)
+    }
+
+    /// The room the strip takes above the buttons, as of the frame before.
+    pub(super) fn strip_height(&self) -> f32 {
+        self.presets
+            .as_ref()
+            .map_or(0., |editor| editor.strip_height)
+    }
+
+    pub(super) fn show_strip(&mut self, ui: &mut Ui) {
+        let reusable = self.reusable_if_asked();
         let live = self.is_live();
         let Some(editor) = &mut self.presets else {
             return;
         };
-        if let Some(active) = &editor.picker {
-            if active.choices() == choices.as_slice() && editor.picker_live == live {
-                return;
-            }
-            // Never silently apply to a target added or replaced while the chooser was open.
-            editor.changed = true;
+        let Some(strip) = &mut editor.strip else {
+            return;
+        };
+        strip.set_live(live);
+        let top = ui.cursor().top();
+        editor.redirected |= strip.show(ui, reusable);
+        let height = ui.cursor().top() - top;
+        if (height - editor.strip_height).abs() > 0.5 {
+            editor.strip_height = height;
+            ui.ctx().request_repaint();
         }
-        editor.picker_live = live;
-        let picker = Selection::new(choices, (self.chart_id, self.instance_id));
-        editor.picker = Some(if live { picker.keep_current() } else { picker });
     }
 
-    pub(crate) fn take_targets(&mut self) -> Option<Vec<Target>> {
-        self.presets.as_mut()?.confirmed.take()
+    /// Whether where the settings go was changed since the last call.
+    pub(crate) fn take_redirected(&mut self) -> bool {
+        self.presets
+            .as_mut()
+            .is_some_and(|editor| std::mem::take(&mut editor.redirected))
     }
 
     pub(crate) fn reload_requested(&self) -> bool {
@@ -162,7 +286,6 @@ impl PineSettingsPopover {
             if let Err(error) = result {
                 editor.screen = Screen::Library;
                 editor.problem = Some(error);
-                editor.confirmed = None;
                 return false;
             }
             editor.before = None;
@@ -186,13 +309,6 @@ impl PineSettingsPopover {
             if kit::push_button(ui, Some(Icon::Layers), tr!("Presets"), true).clicked() {
                 e.screen = Screen::Library;
             }
-            if e.multiple && kit::push_button(ui, None, tr!("Apply to…"), true).clicked() {
-                e.screen = Screen::Targets;
-                e.changed = false;
-                e.picker = None;
-                e.only_changes = true;
-                e.reusable_changes = None;
-            }
         });
         ui.add_space(10.);
         row.response.rect.height() + 10.
@@ -206,12 +322,27 @@ impl PineSettingsPopover {
         page_height: Option<f32>,
     ) -> Option<Outcome> {
         let mut editor = self.presets.take()?;
+        if let Some(strip) = editor.strip.as_mut().filter(|strip| strip.is_choosing()) {
+            let height = page_height.map_or_else(
+                || ui.available_height(),
+                |page| page + CHROME_HEIGHT - HEADER_HEIGHT - 2. * f32::from(PADDING) - 16.,
+            );
+            let before = strip.targets();
+            ui.scope(|ui| {
+                ui.set_width(width);
+                ui.set_max_height(height);
+                strip.show_chooser(ui);
+            });
+            editor.redirected |= strip.targets() != before;
+            self.presets = Some(editor);
+            return Some(Outcome::Open);
+        }
         if editor.screen == Screen::Settings {
             self.presets = Some(editor);
             return None;
         }
         let screen = editor.screen;
-        let footer = screen == Screen::Targets || (screen == Screen::Library && !self.is_live());
+        let footer = screen == Screen::Library && !self.is_live();
         // The outer popover measures the last page. Let a larger page use the
         // window's full allowance instead of clipping it to the previous page.
         // Keep Apply outside the list even when the user has dozens of presets.
@@ -224,7 +355,6 @@ impl PineSettingsPopover {
         );
         let height = (height - if footer { 52. } else { 0. }).max(MIN_PAGE_HEIGHT);
         let mut outcome = Outcome::Open;
-        let mut enabled = false;
         let mut area = ScrollArea::vertical()
             .id_salt(("preset-page", std::mem::discriminant(&screen)))
             .max_height(height)
@@ -241,29 +371,14 @@ impl PineSettingsPopover {
                 Screen::Update(id) | Screen::Delete(id) => {
                     editor.confirm(ui, self, id, screen == Screen::Delete(id))
                 }
-                Screen::Targets => enabled = editor.choose(ui, self),
                 Screen::Settings => {}
             }
         });
         if footer && screen == editor.screen {
             ui.add_space(12.);
-            if screen == Screen::Library {
-                self.apply_buttons(ui, &mut outcome);
-            } else {
-                ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if kit::sheet_button(ui, tr!("Apply selection"), true, enabled).clicked()
-                            && enabled
-                        {
-                            editor.confirmed = editor.picker.take().map(|pick| pick.selected());
-                            editor.screen = Screen::Settings;
-                            if !self.is_live() {
-                                outcome = self.applied();
-                            }
-                        }
-                    });
-                });
-            }
+            self.presets = Some(editor);
+            self.apply_buttons(ui, &mut outcome);
+            return Some(outcome);
         }
         self.presets = Some(editor);
         Some(outcome)
@@ -536,75 +651,6 @@ impl Editor {
             }
             self.screen = Screen::Library;
         }
-    }
-
-    fn choose(&mut self, ui: &mut Ui, p: &PineSettingsPopover) -> bool {
-        if back(ui, tr!("Apply to…")) {
-            self.screen = Screen::Settings;
-            return false;
-        }
-        note(
-            ui,
-            tr!(
-                "Choose matching indicators in this layout. Each keeps its symbol, points and confirmed inputs."
-            ),
-        );
-        if self.changed {
-            note(
-                ui,
-                tr!("The available indicators changed. Check your selection again."),
-            );
-        }
-        let options = [
-            kit::Segment::new(true, tr!("Changes only")),
-            kit::Segment::new(false, tr!("All settings")),
-        ];
-        let id = ui.make_persistent_id("indicator-setting-scope");
-        if kit::segments_width(ui, &options) > ui.available_width() {
-            ui.horizontal_wrapped(|ui| {
-                for option in options {
-                    if kit::push_button(
-                        ui,
-                        (self.only_changes == option.value).then_some(Icon::Check),
-                        option.label,
-                        true,
-                    )
-                    .clicked()
-                    {
-                        self.only_changes = option.value;
-                    }
-                }
-            });
-        } else if let Some(only) = kit::segments(ui, id, &options, self.only_changes, true) {
-            self.only_changes = only;
-        }
-        let reusable = match self.reusable_changes {
-            Some(known) => known,
-            None => {
-                let draft = self.draft(p);
-                let changed = presets::copy_changes(
-                    &self.source,
-                    &draft,
-                    &mut self.source.clone(),
-                    &p.schema,
-                );
-                self.reusable_changes = Some(changed);
-                changed
-            }
-        };
-        if self.only_changes && !reusable {
-            note(
-                ui,
-                tr!(
-                    "No reusable changes yet. Choose All settings to copy the current inputs and style."
-                ),
-            );
-        }
-        let Some(picker) = &mut self.picker else {
-            return false;
-        };
-        picker.show(ui);
-        !picker.is_empty() && (!self.only_changes || reusable)
     }
 }
 

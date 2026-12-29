@@ -268,6 +268,9 @@ pub(super) struct UndoHistory {
     /// The overlay colour edit just made, with no step taken since: chart, overlay and when. A
     /// drag of the colour picker continues it instead of stacking steps.
     last_overlay_style: Option<(u64, OverlayId, Instant)>,
+    /// The indicator (chart, instance) whose settings apply as they are made, while the newest
+    /// step is what that has changed so far.
+    live_settings: Option<(u64, u64)>,
 }
 
 impl UndoHistory {
@@ -286,6 +289,35 @@ impl UndoHistory {
         push(&mut self.undo, UndoEntry { chart_id, parts });
         self.redo.clear();
         self.end_runs();
+    }
+
+    /// [`Self::record_change`] for an edit made while the settings of `instance` on `chart_id`
+    /// apply at once: all of them until the settings close, or another step is taken, are one
+    /// step. It keeps what each chart held before the first edit that reached it.
+    pub(super) fn record_live_settings(
+        &mut self,
+        (chart_id, instance): (u64, u64),
+        parts: Vec<(u64, Snapshot)>,
+    ) {
+        if parts.is_empty() {
+            return;
+        }
+        if self.live_settings == Some((chart_id, instance))
+            && let Some(step) = self.undo.back_mut()
+        {
+            for (chart, before) in parts {
+                if !step.parts.iter().any(|(held, _)| *held == chart) {
+                    step.parts.push((chart, before));
+                }
+            }
+            return;
+        }
+        self.record_change(chart_id, parts);
+        self.live_settings = Some((chart_id, instance));
+    }
+
+    pub(super) fn end_live_settings(&mut self) {
+        self.live_settings = None;
     }
 
     /// A save is no step, and no step brings back the source from before it.
@@ -375,6 +407,7 @@ impl UndoHistory {
         }
         if self.undo.len() + self.redo.len() != held {
             self.last_overlay_style = None;
+            self.live_settings = None;
         }
     }
 
@@ -392,6 +425,7 @@ impl UndoHistory {
         }
         self.redo.clear();
         self.last_overlay_style = None;
+        self.live_settings = None;
         self.last_restyle = restyle.map(|(drawing, at)| (chart_id, drawing, at));
     }
 
@@ -418,6 +452,7 @@ impl UndoHistory {
     fn end_runs(&mut self) {
         self.last_restyle = None;
         self.last_overlay_style = None;
+        self.live_settings = None;
     }
 
     /// Takes the newest step off the undo stack (or the redo stack).

@@ -8,6 +8,7 @@ reset proportions. Alt+click on an idle plot or Alt+Enter focuses one chart at f
 The layout tracks and other charts stay intact. Tab and Shift+Tab change the focused chart.
 
 Double-click a pane to enlarge or restore it. Ctrl+double-click collapses or expands it.
+A double-click on an indicator’s line or mark [opens its settings](indicator-legend.md#on-the-chart) instead.
 These gestures use the plot, leaving the axes' own reset actions intact. One-point drawing,
 alert and limit-ticket shortcuts resolve the price on the current frame, after pointer input.
 A price used for a limit ticket must be on the visible price plot, clear of header controls.

@@ -226,7 +226,13 @@ fn segments_with<T: Copy + PartialEq>(
                 Sense::hover()
             },
         );
-        let mut response = crate::ui::accessibility::label(response, option.label);
+        // One of a group: which one is chosen is told, not only drawn.
+        let mut response = crate::ui::accessibility::selected_as(
+            response,
+            egui::Role::RadioButton,
+            option.label,
+            option.value == selected,
+        );
         if let Some(tooltip) = option.tooltip {
             response = response.on_hover_text(tooltip);
         }

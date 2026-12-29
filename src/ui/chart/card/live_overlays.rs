@@ -37,8 +37,11 @@ pub(super) struct LiveOverlays<'a> {
     pub overlay_action: Option<indicator_action::Action>,
     /// What a click on an indicator asked for: to select it, or to take it off.
     pub indicator_clicked: Option<indicator_action::Action>,
-    /// The source lifted to the front under the pointer.
+    /// The indicator a right-click was on.
+    pub indicator_menu: Option<IndicatorKey>,
+    /// The source lifted to the front under the pointer, and what it was looked for in.
     pub raised: Option<Source>,
+    pub looked: Option<Look>,
     pub on_overlay_card: bool,
     /// Where the navigation and pane buttons drawn this frame stand.
     pub controls: Vec<Rect>,
@@ -128,26 +131,74 @@ impl Overlays for LiveOverlays<'_> {
         self.card.selected_indicator()
     }
 
-    fn raised(&mut self, stack: &Stack, painter: &egui::Painter, plot: Rect) -> Option<Source> {
+    fn raised(
+        &mut self,
+        stack: &Stack,
+        painter: &egui::Painter,
+        plot: Rect,
+        prices: (f64, f64),
+    ) -> Option<Source> {
         self.raised = match self.card.raising {
             Raising::Off => None,
             Raising::Held => self.card.raised,
-            Raising::At(at) if plot.contains(at) => stack.under(painter, at, self.card.raised),
+            Raising::At(at) if plot.contains(at) => {
+                let look = stack.look(at, prices);
+                let raised = if self.card.looked.as_ref() == Some(&look) {
+                    self.card.raised
+                } else {
+                    stack.under(painter, at, self.card.raised)
+                };
+                self.looked = Some(look);
+                raised
+            }
             Raising::At(_) => None,
         };
         self.raised
+    }
+
+    fn pane_hover(&self, source: Source) -> Option<PaneHover> {
+        let Raising::At(at) = self.card.raising else {
+            return None;
+        };
+        let last = self.card.looked.clone();
+        Some(PaneHover {
+            at,
+            last: last.map(|look| (look, self.card.raised == Some(source))),
+        })
+    }
+
+    fn hovered_in_pane(&mut self, source: Source, look: Look, hit: bool) {
+        self.raised = hit.then_some(source);
+        self.looked = Some(look);
     }
 
     fn indicator_click(&self) -> Option<(Pos2, Click)> {
         self.card.indicator_click
     }
 
-    fn clicked_indicator(&mut self, key: IndicatorKey, click: Click) {
-        self.indicator_clicked = Some(match (click, key) {
-            (Click::Select, key) => indicator_action::Action::Select(key),
-            (Click::Remove, IndicatorKey::BuiltIn(kind)) => indicator_action::Action::Remove(kind),
-            (Click::Remove, IndicatorKey::Script(id)) => indicator_action::Action::RemoveScript(id),
-        });
+    fn clicked_source(&mut self, source: Source, at: Pos2, click: Click) {
+        use indicator_action::Action;
+        // What opens points at the click.
+        let anchor = Rect::from_min_size(at, Vec2::ZERO);
+        self.indicator_clicked = match (click, source) {
+            // The script Pine Studio previews is on no layout, which is what the menu acts on.
+            (Click::Menu, Source::Indicator(IndicatorKey::Script(PREVIEW_INSTANCE))) => None,
+            (Click::Menu, Source::Indicator(key)) => {
+                // Selected too, so that its legend row says which one the menu is about.
+                self.indicator_menu = Some(key);
+                Some(Action::Select(key))
+            }
+            (Click::Select, Source::Indicator(key)) => Some(Action::Select(key)),
+            (Click::Open, Source::Indicator(key)) => Some(Action::OpenSettings(key, anchor)),
+            (Click::Remove, Source::Indicator(IndicatorKey::BuiltIn(kind))) => {
+                Some(Action::Remove(kind))
+            }
+            (Click::Remove, Source::Indicator(IndicatorKey::Script(id))) => {
+                Some(Action::RemoveScript(id))
+            }
+            (Click::Open, Source::Compared(id)) => Some(Action::ConfigureOverlay(id, anchor)),
+            (_, Source::Compared(_) | Source::Series) => None,
+        };
     }
 
     fn pine_tooltip(&mut self, target: &HoverTarget) {
@@ -177,6 +228,10 @@ impl Overlays for LiveOverlays<'_> {
             && !self.response.dragged();
         let live = legend_ui::Live {
             selected: self.card.selected_indicator(),
+            hovered: match self.raised {
+                Some(Source::Indicator(key)) if self.card.offers_click => Some(key),
+                _ => None,
+            },
             open: self.card.configuring,
             preview: self.card.preview,
             interactive,

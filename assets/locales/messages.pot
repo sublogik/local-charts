@@ -1024,6 +1024,7 @@ msgstr ""
 #: src/ui/settings/mcp/permissions_sheet.rs
 #: src/ui/workspace/studies/copy.rs
 #: src/ui/workspace/studies/view.rs
+#: src/workspace/chart/context/profile.rs
 msgid "Add"
 msgstr ""
 
@@ -1388,11 +1389,20 @@ msgstr ""
 msgid "Add to charts"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/indicator_picker/card.rs
 #: src/ui/kit/star.rs
 #: src/ui/kit/timeframe_picker/chip_menu.rs
 #: src/ui/kit/timeframe_picker/sidebar.rs
 msgid "Add to favorites"
+msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to other charts"
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+msgid "Add to other charts…"
 msgstr ""
 
 #: src/ui/webhook/editor.rs
@@ -1415,6 +1425,12 @@ msgstr ""
 #: src/ui/shortcut/custom.rs
 msgid "Add to watchlist"
 msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+msgid "Add to {count} chart"
+msgid_plural "Add to {count} charts"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/chart/symbol_picker/footer.rs
 #: src/ui/workspace/screener/controls/place.rs
@@ -1531,6 +1547,12 @@ msgstr ""
 #: src/ui/tradingview/done.rs
 msgid "Added to Local Charts"
 msgstr ""
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Added to {count} chart"
+msgid_plural "Added to {count} charts"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/model/watchlist/text.rs
 msgid "Added {count} symbol"
@@ -1811,7 +1833,7 @@ msgstr ""
 msgid "All scripts"
 msgstr ""
 
-#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/chart/scope/strip.rs
 msgid "All settings"
 msgstr ""
 
@@ -1839,6 +1861,12 @@ msgstr ""
 #: src/ui/settings/mcp/mod.rs
 msgid "All {count} area"
 msgid_plural "All {count} areas"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "All {count} chart"
+msgid_plural "All {count} charts"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -2089,6 +2117,12 @@ msgstr ""
 #: src/ui/chart/symbol_picker/footer.rs
 msgid "Already in {list}"
 msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "Also add to {count} chart without it"
+msgid_plural "Also add to {count} charts without it"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/host/mcp/confirmation.rs
 msgid "Also deletes {count} section."
@@ -2450,16 +2484,16 @@ msgstr ""
 
 #: src/ui/alert/delivery.rs
 #: src/ui/chart/indicator_host/destinations.rs
+#: src/ui/chart/scope/strip.rs
 #: src/ui/chart/settings/mod.rs
 #: src/ui/chart/settings/templates/mod.rs
-#: src/ui/pine/settings_popover/mod.rs
+#: src/ui/pine/settings_popover/presets/mod.rs
 #: src/ui/pine/setup/dialog.rs
 #: src/ui/settings/desktop_preferences.rs
 #: src/ui/settings/mcp/security.rs
 #: src/ui/settings/mcp/server.rs
 #: src/ui/workspace/screener/controls/criteria/editor/mod.rs
 #: src/ui/workspace/screener/controls/snapshot/mod.rs
-#: src/ui/workspace/studies/profile/mod.rs
 #: src/ui/workspace/studies/view.rs
 #: src/workspace/chart/context/currency.rs
 #: src/workspace/chart/context/legends.rs
@@ -2519,10 +2553,6 @@ msgstr ""
 msgid "Apply saves your preset changes. Cancel discards them."
 msgstr ""
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply selection"
-msgstr ""
-
 #: src/workspace/chart/context/mod.rs
 msgid "Apply status line"
 msgstr ""
@@ -2541,6 +2571,10 @@ msgid ""
 "separately."
 msgstr ""
 
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to"
+msgstr ""
+
 #: src/ui/chart/settings/templates/mod.rs
 msgid "Apply to All Charts"
 msgstr ""
@@ -2553,9 +2587,17 @@ msgstr ""
 msgid "Apply to charts…"
 msgstr ""
 
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Apply to…"
-msgstr ""
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} chart"
+msgid_plural "Apply to {count} charts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "Apply to {count} copy"
+msgid_plural "Apply to {count} copies"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/chart/card/currency/mod.rs
 msgid "Apply {currency} to charts…"
@@ -3039,6 +3081,7 @@ msgid "BUY"
 msgstr ""
 
 #: src/ui/broker/panel.rs
+#: src/ui/chart/scope/strip.rs
 #: src/ui/chart/symbol_picker/footer.rs
 #: src/ui/pine/settings_popover/presets/mod.rs
 #: src/ui/settings/data_sources/sheet/mod.rs
@@ -4410,6 +4453,12 @@ msgid ""
 "Studio."
 msgstr ""
 
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Changed on {count} chart"
+msgid_plural "Changed on {count} charts"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/pine_studio/ai/review_view.rs
 msgid "Changes"
 msgstr ""
@@ -4422,6 +4471,12 @@ msgstr ""
 msgid "Changes already apply to this chart."
 msgstr ""
 
+#: src/ui/chart/scope/strip.rs
+msgid "Changes apply at once to {count} chart."
+msgid_plural "Changes apply at once to {count} charts."
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "Changes apply immediately."
 msgstr ""
@@ -4430,10 +4485,6 @@ msgstr ""
 msgid ""
 "Changes are turned off so nothing is overwritten. Restart Local Charts to try "
 "again."
-msgstr ""
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid "Changes only"
 msgstr ""
 
 #: src/ui/drawing/properties/mod.rs
@@ -4584,10 +4635,6 @@ msgstr ""
 #: src/ui/workspace/help/guide.rs
 #: src/ui/workspace/help/topics.rs
 msgid "Charts"
-msgstr ""
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Charts ({count})"
 msgstr ""
 
 #: src/ui/chart/indicator_host/destinations.rs
@@ -4942,6 +4989,10 @@ msgstr ""
 msgid "Choose at least one column of numbers."
 msgstr ""
 
+#: src/ui/chart/scope/strip.rs
+msgid "Choose charts"
+msgstr ""
+
 #: src/ui/chart/indicator_host/mod.rs
 msgid ""
 "Choose charts for this picker session. Adding an indicator skips unsupported "
@@ -4982,12 +5033,6 @@ msgstr ""
 
 #: src/ui/settings/pine_studio/mod.rs
 msgid "Choose how your Pine Script editor looks."
-msgstr ""
-
-#: src/ui/pine/settings_popover/presets/mod.rs
-msgid ""
-"Choose matching indicators in this layout. Each keeps its symbol, points and "
-"confirmed inputs."
 msgstr ""
 
 #: src/ui/portfolio/tab/bar.rs
@@ -5068,6 +5113,10 @@ msgstr ""
 msgid "Choose which collapsed legends to show again."
 msgstr ""
 
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Choose which copy"
+msgstr ""
+
 #: src/ui/chart/symbol_picker/feeds.rs
 msgid ""
 "Choose which feeds to search. Type a prefix like IBKR:NVDA to use a hidden "
@@ -5076,6 +5125,10 @@ msgstr ""
 
 #: src/workspace/chart/context/legends.rs
 msgid "Choose which legends to collapse. Indicator plots stay visible."
+msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "Choose…"
 msgstr ""
 
 #: src/model/drawings/style.rs
@@ -6315,10 +6368,6 @@ msgstr ""
 
 #: src/pine_studio/drawer/mod.rs
 msgid "Copy all problems"
-msgstr ""
-
-#: src/ui/workspace/studies/profile/mod.rs
-msgid "Copy all settings"
 msgstr ""
 
 #: src/ui/watchlist/sidebar/header.rs
@@ -8267,11 +8316,16 @@ msgstr ""
 
 #: src/pine_studio/ai/panel.rs
 #: src/ui/workspace/studies/view.rs
+#: src/workspace/chart/context/profile.rs
 msgid "Discard"
 msgstr ""
 
 #: src/pine_studio/ai/review_view.rs
 msgid "Discard all"
+msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+msgid "Discard changes?"
 msgstr ""
 
 #: src/ui/workspace/studies/view.rs
@@ -8552,6 +8606,10 @@ msgstr ""
 
 #: src/ui/portfolio/empty.rs
 msgid "Double-click a row for its transactions."
+msgstr ""
+
+#: src/ui/chart/legend/mod.rs
+msgid "Double-click for settings"
 msgstr ""
 
 #: src/ui/chart/session_stats_view/mod.rs
@@ -8968,6 +9026,10 @@ msgstr ""
 msgid ""
 "Each change updates only that setting on compatible charts. Scripts and "
 "comparisons stay on this chart."
+msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "Each chart keeps its symbol, points and confirmed inputs."
 msgstr ""
 
 #: src/ui/chart/session_stats_view/result.rs
@@ -9692,6 +9754,10 @@ msgstr ""
 msgid ""
 "Every change a remote credential makes waits for your approval here. Failed "
 "sign-ins are limited and logged by address."
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+msgid "Every chart in this layout has it."
 msgstr ""
 
 #: src/model/chart/snapshot/studio.rs
@@ -13322,6 +13388,14 @@ msgstr ""
 msgid "Length of one window (minutes)"
 msgstr ""
 
+#: src/workspace/chart/context/profile.rs
+msgid "Length {length}"
+msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+msgid "Length {length}, multiplier {multiplier}"
+msgstr ""
+
 #: src/platform.rs
 msgid ""
 "Let AI assistants and automation on this Mac inspect Local Charts, with "
@@ -15377,6 +15451,10 @@ msgstr ""
 msgid "Needs attention"
 msgstr ""
 
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Needs its points set on that chart"
+msgstr ""
+
 #: src/ui/settings/sync.rs
 msgid "Needs your attention"
 msgstr ""
@@ -16213,7 +16291,7 @@ msgstr ""
 msgid "No results"
 msgstr ""
 
-#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/chart/scope/strip.rs
 msgid ""
 "No reusable changes yet. Choose All settings to copy the current inputs and "
 "style."
@@ -16504,6 +16582,11 @@ msgstr ""
 
 #: src/ui/tradingview/words.rs
 msgid "Not on Yahoo Finance; try Alpaca"
+msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Not on this chart, adds it"
 msgstr ""
 
 #: src/ui/chart/session_stats_view/result.rs
@@ -17170,11 +17253,6 @@ msgstr ""
 msgid "Only daily and longer charts whose feed has these hours are listed."
 msgstr ""
 
-#: src/ui/workspace/studies/profile/mod.rs
-msgid ""
-"Only edited fields change on existing indicators. New copies get all settings."
-msgstr ""
-
 #: src/ui/settings/mcp/permissions_sheet.rs
 msgid "Only from these addresses"
 msgstr ""
@@ -17215,6 +17293,10 @@ msgstr ""
 
 #: src/ui/alert/center.rs
 msgid "Only the selected alerts are removed. Trigger history is kept."
+msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "Only the settings you changed"
 msgstr ""
 
 #: src/ui/workspace/studies/copy.rs
@@ -20261,6 +20343,7 @@ msgstr ""
 msgid "Remove from charts"
 msgstr ""
 
+#: src/model/chart/context/mod.rs
 #: src/ui/indicator_picker/card.rs
 #: src/ui/kit/star.rs
 #: src/ui/kit/timeframe_picker/chip_menu.rs
@@ -22307,6 +22390,12 @@ msgstr ""
 msgid "Select to cancel several orders at once"
 msgstr ""
 
+#: src/ui/chart/scope/strip.rs
+msgid "Select {count} chart"
+msgid_plural "Select {count} charts"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/chart/picker_kit/widgets.rs
 msgid "Selected"
 msgstr ""
@@ -23116,6 +23205,10 @@ msgstr ""
 
 #: src/ui/mcp/activity.rs
 msgid "Showing the newest {shown} of {total}"
+msgstr ""
+
+#: src/ui/pine/settings_popover/mod.rs
+msgid "Shown after Apply"
 msgstr ""
 
 #: src/ui/settings/broker_words.rs
@@ -24558,6 +24651,11 @@ msgstr ""
 msgid "Takers bought {bought} and sold {sold}"
 msgstr ""
 
+#: src/workspace/chart/context/profile.rs
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Takes no indicators"
+msgstr ""
+
 #: src/model/chart/template/mod.rs
 msgid ""
 "Takes the chart type and its settings too. Another type redraws the chart."
@@ -25072,7 +25170,7 @@ msgstr ""
 msgid "The arrow's angle as drawn on screen."
 msgstr ""
 
-#: src/ui/pine/settings_popover/presets/mod.rs
+#: src/ui/chart/scope/strip.rs
 msgid "The available indicators changed. Check your selection again."
 msgstr ""
 
@@ -25210,6 +25308,10 @@ msgstr ""
 msgid "The change from the first bar shown, so 0% is that bar's close."
 msgstr ""
 
+#: src/workspace/chart/context/profile.rs
+msgid "The changes to {name} have not been applied."
+msgstr ""
+
 #: src/model/study_templates/presets.rs
 msgid ""
 "The channel marks the previous 20 bars’ high and low. The current bar is "
@@ -25255,6 +25357,12 @@ msgstr ""
 
 #: src/workspace/chart/context/sessions.rs
 msgid "The charts changed. Reopen Trading session to choose them again."
+msgstr ""
+
+#: src/workspace/chart/context/profile.rs
+msgid ""
+"The charts without it get the indicator with its current settings. Each keeps "
+"its symbol and points."
 msgstr ""
 
 #: src/ui/trade/order_sheet/state.rs
@@ -26620,6 +26728,10 @@ msgstr ""
 msgid ""
 "This changes the order at the broker. A new price may lose your place in the "
 "queue, and the order can fill at its old terms until the change is applied."
+msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgid "This chart"
 msgstr ""
 
 #: src/ui/chart/card/snapshot.rs
@@ -28562,6 +28674,10 @@ msgid ""
 "filter. Some valuations also need Alpaca corporate actions."
 msgstr ""
 
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "Uses a different version of this script"
+msgstr ""
+
 #: src/platform.rs
 msgid "Uses a secret kept in Windows Credential Manager"
 msgstr ""
@@ -28856,6 +28972,10 @@ msgstr ""
 #: src/ui/drawing/properties/mod.rs
 #: src/ui/workspace/studies/profile/mod.rs
 msgid "Visibility"
+msgstr ""
+
+#: src/model/chart/context/mod.rs
+msgid "Visibility on intervals…"
 msgstr ""
 
 #: src/ui/workspace/studies/details.rs
@@ -30706,6 +30826,10 @@ msgstr ""
 msgid "{chart} in “{workspace}”"
 msgstr ""
 
+#: src/ui/chart/scope/strip.rs
+msgid "{chosen} of {total}…"
+msgstr ""
+
 #: src/model/chart/time_format.rs
 msgid "{clock} AM"
 msgstr ""
@@ -30866,6 +30990,24 @@ msgstr[1] ""
 #: src/ui/tradingview/words.rs
 msgid "{count} chart TradingView keeps but doesn’t show"
 msgid_plural "{count} charts TradingView keeps but doesn’t show"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/chart/scope/strip.rs
+msgid ""
+"{count} chart has several copies and none clearly matches. Use Choose… to "
+"pick one."
+msgid_plural ""
+"{count} charts have several copies and none clearly matches. Use Choose… to "
+"pick them."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/chart/scope/strip.rs
+msgid ""
+"{count} chart uses a different version of this script and will not change."
+msgid_plural ""
+"{count} charts use a different version of this script and will not change."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -32195,6 +32337,10 @@ msgstr ""
 #: src/ui/kit/disclosure.rs
 #: src/ui/settings/fold_card.rs
 msgid "{name}, collapsed"
+msgstr ""
+
+#: src/workspace/pine/preset_editor/mod.rs
+msgid "{name}, copy {number}"
 msgstr ""
 
 #: src/ui/kit/card.rs
@@ -34109,6 +34255,11 @@ msgstr ""
 #: src/model/labels.rs
 msgctxt "session button: regular trading hours"
 msgid "RTH"
+msgstr ""
+
+#: src/ui/chart/scope/strip.rs
+msgctxt "settings to other charts"
+msgid "Copy"
 msgstr ""
 
 #: src/ui/setup/finish_page.rs

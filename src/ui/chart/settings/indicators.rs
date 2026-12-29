@@ -1,9 +1,9 @@
 //! The Indicators page: the built-in indicators and their settings.
 
 use super::ChartSettingsContext;
-use super::style::{color_sub_row, switch_row};
+use super::style::{color_sub_row, number_field, switch_row};
 use crate::i18n::tr;
-use crate::model::{EMA_PERIODS, VOLUME_FOLLOW_ALPHA};
+use crate::model::{EMA_LENGTHS, VOLUME_FOLLOW_ALPHA};
 use crate::ui::chart::settings::rows as card;
 use crate::ui::icons::Icon;
 use crate::ui::kit;
@@ -122,16 +122,16 @@ pub(super) fn indicators_page(
                 BuiltIn::Ema.set_applied(config, on);
             }
             ui.add_space(4.0);
-            let labels: Vec<String> = EMA_PERIODS.iter().map(usize::to_string).collect();
-            let selected = EMA_PERIODS
-                .iter()
-                .position(|&period| period == config.ema_period)
-                .unwrap_or(0);
-            if let Some(index) =
-                kit::menu_picker_fitted(ui, 72.0, &labels, selected, config.show_ema)
-            {
-                config.ema_period = EMA_PERIODS[index];
-            }
+            let id = ui.make_persistent_id("ema-length");
+            let (first, last) = (*EMA_LENGTHS.start() as f64, *EMA_LENGTHS.end() as f64);
+            ui.add_enabled_ui(config.show_ema, |ui| {
+                ui.horizontal(|ui| {
+                    let period = config.ema_period as f64;
+                    if let Some(length) = number_field(ui, id, period, 1.0, first..=last, 0) {
+                        config.ema_period = length.round() as usize;
+                    }
+                });
+            });
         },
     );
     card::card(
