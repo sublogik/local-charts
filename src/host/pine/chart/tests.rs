@@ -553,7 +553,8 @@ fn a_run_releases_its_series_when_its_script_or_chart_goes() {
         cache.seed(&held, "OKX:ETH-USDT");
     };
 
-    runs.update(&ctx, &chart, &instances);
+    // A worker lets go of what its run did not ask for, so the first one is done before the seed.
+    wait(&mut runs, &chart, &instances, 1);
     seed(&runs);
     assert_eq!(cache.live(), 1);
     runs.remove(1);
@@ -573,7 +574,8 @@ fn a_restarted_run_keeps_the_series_until_it_has_run() {
     let bars = hourly(20);
     let instances = [PineInstance::new(1, None, "Plain", PLAIN)];
     let mut runs = ChartRuns::default();
-    runs.update(&ctx, &frame(&bars, &symbol()), &instances);
+    // Its worker lets go of what the run did not ask for, so it is done before the seed.
+    wait(&mut runs, &frame(&bars, &symbol()), &instances, 1);
     cache.seed(
         &runs.held_series_for_tests(1).expect("a run"),
         "OKX:ETH-USDT",
