@@ -4,7 +4,7 @@
 //!
 //! `LC_CHARTS` (10), `LC_LATENCY` and `LC_NIGHT` (ms a reply takes, 350), `LC_PHASES` (`open`),
 //! `LC_LIMIT` (seconds a phase may take, 100), `LC_SILENT` (how many symbols never answer for the
-//! years before they were listed; `LC_SILENT_MS` makes them slow instead), `LC_DIGEST` (Unix ms:
+//! years before they were listed, `LC_AGE` days ago (300); `LC_SILENT_MS` makes them slow instead), `LC_DIGEST` (Unix ms:
 //! prints a digest of every candle and study value before it) and `LC_VERBOSE` change a run. Each
 //! run needs a process of its own.
 //!
@@ -12,7 +12,10 @@
 //! the three EMAs, and tells when each has its longest average on the newest bar.
 //! `LC_SET=stress` opens ten charts of one symbol with five scripts each that read the same
 //! `request.security` series, whose answers arrive together. `LC_SESSION` (`extended`) replaces the
-//! desk's 24 hours. `LC_WATCH` (seconds) goes on watching a phase that is
+//! desk's 24 hours. `LC_TOGETHER=1` holds the answers back so that all charts' candles arrive in one
+//! moment and what their studies asked for in another. On Windows each phase also tells how busy the
+//! process and its script workers were, and how late a thread that wakes every 16 ms got its turn.
+//! That is no frame time: nothing is drawn here. `LC_WATCH` (seconds) goes on watching a phase that is
 //! complete, for what is asked again later.
 use super::Chart;
 use crate::host::pine::chart::{ChartFrame, ChartRuns, Series};
@@ -176,7 +179,9 @@ impl Desk {
             .filter(|ms| *ms > 0)
             .map(Duration::from_millis);
         for name in NAMES.iter().take(knob("LC_SILENT", 0) as usize) {
-            options.listed.insert(name, (300, late));
+            options
+                .listed
+                .insert(name, (knob("LC_AGE", 300) as i64, late));
         }
     }
 
@@ -242,12 +247,30 @@ impl Desk {
         let limit = Duration::from_secs(knob("LC_LIMIT", 100));
         let mark = self.fake.requests().len();
         let start = Instant::now();
+        let load = load::Watch::start();
+        let mut longest_pass = Duration::ZERO;
         let mut seen = vec![Seen::default(); self.workspace.charts.len()];
         for &index in which {
             self.runs[index] = ChartRuns::default();
         }
         loop {
+            if is_set("LC_TOGETHER", "1") {
+                // Everything asked for before each of these moments is answered in it.
+                let now = start.elapsed();
+                let moment = [1_500, 4_000].map(Duration::from_millis);
+                let latency = moment
+                    .iter()
+                    .find(|moment| **moment > now)
+                    .map_or(Duration::from_millis(knob("LC_LATENCY", 350)), |moment| {
+                        *moment - now
+                    });
+                let mut options = self.fake.options();
+                options.history_latency = latency;
+                options.night_latency = Some(latency);
+            }
+            let pass = Instant::now();
             let drawn = self.frame();
+            longest_pass = longest_pass.max(pass.elapsed());
             let at = start.elapsed().as_secs_f64();
             for &index in which {
                 let (chart, seen) = (&self.workspace.charts[index], &mut seen[index]);
@@ -286,6 +309,7 @@ impl Desk {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
+        load.report(phase, longest_pass);
         let column = |pick: &dyn Fn(&Seen) -> Option<f64>| {
             let mut times: Vec<f64> = which.iter().filter_map(|&i| pick(&seen[i])).collect();
             times.sort_by(f64::total_cmp);
@@ -460,6 +484,13 @@ impl Desk {
             of_contract.iter().filter(|count| **count >= 6).count(),
             history.len() as f64 + (600.0 - watched).max(0.0) / 60.0 * last_minute as f64,
         );
+        eprintln!(
+            "[{phase}] messages: peak_1s={} peak_2s={} peak_10s={} steps_after_a_long_page={}",
+            peak(&sent, second),
+            peak(&sent, two),
+            peak(&sent, Duration::from_secs(10)),
+            steps_after_a_long_page(&history)
+        );
         if knob("LC_VERBOSE", 0) > 0 {
             for request in &sent {
                 let at = request.at.duration_since(start).as_secs_f64();
@@ -514,11 +545,241 @@ impl Desk {
     }
 }
 
+/// Dated pages of minutes that ask for as many days as a step of 2,000 bars does, right before a
+/// longer page of the same series: what a long page that came back short adds.
+fn steps_after_a_long_page(history: &[&Request]) -> usize {
+    // Symbol, bar length in seconds, regular hours, days.
+    let page = |request: &Request| {
+        let words: Vec<&str> = request.detail.split(' ').collect();
+        let minutes: u64 = words.get(1)?.parse().ok()?;
+        let regular = request.detail.ends_with("rth=true");
+        let dated = request.detail.contains("keep=false") && words.get(2)?.starts_with("min");
+        let days: u64 = words.get(3)?.parse().ok()?;
+        dated.then_some((words[0].to_owned(), minutes, regular, days))
+    };
+    let mut long: HashMap<(String, u64, bool), bool> = HashMap::new();
+    let mut steps = 0;
+    for (symbol, minutes, regular, days) in history.iter().filter_map(|request| page(request)) {
+        let session = if regular { 23_400 } else { 57_600 };
+        let step = (2_000 * minutes * 60).div_ceil(session);
+        let step = step + 2 + step / 40;
+        let after_long = long.entry((symbol, minutes, regular)).or_default();
+        steps += usize::from(*after_long && days == step);
+        *after_long |= days > step;
+    }
+    steps
+}
+
+/// How busy the process is and how late its threads get their turn.
+#[cfg(windows)]
+mod load {
+    use crate::service::work_queue;
+    use std::collections::{BTreeSet, VecDeque};
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, LazyLock, Mutex};
+    use std::thread::JoinHandle;
+    use std::time::{Duration, Instant};
+
+    unsafe extern "system" {
+        fn GetCurrentThreadId() -> u32;
+        fn OpenThread(access: u32, inherit: i32, id: u32) -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn QueryThreadCycleTime(thread: *mut c_void, cycles: *mut u64) -> i32;
+        fn QueryProcessCycleTime(process: *mut c_void, cycles: *mut u64) -> i32;
+        fn GetCurrentThread() -> *mut c_void;
+    }
+
+    const QUERY_LIMITED: u32 = 0x0800;
+    const WAKE: Duration = Duration::from_millis(16);
+    const LOOK: Duration = Duration::from_millis(5);
+
+    fn thread_cycles(thread: *mut c_void) -> u64 {
+        let mut cycles = 0;
+        // SAFETY: the pointer is to a live u64, and a handle that is not valid only fails the call.
+        unsafe { QueryThreadCycleTime(thread, &raw mut cycles) };
+        cycles
+    }
+
+    fn process_cycles() -> u64 {
+        let mut cycles = 0;
+        // SAFETY: the pseudo-handle is always this process and the pointer is to a live u64.
+        unsafe { QueryProcessCycleTime(GetCurrentProcess(), &raw mut cycles) };
+        cycles
+    }
+
+    /// The cycles of a thread that computes for a second, and the threads that run scripts. Found by
+    /// giving their queues more small jobs than they have workers.
+    static MACHINE: LazyLock<(f64, Vec<u32>)> = LazyLock::new(|| {
+        // SAFETY: both calls take nothing or the pseudo-handle of this thread.
+        let this = unsafe { GetCurrentThread() };
+        let (start, before) = (Instant::now(), thread_cycles(this));
+        while start.elapsed() < Duration::from_millis(100) {
+            std::hint::spin_loop();
+        }
+        let a_second = (thread_cycles(this) - before) as f64 / start.elapsed().as_secs_f64();
+        let found = Arc::new(Mutex::new(BTreeSet::new()));
+        let jobs: Vec<_> = [&work_queue::SCRIPT_HISTORY, &work_queue::SCRIPTS]
+            .into_iter()
+            .flat_map(|queue| (0..256).map(move |_| queue))
+            .map(|queue| {
+                let found = found.clone();
+                queue.start(None, move || {
+                    // SAFETY: it takes nothing.
+                    let id = unsafe { GetCurrentThreadId() };
+                    found.lock().unwrap().insert(id);
+                    std::thread::sleep(Duration::from_millis(1));
+                })
+            })
+            .collect();
+        for job in jobs {
+            job.wait();
+        }
+        let threads = found.lock().unwrap().iter().copied().collect();
+        (a_second, threads)
+    });
+
+    /// Finds the workers before anything is timed.
+    pub fn prepare() {
+        eprintln!("[load] {} script workers found", MACHINE.1.len());
+    }
+
+    #[derive(Default)]
+    struct Seen {
+        most_scripts: usize,
+        script_seconds: f64,
+        /// Busy cores over a tenth of a second and over a second.
+        cores: [f64; 2],
+        process_seconds: f64,
+    }
+
+    pub struct Watch {
+        stop: Arc<AtomicBool>,
+        load: JoinHandle<Seen>,
+        late: JoinHandle<Vec<Duration>>,
+    }
+
+    impl Watch {
+        pub fn start() -> Self {
+            let stop = Arc::new(AtomicBool::new(false));
+            let over = stop.clone();
+            let load = std::thread::spawn(move || look(&over));
+            let over = stop.clone();
+            let late = std::thread::spawn(move || {
+                let mut late = Vec::new();
+                while !over.load(Ordering::Relaxed) {
+                    let asleep = Instant::now();
+                    std::thread::sleep(WAKE);
+                    late.push(asleep.elapsed().saturating_sub(WAKE));
+                }
+                late
+            });
+            Self { stop, load, late }
+        }
+
+        pub fn report(self, phase: &str, longest_pass: Duration) {
+            self.stop.store(true, Ordering::Relaxed);
+            let (seen, mut late) = (self.load.join().unwrap(), self.late.join().unwrap());
+            late.sort();
+            let ms = |time: Duration| time.as_secs_f64() * 1_000.0;
+            eprintln!(
+                "[{phase}] load: scripts_at_once={} script_cpu={:.1}s cpu={:.1}s cores_100ms={:.1} cores_1s={:.1} wake_16ms_late_most={:.0}ms wake_16ms_late_p99={:.1}ms late_over_50ms={} longest_update_pass={:.0}ms",
+                seen.most_scripts,
+                seen.script_seconds,
+                seen.process_seconds,
+                seen.cores[0],
+                seen.cores[1],
+                late.last().copied().map_or(0.0, ms),
+                late.get(late.len() * 99 / 100).copied().map_or(0.0, ms),
+                late.iter()
+                    .filter(|late| **late > Duration::from_millis(50))
+                    .count(),
+                ms(longest_pass),
+            );
+        }
+    }
+
+    fn look(over: &AtomicBool) -> Seen {
+        let (a_second, ids) = &*MACHINE;
+        // SAFETY: the ids are of workers that never end, and each handle is closed below.
+        let threads: Vec<_> = ids
+            .iter()
+            .map(|id| unsafe { OpenThread(QUERY_LIMITED, 0, *id) })
+            .collect();
+        let cycles = || {
+            threads
+                .iter()
+                .map(|thread| thread_cycles(*thread))
+                .collect()
+        };
+        let mut seen = Seen::default();
+        let (mut at, mut before): (Instant, Vec<u64>) = (Instant::now(), cycles());
+        let mut process = VecDeque::from([(at, process_cycles())]);
+        let first = process[0].1;
+        while !over.load(Ordering::Relaxed) {
+            std::thread::sleep(LOOK);
+            let (now, after) = (Instant::now(), cycles());
+            let whole = now.duration_since(at).as_secs_f64() * a_second;
+            let used = after
+                .iter()
+                .zip(&before)
+                .map(|(after, before)| after - before);
+            // One that computed for a fifth of the time since the last look.
+            let busy = used
+                .clone()
+                .filter(|used| *used as f64 > whole / 5.0)
+                .count();
+            seen.most_scripts = seen.most_scripts.max(busy);
+            seen.script_seconds += used.sum::<u64>() as f64 / a_second;
+            (at, before) = (now, after);
+            let total = process_cycles();
+            seen.process_seconds = (total - first) as f64 / a_second;
+            process.push_back((now, total));
+            while now.duration_since(process[0].0) > Duration::from_secs(1) {
+                process.pop_front();
+            }
+            for (most, window) in seen.cores.iter_mut().zip([100, 900]) {
+                let window = Duration::from_millis(window);
+                let from = process
+                    .iter()
+                    .rev()
+                    .find(|(then, _)| now.duration_since(*then) >= window);
+                if let Some((then, cycles)) = from {
+                    let time = now.duration_since(*then).as_secs_f64();
+                    *most = most.max((total - cycles) as f64 / a_second / time);
+                }
+            }
+        }
+        for thread in threads {
+            // SAFETY: opened above and not used after this.
+            unsafe { CloseHandle(thread) };
+        }
+        seen
+    }
+}
+
+#[cfg(not(windows))]
+mod load {
+    pub fn prepare() {}
+
+    pub struct Watch;
+
+    impl Watch {
+        pub fn start() -> Self {
+            Self
+        }
+
+        pub fn report(self, _: &str, _: std::time::Duration) {}
+    }
+}
+
 #[test]
 #[ignore = "benchmark of its own process, against a fake Gateway on this computer"]
 fn open_a_desk_over_the_fake_gateway() {
     let charts = (knob("LC_CHARTS", 10) as usize).clamp(1, NAMES.len().min(DESK.len()));
     let phases = std::env::var("LC_PHASES").unwrap_or_else(|_| "open".into());
+    load::prepare();
     let mut desk = Desk::open(charts);
     let all: Vec<usize> = (0..charts).collect();
     let change = |desk: &mut Desk, symbol: &str| {
@@ -575,8 +836,4 @@ fn open_a_desk_over_the_fake_gateway() {
         desk.digest(until as i64);
     }
     eprintln!("[activity] {:?}", crate::service::ibkr::activity());
-    eprintln!(
-        "[computing] at once at the most: 4 started and {} more after a wait",
-        crate::service::work_queue::MOST_OVER.load(std::sync::atomic::Ordering::Relaxed)
-    );
 }
