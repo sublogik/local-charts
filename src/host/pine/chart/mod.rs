@@ -26,7 +26,7 @@ use local_charts_pine::syntax::token::Diagnostic;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use worker::{PineWorker, WorkerConfig, WorkerRequest};
 
 /// Imports can contain requests that are not in the source itself. Treat an uncertain
@@ -131,6 +131,15 @@ fn confirmed_prefix<'a>(ran: &'a [Kline], chart: &[Kline]) -> Option<&'a [Kline]
         && current.open_time == tail.open_time
         && same_bars(prefix, &chart[..prefix.len()]))
     .then_some(prefix)
+}
+
+/// The error of a script whose `request.*` series nobody answered for.
+const NO_SERIES: &str = "PINE4022";
+
+/// How long after its `failures`-th failure in a row for want of a series a script starts over. The
+/// provider may have been busy, away or slow; a symbol it never knows is asked for ever less.
+fn start_over_after(failures: u32) -> Duration {
+    Duration::from_secs(10 << failures.min(5))
 }
 
 /// Whether a run requested at `since` is slow enough, at `now`, to show as busy.
@@ -263,6 +272,9 @@ struct Run {
     /// styling and after a new result).
     styled: Arc<VisualOutput>,
     styled_with: Option<Styling>,
+    /// How often in a row this script failed for want of a series, and when it starts over for it.
+    /// Its engine stays stopped once it failed, so nothing else would ask again.
+    unserved: Option<(u32, Instant)>,
     /// When the run in flight was first requested; `None` while its latest result is in.
     busy_since: Option<Instant>,
 }
@@ -622,7 +634,13 @@ impl ChartRuns {
                     && !run.held_series.restated()
                     && run.libraries == imported_libraries(&instance.source)
             });
-            if !configured {
+            let again = self.runs.get(&instance.id).is_some_and(|run| {
+                run.busy_since.is_none()
+                    && run
+                        .unserved
+                        .is_some_and(|(_, due)| run.error.is_some() && Instant::now() >= due)
+            });
+            if !configured || again {
                 self.start(repaint, chart, instance);
             }
             let Some(run) = self.runs.get_mut(&instance.id) else {
@@ -657,6 +675,16 @@ impl ChartRuns {
                 let compiled = result.placement_known || run.last_valid.is_some();
                 run.declared = compiled.then(|| Declared(Arc::clone(&shown.output)));
                 run.output = Some(shown);
+                run.unserved = result
+                    .error
+                    .as_ref()
+                    .filter(|error| error.code == NO_SERIES)
+                    .map(|_| {
+                        let failures = run.unserved.map_or(0, |(failures, _)| failures);
+                        let wait = start_over_after(failures);
+                        repaint.request_repaint_after(wait);
+                        (failures.saturating_add(1), Instant::now() + wait)
+                    });
                 run.error = result.error;
                 run.styled_with = None;
             }
@@ -735,6 +763,10 @@ impl ChartRuns {
             .as_ref()
             .filter(|run| run.series == chart.series && run.inputs == instance.inputs)
             .and_then(|run| run.last_valid.clone());
+        let unserved = previous
+            .as_ref()
+            .filter(|run| run.is_of(instance, &chart.series))
+            .and_then(|run| run.unserved);
         let held_series = previous
             .as_ref()
             .map(|run| run.held_series.succeeding())
@@ -775,6 +807,7 @@ impl ChartRuns {
                 preview: None,
                 error: None,
                 last_valid,
+                unserved,
                 busy_since: None,
             },
         );

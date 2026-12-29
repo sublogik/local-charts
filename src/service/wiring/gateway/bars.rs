@@ -38,6 +38,9 @@ const OCC_TAIL: usize = 15;
 const OPTION_REACH: usize = 3;
 /// How long the first answer of a request may take.
 const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
+/// The same of a page of days that ends at a date: decades of them took a real Gateway 17 seconds
+/// (measured 2026-12-29), where the same days up to now took one.
+const FIRST_DATED_DAYS_WITHIN: Duration = Duration::from_secs(45);
 /// The same on the overnight venue. It answers a few requests at a time, so the last of eight
 /// charts waits for the others; giving up sooner loses its place and asks for everything again.
 const FIRST_NIGHT_WITHIN: Duration = Duration::from_secs(45);
@@ -278,6 +281,7 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
                         size,
                         &contract,
                         slot,
+                        now,
                     )
                 },
             )?;
@@ -286,8 +290,9 @@ pub(super) fn bars(gateway: &TwsGateway, request: &BarsRequest<'_>) -> Result<Ve
             Ok(rows)
         }
         Some(_) => {
+            let now = (gateway.patience.now_ms)();
             let slot = turn(gateway, request, Kind::History, &work_queue::urgency)?;
-            older(gateway, request, size, &contract, slot)
+            older(gateway, request, size, &contract, slot, now)
         }
     }
 }
@@ -309,6 +314,7 @@ pub(super) fn dated_page(
         size,
         &contract,
         gateway.meter.pace.unpaced(),
+        (gateway.patience.now_ms)(),
     )
 }
 
@@ -705,6 +711,12 @@ fn first_bars(
     let asked = Instant::now();
     let patience = if request.feed == BarFeed::Overnight {
         FIRST_NIGHT_WITHIN
+    } else if request.length == Timeframe::DAY_1
+        && request
+            .before_ms
+            .is_some_and(|end| !ends_now(end, (gateway.patience.now_ms)()))
+    {
+        FIRST_DATED_DAYS_WITHIN
     } else {
         FIRST_ANSWER_WITHIN
     };
@@ -953,12 +965,21 @@ fn blank_end_history(
     Ok(bars)
 }
 
+/// Whether a page that ends at `before_ms` is one of everything up to `now`.
+fn ends_now(before_ms: i64, now: i64) -> bool {
+    before_ms >= now.saturating_sub(1_000)
+}
+
+/// A page that ends at a date. One that ended at the present when it was asked for, at `now`, is
+/// sent without an end: a real Gateway answers that in a second, and took 5 to 17 for the same days
+/// with one. What opened since is the caller's to leave out, as it does with every page.
 fn older(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     size: BarSize,
     contract: &Contract,
     _slot: Slot,
+    now: i64,
 ) -> Result<Vec<Bar>, Error> {
     let before_ms = request
         .before_ms
@@ -966,7 +987,7 @@ fn older(
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
     let (page, _count) = gateway.dispatch(Kind::History, |client| {
-        client
+        let page = client
             .historical_data(contract, size)
             .duration(duration_for(
                 request.ticker,
@@ -974,10 +995,13 @@ fn older(
                 reach(request.ticker, request.count.max(1)),
                 request.feed,
             ))
-            .ending(end)
             .what_to_show(what_to_show(request.ticker))
-            .trading_hours(trading_hours_for(request.ticker, request.feed))
-            .subscribe()
+            .trading_hours(trading_hours_for(request.ticker, request.feed));
+        if ends_now(before_ms, now) {
+            page.subscribe()
+        } else {
+            page.ending(end).subscribe()
+        }
     })?;
     whole_page(gateway, request, &page)
 }
