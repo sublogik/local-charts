@@ -29,8 +29,11 @@ fn told(store: &mut ScriptStore) -> String {
         let mut versions = store.revisions(&script.id).unwrap();
         versions.sort_by(|a, b| a.id.cmp(&b.id));
         writeln!(text, "{script:#?}\n{versions:#?}").unwrap();
-        // Not all of a draft: one build may note more in it than the other knows.
-        if let Some(draft) = store.draft(&script.id).unwrap() {
+        // Not all of a draft: one build may note more in it than the other knows. Nor one that says
+        // what the file says, which newer builds do not count as one.
+        if let Some(draft) = store.draft(&script.id).unwrap()
+            && with_trailing_newline(&draft.source) != script.source
+        {
             let ScriptDraft {
                 source,
                 modified_at_ms,

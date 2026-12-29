@@ -778,6 +778,7 @@ impl ScriptStore {
     }
 
     /// Newest first.
+    #[cfg(test)]
     pub fn revisions(&mut self, id: &str) -> Result<Vec<ScriptVersion>> {
         self.load_if_needed()?;
         Ok(self.read_revisions(id))
@@ -1629,7 +1630,10 @@ fn new_id() -> ScriptId {
 /// Where `file` goes in `~/.Trash` (the app's own `Trash` folder off macOS): under a free name, so it
 /// can be recovered.
 fn trash_place(file: &Path) -> Result<PathBuf> {
-    let trash_dir = if cfg!(target_os = "macos") {
+    let trash_dir = if cfg!(test) {
+        // Beside the library, which a test removes whole.
+        file.ancestors().nth(2).map(|root| root.join("Trash"))
+    } else if cfg!(target_os = "macos") {
         std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".Trash"))
     } else {
         crate::paths::data_dir().map(|dir| dir.join("Trash"))
