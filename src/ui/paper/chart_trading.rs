@@ -849,41 +849,38 @@ mod tests {
         };
         let plots = [0.0, 400.0]
             .map(|left| egui::Rect::from_min_size(Pos2::new(left, 0.0), egui::vec2(400.0, 200.0)));
-        let mut screen = Screen::new(egui::vec2(800.0, 200.0));
-        let mut mark = Pos2::ZERO;
-        let _ = screen.run(vec![], |ui| {
-            let (position, pnl) = &state.positions[0];
-            let pill = position_pill(position, *pnl, state.currency);
-            mark = layout_pill(ui.painter(), plots[0], 100.0, &pill, Color32::WHITE)
-                .close_rect
-                .center();
-        });
-        let mut closed = Vec::new();
-        for events in [
-            vec![],
-            vec![egui::Event::PointerMoved(mark)],
-            vec![press(mark, true)],
-            vec![press(mark, false)],
-            vec![],
-        ] {
-            let _ = screen.run(events, |ui| {
-                for (chart, plot) in (1..).zip(plots) {
-                    for action in state.show_markers(ui, chart, plot, &scale()).0 {
-                        closed.push((chart, action));
-                    }
-                }
+        for used in [1, 2] {
+            let mut screen = Screen::new(egui::vec2(800.0, 200.0));
+            let mut mark = Pos2::ZERO;
+            let _ = screen.run(vec![], |ui| {
+                let (position, pnl) = &state.positions[0];
+                let pill = position_pill(position, *pnl, state.currency);
+                mark = layout_pill(ui.painter(), plots[used - 1], 100.0, &pill, Color32::WHITE)
+                    .close_rect
+                    .center();
             });
+            let mut closed = Vec::new();
+            for events in [
+                vec![],
+                vec![egui::Event::PointerMoved(mark)],
+                vec![press(mark, true)],
+                vec![press(mark, false)],
+                vec![],
+            ] {
+                let _ = screen.run(events, |ui| {
+                    for (chart, plot) in (1..).zip(plots) {
+                        for action in state.show_markers(ui, chart as u64, plot, &scale()).0 {
+                            closed.push((chart, action));
+                        }
+                    }
+                });
+            }
+            let close = PaperOverlayAction::ClosePosition {
+                account_id: 1,
+                instrument_key: instrument().key.clone(),
+            };
+            assert_eq!(closed, vec![(used, close)]);
         }
-        assert_eq!(
-            closed,
-            vec![(
-                1,
-                PaperOverlayAction::ClosePosition {
-                    account_id: 1,
-                    instrument_key: instrument().key.clone(),
-                }
-            )]
-        );
     }
 
     #[test]

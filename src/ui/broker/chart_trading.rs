@@ -517,30 +517,31 @@ mod tests {
             }
             asked
         };
-        let to = Pos2::new(700.0, 150.0);
-        let dragged = drive(vec![
-            vec![egui::Event::PointerMoved(BODY)],
-            vec![button(BODY, true)],
-            vec![egui::Event::PointerMoved(Pos2::new(700.0, 180.0))],
-            vec![egui::Event::PointerMoved(to)],
-            vec![button(to, false)],
-            vec![],
-        ]);
-        let edit = BrokerOverlayAction::ProposeEdit {
-            id: "o1".to_owned(),
-            price: d("125"),
-        };
-        assert_eq!(dragged, vec![(1, edit)]);
-        let clicked = drive(vec![
-            vec![egui::Event::PointerMoved(BODY)],
-            vec![button(BODY, true)],
-            vec![button(BODY, false)],
-            vec![],
-        ]);
-        assert_eq!(
-            clicked,
-            vec![(1, BrokerOverlayAction::Open("o1".to_owned()))]
-        );
+        // On the second, price 100 sits lower and the same way up is worth twice as much.
+        for (chart, from, price) in [(1, BODY, "125"), (2, Pos2::new(1500.0, 300.0), "150")] {
+            let to = from - Vec2::new(0.0, 50.0);
+            let dragged = drive(vec![
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![egui::Event::PointerMoved(from - Vec2::new(0.0, 20.0))],
+                vec![egui::Event::PointerMoved(to)],
+                vec![button(to, false)],
+                vec![],
+            ]);
+            let edit = BrokerOverlayAction::ProposeEdit {
+                id: "o1".to_owned(),
+                price: d(price),
+            };
+            assert_eq!(dragged, vec![(chart, edit)]);
+            let clicked = drive(vec![
+                vec![egui::Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![button(from, false)],
+                vec![],
+            ]);
+            let open = BrokerOverlayAction::Open("o1".to_owned());
+            assert_eq!(clicked, vec![(chart, open)]);
+        }
     }
 
     #[test]
