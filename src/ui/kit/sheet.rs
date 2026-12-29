@@ -7,6 +7,11 @@ use eframe::egui::{self, Color32, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 pub const INSET: i8 = 24;
 
+/// Leave a margin above and below a sheet whose body can scroll.
+pub fn fit_height(ctx: &egui::Context, preferred: f32) -> f32 {
+    (ctx.content_rect().height() - 32.0).clamp(0.0, preferred)
+}
+
 pub fn show<R>(ctx: &egui::Context, id: Id, width: f32, body: impl FnOnce(&mut Ui) -> R) -> R {
     show_dismissable(ctx, id, width, body).0
 }

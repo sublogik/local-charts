@@ -316,7 +316,8 @@ pub fn show(
     let mut actions = Vec::new();
     let preview = input.preview;
     sheet::show(ctx, Id::unique("portfolio-cmc-import"), SIZE.x, |ui| {
-        ui.set_height(SIZE.y);
+        let height = sheet::fit_height(ctx, SIZE.y);
+        ui.set_height(height);
         let top = ui.cursor().top();
         ui.add_space(HEADER_PADDING);
         sheet::inset(ui, |ui| {
@@ -332,8 +333,7 @@ pub fn show(
             matching::band(ui, &tally, &caption);
         });
         ui.add_space(16.0);
-        // `set_height` made the sheet's own rect SIZE.y tall, so measure from the cursor.
-        let height = SIZE.y - (ui.cursor().top() - top) - FOOTER_HEIGHT;
+        let height = height - (ui.cursor().top() - top) - FOOTER_HEIGHT;
         egui::ScrollArea::vertical()
             .max_height(height)
             .auto_shrink([false, false])

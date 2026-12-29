@@ -180,8 +180,16 @@ is refused whole, never cut. Either sets `SyntheticSeries::too_fine`, and the ch
 too small in place of the bars. Point & Figure needs no such limit, since a column is one bar; its
 painter draws only the boxes on the plot.
 
+Levels are counted in whole boxes from an anchor (the first price; in a Range series the last extreme
+that moved the grid), never by adding the size to the last close, so a long run of small boxes does
+not drift. A price one binary step short of a level counts as reaching it (`tolerance`).
+
 Confirmed vs live: a bar made while its candle is still forming is unconfirmed, and so is anything
 that can still grow (the last Kagi segment, the last P&F column, a Range bar short of its range).
+A Kagi segment or P&F column ends on the candle that turns it: that candle is its last source, dates
+its close, and confirms it only by closing, since price can still go back before then. An alert's run
+reads the confirmed bars and the first unconfirmed one, never several from one forming candle, which
+it would take for each other's close.
 The renderer fades unconfirmed bars; scripts see the last one as the realtime bar (its close time
 is `UNCONFIRMED_CLOSE_TIME`). Unconfirmed bars are never persisted; they are rebuilt from candles.
 

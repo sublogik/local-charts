@@ -1,0 +1,16 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Renko, Range, Kagi and Point & Figure charts with small box sizes no longer miss a box, or draw a stray one, when the price lands exactly on a step.",
+      "de": "Renko-, Range-, Kagi- und Point-&-Figure-Charts mit kleinen Box-Größen lassen keine Box mehr aus und zeichnen keine überzählige, wenn der Kurs genau auf einer Stufe landet.",
+      "es": "Los gráficos Renko, de rango, Kagi y de punto y figura con cajas pequeñas ya no se saltan una caja ni dibujan una de más cuando el precio cae justo en un escalón.",
+      "hi": "छोटे बॉक्स आकार वाले Renko, रेंज, Kagi और पॉइंट एंड फ़िगर चार्ट अब कीमत के ठीक किसी स्तर पर पहुँचने पर न कोई बॉक्स छोड़ते हैं, न कोई अतिरिक्त बॉक्स बनाते हैं।",
+      "pl": "Wykresy Renko, zakresowe, Kagi oraz „Kreski i kropki” z małymi pudełkami nie pomijają już pudełka ani nie rysują zbędnego, gdy cena trafia dokładnie na poziom kolejnego kroku.",
+      "ru": "Графики Ренко, диапазонные, Каги и «крестики-нолики» с маленьким размером блока больше не пропускают блок и не рисуют лишний, когда цена попадает точно на границу шага.",
+      "zh": "砖块尺寸较小的砖形图、区间图、卡吉图和点数图，在价格正好落在一格边界上时，不再漏画或多画一格。",
+      "zh-Hant": "磚塊大小較小的磚形圖、區間圖、卡吉圖和點數圖，在價格正好落在一格邊界上時，不再漏畫或多畫一格。"
+    }
+  }
+]

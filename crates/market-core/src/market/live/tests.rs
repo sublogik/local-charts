@@ -368,6 +368,28 @@ fn a_refresh_cannot_roll_back_a_live_bar_on_a_volume_tie() {
 }
 
 #[test]
+fn an_unknown_volume_cannot_prove_a_snapshot_newer_than_a_live_close() {
+    for (socket, snapshot) in [(f64::NAN, 3.0), (3.0, f64::NAN), (f64::NAN, f64::NAN)] {
+        let (mut fold, mut candles) = (LiveFold::default(), Vec::new());
+        fold_into(&mut fold, &mut candles, bar(0, 105.0, socket));
+        let fetched = vec![bar(0, 90.0, snapshot)];
+        candles = merge_rest(
+            &mut fold,
+            vec![held_bucket()],
+            fetched.clone(),
+            &candles,
+            Some(0),
+        );
+        assert_eq!(candles[0].close, 105.0, "{socket} and {snapshot}");
+        // The socket goes on, and a request begun after it went quiet still repairs the bar.
+        fold_into(&mut fold, &mut candles, bar(0, 106.0, socket));
+        assert_eq!(candles[0].close, 106.0);
+        candles = merge_rest(&mut fold, vec![held_bucket()], fetched, &candles, None);
+        assert_eq!(candles[0].close, 90.0);
+    }
+}
+
+#[test]
 fn a_bar_the_socket_has_further_along_than_rest_keeps_the_socket_volume() {
     let (mut fold, mut candles) = (LiveFold::default(), Vec::new());
     fold_into(&mut fold, &mut candles, bar(3 * MINUTE, 112.0, 8.0));

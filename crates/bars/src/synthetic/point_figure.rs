@@ -9,8 +9,8 @@
 //! that box. Time plays no part: a column holds as many source candles as it took.
 //!
 //! A bar is one column: `open` is where the column starts and `close` where it ends (box edges),
-//! `high` and `low` are its extremes. Only the last column can still grow, so it is the one left
-//! unconfirmed.
+//! `high` and `low` are its extremes. The last column can still grow. A turn is provisional
+//! until its source candle closes.
 
 use super::{BarShape, SyntheticBar, price_path};
 use crate::kind::ConstructionSource;
@@ -26,7 +26,8 @@ struct Column {
 }
 
 fn box_of(price: f64, size: f64) -> i64 {
-    (price / size + 1e-9).floor() as i64
+    let boxes = price / size;
+    (boxes + super::tolerance(1.0, boxes)).floor() as i64
 }
 
 pub(super) fn build(
@@ -46,6 +47,10 @@ pub(super) fn build(
     for (index, candle) in source.iter().enumerate() {
         volume += candle.volume;
         first.get_or_insert(index);
+        // The candle that reverses the column contributes to it even without a new extreme.
+        if let Some(column) = &mut current {
+            column.last_source = index;
+        }
         let (path, count) = price_path(candle, price_source);
         for &price in &path[..count] {
             let boxed = box_of(price, size);
@@ -66,7 +71,6 @@ pub(super) fn build(
                 Some(column) if column.rising => {
                     if boxed > column.high {
                         column.high = boxed;
-                        column.last_source = index;
                     } else if column.high - boxed >= reversal {
                         let (end, mut done) = (column.high, current.take().expect("column"));
                         done.volume = volume;
@@ -86,7 +90,6 @@ pub(super) fn build(
                 Some(column) => {
                     if boxed < column.low {
                         column.low = boxed;
-                        column.last_source = index;
                     } else if boxed - column.low >= reversal {
                         let (end, mut done) = (column.low, current.take().expect("column"));
                         done.volume = volume;
@@ -219,6 +222,11 @@ mod tests {
         );
         // A decimal edge that is a hair under in binary still lands in the upper box.
         assert_eq!(run(&[0.1, 0.1 + 0.2], 0.1, 3).len(), 1);
+        for (end, boxes) in [(60000.0007, 4), (60000.000699, 3)] {
+            let bars = run(&[60000.0004, end], 0.0001, 3);
+            let rising = true;
+            assert_eq!(bars[0].shape, BarShape::Column { rising, boxes });
+        }
     }
 
     #[test]

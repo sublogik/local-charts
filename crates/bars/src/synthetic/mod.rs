@@ -306,10 +306,25 @@ impl Pending {
     }
 }
 
-/// Relative slack so a price that lands on a threshold in decimal but a hair under it in binary
-/// still counts as reaching it.
-fn tolerance(size: f64) -> f64 {
-    size * 1e-9
+/// Slack so a `price` that lands on a threshold in decimal but a hair under it in binary still
+/// counts as reaching it. The hair is one step between representable prices, which on a
+/// high-priced market is far more than a billionth of a small box.
+fn tolerance(size: f64, price: f64) -> f64 {
+    let magnitude = price.abs();
+    let spacing = magnitude.next_up() - magnitude;
+    // Never round half a box up to a whole one.
+    if spacing < size * 0.5 {
+        (size * 1e-9).max(spacing)
+    } else {
+        size * 1e-9
+    }
+}
+
+/// Whether a price `distance` away needs more bars of `size` than a series that has `made` may
+/// still take, so that it is refused before they are built. Allows for the box a reversal skips,
+/// the bar already started and the partial one; the exact count decides a close call.
+fn run_too_long(made: usize, distance: f64, size: f64) -> bool {
+    distance > ((MAX_BARS - made) as f64 + 3.0) * size
 }
 
 #[cfg(test)]
@@ -426,9 +441,56 @@ mod tests {
         }
         // A column is one bar, however many boxes it spans.
         assert_eq!((figure.bars.len(), figure.too_fine), (79, false));
+        // A single move is refused or built on the same count.
+        for (steps, made) in [(MAX_BARS, MAX_BARS), (MAX_BARS + 1, 0)] {
+            let [renko, range, _] = boxed(fixed(1.0), &testing::closes(&[0.0, steps as f64]));
+            assert_eq!((renko.bars.len(), range.bars.len()), (made, made));
+        }
         let [renko, range, _] = boxed(fixed(1.0), &swings(20));
         for series in [renko, range] {
             assert!(series.bars.len() > 380_000 && !series.too_fine);
+        }
+    }
+
+    #[test]
+    fn both_directions_close_on_the_reversal_candle_and_only_when_it_settles() {
+        let price = ConstructionSource::Close;
+        for construction in [
+            Construction::Kagi {
+                size: fixed(3.0),
+                source: price,
+            },
+            Construction::PointFigure {
+                size: fixed(1.0),
+                reversal: 3,
+                source: price,
+            },
+        ] {
+            for direction in [1.0, -1.0] {
+                let source =
+                    testing::closes(&[0.0, 5.0, 4.0, 2.0].map(|step| 100.0 + direction * step));
+                let now = source[3].open_time;
+                let turning = build_with(construction, &source, now);
+                assert_eq!(turning.bars.len(), 2);
+                assert!(
+                    turning
+                        .klines()
+                        .iter()
+                        .all(|bar| bar.close_time == UNCONFIRMED_CLOSE_TIME),
+                    "{construction:?}"
+                );
+                let settled = build_with(construction, &source, testing::after(&source));
+                let done = settled.bars[0];
+                assert!(done.confirmed && !settled.bars[1].confirmed);
+                assert_eq!(
+                    (done.first_source, done.last_source, done.volume),
+                    (0, 3, 40.0)
+                );
+                assert_eq!(settled.klines()[0].close_time, source[3].close_time);
+                assert_eq!(settled.bars[1].volume, 0.0);
+                let quiet = build_with(construction, &source[..3], now);
+                assert_eq!((quiet.bars[0].last_source, quiet.bars[0].volume), (2, 30.0));
+            }
         }
     }
 
