@@ -4,6 +4,33 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.6 (2026-12-29)
+
+### Fixed
+
+- A click on Cancel, Edit or an order's checkbox now always acts on the order you pressed, even if the list moves at that moment.
+- An order on its way to your broker can no longer be sent twice by switching side, chart or broker, and the broker's answer appears even after you close the order sheet.
+- Switching an order from an amount of money to a number of coins or shares now empties the field, so 100 dollars can no longer turn into 100 coins.
+- Switching to another broker or another account no longer leaves the previous one's history, fills or cancel question in the trading panel.
+- Resetting a paper account now always resets the account named in the window, even if you chose another account in a second window meanwhile. Close All and Cancel All do the same.
+- In a tab with several charts, the paper Buy and Sell buttons in a chart's header now start the order for that chart, not for the one in focus.
+- Changing the size of a stop-limit order at your broker no longer moves its stop price to the limit price.
+- Autosave writes your drawings again after a save that failed, as soon as you draw, move or delete anything, and waits until you pause.
+- Closing a paper position that was opened in several steps now closes it fully, instead of leaving a position of size 0 that could not be closed. Ones left before are removed.
+- A price alert that you paused and resumed, or edited, no longer misses the next crossing of its level, and no longer goes off at a price from before the pause.
+- Cancelling an order from the order sheet now asks first if you chose that in Settings, and each open order there shows its market.
+- A paper entry order can no longer be dragged past its own take profit or stop loss, which would have closed the trade at a loss right away.
+- The percent buttons for paper orders now leave room for the commission, and when you hold a position, 100% on the other side closes exactly that position.
+- Exporting portfolio transactions to CSV and importing them again keeps the currency each market is priced in, so foreign holdings keep their right value.
+- Refreshing a chart while older history was loading no longer stops it, or a compared market, from loading further back.
+- Pine Studio's buttons and new script alerts use the chart you looked at last, no longer the tab that was opened first.
+- Price alerts set in another currency work again within a minute after the computer was offline, instead of up to an hour later.
+- Price alerts that fired and that you had not looked at yet still count on the bell after the app is closed and opened again.
+- Paper orders now get live prices in the order sheet even when the trading panel at the bottom is closed.
+- The percent buttons for spending an amount at a broker no longer ask for slightly more than you have, and they work for balances held in coins.
+- A paper position that you reverse now starts with no realized profit, instead of showing the profit of the position before it.
+- A custom WebSocket source goes on after a row that is too long to read: that row is refused and the rest is stored.
+
 ## 1.10.5 (2026-12-29)
 
 ### New

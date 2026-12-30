@@ -1,6 +1,320 @@
 {
   "versions": [
     {
+      "version": "1.10.6",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "A click on Cancel, Edit or an order's checkbox now always acts on the order you pressed, even if the list moves at that moment.",
+            "de": "Ein Klick auf Stornieren, Bearbeiten oder das Kontrollkästchen einer Order wirkt jetzt immer auf die angeklickte Order, auch wenn sich die Liste in diesem Moment verschiebt.",
+            "es": "Al hacer clic en Cancelar, en Editar o en la casilla de una orden, la acción se aplica siempre a la orden que pulsaste, aunque la lista se mueva en ese momento.",
+            "hi": "रद्द करें, संपादित करें या किसी ऑर्डर के चेकबॉक्स पर क्लिक अब हमेशा उसी ऑर्डर पर लागू होता है जिसे आपने दबाया था, भले ही उसी समय सूची खिसक जाए।",
+            "pl": "Kliknięcie anulowania, edycji lub pola wyboru zlecenia zawsze dotyczy teraz klikniętego zlecenia, nawet jeśli lista akurat się przesunie.",
+            "ru": "Нажатие на отмену, изменение или флажок заявки теперь всегда относится к той заявке, на которую вы нажали, даже если список в этот момент сдвинулся.",
+            "zh": "点击订单的取消、编辑或复选框时，现在始终只作用于你按下的那个订单，即使列表恰好在此时移动。",
+            "zh-Hant": "點擊委託單的取消、編輯或核取方塊時，現在一律只作用於你按下的那張委託單，即使清單恰好在此時移動。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "An order on its way to your broker can no longer be sent twice by switching side, chart or broker, and the broker's answer appears even after you close the order sheet.",
+            "de": "Eine Order, die gerade an deinen Broker geht, kann nicht mehr doppelt gesendet werden, wenn du Seite, Chart oder Broker wechselst. Die Antwort des Brokers erscheint auch, nachdem du das Orderfenster geschlossen hast.",
+            "es": "Una orden en camino a tu bróker ya no se puede enviar dos veces al cambiar de lado, gráfico o bróker, y la respuesta del bróker aparece aunque cierres el panel de órdenes.",
+            "hi": "ब्रोकर को भेजा जा रहा ऑर्डर अब साइड, चार्ट या ब्रोकर बदलने पर दो बार नहीं भेजा जा सकता, और ऑर्डर शीट बंद करने के बाद भी ब्रोकर का जवाब दिखता है।",
+            "pl": "Zlecenia w drodze do brokera nie można już wysłać dwa razy po zmianie strony, wykresu lub brokera, a odpowiedź brokera pojawia się także po zamknięciu panelu zlecenia.",
+            "ru": "Заявку, которая уже отправляется брокеру, больше нельзя отправить дважды, сменив сторону, график или брокера, а ответ брокера появляется, даже если закрыть окно заявки.",
+            "zh": "正在发送给券商的订单不会再因切换买卖方向、图表或券商而被重复发送；即使关闭下单面板，也会显示券商的答复。",
+            "zh-Hant": "正在傳送給券商的委託單不會再因切換買賣方向、圖表或券商而重複送出；即使關閉下單面板，也會顯示券商的回覆。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "Switching an order from an amount of money to a number of coins or shares now empties the field, so 100 dollars can no longer turn into 100 coins.",
+            "de": "Wenn du bei einer Order von einem Geldbetrag zu einer Stückzahl wechselst, wird das Feld jetzt geleert. Aus 100 Dollar können so nicht mehr 100 Coins werden.",
+            "es": "Al pasar una orden de un importe de dinero a un número de monedas o acciones, el campo ahora se vacía, así que 100 dólares ya no pueden convertirse en 100 monedas.",
+            "hi": "ऑर्डर को रकम से बदलकर कॉइन या शेयर की संख्या पर लाने से अब फ़ील्ड खाली हो जाता है, इसलिए 100 डॉलर अब 100 कॉइन नहीं बन सकते।",
+            "pl": "Przełączenie zlecenia z kwoty pieniędzy na liczbę monet lub akcji czyści teraz pole, więc 100 dolarów nie zamieni się już w 100 monet.",
+            "ru": "При переключении заявки с суммы денег на количество монет или акций поле теперь очищается, поэтому 100 долларов больше не превратятся в 100 монет.",
+            "zh": "将订单从金额切换为币或股的数量时，输入框现在会清空，100 美元不会再变成 100 个币。",
+            "zh-Hant": "將委託單從金額切換為幣或股的數量時，輸入欄現在會清空，100 美元不會再變成 100 顆幣。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Switching to another broker or another account no longer leaves the previous one's history, fills or cancel question in the trading panel.",
+            "de": "Beim Wechsel zu einem anderen Broker oder Konto bleiben Verlauf, Ausführungen und Stornofrage des vorherigen nicht mehr im Handelsbereich stehen.",
+            "es": "Al cambiar de bróker o de cuenta, el panel de trading ya no conserva el historial, las ejecuciones ni la pregunta de cancelación anteriores.",
+            "hi": "दूसरे ब्रोकर या दूसरे खाते पर जाने पर अब ट्रेडिंग पैनल में पिछले वाले का इतिहास, फ़िल या रद्द करने का सवाल नहीं बचता।",
+            "pl": "Po przejściu do innego brokera lub konta w panelu handlu nie zostają już historia, realizacje ani pytanie o anulowanie z poprzedniego.",
+            "ru": "При переходе к другому брокеру или счёту в панели торговли больше не остаются история, исполнения и запрос на отмену от предыдущего.",
+            "zh": "切换到其他券商或其他账户后，交易面板中不再残留之前的历史、成交记录或取消确认。",
+            "zh-Hant": "切換到其他券商或其他帳戶後，交易面板中不再殘留之前的歷史、成交紀錄或取消確認。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Resetting a paper account now always resets the account named in the window, even if you chose another account in a second window meanwhile. Close All and Cancel All do the same.",
+            "de": "Beim Zurücksetzen eines Paper-Kontos wird jetzt immer das im Fenster genannte Konto zurückgesetzt, auch wenn du inzwischen in einem zweiten Fenster ein anderes Konto gewählt hast. Dasselbe gilt für „Alle schließen“ und „Alle stornieren“.",
+            "es": "Al restablecer una cuenta en papel, ahora siempre se restablece la cuenta indicada en la ventana, aunque mientras tanto hayas elegido otra en una segunda ventana. Lo mismo ocurre con Cerrar todo y Cancelar todo.",
+            "hi": "पेपर खाता रीसेट करने पर अब हमेशा वही खाता रीसेट होता है जिसका नाम विंडो में है, भले ही इस बीच आपने दूसरी विंडो में कोई और खाता चुना हो। सभी बंद करें और सभी रद्द करें भी अब ऐसे ही काम करते हैं।",
+            "pl": "Zresetowanie konta na papierze resetuje teraz zawsze konto nazwane w oknie, nawet jeśli w drugim oknie wybrano tymczasem inne konto. Tak samo działają teraz Zamknij wszystko i Anuluj wszystko.",
+            "ru": "При сбросе бумажного счёта теперь всегда сбрасывается счёт, указанный в окне, даже если тем временем во втором окне выбран другой. Так же теперь работают «Закрыть все» и «Отменить все».",
+            "zh": "重置模拟账户时，现在始终重置窗口中显示名称的账户，即使你同时在第二个窗口中选择了其他账户。全部平仓和全部取消也是如此。",
+            "zh-Hant": "重設模擬帳戶時，現在一律重設視窗中顯示名稱的帳戶，即使你同時在第二個視窗中選擇了其他帳戶。全部平倉和全部取消也是如此。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "In a tab with several charts, the paper Buy and Sell buttons in a chart's header now start the order for that chart, not for the one in focus.",
+            "de": "In einem Tab mit mehreren Charts starten die Paper-Schaltflächen „Kaufen“ und „Verkaufen“ in der Kopfzeile eines Charts die Order jetzt für diesen Chart und nicht für den ausgewählten.",
+            "es": "En una pestaña con varios gráficos, los botones Comprar y Vender en papel de la cabecera de un gráfico ahora inician la orden para ese gráfico y no para el que está seleccionado.",
+            "hi": "कई चार्ट वाले टैब में, किसी चार्ट के हेडर के पेपर Buy और Sell बटन अब उसी चार्ट का ऑर्डर शुरू करते हैं, चुने हुए चार्ट का नहीं।",
+            "pl": "W karcie z kilkoma wykresami przyciski kupna i sprzedaży na papierze w nagłówku wykresu rozpoczynają teraz zlecenie dla tego wykresu, a nie dla wybranego.",
+            "ru": "Во вкладке с несколькими графиками кнопки покупки и продажи на бумажном счёте в заголовке графика теперь создают заявку для этого графика, а не для выбранного.",
+            "zh": "在包含多个图表的标签页中，图表标题栏上的模拟买入和卖出按钮现在会为该图表创建订单，而不是为当前选中的图表。",
+            "zh-Hant": "在包含多個圖表的分頁中，圖表標題列上的模擬買進和賣出按鈕現在會為該圖表建立委託單，而不是為目前選取的圖表。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Changing the size of a stop-limit order at your broker no longer moves its stop price to the limit price.",
+            "de": "Wenn du die Größe einer Stop-Limit-Order bei deinem Broker änderst, wird ihr Stop-Preis nicht mehr auf den Limitpreis verschoben.",
+            "es": "Cambiar el tamaño de una orden stop-limit en tu bróker ya no mueve su precio de stop al precio límite.",
+            "hi": "आपके ब्रोकर पर स्टॉप-लिमिट ऑर्डर का आकार बदलने से अब उसका स्टॉप भाव लिमिट भाव पर नहीं जाता।",
+            "pl": "Zmiana wielkości zlecenia stop-limit u brokera nie przesuwa już jego ceny stop na cenę limitu.",
+            "ru": "Изменение размера стоп-лимитной заявки у брокера больше не переносит её стоп-цену на лимитную цену.",
+            "zh": "修改券商处止损限价单的数量时，其止损价不会再被改成限价。",
+            "zh-Hant": "修改券商端停損限價單的數量時，其停損價不會再被改成限價。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Autosave writes your drawings again after a save that failed, as soon as you draw, move or delete anything, and waits until you pause.",
+            "de": "Autosave speichert Ihre Zeichnungen nach einem Fehler erneut, sobald Sie etwas zeichnen, verschieben oder löschen, und wartet, bis Sie innehalten.",
+            "es": "Autoguardado vuelve a escribir tus dibujos tras un fallo en cuanto dibujas, mueves o eliminas algo, y espera a que hagas una pausa.",
+            "hi": "सेव विफल होने के बाद, कुछ भी ड्रॉ करने, हटाने या खिसकाने पर ऑटोसेव आपके ड्रॉइंग फिर से सेव करता है, और आपके रुकने तक इंतज़ार करता है।",
+            "pl": "Autozapis po nieudanym zapisie zapisuje rysunki ponownie, gdy tylko coś narysujesz, przesuniesz lub usuniesz, i czeka na przerwę.",
+            "ru": "После неудачного сохранения автосохранение снова записывает рисунки, как только вы что-то нарисуете, переместите или удалите, и ждёт паузы.",
+            "zh": "保存失败后，只要您绘制、移动或删除任何内容，自动保存就会重新写入绘图，并等到您停下来再写入。",
+            "zh-Hant": "儲存失敗後，只要您繪製、移動或刪除任何內容，自動儲存就會重新寫入繪圖，並等到您停下來再寫入。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Closing a paper position that was opened in several steps now closes it fully, instead of leaving a position of size 0 that could not be closed. Ones left before are removed.",
+            "de": "Eine Paper-Position, die in mehreren Schritten eröffnet wurde, wird beim Schließen jetzt vollständig geschlossen. Bisher konnte eine Position der Größe 0 zurückbleiben, die sich nicht schließen ließ. Solche Reste werden entfernt.",
+            "es": "Al cerrar una posición en papel abierta en varios pasos, ahora se cierra por completo, en vez de dejar una posición de tamaño 0 que no se podía cerrar. Las que quedaron antes se eliminan.",
+            "hi": "कई चरणों में खोली गई पेपर पोज़ीशन बंद करने पर अब पूरी तरह बंद होती है। पहले 0 आकार की ऐसी पोज़ीशन बच सकती थी जो बंद नहीं होती थी। पहले से बची ऐसी पोज़ीशन हटा दी जाती हैं।",
+            "pl": "Zamknięcie pozycji na papierze otwartej w kilku krokach zamyka ją teraz w całości, zamiast zostawiać pozycję o wielkości 0, której nie dało się zamknąć. Wcześniejsze pozostałości są usuwane.",
+            "ru": "Бумажная позиция, открытая в несколько шагов, теперь закрывается полностью, а не оставляет позицию размером 0, которую нельзя было закрыть. Оставшиеся ранее такие позиции удаляются.",
+            "zh": "分几次建立的模拟持仓现在可以完全平仓，不会再留下无法平掉的数量为 0 的持仓。之前遗留的此类持仓会被清除。",
+            "zh-Hant": "分幾次建立的模擬部位現在可以完全平倉，不會再留下無法平掉的數量為 0 的部位。之前遺留的此類部位會被清除。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "A price alert that you paused and resumed, or edited, no longer misses the next crossing of its level, and no longer goes off at a price from before the pause.",
+            "de": "Ein Preisalarm, den du pausiert und fortgesetzt oder bearbeitet hast, verpasst das nächste Kreuzen seines Niveaus nicht mehr und löst nicht mehr wegen eines Kurses von vor der Pause aus.",
+            "es": "Una alerta de precio que pausaste y reanudaste, o que editaste, ya no se pierde el siguiente cruce de su nivel ni salta por un precio anterior a la pausa.",
+            "hi": "जिस कीमत अलर्ट को आपने रोककर फिर चालू किया या संपादित किया, वह अब अपने स्तर का अगला क्रॉसिंग नहीं चूकता और रोकने से पहले की कीमत पर नहीं बजता।",
+            "pl": "Alert cenowy, który wstrzymano i wznowiono albo edytowano, nie przegapia już następnego przecięcia swojego poziomu i nie włącza się z powodu ceny sprzed wstrzymania.",
+            "ru": "Ценовое оповещение, которое вы приостановили и возобновили или изменили, больше не пропускает следующее пересечение своего уровня и не срабатывает по цене до паузы.",
+            "zh": "暂停后又恢复或经过编辑的价格提醒，不再错过下一次穿越其价位，也不再因暂停前的价格而触发。",
+            "zh-Hant": "暫停後又恢復或經過編輯的價格提醒，不再錯過下一次穿越其價位，也不再因暫停前的價格而觸發。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Cancelling an order from the order sheet now asks first if you chose that in Settings, and each open order there shows its market.",
+            "de": "Wenn du eine Order im Orderfenster stornierst, wird jetzt vorher nachgefragt, falls du das in den Einstellungen gewählt hast. Außerdem zeigt jede offene Order dort ihren Markt.",
+            "es": "Al cancelar una orden desde el panel de órdenes, ahora se pide confirmación si lo elegiste en Ajustes, y cada orden abierta muestra su mercado.",
+            "hi": "ऑर्डर शीट से ऑर्डर रद्द करने पर अब पहले पूछा जाता है, अगर आपने सेटिंग्स में यह चुना है, और वहाँ हर खुला ऑर्डर अपना मार्केट दिखाता है।",
+            "pl": "Anulowanie zlecenia w panelu zlecenia wymaga teraz potwierdzenia, jeśli tak wybrano w Ustawieniach, a każde otwarte zlecenie pokazuje tam swój rynek.",
+            "ru": "При отмене заявки из окна заявки теперь запрашивается подтверждение, если это включено в настройках, а у каждой открытой заявки там указан рынок.",
+            "zh": "如果你在设置中选择了先询问，从下单面板取消订单时现在会先确认，并且其中每个未成交订单都会显示所属市场。",
+            "zh-Hant": "如果你在設定中選擇了先詢問，從下單面板取消委託單時現在會先確認，並且其中每張未成交委託單都會顯示所屬市場。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "A paper entry order can no longer be dragged past its own take profit or stop loss, which would have closed the trade at a loss right away.",
+            "de": "Eine Paper-Einstiegsorder lässt sich nicht mehr über ihren eigenen Take-Profit oder Stop-Loss hinaus ziehen. Der Trade wäre sonst sofort mit Verlust geschlossen worden.",
+            "es": "Una orden de entrada en papel ya no se puede arrastrar más allá de su propio take profit o stop loss, lo que habría cerrado la operación con pérdida de inmediato.",
+            "hi": "पेपर एंट्री ऑर्डर को अब उसके अपने टेक प्रॉफ़िट या स्टॉप लॉस के पार नहीं खींचा जा सकता, जिससे ट्रेड तुरंत घाटे में बंद हो जाता।",
+            "pl": "Zlecenia wejścia na papierze nie można już przeciągnąć poza jego własny take profit lub stop loss, co od razu zamknęłoby transakcję ze stratą.",
+            "ru": "Бумажную заявку на вход больше нельзя перетащить за её собственный тейк-профит или стоп-лосс, из-за чего сделка сразу закрылась бы с убытком.",
+            "zh": "模拟开仓订单不能再被拖过自己的止盈或止损价，否则交易会立即亏损平仓。",
+            "zh-Hant": "模擬進場委託單不能再被拖過自己的停利或停損價，否則交易會立即虧損平倉。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "The percent buttons for paper orders now leave room for the commission, and when you hold a position, 100% on the other side closes exactly that position.",
+            "de": "Die Prozent-Schaltflächen für Paper-Orders lassen jetzt Platz für die Kommission. Wenn du eine Position hältst, schließen 100 % auf der Gegenseite genau diese Position.",
+            "es": "Los botones de porcentaje de las órdenes en papel ahora reservan la comisión y, si tienes una posición, el 100 % en el lado contrario cierra exactamente esa posición.",
+            "hi": "पेपर ऑर्डर के प्रतिशत बटन अब कमीशन के लिए जगह छोड़ते हैं, और अगर आपके पास पोज़ीशन है, तो दूसरी तरफ़ 100% ठीक वही पोज़ीशन बंद करता है।",
+            "pl": "Przyciski procentowe zleceń na papierze zostawiają teraz miejsce na prowizję, a gdy masz pozycję, 100% po przeciwnej stronie zamyka dokładnie tę pozycję.",
+            "ru": "Кнопки процентов для бумажных заявок теперь учитывают комиссию, а если у вас есть позиция, 100 % в обратную сторону закрывают именно её.",
+            "zh": "模拟订单的百分比按钮现在会预留手续费；如果你持有仓位，反方向的 100% 会正好平掉该仓位。",
+            "zh-Hant": "模擬委託單的百分比按鈕現在會預留手續費；如果你持有部位，反方向的 100% 會正好平掉該部位。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Exporting portfolio transactions to CSV and importing them again keeps the currency each market is priced in, so foreign holdings keep their right value.",
+            "de": "Beim Export von Portfolio-Transaktionen als CSV und erneutem Import bleibt die Währung erhalten, in der jeder Markt notiert, sodass ausländische Positionen ihren richtigen Wert behalten.",
+            "es": "Al exportar las transacciones de la cartera a CSV e importarlas de nuevo se conserva la moneda en que cotiza cada mercado, así que las posiciones extranjeras mantienen su valor correcto.",
+            "hi": "पोर्टफ़ोलियो के लेन-देन CSV में निर्यात करके फिर आयात करने पर हर बाज़ार की कीमत वाली मुद्रा बनी रहती है, इसलिए विदेशी होल्डिंग का सही मूल्य दिखता है।",
+            "pl": "Eksport transakcji portfela do CSV i ponowny import zachowują walutę notowań każdego rynku, więc zagraniczne pozycje zachowują właściwą wartość.",
+            "ru": "При экспорте операций портфеля в CSV и повторном импорте сохраняется валюта котировки каждого рынка, поэтому иностранные позиции сохраняют верную стоимость.",
+            "zh": "将投资组合交易导出为 CSV 再导入时，会保留每个市场的计价货币，因此外币持仓的价值保持正确。",
+            "zh-Hant": "將投資組合交易匯出為 CSV 再匯入時，會保留每個市場的計價貨幣，因此外幣持倉的價值保持正確。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Refreshing a chart while older history was loading no longer stops it, or a compared market, from loading further back.",
+            "de": "Wird ein Chart aktualisiert, während ältere Kurse laden, laden das Chart und verglichene Märkte danach weiterhin weiter zurück.",
+            "es": "Actualizar un gráfico mientras se cargaba historial antiguo ya no impide que el gráfico, o un mercado comparado, siga cargando hacia atrás.",
+            "hi": "पुराना इतिहास लोड होते समय चार्ट रीफ़्रेश करने पर अब चार्ट या तुलना वाला बाज़ार और पीछे का इतिहास लोड करना बंद नहीं करता।",
+            "pl": "Odświeżenie wykresu podczas wczytywania starszej historii nie zatrzymuje już dalszego wczytywania wstecz na wykresie ani na porównywanym rynku.",
+            "ru": "Обновление графика во время загрузки старой истории больше не мешает графику или сравниваемому рынку загружать данные дальше в прошлое.",
+            "zh": "在加载更早的历史数据时刷新图表，不再导致图表或对比市场无法继续向前加载。",
+            "zh-Hant": "在載入更早的歷史資料時重新整理圖表，不再導致圖表或比較市場無法繼續往前載入。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Pine Studio's buttons and new script alerts use the chart you looked at last, no longer the tab that was opened first.",
+            "de": "Die Schaltflächen in Pine Studio und neue Skript-Alarme verwenden das zuletzt angesehene Chart, nicht mehr den zuerst geöffneten Tab.",
+            "es": "Los botones de Pine Studio y las nuevas alertas de scripts usan el gráfico que miraste por última vez, ya no la pestaña que se abrió primero.",
+            "hi": "Pine Studio के बटन और नए स्क्रिप्ट अलर्ट अब उस चार्ट पर काम करते हैं जिसे आपने आख़िरी बार देखा, न कि सबसे पहले खोले गए टैब पर।",
+            "pl": "Przyciski w Pine Studio i nowe alerty skryptów używają ostatnio oglądanego wykresu, a nie karty otwartej jako pierwsza.",
+            "ru": "Кнопки Pine Studio и новые оповещения скриптов используют график, который вы смотрели последним, а не вкладку, открытую первой.",
+            "zh": "Pine Studio 的按钮和新建的脚本提醒会使用您最近查看的图表，而不再是最先打开的标签页。",
+            "zh-Hant": "Pine Studio 的按鈕和新建的腳本提醒會使用您最近檢視的圖表，而不再是最先開啟的分頁。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Price alerts set in another currency work again within a minute after the computer was offline, instead of up to an hour later.",
+            "de": "Preisalarme in einer anderen Währung arbeiten nach einer Offline-Phase innerhalb einer Minute wieder statt erst nach bis zu einer Stunde.",
+            "es": "Las alertas de precio en otra moneda vuelven a funcionar en un minuto después de estar sin conexión, en lugar de tardar hasta una hora.",
+            "hi": "किसी दूसरी मुद्रा में लगाए गए कीमत अलर्ट अब कंप्यूटर के ऑफ़लाइन रहने के बाद एक मिनट में फिर काम करने लगते हैं, एक घंटे तक इंतज़ार नहीं करना पड़ता।",
+            "pl": "Alerty cenowe w innej walucie działają ponownie w ciągu minuty po powrocie połączenia, a nie dopiero po godzinie.",
+            "ru": "Ценовые оповещения в другой валюте снова работают в течение минуты после восстановления связи, а не через час.",
+            "zh": "以其他货币设置的价格提醒在电脑恢复联网后一分钟内即可重新工作，不必再等最多一小时。",
+            "zh-Hant": "以其他貨幣設定的價格提醒在電腦恢復連線後一分鐘內即可重新運作，不必再等最多一小時。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Price alerts that fired and that you had not looked at yet still count on the bell after the app is closed and opened again.",
+            "de": "Ausgelöste Preisalarme, die Sie noch nicht angesehen haben, zählen nach dem Schließen und erneuten Öffnen der App weiterhin an der Glocke.",
+            "es": "Las alertas de precio que se activaron y aún no has visto siguen contando en la campana después de cerrar y volver a abrir la aplicación.",
+            "hi": "जो कीमत अलर्ट बज चुके हैं और जिन्हें आपने अभी नहीं देखा, वे ऐप बंद करके फिर खोलने के बाद भी घंटी पर गिने जाते हैं।",
+            "pl": "Alerty cenowe, które zadziałały, a których jeszcze nie obejrzano, nadal liczą się na dzwonku po zamknięciu i ponownym otwarciu aplikacji.",
+            "ru": "Сработавшие ценовые оповещения, которые вы ещё не посмотрели, по-прежнему учитываются на колокольчике после закрытия и повторного открытия приложения.",
+            "zh": "已触发但尚未查看的价格提醒，在关闭并重新打开应用后仍会计入铃铛上的数字。",
+            "zh-Hant": "已觸發但尚未查看的價格提醒，在關閉並重新開啟應用程式後仍會計入鈴鐺上的數字。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Paper orders now get live prices in the order sheet even when the trading panel at the bottom is closed.",
+            "de": "Paper-Orders erhalten im Orderfenster jetzt auch dann Live-Kurse, wenn der Handelsbereich unten geschlossen ist.",
+            "es": "Las órdenes en papel ahora reciben precios en vivo en el panel de órdenes aunque el panel de trading de abajo esté cerrado.",
+            "hi": "नीचे का ट्रेडिंग पैनल बंद होने पर भी अब ऑर्डर शीट में पेपर ऑर्डर को लाइव भाव मिलते हैं।",
+            "pl": "Zlecenia na papierze otrzymują teraz bieżące ceny w panelu zlecenia także wtedy, gdy dolny panel handlu jest zamknięty.",
+            "ru": "Бумажные заявки теперь получают текущие цены в окне заявки, даже если нижняя панель торговли закрыта.",
+            "zh": "即使底部的交易面板已关闭，下单面板中的模拟订单现在也能获得实时价格。",
+            "zh-Hant": "即使底部的交易面板已關閉，下單面板中的模擬委託單現在也能取得即時價格。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "The percent buttons for spending an amount at a broker no longer ask for slightly more than you have, and they work for balances held in coins.",
+            "de": "Die Prozent-Schaltflächen für einen auszugebenden Betrag bei einem Broker verlangen nicht mehr geringfügig mehr, als du hast, und funktionieren auch für Guthaben in Coins.",
+            "es": "Los botones de porcentaje para gastar un importe en un bróker ya no piden un poco más de lo que tienes y funcionan con saldos en monedas.",
+            "hi": "ब्रोकर पर रकम खर्च करने के प्रतिशत बटन अब आपके पास मौजूद रकम से थोड़ा ज़्यादा नहीं माँगते, और कॉइन में रखे बैलेंस पर भी काम करते हैं।",
+            "pl": "Przyciski procentowe przy wydawaniu kwoty u brokera nie żądają już odrobinę więcej, niż masz, i działają dla sald w monetach.",
+            "ru": "Кнопки процентов при трате суммы у брокера больше не запрашивают чуть больше, чем у вас есть, и работают для баланса в монетах.",
+            "zh": "在券商处按金额下单时，百分比按钮不再要求略多于你拥有的金额，并且支持以币计价的余额。",
+            "zh-Hant": "在券商端按金額下單時，百分比按鈕不再要求略多於你擁有的金額，並且支援以幣計價的餘額。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "A paper position that you reverse now starts with no realized profit, instead of showing the profit of the position before it.",
+            "de": "Eine umgekehrte Paper-Position beginnt jetzt ohne realisierten Gewinn und zeigt nicht mehr den Gewinn der vorherigen Position.",
+            "es": "Una posición en papel invertida ahora empieza sin ganancia realizada, en vez de mostrar la de la posición anterior.",
+            "hi": "पलटी गई पेपर पोज़ीशन अब बिना किसी वसूल लाभ के शुरू होती है, पिछली पोज़ीशन का लाभ नहीं दिखाती।",
+            "pl": "Odwrócona pozycja na papierze zaczyna teraz bez zrealizowanego zysku, zamiast pokazywać zysk poprzedniej pozycji.",
+            "ru": "Перевёрнутая бумажная позиция теперь начинается без зафиксированной прибыли и не показывает прибыль предыдущей.",
+            "zh": "反手后的模拟持仓现在从零已实现盈亏开始，不再显示之前持仓的盈利。",
+            "zh-Hant": "反手後的模擬部位現在從零已實現損益開始，不再顯示之前部位的獲利。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "A custom WebSocket source goes on after a row that is too long to read: that row is refused and the rest is stored.",
+            "de": "Eine eigene WebSocket-Quelle läuft nach einer zu langen Zeile weiter: Diese Zeile wird abgelehnt und der Rest gespeichert.",
+            "es": "Una fuente WebSocket propia continúa tras una fila demasiado larga: esa fila se rechaza y el resto se guarda.",
+            "hi": "बहुत लंबी पंक्ति आने के बाद भी आपका अपना WebSocket स्रोत चलता रहता है: वह पंक्ति अस्वीकार होती है और बाकी सहेजी जाती हैं।",
+            "pl": "Własne źródło WebSocket działa dalej po zbyt długim wierszu: ten wiersz jest odrzucany, a reszta zapisywana.",
+            "ru": "Собственный источник WebSocket продолжает работать после слишком длинной строки: она отклоняется, а остальные сохраняются.",
+            "zh": "自定义 WebSocket 数据源在遇到过长的行后会继续运行：该行会被拒绝，其余数据照常保存。",
+            "zh-Hant": "自訂 WebSocket 資料來源在遇到過長的列後會繼續運作：該列會被拒絕，其餘資料照常儲存。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.5",
       "date": "2026-12-29",
       "changes": [
