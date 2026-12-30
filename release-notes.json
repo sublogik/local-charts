@@ -1,6 +1,54 @@
 {
   "versions": [
     {
+      "version": "1.10.7",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Continuous futures charts from Interactive Brokers load and refresh with far less data, and keep their candles when a request fails.",
+            "de": "Charts fortlaufender Futures von Interactive Brokers laden und aktualisieren sich mit weit weniger Daten und behalten ihre Kerzen, wenn eine Anfrage fehlschlägt.",
+            "es": "Los gráficos de futuros continuos de Interactive Brokers se cargan y actualizan con muchos menos datos y conservan sus velas cuando falla una solicitud.",
+            "hi": "Interactive Brokers के निरंतर फ़्यूचर्स चार्ट अब बहुत कम डेटा से लोड और रीफ़्रेश होते हैं, और अनुरोध विफल होने पर अपनी कैंडल बनाए रखते हैं।",
+            "pl": "Wykresy ciągłych kontraktów futures z Interactive Brokers wczytują się i odświeżają przy znacznie mniejszej ilości danych i zachowują świece, gdy zapytanie się nie powiedzie.",
+            "ru": "Графики непрерывных фьючерсов Interactive Brokers загружаются и обновляются с гораздо меньшим объёмом данных и сохраняют свечи, если запрос не удался.",
+            "zh": "来自 Interactive Brokers 的连续期货图表加载和刷新所需的数据大大减少，请求失败时也会保留已有的K线。",
+            "zh-Hant": "來自 Interactive Brokers 的連續期貨圖表載入和重新整理所需的資料大幅減少，請求失敗時也會保留已有的K線。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Charts no longer flicker between loading and an error while the connection comes and goes.",
+            "de": "Charts flackern nicht mehr zwischen Laden und Fehlermeldung, wenn die Verbindung immer wieder abbricht.",
+            "es": "Los gráficos ya no parpadean entre la carga y un error cuando la conexión va y viene.",
+            "hi": "कनेक्शन बार-बार टूटने पर चार्ट अब लोडिंग और त्रुटि के बीच टिमटिमाते नहीं हैं।",
+            "pl": "Wykresy nie migają już między wczytywaniem a błędem, gdy połączenie co chwilę się zrywa.",
+            "ru": "Графики больше не мигают между загрузкой и ошибкой, когда соединение то пропадает, то появляется.",
+            "zh": "连接不稳定时，图表不再在加载和错误提示之间来回切换。",
+            "zh-Hant": "連線不穩定時，圖表不再在載入和錯誤提示之間來回切換。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Scripts that read another market and formulas no longer mix the prices of two contracts after a futures roll.",
+            "de": "Skripte, die einen anderen Markt lesen, und Formeln mischen nach einem Kontraktwechsel bei Futures nicht mehr die Preise zweier Kontrakte.",
+            "es": "Los scripts que leen otro mercado y las fórmulas ya no mezclan los precios de dos contratos tras un cambio de contrato de futuros.",
+            "hi": "दूसरे बाज़ार को पढ़ने वाली स्क्रिप्ट और फ़ॉर्मूले अब फ़्यूचर्स का कॉन्ट्रैक्ट बदलने पर दो कॉन्ट्रैक्ट की कीमतें नहीं मिलाते।",
+            "pl": "Skrypty odczytujące inny rynek i formuły nie mieszają już cen dwóch kontraktów po zmianie kontraktu futures.",
+            "ru": "Скрипты, читающие другой рынок, и формулы больше не смешивают цены двух контрактов после смены фьючерсного контракта.",
+            "zh": "期货换月后，读取其他市场的脚本和公式不再混用两个合约的价格。",
+            "zh-Hant": "期貨換月後，讀取其他市場的腳本和公式不再混用兩個合約的價格。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.6",
       "date": "2026-12-29",
       "changes": [

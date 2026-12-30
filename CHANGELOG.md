@@ -4,6 +4,14 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.7 (2026-12-29)
+
+### Fixed
+
+- Continuous futures charts from Interactive Brokers load and refresh with far less data, and keep their candles when a request fails.
+- Charts no longer flicker between loading and an error while the connection comes and goes.
+- Scripts that read another market and formulas no longer mix the prices of two contracts after a futures roll.
+
 ## 1.10.6 (2026-12-29)
 
 ### Fixed
