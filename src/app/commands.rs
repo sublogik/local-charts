@@ -285,20 +285,18 @@ impl LocalChartsApp {
                     source,
                 } => {
                     let mut waiting = None;
-                    for tab in self.tabs.slots() {
-                        if let Ok(mut content) = tab.content.lock()
-                            && let TabContent::Chart(workspace) = &mut *content
-                        {
-                            let script = NewScript::new(script_id.clone(), &name, &source);
-                            let outcome = if update {
-                                workspace.apply_editor_script(script)
-                            } else {
-                                workspace.add_script_on_focused(script)
-                            };
-                            waiting =
-                                matches!(outcome, AddOutcome::AwaitingInputs(_)).then(|| tab.id());
-                            break;
-                        }
+                    if let Some((tab, _)) = self.tabs.pine_target()
+                        && let Some(content) = self.tabs.content(tab)
+                        && let Ok(mut content) = content.lock()
+                        && let TabContent::Chart(workspace) = &mut *content
+                    {
+                        let script = NewScript::new(script_id, &name, &source);
+                        let outcome = if update {
+                            workspace.apply_editor_script(script)
+                        } else {
+                            workspace.add_script_on_focused(script)
+                        };
+                        waiting = matches!(outcome, AddOutcome::AwaitingInputs(_)).then_some(tab);
                     }
                     // A script that asks for clicks has to be seen to be answered.
                     if let Some(tab) = waiting {
