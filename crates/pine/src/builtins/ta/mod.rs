@@ -936,22 +936,13 @@ pub fn evaluate_atr(
 ) -> RuntimeValue {
     let range = true_range(bar, previous_close);
     state.inputs.push(float(range));
-    let count = state.inputs.len();
     let length = usize::try_from(length).unwrap_or(0);
-    let value = if length == 0 || count < length {
+    let value = if length == 0 {
         None
-    } else if count == length {
-        Some(
-            state
-                .inputs
-                .iter()
-                .filter_map(RuntimeValue::number)
-                .sum::<f64>()
-                / length as f64,
-        )
+    } else if let Some(previous) = state.results.last().and_then(RuntimeValue::number) {
+        Some((previous * (length as f64 - 1.0) + range) / length as f64)
     } else {
-        let previous = state.results.last().and_then(RuntimeValue::number);
-        previous.map(|p| (p * (length as f64 - 1.0) + range) / length as f64)
+        last_window(&state.inputs, length).map(|window| window.iter().sum::<f64>() / length as f64)
     };
     let result = optional(value);
     state.results.push(result.clone());
@@ -2180,6 +2171,40 @@ mod tests {
         assert!((atr[2].unwrap() - 13.0 / 3.0).abs() < 1e-9);
         let expected = (13.0 / 3.0 * 2.0 + 3.0) / 3.0;
         assert!((atr[3].unwrap() - expected).abs() < 1e-9);
+    }
+
+    #[test]
+    fn atr_recovers_when_length_shrinks_below_seen_bar_count() {
+        let bars: Vec<Kline> = (0..12)
+            .map(|i| {
+                let range = (i + 1) as f64;
+                candle(100.0 + range, 100.0, 100.0)
+            })
+            .collect();
+        let mut state = State::default();
+        let atr: Vec<Option<f64>> = bars
+            .iter()
+            .enumerate()
+            .map(|(index, bar)| {
+                let previous_close = index.checked_sub(1).map(|before| bars[before].close);
+                let length = if index < 10 { 20 } else { 5 };
+                evaluate_atr(&mut state, bar, previous_close, length).number()
+            })
+            .collect();
+        assert!(atr[..10].iter().all(Option::is_none));
+        // Bar 10 sees length 5 after 10 bars under length 20: seed from tr[6..=10] (7..=11).
+        let seed = (7.0 + 8.0 + 9.0 + 10.0 + 11.0) / 5.0;
+        assert!(
+            atr[10].is_some_and(|v| (v - seed).abs() < 1e-9),
+            "expected seed {seed}, got {:?}",
+            atr[10]
+        );
+        let next = (seed * 4.0 + 12.0) / 5.0;
+        assert!(
+            atr[11].is_some_and(|v| (v - next).abs() < 1e-9),
+            "expected next {next}, got {:?}",
+            atr[11]
+        );
     }
 
     #[test]

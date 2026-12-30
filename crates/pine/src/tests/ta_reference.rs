@@ -3397,3 +3397,34 @@ called = bar_index % 5 == 2 or a or bar_index % 7 == 1 or bar_index >= 100
         .collect();
     assert_matches_log(&source, &logged_bars(text), &names, &rows);
 }
+
+#[test]
+fn atr_handles_shrinking_length_and_na_length() {
+    let plotted = plots(
+        "//@version=6
+indicator(\"ATR\")
+len = bar_index < 10 ? 20 : 5
+plot(ta.atr(len))
+plot(ta.atr(int(na)))
+plot(ta.tr(true))
+",
+        20,
+    );
+    assert!(plotted[0][..10].iter().all(Option::is_none));
+    let seed = plotted[2][6..=10]
+        .iter()
+        .copied()
+        .map(Option::unwrap)
+        .sum::<f64>()
+        / 5.0;
+    assert!(
+        plotted[0][10].is_some_and(|v| (v - seed).abs() < 1e-9),
+        "bar 10 expected {seed}, got {:?}",
+        plotted[0][10]
+    );
+    assert!(
+        plotted[1].iter().all(Option::is_none),
+        "ta.atr(int(na)) must be na on every bar, got {:?}",
+        plotted[1]
+    );
+}
