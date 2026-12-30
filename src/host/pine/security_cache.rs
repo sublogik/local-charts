@@ -17,7 +17,8 @@ use local_charts_market_core::Kline;
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::history;
 use local_charts_pine::runtime::support::{ChartSpan, SecurityKey};
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,11 @@ const TTL_MS: i64 = 30_000;
 
 /// Avoid repeat calls from independent runs that use the same temporarily unavailable market.
 const ALERT_RETRY: Duration = Duration::from_secs(5);
+
+thread_local! {
+    /// The source refused the series this thread last asked for, or waited for, for good.
+    pub(super) static NEVER: Cell<bool> = const { Cell::new(false) };
+}
 
 /// One series as one chart reads it: where the chart starts decides how far back it reaches, and its
 /// bar length whether the series is of intrabars.
@@ -209,6 +215,8 @@ struct Holding {
     /// The continuous futures, and formulas made with one, that its last ask could not bring up to
     /// date, and when that was: the run goes on with the candles it had.
     old: HashMap<SecurityKey, Instant>,
+    /// Those it was given candles of since it began.
+    given: HashSet<SecurityKey>,
 }
 
 /// A run asks for each series it reads again within half this. One it has stopped reading is
@@ -232,9 +240,11 @@ impl SeriesHold {
             asked,
             inherited,
             old,
+            given,
             ..
         } = &mut *holding;
         old.clear();
+        given.clear();
         for (_, entry) in asked.drain() {
             if !inherited.iter().any(|held| Arc::ptr_eq(held, &entry)) {
                 inherited.push(entry);
@@ -261,13 +271,17 @@ impl SeriesHold {
     }
 
     /// Notes whether the source gave current candles for `key`. Only a market that rolls is noted: it
-    /// has no stream, and the run would take the candles it had for new ones.
-    pub(super) fn note_current(&self, key: &SecurityKey, current: bool) {
+    /// has no stream, and the run would take the candles it had for new ones. Where the source
+    /// `never` gives the series and the run had none, nothing is old: the script goes on without.
+    pub(super) fn note_current(&self, key: &SecurityKey, current: bool, never: bool) {
         let mut holding = lock(&self.0);
-        if current {
-            holding.old.remove(key);
-        } else if rolls(key) {
+        if !current && rolls(key) && (!never || holding.given.contains(key)) {
             holding.old.insert(key.clone(), Instant::now());
+            return;
+        }
+        holding.old.remove(key);
+        if current {
+            holding.given.insert(key.clone());
         }
     }
 
@@ -303,7 +317,8 @@ pub(super) struct SeriesCache {
     /// The slots somebody is asking the source for. Only the same ask is waited for: a chart that
     /// reads another reach of the series is never behind it.
     asks: Mutex<HashMap<Slot, Arc<Ask>>>,
-    failures: Mutex<HashMap<Slot, Instant>>,
+    /// When a slot last got nothing, and whether for good ([`NEVER`]).
+    failures: Mutex<HashMap<Slot, (Instant, bool)>>,
 }
 
 /// Makes a series that starts elsewhere out of the candles held for it.
@@ -478,21 +493,20 @@ impl<'a> Reader<'a> {
         // It waits for the source as much as the one that asks it.
         let mut failed = crate::service::work_queue::while_waiting(|| lock(&ask));
         // The one it waited for was not answered: nor is this, yet.
+        let earlier = lock(&self.cache.failures).get(&slot).copied();
         if failed.is_some_and(|at| at >= came)
-            || self.backs_off
-                && lock(&self.cache.failures)
-                    .get(&slot)
-                    .is_some_and(|at| at.elapsed() < ALERT_RETRY)
+            || self.backs_off && earlier.is_some_and(|(at, _)| at.elapsed() < ALERT_RETRY)
         {
+            NEVER.set(earlier.is_some_and(|(_, never)| never));
             return None;
         }
         let answer = self.ask_source(&slot, end_ms, settle_ms, now_ms, all, since);
         let mut failures = lock(&self.cache.failures);
-        failures.retain(|_, at| at.elapsed() < ALERT_RETRY);
+        failures.retain(|_, (at, _)| at.elapsed() < ALERT_RETRY);
         if answer.is_none() {
             let now = Instant::now();
             *failed = Some(now);
-            failures.insert(slot, now);
+            failures.insert(slot, (now, NEVER.get()));
         } else {
             failures.remove(&slot);
         }
