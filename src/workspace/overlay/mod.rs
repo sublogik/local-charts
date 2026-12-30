@@ -367,9 +367,8 @@ impl OverlayHub {
             }
             series.generation.fetch_add(1, Ordering::AcqRel);
             series.inbox = None;
-            if series.older_inbox.take().is_some() {
-                series.older.abandoned();
-            }
+            series.older_inbox = None;
+            series.older.abandoned();
             series.retry_at = None;
             series.last_fetch = None;
             series.status = OverlayStatus::Queued;

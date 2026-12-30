@@ -24,9 +24,8 @@ impl Chart {
             return;
         }
         self.inbox = None;
-        if self.older_inbox.take().is_some() {
-            self.older.abandoned();
-        }
+        self.older_inbox = None;
+        self.older.abandoned();
         self.fetch_generation
             .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         self.loading = false;
