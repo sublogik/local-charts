@@ -61,7 +61,10 @@ delivery while listed. A missing month never selects another delivery.
   windows. A chart of two hours to a day first draws 150 candles (`ibkr::first_history`), and gets the
   rest after every other chart has its first.
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
-  futures and formulas made with one. The app's candle cache never holds them. Whoever keeps candles
+  futures and formulas made with one. The app's candle cache never holds a continuous future. It
+  holds a formula made with one, so that the older candles the legs lack in common are asked for once
+  and not at each refresh. A refresh asks each leg for the newest it has (`ROLLING_FLOOR`), and the
+  formula is read whole again where the candles made of them differ from those held. Whoever keeps candles
   (charts, alerts, compared markets, Pine Studio, `request.security` and a formula's legs) puts new ones
   or an older page to them through `history::agrees` (`refreshed_of`, `prepend_page`), which compares
   the prices where both overlap; where they differ, or every volume does, the series starts again with

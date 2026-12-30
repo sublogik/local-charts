@@ -271,10 +271,11 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     let timeframe = request.timeframe;
     let tail = |limit: u32| fetch(&CandleRequest::latest(symbol, timeframe, limit as usize));
     // What may be rewritten is never held: a formula made with the user's data, as the data
-    // itself. The same goes for a market that rolls: a few new candles say nothing of the prices
-    // before them. The Gateway keeps its bars, and compares them.
-    let policy = cache::policy(symbol.listing(), timeframe)
-        .filter(|_| !source.restates_history(symbol.as_str()) && !source.rolls(symbol.as_str()));
+    // itself. A continuous future is not either: the Gateway keeps its bars, and compares them. A
+    // formula made with one is held, and compared as it is refreshed.
+    let policy = cache::policy(symbol.listing(), timeframe).filter(|_| {
+        !source.restates_history(symbol.as_str()) && !source.is_continuous_future(symbol.as_str())
+    });
     match policy {
         Some(_) if reload => cache::reload(symbol, timeframe, limit as u32, tail),
         Some(policy) => cache::fetch(symbol, timeframe, limit as u32, policy, tail),

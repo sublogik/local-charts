@@ -6,7 +6,8 @@ use local_charts_market_core::{DataSource, Kline, Timeframe, VenueSymbol};
 /// Candles a refresh asks for when it only needs the end of a held series. Four is at least two
 /// whole buckets of a folded interval, so the oldest (cut by the request) can be dropped. A venue
 /// answers them in one request, whatever the interval it folds from (its tests hold it to that),
-/// unless its history leaves out the forming candle: Robinhood reads finer rows beside it.
+/// unless its history leaves out the forming candle: Robinhood reads finer rows beside it. A formula
+/// that a roll can restate answers with more, to be compared with what is held.
 pub const TAIL_LIMIT: u32 = 4;
 
 /// Which candles of a market are asked for.

@@ -159,6 +159,8 @@ pub(crate) fn intercept(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>
 /// the app's whole path. One at a time for a symbol.
 pub(crate) struct Roll {
     symbol: &'static str,
+    /// Another market of the same program.
+    beside: Option<&'static str>,
     pub(crate) fake: FakeTws,
     now_ms: fn() -> i64,
     gateway: Arc<TwsGateway>,
@@ -186,11 +188,20 @@ fn on_wire(fake: &FakeTws, now_ms: fn() -> i64) -> (Arc<TwsGateway>, Venues) {
 
 impl Roll {
     pub(crate) fn start(symbol: &'static str, now_ms: fn() -> i64) -> Arc<Self> {
+        Self::with(symbol, None, now_ms)
+    }
+
+    pub(crate) fn with(
+        symbol: &'static str,
+        beside: Option<&'static str>,
+        now_ms: fn() -> i64,
+    ) -> Arc<Self> {
         let fake = FakeTws::start("127.0.0.1:0").unwrap();
         fake.options().on_globex = true;
         let (gateway, venues) = on_wire(&fake, now_ms);
         let desk = Arc::new(Self {
             symbol,
+            beside,
             fake,
             now_ms,
             gateway,
@@ -203,7 +214,7 @@ impl Roll {
     fn of(symbol: &str) -> Option<Arc<Self>> {
         let rolls = lock(&ROLLS);
         let mut rolls = rolls.iter().filter_map(Weak::upgrade);
-        rolls.find(|desk| desk.symbol == symbol)
+        rolls.find(|desk| desk.symbol == symbol || desk.beside == Some(symbol))
     }
 
     /// The newest `count` candles as the program has them now, from a connection of its own.

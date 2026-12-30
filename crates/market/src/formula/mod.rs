@@ -27,7 +27,7 @@ mod tests;
 use super::ports::context::MarketContext;
 use super::ports::legs::Legs;
 use super::venue::Venue;
-use super::venue::candles::{CandleRequest, CandleSource, Candles, Span};
+use super::venue::candles::{CandleRequest, CandleSource, Candles, Span, TAIL_LIMIT};
 use super::venue::info::{Caching, VenueInfo};
 use super::venue::quotes::{Fetched, Outcome, QuoteRequest, QuoteSource};
 use super::venue::search::{Found, SymbolSearch};
@@ -53,6 +53,15 @@ const FILL_ROUNDS: usize = 4;
 const FILL_PAGE: usize = 500;
 /// The fewest newest candles asked of a leg.
 const LEG_FLOOR: usize = 100;
+/// The same where a leg [rolls](DataSource::rolls), for a refresh: as many as a chart shows.
+const ROLLING_FLOOR: usize = 500;
+
+/// Whether `span` is a refresh of a formula whose held candles a roll or a correction can restate.
+fn compares(plan: &Plan<'_>, span: Span) -> bool {
+    let legs = plan.formula().legs();
+    matches!(span, Span::Latest(count) if count <= TAIL_LIMIT as usize)
+        && legs.iter().any(|leg| leg.source.rolls(&leg.symbol))
+}
 
 impl Formula {
     pub fn new(context: &MarketContext) -> Self {
@@ -390,6 +399,7 @@ enum First {
 /// one costs no more than a short one.
 fn leg_span(plan: &Plan<'_>, index: usize, span: Span) -> Span {
     match span {
+        Span::Latest(_) if compares(plan, span) => Span::Latest(plan.count(index, ROLLING_FLOOR)),
         Span::Latest(count) => Span::Latest(plan.count(index, count).max(LEG_FLOOR)),
         Span::Between {
             start_ms,
@@ -469,7 +479,14 @@ impl CandleSource for Formula {
         let plan = Plan::new(&expression, request.timeframe);
         let mut candles = self.made(&plan, request.span)?;
         let excess = candles.len().saturating_sub(request.span.count());
-        candles.drain(..excess);
+        // Whoever holds the formula compares all that its legs gave at no cost. The first may lack
+        // the beginning.
+        let cut = if compares(&plan, request.span) {
+            excess.min(1)
+        } else {
+            excess
+        };
+        candles.drain(..cut);
         Ok(candles)
     }
 }
