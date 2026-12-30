@@ -5,6 +5,7 @@
 pub mod activity;
 mod pine_delivery;
 pub(crate) mod pine_worker;
+pub mod rates;
 pub mod runtime;
 #[cfg(test)]
 mod save_tests;
@@ -135,6 +136,14 @@ impl AlertHost {
             .into_iter()
             .map(|asset| asset.instrument)
             .collect()
+    }
+
+    /// An alert judged here is converted from its market's quote.
+    pub fn needs_rates(&self) -> bool {
+        self.snapshot()
+            .alerts
+            .iter()
+            .any(|alert| self.engine.evaluates(alert) && alert.unit.needs_rates())
     }
 
     pub fn update_health(&mut self, health: AlertRuntimeHealth) {

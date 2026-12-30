@@ -4,6 +4,7 @@
 use crate::clock::now_ms;
 use crate::host::alert::AlertHost;
 use crate::host::alert::activity::AlertActivity;
+use crate::host::alert::rates::AlertRates;
 use crate::model::alert::{
     AlertCurrency, AlertRuntimeCommandPayload, AlertRuntimeHealth, AlertRuntimeOwner,
     AlertServiceState, AlertTriggerEvent,
@@ -276,11 +277,9 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
     // quit: the app is not there to play it.
     let sounder = crate::service::sound::SystemSounder;
     let _pine = super::pine_worker::PineWorker::start(store.clone(), notifier.clone(), None);
-    let fx = FxRateService::live(
+    let mut rates = AlertRates::new(Arc::new(FxRateService::live(
         crate::service::cache::disk::global().directory(crate::service::cache::disk::Kind::Fx),
-    );
-    let mut rates = HashMap::new();
-    let mut rates_refreshed_at = i64::MIN / 2;
+    )));
     let mut host = {
         let store = lock(&store);
         AlertHost::load(&store, now_ms())
@@ -295,9 +294,11 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
         language.follow(&lock(&store));
         let now = now_ms();
         data.follow(&directory, &store, &host.active_instruments(), now);
-        if now.saturating_sub(rates_refreshed_at) >= 3_600_000 {
-            rates = refresh_rates(&fx);
-            rates_refreshed_at = now;
+        if rates.poll() {
+            runner.invalidate_quotes();
+        }
+        if host.needs_rates() {
+            rates.refresh_if_stale();
         }
         runner.tick(
             &mut host,
@@ -306,7 +307,7 @@ pub fn run_alert_agent() -> Result<(), Box<dyn std::error::Error>> {
             &quote_coordinator,
             notifier.as_ref(),
             &sounder,
-            &rates,
+            rates.rates(),
             AlertServiceState::Enabled,
             now,
         );
@@ -324,30 +325,6 @@ fn wait_for_callbacks() {
 #[cfg(not(target_os = "macos"))]
 fn wait_for_callbacks() {
     std::thread::sleep(Duration::from_millis(200));
-}
-
-fn refresh_rates(fx: &FxRateService) -> HashMap<AlertCurrency, f64> {
-    [
-        AlertCurrency::Eur,
-        AlertCurrency::Gbp,
-        AlertCurrency::Jpy,
-        AlertCurrency::Chf,
-    ]
-    .into_iter()
-    .filter_map(|currency| {
-        fx.rate(
-            crate::model::portfolio::PortfolioCurrency::Usd,
-            match currency {
-                AlertCurrency::Eur => crate::model::portfolio::PortfolioCurrency::Eur,
-                AlertCurrency::Gbp => crate::model::portfolio::PortfolioCurrency::Gbp,
-                AlertCurrency::Jpy => crate::model::portfolio::PortfolioCurrency::Jpy,
-                AlertCurrency::Chf => crate::model::portfolio::PortfolioCurrency::Chf,
-                AlertCurrency::Usd => crate::model::portfolio::PortfolioCurrency::Usd,
-            },
-        )
-        .map(|rate| (currency, rate))
-    })
-    .collect()
 }
 
 #[cfg(test)]
