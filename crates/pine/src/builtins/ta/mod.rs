@@ -941,7 +941,8 @@ pub fn evaluate_atr(
     let range = true_range(bar, previous_close);
     state.inputs.push(float(range));
     let length = usize::try_from(length).unwrap_or(0);
-    let value = if length == 0 {
+    let count = state.inputs.len();
+    let value = if length == 0 || count < length {
         None
     } else if let Some(previous) = state.results.last().and_then(RuntimeValue::number) {
         Some((previous * (length as f64 - 1.0) + range) / length as f64)

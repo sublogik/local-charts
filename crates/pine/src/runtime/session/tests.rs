@@ -1070,6 +1070,17 @@ fn lane_f_probe_na_offset_still_records_the_expression_for_later_bars() {
 }
 
 #[test]
+fn lane_f_probe_atr_growing_window_waits_for_enough_ranges() {
+    let plots = lane_f_history_plots(
+        "length = bar_index == 0 ? 1 : 5\nplot(ta.atr(length))\nplot(ta.atr(5))",
+        6,
+    );
+    assert!(plots[0][0].is_some());
+    assert!(plots[1][4].is_some());
+    assert_eq!(&plots[0][1..], &plots[1][1..]);
+}
+
+#[test]
 fn compound_nested_and_zero_offset_expression_history() {
     let bars: Vec<Kline> = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
         .into_iter()
