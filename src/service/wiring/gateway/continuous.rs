@@ -3,8 +3,12 @@
 //! shared by all who read it. It is kept current with short reads of its newest bars, stays when a
 //! request fails, and is never joined to bars of another contract.
 //!
-//! One read sends one request. After one that failed the window waits longer each time
-//! ([`pause`]), and all windows that failed share one request in such a time, until one succeeds.
+//! When a request may go out, looked at each time and stored nowhere:
+//! - The same one never goes out twice within [`SAME`].
+//! - After a failure its window waits ([`Failed::wait`]). No other window's answer or failure
+//!   changes that.
+//! - All windows together send [`BUDGET`] requests in [`SPAN`] that follow a failure. First loads
+//!   and the refreshes of windows that are well do not count.
 use crate::service::served::Served;
 use crate::service::work_queue::{self, Urgency};
 use local_charts_market::error::ErrorKind;
@@ -12,15 +16,16 @@ use local_charts_market::ports::gateway::{Bar, BarsRequest, Error};
 use local_charts_market_core::lock::lock;
 use local_charts_market_core::market::bucket::Grid;
 use local_charts_market_core::{DataSource, Timeframe};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const DAY: i64 = 86_400_000;
-/// The most windows held, and the most bars of one and of all: 16 MB at 64 bytes a bar.
+/// The most windows held, the most bars of one, which is the most a reader can ask for, and of all:
+/// 64 MB at 64 bytes a bar, or sixty charts of a lifetime of days.
 const CAP: usize = 128;
-const MAX_STORED: usize = 8_192;
-const MAX_BARS: usize = 32 * MAX_STORED;
+pub(super) const MOST: usize = 50_000;
+const MAX_BARS: usize = 1 << 20;
 /// The bars a chart keeps asking for. Scripts and older pages want more, but once.
 const CHART: usize = 500;
 const FRESH: i64 = 30_000;
@@ -32,19 +37,13 @@ const SETTLED: i64 = 60_000;
 const OVERLAP: usize = 10;
 /// Behind by more than this, a window is read whole: the market was shut or the link was down.
 const MOST_BEHIND: i64 = 6 * 3_600_000;
-/// The same request sooner than this counts against the pace.
+/// The least time between two of the same request.
 const SAME: i64 = 15_000;
-
-/// How long after the last of `tries` failures in a row the next request goes out.
-fn pause(tries: u32, shut: bool) -> i64 {
-    match tries {
-        0 | 1 => SAME,
-        2 => 30_000,
-        3 => 60_000,
-        _ if shut => SHUT,
-        _ => 300_000,
-    }
-}
+/// How often a market is asked again that the account may not read or the program does not know.
+const DENIED: i64 = 300_000;
+/// How many requests that follow a failure all windows together send in a time.
+const BUDGET: usize = 30;
+const SPAN: i64 = 600_000;
 
 /// Whether the bars held answer in place of a request that failed for `reason`: it says nothing
 /// that the person has to know or act on.
@@ -59,12 +58,25 @@ fn is_passing(reason: &Error) -> bool {
     }
 }
 
-/// What a read sends.
+/// Whether the account may not read the market, or the program does not know it.
+fn is_denied(reason: &Error) -> bool {
+    let kind = local_charts_market::ibkr_error(reason.clone()).kind;
+    matches!(kind, ErrorKind::NotInPlan | ErrorKind::UnknownSymbol)
+}
+
+/// What a read sends: about so many of the newest bars, to join to those held, or a whole window.
 #[derive(Clone, Copy)]
 pub(super) enum Read {
-    /// About so many of the newest bars, to join to those held.
     Tail(usize),
     Whole(usize),
+}
+
+/// Why there is no answer when the bars are gone and the same request has just been sent.
+fn too_soon() -> Error {
+    Error::Refused {
+        code: 162,
+        message: "Historical data request pacing violation".into(),
+    }
 }
 
 /// What the market is and how it is asked.
@@ -149,7 +161,8 @@ impl Page {
             && if self.complete && shut {
                 (-SHUT..SHUT).contains(&age)
             } else {
-                self.bucket >= bucket && (-FRESH..FRESH).contains(&age)
+                (0..SAME).contains(&(now - self.asked_ms))
+                    || (self.bucket >= bucket && (-FRESH..FRESH).contains(&age))
             }
     }
 
@@ -214,7 +227,7 @@ impl Page {
         if same {
             self.rows.truncate(at);
             self.rows.extend_from_slice(tail);
-            let over = self.rows.len().saturating_sub(MAX_STORED);
+            let over = self.rows.len().saturating_sub(MOST);
             self.rows.drain(..over);
         }
         same
@@ -231,117 +244,162 @@ fn session(grid: Grid, at: i64) -> i64 {
     }
 }
 
-/// Requests in a row that failed.
+/// Requests of a window in a row that failed.
+#[derive(Clone)]
 struct Failed {
     at_ms: i64,
-    until_ms: i64,
     came: Instant,
+    /// None after the link was away or a person reloaded: the next one is due soon.
     tries: u32,
-    /// The shortest that did. When that can be for its length, it says nothing to a reader who asks
-    /// for less.
+    /// The shortest that failed.
     count: usize,
+    /// Who asks for fewer bars is not concerned: a failure for its length says nothing to them, and
+    /// they may have had an answer since.
+    from: usize,
+    /// When it was due and [`BUDGET`] was spent.
+    denied_ms: Option<i64>,
     reason: Error,
 }
 
 impl Failed {
-    fn answers(&self, count: usize) -> bool {
-        count >= self.count || !self.reason.is_for_its_length()
+    /// How long after it the next request goes out, as the market stands at `now`. `settled` is
+    /// that bars are held which nothing can be added to until it opens.
+    fn wait<T>(&self, now: i64, settled: bool, source: &Source<'_, T>) -> i64 {
+        if settled {
+            return SHUT;
+        }
+        if self.tries == 0 {
+            return SAME;
+        }
+        if is_denied(&self.reason) {
+            return DENIED;
+        }
+        if self.has_opened(now, source) {
+            return SAME;
+        }
+        match self.tries {
+            1 => SAME,
+            2 => 30_000,
+            3 => 60_000,
+            _ => 300_000,
+        }
     }
 
-    /// Lost with the connection, which says nothing of the request. It goes out again as soon as
-    /// there is another connection, once.
-    fn was_cut_off(&self) -> bool {
-        self.tries == 1 && self.reason == Error::ConnectionLost
+    /// Whether the market has opened since.
+    fn has_opened<T>(&self, now: i64, source: &Source<'_, T>) -> bool {
+        source.is_shut(self.at_ms) && !source.is_shut(now)
     }
 }
 
-/// The turn that all windows share to ask again.
-struct Again {
-    at_ms: i64,
-    until_ms: i64,
-    tries: u32,
+/// What was last sent for a window and how that went. It stays when the bars go.
+#[derive(Clone, Default)]
+struct Asked {
+    tail_ms: Option<i64>,
+    /// When a whole window was, and of how many bars.
+    whole: Option<(i64, usize)>,
+    failed: Option<Failed>,
+}
+
+impl Asked {
+    /// Whether `read` is what went out less than [`SAME`] ago.
+    fn is_same(&self, read: Read, now: i64) -> bool {
+        let at = match read {
+            Read::Tail(_) => self.tail_ms,
+            Read::Whole(count) => self.whole.filter(|(_, of)| count <= *of).map(|(at, _)| at),
+        };
+        at.is_some_and(|at| (at..at + SAME).contains(&now))
+    }
+
+    /// The failure that concerns a reader of `count` bars.
+    fn failure(&self, count: usize) -> Option<&Failed> {
+        self.failed.as_ref().filter(|failed| failed.from <= count)
+    }
+
+    fn failed<T>(&mut self, read: Read, held: usize, reason: &Error, source: &Source<'_, T>) {
+        let now = (source.clock)();
+        let before = self.failed.take();
+        let (count, for_length) = match read {
+            Read::Tail(_) => (held, false),
+            Read::Whole(count) => (count, reason.is_for_its_length()),
+        };
+        let fewest = before
+            .as_ref()
+            .map_or(count, |failed| failed.count.min(count));
+        let tries = before
+            .filter(|failed| !failed.has_opened(now, source))
+            .map_or(0, |failed| failed.tries);
+        self.failed = Some(Failed {
+            at_ms: now,
+            came: Instant::now(),
+            tries: tries + 1,
+            count: fewest,
+            from: if for_length { fewest } else { 0 },
+            denied_ms: None,
+            reason: reason.clone(),
+        });
+    }
+
+    fn answered(&mut self, count: usize) {
+        self.failed = self.failed.take().filter(|failed| failed.count > count);
+        if let Some(failed) = &mut self.failed {
+            failed.from = failed.count;
+        }
+    }
 }
 
 #[derive(Default)]
-struct Failures {
-    of: HashMap<Key, Failed>,
-    again: Option<Again>,
+struct Ledger {
+    of: HashMap<Key, Asked>,
+    /// When the requests that followed a failure went out.
+    again: VecDeque<i64>,
 }
 
-impl Failures {
-    /// Whether `key` may be asked for at `now`. Only a window that failed before has to wait for a
-    /// turn, and takes it.
-    fn may_ask(&mut self, key: &Key, count: usize, now: i64, shut: bool) -> bool {
-        let failed = self.of.get(key).filter(|failed| failed.answers(count));
-        if failed.is_none_or(Failed::was_cut_off) {
-            return true;
-        }
-        let again = self.again.as_ref();
-        if again.is_some_and(|again| (again.at_ms..again.until_ms).contains(&now)) {
-            return false;
-        }
-        let tries = again.map_or(1, |again| again.tries) + 1;
-        self.again = Some(Again {
-            at_ms: now,
-            until_ms: now + pause(tries, shut),
-            tries,
+impl Ledger {
+    /// Takes one of the [`BUDGET`] for `key`, if one is left when those have had theirs who were
+    /// denied one and wait longer.
+    fn take(&mut self, key: &Key, now: i64) -> bool {
+        self.again.retain(|at| (now - at).abs() < SPAN);
+        let failed = |asked: &Asked| asked.failed.as_ref().map(|failed| failed.at_ms);
+        let since = self.of.get(key).and_then(failed);
+        let longer = self.of.values().filter_map(|asked| asked.failed.as_ref());
+        let longer = longer.filter(|failed| {
+            Some(failed.at_ms) < since && failed.denied_ms.is_some_and(|at| (now - at).abs() < SAME)
         });
-        true
-    }
-
-    fn failed(&mut self, key: &Key, count: usize, reason: &Error, now: i64, shut: bool) {
-        self.of
-            .retain(|_, failed| (now - failed.at_ms).abs() < DAY / 2);
-        let before = self.of.remove(key);
-        let tries = before.as_ref().map_or(0, |failed| failed.tries) + 1;
-        let mut failed = Failed {
-            at_ms: now,
-            until_ms: now + pause(tries, shut),
-            came: Instant::now(),
-            tries,
-            count: before.map_or(count, |failed| failed.count.min(count)),
-            reason: reason.clone(),
-        };
-        if failed.was_cut_off() {
-            failed.until_ms = now;
-        } else {
-            let tries = self.again.as_ref().map_or(1, |again| again.tries);
-            self.again = Some(Again {
-                at_ms: now,
-                until_ms: now + pause(tries, shut),
-                tries,
-            });
-        }
-        self.of.insert(key.clone(), failed);
-    }
-
-    fn answered(&mut self, key: &Key, count: usize) {
-        self.again = None;
-        if self
-            .of
-            .get(key)
-            .is_some_and(|failed| failed.count <= count || !failed.reason.is_for_its_length())
+        let left = self.again.len() + longer.count() < BUDGET;
+        if left {
+            self.again.push_back(now);
+        } else if let Some(asked) = self.of.get_mut(key)
+            && let Some(failed) = &mut asked.failed
         {
-            self.of.remove(key);
+            failed.denied_ms = Some(now);
+        }
+        left
+    }
+
+    fn give_back(&mut self, at: i64) {
+        if let Some(index) = self.again.iter().position(|taken| *taken == at) {
+            self.again.remove(index);
         }
     }
 
-    /// Nothing of what failed before holds any longer, but for the least time between two of the
-    /// same request.
-    fn forgive(&mut self, now: i64, key: Option<&Key>) {
-        self.of.retain(|of, failed| {
-            if key.is_some_and(|key| key != of) {
-                return true;
-            }
-            failed.until_ms = failed.until_ms.min(failed.at_ms + SAME);
-            (failed.at_ms..failed.at_ms + SAME).contains(&now)
+    /// Notes that `read` goes out, and returns what stood before.
+    fn sent(&mut self, key: &Key, read: Read, now: i64) -> Asked {
+        self.of.retain(|of, asked| {
+            let last = asked.tail_ms.max(asked.whole.map(|(at, _)| at));
+            of == key || last.is_some_and(|at| (now - at).abs() < DAY / 2)
         });
-        self.again = None;
+        let asked = self.of.entry(key.clone()).or_default();
+        let before = asked.clone();
+        match read {
+            Read::Tail(_) => asked.tail_ms = Some(now),
+            Read::Whole(count) => asked.whole = Some((now, count)),
+        }
+        before
     }
 }
 
+#[derive(Default)]
 struct Slot {
-    opened: Instant,
     /// A request that waits for its turn can still grow for a longer study, and is as urgent as the
     /// most urgent of those who wait.
     readers: Mutex<(u64, Vec<(u64, Urgency, usize)>)>,
@@ -352,15 +410,6 @@ struct Slot {
 }
 
 impl Slot {
-    fn new(page: Option<Page>) -> Self {
-        Self {
-            opened: Instant::now(),
-            readers: Mutex::default(),
-            page: Mutex::new(page),
-            reading: Mutex::default(),
-        }
-    }
-
     fn join(&self, count: usize) -> Reading<'_> {
         let mut readers = lock(&self.readers);
         readers.0 += 1;
@@ -398,30 +447,41 @@ type Key = (String, Timeframe);
 #[derive(Default)]
 pub(super) struct Windows {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
-    failures: Mutex<Failures>,
+    ledger: Mutex<Ledger>,
 }
 
 impl Windows {
-    /// The next read of a window opened before `since` asks the program. Its bars stay for one that
-    /// fails.
-    pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant, now: i64) {
+    /// A person reloads: the next read asks the program, unless the bars came after `since`. They
+    /// stay for one that fails.
+    pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
         let key = (ticker.to_owned(), length);
-        if let Some((_, slot)) = lock(&self.slots).get_mut(&key)
-            && slot.opened < since
+        if let Some((_, slot)) = lock(&self.slots).get(&key)
+            && let Some(page) = &mut *lock(&slot.page)
+            && page.came < since
         {
-            let mut page = lock(&slot.page).clone();
-            if let Some(page) = &mut page {
-                page.outdated = true;
-            }
-            *slot = Arc::new(Slot::new(page));
-            lock(&self.failures).forgive(now, Some(&key));
+            page.outdated = true;
+        }
+        if let Some(asked) = lock(&self.ledger).of.get_mut(&key)
+            && let Some(failed) = &mut asked.failed
+            && failed.came < since
+            && !is_denied(&failed.reason)
+        {
+            failed.tries = 0;
         }
     }
 
-    /// The connection is another one, or was away.
-    pub(super) fn clear(&self, now: i64) {
-        lock(&self.slots).clear();
-        lock(&self.failures).forgive(now, None);
+    /// The connection is another one, or was away. The bars stay until newer ones come.
+    pub(super) fn renew(&self) {
+        for (_, slot) in lock(&self.slots).values() {
+            if let Some(page) = &mut *lock(&slot.page) {
+                page.outdated |= !page.complete;
+            }
+        }
+        for asked in lock(&self.ledger).of.values_mut() {
+            if let Some(failed) = &mut asked.failed {
+                failed.tries = 0;
+            }
+        }
     }
 
     fn slot(&self, key: &Key) -> Arc<Slot> {
@@ -436,14 +496,14 @@ impl Windows {
         }
         let (used, slot) = slots
             .entry(key.clone())
-            .or_insert_with(|| (Instant::now(), Arc::new(Slot::new(None))));
+            .or_insert_with(|| (Instant::now(), Arc::default()));
         *used = Instant::now();
         Arc::clone(slot)
     }
 
-    /// Forgets the windows read longest ago until the rest fit in [`MAX_BARS`].
+    /// Forgets the bars read longest ago until the rest fit in [`MAX_BARS`].
     fn bound(&self, key: &Key) {
-        let mut slots = lock(&self.slots);
+        let slots = lock(&self.slots);
         let mut held: Vec<_> = slots
             .iter()
             .map(|(of, (used, slot))| {
@@ -455,7 +515,7 @@ impl Windows {
         let mut total: usize = held.iter().map(|(_, bars, _)| bars).sum();
         for (_, bars, of) in held {
             if total > MAX_BARS && of != *key {
-                slots.remove(&of);
+                *lock(&slots[&of].1.page) = None;
                 total -= bars;
             }
         }
@@ -499,19 +559,26 @@ impl Windows {
             let kept = lock(&slot.page);
             let page = kept.as_ref().filter(holds);
             let now = (source.clock)();
+            let shut = source.is_shut(now);
             if let Some(page) = page
-                && (page.is_fresh(now, source.is_shut(now), grid.bucket_start_ms(length, now))
+                && (page.is_fresh(now, shut, grid.bucket_start_ms(length, now))
                     || (page.came >= came && !page.outdated))
             {
                 return Some(Ok((cut(&page.rows), Served::default())));
             }
-            let failures = lock(&self.failures);
-            let failed = failures
-                .of
-                .get(&key)
-                .filter(|failed| failed.answers(count))?;
-            (failed.came >= came || (failed.at_ms..failed.until_ms).contains(&now))
-                .then(|| instead(page, &failed.reason))
+            let ledger = lock(&self.ledger);
+            let asked = ledger.of.get(&key)?;
+            if let Some(failed) = asked.failure(count) {
+                let settled = shut && page.is_some_and(|page| page.complete && !page.outdated);
+                let wait = failed.wait(now, settled, source);
+                if failed.came >= came || (failed.at_ms..failed.at_ms + wait).contains(&now) {
+                    return Some(instead(page, &failed.reason));
+                }
+            }
+            let read = page.and_then(|page| page.behind(grid, length, now));
+            asked
+                .is_same(read.map_or(Read::Whole(count), Read::Tail), now)
+                .then(|| page.map_or_else(|| Err(too_soon()), as_it_is))
         };
         if let Some(answer) = ready() {
             return answer;
@@ -521,37 +588,62 @@ impl Windows {
             if let Some(answer) = ready() {
                 return answer;
             }
-            let now = (source.clock)();
-            let page = lock(&slot.page).clone();
-            let held = page.as_ref().filter(holds);
-            {
-                let mut failures = lock(&self.failures);
-                if !failures.may_ask(&key, count, now, source.is_shut(now))
-                    && let Some(failed) = failures.of.get(&key)
+            let held = || lock(&slot.page).clone().filter(|page| holds(&page));
+            let taken = {
+                let mut ledger = lock(&self.ledger);
+                let failed = ledger.of.get(&key).and_then(|asked| asked.failure(count));
+                let reason = failed.map(|failed| failed.reason.clone());
+                let now = (source.clock)();
+                if let Some(reason) = &reason
+                    && !ledger.take(&key, now)
                 {
-                    return instead(held, &failed.reason);
+                    drop(ledger);
+                    return instead(held().as_ref(), reason);
                 }
-            }
+                reason.map(|_| now)
+            };
+            let give_back = |at: Option<i64>| {
+                if let Some(at) = at {
+                    lock(&self.ledger).give_back(at);
+                }
+            };
             let turn = match (source.turn)(&|| slot.urgency()) {
                 Ok(turn) => turn,
-                Err(reason) => return instead(held, &reason),
+                Err(reason) => {
+                    give_back(taken);
+                    return instead(held().as_ref(), &reason);
+                }
             };
             let asked = (source.clock)();
-            let tail = held.and_then(|page| page.behind(grid, length, asked));
-            let requested = if tail.is_some() {
-                0
-            } else {
-                // Decided only now: a longer reader may have come. A chart's bars stay as many as
-                // they were, though who asks now wants less.
-                let limit = lock(&self.failures)
-                    .of
-                    .get(&key)
-                    .map_or(MAX_STORED + 1, |failed| failed.count);
-                let as_long = page.as_ref().map_or(0, |page| page.count.min(CHART));
-                slot.wanted(limit).max(count).max(as_long)
+            let (tail, page_count) = {
+                let page = lock(&slot.page);
+                let held = page.as_ref().filter(holds);
+                (
+                    held.and_then(|page| page.behind(grid, length, asked)),
+                    page.as_ref().map_or(0, |page| page.count),
+                )
             };
-            let answer = (source.read)(tail.map_or(Read::Whole(requested), Read::Tail), turn);
-            let rows = match answer {
+            let (read, before) = {
+                let mut ledger = lock(&self.ledger);
+                let read = tail.map_or_else(
+                    || {
+                        // Decided only now: a longer reader may have come. A chart's bars stay as
+                        // many as they were, though who asks now wants less.
+                        let failed = ledger.of.get(&key).and_then(|asked| asked.failed.as_ref());
+                        let limit = failed
+                            .filter(|failed| failed.from > 0)
+                            .map_or(MOST + 1, |failed| failed.from);
+                        Read::Whole(slot.wanted(limit).max(count).max(page_count.min(CHART)))
+                    },
+                    Read::Tail,
+                );
+                if let Some(at) = taken {
+                    ledger.give_back(at);
+                    ledger.again.push_back(asked);
+                }
+                (read, ledger.sent(&key, read, asked))
+            };
+            let rows = match (source.read)(read, turn) {
                 Ok(rows) => rows,
                 Err(reason) => {
                     // Not sent: the program is away, which the link tells.
@@ -559,6 +651,11 @@ impl Windows {
                         reason,
                         Error::ConnectionLost | Error::TimedOut | Error::Refused { .. }
                     ) {
+                        give_back(taken.map(|_| asked));
+                        // The failure may have been forgiven meanwhile.
+                        if let Some(now) = lock(&self.ledger).of.get_mut(&key) {
+                            (now.tail_ms, now.whole) = (before.tail_ms, before.whole);
+                        }
                         return Err(reason);
                     }
                     let no_data =
@@ -571,11 +668,16 @@ impl Windows {
                     {
                         page.outdated = true;
                     }
-                    let now = (source.clock)();
-                    let shut = source.is_shut(now);
-                    lock(&self.failures).failed(&key, requested, &reason, now, shut);
+                    let mut ledger = lock(&self.ledger);
+                    let asked = ledger.of.entry(key.clone()).or_default();
+                    asked.failed(read, page_count, &reason, source);
                     // A longer read that failed for its length says nothing to who wants less.
                     continue;
+                }
+            };
+            let answered = |count| {
+                if let Some(asked) = lock(&self.ledger).of.get_mut(&key) {
+                    asked.answered(count);
                 }
             };
             if tail.is_some() {
@@ -586,24 +688,25 @@ impl Windows {
                 if !page.join(&rows, grid) {
                     // Another contract, or a correction. The next read takes the whole window.
                     page.outdated = true;
-                    lock(&self.failures).answered(&key, page.count);
+                    answered(page.count);
                     return as_it_is(page);
                 }
                 page.arrived(asked, length, grid, source);
-                lock(&self.failures).answered(&key, page.count);
+                answered(page.count);
                 return Ok((cut(&page.rows), Served::default()));
             }
-            lock(&self.failures).answered(&key, requested);
+            let Read::Whole(requested) = read else {
+                unreachable!("a short read returned above")
+            };
+            answered(requested);
             let open = |bar: &Bar| bar.stamp.open_ms(grid);
             if rows.iter().all(|bar| open(bar).is_some())
                 && rows.windows(2).all(|pair| open(&pair[0]) < open(&pair[1]))
             {
-                // Of a window too long to keep, its newest bars: they may have been restated.
-                let over = rows.len().saturating_sub(MAX_STORED);
-                let count = if over > 0 { MAX_STORED } else { requested };
-                let page = Page::new(rows[over..].to_vec(), count, asked, length, grid, source);
-                *lock(&slot.page) = Some(page);
+                let answer = cut(&rows);
+                *lock(&slot.page) = Some(Page::new(rows, requested, asked, length, grid, source));
                 self.bound(&key);
+                return Ok((answer, Served::default()));
             }
             return Ok((cut(&rows), Served::default()));
         }

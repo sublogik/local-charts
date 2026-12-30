@@ -938,7 +938,7 @@ fn blank_end_history(
         // newest tick just crossed an interval or the DST boundary.
         lag.div_ceil(interval as u64).saturating_add(1)
     };
-    if skipped >= 50_000 {
+    if skipped >= continuous::MOST as u64 {
         return Ok(Vec::new());
     }
     // Every query for this feed and interval has the same wire end.
@@ -949,7 +949,7 @@ fn blank_end_history(
             .count
             .max(1)
             .saturating_add(skipped as usize)
-            .min(50_000),
+            .min(continuous::MOST),
         before_ms: None,
         ..*request
     };

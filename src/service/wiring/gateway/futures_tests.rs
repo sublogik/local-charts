@@ -98,7 +98,7 @@ fn short_refreshes_leave_the_same_bars_as_a_whole_read() {
         assert!(told(&gateway, &newest(length)).1.is_some());
         same(length);
         fake.options().restated = 1.0;
-        gateway.continuous.clear(now());
+        gateway.continuous.renew();
     }
 }
 
@@ -454,35 +454,50 @@ fn storm(
     [worst.unwrap(), count() - before]
 }
 
+/// Runs [`storm`] over the hours of each case and checks what it sent.
+fn storms(cases: &[(i64, i64, bool)]) {
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    for &(from, hours, held) in cases {
+        let [worst, all] = storm(&NOW, || NOW.load(Ordering::SeqCst), from, hours, held);
+        eprintln!("STORM {hours} h, bars held {held}: worst ten minutes {worst}, all {all}");
+        // The refresh or first load of each that fails first, and thirty that follow a failure.
+        assert!(worst <= 60, "{worst}");
+        assert!(all as i64 <= 30 + hours * 180, "{all} in {hours} hours");
+    }
+}
+
 #[test]
 fn thirty_charts_that_all_fail_stay_far_below_the_pace() {
-    static NOW: AtomicI64 = AtomicI64::new(0);
-    let now = || NOW.load(Ordering::SeqCst);
+    storms(&[(MIDSESSION, 1, true)]);
+}
+
+#[test]
+#[ignore = "minutes: a night, a weekend and Christmas"]
+fn thirty_charts_that_all_fail_for_days() {
     /// Thursday 2026-12-24 12:00 in New York: the market closes early, and is shut the next day.
     const HOLIDAY: i64 = BREAK + 8 * 24 * HOUR - 5 * HOUR;
-    for (from, hours, held) in [
-        // A night, a weekend from Friday 16:00, and Christmas.
+    storms(&[
         (BREAK - HOUR, 14, true),
         (BREAK + 2 * 24 * HOUR - HOUR, 50, true),
         (HOLIDAY, 36, true),
         (HOLIDAY, 6, false),
-    ] {
-        let [worst, all] = storm(&NOW, now, from, hours, held);
-        eprintln!("STORM {hours} h, bars held {held}: worst ten minutes {worst}, all {all}");
-        assert!(worst <= 40, "{worst}");
-        assert!(all as i64 <= 40 + hours * 14, "{all} in {hours} hours");
-    }
+    ]);
 }
 
 #[test]
 fn a_request_that_failed_waits_longer_each_time_and_is_one_each_time() {
     static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
-    for (from, waits) in [
-        (MIDSESSION, vec![0, 15, 45, 105, 405, 705, 1_005]),
-        // An hour into the weekend.
-        (BREAK + 2 * 24 * HOUR + HOUR, vec![0, 15, 45, 105, 1_005]),
+    const NO_DATA: &str = "HMDS query returned no data";
+    const DENIED: &str = "No market data permissions for CME";
+    /// An hour into the weekend.
+    const SHUT: i64 = BREAK + 2 * 24 * HOUR + HOUR;
+    for (from, words, waits) in [
+        (MIDSESSION, NO_DATA, vec![0, 15, 45, 105, 405, 705, 1_005]),
+        (MIDSESSION, DENIED, vec![0, 300, 600, 900]),
+        (SHUT, NO_DATA, vec![0, 900]),
+        (SHUT, DENIED, vec![0, 900]),
     ] {
-        for words in ["HMDS query returned no data", "No market data permissions"] {
+        {
             let fake = program();
             let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
             let go = |at: i64| {
@@ -528,4 +543,69 @@ fn bars_that_are_complete_are_not_stale_when_a_shut_market_does_not_answer() {
     assert_eq!(told(&gateway, &ask), (Ok(held), None));
     NOW.store(BREAK + HOUR + 20_000, Ordering::SeqCst);
     assert!(told(&gateway, &ask).1.is_some(), "it has opened");
+}
+
+#[test]
+fn a_failure_in_the_break_or_without_a_link_delays_nothing_after_it() {
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    let fake = program();
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let ask = newest(Timeframe::MINUTE_5);
+    let go = |at: i64| {
+        NOW.store(at, Ordering::SeqCst);
+        fake.set_now(at / 1_000);
+    };
+    // Read while the market still trades, so that the bars held are not complete.
+    go(BREAK - 60_000);
+    gateway.bars(&ask).unwrap();
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    for step in 0..715 {
+        go(BREAK + 20_000 + step * 5_000);
+        gateway.bars(&ask).unwrap();
+    }
+    fake.options().refuse_history = None;
+    let current = |from: i64| {
+        (0..).map(|n| n * 1_000).find(|ms| {
+            go(from + ms);
+            told(&gateway, &ask).1.is_none()
+        })
+    };
+    assert!(current(BREAK + HOUR).unwrap() <= 15_000);
+    // Failures while the market is open, until it waits five minutes, and then the link is back.
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    let from = BREAK + 2 * HOUR;
+    for step in 0..60 {
+        go(from + step * 5_000);
+        gateway.bars(&ask).unwrap();
+    }
+    fake.options().refuse_history = None;
+    gateway.continuous.renew();
+    assert!(current(from + 300_000).unwrap() <= 15_000);
+}
+
+#[test]
+fn what_the_longest_charts_ask_for_is_held_and_refreshed_with_short_reads() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    // 500 candles of 12 hours, of a month and of a year.
+    for (length, count) in [
+        (Timeframe::MINUTE_30, 12_024),
+        (Timeframe::DAY_1, 15_531),
+        (Timeframe::DAY_1, 50_000),
+    ] {
+        let ask = BarsRequest {
+            count,
+            ..newest(length)
+        };
+        let before = windows(&fake).len();
+        for _ in 0..24 {
+            NOW.fetch_add(5_000, Ordering::SeqCst);
+            fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
+            gateway.bars(&ask).unwrap();
+        }
+        let sent = windows(&fake).split_off(before);
+        assert!((3..=6).contains(&sent.len()), "{sent:?}");
+        assert!(!sent[1..].contains(&sent[0]), "{sent:?}");
+    }
 }

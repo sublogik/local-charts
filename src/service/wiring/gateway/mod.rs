@@ -141,7 +141,7 @@ impl TwsGateway {
 
     fn forget_pages(&self) {
         self.daily.clear();
-        self.continuous.clear((self.patience.now_ms)());
+        self.continuous.renew();
     }
 
     fn stop_live(&self) {

@@ -216,7 +216,6 @@ impl TwsGateway {
             live.stop();
         }
         self.daily.expire(&ticker, length, since);
-        let now = (self.patience.now_ms)();
-        self.continuous.expire(&ticker, length, since, now);
+        self.continuous.expire(&ticker, length, since);
     }
 }
