@@ -283,9 +283,9 @@ fn an_unlisted_market_stops_retrying_and_wakes_the_viewer() {
         sessions_calls: AtomicUsize::new(0),
     };
     let record = Mutex::new(DepthRecord::new(venue.book_sync()));
-    // Run on a thread with a short timeout so a broken retry loop fails instead of hanging.
-    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = Arc::clone(&done);
+    // Wait for the worker to return instead of assuming when the scheduler will run it.
+    // A worker that entered the retry delay must still fail before a second attempt.
+    let (done, finished) = std::sync::mpsc::channel();
     let handle = std::thread::spawn(move || {
         Follower {
             worker: &worker,
@@ -294,18 +294,16 @@ fn an_unlisted_market_stops_retrying_and_wakes_the_viewer() {
             record: &record,
         }
         .run();
-        flag.store(true, Ordering::Release);
+        done.send(()).unwrap();
         (
             venue.calls.load(Ordering::Acquire),
             venue.sessions_calls.load(Ordering::Acquire),
             lock(&record).snapshot(view(), now_ms()).link,
         )
     });
-    std::thread::sleep(Duration::from_millis(50));
-    assert!(
-        done.load(Ordering::Acquire),
-        "unlisted market kept retrying tick_size"
-    );
+    finished
+        .recv_timeout(RETRY_AFTER / 2)
+        .expect("unlisted market kept retrying tick_size");
     let (calls, sessions_calls, link) = handle.join().unwrap();
     assert_eq!(calls, 1);
     assert_eq!(
