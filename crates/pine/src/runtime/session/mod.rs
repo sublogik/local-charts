@@ -472,6 +472,8 @@ impl Session {
         self.series_bars = Default::default();
         self.missed_history.clear();
         self.openings.clear();
+        self.library_constants.clear();
+        self.constants_in_progress.clear();
         // A rebuild is a new run: what the provider could not give is asked for again, what it
         // gave is kept.
         self.security_series

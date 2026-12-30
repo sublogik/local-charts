@@ -160,8 +160,10 @@ pub struct LibraryLinkage {
     pub aliases: FastMap<String, FastMap<String, String>>,
     /// Library path -> the names it exports.
     pub exports: FastMap<String, HashSet<String>>,
-    /// Library path -> its top-level constants (evaluated on first use).
-    pub constants: FastMap<String, FastMap<String, Expression>>,
+    /// Library path -> its top-level declarations (evaluated on first use; `var`/`varip` live in
+    /// `RuntimeState::variables` under a scoped internal key).
+    pub constants:
+        FastMap<String, FastMap<String, (crate::syntax::ast::DeclarationMode, Expression)>>,
     pub functions: FastMap<String, RuntimeFunction>,
     pub methods: FastMap<String, Vec<RuntimeFunction>>,
     /// Functions declared more than once with different parameter types, by registry key.
@@ -237,15 +239,12 @@ impl LibraryLinkage {
                     self.enums.insert(format!("{key}::{name}"), members.clone());
                 }
                 Statement::Declaration {
-                    name,
-                    mode: crate::syntax::ast::DeclarationMode::Ordinary,
-                    value,
-                    ..
+                    name, mode, value, ..
                 } => {
                     self.constants
                         .entry(key.to_owned())
                         .or_default()
-                        .insert(name.clone(), value.clone());
+                        .insert(name.clone(), (*mode, value.clone()));
                 }
                 Statement::Function {
                     name,

@@ -156,9 +156,10 @@ impl Session {
         Ok(Some(RuntimeValue::String(format!("{key}.{member}"))))
     }
 
-    /// Evaluates a library constant, caching the value. One that holds a reference, in a tuple too,
-    /// is never cached: the handle belongs to the state that was running, which would not know the
-    /// session still has it.
+    /// Evaluates a library top-level declaration. Only purely literal ordinary declarations are
+    /// cached at session scope; series expressions evaluate per call in library scope so they see
+    /// the active bar and request context, and `var`/`varip` declarations live in `working.variables`
+    /// (plus `intrabar` for `varip`) so they rewind and GC with the run.
     fn library_constant(
         &mut self,
         name: &str,
@@ -166,7 +167,10 @@ impl Session {
         range: SourceRange,
         context: &mut RuntimeContext,
     ) -> Result<Option<RuntimeValue>, Diagnostic> {
-        let Some(expression) = self
+        use crate::runtime::session::INTERNAL_PREFIX;
+        use crate::syntax::ast::DeclarationMode;
+
+        let Some((mode, expression)) = self
             .linkage
             .constants
             .get(path)
@@ -176,7 +180,15 @@ impl Session {
             return Ok(None);
         };
         let key = format!("{path}{SEPARATOR}{name}");
-        if let Some(cached) = self.library_constants.get(&key) {
+        let is_stateful = matches!(mode, DeclarationMode::Variable | DeclarationMode::Intrabar);
+        let state_key = is_stateful.then(|| format!("{INTERNAL_PREFIX}lib:{key}"));
+        if let Some(state_key) = &state_key
+            && let Some(stored) = self.working.variables.get(state_key)
+        {
+            return Ok(Some(stored.clone()));
+        }
+        let cacheable = !is_stateful && is_static_literal(&expression);
+        if cacheable && let Some(cached) = self.library_constants.get(&key) {
             return Ok(Some(cached.clone()));
         }
         if !self.constants_in_progress.insert(key.clone()) {
@@ -193,10 +205,18 @@ impl Session {
         let value = self.eval(&expression, &mut inner);
         self.constants_in_progress.remove(&key);
         let value = value?;
-        if value.holds_reference() {
+        if let Some(state_key) = state_key {
+            self.working
+                .variables
+                .insert(state_key.clone(), value.clone());
+            if mode == DeclarationMode::Intrabar {
+                self.intrabar.insert(state_key, value.clone());
+            }
             return Ok(Some(value));
         }
-        self.library_constants.insert(key, value.clone());
+        if cacheable && !value.holds_reference() {
+            self.library_constants.insert(key, value.clone());
+        }
         Ok(Some(value))
     }
 
@@ -223,6 +243,17 @@ impl Session {
                 range,
             ))
         }
+    }
+}
+
+fn is_static_literal(expression: &crate::syntax::ast::Expression) -> bool {
+    use crate::syntax::ast::Expression;
+    match expression {
+        Expression::Literal(..) => true,
+        Expression::Unary { operand, .. } => is_static_literal(operand),
+        Expression::Binary { lhs, rhs, .. } => is_static_literal(lhs) && is_static_literal(rhs),
+        Expression::Tuple(items, _) => items.iter().all(is_static_literal),
+        _ => false,
     }
 }
 
@@ -285,5 +316,82 @@ mod tests {
             &NoLibraries,
         );
         assert!(program.diagnostics.iter().any(|d| d.code == "PINE3040"));
+    }
+
+    #[test]
+    fn library_declarations_track_bars_requests_resets_and_var() {
+        use crate::runtime::support::{SecurityDataProvider, SecurityKey};
+        use local_charts_market_core::Kline;
+
+        struct DailyProvider(Vec<Kline>);
+        impl SecurityDataProvider for DailyProvider {
+            fn candles(&self, key: &SecurityKey) -> Option<Vec<Kline>> {
+                (key.interval == 86_400.0).then(|| self.0.clone())
+            }
+        }
+
+        let bar = |open_time: i64, close_time: i64, close: f64| Kline {
+            open_time,
+            close_time,
+            open: close,
+            high: close,
+            low: close,
+            close,
+            volume: 1.0,
+        };
+        let mut libraries = HashMap::new();
+        libraries.insert(
+            "user/my_lib/1".to_owned(),
+            "//@version=6\nlibrary(\"my_lib\")\n\
+             cur_close = close\n\
+             cur_tf = timeframe.period\n\
+             var int counter = 0\n\
+             export get_close() => cur_close\n\
+             export get_tf() => cur_tf\n\
+             export get_counter() => counter\n"
+                .to_owned(),
+        );
+        let program = compiler::compile(
+            "//@version=6\nindicator(\"T\")\nimport user/my_lib/1 as m\n\
+             plot(m.get_close())\n\
+             plot(m.get_counter())\n\
+             plot(m.get_tf() == \"60\" ? 1.0 : 0.0)\n\
+             plot(request.security(syminfo.tickerid, \"D\", m.get_tf() == \"1D\" ? 1.0 : 0.0, lookahead = barmerge.lookahead_on))\n",
+            Limits::default(),
+            &MapResolver(libraries),
+        );
+        assert!(program.is_valid(), "{:?}", program.diagnostics);
+
+        let hour = 3_600_000;
+        let chart = [
+            bar(0, hour - 1, 10.0),
+            bar(hour, 2 * hour - 1, 20.0),
+            bar(2 * hour, 3 * hour - 1, 30.0),
+        ];
+        let daily = vec![bar(0, 86_400_000 - 1, 100.0)];
+        let mut session = Session::new(
+            program,
+            HashMap::new(),
+            Limits::default(),
+            None,
+            SymbolInfo::default(),
+            Some(Box::new(DailyProvider(daily))),
+            None,
+        );
+        session
+            .load_history(&chart, None, None)
+            .expect("library var and series declarations run");
+        let out = session.output();
+        assert_eq!(out.plots[0].values, [Some(10.0), Some(20.0), Some(30.0)]);
+        assert_eq!(out.plots[1].values, [Some(0.0), Some(0.0), Some(0.0)]);
+        assert_eq!(out.plots[2].values, [Some(1.0), Some(1.0), Some(1.0)]);
+        assert_eq!(out.plots[3].values, [Some(1.0), Some(1.0), Some(1.0)]);
+
+        session.reset(None);
+        let next = [bar(0, hour - 1, 99.0), bar(hour, 2 * hour - 1, 88.0)];
+        session
+            .load_history(&next, None, None)
+            .expect("reset clears library cache");
+        assert_eq!(session.output().plots[0].values, [Some(99.0), Some(88.0)]);
     }
 }
