@@ -6,8 +6,7 @@
 //! where the chart's oldest bar begins.
 
 use super::pacing::{Ask, Slot, kept_limit, open_limit};
-use super::{Kind, Request, TwsGateway, daily, wire_error};
-use crate::service::served::Served;
+use super::{Kind, Request, TwsGateway, continuous, daily, wire_error};
 use crate::service::work_queue::{self, Urgency};
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::TradingHours;
@@ -42,9 +41,8 @@ const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// The same of a page of days that ends at a date: decades of them took a real Gateway 17 seconds
 /// (measured 2026-12-29), where the same days up to now took one.
 const FIRST_DATED_DAYS_WITHIN: Duration = Duration::from_secs(45);
-/// The same of a continuous future's whole window. It cannot be asked for in pages, and giving up
-/// sooner would ask for all of it again.
-const FIRST_WINDOW_WITHIN: Duration = FIRST_DATED_DAYS_WITHIN;
+/// The same of a continuous future's bars, whose whole window cannot be asked for in pages.
+const FIRST_CONTINUOUS_WITHIN: Duration = FIRST_DATED_DAYS_WITHIN;
 /// The same on the overnight venue. It answers a few requests at a time, so the last of eight
 /// charts waits for the others; giving up sooner loses its place and asks for everything again.
 const FIRST_NIGHT_WITHIN: Duration = Duration::from_secs(45);
@@ -54,11 +52,6 @@ const KEPT_IDLE: Duration = Duration::from_secs(45);
 /// program updates one every five seconds, traded or not; without real-time permission it sends
 /// the first bars and then nothing, not even an error.
 const QUIET: Duration = Duration::from_secs(60);
-/// How long after a request failed the next one like it goes out, at the least
-/// ([`Refusal::pause`]).
-const RETRY: Duration = Duration::from_secs(5);
-/// How long after the overnight venue shut its last bars are still worth calling missing.
-const NIGHT_IS_OVER: i64 = 5 * 60_000;
 /// Sessions in a year, at the least. A year holds about nine holidays, so counting five days of
 /// every seven comes short of a long page, which reads as the start of the history.
 const YEAR_OF_SESSIONS: usize = 250;
@@ -72,8 +65,6 @@ const OTHER_SERIES: i32 = 10_299;
 #[derive(Clone, Copy)]
 pub(super) struct Patience {
     pub(super) quiet: Duration,
-    /// See [`RETRY`].
-    pub(super) retry: Duration,
     pub(super) idle: Duration,
     /// How long a price may take to arrive.
     pub(super) price: Duration,
@@ -84,7 +75,6 @@ impl Default for Patience {
     fn default() -> Self {
         Self {
             quiet: QUIET,
-            retry: RETRY,
             idle: KEPT_IDLE,
             price: super::lookup::PRICE_WITHIN,
             now_ms: super::lookup::now_ms,
@@ -94,80 +84,10 @@ impl Default for Patience {
 
 impl Patience {
     fn lost(self, ticker: &str, heard: Instant, feed: BarFeed) -> bool {
-        let silent = heard.elapsed();
-        if silent < self.quiet {
+        if heard.elapsed() < self.quiet {
             return false;
         }
-        // Silent since well before a close, it also owes the last bar of that session. One that
-        // spoke just before has told it: a stream speaks every five seconds.
-        let now = (self.now_ms)();
-        let owed = (silent - self.quiet / 4).as_millis() as i64;
-        is_trading_now(ticker, feed, now) || is_trading_now(ticker, feed, now - owed)
-    }
-
-    /// How long after the last of `tries` failures a kept request is made again.
-    fn pause(self, reason: &Error, tries: u32, feed: BarFeed, matters: bool) -> Duration {
-        match feed {
-            // It can take [`FIRST_NIGHT_WITHIN`] to fail, and the day's bars wait for it.
-            BarFeed::Overnight if matters => self.quiet,
-            BarFeed::Overnight => self.quiet * 10,
-            _ => self.retry * Refusal::of(reason).pause(tries),
-        }
-    }
-
-    /// Whether bars that `feed` failed to give now are missing from what the chart shows as new.
-    /// By day the overnight venue says nothing of the newest bars.
-    fn matters(self, ticker: &str, feed: BarFeed) -> bool {
-        let now = (self.now_ms)();
-        feed != BarFeed::Overnight
-            || is_trading_now(ticker, feed, now)
-            || is_trading_now(ticker, feed, now - NIGHT_IS_OVER)
-    }
-}
-
-/// What a failure means for bars that are held and were to be refreshed.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Refusal {
-    /// The link or the pace: nothing is wrong with the request.
-    Passing,
-    /// No answer, or none with bars in it. The bars stay, marked stale.
-    Unanswered,
-    /// Interactive Brokers says why, and the person may have to act on it. It is shown.
-    Said,
-    /// The program itself is away, which the link tells.
-    Away,
-}
-
-impl Refusal {
-    pub(super) fn of(reason: &Error) -> Self {
-        use local_charts_market::error::ErrorKind;
-        match reason {
-            Error::ConnectionLost => Self::Passing,
-            Error::TimedOut => Self::Unanswered,
-            Error::Refused { .. } => match local_charts_market::ibkr_error(reason.clone()).kind {
-                ErrorKind::RateLimited => Self::Passing,
-                ErrorKind::NoData => Self::Unanswered,
-                _ => Self::Said,
-            },
-            _ => Self::Away,
-        }
-    }
-
-    /// Whether the bars there are answer in its place.
-    pub(super) fn keeps_the_bars(self) -> bool {
-        matches!(self, Self::Passing | Self::Unanswered)
-    }
-
-    /// How many [`RETRY`]s to wait after `tries` failures in a row. The same request more than once
-    /// in 15 seconds counts against the pace, and one that is refused for a reason is not sooner
-    /// granted for being repeated.
-    pub(super) fn pause(self, tries: u32) -> u32 {
-        let longest = match self {
-            Self::Passing | Self::Away => 1,
-            Self::Unanswered => 3,
-            Self::Said => 12,
-        };
-        [1, 3, 6, 12][tries.clamp(1, 4) as usize - 1].min(longest)
+        is_trading_now(ticker, feed, (self.now_ms)())
     }
 }
 
@@ -233,24 +153,11 @@ pub(super) struct Live {
     touched: std::sync::Mutex<Instant>,
     /// When the program last sent a bar.
     heard: std::sync::Mutex<Instant>,
-    /// The program would not answer again after a silence.
-    missed: std::sync::Mutex<Option<Missed>>,
     stopped: AtomicBool,
     /// Shared subscription handle so `stop()` sends the TWS cancel frame and wakes `next_timeout`
     /// immediately without polling at a short interval.
     cancel:
         std::sync::Mutex<Option<Arc<ibapi::client::blocking::Subscription<HistoricalDataFrame>>>>,
-}
-
-/// Requests in a row that failed to replace a silent one.
-#[derive(Clone)]
-struct Missed {
-    /// When the bars were last known to be current.
-    since: Instant,
-    /// `None` once the link was restored: due at once.
-    failed: Option<Instant>,
-    tries: u32,
-    reason: Error,
 }
 
 impl Live {
@@ -272,27 +179,6 @@ impl Live {
         *touched = touched.checked_sub(by).unwrap();
     }
 
-    /// Notes that the request to replace this one failed.
-    fn miss(&self, reason: &Error) {
-        let mut missed = lock(&self.missed);
-        let before = missed.take();
-        *missed = Some(Missed {
-            since: before
-                .as_ref()
-                .map_or_else(|| *lock(&self.heard), |missed| missed.since),
-            failed: Some(Instant::now()),
-            tries: before.map_or(0, |missed| missed.tries) + 1,
-            reason: reason.clone(),
-        });
-    }
-
-    /// Lets a request that failed go out again at once: the link is back.
-    pub(super) fn retry_now(&self) {
-        if let Some(missed) = &mut *lock(&self.missed) {
-            missed.failed = None;
-        }
-    }
-
     fn usable_for(&self, count: usize) -> bool {
         !self.stopped.load(Ordering::Acquire) && self.held >= count
     }
@@ -305,7 +191,6 @@ impl Live {
 
     fn put(&self, bar: Bar) {
         *lock(&self.heard) = Instant::now();
-        *lock(&self.missed) = None;
         // EARLY keeps trading on the weekend. Filter before counting back from the
         // newest bar or Saturday can evict the whole of Friday from a short tail.
         // Non-US-equity listings (Globex futures, forex, 24/7 crypto) manage their own sessions.
@@ -764,49 +649,25 @@ fn newest(
         return ask(gateway, request, size, contract, live_key);
     };
     live.touch();
-    let patience = gateway.patience;
-    let matters = patience.matters(request.ticker, request.feed);
-    let missed = lock(&live.missed).clone();
-    let due = match &missed {
-        // Asked again whether or not the market is open: it may have closed on what is missing.
-        Some(missed) => {
-            let pause = patience.pause(&missed.reason, missed.tries, request.feed, matters);
-            missed.failed.is_none_or(|failed| failed.elapsed() >= pause)
-        }
-        None => patience.lost(request.ticker, *lock(&live.heard), request.feed),
-    };
-    if due {
-        match ask(gateway, request, size, contract, live_key) {
-            Err(reason)
-                if live.usable_for(request.count) && Refusal::of(&reason) != Refusal::Away =>
-            {
-                live.miss(&reason);
-            }
-            answer => return answer,
-        }
-    }
-    // What the last request failed for is told until one succeeds. The bars there are answer for a
-    // failure that says nothing of its own.
-    let missed = lock(&live.missed).clone().filter(|_| matters);
-    if let Some(missed) = &missed
-        && !Refusal::of(&missed.reason).keeps_the_bars()
+    if !gateway
+        .patience
+        .lost(request.ticker, *lock(&live.heard), request.feed)
     {
-        return Err(missed.reason.clone());
+        gateway.meter.reused();
+        return Ok(live.newest(request.count));
     }
-    gateway.meter.reused();
-    tell(
-        request,
-        missed.map_or_else(Served::default, |missed| Served {
-            age: missed.since.elapsed(),
-            stale: true,
-        }),
-    );
-    Ok(live.newest(request.count))
-}
-
-/// Tells how the newest bars given to `request` stand.
-fn tell(request: &BarsRequest<'_>, served: Served) {
-    crate::service::served::tell((request.ticker, request.length, request.feed), served);
+    match ask(gateway, request, size, contract, live_key) {
+        // A program that will not answer just now leaves the chart the bars it has, and is asked
+        // again after as long a silence.
+        Err(Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost)
+            if live.usable_for(request.count) =>
+        {
+            *lock(&live.heard) = Instant::now();
+            gateway.meter.reused();
+            Ok(live.newest(request.count))
+        }
+        answer => answer,
+    }
 }
 
 /// Sends a new kept request and answers with its first bars. The request it replaces, if any,
@@ -837,7 +698,7 @@ fn ask(
                 .subscribe_with_updates()
                 .map(|stream| (stream, client.clone(), owner_stamp))
         })?;
-    let first = first_bars(gateway, request, &subscription, None)?;
+    let first = first_bars(gateway, request, &subscription)?;
     let live = Arc::new(Live {
         opened,
         owner_stamp,
@@ -848,7 +709,6 @@ fn ask(
             .is_none(),
         touched: std::sync::Mutex::new(Instant::now()),
         heard: std::sync::Mutex::new(Instant::now()),
-        missed: std::sync::Mutex::default(),
         stopped: AtomicBool::new(false),
         cancel: std::sync::Mutex::new(None),
     });
@@ -856,7 +716,6 @@ fn ask(
         live.put(bar);
     }
     let answer = live.newest(request.count);
-    tell(request, Served::default());
     keep(
         gateway,
         &owner,
@@ -868,20 +727,18 @@ fn ask(
     Ok(answer)
 }
 
-/// Waits for the bars that answer `request`, on the overnight venue longer than elsewhere, or as
-/// long as `within` says.
+/// Waits for the bars that answer `request`, on the overnight venue longer than elsewhere.
 fn first_bars(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     subscription: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
-    within: Option<Duration>,
 ) -> Result<Vec<ibapi::market_data::historical::Bar>, Error> {
     let address = gateway.address();
     let asked = Instant::now();
-    let patience = if let Some(within) = within {
-        within
-    } else if request.feed == BarFeed::Overnight {
+    let patience = if request.feed == BarFeed::Overnight {
         FIRST_NIGHT_WITHIN
+    } else if local_charts_market_core::DataSource::Ibkr.is_continuous_future(request.ticker) {
+        FIRST_CONTINUOUS_WITHIN
     } else if request.length == Timeframe::DAY_1
         && request
             .before_ms
@@ -1103,7 +960,8 @@ fn blank_end_history(
         (what_to_show(request.ticker), TradingHours::Extended)
     };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
-    let read = |duration, within| {
+    let wait = |urgency: &dyn Fn() -> Urgency| turn(gateway, request, Kind::History, urgency);
+    let read = |duration| {
         let (page, _guard) = gateway.dispatch(Kind::History, |client| {
             client
                 .historical_data(contract, size)
@@ -1112,40 +970,45 @@ fn blank_end_history(
                 .trading_hours(hours)
                 .subscribe()
         })?;
-        whole_page(gateway, request, &page, within)
+        whole_page(gateway, request, &page)
     };
-    let continuous = contract.security_type == Some(SecurityType::ContinuousFuture);
-    // Kept current with short reads of its newest bars, as no stream is to be had of it.
-    // The hours are known of the exchanges on CME's clock and Cboe's. Others are taken for open.
-    let timed = local_charts_market_core::market::ibkr_listing::parse(request.ticker).is_some_and(
-        |listing| matches!(listing.exchange, "CME" | "CBOT" | "COMEX" | "NYMEX" | "CFE"),
-    );
-    let trades = |at| !timed || is_trading_now(request.ticker, request.feed, at);
-    let tail = |count, _slot| read(tail_duration(request.length, count, request.feed), None);
-    let renewal = daily::Renewal {
-        trades: &trades,
-        tail: &tail,
+    let whole = |count| duration_for(request.ticker, request.length, count, request.feed);
+    let mut bars = if contract.security_type == Some(SecurityType::ContinuousFuture) {
+        // The hours are known of the exchanges on CME's clock and Cboe's. Others are taken for open.
+        let timed = local_charts_market_core::market::ibkr_listing::parse(request.ticker)
+            .is_some_and(|listing| {
+                matches!(listing.exchange, "CME" | "CBOT" | "COMEX" | "NYMEX" | "CFE")
+            });
+        let source = continuous::Source {
+            clock: gateway.patience.now_ms,
+            trades: &|at| !timed || is_trading_now(request.ticker, request.feed, at),
+            covers: &|rows| rows.partition_point(visible) >= request.count,
+            turn: &wait,
+            read: &|wanted, _slot| match wanted {
+                continuous::Read::Tail(count) => {
+                    read(tail_duration(request.length, count, request.feed))
+                }
+                continuous::Read::Whole(count) => read(whole(count)),
+            },
+        };
+        let (bars, served) = gateway.continuous.load(&window, &source)?;
+        // How the newest bars stand says nothing of a time in the past that they reach.
+        if lag == 0 || served.age.as_millis() as i64 > lag as i64 {
+            crate::service::served::tell((request.ticker, request.length), served);
+        }
+        bars
+    } else {
+        gateway.daily.load(
+            &window,
+            now,
+            wait,
+            |rows, whole| {
+                let before = rows.partition_point(visible);
+                before >= request.count || (whole && before > 0)
+            },
+            |count, _slot| read(whole(count)),
+        )?
     };
-    let (mut bars, served) = gateway.daily.load_renewed(
-        &window,
-        now,
-        continuous.then_some(&renewal),
-        |urgency| turn(gateway, request, Kind::History, urgency),
-        |rows, whole| {
-            let before = rows.partition_point(visible);
-            before >= request.count || (whole && before > 0)
-        },
-        |count, _slot| {
-            read(
-                duration_for(request.ticker, request.length, count, request.feed),
-                continuous.then_some(FIRST_WINDOW_WITHIN),
-            )
-        },
-    )?;
-    // A page of the past says nothing of the newest bars.
-    if lag == 0 {
-        tell(request, served);
-    }
     // Rows are ordered by the port. Remove only the right edge that has
     // not closed at the replay date, avoiding a calendar pass over history.
     let len = bars.partition_point(visible);
@@ -1192,7 +1055,7 @@ fn older(
             page.ending(end).subscribe()
         }
     })?;
-    whole_page(gateway, request, &page, None)
+    whole_page(gateway, request, &page)
 }
 
 /// The bars of a dated page. The client's own download would send the request again by itself after
@@ -1201,9 +1064,8 @@ fn whole_page(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     page: &ibapi::client::blocking::Subscription<HistoricalDataFrame>,
-    within: Option<Duration>,
 ) -> Result<Vec<Bar>, Error> {
-    let bars = first_bars(gateway, request, page, within)?;
+    let bars = first_bars(gateway, request, page)?;
     // Its last frame, without which leaving would cancel a finished request.
     let _ = page.next_timeout(Duration::from_secs(2));
     Ok(bars.iter().filter_map(bar).collect())

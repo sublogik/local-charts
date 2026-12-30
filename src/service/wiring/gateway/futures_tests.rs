@@ -94,9 +94,11 @@ fn short_refreshes_leave_the_same_bars_as_a_whole_read() {
         // A roll that restates the series replaces all of it.
         go(BREAK + 3 * HOUR);
         fake.options().restated = 1.01;
+        // The read that finds it leaves the old ones, and says so.
+        assert!(told(&gateway, &newest(length)).1.is_some());
         same(length);
         fake.options().restated = 1.0;
-        gateway.daily.clear();
+        gateway.continuous.clear(now());
     }
 }
 
@@ -136,7 +138,7 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
         "Trading TWS session is connected from a different IP address",
     ] {
         fake.options().refuse_history = Some((162, words));
-        NOW.fetch_add(60_000, Ordering::SeqCst);
+        NOW.fetch_add(300_000, Ordering::SeqCst);
         let before = windows(&fake).len();
         for _ in 0..24 {
             NOW.fetch_add(5_000, Ordering::SeqCst);
@@ -147,7 +149,7 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
         assert!((1..=5).contains(&sent), "{sent}");
     }
     fake.options().refuse_history = None;
-    NOW.fetch_add(60_000, Ordering::SeqCst);
+    NOW.fetch_add(300_000, Ordering::SeqCst);
     fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
     let (caught_up, stale) = told(&gateway, &ask);
     assert_ne!(caught_up.unwrap(), held);
@@ -172,7 +174,7 @@ fn a_shut_market_is_seldom_asked_and_read_again_as_it_opens() {
     }
     assert_eq!(last, Some(Stamp::Instant(BREAK - 5 * 60_000)));
     let shut = windows(&fake).len();
-    assert!(shut <= 13, "{shut}");
+    assert!(shut <= 5, "{shut}");
     NOW.store(BREAK + HOUR + 5_000, Ordering::SeqCst);
     fake.set_now((BREAK + HOUR) / 1_000 + 5);
     let opened = gateway.bars(&ask).unwrap();
@@ -260,7 +262,7 @@ fn a_reader_is_told_of_its_own_answer_and_not_of_anothers() {
         assert_eq!(told(&gateway, &deep).1, None);
     });
     assert_eq!(served, crate::service::served::Served::default());
-    go(6_000);
+    go(16_000);
     assert_eq!(told(&gateway, &ask).1, None);
 }
 
@@ -389,4 +391,141 @@ fn a_short_reader_leaves_the_page_as_long_as_it_was() {
     let sent = windows(&fake).len();
     assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
     assert_eq!(windows(&fake).len(), sent);
+}
+
+/// Every distinct window of thirty charts, each refreshed as a chart does it, while the program
+/// refuses all: how many requests went out in the worst ten minutes, and in all.
+fn storm(
+    now: &'static AtomicI64,
+    read: fn() -> i64,
+    from: i64,
+    hours: i64,
+    held: bool,
+) -> [usize; 2] {
+    const MARKETS: [&str; 5] = [
+        MES,
+        "MNQ@CME.USD.CONTFUT.711280074",
+        "FDXM@EUREX.EUR.CONTFUT.711280075",
+        "MCL@NYMEX.USD.CONTFUT.711280076",
+        "MGC@COMEX.USD.CONTFUT.711280077",
+    ];
+    const LENGTHS: [Timeframe; 6] = [
+        Timeframe::MINUTE_1,
+        Timeframe::MINUTE_5,
+        Timeframe::MINUTE_15,
+        Timeframe::MINUTE_30,
+        Timeframe::HOUR_1,
+        Timeframe::DAY_1,
+    ];
+    let fake = program();
+    let gateway = reader(&fake, read);
+    let _ = gateway.meter.pace.unpaced();
+    let go = |at: i64| {
+        now.store(at, Ordering::SeqCst);
+        fake.set_now(at / 1_000);
+    };
+    let charts = || {
+        MARKETS.iter().flat_map(|ticker| {
+            LENGTHS.map(|length| BarsRequest {
+                ticker,
+                ..newest(length)
+            })
+        })
+    };
+    go(from);
+    if held {
+        charts().for_each(|ask| drop(gateway.bars(&ask)));
+    }
+    // Not every failure says the same.
+    let reasons = [
+        "HMDS query returned no data",
+        "No market data permissions for CME",
+    ];
+    let count = || windows(&fake).len();
+    let before = count();
+    let mut sent = vec![before];
+    for step in 1..=hours * 720 {
+        go(from + step * 5_000);
+        fake.options().refuse_history = Some((162, reasons[(step / 200 % 2) as usize]));
+        charts().for_each(|ask| drop(gateway.bars(&ask)));
+        sent.push(count());
+    }
+    let worst = sent.windows(121).map(|ten| ten[120] - ten[0]).max();
+    [worst.unwrap(), count() - before]
+}
+
+#[test]
+fn thirty_charts_that_all_fail_stay_far_below_the_pace() {
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    let now = || NOW.load(Ordering::SeqCst);
+    /// Thursday 2026-12-24 12:00 in New York: the market closes early, and is shut the next day.
+    const HOLIDAY: i64 = BREAK + 8 * 24 * HOUR - 5 * HOUR;
+    for (from, hours, held) in [
+        // A night, a weekend from Friday 16:00, and Christmas.
+        (BREAK - HOUR, 14, true),
+        (BREAK + 2 * 24 * HOUR - HOUR, 50, true),
+        (HOLIDAY, 36, true),
+        (HOLIDAY, 6, false),
+    ] {
+        let [worst, all] = storm(&NOW, now, from, hours, held);
+        eprintln!("STORM {hours} h, bars held {held}: worst ten minutes {worst}, all {all}");
+        assert!(worst <= 40, "{worst}");
+        assert!(all as i64 <= 40 + hours * 14, "{all} in {hours} hours");
+    }
+}
+
+#[test]
+fn a_request_that_failed_waits_longer_each_time_and_is_one_each_time() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    for (from, waits) in [
+        (MIDSESSION, vec![0, 15, 45, 105, 405, 705, 1_005]),
+        // An hour into the weekend.
+        (BREAK + 2 * 24 * HOUR + HOUR, vec![0, 15, 45, 105, 1_005]),
+    ] {
+        for words in ["HMDS query returned no data", "No market data permissions"] {
+            let fake = program();
+            let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+            let go = |at: i64| {
+                NOW.store(at, Ordering::SeqCst);
+                fake.set_now(at / 1_000);
+            };
+            go(from);
+            let ask = newest(Timeframe::MINUTE_5);
+            gateway.bars(&ask).unwrap();
+            fake.options().refuse_history = Some((162, words));
+            let mut sent = Vec::new();
+            let began = from + 16 * 60_000;
+            for step in 0..240 {
+                go(began + step * 5_000);
+                let before = fake.requests_of("refused").len();
+                let _ = gateway.bars(&ask);
+                let more = fake.requests_of("refused").len() - before;
+                sent.extend(std::iter::repeat_n(step * 5, more));
+            }
+            assert_eq!(sent, waits, "{words}");
+            // A person who reloads does not send it sooner than the pace allows, nor do the bars go.
+            let before = fake.requests_of("refused").len();
+            for _ in 0..3 {
+                let since = std::time::Instant::now();
+                gateway.expire_bars(MES, ask.length, since);
+                let _ = gateway.bars(&ask);
+            }
+            assert!(fake.requests_of("refused").len() <= before + 1);
+        }
+    }
+}
+
+#[test]
+fn bars_that_are_complete_are_not_stale_when_a_shut_market_does_not_answer() {
+    static NOW: AtomicI64 = AtomicI64::new(BREAK + 90_000);
+    let fake = program();
+    fake.set_now(BREAK / 1_000 + 90);
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let ask = newest(Timeframe::MINUTE_5);
+    let held = gateway.bars(&ask).unwrap();
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    NOW.store(BREAK + 50 * 60_000, Ordering::SeqCst);
+    assert_eq!(told(&gateway, &ask), (Ok(held), None));
+    NOW.store(BREAK + HOUR + 20_000, Ordering::SeqCst);
+    assert!(told(&gateway, &ask).1.is_some(), "it has opened");
 }

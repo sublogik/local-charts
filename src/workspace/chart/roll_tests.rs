@@ -78,17 +78,17 @@ fn whatever_happens_a_chart_has_the_candles_of_one_whole_read() {
                 desk.fake.options().refuse_history = Some((162, "the farm is resting"));
                 chart_reads(&mut chart, timeframe);
                 desk.fake.options().refuse_history = None;
-                NOW.fetch_add(6_000, Ordering::SeqCst);
+                NOW.fetch_add(16_000, Ordering::SeqCst);
                 story.push("failed");
             }
-            // A failure is remembered for three seconds of real time, and a socket that has just
+            // A request that failed goes out again after 15 seconds, one that finds a roll leaves the rest to the next, and a socket that has just
             // dropped can take one request with it.
             let mut reads = 0;
             while chart_reads(&mut chart, timeframe) {
                 reads += 1;
                 assert!(reads < 5, "{story:?}: {:?}", chart.error);
                 std::thread::sleep(Duration::from_secs(1));
-                NOW.fetch_add(6_000, Ordering::SeqCst);
+                NOW.fetch_add(16_000, Ordering::SeqCst);
             }
             let whole = desk.whole(timeframe, chart.candles.len());
             let at = whole.iter().zip(&chart.candles).position(|(a, b)| a != b);

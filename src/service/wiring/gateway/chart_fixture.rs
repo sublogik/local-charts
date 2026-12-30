@@ -242,7 +242,7 @@ impl Dice {
         match self.below(9) {
             0 => {
                 desk.fake.options().restated *= if self.below(2) == 0 { 1.01 } else { 0.98 };
-                ("roll", 340_000)
+                ("roll", 960_000)
             }
             1 => {
                 let back = self.below(7) as i64 + 1;
@@ -252,7 +252,7 @@ impl Dice {
                     .options()
                     .corrected
                     .push((from, from + bars, 1.003));
-                ("correction", 340_000)
+                ("correction", 960_000)
             }
             2 => {
                 desk.fake.disconnect_all();

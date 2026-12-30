@@ -177,7 +177,7 @@ impl TwsGateway {
         if !self.taken.ends(priced) {
             return;
         }
-        self.daily.clear();
+        self.forget_pages();
         for (_, live) in lock(&self.live).drain() {
             live.stop();
         }
@@ -216,5 +216,7 @@ impl TwsGateway {
             live.stop();
         }
         self.daily.expire(&ticker, length, since);
+        let now = (self.patience.now_ms)();
+        self.continuous.expire(&ticker, length, since, now);
     }
 }

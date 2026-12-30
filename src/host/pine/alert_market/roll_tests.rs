@@ -73,7 +73,7 @@ fn whatever_happens_an_alert_reads_the_candles_of_one_whole_read() {
             let began = crate::clock::now_ms();
             let held = read(&mut market, &mut at);
             desk.fake.options().refuse_history = None;
-            NOW.fetch_add(6_000, Ordering::SeqCst);
+            NOW.fetch_add(16_000, Ordering::SeqCst);
             story.push("failed");
             // The oldest of a full series can go.
             assert!(before.bars.ends_with(&held.bars), "{story:?}");
@@ -85,7 +85,7 @@ fn whatever_happens_an_alert_reads_the_candles_of_one_whole_read() {
         for _ in 0..4 {
             if snapshot.error.is_some() {
                 std::thread::sleep(Duration::from_secs(1));
-                NOW.fetch_add(6_000, Ordering::SeqCst);
+                NOW.fetch_add(16_000, Ordering::SeqCst);
                 snapshot = read(&mut market, &mut at);
             }
         }
