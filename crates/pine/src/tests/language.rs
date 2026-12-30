@@ -1312,6 +1312,98 @@ fn a_zone_that_is_omitted_or_meant_as_the_exchange_one_runs() {
 }
 
 #[test]
+fn time_close_checks_session_and_timezone() {
+    use local_charts_market_core::Kline;
+    // 2024-01-10 (Wednesday, EST = UTC-5): hourly bars at 08:00, 09:00, 15:00, 16:00 UTC.
+    const HOUR: i64 = 3_600_000;
+    const DAY_START: i64 = 1_704_844_800_000; // 2024-01-10 00:00:00 UTC
+    let hours = [8, 9, 10, 14, 15, 16, 20, 21];
+    let bars: Vec<Kline> = hours
+        .iter()
+        .map(|&h| {
+            let open_time = DAY_START + h * HOUR;
+            Kline {
+                open_time,
+                close_time: open_time + HOUR - 1,
+                open: 100.0,
+                high: 101.0,
+                low: 99.0,
+                close: 100.5,
+                volume: 10.0,
+            }
+        })
+        .collect();
+    let source = "//@version=6\nindicator(\"T\")\n\
+        a = time_close(\"60\", \"0900-1600\", \"UTC\")\n\
+        b = time_close(\"\", \"0900-1600\", \"UTC\")\n\
+        c = time_close(\"60\", \"0930-1600\", \"America/New_York\")\n\
+        d = time(\"60\", \"0930-1600\", \"America/New_York\")\n\
+        e = time_close(\"60\", \"junk\", \"UTC\")\n\
+        plot(na(a) ? -1 : a)\n\
+        plot(na(b) ? -1 : b)\n\
+        plot(na(c) ? 0 : 1)\n\
+        plot(na(d) ? 0 : 1)\n\
+        plot(na(e) ? 0 : 1)";
+    let program = compiler::compile(source, Limits::default(), &NoLibraries);
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let output = session.evaluate(&bars).unwrap();
+    let plot_vals = |idx: usize| -> Vec<f64> {
+        output.output.plots[idx]
+            .values
+            .iter()
+            .map(|v| v.expect("plot value"))
+            .collect()
+    };
+    let utc_close = |h: i64| (DAY_START + h * HOUR) as f64;
+    // Hours: [8, 9, 10, 14, 15, 16, 20, 21]
+    // 0900-1600 UTC includes open hours 9, 10, 14, 15 (half-open [09:00, 16:00)) and excludes 8, 16, 20, 21.
+    let expected_a = vec![
+        -1.0,
+        utc_close(10),
+        utc_close(11),
+        utc_close(15),
+        utc_close(16),
+        -1.0,
+        -1.0,
+        -1.0,
+    ];
+    assert_eq!(
+        plot_vals(0),
+        expected_a,
+        "time_close(\"60\", \"0900-1600\", \"UTC\")"
+    );
+    // Empty timeframe uses the bar's own close time when inside session, na outside.
+    let b_vals = plot_vals(1);
+    assert_eq!(b_vals[0], -1.0, "08:00 bar must be na");
+    assert_eq!(
+        b_vals[2],
+        utc_close(11),
+        "10:00 bar must return 11:00 close"
+    );
+    assert_eq!(b_vals[5], -1.0, "16:00 bar must be na");
+    // Timezone shift: time_close() and time() must agree on na vs non-na in America/New_York.
+    assert_eq!(
+        plot_vals(2),
+        plot_vals(3),
+        "time_close and time must agree on NY session membership"
+    );
+    // In EST (UTC-5), 15:00 UTC is 10:00 EST (inside 0930-1600), 21:00 UTC is 16:00 EST (outside).
+    assert_eq!(plot_vals(2)[4], 1.0);
+    assert_eq!(plot_vals(2)[7], 0.0);
+    // Invalid non-empty session string must return na on every bar.
+    assert_eq!(plot_vals(4), vec![0.0; hours.len()]);
+}
+
+#[test]
 fn ratios_with_nothing_to_divide_are_na_or_what_tradingview_gives() {
     // A flat market: no money flow in either direction, and a zero-width range.
     let session = run(
