@@ -508,7 +508,7 @@ impl Session {
                 context.flags.is_confirmed,
             ) else {
                 let columns = self.tuple_arity(&expression, context);
-                return if ignore_symbol {
+                return if is_chart || ignore_symbol {
                     Ok(empty_shaped(columns, self))
                 } else {
                     Err(self.unserved_series(&key, range))
