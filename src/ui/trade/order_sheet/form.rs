@@ -11,7 +11,7 @@ use crate::i18n::{tr, tr_c};
 use crate::model::broker::ticket::{self};
 use crate::trading::backend::TradingBackend;
 use crate::trading::confirm;
-use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment};
+use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment, share_of};
 use crate::trading::model::{BackendState, MarketRules, OrderClass, VenueInfo, VenueKind};
 use crate::ui::icons::{self, Icon};
 use crate::ui::trade::fields::{self, Edit, NumberInput};
@@ -362,13 +362,14 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let chosen = fields::percent_row(ui);
     let Some(percent) = chosen else { return };
     let side = state.draft.side;
-    let fraction = Decimal::from(percent) / Decimal::from(100);
     if state.draft.spend_in_quote {
-        match backend.available(market, side) {
-            Some(funds) if funds.value > Decimal::ZERO => {
-                state.draft.size_text = plain((funds.value * fraction).round_dp(2));
-            }
-            _ => state.say(tr!("There is nothing to spend."), true),
+        let spend = backend
+            .available(market, side)
+            .map(|funds| share_of(funds.value, percent, rules.quote_increment))
+            .filter(|spend| *spend > Decimal::ZERO);
+        match spend {
+            Some(spend) => state.draft.size_text = plain(spend),
+            None => state.say(tr!("There is nothing to spend."), true),
         }
         return;
     }
@@ -379,7 +380,7 @@ fn presets(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     };
     match backend.max_size(market, side, price) {
         Some(most) => {
-            let size = floor_to_increment(most * fraction, rules.size_increment);
+            let size = share_of(most, percent, rules.size_increment);
             if size >= rules.min_size && size > Decimal::ZERO {
                 state.draft.size_text = plain(size);
             } else {

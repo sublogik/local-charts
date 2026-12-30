@@ -798,6 +798,7 @@ impl TradingBackend for BrokerBackend {
                         price_increment: spec.price_increment,
                         price_precision: spec.price_increment,
                         size_increment: spec.base_increment,
+                        quote_increment: spec.quote_increment,
                         min_size: spec.base_min,
                         min_notional: spec.quote_min,
                         caps: caps_of(caps),

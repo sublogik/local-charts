@@ -116,6 +116,7 @@ mod tests {
             price_increment: "0.01".parse().unwrap(),
             price_precision: "0.01".parse().unwrap(),
             size_increment: "0.00000001".parse().unwrap(),
+            quote_increment: "0.01".parse().unwrap(),
             min_size: "0.00000001".parse().unwrap(),
             min_notional: Decimal::ZERO,
             caps: TicketCaps {

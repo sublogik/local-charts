@@ -173,6 +173,14 @@ pub fn floor_to_increment(value: Decimal, increment: Decimal) -> Decimal {
     (value / increment).floor() * increment
 }
 
+/// `percent` of `most`, rounded down to what can be sent: never more than there is.
+pub fn share_of(most: Decimal, percent: u32, increment: Decimal) -> Decimal {
+    floor_to_increment(
+        most * Decimal::from(percent) / Decimal::from(100),
+        increment,
+    )
+}
+
 /// What an order would cost, as far as it can be known before the venue's own preview.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Estimate {
@@ -359,6 +367,19 @@ mod tests {
             floor_to_increment(Decimal::new(7, 0), Decimal::ZERO),
             Decimal::new(7, 0)
         );
+    }
+
+    /// Rounding to the nearest cent asked for a cent more than the account had, and left a balance in
+    /// coins at two decimals.
+    #[test]
+    fn a_share_of_the_funds_is_never_more_than_there_is() {
+        let share = |most: &str, percent, increment: &str| {
+            share_of(most.parse().unwrap(), percent, increment.parse().unwrap()).normalize()
+        };
+        let said = |text: &str| text.parse::<Decimal>().unwrap();
+        assert_eq!(share("100.129", 100, "0.01"), said("100.12"));
+        assert_eq!(share("0.12345678", 50, "0.00000001"), said("0.06172839"));
+        assert_eq!(share("0.004", 100, "0.01"), Decimal::ZERO);
     }
 
     #[test]
