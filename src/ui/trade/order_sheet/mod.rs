@@ -82,8 +82,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Ve
         .market
         .as_ref()
         .zip(input.current.map(|(info, _)| info.venue));
-    state.take_send_result(shown);
-    state.poll_cancels();
+    state.settle(shown);
     if state.is_sending() || !state.cancels.is_empty() {
         ui.ctx().request_repaint_after(Duration::from_millis(120));
     }

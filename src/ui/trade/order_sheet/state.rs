@@ -208,19 +208,35 @@ impl SheetState {
         self.say(text, true);
     }
 
+    /// Takes the answers that have come, to a send and to cancels, and says them. Of several at
+    /// once every error is said, before any success.
+    pub(super) fn settle(&mut self, shown: Option<(&MarketRef, TradingVenue)>) {
+        let sent = self.take_send_result(shown);
+        let mut errors = self.poll_cancels();
+        match sent {
+            Some((text, true)) => errors.insert(0, text),
+            Some((text, false)) if errors.is_empty() => self.say(text, false),
+            _ => {}
+        }
+        if !errors.is_empty() {
+            self.say(crate::i18n::join_sentences(&errors), true);
+        }
+    }
+
     /// Takes the venue's answer to a send, when it has one. `shown` is the market and venue the
     /// user has in front of them: an answer for another one names what it is about.
-    pub(super) fn take_send_result(&mut self, shown: Option<(&MarketRef, TradingVenue)>) {
+    fn take_send_result(
+        &mut self,
+        shown: Option<(&MarketRef, TradingVenue)>,
+    ) -> Option<(String, bool)> {
         let Stage::Sending(sent) = &mut self.stage else {
-            return;
+            return None;
         };
-        let Some(result) = sent.task.poll().cloned() else {
-            return;
-        };
+        let result = sent.task.poll().cloned()?;
         let elsewhere = (shown != Some((&sent.market, sent.venue)))
             .then(|| (sent.market.symbol.clone(), sent.venue_name.clone()));
         self.stage = Stage::Editing;
-        match result {
+        Some(match result {
             Ok(_) => {
                 // What was typed for the order is done with, the side and prices stay. Nothing else
                 // can have been typed: the form was that order's until now.
@@ -235,7 +251,7 @@ impl SheetState {
                         venue = venue
                     ),
                 };
-                self.say(text, false);
+                (text, false)
             }
             Err(text) => {
                 let text = match elsewhere {
@@ -247,9 +263,9 @@ impl SheetState {
                         error = text
                     ),
                 };
-                self.say(text, true);
+                (text, true)
             }
-        }
+        })
     }
 
     /// Takes the answers that come while the sheet is closed, and hands back what there is to say.
@@ -257,17 +273,15 @@ impl SheetState {
         if !self.is_sending() && self.cancels.is_empty() {
             return None;
         }
-        self.take_send_result(None);
-        self.poll_cancels();
+        self.settle(None);
         if self.is_sending() || !self.cancels.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(120));
-            return None;
         }
         self.notice.take().map(|(text, error, _)| (text, error))
     }
 
-    /// Takes the answers to cancels that have one, and says the ones that failed.
-    pub(super) fn poll_cancels(&mut self) {
+    /// Takes the answers to cancels that have one; hands back why the ones that failed did.
+    fn poll_cancels(&mut self) -> Vec<String> {
         let mut said = Vec::new();
         self.cancels.retain_mut(|task| match task.poll() {
             Some(Err(text)) => {
@@ -277,9 +291,7 @@ impl SheetState {
             Some(Ok(())) => false,
             None => true,
         });
-        for text in said {
-            self.say(text, true);
-        }
+        said
     }
 }
 
@@ -346,6 +358,21 @@ mod tests {
     }
 
     #[test]
+    fn every_failure_is_said_with_the_sheet_closed_whatever_settles_after_it() {
+        let (mut state, answered) = sending();
+        let ctx = egui::Context::default();
+        let failed = || Task::ready(Err("Not found.".to_owned()));
+        state.cancels.push(failed());
+        let said = Some(("Not found.".to_owned(), true));
+        assert_eq!(state.poll_closed(&ctx), said, "the order is still on its way");
+        answered.store(true, Ordering::Relaxed);
+        state.cancels.push(failed());
+        let (text, error) = state.poll_closed(&ctx).expect("both");
+        assert!(text.contains("Refused.") && text.contains("Not found."), "{text}");
+        assert!(error);
+    }
+
+    #[test]
     fn an_answer_names_its_market_only_when_another_is_in_front() {
         for (shown, said) in [
             ("BTCUSDT", "Refused."),
@@ -353,7 +380,7 @@ mod tests {
         ] {
             let (mut state, answered) = sending();
             answered.store(true, Ordering::Relaxed);
-            state.take_send_result(Some((&market(shown), TradingVenue::Paper)));
+            state.settle(Some((&market(shown), TradingVenue::Paper)));
             assert_eq!(state.notice_text(), Some(said));
         }
     }
