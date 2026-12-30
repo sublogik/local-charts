@@ -374,6 +374,7 @@ fn a_stop_limit_is_headed_and_titled_as_one() {
     let mut stop = order();
     stop.order_type = OrderType::StopLimit;
     stop.stop_price = Some(d("95"));
+    stop.limit_price = Some(d("90"));
     let mut rig = Rig::new();
     rig.session = EditSession::new(stop.clone(), None, rig.now);
     rig.live = Some(stop);
@@ -381,4 +382,39 @@ fn a_stop_limit_is_headed_and_titled_as_one() {
     let form = rig.editing();
     assert_eq!(form.price_title, "Stop price");
     assert_eq!(form.heading, "Sell 1 BTC-USD · Stop-limit");
+    assert_eq!(rig.session.fields_mut().0, "95", "its stop, not its limit");
+}
+
+/// The box once started with the limit price, so changing only the size moved the stop to it.
+#[test]
+fn changing_only_the_size_of_a_stop_limit_leaves_its_stop() {
+    let mut stop = order();
+    stop.order_type = OrderType::StopLimit;
+    stop.stop_price = Some(d("95"));
+    stop.limit_price = Some(d("90"));
+    let review = |edit: fn(&mut EditSession)| {
+        let mut rig = Rig::new();
+        rig.session = EditSession::new(stop.clone(), None, rig.now);
+        rig.live = Some(stop.clone());
+        rig.venue
+            .preview
+            .replace(Some(Ok(accepted(&stop, rig.account.as_ref().unwrap()))));
+        edit(&mut rig.session);
+        rig.confirming();
+        let EditView::Reviewing(lines) = rig.session.view() else {
+            panic!("reviewing")
+        };
+        lines[2..lines.len() - 2]
+            .iter()
+            .map(|line| format!("{}: {}", line.label, line.value))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        review(|session| "2".clone_into(session.fields_mut().1)),
+        ["Size: 1 → 2"]
+    );
+    assert_eq!(
+        review(|session| "96".clone_into(session.fields_mut().0)),
+        ["Stop price: 95 → 96"]
+    );
 }
