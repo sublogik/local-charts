@@ -22,6 +22,10 @@ mod fake_tests;
 pub(crate) mod fake_tws;
 mod futures;
 #[cfg(test)]
+mod futures_bench;
+#[cfg(test)]
+mod futures_tests;
+#[cfg(test)]
 mod live_tests;
 mod lookup;
 mod options;
@@ -157,6 +161,31 @@ impl TwsGateway {
         self.reset();
     }
 
+    /// How old the newest bars of a series are that were read since `since`, and whether that is
+    /// because a refresh failed. `length` is the one asked of the program, `None` for any. `None` for
+    /// a stream that is current.
+    pub(crate) fn bars_age(
+        &self,
+        symbol: &str,
+        length: Option<local_charts_market_core::Timeframe>,
+        since: Instant,
+    ) -> Option<(Duration, bool)> {
+        let ticker = local_charts_market::ports::gateway::ticker(symbol);
+        if local_charts_market_core::DataSource::Ibkr.is_continuous_future(&ticker) {
+            return self
+                .daily
+                .age(&ticker, length, (self.patience.now_ms)(), since);
+        }
+        lock(&self.live)
+            .iter()
+            .filter(|((id, frame, _), _)| {
+                *id == ticker && length.is_none_or(|length| length == *frame)
+            })
+            .filter_map(|(_, live)| live.missing_for())
+            .max()
+            .map(|age| (age, true))
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation.load(Ordering::Acquire)
     }
@@ -248,6 +277,8 @@ impl TwsGateway {
                     self.watch.offline();
                 } else if replacing {
                     self.watch.restored();
+                } else {
+                    self.watch.up();
                 }
                 *link = Some(Link::Up {
                     client: client.clone(),

@@ -252,6 +252,10 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     // The user's own series are built whole from checked values, and may reach back before 1970,
     // which in a provider's answer is only ever a time left out.
     let fetch = |request: &CandleRequest<'_>| {
+        #[cfg(test)]
+        if let Some(result) = chart_fixture::roll_read(request) {
+            return result;
+        }
         let candles = venue.candles().fetch(request)?;
         Ok(if source.restates_history(request.symbol.as_str()) {
             candles
@@ -266,9 +270,10 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     let timeframe = request.timeframe;
     let tail = |limit: u32| fetch(&CandleRequest::latest(symbol, timeframe, limit as usize));
     // What may be rewritten is never held: a formula made with the user's data, as the data
-    // itself.
+    // itself. The same goes for a market that rolls: a few new candles say nothing of the prices
+    // before them. The Gateway keeps its bars, and compares them.
     let policy = cache::policy(symbol.listing(), timeframe)
-        .filter(|_| !source.restates_history(symbol.as_str()));
+        .filter(|_| !source.restates_history(symbol.as_str()) && !source.rolls(symbol.as_str()));
     match policy {
         Some(_) if reload => cache::reload(symbol, timeframe, limit as u32, tail),
         Some(policy) => cache::fetch(symbol, timeframe, limit as u32, policy, tail),
@@ -385,6 +390,8 @@ pub struct LiveCandles {
     pub bars: Vec<Kline>,
     /// How long before this answer the provider gave the candles: zero unless they were held.
     pub age: Duration,
+    /// They are what was held, because the provider did not give newer ones.
+    pub stale: bool,
 }
 
 impl From<Vec<Kline>> for LiveCandles {
@@ -393,6 +400,7 @@ impl From<Vec<Kline>> for LiveCandles {
             candles,
             bars: Vec::new(),
             age: Duration::ZERO,
+            stale: false,
         }
     }
 }
@@ -416,35 +424,82 @@ pub(crate) fn fetch_klines_since(
     reload: Option<chart_series::Reload>,
 ) -> Result<LiveCandles, ProviderError> {
     chart_series::fetch(symbol, timeframe, limit, reload, || {
-        if let Some(chart_series::Reload::Manual(since)) = reload
-            && symbol.source() == DataSource::Ibkr
-        {
-            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
-            wiring::gateway().expire_bars(symbol.as_str(), base, since);
-        }
-        let candles = read_candles(
-            &CandleRequest::latest(symbol, timeframe, limit as usize),
-            reload.is_some(),
-        )?;
-        let age = cache::age(symbol, timeframe).unwrap_or_default();
-        let bars = symbol
-            .plan(timeframe)
-            .filter(|plan| {
-                !plan.is_native()
-                    && streams_candles(symbol.listing())
-                    && symbol.source().streams_symbol(symbol.as_str())
-            })
-            .and_then(|plan| {
-                let base = read_candles(
-                    &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
-                    reload.is_some(),
-                )
-                .ok()?;
-                Some(plan.newest_bucket(&base))
-            })
-            .unwrap_or_default();
-        Ok(LiveCandles { candles, bars, age })
+        read_klines(symbol, timeframe, limit, reload)
     })
+}
+
+/// [`fetch_klines_since`] that shares no answer with another reader of the last two seconds.
+pub(crate) fn read_klines(
+    symbol: &VenueSymbol,
+    timeframe: Timeframe,
+    limit: u32,
+    reload: Option<chart_series::Reload>,
+) -> Result<LiveCandles, ProviderError> {
+    if let Some(chart_series::Reload::Manual(since)) = reload
+        && symbol.source() == DataSource::Ibkr
+    {
+        let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
+        wiring::gateway().expire_bars(symbol.as_str(), base, since);
+    }
+    let began = std::time::Instant::now();
+    let candles = read_candles(
+        &CandleRequest::latest(symbol, timeframe, limit as usize),
+        reload.is_some(),
+    )?;
+    let (age, stale) = served_age(symbol, timeframe, began);
+    let bars = symbol
+        .plan(timeframe)
+        .filter(|plan| {
+            !plan.is_native()
+                && streams_candles(symbol.listing())
+                && symbol.source().streams_symbol(symbol.as_str())
+        })
+        .and_then(|plan| {
+            let base = read_candles(
+                &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
+                reload.is_some(),
+            )
+            .ok()?;
+            Some(plan.newest_bucket(&base))
+        })
+        .unwrap_or_default();
+    Ok(LiveCandles {
+        candles,
+        bars,
+        age,
+        stale,
+    })
+}
+
+/// How old an answer read since `began` is, and whether that is because the provider would not give
+/// a newer one. A formula's is as old as the oldest of its legs'.
+fn served_age(
+    symbol: &VenueSymbol,
+    timeframe: Timeframe,
+    began: std::time::Instant,
+) -> (Duration, bool) {
+    let gateway = |ticker: &str, length| wiring::gateway().bars_age(ticker, length, began);
+    match symbol.source() {
+        DataSource::Ibkr => {
+            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
+            #[cfg(test)]
+            if let Some(age) = chart_fixture::roll_age(symbol.as_str(), base, began) {
+                return age;
+            }
+            gateway(symbol.as_str(), Some(base)).unwrap_or_default()
+        }
+        DataSource::Formula => symbol
+            .source()
+            .legs(symbol.as_str())
+            .iter()
+            .filter(|leg| leg.source == DataSource::Ibkr)
+            .filter_map(|leg| gateway(&leg.symbol, None))
+            .fold(
+                (cache::age(symbol, timeframe).unwrap_or_default(), false),
+                |(age, stale), (other, missed)| (age.max(other), stale | missed),
+            ),
+        _ => (cache::age(symbol, timeframe).unwrap_or_default(), false),
+    }
 }
 
 /// How many choices of an event are fetched at once.

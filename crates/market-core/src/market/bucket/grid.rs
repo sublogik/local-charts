@@ -144,7 +144,7 @@ impl Grid {
     }
 
     /// The trading day of the session that holds `t_ms`, and when that session opened.
-    fn session_at(self, t_ms: i64) -> (i64, i64) {
+    pub fn session_at(self, t_ms: i64) -> (i64, i64) {
         let after = self.session_open_ms();
         let day = forex::trading_day(t_ms - after);
         (day, forex::day_open_ms(day) + after)

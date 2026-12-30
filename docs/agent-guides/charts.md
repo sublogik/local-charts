@@ -64,9 +64,11 @@ the replay's gap, "Loading market data…", nothing (the market answered with no
 is told how long the first answer has been awaited (`body`'s `waited`: `Chart::awaited_for`, and the
 same for Pine Studio's preview, which goes through the same card), never a bare "loading" flag:
 `Chart::loading` is also up for every refresh, and an empty market would flash the indicator at
-each. A refresh is `None`. The wait runs from the request, so a change of timeframe starts afresh,
-and the message shows after 400 ms (`kit::loading::SHOWN_AFTER`, the wait of a script's busy state
-too), so a quick change shows none. `forget_candles` is the one place that drops candles together
+each. A refresh is `None`. The wait runs from the first request over every failed one after it, and a
+change of timeframe starts afresh. An error that can pass is drawn once it has lasted 20 seconds and
+then stays (`Chart::shown_state`, `workspace::chart::settled`); a definite one is drawn at once.
+The message shows after 400 ms (`kit::loading::SHOWN_AFTER`, the wait of a script's busy state too),
+so a quick change shows none. `forget_candles` is the one place that drops candles together
 with what is known of their arrival.
 
 ## The header over the plot

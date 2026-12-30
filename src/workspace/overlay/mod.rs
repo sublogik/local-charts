@@ -771,7 +771,11 @@ fn request_older(
     timeframe: Timeframe,
     ctx: &egui::Context,
 ) {
-    let Some(end) = market::history::page_end(&series.candles) else {
+    let Some(end) = market::history::page_end_of(
+        series.instrument.source,
+        &series.instrument.symbol,
+        &series.candles,
+    ) else {
         return;
     };
     let (sender, receiver) = mpsc::channel();
@@ -825,8 +829,9 @@ fn receive_fetch(series: &mut Series, timeframe: Timeframe, now: Instant) -> boo
                 limit as usize,
             );
             // An overlay feeds no script, so a source that may rewrite replaces what is held.
-            let refreshed = market::history::refreshed(
+            let refreshed = market::history::refreshed_of(
                 series.instrument.source,
+                &series.instrument.symbol,
                 &series.candles,
                 merged,
                 series
@@ -886,7 +891,15 @@ fn receive_older(series: &mut Series, now: Instant) -> bool {
     match result {
         Ok(page) => {
             let mut candles = (*series.candles).clone();
-            let added = market::history::prepend(&mut candles, page);
+            let Some(added) = market::history::prepend_page(
+                series.instrument.source,
+                &series.instrument.symbol,
+                &mut candles,
+                page,
+            ) else {
+                series.older.failed(now);
+                return true;
+            };
             series.older.arrived(added);
             if added > 0 {
                 series.candles = Arc::new(candles);
