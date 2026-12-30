@@ -515,6 +515,21 @@ impl DataSource {
                 .is_some_and(|listing| listing.kind == IbkrKind::ContinuousFuture)
     }
 
+    /// Whether the candles of `symbol` are `venue`'s, or a formula's that is made with some of them.
+    pub fn draws_on(self, venue: Self, symbol: &str) -> bool {
+        self == venue || self.legs(symbol).iter().any(|leg| leg.source == venue)
+    }
+
+    /// Whether a contract roll can restate every price of `symbol`: a continuous future, or a
+    /// formula made with one.
+    pub fn rolls(self, symbol: &str) -> bool {
+        self.is_continuous_future(symbol)
+            || self
+                .legs(symbol)
+                .iter()
+                .any(|leg| leg.source.is_continuous_future(&leg.symbol))
+    }
+
     /// [`Self::contract`] where the market's day is the forex trading day, whose hours the
     /// contract knows ([`Contract::keeps_trading_day`]).
     pub fn trading_day_contract(self, symbol: &str) -> Option<&'static Contract> {

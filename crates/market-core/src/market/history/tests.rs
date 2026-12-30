@@ -314,3 +314,46 @@ fn a_terminal_on_this_computer_is_paged_in_bigger_pages_than_a_provider_on_the_w
         );
     }
 }
+
+const MES: &str = "MES@CME.USD.CONTFUT.711280073";
+
+#[test]
+fn another_contract_at_the_same_prices_is_another_series() {
+    let refreshed = |change: &dyn Fn(usize, &mut Kline)| {
+        let mut fresh = bars(50..101);
+        for (at, bar) in fresh.iter_mut().enumerate() {
+            change(at, bar);
+        }
+        refreshed_of(DataSource::Ibkr, MES, &bars(0..100), fresh, false).restarted
+    };
+    assert!(!refreshed(&|_, _| ()));
+    assert!(!refreshed(
+        &|at, bar| bar.volume = if at == 5 { 9.0 } else { 1.0 }
+    ));
+    assert!(refreshed(&|_, bar| bar.volume = 9.0));
+    assert!(refreshed(&|_, bar| bar.close = 1.6));
+}
+
+#[test]
+fn a_short_series_of_a_market_that_rolls_is_paged_back_and_ends() {
+    for count in 1..=16 {
+        let mut held = bars(100..100 + count);
+        let first = held.len();
+        for older in [60, 100] {
+            let end = page_end_of(DataSource::Ibkr, MES, &held).unwrap();
+            let mut page = bars(older..100 + count);
+            page.retain(|bar| bar.open_time < end);
+            let added = prepend_page(DataSource::Ibkr, MES, &mut held, page);
+            assert_eq!(added, Some(if older == 60 { 40 } else { 0 }), "{count}");
+        }
+        assert_eq!(times(&held)[0], 60);
+        assert_eq!(held.len(), first + 40);
+        // The start of the history, from a series that begins there.
+        let mut held = bars(100..100 + count);
+        let end = page_end_of(DataSource::Ibkr, MES, &held).unwrap();
+        let mut page = held.clone();
+        page.retain(|bar| bar.open_time < end);
+        let added = prepend_page(DataSource::Ibkr, MES, &mut held, page);
+        assert_eq!(added, Some(0), "{count}");
+    }
+}

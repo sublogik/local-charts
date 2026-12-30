@@ -14,6 +14,7 @@ struct Fake {
     calls: Mutex<Vec<String>>,
     answers: Mutex<HashMap<String, Result<Vec<Kline>, ProviderError>>>,
     pages: Mutex<HashMap<String, Vec<Kline>>>,
+    stale: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -60,7 +61,10 @@ impl OverlayBackend for Fake {
             .get(symbol)
             .cloned()
             .unwrap_or_else(|| Ok(vec![candle(10 * HOUR, 1.0), candle(11 * HOUR, 2.0)]))
-            .map(LiveCandles::from)
+            .map(|candles| LiveCandles {
+                stale: self.stale.load(Ordering::SeqCst),
+                ..LiveCandles::from(candles)
+            })
     }
 
     fn page(
@@ -728,6 +732,38 @@ fn a_market_with_no_older_history_stops_asking() {
             .count(),
         1
     );
+}
+
+#[test]
+fn a_reload_asks_again_for_the_older_page_that_was_out() {
+    let (mut hub, fake) = hub();
+    let now = Instant::now();
+    let list = overlays(&["ETHUSDT"]);
+    let mut round = || {
+        hub.sync_chart(1, &list, Timeframe::HOUR_1, Some(0));
+        hub.poll(&egui::Context::default(), now);
+        fake.run_jobs();
+        hub.poll(&egui::Context::default(), now);
+        hub.poll(&egui::Context::default(), now);
+        let out = fake.pending();
+        hub.reload(Reload::Manual(now));
+        out
+    };
+    assert_eq!((round(), round()), (1, 1));
+}
+
+#[test]
+fn old_candles_are_drawn_and_said_to_be_old() {
+    let (mut hub, fake) = hub();
+    let now = Instant::now();
+    let list = overlays(&["ETHUSDT"]);
+    fake.stale.store(true, Ordering::SeqCst);
+    frame(&mut hub, 1, &list, now);
+    fake.run_jobs();
+    hub.poll(&egui::Context::default(), now);
+    let feed = hub.feed(&market("ETHUSDT"), Timeframe::HOUR_1).unwrap();
+    assert!(!feed.candles.is_empty());
+    assert!(matches!(feed.status, OverlayStatus::Error(_)));
 }
 
 #[test]

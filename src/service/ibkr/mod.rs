@@ -43,12 +43,26 @@ pub(crate) fn day_session_first(
 /// Paint the newest whole weekly or monthly buckets as soon as one history
 /// page arrives. The normal refresh can reuse this page while filling the
 /// older end. Never open a stream just to show an initial slice.
+///
+/// A continuous future has no pages, only windows that end now, so its chart of two hours or more
+/// begins with a short one. Below that both are so few days that one request is sooner.
 pub(crate) fn first_history(
     symbol: &VenueSymbol,
     tf: Timeframe,
     count: u32,
 ) -> Option<Result<Vec<Kline>, ProviderError>> {
     const PAGE: usize = 2_000;
+    const SCREEN: usize = 150;
+    if DataSource::Ibkr == symbol.source()
+        && DataSource::Ibkr.is_continuous_future(symbol.as_str())
+        && (Timeframe::HOUR_2.nominal_ms()..=Timeframe::DAY_1.nominal_ms())
+            .contains(&tf.nominal_ms())
+        && count as usize > SCREEN
+    {
+        return Some(super::fetch_candles(&CandleRequest::latest(
+            symbol, tf, SCREEN,
+        )));
+    }
     if symbol.source() != DataSource::Ibkr || ![Timeframe::WEEK_1, Timeframe::MONTH_1].contains(&tf)
     {
         return None;

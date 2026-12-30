@@ -874,6 +874,7 @@ pub struct FakeLegs {
     answers: Mutex<HashMap<String, Result<Vec<Kline>, ProviderError>>>,
     asked: Mutex<Vec<String>>,
     ranges_fail: Mutex<HashMap<String, ProviderError>>,
+    ranges: Mutex<HashMap<String, Vec<Kline>>>,
     held_from: Mutex<HashMap<String, i64>>,
     own: Mutex<HashMap<String, Vec<SourceQuote>>>,
 }
@@ -888,6 +889,12 @@ impl FakeLegs {
     /// Makes every request for a time range of `key` fail; its newest candles are still served.
     pub fn fail_ranges(&self, key: &str, error: ProviderError) {
         lock(&self.ranges_fail).insert(key.to_owned(), error);
+    }
+
+    /// What a time range of `key` is served from, where that is not what its newest candles are:
+    /// it rolled to another contract between the two requests.
+    pub fn answer_ranges(&self, key: &str, candles: Vec<Kline>) {
+        lock(&self.ranges).insert(key.to_owned(), candles);
     }
 
     /// The newest candles of `key` start at `start_ms`, as an archive still being downloaded
@@ -940,6 +947,9 @@ impl Legs for FakeLegs {
             start_ms, end_ms, ..
         } = request.span
         {
+            if let Some(ranges) = lock(&self.ranges).get(&key) {
+                candles.clone_from(ranges);
+            }
             candles.retain(|candle| (start_ms..end_ms).contains(&candle.open_time));
         } else if let Some(&from) = lock(&self.held_from).get(&key) {
             candles.retain(|candle| candle.open_time >= from);

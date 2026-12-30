@@ -114,7 +114,7 @@ pub(super) fn fetch_daily(
 
 /// Ascending daily candles covering `start_ms` (and the days just before it) through now: the time
 /// range where the source's venue pages back and the span is long, else the newest candles (see
-/// [`daily_ask`] and [`fetch_daily`]).
+/// [`daily_ask`] and [`fetch_daily`]). Candles left over from an earlier answer are a failure.
 pub(crate) fn daily_candles(
     asset: &PortfolioAsset,
     start_ms: i64,
@@ -124,7 +124,7 @@ pub(crate) fn daily_candles(
     let wanted = days(now_ms - first);
     let symbol = local_charts_market_core::VenueSymbol::new(asset.source, asset.market_symbol());
     let mut daily = fetch_daily(&daily_ask(asset.source, wanted), |ask| match *ask {
-        DailyAsk::Range => crate::service::fetch_candles(
+        DailyAsk::Range => crate::service::fetch_current_candles(
             &local_charts_market::venue::candles::CandleRequest::between(
                 &symbol,
                 Timeframe::DAY_1,
@@ -133,7 +133,7 @@ pub(crate) fn daily_candles(
                 wanted as usize,
             ),
         ),
-        DailyAsk::Newest(limit) => crate::service::fetch_candles(
+        DailyAsk::Newest(limit) => crate::service::fetch_current_candles(
             &local_charts_market::venue::candles::CandleRequest::latest(
                 &symbol,
                 Timeframe::DAY_1,

@@ -171,7 +171,7 @@ fn key_for(request: &MoveRequest, now_ms: i64) -> Key {
 fn candle_move(asset: &PortfolioAsset, since_ms: i64, now_ms: i64) -> Option<AssetMove> {
     let bars = if now_ms - since_ms <= HOURLY_SPAN_MS {
         let hours = ((now_ms - since_ms).max(0) / HOUR_MS) as u32 + 4;
-        let mut bars = crate::service::fetch_klines(
+        let mut bars = crate::service::fetch_current(
             asset.source,
             asset.market_symbol(),
             Timeframe::HOUR_1,
@@ -237,6 +237,36 @@ mod tests {
             asset: asset(symbol),
             since_ms,
         }
+    }
+
+    #[test]
+    fn old_candles_of_a_continuous_future_move_nothing() {
+        use crate::service::chart_fixture::Roll;
+        use std::sync::atomic::AtomicI64;
+        const ZQA: &str = "ZQA@CME.USD.CONTFUT.9200000";
+        /// Wednesday 2026-12-16 10:31:30 in New York.
+        static CLOCK: AtomicI64 = AtomicI64::new(1_797_435_090_000);
+        let desk = Roll::start(ZQA, || CLOCK.load(Ordering::SeqCst));
+        let asset = PortfolioAsset {
+            key: format!("ibkr:{ZQA}"),
+            source: DataSource::Ibkr,
+            ..asset("ZQA")
+        };
+        // The day's movers, the week's and the portfolio's own day.
+        let read = |ms: i64| {
+            let now = CLOCK.fetch_add(ms, Ordering::SeqCst) + ms;
+            desk.fake.set_now(now / 1_000);
+            [
+                candle_move(&asset, now - DAY_MS, now).is_some(),
+                candle_move(&asset, now - 7 * DAY_MS, now).is_some(),
+                crate::service::portfolio::history::intraday_bars(&asset).is_some(),
+            ]
+        };
+        assert_eq!(read(0), [true; 3]);
+        desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+        assert_eq!(read(4 * HOUR_MS), [false; 3]);
+        desk.fake.options().refuse_history = None;
+        assert_eq!(read(16_000), [true; 3]);
     }
 
     /// Calls until nothing is loading, so a test sees the worker's answer.

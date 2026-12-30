@@ -36,7 +36,7 @@ use local_charts_pine::runtime::support::{
 use local_charts_pine::syntax::token::{Diagnostic, DiagnosticSeverity, Limits};
 use local_charts_pine::time::bucket::timeframe_of;
 pub use security_cache::SeriesHold;
-use security_cache::{Reach, SeriesCache, is_finer};
+use security_cache::{NEVER, Reach, SeriesCache, is_finer};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -65,8 +65,17 @@ thread_local! {
     static REFUSED: RefCell<Option<ProviderError>> = const { RefCell::new(None) };
 }
 
-/// `answer`, a refusal for asking too often in it kept for the script's error.
+/// Whether `error` says that this account gets no such series, now or later.
+fn is_for_good(error: &ProviderError) -> bool {
+    matches!(
+        error.kind,
+        ErrorKind::Unsupported { .. } | ErrorKind::UnknownSymbol | ErrorKind::NotInPlan
+    )
+}
+
+/// `answer`, a refusal in it kept: one for asking too often for the script's error.
 fn noting_refusal(answer: Result<Vec<Kline>, ProviderError>) -> Result<Vec<Kline>, ProviderError> {
+    NEVER.set(answer.as_ref().is_err_and(is_for_good));
     if let Err(error) = &answer
         && error.is_rate_limited()
     {
@@ -209,6 +218,13 @@ impl KlineSecurityDataProvider {
         let raw = raw_security_key(key, &market);
         let settle_ms = settle_ms_of(&raw.symbol);
         let reach = |held: &[Kline]| Self::reach(&raw, chart, held, fetch_older);
+        NEVER.set(false);
+        // Candles that the provider holds and could not renew are no answer, as a failure is none.
+        let fetch = |since| {
+            let (answer, served) =
+                crate::service::served::collect(|| Self::fetch(&raw, chart, since));
+            answer.filter(|_| !served.stale)
+        };
         let candles = SECURITY_CACHE
             .held_by(&self.hold)
             .backing_off(self.backs_off)
@@ -219,10 +235,11 @@ impl KlineSecurityDataProvider {
                 chart,
                 settle_ms,
                 cache_clock(&market, now_ms()),
-                || Self::fetch(&raw, chart, None),
-                |from| Self::fetch(&raw, chart, Some(from)),
-            )?;
-        Some(construct(&key.symbol, candles, now_ms()))
+                || fetch(None),
+                |from| fetch(Some(from)),
+            );
+        self.hold.note_current(key, candles.is_some(), NEVER.get());
+        Some(construct(&key.symbol, candles?, now_ms()))
     }
 
     /// The source's candles for `key`: the whole series, or those from the one opening at `since`.

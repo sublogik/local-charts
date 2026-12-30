@@ -15,8 +15,10 @@ use crate::service::custom::changes::{self, Version};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::Kline;
 use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::history;
 use local_charts_pine::runtime::support::{ChartSpan, SecurityKey};
-use std::collections::HashMap;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -26,6 +28,11 @@ const TTL_MS: i64 = 30_000;
 
 /// Avoid repeat calls from independent runs that use the same temporarily unavailable market.
 const ALERT_RETRY: Duration = Duration::from_secs(5);
+
+thread_local! {
+    /// The source refused the series this thread last asked for, or waited for, for good.
+    pub(super) static NEVER: Cell<bool> = const { Cell::new(false) };
+}
 
 /// One series as one chart reads it: where the chart starts decides how far back it reaches, and its
 /// bar length whether the series is of intrabars.
@@ -97,6 +104,12 @@ fn version_of(key: &SecurityKey) -> Option<Version> {
         .source()
         .restates_history(market.as_str())
         .then(|| changes::version_of(market.source(), market.as_str()))
+}
+
+/// Whether a contract roll can restate the series `key` reads.
+fn rolls(key: &SecurityKey) -> bool {
+    let (plain, _) = ticker::split(&key.symbol);
+    super::resolve_symbol(plain).is_some_and(|market| market.source().rolls(market.as_str()))
 }
 
 /// How many of `candles` open before the chart's end. A chart that ends earlier than the last one
@@ -199,7 +212,16 @@ struct Holding {
     /// The run, or one it replaces, asked for a series of the user's own data. It stays set: what
     /// such a run drew or counted may carry those values.
     read_own: bool,
+    /// The continuous futures, and formulas made with one, that its last ask could not bring up to
+    /// date, and when that was: the run goes on with the candles it had.
+    old: HashMap<SecurityKey, Instant>,
+    /// Those it was given candles of since it began.
+    given: HashSet<SecurityKey>,
 }
+
+/// A run asks for each series it reads again within half this. One it has stopped reading is
+/// forgotten after it.
+const OLD_STANDS: Duration = Duration::from_secs(60);
 
 impl SeriesHold {
     /// A hold for the run that replaces this one's. It keeps this one's series, so the new run
@@ -215,8 +237,14 @@ impl SeriesHold {
     pub fn retire(&self) {
         let mut holding = lock(&self.0);
         let Holding {
-            asked, inherited, ..
+            asked,
+            inherited,
+            old,
+            given,
+            ..
         } = &mut *holding;
+        old.clear();
+        given.clear();
         for (_, entry) in asked.drain() {
             if !inherited.iter().any(|held| Arc::ptr_eq(held, &entry)) {
                 inherited.push(entry);
@@ -240,6 +268,27 @@ impl SeriesHold {
         let entry = lock(&self.0).asked.get(key).cloned()?;
         let read = lock(&entry).read;
         Some(read.elapsed())
+    }
+
+    /// Notes whether the source gave current candles for `key`. Only a market that rolls is noted: it
+    /// has no stream, and the run would take the candles it had for new ones. Where the source
+    /// `never` gives the series and the run had none, nothing is old: the script goes on without.
+    pub(super) fn note_current(&self, key: &SecurityKey, current: bool, never: bool) {
+        let mut holding = lock(&self.0);
+        if !current && rolls(key) && (!never || holding.given.contains(key)) {
+            holding.old.insert(key.clone(), Instant::now());
+            return;
+        }
+        holding.old.remove(key);
+        if current {
+            holding.given.insert(key.clone());
+        }
+    }
+
+    /// Whether the run goes on with old candles of a market it reads.
+    pub(super) fn reads_old(&self) -> bool {
+        let holding = lock(&self.0);
+        holding.old.values().any(|at| at.elapsed() < OLD_STANDS)
     }
 
     /// The run asks for a series of the user's own data.
@@ -268,7 +317,8 @@ pub(super) struct SeriesCache {
     /// The slots somebody is asking the source for. Only the same ask is waited for: a chart that
     /// reads another reach of the series is never behind it.
     asks: Mutex<HashMap<Slot, Arc<Ask>>>,
-    failures: Mutex<HashMap<Slot, Instant>>,
+    /// When a slot last got nothing, and whether for good ([`NEVER`]).
+    failures: Mutex<HashMap<Slot, (Instant, bool)>>,
 }
 
 /// Makes a series that starts elsewhere out of the candles held for it.
@@ -443,21 +493,20 @@ impl<'a> Reader<'a> {
         // It waits for the source as much as the one that asks it.
         let mut failed = crate::service::work_queue::while_waiting(|| lock(&ask));
         // The one it waited for was not answered: nor is this, yet.
+        let earlier = lock(&self.cache.failures).get(&slot).copied();
         if failed.is_some_and(|at| at >= came)
-            || self.backs_off
-                && lock(&self.cache.failures)
-                    .get(&slot)
-                    .is_some_and(|at| at.elapsed() < ALERT_RETRY)
+            || self.backs_off && earlier.is_some_and(|(at, _)| at.elapsed() < ALERT_RETRY)
         {
+            NEVER.set(earlier.is_some_and(|(_, never)| never));
             return None;
         }
         let answer = self.ask_source(&slot, end_ms, settle_ms, now_ms, all, since);
         let mut failures = lock(&self.cache.failures);
-        failures.retain(|_, at| at.elapsed() < ALERT_RETRY);
+        failures.retain(|_, (at, _)| at.elapsed() < ALERT_RETRY);
         if answer.is_none() {
             let now = Instant::now();
             *failed = Some(now);
-            failures.insert(slot, now);
+            failures.insert(slot, (now, NEVER.get()));
         } else {
             failures.remove(&slot);
         }
@@ -497,6 +546,14 @@ impl<'a> Reader<'a> {
                 // As old as it was: what is made of it is refreshed when it would have been.
                 Some(_) => Some(held),
                 None => match held.ask_from(end_ms) {
+                    // A roll restates what is held, which only candles read again show.
+                    Some(from) if rolls(&slot.key) => {
+                        let from = history::compared_from(&held.candles, from);
+                        let newer = since(from)?;
+                        history::agrees(&held.candles, &newer)
+                            .then(|| splice(held.candles, newer, from).map(fetched))
+                            .flatten()
+                    }
                     Some(from) => splice(held.candles, since(from)?, from).map(fetched),
                     None => None,
                 },
@@ -598,6 +655,38 @@ mod tests {
             .held_by(&hold)
             .candles(&key(), chart(180), SETTLE, SEEDED, all, no_tail);
         (cache, hold)
+    }
+
+    #[test]
+    fn a_roll_replaces_every_candle_held() {
+        let key = SecurityKey {
+            symbol: "IBKR:MES@CME.USD.CONTFUT.711280073".to_owned(),
+            ..key()
+        };
+        for price in [1.0, 2.0] {
+            let (cache, hold) = (SeriesCache::default(), SeriesHold::default());
+            let opens = |from: i64, to: i64| (from..to).map(|n| n * 60).collect::<Vec<_>>();
+            let whole = Cell::new(0);
+            let read = |end: i64, now: i64, price: f64| {
+                cache
+                    .held_by(&hold)
+                    .candles(
+                        &key,
+                        chart(end * 60),
+                        SETTLE,
+                        now,
+                        || {
+                            whole.set(whole.get() + 1);
+                            Some(candles(&opens(0, end), price))
+                        },
+                        |from| Some(candles(&opens(from / 60, end), price)),
+                    )
+                    .unwrap()
+            };
+            read(100, SEEDED, 1.0);
+            assert_eq!(read(101, LATER, price), candles(&opens(0, 101), price));
+            assert_eq!(whole.get(), if price == 1.0 { 1 } else { 2 });
+        }
     }
 
     #[test]

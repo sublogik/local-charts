@@ -39,7 +39,7 @@ impl PreviewState {
             market.source,
             &ticker,
             Some(ctx.into()),
-            move || service::fetch_klines(market.source, &market.ticker, timeframe, count),
+            move || service::fetch_current(market.source, &market.ticker, timeframe, count),
         ));
         self.loading = true;
         self.last_fetch = Some(Instant::now());
@@ -92,7 +92,13 @@ impl PreviewState {
             self.set_candles(fresh);
             return;
         }
-        let refreshed = history::refreshed(self.market.source, &self.candles, fresh, rewritten);
+        let refreshed = history::refreshed_of(
+            self.market.source,
+            &self.market.ticker,
+            &self.candles,
+            fresh,
+            rewritten,
+        );
         let mut candles = refreshed.candles;
         // New candles add to the range's history, so a run goes on rather than starting over.
         if history::bound(&mut candles, self.range.bars()) || refreshed.restarted || rewritten {

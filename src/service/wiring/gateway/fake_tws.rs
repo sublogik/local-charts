@@ -549,6 +549,15 @@ impl Stock {
         }
     }
 
+    const fn synthetic_future(con_id: i32, symbol: &'static str, base: f64) -> Self {
+        Self {
+            primary: "CME",
+            sec_type: "FUT",
+            stock_type: "",
+            ..Self::synthetic(con_id, symbol, base)
+        }
+    }
+
     /// Interactive Brokers writes a share class with a space.
     fn local(&self) -> &str {
         self.symbol
@@ -572,6 +581,35 @@ const STOCKS: &[Stock] = &[
     Stock::synthetic(9_100_013, "QAAN", 230.0),
     Stock::synthetic(9_100_014, "QAAO", 240.0),
     Stock::synthetic(9_100_015, "QAAP", 250.0),
+    Stock::synthetic(9_100_016, "QAAQ", 260.0),
+    Stock::synthetic(9_100_017, "QAAR", 270.0),
+    Stock::synthetic(9_100_018, "QAAS", 280.0),
+    Stock::synthetic(9_100_019, "QAAT", 290.0),
+    Stock::synthetic_future(9_200_000, "ZQA", 1000.0),
+    Stock::synthetic_future(9_200_001, "ZQB", 1100.0),
+    Stock::synthetic_future(9_200_002, "ZQC", 1200.0),
+    Stock::synthetic_future(9_200_003, "ZQD", 1300.0),
+    Stock::synthetic_future(9_200_004, "ZQE", 1400.0),
+    Stock::synthetic_future(9_200_005, "ZQF", 1500.0),
+    Stock::synthetic_future(9_200_006, "ZQG", 1600.0),
+    Stock::synthetic_future(9_200_007, "ZQH", 1700.0),
+    Stock::synthetic_future(9_200_008, "ZQI", 1800.0),
+    Stock::synthetic_future(9_200_009, "ZQJ", 1900.0),
+    Stock::synthetic_future(9_200_010, "ZQK", 2000.0),
+    Stock::synthetic_future(9_200_011, "ZQL", 2100.0),
+    Stock::synthetic_future(9_200_012, "ZQM", 2200.0),
+    Stock::synthetic_future(9_200_013, "ZQN", 2300.0),
+    Stock::synthetic_future(9_200_014, "ZQO", 2400.0),
+    Stock::synthetic_future(9_200_015, "ZQP", 2500.0),
+    Stock::synthetic_future(9_200_016, "ZQQ", 2600.0),
+    Stock::synthetic_future(9_200_017, "ZQR", 2700.0),
+    Stock::synthetic_future(9_200_018, "ZQS", 2800.0),
+    Stock::synthetic_future(9_200_019, "ZQT", 2900.0),
+    Stock::synthetic_future(9_200_020, "ZQU", 3000.0),
+    Stock::synthetic_future(9_200_021, "ZQV", 3100.0),
+    Stock::synthetic_future(9_200_022, "ZQW", 3200.0),
+    Stock::synthetic_future(9_200_023, "ZQX", 3300.0),
+    Stock::synthetic_future(9_200_024, "ZQY", 3400.0),
     Stock {
         con_id: 265_598,
         symbol: "AAPL",
@@ -695,6 +733,46 @@ const STOCKS: &[Stock] = &[
         sec_type: "FUT",
         stock_type: "",
         base: 6_050.0,
+    },
+    Stock {
+        con_id: 711_280_074,
+        symbol: "MNQ",
+        name: "MICRO E-MINI NASDAQ-100 FUTURES",
+        primary: "CME",
+        currency: "USD",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 21_000.0,
+    },
+    Stock {
+        con_id: 711_280_075,
+        symbol: "FDXM",
+        name: "MINI-DAX FUTURES",
+        primary: "EUREX",
+        currency: "EUR",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 24_000.0,
+    },
+    Stock {
+        con_id: 711_280_076,
+        symbol: "MCL",
+        name: "MICRO WTI CRUDE OIL FUTURES",
+        primary: "NYMEX",
+        currency: "USD",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 70.0,
+    },
+    Stock {
+        con_id: 711_280_077,
+        symbol: "MGC",
+        name: "MICRO GOLD FUTURES",
+        primary: "COMEX",
+        currency: "USD",
+        sec_type: "FUT",
+        stock_type: "",
+        base: 2_600.0,
     },
     Stock {
         con_id: 416_904,
@@ -947,6 +1025,72 @@ fn history_around_the_clock(
         .collect()
 }
 
+/// [`history`] of a future on CME's clock: 18:00 New York to 17:00 the next day, Monday to Friday.
+/// `options` tell how its prices are restated, as a series is at a contract roll.
+fn history_on_globex(
+    stock: &Stock,
+    size: i64,
+    (end, now): (i64, i64),
+    window: Window,
+    options: &Options,
+) -> Vec<(bool, Candle)> {
+    use local_charts_market_core::market::bucket::Grid;
+    use local_charts_market_core::market::session::forex;
+    let end = end.min(now);
+    let day_of = |at: i64| forex::trading_day((at - 3_600) * 1_000);
+    let opens = |day: i64| forex::day_open_ms(day) / 1_000 + 3_600;
+    let bar = |start: i64, length: i64, stamp: i64| {
+        let times: f64 = options
+            .corrected
+            .iter()
+            .filter(|(from, to, _)| (*from..*to).contains(&start))
+            .map(|(.., times)| times)
+            .product();
+        let at = |secs: i64| price_at(stock.base, secs as f64) * times * options.restated;
+        let (open, close) = (at(start), at((start + length).min(end)));
+        let reach = stock.base * 0.0004 * ((start / MINUTE % 7) + 1) as f64;
+        Candle {
+            start: stamp,
+            open,
+            close,
+            high: open.max(close) + reach,
+            low: open.min(close) - reach,
+            volume: 100 * ((start + length).min(end) - start) / MINUTE,
+        }
+    };
+    let mut days = Vec::new();
+    let mut day = day_of(end);
+    let wanted = match window {
+        Window::Days(count) => count,
+        Window::Seconds(_) => 3,
+    };
+    while (days.len() as i64) < wanted && day > 0 {
+        if forex::is_trading_day(day) && opens(day) < end {
+            days.push(day);
+        }
+        day -= 1;
+    }
+    days.reverse();
+    if size == 0 {
+        return days
+            .into_iter()
+            .map(|day| (true, bar(opens(day), 23 * 3_600, open_of(day))))
+            .collect();
+    }
+    let mut starts: Vec<i64> = days
+        .into_iter()
+        .flat_map(|day| (opens(day)..(opens(day) + 23 * 3_600).min(end)).step_by(size as usize))
+        .filter(|start| Grid::Globex.trades_at(start * 1_000))
+        .collect();
+    if let (Window::Seconds(count), Some(last)) = (window, starts.last().copied()) {
+        starts.retain(|start| *start > last + size - count);
+    }
+    starts
+        .into_iter()
+        .map(|start| (false, bar(start, size, start)))
+        .collect()
+}
+
 fn bar_message(daily: bool, candle: Candle) -> wire::HistoricalDataBar {
     wire::HistoricalDataBar {
         date: Some(if daily {
@@ -1004,6 +1148,14 @@ pub struct Options {
     pub night_latency: Option<Duration>,
     /// US stocks trade around the clock and have decades of days, instead of regular sessions.
     pub around_the_clock: bool,
+    /// Futures trade on CME's clock, instead of New York's regular session.
+    pub on_globex: bool,
+    /// Every price of a future is this many times what it was: its series was restated.
+    pub restated: f64,
+    /// The same of the bars from one second to another alone: they were corrected.
+    pub corrected: Vec<(i64, i64, f64)>,
+    /// Every history request is refused with this code and these words.
+    pub refuse_history: Option<(i32, &'static str)>,
     /// Stocks listed this many calendar days ago. A request that reaches more than a year behind
     /// the listing is answered after the delay given, or never when there is none.
     pub listed: HashMap<&'static str, (i64, Option<Duration>)>,
@@ -1037,6 +1189,10 @@ impl Default for Options {
             history_latency: Duration::ZERO,
             night_latency: None,
             around_the_clock: false,
+            on_globex: false,
+            restated: 1.0,
+            corrected: Vec::new(),
+            refuse_history: None,
             listed: HashMap::new(),
             refuse_next: 0,
             no_lines_left: false,
@@ -1152,6 +1308,11 @@ impl FakeTws {
     /// Every request received so far, oldest first.
     pub fn requests(&self) -> Vec<Request> {
         self.shared.log.lock().unwrap().clone()
+    }
+
+    /// Those after the first `count`.
+    pub fn requests_after(&self, count: usize) -> Vec<Request> {
+        self.shared.log.lock().unwrap()[count..].to_vec()
     }
 
     pub fn requests_of(&self, kind: &str) -> Vec<Request> {
@@ -1641,6 +1802,12 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     )?;
                     continue;
                 }
+                let refused = shared.options.lock().unwrap().refuse_history;
+                if let Some((code, words)) = refused {
+                    shared.note("refused", contract.symbol.clone().unwrap_or_default());
+                    send_error(&writer, &shared, req_id, code, words)?;
+                    continue;
+                }
                 let found = find(&contract);
                 let (Some(stock), Some(size), Some(window)) = (
                     found.first().copied(),
@@ -1681,6 +1848,9 @@ fn serve(mut stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
                     options.history_latency
                 };
                 let bars = match window {
+                    _ if options.on_globex && stock.sec_type == "FUT" => {
+                        history_on_globex(stock, size, (end, now), window, &options)
+                    }
                     Window::Days(days) if options.around_the_clock && stock.sec_type == "STK" => {
                         let mut first = i64::MIN;
                         if let Some((age, late)) = options.listed.get(stock.symbol) {

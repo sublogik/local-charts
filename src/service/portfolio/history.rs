@@ -34,7 +34,7 @@ const RETRY_MS: i64 = 60_000;
 const INTRADAY_FRESH_MS: i64 = 5 * 60 * 1_000;
 
 /// The last day of fine candles. Alpaca has no 15-minute timeframe, so it is sampled hourly.
-fn intraday_bars(asset: &PortfolioAsset) -> Option<IntradayBars> {
+pub(super) fn intraday_bars(asset: &PortfolioAsset) -> Option<IntradayBars> {
     let hourly = asset.source == DataSource::Alpaca;
     let (timeframe, limit, span_ms) = if hourly {
         (Timeframe::HOUR_1, 48, 3_600_000)
@@ -42,7 +42,8 @@ fn intraday_bars(asset: &PortfolioAsset) -> Option<IntradayBars> {
         (Timeframe::MINUTE_15, 120, 900_000)
     };
     let mut bars =
-        crate::service::fetch_klines(asset.source, asset.market_symbol(), timeframe, limit).ok()?;
+        crate::service::fetch_current(asset.source, asset.market_symbol(), timeframe, limit)
+            .ok()?;
     if bars.is_empty() {
         return None;
     }

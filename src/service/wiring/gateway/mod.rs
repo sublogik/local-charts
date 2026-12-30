@@ -15,12 +15,19 @@ mod bars;
 #[cfg(test)]
 pub(crate) mod chart_fixture;
 mod config;
+mod continuous;
 mod daily;
 #[cfg(test)]
 mod fake_tests;
 #[cfg(test)]
 pub(crate) mod fake_tws;
 mod futures;
+#[cfg(test)]
+mod futures_bench;
+#[cfg(test)]
+mod futures_tests;
+#[cfg(test)]
+mod futures_week;
 #[cfg(test)]
 mod live_tests;
 mod lookup;
@@ -106,6 +113,7 @@ pub struct TwsGateway {
     // Never hold this mutex while using the socket, including on cache misses.
     directory: Mutex<lookup::Directory>,
     daily: daily::Pages,
+    continuous: continuous::Windows,
     live: Arc<Mutex<HashMap<bars::LiveKey, Arc<bars::Live>>>>,
     lines: ticks::Lines,
     meter: Meter,
@@ -133,8 +141,13 @@ impl TwsGateway {
         self.meter.snapshot()
     }
 
-    fn stop_live(&self) {
+    fn forget_pages(&self) {
         self.daily.clear();
+        self.continuous.renew();
+    }
+
+    fn stop_live(&self) {
+        self.forget_pages();
         self.lines.stop();
         for (_, live) in lock(&self.live).drain() {
             live.stop();
@@ -214,7 +227,7 @@ impl TwsGateway {
                     if current.invalidates_streams(*stamp) {
                         self.reset();
                     } else if !current.lost {
-                        self.daily.clear();
+                        self.forget_pages();
                     }
                     *stamp = current;
                     if current.lost {
@@ -248,6 +261,8 @@ impl TwsGateway {
                     self.watch.offline();
                 } else if replacing {
                     self.watch.restored();
+                } else {
+                    self.watch.up();
                 }
                 *link = Some(Link::Up {
                     client: client.clone(),

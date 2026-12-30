@@ -281,9 +281,7 @@ fn popover(
         false,
     );
     let hint = if continuous {
-        tr!(
-            "Follows the front contract through each roll"
-        )
+        tr!("Follows the front contract through each roll")
     } else if hours == Hours::Continuous {
         tr!("Trades around the clock. Feed availability may vary.")
     } else if hours == Hours::UsStock && phase != Phase::Closed && !session.grid().is_trading(now) {
@@ -526,7 +524,8 @@ mod tests {
                                     super::super::header::contract_button(
                                         ui,
                                         tr!("Continuous").to_owned(),
-                                        theme::text_primary(),
+                                        theme::text_primary().gamma_multiply(0.86),
+                                        tr!("Follows the front contract through each roll"),
                                     );
                                 }
                                 let r = Badge::new(

@@ -73,6 +73,8 @@ pub(crate) struct ChartLink {
     /// Shared by all tabs. Observing the recovery in one does not consume it
     /// for another, including a tab that was in the background.
     pub(crate) restored: Option<Instant>,
+    /// When it was last seen up.
+    pub(crate) up: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -90,7 +92,11 @@ impl Watch {
         lock(&self.0).link = ChartLink {
             offline: false,
             restored: Some(Instant::now()),
+            up: Some(Instant::now()),
         };
+    }
+    pub(super) fn up(&self) {
+        lock(&self.0).link.up = Some(Instant::now());
     }
     pub(super) fn offline(&self) {
         lock(&self.0).link.offline = true;
@@ -109,10 +115,10 @@ impl TwsGateway {
         {
             return (pulse.link, false);
         }
-        pulse.sampled = Some(now);
         let Ok(link) = self.link.try_lock() else {
             return (pulse.link, false);
         };
+        pulse.sampled = Some(now);
         let (offline, probe) = match link.as_ref() {
             None => (false, false), // Only a real market request initiates a connection.
             Some(Link::Down { since, wanted, .. }) => (
@@ -139,6 +145,9 @@ impl TwsGateway {
             }
         };
         pulse.link.offline = offline;
+        if !offline && matches!(link.as_ref(), Some(Link::Up { .. })) {
+            pulse.link.up = Some(now);
+        }
         pulse.queued = probe;
         (pulse.link, probe)
     }
@@ -168,7 +177,7 @@ impl TwsGateway {
         if !self.taken.ends(priced) {
             return;
         }
-        self.daily.clear();
+        self.forget_pages();
         for (_, live) in lock(&self.live).drain() {
             live.stop();
         }
@@ -207,5 +216,6 @@ impl TwsGateway {
             live.stop();
         }
         self.daily.expire(&ticker, length, since);
+        self.continuous.expire(&ticker, length, since);
     }
 }

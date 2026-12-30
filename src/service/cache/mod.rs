@@ -15,6 +15,7 @@ use local_charts_market::error::ProviderError;
 use local_charts_market::venue::candles::{CandleRequest, Span, TAIL_LIMIT};
 use local_charts_market::venue::info::Caching;
 use local_charts_market_core::DataSource;
+use local_charts_market_core::market::history;
 use local_charts_market_core::{Kline, Listing, Timeframe, VenueSymbol};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -109,6 +110,17 @@ fn patched(candles: &[Kline], tail: &[Kline]) -> Option<Vec<Kline>> {
     Some(merged)
 }
 
+/// [`patched`] for a series that a roll or a correction can restate: only where `tail` has the prices
+/// held.
+fn patched_if_same(candles: &[Kline], tail: &[Kline]) -> Option<Vec<Kline>> {
+    history::agrees(candles, tail)
+        .then(|| patched(candles, tail))
+        .flatten()
+}
+
+/// How a held series is brought up to date with a fetch of its end.
+type Patch = fn(&[Kline], &[Kline]) -> Option<Vec<Kline>>;
+
 /// Candles for `symbol`/`timeframe` through `fetch`, which asks the provider for a `limit`.
 ///
 /// Fresh candles are served as they are; older ones are patched with `fetch(TAIL_LIMIT)`; anything
@@ -126,7 +138,11 @@ pub fn fetch(
         key(symbol, timeframe),
         limit,
         policy,
-        true,
+        Some(if symbol.source().rolls(symbol.as_str()) {
+            patched_if_same
+        } else {
+            patched
+        }),
         fetch,
     )
 }
@@ -159,7 +175,7 @@ pub(super) fn fetch_adjusted_daily(
         Policy {
             fresh: Duration::from_secs(30),
         },
-        false,
+        None,
         |_| fetch(),
     )
 }
@@ -180,7 +196,7 @@ pub(super) fn reload(
         Policy {
             fresh: Duration::ZERO,
         },
-        false,
+        None,
         fetch,
     )
 }
@@ -190,7 +206,7 @@ fn fetch_series(
     key: String,
     limit: u32,
     policy: Policy,
-    patch_tail: bool,
+    patch: Option<Patch>,
     fetch: impl Fn(u32) -> Result<Vec<Kline>, ProviderError>,
 ) -> Result<Vec<Kline>, ProviderError> {
     let flight = {
@@ -233,10 +249,12 @@ fn fetch_series(
             if age < policy.fresh {
                 return Ok(newest(&candles, limit));
             }
-            if patch_tail && age < MAX_PATCH_AGE {
+            if let Some(patch) = patch
+                && age < MAX_PATCH_AGE
+            {
                 match fetch(TAIL_LIMIT) {
                     Ok(tail) => {
-                        if let Some(merged) = patched(&candles, &tail) {
+                        if let Some(merged) = patch(&candles, &tail) {
                             match keep(requested, merged) {
                                 Some(shown) => return Ok(shown),
                                 None => continue,
@@ -389,11 +407,8 @@ mod tests {
     fn adjusted_daily_replaces_the_entire_expired_snapshot_after_an_ex_date() {
         let source = DataSource::Yahoo;
         let key = "Yahoo:adjusted-revision".to_owned();
-        fetch_series(source, key.clone(), 10, STALE, false, |_| {
-            Ok(series(10..20))
-        })
-        .unwrap();
-        let repriced = fetch_series(source, key, 10, STALE, false, |count| {
+        fetch_series(source, key.clone(), 10, STALE, None, |_| Ok(series(10..20))).unwrap();
+        let repriced = fetch_series(source, key, 10, STALE, None, |count| {
             assert_eq!(count, 10, "a tail would leave stale pre-dividend prices");
             Ok(series(1..11))
         })

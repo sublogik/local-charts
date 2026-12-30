@@ -272,6 +272,11 @@ impl Running {
             &market.bars
         };
         let alerts = controller.update_alerts(bars, now_ms, market.freshness.as_of_ms, replay);
+        // The pass went on with old candles of a continuous future: what it says of them is not sent.
+        if self.series.reads_old() {
+            let error = ProviderError::interrupted(local_charts_market_core::DataSource::Ibkr);
+            return (PineAlertDataStatus::Stale(error), Vec::new());
+        }
         (data, alerts)
     }
 }

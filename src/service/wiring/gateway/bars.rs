@@ -6,7 +6,7 @@
 //! where the chart's oldest bar begins.
 
 use super::pacing::{Ask, Slot, kept_limit, open_limit};
-use super::{Kind, Request, TwsGateway, daily, wire_error};
+use super::{Kind, Request, TwsGateway, continuous, daily, wire_error};
 use crate::service::work_queue::{self, Urgency};
 use ibapi::contracts::{Contract, SecurityType};
 use ibapi::market_data::TradingHours;
@@ -41,6 +41,8 @@ const FIRST_ANSWER_WITHIN: Duration = Duration::from_secs(15);
 /// The same of a page of days that ends at a date: decades of them took a real Gateway 17 seconds
 /// (measured 2026-12-29), where the same days up to now took one.
 const FIRST_DATED_DAYS_WITHIN: Duration = Duration::from_secs(45);
+/// The same of a continuous future's bars, whose whole window cannot be asked for in pages.
+const FIRST_CONTINUOUS_WITHIN: Duration = FIRST_DATED_DAYS_WITHIN;
 /// The same on the overnight venue. It answers a few requests at a time, so the last of eight
 /// charts waits for the others; giving up sooner loses its place and asks for everything again.
 const FIRST_NIGHT_WITHIN: Duration = Duration::from_secs(45);
@@ -97,7 +99,7 @@ pub(in crate::service::wiring) fn is_trading_now(ticker: &str, feed: BarFeed, no
         use local_charts_market_core::market::ibkr_listing::Kind;
         match listing.kind {
             Kind::Crypto => return true,
-            Kind::Future | Kind::Forex | Kind::Commodity => {
+            Kind::Future | Kind::ContinuousFuture | Kind::Forex | Kind::Commodity => {
                 return listing.grid().is_market_open(now_ms);
             }
             Kind::Index => {
@@ -532,6 +534,23 @@ fn duration_for(
     duration(length, count, feed)
 }
 
+/// The newest `count` bars and no more than they need, for a series whose older bars are held.
+fn tail_duration(
+    length: Timeframe,
+    count: usize,
+    feed: BarFeed,
+) -> ibapi::market_data::historical::Duration {
+    let seconds = count as i64 * length.nominal_ms() / 1_000;
+    if length == Timeframe::DAY_1 {
+        return duration(length, count, feed);
+    }
+    if seconds > 86_400 {
+        // Counted by the clock, over the days the market was shut.
+        return ((seconds / 86_400) as i32 + 2).days();
+    }
+    (seconds as i32).seconds()
+}
+
 /// How many calendar days before its end a request for `count` daily bars reaches, at the least.
 pub(super) fn days_back(count: usize, feed: BarFeed) -> i64 {
     let text = duration(Timeframe::DAY_1, count, feed).to_string();
@@ -718,6 +737,8 @@ fn first_bars(
     let asked = Instant::now();
     let patience = if request.feed == BarFeed::Overnight {
         FIRST_NIGHT_WITHIN
+    } else if local_charts_market_core::DataSource::Ibkr.is_continuous_future(request.ticker) {
+        FIRST_CONTINUOUS_WITHIN
     } else if request.length == Timeframe::DAY_1
         && request
             .before_ms
@@ -917,7 +938,7 @@ fn blank_end_history(
         // newest tick just crossed an interval or the DST boundary.
         lag.div_ceil(interval as u64).saturating_add(1)
     };
-    if skipped >= 50_000 {
+    if skipped >= continuous::MOST as u64 {
         return Ok(Vec::new());
     }
     // Every query for this feed and interval has the same wire end.
@@ -928,7 +949,7 @@ fn blank_end_history(
             .count
             .max(1)
             .saturating_add(skipped as usize)
-            .min(50_000),
+            .min(continuous::MOST),
         before_ms: None,
         ..*request
     };
@@ -939,31 +960,58 @@ fn blank_end_history(
         (what_to_show(request.ticker), TradingHours::Extended)
     };
     let visible = |item: &Bar| visible_in_history(item.stamp, grid, request.length, end, lag == 0);
-    let mut bars = gateway.daily.load(
-        &window,
-        now,
-        |urgency| turn(gateway, request, Kind::History, urgency),
-        |rows, whole| {
-            let before = rows.partition_point(visible);
-            before >= request.count || (whole && before > 0)
-        },
-        |count, _slot| {
-            let (page, _guard) = gateway.dispatch(Kind::History, |client| {
-                client
-                    .historical_data(contract, size)
-                    .duration(duration_for(
-                        request.ticker,
-                        request.length,
-                        count,
-                        request.feed,
-                    ))
-                    .what_to_show(what)
-                    .trading_hours(hours)
-                    .subscribe()
-            })?;
-            whole_page(gateway, request, &page)
-        },
-    )?;
+    let wait = |urgency: &dyn Fn() -> Urgency| turn(gateway, request, Kind::History, urgency);
+    let sent = std::cell::Cell::new(false);
+    let read = |duration| {
+        let (page, _guard) = gateway.dispatch(Kind::History, |client| {
+            sent.set(true);
+            client
+                .historical_data(contract, size)
+                .duration(duration)
+                .what_to_show(what)
+                .trading_hours(hours)
+                .subscribe()
+        })?;
+        whole_page(gateway, request, &page)
+    };
+    let whole = |count| duration_for(request.ticker, request.length, count, request.feed);
+    let mut bars = if contract.security_type == Some(SecurityType::ContinuousFuture) {
+        // The hours are known of the exchanges on CME's clock and Cboe's. Others are taken for open.
+        let timed = local_charts_market_core::market::ibkr_listing::parse(request.ticker)
+            .is_some_and(|listing| {
+                matches!(listing.exchange, "CME" | "CBOT" | "COMEX" | "NYMEX" | "CFE")
+            });
+        let source = continuous::Source {
+            clock: gateway.patience.now_ms,
+            trades: &|at| !timed || is_trading_now(request.ticker, request.feed, at),
+            covers: &|rows| rows.partition_point(visible) >= request.count,
+            turn: &wait,
+            read: &|wanted, _slot| match wanted {
+                continuous::Read::Tail(count) => {
+                    read(tail_duration(request.length, count, request.feed))
+                }
+                continuous::Read::Whole(count) => read(whole(count)),
+            },
+            was_sent: &|| sent.replace(false),
+        };
+        let (bars, served) = gateway.continuous.load(&window, &source)?;
+        // How the newest bars stand says nothing of a time in the past that they reach.
+        if lag == 0 || served.age.as_millis() as i64 > lag as i64 {
+            crate::service::served::tell((request.ticker, request.length), served);
+        }
+        bars
+    } else {
+        gateway.daily.load(
+            &window,
+            now,
+            wait,
+            |rows, whole| {
+                let before = rows.partition_point(visible);
+                before >= request.count || (whole && before > 0)
+            },
+            |count, _slot| read(whole(count)),
+        )?
+    };
     // Rows are ordered by the port. Remove only the right edge that has
     // not closed at the replay date, avoiding a calendar pass over history.
     let len = bars.partition_point(visible);

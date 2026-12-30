@@ -208,7 +208,7 @@ impl AlertMarket {
                 let request = if series.due(key, version, now, now_ms, active) {
                     Request::Latest
                 } else {
-                    Request::Before(series.page_due(now)?)
+                    Request::Before(series.page_due(key, now)?)
                 };
                 Some((key, series, version, request))
             })
@@ -342,8 +342,13 @@ impl Series {
     }
 
     fn replace(&mut self, key: &MarketKey, candles: Vec<Kline>, restated: bool) {
-        let mut refreshed =
-            history::refreshed(key.market.source(), &self.snapshot.bars, candles, restated);
+        let mut refreshed = history::refreshed_of(
+            key.market.source(),
+            key.market.as_str(),
+            &self.snapshot.bars,
+            candles,
+            restated,
+        );
         if refreshed.restarted || restated {
             self.older = history::OlderHistory::default();
             self.warmed = false;
@@ -390,7 +395,7 @@ impl Series {
             .is_none_or(|last| now.saturating_duration_since(last) >= cadence)
     }
 
-    fn page_due(&self, now: Instant) -> Option<i64> {
+    fn page_due(&self, key: &MarketKey, now: Instant) -> Option<i64> {
         if self.from_chart.is_some()
             || self.pending.is_some()
             || self.snapshot.error.is_some()
@@ -403,7 +408,11 @@ impl Series {
         {
             return None;
         }
-        history::page_end(&self.snapshot.bars)
+        history::page_end_of(
+            key.market.source(),
+            key.market.as_str(),
+            &self.snapshot.bars,
+        )
     }
 
     fn start(&mut self, work: Work<'_>, backend: Arc<dyn Backend>) {
@@ -473,11 +482,19 @@ impl Series {
         let request = pending.request;
         self.pending = None;
         if matches!(request, Request::Before(_)) {
-            self.receive_page(result, now);
+            self.receive_page(key, result, now);
             return;
         }
         match result {
             Ok(fresh) if !fresh.candles.is_empty() => {
+                // What a failed refresh left there is no newer than the provider gave it.
+                let provided_ms = crate::clock::now_ms() - fresh.age.as_millis() as i64;
+                let stale = fresh.stale;
+                let as_of_ms = if stale {
+                    self.fetch_began_ms.min(provided_ms)
+                } else {
+                    self.fetch_began_ms
+                };
                 let count = history::refresh_count(
                     key.market.source(),
                     key.market.as_str(),
@@ -490,7 +507,11 @@ impl Series {
                     .and_then(|(mark, begun)| mark.guard_for(begun));
                 // A just-closed chart may have received a socket candle that REST has not
                 // reached yet. Keep that candle through the first independent refresh.
+                // A market that rolls has no socket, and a restated answer takes no old candle.
                 let live_open = live_open.or_else(|| {
+                    if key.market.source().rolls(key.market.as_str()) {
+                        return None;
+                    }
                     let held = self.snapshot.bars.last()?;
                     let fetched = fresh.candles.last()?;
                     (fetched.open_time < held.open_time).then_some(held.open_time)
@@ -510,19 +531,16 @@ impl Series {
                 // The answer accounts for whatever a broken stream missed only if it was asked for
                 // after the break; an older request can end short of it, and the gap (and its
                 // error) stand until a later one arrives.
-                if self
-                    .gap_since_ms
-                    .is_none_or(|broke| self.fetch_began_ms > broke)
-                {
+                if self.gap_since_ms.is_none_or(|broke| as_of_ms > broke) {
                     self.gap_since_ms = None;
                     self.snapshot.error = None;
                     self.snapshot.freshness.gap = false;
                 }
-                self.snapshot.freshness.as_of_ms = self
-                    .snapshot
-                    .freshness
-                    .as_of_ms
-                    .max(Some(self.fetch_began_ms));
+                if stale && self.gap_since_ms.is_none() {
+                    self.note_gap(key, as_of_ms);
+                }
+                self.snapshot.freshness.as_of_ms =
+                    self.snapshot.freshness.as_of_ms.max(Some(as_of_ms));
                 self.retry_at = None;
                 self.update_warmup();
             }
@@ -546,12 +564,20 @@ impl Series {
         }
     }
 
-    fn receive_page(&mut self, reply: Result<LiveCandles, ProviderError>, now: Instant) {
+    fn receive_page(
+        &mut self,
+        key: &MarketKey,
+        reply: Result<LiveCandles, ProviderError>,
+        now: Instant,
+    ) {
         match reply {
             Ok(page) => {
                 let bars = Arc::make_mut(&mut self.snapshot.bars);
-                let added = history::prepend(bars, page.candles);
-                self.older.arrived(added);
+                let (source, symbol) = (key.market.source(), key.market.as_str());
+                match history::prepend_page(source, symbol, bars, page.candles) {
+                    Some(added) => self.older.arrived(added),
+                    None => self.older.failed(now),
+                }
             }
             Err(error)
                 if matches!(
@@ -701,5 +727,7 @@ impl Backend for ServiceBackend {
     }
 }
 
+#[cfg(test)]
+mod roll_tests;
 #[cfg(test)]
 mod tests;

@@ -338,6 +338,10 @@ fn retry_after(source: DataSource, symbol: &str) -> Duration {
     }
 }
 
+fn draws_on_ibkr(market: &InstrumentId) -> bool {
+    market.source.draws_on(DataSource::Ibkr, &market.symbol)
+}
+
 pub(super) struct OverlayHub {
     backend: Arc<dyn OverlayBackend>,
     series: HashMap<SeriesKey, Series>,
@@ -350,13 +354,13 @@ impl OverlayHub {
     pub(super) fn shows_ibkr(&self) -> bool {
         self.series
             .values()
-            .any(|s| s.instrument.source == DataSource::Ibkr && s.shown())
+            .any(|s| s.shown() && draws_on_ibkr(&s.instrument))
     }
 
     pub(super) fn reload(&mut self, reload: Reload) {
         for series in self.series.values_mut().filter(|s| s.shown()) {
             if let Reload::Restored(since) = reload
-                && (series.instrument.source != DataSource::Ibkr
+                && (!draws_on_ibkr(&series.instrument)
                     || series.last_fetch.is_none_or(|last| last >= since))
             {
                 continue;
@@ -772,7 +776,11 @@ fn request_older(
     timeframe: Timeframe,
     ctx: &egui::Context,
 ) {
-    let Some(end) = market::history::page_end(&series.candles) else {
+    let Some(end) = market::history::page_end_of(
+        series.instrument.source,
+        &series.instrument.symbol,
+        &series.candles,
+    ) else {
         return;
     };
     let (sender, receiver) = mpsc::channel();
@@ -826,8 +834,9 @@ fn receive_fetch(series: &mut Series, timeframe: Timeframe, now: Instant) -> boo
                 limit as usize,
             );
             // An overlay feeds no script, so a source that may rewrite replaces what is held.
-            let refreshed = market::history::refreshed(
+            let refreshed = market::history::refreshed_of(
                 series.instrument.source,
+                &series.instrument.symbol,
                 &series.candles,
                 merged,
                 series
@@ -842,7 +851,13 @@ fn receive_fetch(series: &mut Series, timeframe: Timeframe, now: Instant) -> boo
             }
             series.candles_restated = series.data_version.restated;
             series.set_candles(refreshed.candles);
-            series.status = OverlayStatus::Ready;
+            // Bars that were held, because newer ones were not given, are drawn as old ones.
+            series.status = if fresh.stale {
+                let error = ProviderError::interrupted(series.instrument.source);
+                OverlayStatus::Error(provider_message::message(&error).into())
+            } else {
+                OverlayStatus::Ready
+            };
             series.retry_at = None;
             series.unlisted = false;
         }
@@ -887,7 +902,15 @@ fn receive_older(series: &mut Series, now: Instant) -> bool {
     match result {
         Ok(page) => {
             let mut candles = (*series.candles).clone();
-            let added = market::history::prepend(&mut candles, page);
+            let Some(added) = market::history::prepend_page(
+                series.instrument.source,
+                &series.instrument.symbol,
+                &mut candles,
+                page,
+            ) else {
+                series.older.failed(now);
+                return true;
+            };
             series.older.arrived(added);
             if added > 0 {
                 series.candles = Arc::new(candles);

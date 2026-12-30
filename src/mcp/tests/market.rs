@@ -1235,3 +1235,31 @@ fn watchlist_quotes_leave_out_formulas_of_own_data_without_permission() {
         entries[1]
     );
 }
+
+#[test]
+fn old_candles_of_a_continuous_future_are_a_failure_and_not_an_answer() {
+    use crate::service::chart_fixture::Roll;
+    use local_charts_market_core::Timeframe;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    const MCL: &str = "MCL@NYMEX.USD.CONTFUT.711280076";
+    /// Wednesday 2026-12-16 10:31:30 in New York.
+    static CLOCK: AtomicI64 = AtomicI64::new(1_797_435_090_000);
+    let desk = Roll::start(MCL, || CLOCK.load(Ordering::SeqCst));
+    let go = |ms: i64| {
+        let now = CLOCK.fetch_add(ms, Ordering::SeqCst) + ms;
+        desk.fake.set_now(now / 1_000);
+        now
+    };
+    let fetch = crate::mcp::state::McpShared::new().candle_fetch();
+    let read = |timeframe| fetch(DataSource::Ibkr, MCL, timeframe, 200);
+    go(0);
+    let first = read(Timeframe::MINUTE_1).unwrap();
+    // Four hours later the link is up and history is refused.
+    desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    go(4 * 3_600_000);
+    assert!(read(Timeframe::MINUTE_1).is_err());
+    desk.fake.options().refuse_history = None;
+    go(16_000);
+    let last = read(Timeframe::MINUTE_1).unwrap();
+    assert!(last.last().unwrap().open_time - first.last().unwrap().open_time >= 4 * 3_600_000);
+}

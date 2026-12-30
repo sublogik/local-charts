@@ -10,8 +10,12 @@ const TITLE_ROW: f32 = 2.0 * header_buttons::TITLE_LINE;
 /// Chevron and the small gap before it, included in the title's fit calculation.
 const CONTRACT_ARROW: f32 = 14.0;
 
-pub(super) fn contract_button(ui: &mut egui::Ui, words: String, ink: Color32) -> Response {
-    let color = ink.gamma_multiply(0.86);
+pub(super) fn contract_button(
+    ui: &mut egui::Ui,
+    words: String,
+    color: Color32,
+    tip: &str,
+) -> Response {
     let text = ui
         .painter()
         .layout_no_wrap(words.clone(), FontId::proportional(12.), color);
@@ -19,7 +23,7 @@ pub(super) fn contract_button(ui: &mut egui::Ui, words: String, ink: Color32) ->
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let response = crate::ui::accessibility::label(response, words)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tr!("Follows the front contract through each roll"));
+        .on_hover_text(tip);
     if response.hovered() {
         ui.painter().rect_filled(
             rect.expand2(Vec2::new(2., 0.)),
@@ -247,28 +251,30 @@ impl ChartCard {
                         // A late price, or one of the user's series gone quiet, which has no
                         // letter of its own and is always said in words.
                         let taken = self.shows_taken();
-                        let delayed = if continuous || taken {
+                        // Old data is said before anything else it is besides.
+                        let stale = self.shown_stale() && !taken;
+                        let delayed = if continuous || taken || stale {
                             None
                         } else {
                             self.shown_delay(symbol, source)
                         };
                         // A continuous future says what it is, and is marked late beside it.
-                        let late_future = self.shown_delay(symbol, source).filter(|_| continuous && !taken);
+                        let late_future = self.shown_delay(symbol, source).filter(|_| continuous && !taken && !stale);
                         let no_live_data = |badge: egui::Response| {
                             if self.feed_delay.is_some() && !taken {
                                 badge.on_hover_text(tr!("Your Interactive Brokers login has no live data for this market. Add its market data subscription to get live prices."));
                             }
                         };
-                        let show_status = continuous || taken || delayed.is_some() || self.shown_stale();
+                        let show_status = continuous || taken || delayed.is_some() || stale;
                         let delay = show_status.then(|| {
                             let words = delayed.map_or_else(
                                 || {
                                     if taken {
                                         tr!("Live data in use elsewhere")
-                                    } else if continuous {
-                                        tr!("Continuous")
-                                    } else {
+                                    } else if stale {
                                         tr!("Stale")
+                                    } else {
+                                        tr!("Continuous")
                                     }
                                     .to_owned()
                                 },
@@ -371,12 +377,23 @@ impl ChartCard {
                                 no_live_data(crate::ui::kit::delay_badge(ui, delayed));
                             }
                             (Some(_), Some((_, words, _))) if choose_contract && !taken => {
-                                let button = contract_button(ui, words, ink);
+                                let (color, tip) = if stale {
+                                    (
+                                        crate::ui::kit::Tone::Warning.text(),
+                                        tr!("No new data for longer than expected"),
+                                    )
+                                } else {
+                                    (
+                                        ink.gamma_multiply(0.86),
+                                        tr!("Follows the front contract through each roll"),
+                                    )
+                                };
+                                let button = contract_button(ui, words, color, tip);
                                 controls.push(button.rect);
                                 action.contracts_requested |= button.clicked();
                             }
                             (Some(_), Some((delayed, words, _))) => {
-                                let color = if continuous && !taken {
+                                let color = if continuous && !taken && !stale {
                                     ink.gamma_multiply(0.86)
                                 } else {
                                     crate::ui::kit::Tone::Warning.text()
@@ -385,7 +402,7 @@ impl ChartCard {
                                 .on_hover_text(match delayed {
                                     Some(_) => tr!("Data is delayed"),
                                     None if taken => tr!("Interactive Brokers gives its live data to another app signed in with your login, such as TWS, IBKR Desktop or the phone app. Prices and the candles missed meanwhile come back by themselves."),
-                                    None if continuous => {
+                                    None if continuous && !stale => {
                                         tr!("Follows the front contract through each roll")
                                     }
                                     None => tr!("No new data for longer than expected"),

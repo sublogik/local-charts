@@ -605,6 +605,7 @@ impl ChartWorkspace {
                         ctx.request_repaint();
                     } else {
                         chart.fetch(chart.timeframe_in(shared), ctx);
+                        chart.retry_asked();
                     }
                 }
             }

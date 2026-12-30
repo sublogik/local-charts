@@ -369,10 +369,8 @@ impl ChartWorkspace {
                     if let Some(countdown) = countdown {
                         ui.ctx().request_repaint_after(countdown.next_repaint());
                     }
-                    let waited = chart
-                        .adjustment
-                        .waited(replay_ms)
-                        .or_else(|| chart.awaited_for());
+                    let (failure, awaited) = chart.shown_state(std::time::Instant::now());
+                    let waited = chart.adjustment.waited(replay_ms).or(awaited);
                     let adjustment_error = chart.adjustment.error(replay_ms);
                     chart.chart.set_adjusted_history(
                         chart.adjustment.history(replay_ms),
@@ -511,7 +509,7 @@ impl ChartWorkspace {
                             &chart.symbol,
                             candles,
                             waited,
-                            adjustment_error.or(chart.error.as_ref()),
+                            adjustment_error.or(failure.as_ref()),
                             chart.scale_mode,
                             chart.source,
                             previewed.as_ref().unwrap_or(&chart.indicators),

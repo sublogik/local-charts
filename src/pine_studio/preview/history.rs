@@ -126,7 +126,8 @@ impl PreviewState {
     /// The page of older candles to ask for now, if one is: the open time it ends before, and how
     /// many. A new stretch is begun when the range is not held.
     pub(super) fn next_page(&mut self, now: Instant) -> Option<(i64, usize)> {
-        let oldest = history::page_end(&self.candles)?;
+        let (source, ticker) = (self.market.source, &self.market.ticker);
+        let oldest = history::page_end_of(source, ticker, &self.candles)?;
         if !self.range.keeps_history() {
             return None;
         }
@@ -147,7 +148,7 @@ impl PreviewState {
         if stretch.inbox.is_some() {
             return None;
         }
-        let end = history::page_end(&stretch.older).unwrap_or(oldest);
+        let end = history::page_end_of(source, ticker, &stretch.older).unwrap_or(oldest);
         Some((
             end,
             (stretch.wanted - stretch.older.len()).min(history::page(self.market.source)),
@@ -198,7 +199,15 @@ impl PreviewState {
         stretch.inbox = None;
         stretch.pages += 1;
         let failed = result.is_err();
-        let added = result.map_or(0, |page| history::prepend(&mut stretch.older, page));
+        let (source, ticker) = (self.market.source, &self.market.ticker);
+        let added = result.map_or(Some(0), |page| {
+            history::prepend_page(source, ticker, &mut stretch.older, page)
+        });
+        let Some(added) = added else {
+            self.backfill = None;
+            self.older.failed(Instant::now());
+            return;
+        };
         if added > 0 && stretch.older.len() < stretch.wanted && stretch.pages < STRETCH_PAGES {
             return;
         }
@@ -208,8 +217,10 @@ impl PreviewState {
             return;
         }
         let mut candles = std::mem::take(&mut self.candles);
-        let added = history::prepend(&mut candles, older);
-        self.older.arrived(added);
+        match history::prepend_page(source, ticker, &mut candles, older) {
+            Some(added) => self.older.arrived(added),
+            None => self.older.failed(Instant::now()),
+        }
         self.set_history(candles);
     }
 

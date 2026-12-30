@@ -29,6 +29,7 @@ pub mod portfolio;
 pub mod provider_message;
 pub mod rate_wait;
 pub mod screener;
+pub(crate) mod served;
 pub mod snapshot;
 pub mod sound;
 pub mod stream;
@@ -252,6 +253,10 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     // The user's own series are built whole from checked values, and may reach back before 1970,
     // which in a provider's answer is only ever a time left out.
     let fetch = |request: &CandleRequest<'_>| {
+        #[cfg(test)]
+        if let Some(result) = chart_fixture::roll_read(request) {
+            return result;
+        }
         let candles = venue.candles().fetch(request)?;
         Ok(if source.restates_history(request.symbol.as_str()) {
             candles
@@ -266,9 +271,11 @@ fn read_candles(request: &CandleRequest<'_>, reload: bool) -> Result<Vec<Kline>,
     let timeframe = request.timeframe;
     let tail = |limit: u32| fetch(&CandleRequest::latest(symbol, timeframe, limit as usize));
     // What may be rewritten is never held: a formula made with the user's data, as the data
-    // itself.
-    let policy = cache::policy(symbol.listing(), timeframe)
-        .filter(|_| !source.restates_history(symbol.as_str()));
+    // itself. A continuous future is not either: the Gateway keeps its bars, and compares them. A
+    // formula made with one is held, and compared as it is refreshed.
+    let policy = cache::policy(symbol.listing(), timeframe).filter(|_| {
+        !source.restates_history(symbol.as_str()) && !source.is_continuous_future(symbol.as_str())
+    });
     match policy {
         Some(_) if reload => cache::reload(symbol, timeframe, limit as u32, tail),
         Some(policy) => cache::fetch(symbol, timeframe, limit as u32, policy, tail),
@@ -330,6 +337,33 @@ pub fn fetch_klines(
     ))
 }
 
+/// [`fetch_klines`] for a caller that shows a failure and cannot show that candles are old
+/// ([`fetch_current_candles`]).
+pub fn fetch_current(
+    source: DataSource,
+    symbol: &str,
+    timeframe: Timeframe,
+    limit: u32,
+) -> Result<Vec<Kline>, ProviderError> {
+    fetch_current_candles(&CandleRequest::latest(
+        &VenueSymbol::new(source, symbol),
+        timeframe,
+        limit as usize,
+    ))
+}
+
+/// [`fetch_candles`], where candles that the provider holds and could not renew are a failure.
+pub(crate) fn fetch_current_candles(
+    request: &CandleRequest<'_>,
+) -> Result<Vec<Kline>, ProviderError> {
+    let (answer, served) = served::collect(|| fetch_candles(request));
+    if served.stale {
+        answer.and(Err(ProviderError::interrupted(request.symbol.source())))
+    } else {
+        answer
+    }
+}
+
 /// The newest candles of a market for a glance (a watchlist row's sparkline, the symbol picker's
 /// preview, the new tab's trends): what a venue that keeps its downloads has kept, without asking
 /// it, so resting on a market never spends a rationed plan (Tiingo's); Interactive Brokers uses a
@@ -385,6 +419,8 @@ pub struct LiveCandles {
     pub bars: Vec<Kline>,
     /// How long before this answer the provider gave the candles: zero unless they were held.
     pub age: Duration,
+    /// They are what was held, because the provider did not give newer ones.
+    pub stale: bool,
 }
 
 impl From<Vec<Kline>> for LiveCandles {
@@ -393,6 +429,7 @@ impl From<Vec<Kline>> for LiveCandles {
             candles,
             bars: Vec::new(),
             age: Duration::ZERO,
+            stale: false,
         }
     }
 }
@@ -416,34 +453,63 @@ pub(crate) fn fetch_klines_since(
     reload: Option<chart_series::Reload>,
 ) -> Result<LiveCandles, ProviderError> {
     chart_series::fetch(symbol, timeframe, limit, reload, || {
-        if let Some(chart_series::Reload::Manual(since)) = reload
-            && symbol.source() == DataSource::Ibkr
-        {
-            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
-            wiring::gateway().expire_bars(symbol.as_str(), base, since);
+        read_klines(symbol, timeframe, limit, reload)
+    })
+}
+
+/// [`fetch_klines_since`] that shares no answer with another reader of the last two seconds.
+pub(crate) fn read_klines(
+    symbol: &VenueSymbol,
+    timeframe: Timeframe,
+    limit: u32,
+    reload: Option<chart_series::Reload>,
+) -> Result<LiveCandles, ProviderError> {
+    if let Some(chart_series::Reload::Manual(since)) = reload {
+        let expire = |market: &VenueSymbol| {
+            let base = market.plan(timeframe).map_or(timeframe, |plan| plan.base());
+            wiring::gateway().expire_bars(market.as_str(), base, since);
+        };
+        if symbol.source() == DataSource::Ibkr {
+            expire(symbol);
         }
-        let candles = read_candles(
+        for leg in symbol.source().legs(symbol.as_str()) {
+            if leg.source.is_continuous_future(&leg.symbol) {
+                expire(&VenueSymbol::new(leg.source, &leg.symbol));
+            }
+        }
+    }
+    let (candles, served) = served::collect(|| {
+        read_candles(
             &CandleRequest::latest(symbol, timeframe, limit as usize),
             reload.is_some(),
-        )?;
-        let age = cache::age(symbol, timeframe).unwrap_or_default();
-        let bars = symbol
-            .plan(timeframe)
-            .filter(|plan| {
-                !plan.is_native()
-                    && streams_candles(symbol.listing())
-                    && symbol.source().streams_symbol(symbol.as_str())
-            })
-            .and_then(|plan| {
-                let base = read_candles(
-                    &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
-                    reload.is_some(),
-                )
-                .ok()?;
-                Some(plan.newest_bucket(&base))
-            })
-            .unwrap_or_default();
-        Ok(LiveCandles { candles, bars, age })
+        )
+    });
+    let candles = candles?;
+    // A formula's are as old as its oldest leg's.
+    let held = cache::age(symbol, timeframe).unwrap_or_default();
+    let age = served.age.max(held);
+    let stale = served.stale;
+    let bars = symbol
+        .plan(timeframe)
+        .filter(|plan| {
+            !plan.is_native()
+                && streams_candles(symbol.listing())
+                && symbol.source().streams_symbol(symbol.as_str())
+        })
+        .and_then(|plan| {
+            let base = read_candles(
+                &CandleRequest::latest(symbol, plan.base(), plan.per_target()),
+                reload.is_some(),
+            )
+            .ok()?;
+            Some(plan.newest_bucket(&base))
+        })
+        .unwrap_or_default();
+    Ok(LiveCandles {
+        candles,
+        bars,
+        age,
+        stale,
     })
 }
 

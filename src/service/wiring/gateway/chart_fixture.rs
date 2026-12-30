@@ -154,3 +154,126 @@ pub(crate) fn intercept(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>
     lock(&desk.asks).push((request.timeframe, request.span.count()));
     Some(desk.read(request))
 }
+
+/// A continuous future on a loopback Trader Workstation with a clock of its own, for reads through
+/// the app's whole path. One at a time for a symbol.
+pub(crate) struct Roll {
+    symbol: &'static str,
+    /// Another market of the same program.
+    beside: Option<&'static str>,
+    pub(crate) fake: FakeTws,
+    now_ms: fn() -> i64,
+    gateway: Arc<TwsGateway>,
+    venues: Venues,
+}
+
+static ROLLS: Mutex<Vec<Weak<Roll>>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn on_wire(fake: &FakeTws, now_ms: fn() -> i64) -> (Arc<TwsGateway>, Venues) {
+    let mut gateway = TwsGateway::at(Connection {
+        host: "127.0.0.1".to_owned(),
+        port: Some(fake.port()),
+        reserved_lines: 0,
+    });
+    gateway.patience.now_ms = now_ms;
+    let _ = gateway.meter.pace.unpaced();
+    let gateway = Arc::new(gateway);
+    let mut context = Rig::new().context();
+    context.clock = Arc::new(FixedClock::at(now_ms()));
+    context.gateway = gateway.clone();
+    let venues = Venues::new(&context);
+    (gateway, venues)
+}
+
+impl Roll {
+    pub(crate) fn start(symbol: &'static str, now_ms: fn() -> i64) -> Arc<Self> {
+        Self::with(symbol, None, now_ms)
+    }
+
+    pub(crate) fn with(
+        symbol: &'static str,
+        beside: Option<&'static str>,
+        now_ms: fn() -> i64,
+    ) -> Arc<Self> {
+        let fake = FakeTws::start("127.0.0.1:0").unwrap();
+        fake.options().on_globex = true;
+        let (gateway, venues) = on_wire(&fake, now_ms);
+        let desk = Arc::new(Self {
+            symbol,
+            beside,
+            fake,
+            now_ms,
+            gateway,
+            venues,
+        });
+        lock(&ROLLS).push(Arc::downgrade(&desk));
+        desk
+    }
+
+    fn of(symbol: &str) -> Option<Arc<Self>> {
+        let rolls = lock(&ROLLS);
+        let mut rolls = rolls.iter().filter_map(Weak::upgrade);
+        rolls.find(|desk| desk.symbol == symbol || desk.beside == Some(symbol))
+    }
+
+    /// The newest `count` candles as the program has them now, from a connection of its own.
+    pub(crate) fn whole(&self, timeframe: Timeframe, count: usize) -> Vec<Kline> {
+        let symbol = VenueSymbol::new(DataSource::Ibkr, self.symbol);
+        let request = CandleRequest::latest(&symbol, timeframe, count);
+        let (_, venues) = on_wire(&self.fake, self.now_ms);
+        venues.ibkr.fetch_candles(&request).unwrap()
+    }
+}
+
+pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>, ProviderError>> {
+    let desk = Roll::of(request.symbol.as_str())?;
+    Some(desk.venues.ibkr.fetch_candles(request))
+}
+
+/// A small generator, so that a failure can be run again.
+pub(crate) struct Dice(pub(crate) u64);
+
+impl Dice {
+    fn below(&mut self, sides: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % sides
+    }
+
+    /// Whether the next refresh fails.
+    pub(crate) fn fails(&mut self) -> bool {
+        self.below(4) == 0
+    }
+
+    /// What happens to the program before the next read, and how long it takes: long enough for a
+    /// read of a shut market.
+    pub(crate) fn happens(&mut self, desk: &Roll, now: i64, length: i64) -> (&'static str, i64) {
+        match self.below(9) {
+            0 => {
+                desk.fake.options().restated *= if self.below(2) == 0 { 1.01 } else { 0.98 };
+                ("roll", 960_000)
+            }
+            1 => {
+                let back = self.below(7) as i64 + 1;
+                let from = (now - back * length) / 1_000;
+                let bars = (self.below(3) as i64 + 1) * length / 1_000;
+                desk.fake
+                    .options()
+                    .corrected
+                    .push((from, from + bars, 1.003));
+                ("correction", 960_000)
+            }
+            2 => {
+                desk.fake.disconnect_all();
+                ("drop", 40_000)
+            }
+            3 => ("break", 95 * 60_000),
+            4 => ("day", 24 * 60 * 60_000),
+            5 => ("outage", 7 * 60 * 60_000),
+            6 => ("long outage", 4 * 24 * 60 * 60_000),
+            _ => ("time", 35_000 + self.below(20 * 60_000) as i64),
+        }
+    }
+}

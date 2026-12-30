@@ -526,3 +526,86 @@ fn a_saved_alert_without_volume_says_nothing_of_the_bars_before_the_launch() {
         assert_eq!(closed, ["tick", "close"], "volume {volume}");
     }
 }
+
+#[test]
+fn a_script_does_not_fire_on_the_old_bars_of_a_continuous_future_it_reads() {
+    use crate::service::chart_fixture::Roll;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    const MGC: &str = "MGC@COMEX.USD.CONTFUT.711280077";
+    /// Wednesday 2026-12-16 10:31:30 in New York.
+    static CLOCK: AtomicI64 = AtomicI64::new(1_797_435_090_000);
+    let desk = Roll::start(MGC, || CLOCK.load(Ordering::SeqCst));
+    let source = format!(
+        "//@version=6\nindicator(\"S\")\ngold = request.security(\"IBKR:{MGC}\", \"5\", close)\n\
+         if gold > 0\n    alert(\"any\", alert.freq_all)"
+    );
+    let (_, mut host) = setup(&[row(1, &source)]);
+    let mut data = market();
+    let now = CLOCK.load(Ordering::SeqCst);
+    let first = now - now % HOUR - 4 * HOUR;
+    for (index, bar) in Arc::make_mut(&mut data.bars).iter_mut().enumerate() {
+        bar.open_time = first + index as i64 * HOUR;
+        bar.close_time = bar.open_time + HOUR;
+    }
+    // A candle of the script's own market closes with each step, and another opens.
+    let mut fires = |hours: i64| {
+        let now = CLOCK.fetch_add(hours * HOUR, Ordering::SeqCst) + hours * HOUR;
+        desk.fake.set_now(now / 1_000);
+        let _still = crate::clock::stopped::Stopped::new(now);
+        for _ in 0..hours {
+            let bars = Arc::make_mut(&mut data.bars);
+            let mut next = bars[bars.len() - 1].clone();
+            next.open_time += HOUR;
+            next.close_time += HOUR;
+            bars.push(next);
+        }
+        let fired = update(&mut host, &data, now).len();
+        (fired > 0, host.data_status(1).unwrap())
+    };
+    assert!(!fires(0).0, "history");
+    assert_eq!(fires(1), (true, PineAlertDataStatus::Ready));
+    desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    for _ in 0..3 {
+        let (fired, status) = fires(1);
+        assert!(!fired);
+        assert!(matches!(status, PineAlertDataStatus::Stale(_)));
+    }
+    desk.fake.options().refuse_history = None;
+    // Runs that read the same market leave it alone for five seconds after a failure.
+    std::thread::sleep(std::time::Duration::from_millis(5_100));
+    assert_eq!(fires(1), (true, PineAlertDataStatus::Ready));
+}
+
+#[test]
+fn a_script_fires_without_a_series_that_a_continuous_future_does_not_have() {
+    use crate::service::chart_fixture::Roll;
+    const NOW: i64 = 1_797_435_090_000;
+    const ZQD: &str = "ZQD@CME.USD.CONTFUT.9200003";
+    let desk = Roll::start(ZQD, || NOW);
+    desk.fake.set_now(NOW / 1_000);
+    // There are no bars under a minute, and the account may not read the others.
+    desk.fake.options().refuse_history = Some((162, "No market data permissions for CME"));
+    for request in [
+        format!("request.security_lower_tf(\"IBKR:{ZQD}\", \"10S\", close)"),
+        format!("request.security(\"IBKR:{ZQD}\", \"5\", close, ignore_invalid_symbol=true)"),
+    ] {
+        let source = format!(
+            "//@version=6\nindicator(\"S\")\nx = {request}\nalert(\"any\", alert.freq_all)"
+        );
+        // The second takes the first one's answer.
+        let other = source.replace("any", "other");
+        let (_, mut host) = setup(&[row(1, &source), row(2, &other)]);
+        let mut data = market();
+        let first = NOW - NOW % HOUR - 4 * HOUR;
+        for (index, bar) in Arc::make_mut(&mut data.bars).iter_mut().enumerate() {
+            bar.open_time = first + index as i64 * HOUR;
+            bar.close_time = bar.open_time + HOUR;
+        }
+        let _still = crate::clock::stopped::Stopped::new(NOW);
+        assert!(update(&mut host, &data, NOW).is_empty(), "history");
+        tick(&mut data);
+        let fired = update(&mut host, &data, NOW + 1);
+        assert_eq!(fired.len(), 2, "{request}: {:?}", host.data_status(1));
+        assert_eq!(host.data_status(2), Some(PineAlertDataStatus::Ready));
+    }
+}

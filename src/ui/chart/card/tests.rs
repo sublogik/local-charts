@@ -875,6 +875,24 @@ fn a_chart_says_that_another_session_has_its_live_data_except_in_a_replay() {
     assert!(!says(|card| card.series_cutoff = Some(1)));
 }
 
+#[test]
+fn a_chart_with_old_data_says_so_whatever_else_it_is() {
+    use crate::ui::render_tests::Screen;
+    const MES: &str = "MES@CME.USD.CONTFUT.711280073";
+    for (symbol, delay) in [(MES, None), (MES, Some(15)), ("AAPL", Some(15))] {
+        let says = |stale: bool| {
+            let (_, output) = header_frame(900.0, symbol, symbol, DataSource::Ibkr, |card| {
+                card.set_feed_delay(
+                    delay.map(|minutes| std::time::Duration::from_secs(minutes * 60)),
+                );
+                card.set_stale(stale);
+            });
+            Screen::words(&output).iter().any(|word| word == "Stale")
+        };
+        assert!(says(true) && !says(false), "{symbol} {delay:?}");
+    }
+}
+
 fn taken_header_frame(
     width: f32,
     set: impl FnOnce(&mut ChartCard),
