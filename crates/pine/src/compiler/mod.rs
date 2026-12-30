@@ -292,48 +292,6 @@ fn script_declarations(statements: &[Statement]) -> Vec<ScriptDeclaration> {
         .collect()
 }
 
-const COMMON_ARGUMENTS: [&str; 18] = [
-    "calc_bars_count",
-    "timeframe",
-    "timeframe_gaps",
-    "title",
-    "shorttitle",
-    "overlay",
-    "format",
-    "precision",
-    "max_bars_back",
-    "max_lines_count",
-    "max_labels_count",
-    "max_boxes_count",
-    "max_polylines_count",
-    "behind_chart",
-    "explicit_plot_zorder",
-    "dynamic_requests",
-    "scale",
-    "backadjustment",
-];
-
-const STRATEGY_ARGUMENTS: [&str; 18] = [
-    "use_bar_magnifier",
-    "fill_orders_on_standard_ohlc",
-    "backtest_fill_limits_assumption",
-    "risk_free_rate",
-    "initial_capital",
-    "default_qty_type",
-    "default_qty_value",
-    "commission_type",
-    "commission_value",
-    "slippage",
-    "pyramiding",
-    "currency",
-    "process_orders_on_close",
-    "calc_on_order_fills",
-    "calc_on_every_tick",
-    "close_entries_rule",
-    "margin_long",
-    "margin_short",
-];
-
 fn declaration_metadata(
     statements: &[Statement],
     version: Option<&str>,
@@ -371,60 +329,85 @@ fn apply_declaration(
     metadata: &mut DeclarationMetadata,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    if let Some(first) = declaration.arguments.first()
-        && first.name.as_deref().is_none_or(|n| n == "title")
-        && let Some(RuntimeValue::String(title)) = constant_value(&first.value, environment)
-    {
-        metadata.title = title;
-        return apply_remaining(declaration, environment, metadata, diagnostics);
-    }
-    diagnostics.push(Diagnostic::error(
-        "PINE3002",
-        DiagnosticCategory::Semantic,
-        format!("{}() title must be a constant string.", declaration.name),
-        declaration.range,
-    ));
-    apply_remaining(declaration, environment, metadata, diagnostics);
-}
+    let parameters = signatures::parameters(&declaration.name).unwrap_or_default();
+    let mut positional = 0usize;
+    let mut seen_named = false;
+    let mut has_valid_title = false;
+    let mut scale_range = None;
 
-fn apply_remaining(
-    declaration: &ScriptDeclaration,
-    environment: &HashMap<String, RuntimeValue>,
-    metadata: &mut DeclarationMetadata,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let supported: HashSet<&str> = {
-        let mut set: HashSet<&str> = COMMON_ARGUMENTS.iter().copied().collect();
-        if metadata.script_type == ScriptType::Strategy {
-            set.extend(STRATEGY_ARGUMENTS);
-        }
-        set
-    };
     for argument in &declaration.arguments {
-        let Some(name) = argument.name.as_deref() else {
-            continue;
+        let name = match argument.name.as_deref() {
+            Some(name) => {
+                seen_named = true;
+                if !parameters.contains(&name) {
+                    diagnostics.push(Diagnostic::error(
+                        "PINE9001",
+                        DiagnosticCategory::Unsupported,
+                        format!("Unsupported {}() argument '{name}'.", declaration.name),
+                        argument.name_range.unwrap_or(argument.value.range()),
+                    ));
+                    continue;
+                }
+                name
+            }
+            None => {
+                if seen_named {
+                    diagnostics.push(Diagnostic::error(
+                        "PINE9001",
+                        DiagnosticCategory::Semantic,
+                        format!(
+                            "Positional arguments cannot follow named arguments in {}().",
+                            declaration.name
+                        ),
+                        argument.value.range(),
+                    ));
+                    continue;
+                }
+                let index = positional;
+                positional += 1;
+                let Some(&name) = parameters.get(index) else {
+                    diagnostics.push(Diagnostic::error(
+                        "PINE9001",
+                        DiagnosticCategory::Unsupported,
+                        format!("Too many positional arguments in {}().", declaration.name),
+                        argument.value.range(),
+                    ));
+                    continue;
+                };
+                name
+            }
         };
-        if !supported.contains(name) {
-            diagnostics.push(Diagnostic::error(
-                "PINE9001",
-                DiagnosticCategory::Unsupported,
-                format!("Unsupported {}() argument '{name}'.", declaration.name),
-                argument.name_range.unwrap_or(argument.value.range()),
-            ));
-            continue;
+
+        if name == "scale" {
+            scale_range = Some(argument.name_range.unwrap_or(argument.value.range()));
         }
+
         let Some(value) = constant_value(&argument.value, environment) else {
             continue;
         };
+        if name == "title" {
+            if let RuntimeValue::String(title) = value {
+                metadata.title = title;
+                has_valid_title = true;
+            }
+            continue;
+        }
         apply_argument(name, value, metadata);
     }
+
+    if !has_valid_title {
+        diagnostics.push(Diagnostic::error(
+            "PINE3002",
+            DiagnosticCategory::Semantic,
+            format!("{}() title must be a constant string.", declaration.name),
+            declaration.range,
+        ));
+    }
+
     // A pane has an axis of its own: `scale.none` is for an overlay on the price axis.
     if metadata.scale_none
         && !metadata.overlay
-        && let Some(argument) = declaration
-            .arguments
-            .iter()
-            .find(|argument| argument.name.as_deref() == Some("scale"))
+        && let Some(range) = scale_range
     {
         metadata.scale_none = false;
         diagnostics.push(crate::check::ignored_features::warning(
@@ -434,7 +417,7 @@ fn apply_remaining(
                  a script with its own pane keeps its axis.",
                 declaration.name
             ),
-            argument.name_range.unwrap_or(argument.value.range()),
+            range,
         ));
     }
 }
@@ -1646,6 +1629,114 @@ mod tests {
                 .diagnostics
                 .iter()
                 .any(|item| item.code == "PINE8002")
+        );
+    }
+
+    #[test]
+    fn declarations_bind_positional_args_and_named_title_at_any_position() {
+        let ind = compile(
+            "//@version=6\nindicator(\"Full\", \"Short\", true)\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(ind.is_valid(), "{:?}", ind.diagnostics);
+        assert_eq!(ind.declaration.title, "Full");
+        assert_eq!(ind.declaration.short_title.as_deref(), Some("Short"));
+        assert!(ind.declaration.overlay);
+
+        let named_ind = compile(
+            "//@version=6\nindicator(overlay = true, title = \"Named\")\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(named_ind.is_valid(), "{:?}", named_ind.diagnostics);
+        assert_eq!(named_ind.declaration.title, "Named");
+        assert!(named_ind.declaration.overlay);
+
+        let strat = compile(
+            "//@version=6\nstrategy(\"S\", \"Sh\", true, format.inherit, 2, scale.right, 3, false, false, 500, 0, strategy.fixed, 2, 25000)\nstrategy.entry(\"L\", strategy.long)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(strat.is_valid(), "{:?}", strat.diagnostics);
+        assert_eq!(strat.declaration.short_title.as_deref(), Some("Sh"));
+        assert!(strat.declaration.overlay);
+        let settings = strat.declaration.strategy.as_ref().unwrap();
+        assert_eq!(settings.pyramiding, 3);
+        assert_eq!(settings.initial_capital, 25_000.0);
+        assert_eq!(settings.quantity_value, 2.0);
+
+        let lib = compile(
+            "//@version=6\nlibrary(\"Lib\", true)\nexport f() => 1",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(lib.is_valid(), "{:?}", lib.diagnostics);
+        assert_eq!(lib.declaration.title, "Lib");
+        assert!(lib.declaration.overlay);
+
+        let named_lib = compile(
+            "//@version=6\nlibrary(overlay = true, title = \"Lib\")\nexport f() => 1",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(named_lib.is_valid(), "{:?}", named_lib.diagnostics);
+        assert_eq!(named_lib.declaration.title, "Lib");
+        assert!(named_lib.declaration.overlay);
+
+        let bad_lib_arg = compile(
+            "//@version=6\nlibrary(\"Lib\", shorttitle = \"L\")\nexport f() => 1",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(bad_lib_arg.diagnostics.iter().any(|d| d.code == "PINE9001"));
+
+        let scale_warn = compile(
+            "//@version=6\nindicator(\"T\", \"S\", false, format.inherit, 2, scale.none)\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(
+            scale_warn.diagnostics.iter().any(|d| d.code == "PINE7001"),
+            "positional scale.none on overlay=false must warn PINE7001: {:?}",
+            scale_warn.diagnostics
+        );
+
+        let bad_title = compile(
+            "//@version=6\nindicator(overlay = true)\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(bad_title.diagnostics.iter().any(|d| d.code == "PINE3002"));
+
+        let non_string_title = compile(
+            "//@version=6\nindicator(overlay = true, title = 123)\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(
+            non_string_title
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "PINE3002")
+        );
+
+        let positional_after_named = compile(
+            "//@version=6\nindicator(overlay = true, \"T\")\nplot(close)",
+            Limits::default(),
+            &NoLibraries,
+        );
+        assert!(
+            positional_after_named
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "PINE9001")
+        );
+        assert!(
+            positional_after_named
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "PINE3002")
         );
     }
 }
