@@ -82,7 +82,12 @@ pub fn show(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Ve
         .market
         .as_ref()
         .zip(input.current.map(|(info, _)| info.venue));
+    let waiting = state.is_sending() || !state.cancels.is_empty();
     state.settle(shown);
+    if waiting && !state.is_sending() {
+        // The answer has just come: show it with the next frame.
+        ui.ctx().request_repaint();
+    }
     if state.is_sending() || !state.cancels.is_empty() {
         ui.ctx().request_repaint_after(Duration::from_millis(120));
     }
@@ -107,6 +112,7 @@ fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<Sh
                     .inner_margin(egui::Margin::symmetric(14, 0))
                     .show(ui, |ui| {
                         ui.set_width(width - 28.0);
+                        status::notice(ui, state);
                         if let Some(venue) = connect_list::show(ui, input.all) {
                             actions.push(SheetAction::Connect(venue));
                         }
@@ -128,7 +134,10 @@ fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<Sh
                     ui.set_width(width - 28.0);
                     header(ui, state.is_sending(), info, &bstate, input, &mut actions);
                     ui.add_space(12.0);
-                    body(ui, state, info, backend, &bstate, input, &mut actions);
+                    if !body(ui, state, info, backend, &bstate, input, &mut actions) {
+                        // Without the form, which shows it above its button.
+                        status::notice(ui, state);
+                    }
                 });
         });
     // Something is in flight, or a price is moving: look again soon.
@@ -194,6 +203,7 @@ fn unavailable_card(ui: &mut egui::Ui, kind: UnavailableKind, text: &str) {
     kit::notice_card(ui, Icon::InfoCircle, tint, title, Some(text), None);
 }
 
+/// Draws what the venue and the market allow. Returns whether that was the order form.
 fn body(
     ui: &mut egui::Ui,
     state: &mut SheetState,
@@ -202,7 +212,7 @@ fn body(
     bstate: &BackendState,
     input: &SheetInput,
     actions: &mut Vec<SheetAction>,
-) {
+) -> bool {
     if !matches!(bstate, BackendState::Paused(_) | BackendState::Ready) {
         // A review of an order for a connection that is gone cannot be answered with "Place".
         state.drop_review();
@@ -219,7 +229,7 @@ fn body(
             ) {
                 actions.push(SheetAction::OpenSettings);
             }
-            return;
+            return false;
         }
         BackendState::Connecting => {
             kit::notice_card(
@@ -230,7 +240,7 @@ fn body(
                 Some(tr!("Orders are available as soon as it is connected.")),
                 None,
             );
-            return;
+            return false;
         }
         BackendState::NeedsAttention(text) => {
             if kit::notice_card(
@@ -243,7 +253,7 @@ fn body(
             ) {
                 actions.push(SheetAction::OpenSettings);
             }
-            return;
+            return false;
         }
         BackendState::Paused(_) | BackendState::Ready => {}
     }
@@ -264,7 +274,7 @@ fn body(
             )),
             None,
         );
-        return;
+        return false;
     };
     state.follow(&market, info.venue);
     let access = backend.market(&market);
@@ -278,7 +288,7 @@ fn body(
         MarketAccess::Ready(rules) => rules,
         MarketAccess::Unavailable(Unavailable { kind, text }) => {
             unavailable_card(ui, kind, &text);
-            return;
+            return false;
         }
     };
     let context = FormContext {
@@ -293,6 +303,7 @@ fn body(
     if let Some(order) = form::show(ui, state, &context) {
         actions.push(SheetAction::CancelOrder(order));
     }
+    true
 }
 
 /// The market in focus: logo, symbol and pair, last price and its move.

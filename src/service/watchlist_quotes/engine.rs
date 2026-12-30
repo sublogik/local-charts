@@ -1190,7 +1190,6 @@ impl Engine {
                 }
                 self.received.insert(key.clone(), now);
                 self.unconfirmed.remove(key);
-                self.unconfirmed.remove(key);
                 self.rejected.remove(key);
                 if source.ticks_lack_market_state() {
                     self.polled_states
@@ -1401,6 +1400,9 @@ impl Engine {
             return;
         }
         for (key, quote) in &latest {
+            // A tick is an answer of now, and may be the only one: a market its socket keeps
+            // fresh is not polled.
+            self.unconfirmed.remove(key);
             self.received.insert(key.clone(), now);
             self.known.insert(key.clone(), quote.clone());
         }
@@ -2238,6 +2240,21 @@ mod tests {
         // The same price again is an answer too.
         round(&engine, &provider, T0 + 60_000);
         assert!(lock(&engine).unconfirmed().is_empty());
+    }
+
+    #[test]
+    fn a_tick_confirms_the_price_of_a_market_only_its_socket_feeds() {
+        let (engine, _, provider) = setup();
+        let btc = id(DataSource::Coinbase, "BTC-USD");
+        let ask = |on, at| lock(&engine).update(1, vec![btc.clone()], on, at);
+        ask(true, T0);
+        lock(&engine).receive_ticks(vec![tick("btc-usd", 105.0, Some(100.0))], T0 + 1_000);
+        ask(false, T0 + 2_000);
+        ask(true, T0 + 10_000);
+        assert_eq!(lock(&engine).unconfirmed(), HashSet::from([btc.key()]));
+        lock(&engine).receive_ticks(vec![tick("btc-usd", 106.0, Some(100.0))], T0 + 11_000);
+        assert!(lock(&engine).unconfirmed().is_empty());
+        assert!(provider.calls().is_empty());
     }
 
     #[test]

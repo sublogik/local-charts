@@ -296,6 +296,22 @@ impl SheetState {
 }
 
 #[cfg(test)]
+impl SheetState {
+    /// An order on its way that its venue refuses at the next look.
+    pub fn send_refused_for_test(&mut self, why: &'static str) {
+        self.stage = Stage::Sending(Sent {
+            task: Task::new(move || Some(Err(why.to_owned()))),
+            market: MarketRef {
+                source: "coinbase".to_owned(),
+                symbol: "BTC-USD".to_owned(),
+            },
+            venue: TradingVenue::Paper,
+            venue_name: "Paper".to_owned(),
+        });
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::Arc;
@@ -364,11 +380,18 @@ mod tests {
         let failed = || Task::ready(Err("Not found.".to_owned()));
         state.cancels.push(failed());
         let said = Some(("Not found.".to_owned(), true));
-        assert_eq!(state.poll_closed(&ctx), said, "the order is still on its way");
+        assert_eq!(
+            state.poll_closed(&ctx),
+            said,
+            "the order is still on its way"
+        );
         answered.store(true, Ordering::Relaxed);
         state.cancels.push(failed());
         let (text, error) = state.poll_closed(&ctx).expect("both");
-        assert!(text.contains("Refused.") && text.contains("Not found."), "{text}");
+        assert!(
+            text.contains("Refused.") && text.contains("Not found."),
+            "{text}"
+        );
         assert!(error);
     }
 
