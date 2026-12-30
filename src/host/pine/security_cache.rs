@@ -206,7 +206,14 @@ struct Holding {
     /// The run, or one it replaces, asked for a series of the user's own data. It stays set: what
     /// such a run drew or counted may carry those values.
     read_own: bool,
+    /// The continuous futures, and formulas made with one, that its last ask could not bring up to
+    /// date, and when that was: the run goes on with the candles it had.
+    old: HashMap<SecurityKey, Instant>,
 }
+
+/// A run asks for each series it reads again within half this. One it has stopped reading is
+/// forgotten after it.
+const OLD_STANDS: Duration = Duration::from_secs(60);
 
 impl SeriesHold {
     /// A hold for the run that replaces this one's. It keeps this one's series, so the new run
@@ -222,8 +229,12 @@ impl SeriesHold {
     pub fn retire(&self) {
         let mut holding = lock(&self.0);
         let Holding {
-            asked, inherited, ..
+            asked,
+            inherited,
+            old,
+            ..
         } = &mut *holding;
+        old.clear();
         for (_, entry) in asked.drain() {
             if !inherited.iter().any(|held| Arc::ptr_eq(held, &entry)) {
                 inherited.push(entry);
@@ -249,11 +260,21 @@ impl SeriesHold {
         Some(read.elapsed())
     }
 
-    /// The series the run has read that a contract roll can restate: continuous futures, and
-    /// formulas made with one.
-    pub(super) fn rolling(&self) -> Vec<SecurityKey> {
-        let keys: Vec<_> = lock(&self.0).asked.keys().cloned().collect();
-        keys.into_iter().filter(rolls).collect()
+    /// Notes whether the source gave current candles for `key`. Only a market that rolls is noted: it
+    /// has no stream, and the run would take the candles it had for new ones.
+    pub(super) fn note_current(&self, key: &SecurityKey, current: bool) {
+        let mut holding = lock(&self.0);
+        if current {
+            holding.old.remove(key);
+        } else if rolls(key) {
+            holding.old.insert(key.clone(), Instant::now());
+        }
+    }
+
+    /// Whether the run goes on with old candles of a market it reads.
+    pub(super) fn reads_old(&self) -> bool {
+        let holding = lock(&self.0);
+        holding.old.values().any(|at| at.elapsed() < OLD_STANDS)
     }
 
     /// The run asks for a series of the user's own data.

@@ -227,8 +227,9 @@ impl KlineSecurityDataProvider {
                 cache_clock(&market, now_ms()),
                 || fetch(None),
                 |from| fetch(Some(from)),
-            )?;
-        Some(construct(&key.symbol, candles, now_ms()))
+            );
+        self.hold.note_current(key, candles.is_some());
+        Some(construct(&key.symbol, candles?, now_ms()))
     }
 
     /// The source's candles for `key`: the whole series, or those from the one opening at `since`.

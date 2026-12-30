@@ -635,6 +635,13 @@ impl Chart {
         let generation = self.fetch_generation.fetch_add(1, Ordering::AcqRel) + 1;
         let current = Arc::downgrade(&self.fetch_generation);
         let awaits_nights = self.partial == Some(Opening::DaySession);
+        // Every chart shows its first candles before any gets the rest.
+        let urgency =
+            if self.partial == Some(Opening::Newest) && source.is_continuous_future(&symbol) {
+                service::work_queue::Urgency::Study
+            } else {
+                service::work_queue::urgency()
+            };
         let job = move || {
             if !current
                 .upgrade()
@@ -649,9 +656,18 @@ impl Chart {
                         .chart_candles(&market, timeframe, count, holds_none, fetch)
                 } else if holds_none
                     && reload.is_none()
-                    && let Some(first) = service::ibkr::first_history(&market, timeframe, count)
+                    && let (Some(first), served) = service::served::collect(|| {
+                        service::ibkr::first_history(&market, timeframe, count)
+                    })
                 {
-                    first.map(|candles| (candles.into(), Some(Opening::Newest)))
+                    first.map(|candles| {
+                        let live = service::LiveCandles {
+                            age: served.age,
+                            stale: served.stale,
+                            ..candles.into()
+                        };
+                        (live, Some(Opening::Newest))
+                    })
                 } else if holds_none
                     && reload.is_none()
                     // A day session that cannot be read says nothing about the nights.
@@ -694,6 +710,7 @@ impl Chart {
         if awaits_nights {
             service::work_queue::submit_for_nights(job);
         } else {
+            let job = move || service::work_queue::with_urgency(urgency, job);
             service::work_queue::submit_for_market(source, &self.symbol, job);
         }
 

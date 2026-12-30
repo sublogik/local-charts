@@ -452,11 +452,19 @@ pub(crate) fn read_klines(
     limit: u32,
     reload: Option<chart_series::Reload>,
 ) -> Result<LiveCandles, ProviderError> {
-    if let Some(chart_series::Reload::Manual(since)) = reload
-        && symbol.source() == DataSource::Ibkr
-    {
-        let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
-        wiring::gateway().expire_bars(symbol.as_str(), base, since);
+    if let Some(chart_series::Reload::Manual(since)) = reload {
+        let expire = |market: &VenueSymbol| {
+            let base = market.plan(timeframe).map_or(timeframe, |plan| plan.base());
+            wiring::gateway().expire_bars(market.as_str(), base, since);
+        };
+        if symbol.source() == DataSource::Ibkr {
+            expire(symbol);
+        }
+        for leg in symbol.source().legs(symbol.as_str()) {
+            if leg.source.is_continuous_future(&leg.symbol) {
+                expire(&VenueSymbol::new(leg.source, &leg.symbol));
+            }
+        }
     }
     let (candles, served) = served::collect(|| {
         read_candles(

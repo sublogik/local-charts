@@ -547,22 +547,31 @@ fn a_script_does_not_fire_on_the_old_bars_of_a_continuous_future_it_reads() {
         bar.open_time = first + index as i64 * HOUR;
         bar.close_time = bar.open_time + HOUR;
     }
-    let mut fires = |by: i64| {
-        let now = CLOCK.fetch_add(by, Ordering::SeqCst) + by;
+    // A candle of the script's own market closes with each step, and another opens.
+    let mut fires = |hours: i64| {
+        let now = CLOCK.fetch_add(hours * HOUR, Ordering::SeqCst) + hours * HOUR;
         desk.fake.set_now(now / 1_000);
-        host.running.iter_mut().for_each(|run| run.looked = None);
-        tick(&mut data);
+        let _still = crate::clock::stopped::Stopped::new(now);
+        for _ in 0..hours {
+            let bars = Arc::make_mut(&mut data.bars);
+            let mut next = bars[bars.len() - 1].clone();
+            next.open_time += HOUR;
+            next.close_time += HOUR;
+            bars.push(next);
+        }
         let fired = update(&mut host, &data, now).len();
-        (fired, host.data_status(1).unwrap())
+        (fired > 0, host.data_status(1).unwrap())
     };
-    assert_eq!(fires(0).0, 0, "history");
-    assert_eq!(fires(1_000), (1, PineAlertDataStatus::Ready));
+    assert!(!fires(0).0, "history");
+    assert_eq!(fires(1), (true, PineAlertDataStatus::Ready));
     desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
     for _ in 0..3 {
-        let (fired, status) = fires(40_000);
-        assert_eq!(fired, 0);
+        let (fired, status) = fires(1);
+        assert!(!fired);
         assert!(matches!(status, PineAlertDataStatus::Stale(_)));
     }
     desk.fake.options().refuse_history = None;
-    assert_eq!(fires(61_000), (1, PineAlertDataStatus::Ready));
+    // Runs that read the same market leave it alone for five seconds after a failure.
+    std::thread::sleep(std::time::Duration::from_millis(5_100));
+    assert_eq!(fires(1), (true, PineAlertDataStatus::Ready));
 }

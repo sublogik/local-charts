@@ -44,8 +44,8 @@ pub(crate) fn day_session_first(
 /// page arrives. The normal refresh can reuse this page while filling the
 /// older end. Never open a stream just to show an initial slice.
 ///
-/// A continuous future has no pages, only windows that end now, so its chart of 15 minutes or more
-/// begins with a short one. Below that both would be the same few days.
+/// A continuous future has no pages, only windows that end now, so its chart of two hours or more
+/// begins with a short one. Below that both are so few days that one request is sooner.
 pub(crate) fn first_history(
     symbol: &VenueSymbol,
     tf: Timeframe,
@@ -55,7 +55,7 @@ pub(crate) fn first_history(
     const SCREEN: usize = 150;
     if DataSource::Ibkr == symbol.source()
         && DataSource::Ibkr.is_continuous_future(symbol.as_str())
-        && (Timeframe::MINUTE_15.nominal_ms()..=Timeframe::DAY_1.nominal_ms())
+        && (Timeframe::HOUR_2.nominal_ms()..=Timeframe::DAY_1.nominal_ms())
             .contains(&tf.nominal_ms())
         && count as usize > SCREEN
     {
