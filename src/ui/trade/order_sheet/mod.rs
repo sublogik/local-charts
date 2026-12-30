@@ -73,6 +73,15 @@ pub enum SheetAction {
 }
 
 pub fn show(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<SheetAction> {
+    let actions = draw(ui, state, input);
+    // Whatever was drawn (another market, a venue that went away), an answer to an order sent
+    // earlier is taken.
+    state.take_send_result();
+    state.poll_cancels();
+    actions
+}
+
+fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<SheetAction> {
     let mut actions = Vec::new();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     #[cfg(test)]

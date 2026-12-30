@@ -106,6 +106,8 @@ impl ChartWorkspace {
                 .show(ui, |ui| self.show_trade_sheet(ui))
                 .inner;
             actions.extend(sheet_actions);
+        } else if let Some((text, error)) = self.trade.sheet.poll_closed(ui.ctx()) {
+            self.say(text, error);
         }
 
         if self.trade.panel_visible {

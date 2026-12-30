@@ -1,10 +1,9 @@
 //! What the sheet holds between frames: the typed order, the stage it is in, the message under the
 //! button, and how a send, a review or a cancel moves it on.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use degenview_brokers::{Decimal, MarketRef, Side};
-#[cfg(test)]
 use eframe::egui;
 
 use crate::i18n::tr;
@@ -82,7 +81,7 @@ impl SheetState {
         self.prefilled = price.is_some();
         // A clicked price is a raw float: it goes onto the market's tick once the market is known.
         self.snap_prices = price.is_some();
-        self.stage = Stage::Editing;
+        self.drop_review();
     }
 
     /// Whether the button was pressable when it was last drawn.
@@ -134,7 +133,9 @@ impl SheetState {
         open
     }
 
-    /// Closes the review dialog because what it describes is no longer there (not connected).
+    /// Closes the review dialog because what it describes is no longer there (not connected, another
+    /// side or market). An order already on its way stays: until the venue has answered, a second
+    /// one must not be sent.
     pub(super) fn drop_review(&mut self) {
         if matches!(self.stage, Stage::Confirming(_)) {
             self.stage = Stage::Editing;
@@ -157,7 +158,7 @@ impl SheetState {
         self.market = Some(market.clone());
         self.venue = Some(venue);
         self.prefilled = false;
-        self.stage = Stage::Editing;
+        self.drop_review();
     }
 
     pub(super) fn say(&mut self, text: impl Into<String>, error: bool) {
@@ -206,6 +207,20 @@ impl SheetState {
         }
     }
 
+    /// Takes the answers that come while the sheet is closed, and hands back what there is to say.
+    pub(crate) fn poll_closed(&mut self, ctx: &egui::Context) -> Option<(String, bool)> {
+        if !self.is_sending() && self.cancels.is_empty() {
+            return None;
+        }
+        self.take_send_result();
+        self.poll_cancels();
+        if self.is_sending() || !self.cancels.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(120));
+            return None;
+        }
+        self.notice.take().map(|(text, error, _)| (text, error))
+    }
+
     /// Takes the answers to cancels that have one, and says the ones that failed.
     pub(super) fn poll_cancels(&mut self) {
         let mut said = Vec::new();
@@ -220,5 +235,58 @@ impl SheetState {
         for text in said {
             self.say(text, true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A sheet whose order is on its way, and the switch that lets the venue refuse it.
+    fn sending() -> (SheetState, Arc<AtomicBool>) {
+        let answered = Arc::new(AtomicBool::new(false));
+        let mut state = SheetState::default();
+        state.follow(&market("BTCUSDT"), TradingVenue::Paper);
+        let venue = Arc::clone(&answered);
+        state.stage = Stage::Sending(Task::new(move || {
+            venue
+                .load(Ordering::Relaxed)
+                .then(|| Err("Refused.".to_owned()))
+        }));
+        (state, answered)
+    }
+
+    fn market(symbol: &str) -> MarketRef {
+        MarketRef {
+            source: "binance".to_owned(),
+            symbol: symbol.to_owned(),
+        }
+    }
+
+    /// Dropping the order in flight would hide its answer and let the same order go out twice.
+    #[test]
+    fn an_order_on_its_way_stays_until_the_venue_answers() {
+        let (mut state, answered) = sending();
+        state.follow(&market("ETHUSDT"), TradingVenue::Paper);
+        assert!(state.is_sending(), "another chart");
+        state.follow(
+            &market("ETHUSDT"),
+            TradingVenue::Broker(degenview_brokers::BrokerId::new("coinbase")),
+        );
+        assert!(state.is_sending(), "another venue");
+        state.start(Side::Sell, None, None);
+        assert!(state.is_sending(), "another order");
+        let ctx = egui::Context::default();
+        assert_eq!(state.poll_closed(&ctx), None, "closed, no answer yet");
+        assert!(state.is_sending());
+        answered.store(true, Ordering::Relaxed);
+        assert_eq!(
+            state.poll_closed(&ctx),
+            Some(("Refused.".to_owned(), true)),
+            "the answer is said with the sheet closed"
+        );
+        assert!(!state.is_sending());
     }
 }

@@ -86,7 +86,7 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     let before_side = state.draft.side;
     fields::side_tabs(ui, &mut state.draft.side);
     if state.draft.side != before_side {
-        state.stage = Stage::Editing;
+        state.drop_review();
     }
     ui.add_space(12.0);
     let side_tint = match state.draft.side {
@@ -323,8 +323,6 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
 
     state.expire_review(backend, &gate);
     review::show(ui, state, context, &check);
-    state.take_send_result();
-    state.poll_cancels();
 
     ui.add_space(16.0);
     kit::panel_divider(ui);
