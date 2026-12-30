@@ -218,7 +218,9 @@ pub(super) fn show(ui: &mut egui::Ui, state: &mut SheetState, context: &FormCont
     if rules.caps.quote_sized_market && side == Side::Buy && draft_class == OrderClass::Market {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            kit::switch(ui, &mut state.draft.spend_in_quote, tr!("Spend an amount"));
+            let mut spend = state.draft.spend_in_quote;
+            kit::switch(ui, &mut spend, tr!("Spend an amount"));
+            state.draft.set_spend_in_quote(spend);
             ui.label(kit::text(
                 tr!("Spend an amount of {unit}", unit = quote_unit),
                 kit::size::BODY,
