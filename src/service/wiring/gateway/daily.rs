@@ -20,6 +20,8 @@ const CAP: usize = 128;
 pub(super) const MAX_STORED: usize = 8_192;
 /// The most bars all pages hold together: 16 MB at 64 bytes a bar.
 const MAX_BARS: usize = 32 * MAX_STORED;
+/// The bars a chart keeps asking for. Scripts and older pages want more, but once.
+const CHART: usize = 500;
 const FRESH: i64 = 30_000;
 const PAST: i64 = 180_000;
 /// How long a page read while its market was shut serves until the market opens.
@@ -572,12 +574,13 @@ impl Pages {
         {
             return Err(failed.reason.clone());
         }
-        // A page that has to be read whole stays as long as it was, though who asks now wants less.
+        // A page that has to be read whole stays as long as a chart needs it, though who asks now wants
+        // less.
         let as_long = lock(&slot.kept)
             .page
             .as_ref()
             .filter(|_| renewal.is_some())
-            .map_or(0, |page| page.count.min(MAX_STORED));
+            .map_or(0, |page| page.count.min(CHART));
         let mut alone = false;
         let (requested, mut rows) = loop {
             let requested = Cell::new(count);

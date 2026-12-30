@@ -59,15 +59,19 @@ delivery while listed. A missing month never selects another delivery.
   read. A chart of 15 minutes to a day first draws 150 candles (`ibkr::first_history`).
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
   futures and formulas made with one. The app's candle cache never holds them. Whoever keeps candles
-  (charts, alerts, compared markets, Pine Studio) puts new ones or an older page to them through
-  `history::refreshed_of` and `prepend_page`, which compare the prices where both overlap; where they
-  differ the series starts again with the new answer. A correction further back than the newest 500
+  (charts, alerts, compared markets, Pine Studio, `request.security` and a formula's legs) puts new ones or an older page to them through
+  `history::agrees` (`refreshed_of`, `prepend_page`), which compares the prices where both overlap;
+  where they differ, or every volume does, the series starts again with the new answer. A correction further back than the newest 500
   candles is seen only when the chart loads that history again, as for every source.
-- **Failed refreshes.** One that is refused or not answered for now leaves the bars and is tried again
-  after five seconds. `bars_age` tells their age and that they are left over: the chart has a gap from
-  then on (the Stale mark, and no alert takes them for current) until newer bars come. A missing
-  permission or an unknown symbol is an error at once. `futures_bench.rs` measures all this next to
-  stocks.
+- **Failed refreshes** (`bars::Refusal`, for the streams of stocks and dated futures too). One that
+  is not answered, answered without data or refused for the pace leaves the bars and is tried again
+  after five seconds, then every 15 where nothing came. `service::served` tells their age and that
+  they are left over with the bars themselves: the chart has a gap from then on (the Stale mark, and
+  no alert takes them for current) until newer bars come. Any other refusal is an error at once and
+  is asked for again after 5, 15, 30 and then every 60 seconds. A stream that failed before a close
+  is asked again after it, until its last bar is there. The overnight venue marks a chart only in the
+  hour it trades alone and five minutes after. `request.security` takes left over bars for 30 seconds
+  in an alert and two minutes on a chart. `futures_bench.rs` measures all this next to stocks.
 - **Current prices.** The forming candle of a continuous chart follows the live price of its front
   contract (see *The forming candle follows a live price* below). Its bars and volume come from IBKR
   history, whose cache can reuse an answer for up to 30 seconds within a bar. The countdown runs
@@ -244,7 +248,8 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   that stays until candles come or others have lasted as long. What the person has to act on shows at
   once: an unknown symbol, a missing permission, and a program that is not running or not signed in,
   unless its link was up in the last 20 seconds. The Stale, D and other-session marks go once their
-  cause has been away for 2 seconds, and later where they soon came back. Stale comes after 2 seconds.
+  cause has been away for 2 seconds, and later where they soon came back. Stale comes after 2 seconds and takes
+  the place of Continuous and Delayed.
   Only words and marks wait: a chart asks again in the frame that sees the link restored, and candles
   and prices are drawn as they come. Alerts read the real state.
 - The program asks the person to accept a new API client the first time (unless 127.0.0.1 is a trusted
