@@ -309,6 +309,7 @@ fn cancelling_asks_first_for_many_and_a_requested_cancel_leaves_the_order_listed
     assert_eq!(cancels(&rig), 0);
     // One order with the question turned off: sent at once, and the order stays until the broker says.
     let mut single = BrokerPanelState::default();
+    single.follow(crate::trading::backend::TradingBackend::binding(&backend));
     single.request_cancel_for_test(Some(&backend), vec![ids[2].as_str().to_owned()], false);
     assert!(!single.cancel_ask_open());
     wait("the cancel to reach the exchange", || cancels(&rig) == 1);

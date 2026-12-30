@@ -34737,3 +34737,23 @@ msgstr ""
 msgctxt "window button"
 msgid "Minimize"
 msgstr ""
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr ""
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr ""
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr ""
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr ""
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr ""

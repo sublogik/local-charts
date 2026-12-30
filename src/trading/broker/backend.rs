@@ -164,14 +164,20 @@ impl BrokerCommands for BrokerBackend {
         }
     }
 
-    fn cancel(&self, orders: Vec<String>) -> Answer<CancelReport> {
-        match self.host.runtime(self.id()) {
-            Some(runtime) => answer(
-                runtime.cancel(orders.into_iter().map(OrderId::new).collect()),
-                |results| cancel_report(&results),
-            ),
-            None => Task::ready(Err(not_connected_text().to_owned())),
+    fn cancel(&self, orders: Vec<String>, binding: &Binding) -> Answer<CancelReport> {
+        let Some(runtime) = self.host.runtime(self.id()) else {
+            return Task::ready(Err(not_connected_text().to_owned()));
+        };
+        if binding.account.is_empty() || runtime.generation() != binding.generation {
+            return Task::ready(Err(tr!(
+                "The connection changed since you asked. Nothing was cancelled."
+            )
+            .to_owned()));
         }
+        answer(
+            runtime.cancel(orders.into_iter().map(OrderId::new).collect()),
+            |results| cancel_report(&results),
+        )
     }
 
     fn history(&self, choice: HistoryChoice, cursor: Option<String>) -> Answer<Page<OrderRow>> {

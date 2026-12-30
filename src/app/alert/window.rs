@@ -386,20 +386,12 @@ fn show(ui: &mut egui::Ui, env: &AlertsWindowEnv) {
                 if let Some(original) = original {
                     let now = now_ms();
                     let copy = original.duplicate(now);
-                    let rate = env
-                        .fx
-                        .with(|rates| original.unit.rate(&original.asset, rates))
-                        .flatten();
-                    let baseline = env
-                        .quote_book
-                        .get_by_key(&original.asset.key())
-                        .and_then(|quote| quote.last)
-                        .zip(rate)
-                        .map(|(last, rate)| last * rate);
+                    // No price to start from: what the book holds may be from before the
+                    // original was paused, and the next look at the market says where it is.
                     let _ = lock(&env.store).enqueue_alert_command(&AlertRuntimeCommand::new(
                         AlertRuntimeCommandPayload::Save {
                             alert: Box::new(copy),
-                            baseline,
+                            baseline: None,
                         },
                         now,
                     ));

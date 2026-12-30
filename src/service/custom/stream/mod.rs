@@ -429,13 +429,15 @@ impl<'a> Reception<'a> {
         // Taken out first: what cannot be read or stored now must not be read again, on this
         // connection or the next. Rows already read wait in `ingest` when the store refuses them.
         let pending = std::mem::take(&mut self.pending);
+        let rejected = self.ingest.report().rejected;
         self.ingest.push(&pending, now, &mut sink)??;
         let times: Span = self.ingest.end_document(now, &mut sink)??;
         self.newest = self.newest.max(times.map(|(_, last)| last));
-        // With every gap filled, nothing is missing up to the newest row.
+        // With every gap filled, nothing is missing up to the newest row. A row refused just now
+        // may still be in the history; one refused long ago must not hold the mark back for ever.
         if self.settings.backfill.is_some()
             && self.history.filled == self.history.gaps
-            && self.ingest.report().rejected == 0
+            && self.ingest.report().rejected == rejected
             && let Some(newest) = self.newest
         {
             self.writer.mark(self.series, newest)?;

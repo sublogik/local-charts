@@ -268,6 +268,54 @@ fn a_history_with_a_refused_row_leaves_the_gap_open() {
     supervisor.apply(&[], &[]);
 }
 
+/// One refused row must not have the whole history read again at every reconnect from then on.
+#[test]
+fn rows_after_a_refused_one_still_move_the_checkpoint() {
+    let address = answering(r#"[{"t":50,"p":1}]"#);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (again, more) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut socket = tungstenite::accept(stream).unwrap();
+        let _ = socket.read();
+        socket.send(Message::text(r#"{"t":100,"p":1}"#)).unwrap();
+        socket
+            .send(Message::text(r#"{"t":200,"p":"none"}"#))
+            .unwrap();
+        more.recv().unwrap();
+        // Row after row: the mark is made with one that comes once the history is in.
+        for at in 300.. {
+            let row = format!(r#"{{"t":{at},"p":1}}"#);
+            if socket.send(Message::text(row)).is_err() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    });
+    let (mut source, series) = source("SOCK_REFUSED_ROW", &url);
+    stream_of(&mut source).backfill = Some(Backfill {
+        request: RestSettings {
+            url: format!("{address}/h?since={{since}}"),
+            ..RestSettings::default()
+        },
+        format: Format::Json {
+            rows: String::new(),
+        },
+    });
+    let supervisor = Supervisor::default();
+    supervisor.apply(std::slice::from_ref(&source), std::slice::from_ref(&series));
+    wait_for(|| times(&series) == [50_000, 100_000]);
+    wait_for(|| {
+        let imported = supervisor.standing(&source.id).last_import;
+        imported.is_some_and(|imported| imported.report.rejected == 1)
+    });
+    again.send(()).unwrap();
+    let observations = library().observations().unwrap();
+    wait_for(|| observations.checkpoint(&series.code).unwrap() >= Some(300_000));
+    supervisor.apply(&[], &[]);
+}
+
 #[test]
 fn the_history_fills_what_the_stream_did_not_send() {
     let history = TcpListener::bind("127.0.0.1:0").unwrap();

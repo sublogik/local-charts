@@ -330,11 +330,12 @@ pub fn positions_table(
             true,
         ),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-positions",
         &cols,
         input.positions.len(),
+        |row| &input.positions[row].instrument.key,
         |ui, row, column| {
             let position = &input.positions[row];
             let weak = theme::text_secondary();
@@ -513,11 +514,12 @@ pub fn history_table(ui: &mut egui::Ui, events: &[PaperOrderEvent], ctx: Context
         col(tr!("Event"), event_width, 0.0, false),
         col(tr!("Details"), 200.0, 1.0, false),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-history",
         &cols,
         sorted.len(),
+        |row| sorted[row].id,
         |ui, row, column| {
             let event = sorted[row];
             match column {
@@ -595,11 +597,12 @@ pub fn trades_table(ui: &mut egui::Ui, trades: &[PaperClosedTrade], ctx: Context
         col(tr!("Net"), 105.0, 1.0, true),
         col(tr!("Closed"), 140.0, 0.0, true),
     ];
-    grid::show(
+    grid::show_keyed(
         ui,
         "paper-trades",
         &cols,
         sorted.len(),
+        |row| sorted[row].id,
         |ui, row, column| {
             let trade = sorted[row];
             let weak = theme::text_secondary();
@@ -705,6 +708,8 @@ pub fn journal_table(ui: &mut egui::Ui, entries: &[PaperJournalEntry], ctx: Cont
 
 /// What the footer needs to count.
 pub struct FooterFacts<'a> {
+    /// The account the panel shows.
+    pub account_id: Option<u64>,
     pub positions: &'a [PaperPosition],
     pub unrealized_total: f64,
     pub working_orders: usize,
@@ -936,6 +941,7 @@ mod tests {
             footer_note(
                 tab,
                 &FooterFacts {
+                    account_id: Some(1),
                     positions: p,
                     unrealized_total: 12.0,
                     working_orders: orders,

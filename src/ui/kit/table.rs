@@ -87,6 +87,27 @@ pub fn show(
     draw(ui, frame, scope, cols, rows, cell);
 }
 
+/// [`show`] for a table whose rows can move while it is open: `key` names what a row is about, such as
+/// an order's id. A click then counts only when it was pressed and released on the same thing; without
+/// a key, a row that slides under the pointer in between takes the click.
+pub fn show_keyed<K: std::hash::Hash + std::fmt::Debug>(
+    ui: &mut Ui,
+    scope: &str,
+    cols: &[Col],
+    rows: usize,
+    key: impl Fn(usize) -> K,
+    mut cell: impl FnMut(&mut Ui, usize, usize),
+) {
+    show(ui, scope, cols, rows, |ui, row, column| {
+        let layout = *ui.layout();
+        let room = UiBuilder::new()
+            .id_salt((key(row), column))
+            .max_rect(ui.max_rect())
+            .layout(layout);
+        ui.scope_builder(room, |ui| cell(ui, row, column));
+    });
+}
+
 /// The same table over all the room that is left, edge to edge with what is above it.
 pub fn fill(
     ui: &mut Ui,

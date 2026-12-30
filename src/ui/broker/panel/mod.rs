@@ -22,7 +22,7 @@ use crate::trading::broker::commands::{Answer, BrokerCommands, CancelReport, His
 use crate::trading::edit::{
     EditEvent, EditForm, EditFrame, EditSession, EditVenue, EditView, ReviewLine, Step,
 };
-use crate::trading::model::{AccountStats, BackendState, FillRow, OrderRow, Page};
+use crate::trading::model::{AccountStats, BackendState, Binding, FillRow, OrderRow, Page};
 use crate::ui::broker::chart_trading::side_tag;
 use crate::ui::icons::Icon;
 use crate::ui::kit::table::{self as grid, Col, col};
@@ -172,7 +172,23 @@ impl<T: Clone> Paged<T> {
     }
 }
 
-enum Flight {
+/// A request sent to a broker, and the broker's name once the panel has moved to another one: its
+/// answer is then said with the name.
+struct Flight {
+    request: Request,
+    left: Option<String>,
+}
+
+impl Flight {
+    fn new(request: Request) -> Self {
+        Self {
+            request,
+            left: None,
+        }
+    }
+}
+
+enum Request {
     Cancel(Answer<CancelReport>),
     Retry(Answer<()>),
 }
@@ -196,6 +212,8 @@ pub struct PanelContext {
 }
 
 pub struct BrokerPanelState {
+    /// The account and connection everything below is about: see [`Self::follow`].
+    owner: Option<Binding>,
     tab: BrokerTab,
     selected: BTreeSet<String>,
     history: Paged<OrderRow>,
@@ -217,6 +235,7 @@ pub struct BrokerPanelState {
 impl Default for BrokerPanelState {
     fn default() -> Self {
         Self {
+            owner: None,
             tab: BrokerTab::Orders,
             selected: BTreeSet::new(),
             history: Paged::default(),
@@ -258,6 +277,7 @@ pub fn dialogs_only(
     state: &mut BrokerPanelState,
     backend: &dyn TradingBackend,
 ) {
+    state.follow(backend.binding());
     if backend.state() == BackendState::NotConnected {
         // The connection is gone: so are the questions about it.
         state.edit = None;
@@ -287,10 +307,30 @@ impl BrokerPanelState {
         }
     }
 
-    /// Empties the panel for another broker: its lists, pages and questions were this one's. The
-    /// tab and the filter chosen stay, and so do requests already sent: their answers are still
-    /// said.
-    pub fn leave_broker(&mut self) {
+    /// Empties the panel for another broker than the one called `name`. Answers still to come to
+    /// what was asked of this one are said with its name.
+    pub fn leave_broker(&mut self, name: &str) {
+        for flight in &mut self.flights {
+            flight.left.get_or_insert_with(|| name.to_owned());
+        }
+        self.clear();
+    }
+
+    /// Points the panel at the account and connection `binding` names. The same order ids, page
+    /// cursors and questions mean nothing for another account, so what was read or asked for the
+    /// last one is dropped. Called before anything is drawn or asked.
+    pub fn follow(&mut self, binding: Binding) {
+        if self.owner.as_ref() == Some(&binding) {
+            return;
+        }
+        if self.owner.is_some() {
+            self.clear();
+        }
+        self.owner = Some(binding);
+    }
+
+    /// The tab and the filter chosen stay, and so do requests already sent.
+    fn clear(&mut self) {
         *self = Self {
             tab: self.tab,
             history_choice: self.history_choice,
@@ -448,6 +488,7 @@ pub fn ui(
     stats: Option<&AccountStats>,
 ) -> Vec<PanelEvent> {
     let mut actions = Vec::new();
+    state.follow(backend.binding());
     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
     badge::rule(ui);
     let rows = backend.orders();
@@ -588,16 +629,25 @@ fn poll_flights(state: &mut BrokerPanelState) {
     let mut errors = Vec::new();
     let mut success = None;
     state.flights.retain_mut(|flight| {
-        let said = match flight {
-            Flight::Cancel(task) => task
+        let said = match &mut flight.request {
+            Request::Cancel(task) => task
                 .poll()
                 .map(|answer| answer.clone().map(|report| (report.text, report.error))),
-            Flight::Retry(task) => task.poll().map(|answer| {
+            Request::Retry(task) => task.poll().map(|answer| {
                 answer
                     .clone()
                     .map(|()| (tr!("The order was found and is placed.").to_owned(), false))
             }),
         };
+        let named = |text: String| match &flight.left {
+            Some(name) => tr!("{name}: {text}", name = name, text = text),
+            None => text,
+        };
+        let said = said.map(|said| match said {
+            Ok((text, error)) if !text.is_empty() => Ok((named(text), error)),
+            Err(text) => Err(named(text)),
+            said => said,
+        });
         match said {
             None => return true,
             Some(Err(text) | Ok((text, true))) => errors.push(text),
@@ -630,7 +680,8 @@ fn orders_tab(
         match action {
             OrderAction::Check(id) => {
                 if let Some(commands) = commands {
-                    state.flights.push(Flight::Retry(commands.retry(&id)));
+                    let request = Request::Retry(commands.retry(&id));
+                    state.flights.push(Flight::new(request));
                     state.say(tr!("Looking the order up at the broker…"), false);
                 }
             }
@@ -697,7 +748,9 @@ fn send_cancel(
     for id in &ids {
         state.selected.remove(id);
     }
-    state.flights.push(Flight::Cancel(commands.cancel(ids)));
+    let owner = state.owner.clone().unwrap_or_default();
+    let request = Request::Cancel(commands.cancel(ids, &owner));
+    state.flights.push(Flight::new(request));
     state.say(tr!("Asking the broker to cancel…"), false);
 }
 
@@ -808,11 +861,12 @@ fn history_table(ui: &mut egui::Ui, history: &Paged<OrderRow>) {
     }
     let cols = history_columns(ui, &history.items);
     let items = &history.items;
-    grid::show(
+    grid::show_keyed(
         ui,
         "broker-history",
         &cols,
         items.len(),
+        |row| &items[row].id,
         |ui, row, column| {
             let order = &items[row];
             let primary = theme::text_primary();
@@ -917,20 +971,27 @@ fn fills_table(ui: &mut egui::Ui, all: &[&FillRow]) {
         return;
     }
     let cols = fills_columns(ui);
-    grid::show(ui, "broker-fills", &cols, all.len(), |ui, row, column| {
-        let fill = all[row];
-        let primary = theme::text_primary();
-        let weak = theme::text_secondary();
-        match column {
-            0 => grid::figure(ui, &clock_time_seconds(Some(fill.time_ms)), weak),
-            1 => grid::text_cell(ui, &fill.market, primary),
-            2 => grid::tag(ui, side_tag(fill.side), side_color(fill.side)),
-            3 => grid::figure(ui, &fill.price, primary),
-            4 => grid::figure(ui, &rules::display(fill.size), primary),
-            5 => grid::figure(ui, &rules::display(fill.fee), weak),
-            _ => grid::figure(ui, &short_id(&fill.order), weak),
-        }
-    });
+    grid::show_keyed(
+        ui,
+        "broker-fills",
+        &cols,
+        all.len(),
+        |row| &all[row].id,
+        |ui, row, column| {
+            let fill = all[row];
+            let primary = theme::text_primary();
+            let weak = theme::text_secondary();
+            match column {
+                0 => grid::figure(ui, &clock_time_seconds(Some(fill.time_ms)), weak),
+                1 => grid::text_cell(ui, &fill.market, primary),
+                2 => grid::tag(ui, side_tag(fill.side), side_color(fill.side)),
+                3 => grid::figure(ui, &fill.price, primary),
+                4 => grid::figure(ui, &rules::display(fill.size), primary),
+                5 => grid::figure(ui, &rules::display(fill.fee), weak),
+                _ => grid::figure(ui, &short_id(&fill.order), weak),
+            }
+        },
+    );
 }
 
 fn short_id(id: &str) -> String {
@@ -1267,7 +1328,7 @@ mod tests {
 
     impl BrokerPanelState {
         pub(crate) fn pending_cancel(&mut self, task: Answer<CancelReport>) {
-            self.flights.push(Flight::Cancel(task));
+            self.flights.push(Flight::new(Request::Cancel(task)));
         }
     }
 
@@ -1276,13 +1337,13 @@ mod tests {
         let mut state = BrokerPanelState::default();
         state
             .flights
-            .push(Flight::Cancel(Answer::ready(Ok(CancelReport {
-                text: "Cancelled".into(),
-                error: false,
-            }))));
-        state
-            .flights
-            .push(Flight::Cancel(Answer::ready(Err("Already filled".into()))));
+            .push(Flight::new(Request::Cancel(Answer::ready(Ok(
+                CancelReport {
+                    text: "Cancelled".into(),
+                    error: false,
+                },
+            )))));
+        state.pending_cancel(Answer::ready(Err("Already filled".into())));
         let ctx = egui::Context::default();
         assert_eq!(
             state.poll_closed(&ctx),
@@ -1290,6 +1351,17 @@ mod tests {
         );
         assert!(state.flights.is_empty());
         assert!(state.poll_closed(&ctx).is_none());
+    }
+
+    #[test]
+    fn an_answer_that_comes_after_leaving_a_broker_names_it() {
+        let mut state = BrokerPanelState::default();
+        state.pending_cancel(Answer::ready(Err("Already filled".into())));
+        state.leave_broker("Coinbase");
+        assert_eq!(
+            state.poll_closed(&egui::Context::default()),
+            Some(("Coinbase: Already filled".into(), true))
+        );
     }
 
     /// The Side and Status columns of History and Fills hold a tag and a badge: in a language whose

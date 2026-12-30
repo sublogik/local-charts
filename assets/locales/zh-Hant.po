@@ -31346,3 +31346,23 @@ msgstr "IBKR Desktop 正在執行，但尚未選擇其憑證檔案。請在設�
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "已儲存的版面配置中沒有您最近的變更。開啟的分頁會保留這些變更，重新開啟 Local Charts 時仍在。取消可繼續工作。\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "委託單已送出：{venue} 上的 {market}。"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "{venue} 上的 {market} 委託單：{error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "有委託單正在傳送。收到回覆後再更換交易場所。"
+
+#: src/trading/broker/backend.rs
+msgid "The connection changed since you asked. Nothing was cancelled."
+msgstr "自你提出要求後連線已變更。未取消任何委託單。"
+
+#: src/ui/broker/panel/mod.rs
+msgid "{name}: {text}"
+msgstr "{name}：{text}"

@@ -18,7 +18,7 @@ use crate::store::{self, SharedStore};
 use local_charts_market::ports::series::SeriesLibrary;
 use local_charts_market_core::InstrumentId;
 use local_charts_market_core::lock::lock;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
@@ -110,6 +110,8 @@ pub struct AlertRuntimeRunner {
     owner: AlertRuntimeOwner,
     last_quote_revision: u64,
     last_tick_ms: i64,
+    /// Markets left out at the last look, until their price is confirmed.
+    unconfirmed: HashSet<String>,
 }
 
 impl AlertRuntimeRunner {
@@ -118,6 +120,7 @@ impl AlertRuntimeRunner {
             owner,
             last_quote_revision: u64::MAX,
             last_tick_ms: i64::MIN / 2,
+            unconfirmed: HashSet::new(),
         }
     }
 
@@ -164,10 +167,14 @@ impl AlertRuntimeRunner {
         quote_coordinator.set_demand(ALERT_QUOTE_CONSUMER, host.active_instruments(), true);
 
         let revision = quote_book.revision();
-        let look_again = host.takes_another_look();
+        // A price confirmed unchanged does not move the revision.
+        let unconfirmed = quote_coordinator.unconfirmed();
+        let confirmed = !self.unconfirmed.is_subset(&unconfirmed);
+        self.unconfirmed = unconfirmed;
+        let look_again = host.takes_another_look() || confirmed;
         let events = if look_again || revision != self.last_quote_revision {
             self.last_quote_revision = revision;
-            host.evaluate_from_book_with_rates(quote_book, rates, now_ms)
+            host.evaluate_confirmed(quote_book, &self.unconfirmed, rates, now_ms)
         } else {
             Vec::new()
         };
