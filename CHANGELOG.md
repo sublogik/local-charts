@@ -4,6 +4,18 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 1.10.8 (2026-12-30)
+
+### Fixed
+
+- Pine scripts that limit a session with time() or time_close() now read its hours in the exchange's time zone, as on TradingView. Before, time() read them in UTC and time_close() ignored them, so a 09:30 to 16:00 session marked the wrong candles of a US stock.
+- In strategy scripts, orders of one OCA group that could all fill on the same candle now cancel or reduce each other. Before, all of them filled in full.
+- Pine scripts that import a library, or look back at a calculation as in ((high - low)[1])[1], now show the right values. A library could pick up a variable of your script with the same name and lost its own earlier values.
+- Stock and dated futures charts from Interactive Brokers that stopped receiving live candles just before the close now load the finished closing candle.
+- Volume footprints that a Pine script reads now include the last trades of a candle once it closes. Until now they could stay without its final seconds.
+- In Pine scripts, request.security_lower_tf() for another market at the chart's own interval now returns that market's prices, no longer the chart's. If that market has no such candles, the script shows an error unless it sets ignore_invalid_symbol = true.
+- Refreshing a formula chart by hand now also asks Interactive Brokers for the newest candles of the stocks and dated futures in it.
+
 ## 1.10.7 (2026-12-29)
 
 ### Fixed
