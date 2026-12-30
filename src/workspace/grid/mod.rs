@@ -7,7 +7,6 @@ mod preset;
 #[cfg(test)]
 mod tests;
 
-use super::chart::displayed_candles;
 use super::{ChartWorkspace, events};
 use crate::host::paper::PaperHost;
 use crate::model::cursor::CursorMode;
@@ -697,11 +696,7 @@ impl ChartWorkspace {
                     watchlist_changes.push((chart_id, change));
                 }
                 if let Some(side) = drawn.quick_trade {
-                    let cut = self.replay.cut_for(&self.charts[index], shared_timeframe);
-                    let reference_price = displayed_candles(&self.charts[index].candles, cut)
-                        .last()
-                        .map(|candle| candle.close);
-                    quick_trade = Some((chart_id, side, reference_price));
+                    quick_trade = Some((chart_id, side));
                 }
                 paper_actions.append(&mut self.charts[index].chart.paper.actions);
                 live_actions.append(&mut self.charts[index].chart.live.actions);
@@ -872,15 +867,8 @@ impl ChartWorkspace {
         }
         let paper_failures = Self::apply_paper_overlay_actions(paper_host, paper_actions);
         self.trade.report_paper_messages(&paper_failures);
-        if let Some((_, side, _)) = quick_trade {
-            self.start_order(
-                match side {
-                    crate::model::paper::PaperOrderSide::Buy => degenview_brokers::Side::Buy,
-                    crate::model::paper::PaperOrderSide::Sell => degenview_brokers::Side::Sell,
-                },
-                Some(crate::trading::model::OrderClass::Market),
-                None,
-            );
+        if let Some((chart_id, side)) = quick_trade {
+            self.start_paper_market_order(chart_id, side);
         }
         if let Some((chart_id, select)) = drawing_select {
             self.select_drawings(chart_id, select);
