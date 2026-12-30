@@ -97,7 +97,16 @@ fn held() -> &'static Mutex<Held> {
 fn key(symbol: &VenueSymbol, timeframe: Timeframe) -> String {
     let source = symbol.source();
     let id = source.id_key(symbol.as_str());
-    format!("{source:?}:{id}:{:?}:{timeframe}", symbol.session())
+    let key = format!("{source:?}:{id}:{:?}:{timeframe}", symbol.session());
+    // A test desk owns its own TWS connection. Switching the shared router between
+    // Desktop and TWS must only invalidate candles fetched through that router.
+    #[cfg(test)]
+    if source == DataSource::Ibkr
+        && let Some(port) = crate::service::chart_fixture::roll_port(symbol.as_str())
+    {
+        return format!("desk:{port}:{key}");
+    }
+    key
 }
 
 /// The newest `limit` candles of `candles`.

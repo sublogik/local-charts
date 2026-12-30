@@ -301,6 +301,11 @@ pub(super) fn roll_gateway(symbol: &str) -> Option<Arc<TwsGateway>> {
     Roll::of(symbol).map(|desk| desk.gateway.clone())
 }
 
+/// This desk serves its own series independently of the shared IBKR router.
+pub(crate) fn roll_port(symbol: &str) -> Option<u16> {
+    Roll::of(symbol).map(|desk| desk.fake.port())
+}
+
 pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>, ProviderError>> {
     let desk = Roll::of(request.symbol.as_str())?;
     Some(desk.venues.ibkr.fetch_candles(request))

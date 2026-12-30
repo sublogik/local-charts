@@ -149,6 +149,24 @@ fn a_stream_behind_a_page_does_not_have_the_page_read_again_at_every_refresh() {
 }
 
 #[test]
+fn switching_the_shared_ibkr_program_does_not_interrupt_an_independent_desk() {
+    let desk = desk!("QAAU", HALF_PAST_TEN);
+    let market = VenueSymbol::new(DataSource::Ibkr, desk.symbol);
+    let length = Timeframe::MINUTE_5;
+    let calls = std::cell::Cell::new(0);
+    let (bars, _) = crate::service::cache::reload(&market, length, 500, |count| {
+        calls.set(calls.get() + 1);
+        let answer = desk.roll.latest(length, count as usize)?;
+        // A concurrent router switches programs before this desk can store its answer.
+        crate::service::cache::forget_source(DataSource::Ibkr);
+        Ok(answer)
+    })
+    .unwrap();
+    assert_eq!(calls.get(), 1);
+    assert_eq!(bars, desk.roll.whole(length, 500));
+}
+
+#[test]
 fn a_stream_that_went_quiet_before_the_close_is_opened_once_more_after_it() {
     for silent in [true, false] {
         let desk = if silent {

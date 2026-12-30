@@ -841,6 +841,7 @@ const STOCKS: &[Stock] = &[
     Stock::synthetic(9_100_017, "QAAR", 270.0),
     Stock::synthetic(9_100_018, "QAAS", 280.0),
     Stock::synthetic(9_100_019, "QAAT", 290.0),
+    Stock::synthetic(9_100_020, "QAAU", 300.0),
     Stock::synthetic_future(9_200_000, "ZQA", 1000.0),
     Stock::synthetic_future(9_200_001, "ZQB", 1100.0),
     Stock::synthetic_future(9_200_002, "ZQC", 1200.0),
