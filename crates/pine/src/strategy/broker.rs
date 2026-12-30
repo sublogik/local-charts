@@ -1406,29 +1406,49 @@ impl Broker {
     }
 
     fn fill_market_orders(&mut self, price: f64, passed: bool, context: &BarContext) {
-        let market: Vec<Order> = self.market_orders().into_iter().cloned().collect();
-        if market.is_empty() {
+        let plan: Vec<(usize, bool)> = self
+            .market_orders()
+            .into_iter()
+            .map(|order| (order.sequence, order.buys()))
+            .collect();
+        if plan.is_empty() {
             return;
         }
-        self.orders.retain(|order| !order.is_market());
-        let market: Vec<&Order> = market.iter().collect();
         // What the position was made of before any of them filled.
         let entries = self.lots.len();
-        let first_sell = market.iter().position(|order| !order.buys());
-        for (index, &order) in market.iter().enumerate() {
-            if passed && first_sell == Some(index) {
+        let mut ran_buy_stops = false;
+        let mut executed: Vec<Order> = Vec::with_capacity(plan.len());
+        for (index, &(sequence, buys)) in plan.iter().enumerate() {
+            if passed && !ran_buy_stops && !buys {
+                ran_buy_stops = true;
                 self.fill_between(price, price, true, context);
             }
+            let Some(pos) = self
+                .orders
+                .iter()
+                .position(|order| order.sequence == sequence)
+            else {
+                continue;
+            };
+            let order = self.orders.remove(pos);
             match order.kind {
                 OrderKind::Entry | OrderKind::Order => {
                     self.execute_entry(order.clone(), price, true, context);
                 }
                 OrderKind::Close | OrderKind::CloseAll => {
-                    let (earlier, later) = (&market[..index], &market[index + 1..]);
-                    self.execute_close(order, price, entries, earlier, later, context);
+                    let earlier: Vec<&Order> = executed.iter().collect();
+                    let remaining: Vec<Order> = plan[index + 1..]
+                        .iter()
+                        .filter_map(|(seq, _)| {
+                            self.orders.iter().find(|o| o.sequence == *seq).cloned()
+                        })
+                        .collect();
+                    let later: Vec<&Order> = remaining.iter().collect();
+                    self.execute_close(&order, price, entries, &earlier, &later, context);
                 }
                 OrderKind::Exit => {}
             }
+            executed.push(order);
             self.note_shortfall(price);
             // After each fill: an entry closed here and opened again by a later order of the batch
             // is a new one, which the old exit must not see.
@@ -1761,9 +1781,10 @@ impl Broker {
                     held_opposite.min(total)
                 };
                 let opening = if forbidden { 0.0 } else { total - closing };
-                if self.fill(&order, quantity, closing, opening, price, context) {
+                if let Some(filled) = self.fill(&order, quantity, closing, opening, price, context)
+                {
                     self.note_fill();
-                    self.apply_oca(&order, quantity, price);
+                    self.apply_oca(&order, filled, price);
                 }
             }
             OrderKind::Order => {
@@ -1771,9 +1792,11 @@ impl Broker {
                     .quantity
                     .unwrap_or_else(|| self.default_quantity(price));
                 let closing = total.min(held_opposite);
-                if self.fill(&order, total, closing, total - closing, price, context) {
+                if let Some(filled) =
+                    self.fill(&order, total, closing, total - closing, price, context)
+                {
                     self.note_fill();
-                    self.apply_oca(&order, total, price);
+                    self.apply_oca(&order, filled, price);
                 }
             }
             OrderKind::Exit | OrderKind::Close | OrderKind::CloseAll => {}
@@ -1782,7 +1805,7 @@ impl Broker {
 
     /// Fills an entry order: `closing` of the other side, then `opening` on its own side. `own`
     /// is what the order asked for besides its reversal. An order the gap priced out does
-    /// neither. True when anything filled.
+    /// neither. Returns the total contracts actually filled, or `None` when nothing filled.
     fn fill(
         &mut self,
         order: &Order,
@@ -1791,18 +1814,18 @@ impl Broker {
         opening: f64,
         price: f64,
         context: &BarContext,
-    ) -> bool {
+    ) -> Option<f64> {
         if closing > EPSILON && self.priced_out(order, opening.min(own), price) {
-            return false;
+            return None;
         }
         // Buys fill first, so the entry it reverses may still be waiting.
         if order.waiting > EPSILON && !self.affords(order, own + order.waiting, price) {
-            return false;
+            return None;
         }
         let opening = self.affordable(order, own, opening, price);
         let traded = closing + opening;
-        let mut filled = closing > EPSILON
-            && self.close(
+        let closed = if closing > EPSILON {
+            self.close(
                 Closing::Oldest,
                 Some(closing),
                 CloseFill {
@@ -1812,12 +1835,15 @@ impl Broker {
                     exit_comment: &order.comment,
                 },
                 context,
-            );
+            )
+        } else {
+            0.0
+        };
         if opening > EPSILON {
             self.open(order, opening, traded, price, context);
-            filled = true;
         }
-        filled
+        let filled = closed + opening;
+        (filled > EPSILON).then_some(filled)
     }
 
     /// Opens a trade with `quantity` of the `traded` its order fills.
@@ -1938,7 +1964,7 @@ impl Broker {
                     exit_comment: &order.comment,
                 },
                 context,
-            );
+            ) > 0.0;
         let opened = opening > EPSILON;
         if opened {
             let other_side = Order {
@@ -1954,14 +1980,14 @@ impl Broker {
     }
 
     /// Closes up to `quantity` (None = everything), oldest trade first, and spends it from the
-    /// entries `closing` names. Under `ANY` only their own trades go.
+    /// entries `closing` names. Under `ANY` only their own trades go. Returns the quantity closed.
     fn close(
         &mut self,
         closing: Closing,
         quantity: Option<f64>,
         fill: CloseFill,
         context: &BarContext,
-    ) -> bool {
+    ) -> f64 {
         let CloseFill {
             price,
             opening,
@@ -2040,7 +2066,7 @@ impl Broker {
             }
         }
         self.spend(closing, spent);
-        spent > 0.0
+        spent
     }
 
     /// Spends `quantity` of what the entries `closing` names have left to be closed for.
@@ -2212,7 +2238,7 @@ impl Broker {
                 exit_comment: &comment,
             },
             context,
-        );
+        ) > 0.0;
         if closed {
             self.note_fill();
         }
@@ -2948,6 +2974,133 @@ mod tests {
         let held: f64 = broker.open_trades.iter().map(|t| t.quantity).sum();
         assert_eq!(held, 8.0, "5 and then the 3 B had left");
         assert!(broker.orders.is_empty());
+    }
+
+    #[test]
+    fn oca_cancel_applies_across_same_bar_market_orders_and_passed_buy_stops() {
+        // Two same-bar market entries in one OCA Cancel group: only the first (buy) fills.
+        let mut broker = Broker::new(settings());
+        let mut first = order(OrderKind::Entry, "A", true, Some(1.0));
+        first.oca = oca("g", OcaKind::Cancel);
+        let mut second = order(OrderKind::Entry, "B", false, Some(1.0));
+        second.oca = oca("g", OcaKind::Cancel);
+        broker.place(first);
+        broker.place(second);
+        step(&mut broker, bar(100.0, 101.0, 99.0, 100.0), 0);
+        assert_eq!(broker.open_trades.len(), 1);
+        assert_eq!(broker.open_trades[0].entry_id, "A");
+        assert!(broker.closed_trades.is_empty());
+        assert!(broker.orders.is_empty());
+
+        // A passed buy-stop triggered at open cancels a same-bar market sell in the same group.
+        let mut broker = Broker::new(settings());
+        let mut buy_stop = order(OrderKind::Entry, "StopBuy", true, Some(1.0));
+        buy_stop.stop = Some(95.0);
+        buy_stop.oca = oca("g", OcaKind::Cancel);
+        let mut market_sell = order(OrderKind::Entry, "MktSell", false, Some(1.0));
+        market_sell.oca = oca("g", OcaKind::Cancel);
+        broker.place(buy_stop);
+        broker.place(market_sell);
+        step(&mut broker, bar(100.0, 101.0, 99.0, 100.0), 0);
+        assert_eq!(broker.open_trades.len(), 1);
+        assert_eq!(broker.open_trades[0].entry_id, "StopBuy");
+        assert!(broker.closed_trades.is_empty());
+        assert!(broker.orders.is_empty());
+    }
+
+    #[test]
+    fn oca_reduce_applies_across_same_bar_market_orders() {
+        let mut broker = Broker::new(StrategySettings {
+            pyramiding: 3,
+            ..settings()
+        });
+        let mut a = order(OrderKind::Entry, "A", true, Some(5.0));
+        a.oca = oca("g", OcaKind::Reduce);
+        let mut b = order(OrderKind::Entry, "B", true, Some(8.0));
+        b.oca = oca("g", OcaKind::Reduce);
+        let mut c = order(OrderKind::Entry, "C", true, Some(4.0));
+        c.oca = oca("g", OcaKind::Reduce);
+        broker.place(a);
+        broker.place(b);
+        broker.place(c);
+        step(&mut broker, bar(100.0, 101.0, 99.0, 100.0), 0);
+        let held: f64 = broker.open_trades.iter().map(|t| t.quantity).sum();
+        assert_eq!(held, 8.0, "A fills 5, B reduces to 3 and fills 3, C drops");
+        assert!(broker.orders.is_empty());
+    }
+
+    #[test]
+    fn oca_reduce_subtracts_actual_filled_quantity_when_margin_capped_or_forbidden() {
+        // 1) OrderKind::Order: short 5 open with equity 600 & 100% margin lets long qty=10 pass
+        // placement (`needed = 5`), then closing 2 leaves short 3 so at fill time opening 7 is
+        // unaffordable (`7 * 100 > 600`): A closes 3 and opens 0 -> sibling B (qty=10) reduces to 7.
+        let mut broker = Broker::new(StrategySettings {
+            initial_capital: 600.0,
+            margin_long: 100.0,
+            ..settings()
+        });
+        broker.place(order(OrderKind::Entry, "S", false, Some(5.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+        assert_eq!(broker.position_size(), -5.0);
+
+        let mut close_part = order(OrderKind::Close, "S", true, Some(2.0));
+        close_part.covered_side = Some(false);
+        let mut close_only = order(OrderKind::Order, "A", true, Some(10.0));
+        close_only.limit = Some(98.0);
+        close_only.oca = oca("g", OcaKind::Reduce);
+        let mut sibling = order(OrderKind::Entry, "B", true, Some(10.0));
+        sibling.limit = Some(50.0);
+        sibling.oca = oca("g", OcaKind::Reduce);
+        broker.place(close_part);
+        broker.place(close_only);
+        broker.place(sibling);
+        step(&mut broker, bar(100.0, 100.0, 97.0, 98.0), 1);
+        assert_eq!(broker.position_size(), 0.0);
+        assert_eq!(broker.orders.len(), 1, "sibling B must remain pending");
+        assert_eq!(broker.orders[0].id, "B");
+        assert_eq!(broker.orders[0].quantity, Some(7.0));
+
+        // 2) Reversing OrderKind::Entry: short 3 open, long qty=10 (reversal=3) cannot afford
+        // opening 10 at 100 with capital 500 and 100% margin -> closes 3 only -> B reduces to 7.
+        let mut broker = Broker::new(StrategySettings {
+            initial_capital: 500.0,
+            margin_long: 100.0,
+            ..settings()
+        });
+        broker.place(order(OrderKind::Entry, "S", false, Some(3.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+
+        let mut rev = order(OrderKind::Entry, "A", true, Some(10.0));
+        rev.oca = oca("g", OcaKind::Reduce);
+        let mut sibling = order(OrderKind::Entry, "B", true, Some(10.0));
+        sibling.limit = Some(50.0);
+        sibling.oca = oca("g", OcaKind::Reduce);
+        broker.place(rev);
+        broker.place(sibling);
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 1);
+        assert_eq!(broker.position_size(), 0.0);
+        assert_eq!(broker.orders.len(), 1, "sibling B must remain pending");
+        assert_eq!(broker.orders[0].id, "B");
+        assert_eq!(broker.orders[0].quantity, Some(7.0));
+
+        // 3) allow_entry_in = short: short 3 open, long entry qty=10 only closes 3 -> B reduces to 7.
+        let mut broker = Broker::new(settings());
+        broker.risk.allowed_direction = Some(false);
+        broker.place(order(OrderKind::Entry, "S", false, Some(3.0)));
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 0);
+
+        let mut forbidden = order(OrderKind::Entry, "A", true, Some(10.0));
+        forbidden.oca = oca("g", OcaKind::Reduce);
+        let mut sibling = order(OrderKind::Entry, "B", false, Some(10.0));
+        sibling.limit = Some(150.0);
+        sibling.oca = oca("g", OcaKind::Reduce);
+        broker.place(forbidden);
+        broker.place(sibling);
+        step(&mut broker, bar(100.0, 100.0, 100.0, 100.0), 1);
+        assert_eq!(broker.position_size(), 0.0);
+        assert_eq!(broker.orders.len(), 1, "sibling B must remain pending");
+        assert_eq!(broker.orders[0].id, "B");
+        assert_eq!(broker.orders[0].quantity, Some(7.0));
     }
 
     #[test]
