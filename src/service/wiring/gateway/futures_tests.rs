@@ -639,3 +639,23 @@ fn a_refresh_without_data_is_not_the_start_of_the_history() {
     NOW.fetch_add(15_000, Ordering::SeqCst);
     assert_eq!(gateway.bars(&older).unwrap().len(), 2_500);
 }
+
+#[test]
+fn a_chart_lengthened_for_a_study_loads_at_once_when_that_is_too_long() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    fake.set_now(MIDSESSION / 1_000);
+    fake.options().refuse_history = Some((162, "Time length exceed max."));
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let ask = newest(Timeframe::MINUTE_5);
+    let study = BarsRequest {
+        count: 20_000,
+        ..ask
+    };
+    assert!(gateway.bars(&study).is_err());
+    fake.options().refuse_history = None;
+    // The chart asks for its own bars, the study not for the same again.
+    assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
+    assert!(gateway.bars(&study).is_err());
+    assert_eq!(windows(&fake).len(), 2);
+}

@@ -311,11 +311,16 @@ struct Asked {
 }
 
 impl Asked {
-    /// Whether `read` is what went out less than [`SAME`] ago.
+    /// Whether `read` is what went out less than [`SAME`] ago. A longer one that failed for its length
+    /// is another request.
     fn is_same(&self, read: Read, now: i64) -> bool {
         let at = match read {
             Read::Tail(_) => self.tail_ms,
-            Read::Whole(count) => self.whole.filter(|(_, of)| count <= *of).map(|(at, _)| at),
+            Read::Whole(count) => {
+                let from = self.failed.as_ref().map_or(0, |failed| failed.from);
+                let covers = |of: usize| count <= of && !(count < from && from <= of);
+                self.whole.filter(|(_, of)| covers(*of)).map(|(at, _)| at)
+            }
         };
         at.is_some_and(|at| (at..at + SAME).contains(&now))
     }
