@@ -584,31 +584,22 @@ impl Session {
                     let columns = self.tuple_arity(&expression, context);
                     return Ok(empty_shaped(columns, self));
                 }
-                let asked_end = self.asked_end(&key);
                 let grid = self.series_grid(&symbol);
                 let data_delay_ms = self.series_delay_ms(&symbol);
-                let candles = if context.flags.is_realtime {
-                    self.cut_at_the_replay(key, candles, grid)
-                } else {
-                    candles
+                let candles = self.cut_at_the_replay(key, candles, grid);
+                let request = SecurityRequest {
+                    symbol,
+                    interval: seconds,
+                    expression,
+                    lookahead_on: false,
+                    gaps_on: false,
+                    recent_bars,
+                    foreign: Some(candles.clone()),
+                    asked_end: None,
+                    grid,
+                    data_delay_ms,
                 };
-                intrabars = Some(self.serve_foreign(
-                    &SecurityRequest {
-                        symbol,
-                        interval: seconds,
-                        expression: expression.clone(),
-                        lookahead_on: false,
-                        gaps_on: false,
-                        recent_bars,
-                        foreign: Some(candles.clone()),
-                        asked_end,
-                        grid,
-                        data_delay_ms,
-                    },
-                    &candles,
-                    site,
-                    context,
-                )?);
+                return self.serve_intrabars(&candles, &request, site, context);
             }
         }
         let columns = match &intrabars {
@@ -5075,6 +5066,42 @@ x = result.price"#;
             &chart,
         );
         assert_eq!(output.plots[0].values, [Some(0.0), Some(18.0)]);
+    }
+
+    #[test]
+    fn lane_f_probe_lower_tf_foreign_equal_interval_has_no_candle_in_a_gap() {
+        let hour = 3_600_000;
+        let hourly = |t: i64, close: f64| Kline {
+            close_time: t + hour - 1,
+            ..bar(t, close)
+        };
+        let mut provider = TestProvider::default();
+        provider.candles.insert(
+            SecurityKey {
+                symbol: "ETHUSDT".to_owned(),
+                interval: 3600.0,
+                depth: SeriesDepth::Chart,
+            },
+            vec![hourly(0, 50.0), hourly(2 * hour, 60.0)],
+        );
+        let chart = [hourly(0, 10.0), hourly(hour, 11.0), hourly(2 * hour, 12.0)];
+        let output = loaded(
+            r#"intrabar = request.security_lower_tf("ETHUSDT", "60", close)
+plot(array.size(intrabar))
+plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
+            provider,
+            &chart,
+            3600.0,
+            None,
+        );
+        assert_eq!(
+            output,
+            vec![
+                vec![Some(1.0), Some(0.0), Some(1.0)],
+                vec![Some(50.0), None, Some(60.0)],
+            ],
+            "a foreign candle must not be copied into a chart bar it did not trade in"
+        );
     }
 
     #[test]
