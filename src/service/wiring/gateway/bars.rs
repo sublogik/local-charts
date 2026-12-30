@@ -179,6 +179,13 @@ impl Live {
         *touched = touched.checked_sub(by).unwrap();
     }
 
+    /// The same of the last bar the program sent.
+    #[cfg(test)]
+    pub(super) fn silence(&self, by: Duration) {
+        let mut heard = lock(&self.heard);
+        *heard = heard.checked_sub(by).unwrap();
+    }
+
     fn usable_for(&self, count: usize) -> bool {
         !self.stopped.load(Ordering::Acquire) && self.held >= count
     }
@@ -187,6 +194,22 @@ impl Live {
         let bars = lock(&self.bars);
         let skip = bars.len().saturating_sub(count);
         bars.values().skip(skip).cloned().collect()
+    }
+
+    /// The bars held from before `bars`, which are what the program sends anew: none where the new
+    /// ones are as many as are held. `None` where the two do not join in one bar of the same price.
+    fn before(&self, bars: &[Bar]) -> Option<Vec<Bar>> {
+        if bars.len() >= self.held {
+            return Some(Vec::new());
+        }
+        let oldest = bars.first()?;
+        let held = lock(&self.bars);
+        let joins = held.get(&key(oldest.stamp))?.open == oldest.open;
+        joins.then(|| {
+            held.range(..key(oldest.stamp))
+                .map(|(_, bar)| bar.clone())
+                .collect()
+        })
     }
 
     fn put(&self, bar: Bar) {
@@ -646,7 +669,7 @@ fn newest(
         .cloned()
         .filter(|live| live.usable_for(request.count));
     let Some(live) = held else {
-        return ask(gateway, request, size, contract, live_key);
+        return ask(gateway, request, size, contract, live_key, None);
     };
     live.touch();
     if !gateway
@@ -656,7 +679,7 @@ fn newest(
         gateway.meter.reused();
         return Ok(live.newest(request.count));
     }
-    match ask(gateway, request, size, contract, live_key) {
+    match ask(gateway, request, size, contract, live_key, Some(&live)) {
         // A program that will not answer just now leaves the chart the bars it has, and is asked
         // again after as long a silence.
         Err(Error::Refused { .. } | Error::TimedOut | Error::ConnectionLost)
@@ -671,13 +694,15 @@ fn newest(
 }
 
 /// Sends a new kept request and answers with its first bars. The request it replaces, if any,
-/// stays until this one has answered.
+/// stays until this one has answered, and leaves it the older bars, `silent` being the one that
+/// says nothing: a refresh asks for the last few, and the charts of the stream need them all.
 fn ask(
     gateway: &TwsGateway,
     request: &BarsRequest<'_>,
     size: BarSize,
     contract: &Contract,
     live_key: LiveKey,
+    silent: Option<&Live>,
 ) -> Result<Vec<Bar>, Error> {
     let slot = turn(gateway, request, Kind::Live, &work_queue::urgency)?;
     let wanted = request.count.max(1);
@@ -698,12 +723,19 @@ fn ask(
                 .subscribe_with_updates()
                 .map(|stream| (stream, client.clone(), owner_stamp))
         })?;
-    let first = first_bars(gateway, request, &subscription)?;
+    let first: Vec<Bar> = first_bars(gateway, request, &subscription)?
+        .iter()
+        .filter_map(bar)
+        .collect();
+    let (held, before) = silent
+        .filter(|silent| silent.held > wanted)
+        .and_then(|silent| Some((silent.held, silent.before(&first)?)))
+        .unwrap_or((wanted, Vec::new()));
     let live = Arc::new(Live {
         opened,
         owner_stamp,
         bars: std::sync::Mutex::new(BTreeMap::new()),
-        held: wanted,
+        held,
         feed: request.feed,
         is_us_equity: local_charts_market_core::market::ibkr_listing::parse(request.ticker)
             .is_none(),
@@ -712,7 +744,7 @@ fn ask(
         stopped: AtomicBool::new(false),
         cancel: std::sync::Mutex::new(None),
     });
-    for bar in first.iter().filter_map(bar) {
+    for bar in before.into_iter().chain(first) {
         live.put(bar);
     }
     let answer = live.newest(request.count);

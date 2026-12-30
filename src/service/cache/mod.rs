@@ -11,7 +11,7 @@ pub mod disk;
 pub mod lookup;
 
 use crate::service::for_source;
-use local_charts_market::error::ProviderError;
+use local_charts_market::error::{ErrorKind, ProviderError};
 use local_charts_market::venue::candles::{CandleRequest, Span, TAIL_LIMIT};
 use local_charts_market::venue::info::Caching;
 use local_charts_market_core::DataSource;
@@ -124,8 +124,8 @@ type Patch = fn(&[Kline], &[Kline]) -> Option<Vec<Kline>>;
 /// Candles for `symbol`/`timeframe` through `fetch`, which asks the provider for a `limit`.
 ///
 /// Fresh candles are served as they are; older ones are patched with `fetch(TAIL_LIMIT)`; anything
-/// else, or a tail that failed for any reason but a rate limit, is fetched whole. Calls for one
-/// series wait for each other, and the later ones find what the first brought.
+/// else, or a tail that failed for a reason that a longer request may not have, is fetched whole.
+/// Calls for one series wait for each other, and the later ones find what the first brought.
 pub fn fetch(
     symbol: &VenueSymbol,
     timeframe: Timeframe,
@@ -261,11 +261,15 @@ fn fetch_series(
                             }
                         }
                     }
-                    // A longer request has the same rate limit and overnight entitlement.
+                    // A longer request has the same rate limit, symbol and plan.
                     Err(error)
                         if error.is_rate_limited()
-                            || error.kind
-                                == local_charts_market::error::ErrorKind::OvernightUnavailable =>
+                            || matches!(
+                                error.kind,
+                                ErrorKind::OvernightUnavailable
+                                    | ErrorKind::NotInPlan
+                                    | ErrorKind::UnknownSymbol
+                            ) =>
                     {
                         return Err(error);
                     }
