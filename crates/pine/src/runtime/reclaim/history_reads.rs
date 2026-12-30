@@ -15,6 +15,9 @@ const ALL: usize = usize::MAX;
 pub(super) struct HistoryReads {
     /// For each name read as `name[n]`, the largest `n`.
     names: FastMap<String, usize>,
+    /// For each dotted name `prefix.member[n]`, the largest `n` by `member` suffix (for library
+    /// constants read via an import alias `m.const[n]`).
+    dotted_members: FastMap<String, usize>,
     /// For each `expression[n]` whose base is not a plain name, by where it is written: the
     /// largest `n`.
     written: FastMap<usize, usize>,
@@ -41,7 +44,15 @@ impl HistoryReads {
 
     /// How many bars back the history kept under `key` can be read; None when it never is.
     pub(super) fn depth(&self, key: &str) -> Option<usize> {
-        if key.starts_with(INTERNAL_PREFIX) {
+        if let Some(rest) = key.strip_prefix(INTERNAL_PREFIX) {
+            if let Some(lib) = rest.strip_prefix("lib:") {
+                let name = lib.rsplit_once("::").map_or(lib, |(_, name)| name);
+                return match (self.names.get(name), self.dotted_members.get(name)) {
+                    (Some(&a), Some(&b)) => Some(a.max(b)),
+                    (Some(&a), None) | (None, Some(&a)) => Some(a),
+                    (None, None) => None,
+                };
+            }
             return self.computed.get(key).copied();
         }
         // A function's local keeps a series per call site: `fn:<site>:<name>`.
@@ -123,6 +134,14 @@ impl HistoryReads {
             Some(known) => *known = (*known).max(depth),
             None => {
                 self.names.insert(name.to_owned(), depth);
+            }
+        }
+        if let Some((_, member)) = name.rsplit_once('.') {
+            match self.dotted_members.get_mut(member) {
+                Some(known) => *known = (*known).max(depth),
+                None => {
+                    self.dotted_members.insert(member.to_owned(), depth);
+                }
             }
         }
     }

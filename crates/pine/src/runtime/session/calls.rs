@@ -625,7 +625,7 @@ impl Session {
         )
     }
 
-    pub(super) fn read_field(
+    pub(crate) fn read_field(
         &self,
         name: &str,
         base: RuntimeValue,

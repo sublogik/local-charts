@@ -1,7 +1,7 @@
 //! Evaluating expressions: literals, identifiers and the builtin variables they name, market
 //! and symbol values, operators and `[]` history.
 
-use super::{INTERNAL_PREFIX, Session, VARIABLE_NAMESPACES};
+use super::{BAR_SERIES, INTERNAL_PREFIX, STRATEGY_SERIES, Session, VARIABLE_NAMESPACES};
 use crate::check::builtin_overloads;
 use crate::compiler::registry;
 use crate::runtime::fast_hash::FastMap;
@@ -156,20 +156,29 @@ impl Session {
         range: SourceRange,
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
-        if let Some(value) = self.working.variables.get(name) {
-            return Ok(value.clone());
-        }
-        // A variable, or a field of one, is found by the name the interpreter holds it under.
-        if name.contains('.')
-            && let Some(value) = self.field_path(name, range)?
-        {
-            return Ok(value);
+        let isolated = self.isolated_from_script(name, context);
+        if !isolated {
+            if let Some(value) = self.working.variables.get(name) {
+                return Ok(value.clone());
+            }
+            // A variable, or a field of one, is found by the name the interpreter holds it under.
+            if name.contains('.')
+                && let Some(value) = self.field_path(name, range)?
+            {
+                return Ok(value);
+            }
         }
         // What is not one is a builtin, looked up by the name the script wrote: a variable that
         // hides a namespace (`color = 2` in a function) is held as `color#…`, and `color.red` still
         // means the constant when the variable has no such field.
         let written = rename::display_text(name);
         let written = written.as_ref();
+        if isolated
+            && let Some(scope) = context.scope.clone()
+            && let Some(value) = self.library_member(written, &scope, range, context)?
+        {
+            return Ok(value);
+        }
         // The names below are all dotted; a plain `close` skips straight to the market values.
         if name.contains('.') {
             if let Some(value) = self.cumulative_variable(written, context) {
@@ -179,7 +188,7 @@ impl Session {
                 return Ok(value);
             }
         }
-        if let Some(value) = self.security_globals.as_ref().and_then(|g| g.get(name)) {
+        if !isolated && let Some(value) = self.security_globals.as_ref().and_then(|g| g.get(name)) {
             let value = value.clone();
             if self.globals_are_replayed && !self.reclaim.keeps_replayed(name) {
                 self.reclaim.miss(name);
@@ -217,7 +226,8 @@ impl Session {
         if written.contains('.') && crate::compiler::is_named_constant(written) {
             return Ok(RuntimeValue::String(written.to_owned()));
         }
-        if let Some((enum_name, member)) = written.split_once('.')
+        if !isolated
+            && let Some((enum_name, member)) = written.split_once('.')
             && let Some(members) = self.enums.get(enum_name)
         {
             if !members.iter().any(|m| m.name == member) {
@@ -548,6 +558,16 @@ impl Session {
             .number()
             .filter(|n| n.is_finite())
         else {
+            if let Expression::Identifier(name, _) = base
+                && let Some((path, member, check_export)) =
+                    self.library_constant_target(name, context)
+            {
+                if check_export {
+                    let written = rename::display_text(name);
+                    self.require_export(&member, &path, written.as_ref(), range)?;
+                }
+                let _ = self.library_constant(&member, &path, range, context)?;
+            }
             return Ok(RuntimeValue::Na);
         };
         let i = history_bars(n);
@@ -568,6 +588,8 @@ impl Session {
             }
             return Ok(value);
         }
+        let mut library_current = None;
+        let mut isolated_builtin = false;
         let key = match base {
             // A local of the running function that the body reads a history of keeps one series per
             // call site, because the local itself is gone between calls.
@@ -579,7 +601,37 @@ impl Session {
             {
                 format!("fn:{}:{name}", context.site_prefix)
             }
-            Expression::Identifier(name, _) => name.clone(),
+            Expression::Identifier(name, _) => {
+                if let Some((path, member, check_export)) =
+                    self.library_constant_target(name, context)
+                {
+                    if check_export {
+                        let written = rename::display_text(name);
+                        self.require_export(&member, &path, written.as_ref(), range)?;
+                    }
+                    library_current = self.library_constant(&member, &path, range, context)?;
+                    crate::runtime::library_call::library_state_key(&path, &member)
+                } else if self.isolated_from_script(name, context) {
+                    let written = rename::display_text(name);
+                    let written = written.as_ref();
+                    let is_builtin = BAR_SERIES.contains(&written)
+                        || STRATEGY_SERIES.contains(&written)
+                        || registry::is_value(written)
+                        || self.history_builtins.iter().any(|b| b == written);
+                    if !is_builtin {
+                        return Err(Diagnostic::error(
+                            "PINE4008",
+                            DiagnosticCategory::Runtime,
+                            format!("Undefined variable '{written}'."),
+                            range,
+                        ));
+                    }
+                    isolated_builtin = true;
+                    written.to_owned()
+                } else {
+                    name.clone()
+                }
+            }
             _ => {
                 let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
                 let value = self.eval(base, context)?;
@@ -594,7 +646,12 @@ impl Session {
             Some(_) => RuntimeValue::Na,
             // None yet, or none at all: `na` is the answer only to the first.
             None => {
-                if let Expression::Identifier(name, _) = base
+                if library_current.is_some() || isolated_builtin {
+                    if !self.reclaim.keeps_history_of(&key) {
+                        self.reclaim.miss(&key);
+                        return Err(reclaim::missed(range));
+                    }
+                } else if let Expression::Identifier(name, _) = base
                     && !self.reclaim.keeps_history_of(name)
                 {
                     self.reclaim.miss(name);
@@ -611,11 +668,19 @@ impl Session {
         let now = match base {
             // Looked at, never worked out: a name not declared yet, or a field of an `na`
             // object, would fail where a history does not.
-            Expression::Identifier(name, _) => match self.working.variables.get(name) {
-                Some(value) => value.clone(),
-                None if registry::is_value(name) => self.eval(base, context)?,
-                None => RuntimeValue::Na,
-            },
+            Expression::Identifier(name, _) => {
+                if let Some(current) = library_current {
+                    current
+                } else if isolated_builtin {
+                    self.eval(base, context)?
+                } else {
+                    match self.working.variables.get(name) {
+                        Some(value) => value.clone(),
+                        None if registry::is_value(name) => self.eval(base, context)?,
+                        None => RuntimeValue::Na,
+                    }
+                }
+            }
             _ => self
                 .working
                 .expression_values

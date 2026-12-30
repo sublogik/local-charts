@@ -475,17 +475,36 @@ impl Session {
                 record(&mut self.reclaim, name, value.clone());
             }
         }
+        let lib_prefix = format!("{INTERNAL_PREFIX}lib:");
         let expression_keys: HashSet<String> = histories
             .keys()
             .filter(|k| k.starts_with(INTERNAL_PREFIX))
             .cloned()
-            .chain(self.working.expression_values.keys().cloned())
+            .chain(
+                self.working
+                    .expression_values
+                    .keys()
+                    .filter(|k| !k.starts_with(&lib_prefix) || self.reclaim.keeps_history_of(k))
+                    .cloned(),
+            )
+            .chain(
+                self.working
+                    .variables
+                    .keys()
+                    .filter(|k| k.starts_with(&lib_prefix) && self.reclaim.keeps_history_of(k))
+                    .cloned(),
+            )
             .collect();
         for key in expression_keys {
             let value = self
                 .working
                 .expression_values
                 .get(&key)
+                .or_else(|| {
+                    key.starts_with(&lib_prefix)
+                        .then(|| self.working.variables.get(&key))
+                        .flatten()
+                })
                 .cloned()
                 .unwrap_or(RuntimeValue::Na);
             self.reclaim.note(&key, &value);
