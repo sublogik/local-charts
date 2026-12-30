@@ -705,11 +705,11 @@ impl PaperTradingEngine {
         }) || self.snapshot.positions.iter().any(|position| {
             position.account_id == account_id
                 && (!bookable(&account, &position.instrument)
-                    || on_step(position.signed_quantity, &position.instrument) == 0.0)
+                    || is_dust(position.signed_quantity, &position.instrument))
         })
     }
 
-    /// Removes positions that hold less than any order could, with the exits that guard them.
+    /// Removes positions of nothing but float noise ([`is_dust`]), with the exits that guard them.
     /// Nothing is said: the position was closed when its last fill was booked.
     fn drop_dust(&mut self, account_id: u64) {
         let (dust, kept): (Vec<PaperPosition>, Vec<PaperPosition>) =
@@ -717,7 +717,7 @@ impl PaperTradingEngine {
                 .into_iter()
                 .partition(|position| {
                     position.account_id == account_id
-                        && on_step(position.signed_quantity, &position.instrument) == 0.0
+                        && is_dust(position.signed_quantity, &position.instrument)
                 });
         self.snapshot.positions = kept;
         for position in dust {
@@ -1106,7 +1106,7 @@ impl PaperTradingEngine {
             position.average_entry_price = (position.average_entry_price * old_signed.abs()
                 + fill.price * delta.abs())
                 / total;
-            position.signed_quantity = on_step(position.signed_quantity + delta, &fill.instrument);
+            position.signed_quantity = summed(position.signed_quantity, delta, &fill.instrument);
             position.commissions += fill.commission;
             position.updated_at = fill.timestamp;
             self.snapshot.positions[index] = position;
@@ -1154,7 +1154,7 @@ impl PaperTradingEngine {
 
         position.realized_gross_pnl += gross;
         position.commissions -= allocated_entry_commission;
-        position.signed_quantity = on_step(position.signed_quantity + delta, &fill.instrument);
+        position.signed_quantity = summed(position.signed_quantity, delta, &fill.instrument);
         position.updated_at = fill.timestamp;
         if position.signed_quantity == 0.0 {
             self.snapshot.positions.remove(index);
@@ -1495,7 +1495,7 @@ impl PaperTradingEngine {
             })
             .map(PaperOrder::remaining_quantity)
             .sum();
-        on_step(signed.abs() - claimed, &order.instrument).max(0.0)
+        summed(signed.abs(), -claimed, &order.instrument).max(0.0)
     }
 
     fn leverage(account: &PaperAccount, instrument: &PaperInstrument) -> f64 {
@@ -1671,18 +1671,39 @@ impl PaperTradingEngine {
 
 // MARK: Pure helpers
 
-/// A held quantity without the float noise of the fills that made it: 0.1 + 0.2 - 0.3 is nothing
-/// held, not 5.55e-17. Every fill is a whole number of steps, so within a thousandth of one (or of
-/// what a float of that size can tell apart) is on it. Anything else is kept as it is: an older
-/// position may have been opened on another step.
-fn on_step(quantity: f64, instrument: &PaperInstrument) -> f64 {
+/// Below this a quantity is float noise: a thousandth of the finest amount an order of this market,
+/// or of any market, could ever hold. The market's own step is not enough to tell: a position may
+/// have been opened on a finer one, by an earlier build or another device.
+fn noise_floor(instrument: &PaperInstrument) -> f64 {
+    const FINEST_STEP: f64 = 0.000_000_01;
     let step = instrument.quantity_increment;
-    let snapped = crate::model::paper::ticket::rounded_to_increment(quantity, step);
-    let noise = (step * 1e-3).max(quantity.abs() * 8.0 * f64::EPSILON);
-    if (quantity - snapped).abs() <= noise {
+    let finest = if step > 0.0 {
+        step.min(FINEST_STEP)
+    } else {
+        FINEST_STEP
+    };
+    finest * 1e-3
+}
+
+/// Whether a held quantity is nothing but float noise, as earlier builds left it: 5.55e-17.
+fn is_dust(quantity: f64, instrument: &PaperInstrument) -> bool {
+    quantity.abs() <= noise_floor(instrument)
+}
+
+/// Two quantities added without the float noise of adding them: 0.1 + 0.2 - 0.3 is nothing held,
+/// not 5.55e-17. The sum is put on the market's step only from within what floats of that size
+/// cannot tell apart; a real fraction of a step is kept as it is.
+fn summed(held: f64, change: f64, instrument: &PaperInstrument) -> f64 {
+    let sum = held + change;
+    let noise = noise_floor(instrument).max((held.abs() + change.abs()) * 8.0 * f64::EPSILON);
+    let step = instrument.quantity_increment;
+    let snapped = crate::model::paper::ticket::rounded_to_increment(sum, step);
+    if sum.abs() <= noise {
+        0.0
+    } else if (sum - snapped).abs() <= noise {
         snapped
     } else {
-        quantity
+        sum
     }
 }
 
@@ -2157,6 +2178,43 @@ mod tests {
         engine.retire_unbookable(account);
         assert_eq!(engine.snapshot().positions, []);
         assert!(working_protection(&engine).is_empty());
+    }
+
+    /// A stock is ordered in whole shares, but may be held in a fraction opened on a finer step.
+    #[test]
+    fn a_small_real_position_and_its_exits_are_kept_and_counted_in_full() {
+        use PaperOrderSide::{Buy, Sell};
+        let (mut engine, account) = engine_with_account();
+        engine.process(quote("Binance:BTCUSDT", 100.0)).unwrap();
+        engine.submit(bracketed_buy(account, 1.0)).unwrap();
+        let mut saved = engine.into_snapshot();
+        let whole = |instrument: &mut PaperInstrument| {
+            instrument.minimum_quantity = 1.0;
+            instrument.quantity_increment = 1.0;
+        };
+        whole(&mut saved.positions[0].instrument);
+        for held in [0.001, 0.0005, 0.000_000_01] {
+            let mut saved = saved.clone();
+            saved.positions[0].signed_quantity = held;
+            let mut engine = PaperTradingEngine::new(saved);
+            assert!(!engine.has_unbookable(account), "{held}");
+            engine.retire_unbookable(account);
+            assert_eq!(engine.snapshot().positions[0].signed_quantity, held);
+            assert_eq!(working_protection(&engine).len(), 2, "{held}");
+        }
+        for (side, left) in [(Buy, 2.0005), (Sell, 0.0005)] {
+            let mut saved = saved.clone();
+            saved.positions[0].signed_quantity = 1.0005;
+            let mut engine = PaperTradingEngine::new(saved);
+            let mut order = PaperOrderRequest {
+                side,
+                ..request(account, PaperOrderType::Market, 1.0)
+            };
+            whole(&mut order.instrument);
+            engine.submit(order).unwrap();
+            let held = engine.snapshot().positions[0].signed_quantity;
+            assert!((held - left).abs() < 1e-12, "{side:?}: {held}");
+        }
     }
 
     #[test]
