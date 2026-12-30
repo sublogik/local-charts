@@ -167,6 +167,7 @@ pub(crate) struct Roll {
 
 static ROLLS: Mutex<Vec<Weak<Roll>>> = Mutex::new(Vec::new());
 
+#[cfg(test)]
 fn on_wire(fake: &FakeTws, now_ms: fn() -> i64) -> (Arc<TwsGateway>, Venues) {
     let mut gateway = TwsGateway::at(Connection {
         host: "127.0.0.1".to_owned(),
