@@ -3,6 +3,7 @@
 use super::fake_tws::FakeTws;
 use super::{Connection, TwsGateway};
 use local_charts_market::error::ProviderError;
+use local_charts_market::ports::clock::Clock;
 use local_charts_market::ports::fakes::{FixedClock, Rig};
 use local_charts_market::venue::candles::{CandleRequest, CandleSource};
 use local_charts_market::venues::Venues;
@@ -155,7 +156,16 @@ pub(crate) fn intercept(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>
     Some(desk.read(request))
 }
 
-/// A continuous future on a loopback Trader Workstation with a clock of its own, for reads through
+/// The clock of a test that moves it.
+struct Moved(fn() -> i64);
+
+impl Clock for Moved {
+    fn now_ms(&self) -> i64 {
+        self.0()
+    }
+}
+
+/// A market, first of all a continuous future, on a loopback Trader Workstation with a clock of its own, for reads through
 /// the app's whole path. One at a time for a symbol.
 pub(crate) struct Roll {
     symbol: &'static str,
@@ -180,7 +190,7 @@ fn on_wire(fake: &FakeTws, now_ms: fn() -> i64) -> (Arc<TwsGateway>, Venues) {
     let _ = gateway.meter.pace.unpaced();
     let gateway = Arc::new(gateway);
     let mut context = Rig::new().context();
-    context.clock = Arc::new(FixedClock::at(now_ms()));
+    context.clock = Arc::new(Moved(now_ms));
     context.gateway = gateway.clone();
     let venues = Venues::new(&context);
     (gateway, venues)
@@ -211,6 +221,27 @@ impl Roll {
         desk
     }
 
+    /// The newest `count` candles without the series cache, over the connection of the charts.
+    pub(crate) fn latest(
+        &self,
+        timeframe: Timeframe,
+        count: usize,
+    ) -> Result<Vec<Kline>, ProviderError> {
+        let symbol = VenueSymbol::new(DataSource::Ibkr, self.symbol);
+        let request = CandleRequest::latest(&symbol, timeframe, count);
+        self.venues.ibkr.fetch_candles(&request)
+    }
+
+    /// Lets `by` pass for the kept streams, whose silence is not told by the clock, and for the
+    /// pause after a refusal.
+    pub(crate) fn pass(&self, by: std::time::Duration) {
+        self.gateway.meter.pass(by);
+        for live in lock(&self.gateway.live).values() {
+            live.age(by);
+            live.silence(by);
+        }
+    }
+
     fn of(symbol: &str) -> Option<Arc<Self>> {
         let rolls = lock(&ROLLS);
         let mut rolls = rolls.iter().filter_map(Weak::upgrade);
@@ -229,6 +260,15 @@ impl Roll {
 pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>, ProviderError>> {
     let desk = Roll::of(request.symbol.as_str())?;
     Some(desk.venues.ibkr.fetch_candles(request))
+}
+
+/// A manual reload of a market that a [`Roll`] serves. `false` where none does.
+pub(crate) fn roll_expire(symbol: &str, length: Timeframe, since: std::time::Instant) -> bool {
+    let Some(desk) = Roll::of(symbol) else {
+        return false;
+    };
+    desk.gateway.expire_bars(symbol, length, since);
+    true
 }
 
 /// A small generator, so that a failure can be run again.

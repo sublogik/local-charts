@@ -100,3 +100,80 @@ fn whatever_happens_a_chart_has_the_candles_of_one_whole_read() {
         }
     }
 }
+
+#[test]
+fn hourly_history_shows_the_newest_bars_first_even_during_the_break_and_weekend() {
+    use crate::service::work_queue::wait_until;
+
+    // No other test may read this market: they find their program by its name.
+    const ZQH: &str = "ZQH@CME.USD.CONTFUT.9200007";
+    const CLOSE: i64 = MIDSESSION + 6 * 3_600_000 + 28 * 60_000 + 30_000;
+    static CLOCK: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let tf = Timeframe::HOUR_1;
+    let ctx = egui::Context::default();
+    let receive = |chart: &mut Chart| {
+        wait_until("hourly continuous history", || {
+            chart.receive_fetch(tf);
+            chart.inbox.is_none()
+        });
+    };
+
+    // Wednesday's daily break, Saturday morning, and an ordinary trading hour.
+    for at in [CLOSE + 15 * 60_000, MIDSESSION + 3 * 86_400_000, MIDSESSION] {
+        CLOCK.store(at, Ordering::SeqCst);
+        let desk = Roll::start(ZQH, || CLOCK.load(Ordering::SeqCst));
+        desk.fake.set_now(at / 1_000);
+        let mut chart = Chart::blank(1, ZQH, DataSource::Ibkr);
+        chart.fetch(tf, &ctx);
+        receive(&mut chart);
+        assert!(chart.error.is_none(), "{at}: {:?}", chart.error);
+        assert_eq!(chart.partial, Some(Opening::Newest), "{at}");
+        assert_eq!(chart.candles.len(), 150);
+        assert_eq!(desk.fake.requests_of("historical").len(), 1);
+        let shown = chart.candles.clone();
+        assert_eq!(shown, desk.whole(tf, 150));
+        assert_eq!(shown.last().unwrap().close_time < at, at != MIDSESSION);
+        assert!(chart.refresh_due(), "the older bars are due immediately");
+
+        // A failure of the larger window must not take away the first screen.
+        desk.fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+        chart.fetch(tf, &ctx);
+        assert_eq!(chart.candles, shown);
+        assert!(chart.awaited_for().is_none());
+        receive(&mut chart);
+        assert_eq!(desk.fake.requests_of("refused").len(), 1);
+        assert!(chart.error.is_some());
+        assert_eq!(chart.candles, shown);
+        assert_eq!(chart.partial, Some(Opening::Newest));
+
+        // A restored link bypasses the shared error without a wall-clock sleep.
+        desk.fake.options().refuse_history = None;
+        CLOCK.store(at + 16_000, Ordering::SeqCst);
+        desk.fake.set_now(at / 1_000 + 16);
+        chart.observe_ibkr(
+            service::ibkr::ChartLink {
+                restored: Some(Instant::now()),
+                ..Default::default()
+            },
+            crate::clock::now_ms(),
+        );
+        assert!(chart.refresh_due());
+        chart.fetch(tf, &ctx);
+        receive(&mut chart);
+        assert!(chart.error.is_none(), "{at}: {:?}", chart.error);
+        assert!(chart.partial.is_none());
+        assert_eq!(chart.candles.len(), 500);
+        assert_eq!(chart.candles, desk.whole(tf, 500));
+
+        // The next chart of the market finds the window: nothing is sent for either of its reads.
+        let sent = desk.fake.requests_of("historical").len();
+        let mut second = Chart::blank(2, ZQH, DataSource::Ibkr);
+        for _ in 0..2 {
+            second.fetch(tf, &ctx);
+            receive(&mut second);
+        }
+        assert_eq!(second.candles, chart.candles);
+        assert!(second.partial.is_none());
+        assert_eq!(desk.fake.requests_of("historical").len(), sent);
+    }
+}

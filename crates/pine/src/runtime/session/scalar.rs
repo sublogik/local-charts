@@ -52,6 +52,32 @@ fn session_zone(
     }
 }
 
+/// Whether a bar opening at `open` falls inside the optional `session` argument of `time()` or
+/// `time_close()`, read in `timezone` (the running series' exchange zone when omitted or empty).
+/// Invalid non-empty sessions match nothing.
+fn in_session(
+    function: &str,
+    bound: &Bound,
+    open: i64,
+    default_zone: &str,
+    range: SourceRange,
+) -> Result<bool, Diagnostic> {
+    let zone = session_zone(function, bound, range)?;
+    if let Some(RuntimeValue::String(text)) = bound.get("session")
+        && !text.is_empty()
+    {
+        let Some(session) = crate::time::trading_session::TradingSession::parse(text) else {
+            return Ok(false);
+        };
+        let zone = zone.or_else(|| timezone::resolve(default_zone));
+        let offset = zone.map_or(0, |zone| zone.offset_at(open));
+        if !session.contains(&crate::time::components(open, offset)) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn unknown_zone(function: &str, name: &str, range: SourceRange) -> Diagnostic {
     Diagnostic::error(
         "PINE4042",
@@ -65,6 +91,23 @@ impl Session {
     /// The market grid of the series now running: a request's, else the chart's.
     fn running_grid(&self) -> Grid {
         self.request_grid.unwrap_or(self.symbol.grid)
+    }
+
+    /// The exchange timezone for `time()` / `time_close()` when the script omits `timezone` or
+    /// passes `""` / `na`: follows `self.request_grid` inside `request.security()`, otherwise the
+    /// chart symbol's `MarketSessions::of(&self.symbol).zone()`.
+    fn default_session_zone(&self) -> &'static str {
+        if let Some(grid) = self.request_grid {
+            match grid {
+                Grid::CboeFull => "America/Chicago",
+                Grid::Toronto => "America/Toronto",
+                Grid::Zoned(rules) => rules.name,
+                grid if grid.is_us_session() => "America/New_York",
+                _ => "Etc/UTC",
+            }
+        } else {
+            crate::time::trading_session::MarketSessions::of(&self.symbol).zone()
+        }
     }
 
     /// Names the period of `seconds` that holds the bar opening at `bar`, for comparing periods: the
@@ -289,8 +332,8 @@ impl Session {
             }
             // `time(timeframe, session, timezone)`: the open time of the `timeframe` bar that
             // contains the current bar. With a `session` it is `na` unless that bar opens inside
-            // the session, read in `timezone` (UTC when omitted). Without a usable timeframe it is
-            // the bar's own `time`.
+            // the session, read in `timezone` (the symbol's exchange zone when omitted or empty).
+            // Without a usable timeframe it is the bar's own `time`.
             "time" => {
                 let bound =
                     self.bind_named(arguments, &["timeframe", "session", "timezone"], context)?;
@@ -316,53 +359,52 @@ impl Session {
                         }
                     }
                 }
-                let zone = session_zone(name, &bound, range)?;
-                if let Some(RuntimeValue::String(text)) = bound.get("session")
-                    && !text.is_empty()
-                {
-                    let Some(session) = crate::time::trading_session::TradingSession::parse(text)
-                    else {
-                        return Ok(Some(RuntimeValue::Na));
-                    };
-                    let offset = zone.map_or(0, |zone| zone.offset_at(start));
-                    if !session.contains(&crate::time::components(start, offset)) {
-                        return Ok(Some(RuntimeValue::Na));
-                    }
+                if !in_session(name, &bound, start, self.default_session_zone(), range)? {
+                    return Ok(Some(RuntimeValue::Na));
                 }
                 Ok(Some(RuntimeValue::Int(start)))
             }
-            // `time_close(timeframe)`: the close of the `timeframe` bar that contains the
-            // current bar.
+            // `time_close(timeframe, session, timezone)`: the close time of the `timeframe` bar
+            // that contains the current bar, or `na` when its open time falls outside `session`.
             "time_close" => {
                 let bound =
                     self.bind_named(arguments, &["timeframe", "session", "timezone"], context)?;
-                session_zone(name, &bound, range)?;
-                let Some(RuntimeValue::String(text)) = bound.get("timeframe") else {
-                    return Ok(Some(
+                let (open, close) = match bound.get("timeframe") {
+                    Some(RuntimeValue::String(text)) if !text.is_empty() => {
+                        let Some(seconds) = crate::time::seconds_of_timeframe(text) else {
+                            return Err(Diagnostic::error(
+                                "PINE4021",
+                                DiagnosticCategory::Runtime,
+                                "time_close() needs a timeframe such as \"60\" or \"1D\".",
+                                range,
+                            ));
+                        };
+                        let grid = self.running_grid();
+                        let bucket_start = crate::time::bucket::start(grid, context.time, seconds);
+                        let open = if seconds == self.bar_seconds {
+                            context.time
+                        } else if let Some(timeframe) = timeframe_of(seconds) {
+                            Calendar { grid, timeframe }.opens_at(bucket_start)
+                        } else {
+                            bucket_start
+                        };
+                        let close = RuntimeValue::Int(crate::time::bucket::end(
+                            grid,
+                            bucket_start,
+                            seconds,
+                        ));
+                        (open, close)
+                    }
+                    _ => (
+                        context.time,
                         self.market("time_close", context)
                             .unwrap_or(RuntimeValue::Na),
-                    ));
+                    ),
                 };
-                if text.is_empty() {
-                    return Ok(Some(
-                        self.market("time_close", context)
-                            .unwrap_or(RuntimeValue::Na),
-                    ));
+                if !in_session(name, &bound, open, self.default_session_zone(), range)? {
+                    return Ok(Some(RuntimeValue::Na));
                 }
-                let Some(seconds) = crate::time::seconds_of_timeframe(text) else {
-                    return Err(Diagnostic::error(
-                        "PINE4021",
-                        DiagnosticCategory::Runtime,
-                        "time_close() needs a timeframe such as \"60\" or \"1D\".",
-                        range,
-                    ));
-                };
-                let grid = self.running_grid();
-                let open = context.time;
-                let start = crate::time::bucket::start(grid, open, seconds);
-                Ok(Some(RuntimeValue::Int(crate::time::bucket::end(
-                    grid, start, seconds,
-                ))))
+                Ok(Some(close))
             }
             "timestamp" => {
                 let mut positional = Vec::new();

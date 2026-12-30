@@ -437,7 +437,7 @@ impl Session {
         } else if map::handles(name) {
             map::call(name, &bound, &mut self.working, range)?
         } else {
-            matrix::call(name, &bound, &mut self.working, self.mintick, range)?
+            self.call_matrix(name, &bound, range)?
         };
         Ok(Some(value))
     }
@@ -598,12 +598,34 @@ impl Session {
         let result = match prefix {
             "array" => array::call(&full, &bound, &[], &mut self.working, self.mintick, range)?,
             "map" => map::call(&full, &bound, &mut self.working, range)?,
-            _ => matrix::call(&full, &bound, &mut self.working, self.mintick, range)?,
+            _ => self.call_matrix(&full, &bound, range)?,
         };
         Ok(result)
     }
 
-    pub(super) fn read_field(
+    fn call_matrix(
+        &mut self,
+        name: &str,
+        bound: &crate::builtins::array::Bound,
+        range: SourceRange,
+    ) -> Result<RuntimeValue, Diagnostic> {
+        let interrupt = matrix::Interrupt {
+            instructions_per_bar: self.limits.instructions_per_bar,
+            deadline_at: self.deadline_at,
+            clock: self.clock,
+            cancellation: self.cancellation.as_deref(),
+        };
+        matrix::call(
+            name,
+            bound,
+            &mut self.working,
+            self.mintick,
+            range,
+            Some(&interrupt),
+        )
+    }
+
+    pub(crate) fn read_field(
         &self,
         name: &str,
         base: RuntimeValue,
@@ -760,12 +782,19 @@ impl Session {
             Some(function.locals.clone())
         };
         if self.hooks.is_some() {
+            let debug_history_locals = if self.debug_is_attached() {
+                Some(function.locals.clone())
+            } else {
+                context.history_locals.clone()
+            };
             self.hook_enter_function(
                 call_name,
                 range,
                 function.scope.as_deref(),
                 function.declared_at,
                 &saved,
+                context.site_prefix,
+                debug_history_locals,
             );
         }
         let result = self.run(&function.body, context);
@@ -780,10 +809,17 @@ impl Session {
 
         // What the call leaves in a local that is read as `local[n]` becomes that call site's next
         // value of the series, one per bar. A local the call did not reach (its block did not run)
-        // keeps its last committed value, so `local[n]` is the value as of the bar `n` back.
+        // keeps its last committed value, so `local[n]` is the value as of the bar `n` back. When
+        // a debugger is attached, every local keeps a series so watches on `local[n]` work even
+        // when the script itself never indexed that local.
         if result.is_ok() {
             let bar = self.working.bar_index;
-            for local in function.history_locals.iter() {
+            let tracked = if self.debug_is_attached() {
+                &function.locals
+            } else {
+                &function.history_locals
+            };
+            for local in tracked.iter() {
                 let key = format!("fn:{prefix}:{local}");
                 let series = self.working.histories.entry(key.clone()).or_default();
                 let value = self

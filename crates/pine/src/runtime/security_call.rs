@@ -459,15 +459,7 @@ impl Session {
             ));
         };
         self.hold_options("request.security_lower_tf", site, &values, context, range)?;
-        if let Some(RuntimeValue::String(text)) = values.get("symbol") {
-            let foreign = !(text.is_empty() || *text == self.symbol.ticker_id);
-            if foreign
-                && self.security_data.is_none()
-                && values.get("ignore_invalid_symbol") != Some(&RuntimeValue::Bool(true))
-            {
-                return Err(self.unserved_symbol(text, range));
-            }
-        }
+        let ignore_symbol = values.get("ignore_invalid_symbol") == Some(&RuntimeValue::Bool(true));
         let seconds = values
             .get("timeframe")
             .and_then(RuntimeValue::text_value)
@@ -480,6 +472,19 @@ impl Session {
             Some(RuntimeValue::String(text)) if !text.is_empty() => text.clone(),
             _ => self.symbol.ticker_id.clone(),
         };
+        let symbol = if seconds.is_some_and(|seconds| seconds >= 86_400.0) {
+            regular_hours(&symbol)
+        } else {
+            symbol
+        };
+        let is_chart = self.is_chart_series(&symbol);
+        if !is_chart && self.security_data.is_none() {
+            if ignore_symbol {
+                let columns = self.tuple_arity(&expression, context);
+                return Ok(empty_shaped(columns, self));
+            }
+            return Err(self.unserved_symbol(&symbol, range));
+        }
         let usable = seconds.is_some_and(|seconds| seconds <= self.bar_seconds);
         if !usable
             && self.bar_seconds > 0.0
@@ -494,19 +499,31 @@ impl Session {
         }
         if let Some(seconds) = seconds
             && seconds < self.bar_seconds
-            && let Some(candles) = self.lower_timeframe_candles(
-                values.get("symbol"),
-                seconds,
-                recent_bars,
-                &context.flags,
-            )
         {
-            let (grid, data_delay_ms) = match values.get("symbol") {
-                Some(RuntimeValue::String(text)) => {
-                    (self.series_grid(text), self.series_delay_ms(text))
-                }
-                _ => (self.symbol.grid, self.symbol.data_delay_ms),
+            let key = self.series_key(&symbol, seconds, SeriesDepth::of(recent_bars));
+            self.read_moment.set(true);
+            let Some(candles) = self.series(
+                key.clone(),
+                context.flags.is_realtime,
+                context.flags.is_confirmed,
+            ) else {
+                let columns = self.tuple_arity(&expression, context);
+                return if is_chart || ignore_symbol {
+                    Ok(empty_shaped(columns, self))
+                } else {
+                    Err(self.unserved_series(&key, range))
+                };
             };
+            if candles.is_empty() {
+                let columns = self.tuple_arity(&expression, context);
+                return Ok(empty_shaped(columns, self));
+            }
+            let (grid, data_delay_ms) = if is_chart {
+                (self.symbol.grid, self.symbol.data_delay_ms)
+            } else {
+                (self.series_grid(&symbol), self.series_delay_ms(&symbol))
+            };
+            let candles = self.cut_at_the_replay(key, candles, grid);
             let request = SecurityRequest {
                 symbol,
                 interval: seconds,
@@ -521,32 +538,69 @@ impl Session {
             };
             return self.serve_intrabars(&candles, &request, site, context);
         }
-        // The chart's own timeframe: its bars are the candles the count is of.
-        if self.outside_calc_window(recent_bars) {
-            let columns = self.tuple_arity(&expression, context);
-            return Ok(empty_shaped(columns, self));
-        }
-        // The chart's own timeframe: each chart bar is its own single intrabar.
+        // The chart's own timeframe: each chart bar is its own single intrabar; another symbol
+        // (or a non-standard chart) reads its series from the provider.
         let mut intrabars: Option<RuntimeValue> = None;
         if let Some(seconds) = seconds
             && seconds == self.bar_seconds
         {
-            intrabars = Some(self.serve_security(
-                &SecurityRequest {
+            if is_chart {
+                if self.outside_calc_window(recent_bars) {
+                    let columns = self.tuple_arity(&expression, context);
+                    return Ok(empty_shaped(columns, self));
+                }
+                intrabars = Some(self.serve_security(
+                    &SecurityRequest {
+                        symbol,
+                        interval: seconds,
+                        expression: expression.clone(),
+                        lookahead_on: false,
+                        gaps_on: false,
+                        recent_bars,
+                        foreign: None,
+                        asked_end: None,
+                        grid: self.symbol.grid,
+                        data_delay_ms: self.symbol.data_delay_ms,
+                    },
+                    site,
+                    context,
+                )?);
+            } else {
+                let key = self.series_key(&symbol, seconds, SeriesDepth::of(recent_bars));
+                self.read_moment.set(true);
+                let Some(candles) = self.series(
+                    key.clone(),
+                    context.flags.is_realtime,
+                    context.flags.is_confirmed,
+                ) else {
+                    let columns = self.tuple_arity(&expression, context);
+                    return if ignore_symbol {
+                        Ok(empty_shaped(columns, self))
+                    } else {
+                        Err(self.unserved_series(&key, range))
+                    };
+                };
+                if candles.is_empty() {
+                    let columns = self.tuple_arity(&expression, context);
+                    return Ok(empty_shaped(columns, self));
+                }
+                let grid = self.series_grid(&symbol);
+                let data_delay_ms = self.series_delay_ms(&symbol);
+                let candles = self.cut_at_the_replay(key, candles, grid);
+                let request = SecurityRequest {
                     symbol,
                     interval: seconds,
-                    expression: expression.clone(),
+                    expression,
                     lookahead_on: false,
                     gaps_on: false,
                     recent_bars,
-                    foreign: None,
+                    foreign: Some(candles.clone()),
                     asked_end: None,
-                    grid: self.symbol.grid,
-                    data_delay_ms: self.symbol.data_delay_ms,
-                },
-                site,
-                context,
-            )?);
+                    grid,
+                    data_delay_ms,
+                };
+                return self.serve_intrabars(&candles, &request, site, context);
+            }
         }
         let columns = match &intrabars {
             Some(RuntimeValue::Tuple(values)) => Some(values.len()),
@@ -942,7 +996,7 @@ impl Session {
         realtime: bool,
         confirmed: bool,
     ) -> Option<Arc<Vec<Kline>>> {
-        let forming = realtime && !confirmed;
+        let forming = (realtime && !confirmed) || (!realtime && self.has_live_tail);
         let mut previous = None;
         if let Some(known) = self.security_series.get_mut(&key) {
             known.read_live |= forming;
@@ -5012,6 +5066,128 @@ x = result.price"#;
             &chart,
         );
         assert_eq!(output.plots[0].values, [Some(0.0), Some(18.0)]);
+    }
+
+    #[test]
+    fn lane_f_probe_lower_tf_foreign_equal_interval_has_no_candle_in_a_gap() {
+        let hour = 3_600_000;
+        let hourly = |t: i64, close: f64| Kline {
+            close_time: t + hour - 1,
+            ..bar(t, close)
+        };
+        let mut provider = TestProvider::default();
+        provider.candles.insert(
+            SecurityKey {
+                symbol: "ETHUSDT".to_owned(),
+                interval: 3600.0,
+                depth: SeriesDepth::Chart,
+            },
+            vec![hourly(0, 50.0), hourly(2 * hour, 60.0)],
+        );
+        let chart = [hourly(0, 10.0), hourly(hour, 11.0), hourly(2 * hour, 12.0)];
+        let output = loaded(
+            r#"intrabar = request.security_lower_tf("ETHUSDT", "60", close)
+plot(array.size(intrabar))
+plot(array.size(intrabar) > 0 ? array.last(intrabar) : na)"#,
+            provider,
+            &chart,
+            3600.0,
+            None,
+        );
+        assert_eq!(
+            output,
+            vec![
+                vec![Some(1.0), Some(0.0), Some(1.0)],
+                vec![Some(50.0), None, Some(60.0)],
+            ],
+            "a foreign candle must not be copied into a chart bar it did not trade in"
+        );
+    }
+
+    #[test]
+    fn security_lower_tf_at_chart_tf_reads_foreign_symbol() {
+        let hour = 3_600_000;
+        let hourly = |t: i64, close: f64| Kline {
+            close_time: t + hour - 1,
+            ..bar(t, close)
+        };
+        let mut provider = TestProvider::default();
+        provider.candles.insert(
+            SecurityKey {
+                symbol: "ETHUSDT".to_owned(),
+                interval: 3600.0,
+                depth: SeriesDepth::Chart,
+            },
+            vec![hourly(0, 50.0), hourly(hour, 60.0)],
+        );
+        let chart = [hourly(0, 10.0), hourly(hour, 11.0)];
+        let output = loaded(
+            "//@version=6\nindicator(\"T\")\nplot(array.last(request.security_lower_tf(\"ETHUSDT\", \"60\", close)))",
+            provider,
+            &chart,
+            3600.0,
+            None,
+        );
+        assert_eq!(output[0], [Some(50.0), Some(60.0)]);
+    }
+
+    #[test]
+    fn security_lower_tf_invalid_symbol_errors_unless_ignored() {
+        let hour = 3_600_000;
+        let hourly = |t: i64, close: f64| Kline {
+            close_time: t + hour - 1,
+            ..bar(t, close)
+        };
+        let chart = [hourly(0, 10.0), hourly(hour, 11.0)];
+        let run_script = |source: &str, provider: TestProvider| {
+            let program = compiler::compile(source, Limits::default(), &NoLibraries);
+            let mut session = Session::new(
+                program,
+                HashMap::new(),
+                Limits::default(),
+                None,
+                SymbolInfo::default(),
+                Some(Box::new(provider)),
+                None,
+            );
+            session
+                .load_history(&chart, None, None)
+                .map(|_| session.output())
+        };
+
+        // Unserved symbol (provider returns None) without ignore_invalid_symbol -> PINE4022.
+        let source = "//@version=6\nindicator(\"T\")\nplot(array.size(request.security_lower_tf(\"INVALID:NOPE\", \"15\", close)))";
+        let err = match run_script(source, TestProvider::default()) {
+            Err(crate::runtime::session::RunError::Script(d)) => d,
+            Err(other) => panic!("expected PINE4022, got {other:?}"),
+            Ok(_) => panic!("expected PINE4022, got Ok"),
+        };
+        assert_eq!(err.code, "PINE4022");
+
+        // With ignore_invalid_symbol = true -> empty array (size 0).
+        let ignored = "//@version=6\nindicator(\"T\")\nplot(array.size(request.security_lower_tf(\"INVALID:NOPE\", \"15\", close, ignore_invalid_symbol = true)))";
+        let output = match run_script(ignored, TestProvider::default()) {
+            Ok(out) => out,
+            Err(other) => panic!("expected Ok with ignore_invalid_symbol = true, got {other:?}"),
+        };
+        assert_eq!(output.plots[0].values, [Some(0.0), Some(0.0)]);
+
+        // Provider returning Some([]) is a valid empty answer, NOT PINE4022.
+        let mut empty_provider = TestProvider::default();
+        empty_provider.candles.insert(
+            SecurityKey {
+                symbol: "EMPTY".to_owned(),
+                interval: 900.0,
+                depth: SeriesDepth::Chart,
+            },
+            Vec::new(),
+        );
+        let empty_source = "//@version=6\nindicator(\"T\")\nplot(array.size(request.security_lower_tf(\"EMPTY\", \"15\", close)))";
+        let output = match run_script(empty_source, empty_provider) {
+            Ok(out) => out,
+            Err(other) => panic!("expected Ok for valid empty series, got {other:?}"),
+        };
+        assert_eq!(output.plots[0].values, [Some(0.0), Some(0.0)]);
     }
 
     #[test]

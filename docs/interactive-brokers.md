@@ -50,7 +50,9 @@ delivery while listed. A missing month never selects another delivery.
   The window is bounded by 50,000 base intervals, the adapter's 365-day intraday duration ceiling
   and the history IBKR provides. A replay date beyond this reach can return no bars.
 - **Refreshes** (`gateway::continuous`). A continuous series has no stream, so one window of its
-  newest bars is held for each market and length, shared by all who read it, and read again every 30
+  newest bars is held for each market and length, shared by all who read it. Listings that differ
+  only in their last part, the ID of the front contract, are one market here, since that ID is never
+  sent, and a page of one contract is only ever replaced whole by one of another. It is read again every 30
   seconds and at each new bar. That read is short: from ten bars before the newest one held. It is
   joined only where every closed bar both hold has the same prices. Otherwise the bars stay, marked
   stale, and the next read takes the whole window, as it does when a session opens, after a lost link
@@ -58,8 +60,9 @@ delivery while listed. A missing month never selects another delivery.
   shows that it trades; only the hours of CME's exchanges and Cboe's are known. An answer may take 45
   seconds, and bars that are still good are served during a longer read. All a reader can ask for is
   held (`MOST`, 50,000 bars; 500 candles of 12 hours are 12,024 of 30 minutes), up to 64 MB for all
-  windows. A chart of two hours to a day first draws 150 candles (`ibkr::first_history`), and gets the
-  rest after every other chart has its first.
+  windows. A chart of one hour to a day first draws 150 candles (`ibkr::first_history`), and gets the
+  rest after every other chart has its first. That is one request more for a market and length whose
+  window is not held yet.
 - **Rolls.** `DataSource::rolls` names the markets whose whole history a roll restates: continuous
   futures and formulas made with one. The app's candle cache never holds a continuous future. It
   holds a formula made with one, so that the older candles the legs lack in common are asked for once
@@ -73,7 +76,10 @@ delivery while listed. A missing month never selects another delivery.
   the bars they have and are asked again as `bars::newest` says). `continuous::Asked` holds, for each
   market and length, when the last short and the last whole request went out and how often in a row
   they failed. Everything else is looked at when a reader asks:
-  - The same request never goes out twice within 15 seconds, whatever happened.
+  - The same request never goes out twice within 15 seconds, whatever happened. Counts that come to
+    the same duration are the same request, a short read as long as the whole window included.
+  - A reader of fewer bars than a chart holds refreshes the chart's window, so a failure of that
+    window holds for it too.
   - After failures a window waits 15, 30, 60 and then 300 seconds. The wait is 15 seconds if the
     market has opened, the link was away or the chart was reloaded since; 15 minutes while the market
     is shut and the bars held are complete; and 5 minutes after a refusal for a missing permission or
@@ -350,7 +356,12 @@ to the program that is its local symbol with the root padded to six (`bars::cont
   replace it. These are local limits. Other applications can consume the same account's capacity.
 - TWS updates a kept request every 5 s while its market trades. Without real-time permission it
   sends the first bars and then nothing, with no error, so a request that has been silent for 60 s
-  while the market is open is replaced (`bars::Patience`).
+  while the market is open is replaced (`bars::Patience`), and once more after the close when its
+  bars are of before it, for the closing bar. What counts is when the request went out, not when its
+  answer came. If it fails, it is sent up to three times after a close, a minute or more apart. An
+  attempt that a pause held back was not sent and does not count. The new one takes over the older
+  bars held, and a page read meanwhile for a longer chart gives a silent one the bars it lacks and
+  its newer last bar.
 - **The forming candle follows a live price** (`gateway::ticks`). A kept request moves it every 5 s
   and a continuous future has none, so each market on a chart also holds one market data line,
   shared by every chart and tab, which sends a price up to about four times a second. The line of a

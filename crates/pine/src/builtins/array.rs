@@ -625,7 +625,14 @@ impl Context<'_> {
                 let scaled = items
                     .iter()
                     .map(|item| match item.number() {
-                        Some(x) if deviation > 0.0 => RuntimeValue::Float((x - mean) / deviation),
+                        Some(x) if deviation > 0.0 => {
+                            let z = (x - mean) / deviation;
+                            if z.is_finite() {
+                                RuntimeValue::Float(z)
+                            } else {
+                                RuntimeValue::Na
+                            }
+                        }
                         Some(_) => RuntimeValue::Float(0.0),
                         None => RuntimeValue::Na,
                     })

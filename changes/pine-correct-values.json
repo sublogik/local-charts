@@ -1,0 +1,72 @@
+[
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Pine scripts that limit a session with time() or time_close() now read its hours in the exchange's time zone, as on TradingView. Before, time() read them in UTC and time_close() ignored them, so a 09:30 to 16:00 session marked the wrong candles of a US stock.",
+      "de": "Pine-Skripte, die mit time() oder time_close() eine Sitzung eingrenzen, lesen deren Zeiten jetzt in der Zeitzone der Börse, wie bei TradingView. Bisher rechnete time() in UTC und time_close() beachtete sie gar nicht, sodass eine Sitzung von 09:30 bis 16:00 Uhr bei einer US-Aktie die falschen Kerzen markierte.",
+      "es": "Los scripts de Pine que delimitan una sesión con time() o time_close() ahora leen su horario en la zona horaria de la bolsa, como en TradingView. Antes time() lo leía en UTC y time_close() lo ignoraba, así que una sesión de 09:30 a 16:00 marcaba las velas equivocadas de una acción de EE. UU.",
+      "hi": "time() या time_close() से सत्र तय करने वाली Pine स्क्रिप्ट अब उसका समय TradingView की तरह एक्सचेंज के टाइम ज़ोन में पढ़ती हैं। पहले time() उसे UTC में पढ़ता था और time_close() उसे अनदेखा करता था, इसलिए 09:30 से 16:00 का सत्र अमेरिकी स्टॉक की ग़लत कैंडल चुनता था।",
+      "pl": "Skrypty Pine, które ograniczają sesję przez time() lub time_close(), odczytują teraz jej godziny w strefie czasowej giełdy, tak jak w TradingView. Wcześniej time() odczytywało je w UTC, a time_close() je pomijało, więc sesja od 09:30 do 16:00 wskazywała niewłaściwe świece akcji z USA.",
+      "ru": "Скрипты Pine, которые задают сессию через time() или time_close(), теперь читают её часы в часовом поясе биржи, как в TradingView. Раньше time() читала их в UTC, а time_close() их не учитывала, поэтому сессия с 09:30 до 16:00 отмечала не те свечи акции США.",
+      "zh": "用 time() 或 time_close() 限定时段的 Pine 脚本，现在与 TradingView 一样按交易所时区读取时间。以前 time() 按 UTC 读取，time_close() 则忽略时段，因此 09:30 至 16:00 的时段会选中美股的错误K线。",
+      "zh-Hant": "用 time() 或 time_close() 限定時段的 Pine 腳本，現在與 TradingView 一樣依交易所時區讀取時間。以前 time() 依 UTC 讀取，time_close() 則忽略時段，因此 09:30 至 16:00 的時段會選中美股的錯誤K線。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "In strategy scripts, orders of one OCA group that could all fill on the same candle now cancel or reduce each other. Before, all of them filled in full.",
+      "de": "In Strategie-Skripten heben sich Orders einer OCA-Gruppe, die alle auf derselben Kerze ausgeführt werden könnten, jetzt gegenseitig auf oder verringern sich. Bisher wurden alle vollständig ausgeführt.",
+      "es": "En los scripts de estrategia, las órdenes de un mismo grupo OCA que podían ejecutarse todas en la misma vela ahora se cancelan o se reducen entre sí. Antes se ejecutaban todas por completo.",
+      "hi": "स्ट्रैटेजी स्क्रिप्ट में एक ही OCA समूह के जो ऑर्डर एक ही कैंडल पर पूरे हो सकते थे, वे अब एक-दूसरे को रद्द या कम करते हैं। पहले वे सभी पूरी मात्रा में भर जाते थे।",
+      "pl": "W skryptach strategii zlecenia z jednej grupy OCA, które mogły zostać zrealizowane na tej samej świecy, teraz wzajemnie się anulują lub zmniejszają. Wcześniej wszystkie były realizowane w całości.",
+      "ru": "В скриптах стратегий заявки одной группы OCA, которые могли исполниться на одной свече, теперь отменяют или уменьшают друг друга. Раньше все они исполнялись полностью.",
+      "zh": "在策略脚本中，同一 OCA 组内可能在同一根K线上全部成交的订单，现在会互相取消或减少数量。以前它们会全部足额成交。",
+      "zh-Hant": "在策略腳本中，同一 OCA 群組內可能在同一根K線上全部成交的委託單，現在會互相取消或減少數量。以前它們會全部足額成交。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 5,
+    "text": {
+      "en": "Pine scripts that import a library, or look back at a calculation as in ((high - low)[1])[1], now show the right values. A library could pick up a variable of your script with the same name and lost its own earlier values.",
+      "de": "Pine-Skripte, die eine Bibliothek importieren oder auf eine Berechnung zurückblicken, etwa ((high - low)[1])[1], zeigen jetzt die richtigen Werte. Eine Bibliothek konnte eine gleichnamige Variable deines Skripts übernehmen und verlor ihre eigenen früheren Werte.",
+      "es": "Los scripts de Pine que importan una biblioteca o consultan valores anteriores de un cálculo, como ((high - low)[1])[1], ahora muestran los valores correctos. Una biblioteca podía tomar una variable de tu script con el mismo nombre y perdía sus propios valores anteriores.",
+      "hi": "लाइब्रेरी इंपोर्ट करने वाली या ((high - low)[1])[1] की तरह किसी गणना का पिछला मान पढ़ने वाली Pine स्क्रिप्ट अब सही मान दिखाती हैं। पहले लाइब्रेरी आपकी स्क्रिप्ट का उसी नाम का वेरिएबल ले सकती थी और अपने पिछले मान खो देती थी।",
+      "pl": "Skrypty Pine, które importują bibliotekę lub sięgają do wcześniejszych wartości obliczenia, np. ((high - low)[1])[1], pokazują teraz właściwe wartości. Biblioteka mogła przejąć zmienną Twojego skryptu o tej samej nazwie i traciła własne wcześniejsze wartości.",
+      "ru": "Скрипты Pine, которые импортируют библиотеку или обращаются к прошлым значениям вычисления, например ((high - low)[1])[1], теперь показывают верные значения. Библиотека могла взять одноимённую переменную вашего скрипта и теряла собственные прошлые значения.",
+      "zh": "导入库或回看某个计算的 Pine 脚本，例如 ((high - low)[1])[1]，现在会显示正确的数值。以前库可能误用你脚本中的同名变量，并丢失自己之前的数值。",
+      "zh-Hant": "匯入程式庫或回看某個計算的 Pine 腳本，例如 ((high - low)[1])[1]，現在會顯示正確的數值。以前程式庫可能誤用你腳本中的同名變數，並遺失自己之前的數值。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "Volume footprints that a Pine script reads now include the last trades of a candle once it closes. Until now they could stay without its final seconds.",
+      "de": "Volumen-Footprints, die ein Pine-Skript liest, enthalten jetzt nach dem Schluss einer Kerze auch deren letzte Trades. Bisher konnten die letzten Sekunden fehlen.",
+      "es": "Las huellas de volumen que lee un script de Pine ahora incluyen las últimas operaciones de la vela cuando esta cierra. Hasta ahora podían quedarse sin sus segundos finales.",
+      "hi": "Pine स्क्रिप्ट जो वॉल्यूम फ़ुटप्रिंट पढ़ती है, उनमें अब कैंडल बंद होने पर उसके आख़िरी सौदे भी शामिल होते हैं। अब तक उसके अंतिम सेकंड छूट सकते थे।",
+      "pl": "Footprinty wolumenu odczytywane przez skrypt Pine zawierają teraz po zamknięciu świecy także jej ostatnie transakcje. Dotąd mogło brakować jej końcowych sekund.",
+      "ru": "Футпринты объёма, которые читает скрипт Pine, после закрытия свечи теперь включают и её последние сделки. Раньше последние секунды могли в них не попасть.",
+      "zh": "Pine 脚本读取的成交量足迹，现在会在K线收盘后包含其最后的成交。此前可能缺少最后几秒的数据。",
+      "zh-Hant": "Pine 腳本讀取的成交量足跡，現在會在K線收盤後包含其最後的成交。先前可能缺少最後幾秒的資料。"
+    }
+  },
+  {
+    "kind": "fixed",
+    "rank": 4,
+    "text": {
+      "en": "In Pine scripts, request.security_lower_tf() for another market at the chart's own interval now returns that market's prices, no longer the chart's. If that market has no such candles, the script shows an error unless it sets ignore_invalid_symbol = true.",
+      "de": "In Pine-Skripten liefert request.security_lower_tf() für einen anderen Markt im Zeitintervall des Charts jetzt die Preise dieses Marktes statt die des Charts. Hat der Markt keine solchen Kerzen, zeigt das Skript einen Fehler, außer es setzt ignore_invalid_symbol = true.",
+      "es": "En los scripts de Pine, request.security_lower_tf() para otro mercado en el mismo intervalo del gráfico ahora devuelve los precios de ese mercado y no los del gráfico. Si ese mercado no tiene esas velas, el script muestra un error, salvo que indique ignore_invalid_symbol = true.",
+      "hi": "Pine स्क्रिप्ट में चार्ट के ही अंतराल पर किसी दूसरे बाज़ार के लिए request.security_lower_tf() अब उस बाज़ार की क़ीमतें देता है, चार्ट की नहीं। उस बाज़ार में ऐसी कैंडल न हों तो स्क्रिप्ट त्रुटि दिखाती है, जब तक उसमें ignore_invalid_symbol = true न हो।",
+      "pl": "W skryptach Pine request.security_lower_tf() dla innego rynku w interwale wykresu zwraca teraz ceny tego rynku, a nie ceny z wykresu. Jeśli rynek nie ma takich świec, skrypt pokazuje błąd, chyba że ustawia ignore_invalid_symbol = true.",
+      "ru": "В скриптах Pine request.security_lower_tf() для другого рынка на интервале графика теперь возвращает цены этого рынка, а не графика. Если у рынка нет таких свечей, скрипт показывает ошибку, если в нём не задано ignore_invalid_symbol = true.",
+      "zh": "在 Pine 脚本中，以图表自身的周期对其他市场调用 request.security_lower_tf()，现在会返回该市场的价格，而不再是图表的价格。如果该市场没有这样的K线，脚本会显示错误，除非设置了 ignore_invalid_symbol = true。",
+      "zh-Hant": "在 Pine 腳本中，以圖表自身的週期對其他市場呼叫 request.security_lower_tf()，現在會傳回該市場的價格，而不再是圖表的價格。如果該市場沒有這樣的K線，腳本會顯示錯誤，除非設定了 ignore_invalid_symbol = true。"
+    }
+  }
+]

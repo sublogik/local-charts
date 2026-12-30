@@ -583,10 +583,13 @@ fn a_script_fires_without_a_series_that_a_continuous_future_does_not_have() {
     const ZQD: &str = "ZQD@CME.USD.CONTFUT.9200003";
     let desk = Roll::start(ZQD, || NOW);
     desk.fake.set_now(NOW / 1_000);
-    // There are no bars under a minute, and the account may not read the others.
+    // There are no bars under a minute, and the account may not read the others. A script that does
+    // not ignore that stops with an error, as with any market nobody serves.
     desk.fake.options().refuse_history = Some((162, "No market data permissions for CME"));
     for request in [
-        format!("request.security_lower_tf(\"IBKR:{ZQD}\", \"10S\", close)"),
+        format!(
+            "request.security_lower_tf(\"IBKR:{ZQD}\", \"10S\", close, ignore_invalid_symbol=true)"
+        ),
         format!("request.security(\"IBKR:{ZQD}\", \"5\", close, ignore_invalid_symbol=true)"),
     ] {
         let source = format!(

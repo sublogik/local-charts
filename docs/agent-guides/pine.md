@@ -200,7 +200,8 @@ workers that fetch candles.
   bar's run answers. `status`/`output` stay on the run's own bar numbers (the report, MCP).
 - A stopped script's state ends on a whole bar: `halt` restores the state before the failing one,
   and where a history replay kept none, `settle_failed_replay` runs the earlier bars again, off the
-  evaluation deadline (cut short, it would leave another half-run bar).
+  evaluation deadline (cut short, it would leave another half-run bar). A replay cut by `PINE8007`
+  (deadline exceeded) clears partial state instead of replaying from bar 0.
 - Execution-model gaps: [the audit](../reviews/pine-execution-model-audit.md); read it before relying
   on rollback exceptions. Still open: broker orders do not survive a rolled-back tick; runtime errors
   do not halt the script.

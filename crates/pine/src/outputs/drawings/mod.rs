@@ -48,6 +48,8 @@ use table::{
 pub const DEFAULT_COLOR: u32 = 0x2196_f3ff;
 const OPAQUE_BLACK: u32 = 0x0000_00ff;
 const DEFAULT_DRAWING_LIMIT: usize = 50;
+pub(crate) const MAX_DRAWING_LIMIT: usize = 500;
+pub(crate) const MAX_POLYLINE_LIMIT: usize = 100;
 pub(crate) const CHART_POINT_TYPE: &str = "chart.point";
 
 /// One evaluated argument, in source order (positional and named interleaved).
@@ -278,14 +280,14 @@ fn allocate(state: &mut RuntimeState) -> usize {
     state.next_reference
 }
 
-fn limit(declared: Option<i64>) -> usize {
+fn limit(declared: Option<i64>, max_allowed: usize) -> usize {
     declared
-        .map(|count| count.max(1) as usize)
+        .map(|count| count.clamp(1, max_allowed as i64) as usize)
         .unwrap_or(DEFAULT_DRAWING_LIMIT)
 }
 
-fn cap<T>(objects: &mut FastMap<usize, T>, declared: Option<i64>) {
-    let cap = limit(declared);
+fn cap<T>(objects: &mut FastMap<usize, T>, declared: Option<i64>, max_allowed: usize) {
+    let cap = limit(declared, max_allowed);
     while objects.len() > cap {
         let Some(oldest) = objects.keys().copied().min() else {
             break;

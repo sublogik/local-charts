@@ -35,6 +35,10 @@ mod options;
 mod pacing;
 mod recovery;
 mod scanner;
+#[cfg(test)]
+mod stocks_bench;
+#[cfg(test)]
+mod stocks_tests;
 mod ticks;
 
 pub(crate) use recovery::ChartLink;

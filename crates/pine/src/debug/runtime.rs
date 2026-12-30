@@ -411,6 +411,8 @@ impl DebugRuntime {
         call_site: SourceRange,
         scope: Option<&str>,
         shadowed: Vec<(String, Option<RuntimeValue>)>,
+        site_prefix: usize,
+        history_locals: Option<std::sync::Arc<std::collections::HashSet<String>>>,
     ) {
         let kind = match scope {
             Some(scope) => FrameKind::Library {
@@ -419,8 +421,10 @@ impl DebugRuntime {
             },
             None => FrameKind::Function(call_name.to_owned()),
         };
-        self.frames
-            .push(Frame::new(kind, Some(call_site), shadowed));
+        let mut frame = Frame::new(kind, Some(call_site), shadowed);
+        frame.site_prefix = site_prefix;
+        frame.history_locals = history_locals;
+        self.frames.push(frame);
     }
 
     pub(crate) fn enter_security(&mut self, symbol: &str, interval_seconds: f64) {
