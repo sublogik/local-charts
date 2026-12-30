@@ -59,14 +59,14 @@
     "kind": "fixed",
     "rank": 4,
     "text": {
-      "en": "In Pine scripts, request.security_lower_tf() for another market at the chart's own interval now returns that market's prices, no longer the chart's.",
-      "de": "In Pine-Skripten liefert request.security_lower_tf() für einen anderen Markt im Zeitintervall des Charts jetzt die Preise dieses Marktes statt die des Charts.",
-      "es": "En los scripts de Pine, request.security_lower_tf() para otro mercado en el mismo intervalo del gráfico ahora devuelve los precios de ese mercado y no los del gráfico.",
-      "hi": "Pine स्क्रिप्ट में चार्ट के ही अंतराल पर किसी दूसरे बाज़ार के लिए request.security_lower_tf() अब उस बाज़ार की क़ीमतें देता है, चार्ट की नहीं।",
-      "pl": "W skryptach Pine request.security_lower_tf() dla innego rynku w interwale wykresu zwraca teraz ceny tego rynku, a nie ceny z wykresu.",
-      "ru": "В скриптах Pine request.security_lower_tf() для другого рынка на интервале графика теперь возвращает цены этого рынка, а не графика.",
-      "zh": "在 Pine 脚本中，以图表自身的周期对其他市场调用 request.security_lower_tf()，现在会返回该市场的价格，而不再是图表的价格。",
-      "zh-Hant": "在 Pine 腳本中，以圖表自身的週期對其他市場呼叫 request.security_lower_tf()，現在會傳回該市場的價格，而不再是圖表的價格。"
+      "en": "In Pine scripts, request.security_lower_tf() for another market at the chart's own interval now returns that market's prices, no longer the chart's. If that market has no such candles, the script shows an error unless it sets ignore_invalid_symbol = true.",
+      "de": "In Pine-Skripten liefert request.security_lower_tf() für einen anderen Markt im Zeitintervall des Charts jetzt die Preise dieses Marktes statt die des Charts. Hat der Markt keine solchen Kerzen, zeigt das Skript einen Fehler, außer es setzt ignore_invalid_symbol = true.",
+      "es": "En los scripts de Pine, request.security_lower_tf() para otro mercado en el mismo intervalo del gráfico ahora devuelve los precios de ese mercado y no los del gráfico. Si ese mercado no tiene esas velas, el script muestra un error, salvo que indique ignore_invalid_symbol = true.",
+      "hi": "Pine स्क्रिप्ट में चार्ट के ही अंतराल पर किसी दूसरे बाज़ार के लिए request.security_lower_tf() अब उस बाज़ार की क़ीमतें देता है, चार्ट की नहीं। उस बाज़ार में ऐसी कैंडल न हों तो स्क्रिप्ट त्रुटि दिखाती है, जब तक उसमें ignore_invalid_symbol = true न हो।",
+      "pl": "W skryptach Pine request.security_lower_tf() dla innego rynku w interwale wykresu zwraca teraz ceny tego rynku, a nie ceny z wykresu. Jeśli rynek nie ma takich świec, skrypt pokazuje błąd, chyba że ustawia ignore_invalid_symbol = true.",
+      "ru": "В скриптах Pine request.security_lower_tf() для другого рынка на интервале графика теперь возвращает цены этого рынка, а не графика. Если у рынка нет таких свечей, скрипт показывает ошибку, если в нём не задано ignore_invalid_symbol = true.",
+      "zh": "在 Pine 脚本中，以图表自身的周期对其他市场调用 request.security_lower_tf()，现在会返回该市场的价格，而不再是图表的价格。如果该市场没有这样的K线，脚本会显示错误，除非设置了 ignore_invalid_symbol = true。",
+      "zh-Hant": "在 Pine 腳本中，以圖表自身的週期對其他市場呼叫 request.security_lower_tf()，現在會傳回該市場的價格，而不再是圖表的價格。如果該市場沒有這樣的K線，腳本會顯示錯誤，除非設定了 ignore_invalid_symbol = true。"
     }
   }
 ]
