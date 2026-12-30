@@ -29,6 +29,7 @@ pub mod portfolio;
 pub mod provider_message;
 pub mod rate_wait;
 pub mod screener;
+pub(crate) mod served;
 pub mod snapshot;
 pub mod sound;
 pub mod stream;
@@ -441,12 +442,20 @@ pub(crate) fn read_klines(
         let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
         wiring::gateway().expire_bars(symbol.as_str(), base, since);
     }
-    let began = std::time::Instant::now();
-    let candles = read_candles(
-        &CandleRequest::latest(symbol, timeframe, limit as usize),
-        reload.is_some(),
-    )?;
-    let (age, stale) = served_age(symbol, timeframe, began);
+    let (candles, served) = served::collect(|| {
+        read_candles(
+            &CandleRequest::latest(symbol, timeframe, limit as usize),
+            reload.is_some(),
+        )
+    });
+    let candles = candles?;
+    // What the Gateway says of its bars came with them. A formula's are as old as its oldest leg's.
+    let held = match symbol.source() {
+        DataSource::Ibkr => None,
+        _ => cache::age(symbol, timeframe),
+    };
+    let age = served.age.max(held.unwrap_or_default());
+    let stale = served.stale;
     let bars = symbol
         .plan(timeframe)
         .filter(|plan| {
@@ -469,37 +478,6 @@ pub(crate) fn read_klines(
         age,
         stale,
     })
-}
-
-/// How old an answer read since `began` is, and whether that is because the provider would not give
-/// a newer one. A formula's is as old as the oldest of its legs'.
-fn served_age(
-    symbol: &VenueSymbol,
-    timeframe: Timeframe,
-    began: std::time::Instant,
-) -> (Duration, bool) {
-    let gateway = |ticker: &str, length| wiring::gateway().bars_age(ticker, length, began);
-    match symbol.source() {
-        DataSource::Ibkr => {
-            let base = symbol.plan(timeframe).map_or(timeframe, |plan| plan.base());
-            #[cfg(test)]
-            if let Some(age) = chart_fixture::roll_age(symbol.as_str(), base, began) {
-                return age;
-            }
-            gateway(symbol.as_str(), Some(base)).unwrap_or_default()
-        }
-        DataSource::Formula => symbol
-            .source()
-            .legs(symbol.as_str())
-            .iter()
-            .filter(|leg| leg.source == DataSource::Ibkr)
-            .filter_map(|leg| gateway(&leg.symbol, None))
-            .fold(
-                (cache::age(symbol, timeframe).unwrap_or_default(), false),
-                |(age, stale), (other, missed)| (age.max(other), stale | missed),
-            ),
-        _ => (cache::age(symbol, timeframe).unwrap_or_default(), false),
-    }
 }
 
 /// How many choices of an event are fetched at once.

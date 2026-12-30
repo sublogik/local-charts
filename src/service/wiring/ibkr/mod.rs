@@ -253,19 +253,6 @@ impl IbkrGateway {
         }
     }
 
-    /// See [`TwsGateway::bars_age`](super::gateway::TwsGateway::bars_age).
-    pub(crate) fn bars_age(
-        &self,
-        symbol: &str,
-        length: Option<Timeframe>,
-        since: Instant,
-    ) -> Option<(Duration, bool)> {
-        match self.road() {
-            Road::Tws => self.0.tws.bars_age(symbol, length, since),
-            Road::Desktop => None,
-        }
-    }
-
     pub(crate) fn stock_scan(
         &self,
         preset: Preset,

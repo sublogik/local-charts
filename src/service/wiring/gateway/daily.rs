@@ -1,6 +1,8 @@
 //! Share daily pages and history-only continuous futures between the chart,
 //! scripts and screener. Every page is private to a connected Gateway. A newer
 //! connection gets new slots even if the previous socket is still answering.
+use super::bars::Refusal;
+use crate::service::served::Served;
 use crate::service::work_queue::{self, Urgency};
 use local_charts_market::ports::gateway::{Bar, BarFeed, BarsRequest, Error};
 use local_charts_market_core::lock::lock;
@@ -136,26 +138,26 @@ fn session(grid: Grid, at: i64) -> i64 {
     }
 }
 
-/// Whether a refresh that failed this way leaves the bars there are, as for a stream of a stock
-/// (`bars::newest`). What the person has to act on is an answer instead.
-fn keeps_the_page(reason: &Error) -> bool {
-    use local_charts_market::error::ErrorKind;
-    match reason {
-        Error::TimedOut | Error::ConnectionLost => true,
-        Error::Refused { .. } => !matches!(
-            local_charts_market::ibkr_error(reason.clone()).kind,
-            ErrorKind::UnknownSymbol | ErrorKind::NotInPlan
-        ),
-        _ => false,
-    }
-}
-
 /// A read that failed. When that can be for its length, it says nothing to a reader who asks for
 /// less.
 struct Failed {
     at: Instant,
     count: usize,
     reason: Error,
+    tries: u32,
+}
+
+impl Failed {
+    /// Whether it answers a reader who comes now, without another request.
+    fn stands(&self) -> bool {
+        let refusal = Refusal::of(&self.reason);
+        let times = if refusal == Refusal::Said {
+            refusal.pause(self.tries)
+        } else {
+            1
+        };
+        self.at.elapsed() < Duration::from_secs(3) * times
+    }
 }
 
 /// What a read left that is not a page. Whoever holds it is the one who reads.
@@ -165,15 +167,11 @@ struct Answer {
     failed: Option<Failed>,
 }
 
-/// A refresh that failed, and the page served in its place.
-#[derive(Clone, Copy)]
+/// Refreshes in a row that failed, and none since that did not.
 struct Missed {
-    at: Instant,
     at_ms: i64,
-    /// [`Page::asked_ms`] of the page served.
-    asked_ms: i64,
-    /// No refresh has succeeded since.
-    stands: bool,
+    tries: u32,
+    reason: Error,
 }
 
 /// What a slot holds. Never locked while a request is out, so that a page that is still good is
@@ -183,14 +181,6 @@ struct Kept {
     page: Option<Page>,
     began: Began,
     missed: Option<Missed>,
-}
-
-impl Kept {
-    fn current(&mut self) {
-        if let Some(missed) = &mut self.missed {
-            missed.stands = false;
-        }
-    }
 }
 
 /// Where the market's days begin, as far as reads told.
@@ -342,33 +332,6 @@ pub(super) struct Pages {
     slots: Mutex<HashMap<Key, (Instant, Arc<Slot>)>>,
 }
 impl Pages {
-    /// How old the newest bars of a series are that were read since `since`, of `length` or any,
-    /// and whether they were served because a refresh failed.
-    pub(super) fn age(
-        &self,
-        ticker: &str,
-        length: Option<Timeframe>,
-        now: i64,
-        since: Instant,
-    ) -> Option<(Duration, bool)> {
-        let slots: Vec<_> = lock(&self.slots)
-            .iter()
-            .filter(|((id, frame, _, end), _)| {
-                id == ticker && length.is_none_or(|length| length == *frame) && *end == End::Recent
-            })
-            .map(|(_, (_, slot))| Arc::clone(slot))
-            .collect();
-        let ages = slots.iter().filter_map(|slot| {
-            let kept = lock(&slot.kept);
-            // Another reader may have refreshed the page since this one was served the old one.
-            let missed = kept.missed.filter(|m| m.stands || m.at >= since);
-            let asked_ms = missed.map_or(kept.page.as_ref()?.asked_ms, |missed| missed.asked_ms);
-            let age = Duration::from_millis((now - asked_ms).max(0).unsigned_abs());
-            Some((age, missed.is_some()))
-        });
-        ages.reduce(|one, other| (one.0.max(other.0), one.1 | other.1))
-    }
-
     pub(super) fn expire(&self, ticker: &str, length: Timeframe, since: Instant) {
         lock(&self.slots).retain(|(id, frame, ..), (_, slot)| {
             id != ticker || *frame != length || slot.opened >= since
@@ -413,11 +376,12 @@ impl Pages {
         fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
     ) -> Result<Vec<Bar>, Error> {
         self.load_renewed(request, now, None, reserve, covers, fetch)
+            .map(|(rows, _)| rows)
     }
 
     /// [`Self::load`] of a page that `renewal` keeps current: while its market is shut it is seldom
     /// read, a refresh reads the newest bars alone where they join the ones held, and one that fails
-    /// leaves the page ([`Self::age`] tells of it).
+    /// leaves the page. How the page stands comes with it.
     pub(super) fn load_renewed<T>(
         &self,
         request: &BarsRequest<'_>,
@@ -426,7 +390,7 @@ impl Pages {
         reserve: impl Fn(&dyn Fn() -> Urgency) -> Result<T, Error>,
         covers: impl Fn(&[Bar], bool) -> bool,
         fetch: impl Fn(usize, T) -> Result<Vec<Bar>, Error>,
-    ) -> Result<Vec<Bar>, Error> {
+    ) -> Result<(Vec<Bar>, Served), Error> {
         let BarsRequest {
             ticker,
             count,
@@ -501,7 +465,11 @@ impl Pages {
                     || covers(&page.rows, known.is_some() && known == first(&page.rows))
             })
         };
-        // The page as it is, while no newer one is due.
+        let served = |asked_ms: i64, stale| Served {
+            age: Duration::from_millis((clock() - asked_ms).max(0).unsigned_abs()),
+            stale,
+        };
+        // The page as it is, or what its refresh failed for, while no newer one is due.
         let ready = || {
             let kept = lock(&slot.kept);
             let page = kept.page.as_ref().filter(|_| holds(&kept))?;
@@ -513,33 +481,44 @@ impl Pages {
                 (!current || page.bucket >= grid.bucket_start_ms(length, now))
                     && (-ttl..ttl).contains(&age)
             };
-            let waits = kept
-                .missed
-                .is_some_and(|m| m.stands && (-RETRY..RETRY).contains(&(now - m.at_ms)));
-            (fresh || waits || page.came >= came).then(|| cut(&page.rows))
+            let as_it_is = |stale| Ok((cut(&page.rows), served(page.asked_ms, stale)));
+            if let Some(missed) = &kept.missed {
+                let refusal = Refusal::of(&missed.reason);
+                let pause = RETRY * i64::from(refusal.pause(missed.tries));
+                return (-pause..pause).contains(&(now - missed.at_ms)).then(|| {
+                    match refusal.keeps_the_bars() {
+                        true => as_it_is(true),
+                        false => Err(missed.reason.clone()),
+                    }
+                });
+            }
+            (fresh || page.came >= came).then(|| as_it_is(false))
         };
-        if let Some(rows) = ready() {
-            return Ok(rows);
+        if let Some(answer) = ready() {
+            return answer;
         }
         let mut answer = lock(&slot.answer);
-        if let Some(rows) = ready() {
-            return Ok(rows);
+        if let Some(answer) = ready() {
+            return answer;
         }
-        // The bars there are, for a refresh that failed with `reason`.
-        let instead = |reason: &Error| {
+        // The bars there are, for a refresh that failed with a `reason` that says nothing of its own.
+        let instead = |reason: Error| {
+            let refusal = Refusal::of(&reason);
             let mut kept = lock(&slot.kept);
-            if renewal.is_none() || !holds(&kept) || !keeps_the_page(reason) {
-                return None;
+            if renewal.is_none() || !holds(&kept) || refusal == Refusal::Away {
+                return Err(reason);
             }
-            let page = kept.page.as_ref()?;
-            let (rows, asked_ms) = (cut(&page.rows), page.asked_ms);
             kept.missed = Some(Missed {
-                at: Instant::now(),
                 at_ms: clock(),
-                asked_ms,
-                stands: true,
+                tries: kept.missed.as_ref().map_or(0, |missed| missed.tries) + 1,
+                reason: reason.clone(),
             });
-            Some(rows)
+            match &kept.page {
+                Some(page) if refusal.keeps_the_bars() => {
+                    Ok((cut(&page.rows), served(page.asked_ms, true)))
+                }
+                _ => Err(reason),
+            }
         };
         let asked = Cell::new(clock());
         let wanted = {
@@ -568,22 +547,26 @@ impl Pages {
                             && !trades_when_shut(page, length, grid, renewal, asked.get());
                         slot.held.store(page.rows.len(), Ordering::Relaxed);
                         let rows = cut(&page.rows);
-                        kept.current();
+                        kept.missed = None;
                         drop(kept);
                         answer.failed = None;
                         drop(answer);
                         self.bound(&slot);
-                        return Ok(rows);
+                        return Ok((rows, served(asked.get(), false)));
                     }
                 }
-                Err(reason) => return instead(&reason).ok_or(reason),
+                // So short a window can lie where nothing traded.
+                Err(reason)
+                    if local_charts_market::ibkr_error(reason.clone()).kind
+                        == local_charts_market::error::ErrorKind::NoData => {}
+                Err(reason) => return instead(reason),
             }
         }
         // Bars that can be served in its place are asked for again after a pause of their own.
         if !(renewal.is_some() && holds(&lock(&slot.kept)))
             && let Some(failed) = &answer.failed
             && (count >= failed.count || !failed.reason.is_for_its_length())
-            && (failed.at >= came || failed.at.elapsed() < Duration::from_secs(3))
+            && (failed.at >= came || failed.stands())
         {
             return Err(failed.reason.clone());
         }
@@ -609,11 +592,12 @@ impl Pages {
                         at: Instant::now(),
                         count: requested,
                         reason: reason.clone(),
+                        tries: answer.failed.as_ref().map_or(0, |failed| failed.tries) + 1,
                     });
                     if again {
                         continue;
                     }
-                    return instead(&reason).ok_or(reason);
+                    return instead(reason);
                 }
             }
         };
@@ -657,7 +641,7 @@ impl Pages {
             }
             slot.held.store(page.rows.len(), Ordering::Relaxed);
             kept.page = Some(page);
-            kept.current();
+            kept.missed = None;
             drop(kept);
             drop(answer);
             self.bound(&slot);
@@ -665,7 +649,7 @@ impl Pages {
         // A wider answer belongs to the cache. Each reader gets only its
         // own trailing window, with the same boundary on hits and misses.
         rows = cut(&rows);
-        Ok(rows)
+        Ok((rows, served(asked.get(), false)))
     }
 }
 

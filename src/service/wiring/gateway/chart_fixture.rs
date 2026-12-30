@@ -220,16 +220,6 @@ pub(crate) fn roll_read(request: &CandleRequest<'_>) -> Option<Result<Vec<Kline>
     Some(desk.venues.ibkr.fetch_candles(request))
 }
 
-pub(crate) fn roll_age(
-    symbol: &str,
-    length: Timeframe,
-    since: std::time::Instant,
-) -> Option<(std::time::Duration, bool)> {
-    Roll::of(symbol)?
-        .gateway
-        .bars_age(symbol, Some(length), since)
-}
-
 /// A small generator, so that a failure can be run again.
 pub(crate) struct Dice(pub(crate) u64);
 

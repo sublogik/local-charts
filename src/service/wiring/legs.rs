@@ -19,6 +19,11 @@ impl Legs for AppLegs {
     }
 
     fn inherit(&self) -> Box<dyn Fn() + Send + Sync> {
-        Box::new(crate::service::work_queue::pass_on_budget_leave())
+        let budget = crate::service::work_queue::pass_on_budget_leave();
+        let served = crate::service::served::pass_on();
+        Box::new(move || {
+            budget();
+            served();
+        })
     }
 }

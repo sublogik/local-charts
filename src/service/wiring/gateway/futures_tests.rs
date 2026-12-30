@@ -39,6 +39,12 @@ fn newest(length: Timeframe) -> BarsRequest<'static> {
     }
 }
 
+/// The bars of `ask`, and how old they are told to be where they are stale.
+fn told(gateway: &TwsGateway, ask: &BarsRequest<'_>) -> (Result<Vec<Bar>, Error>, Option<u64>) {
+    let (bars, served) = crate::service::served::collect(|| gateway.bars(ask));
+    (bars, served.stale.then_some(served.age.as_secs()))
+}
+
 fn windows(fake: &FakeTws) -> Vec<String> {
     let sent = fake.requests_of("historical");
     sent.into_iter().map(|request| request.detail).collect()
@@ -101,21 +107,21 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
     fake.set_now(MIDSESSION / 1_000);
     let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
     let ask = newest(Timeframe::MINUTE_5);
-    let stale = || {
-        let age = gateway.bars_age(MES, Some(Timeframe::MINUTE_5), std::time::Instant::now());
-        age.filter(|(_, stale)| *stale).map(|(age, _)| age)
-    };
-    let held = gateway.bars(&ask).unwrap();
-    assert_eq!(stale(), None);
+    let (held, stale) = told(&gateway, &ask);
+    let held = held.unwrap();
+    assert_eq!(stale, None);
 
-    fake.options().refuse_history = Some((162, "the farm is resting"));
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
     NOW.fetch_add(40_000, Ordering::SeqCst);
     fake.set_now(MIDSESSION / 1_000 + 40);
-    assert_eq!(gateway.bars(&ask).unwrap(), held);
-    assert!(stale().is_some_and(|age| age.as_secs() >= 39));
+    let (bars, stale) = told(&gateway, &ask);
+    assert_eq!(bars.unwrap(), held);
+    assert!(stale.is_some_and(|age| age >= 39));
     // The next chart gets them too, without another request.
     let sent = windows(&fake).len();
-    assert_eq!(gateway.bars(&ask).unwrap(), held);
+    let (bars, stale) = told(&gateway, &ask);
+    assert_eq!(bars.unwrap(), held);
+    assert!(stale.is_some());
     assert_eq!(windows(&fake).len(), sent);
     // What was never held is still an error.
     let deeper = gateway.bars(&BarsRequest {
@@ -124,16 +130,28 @@ fn a_refresh_that_fails_keeps_the_bars_and_says_how_old_they_are() {
     });
     assert!(matches!(deeper, Err(Error::Refused { .. })), "{deeper:?}");
 
-    // An answer the person has to act on is one, though there are bars.
-    NOW.fetch_add(6_000, Ordering::SeqCst);
-    fake.options().refuse_history = Some((162, "No market data permissions for CME"));
-    assert!(matches!(gateway.bars(&ask), Err(Error::Refused { .. })));
+    // A refusal that says why is an answer, though there are bars, and is asked for ever less.
+    for words in [
+        "No market data permissions for CME",
+        "Trading TWS session is connected from a different IP address",
+    ] {
+        fake.options().refuse_history = Some((162, words));
+        NOW.fetch_add(60_000, Ordering::SeqCst);
+        let before = windows(&fake).len();
+        for _ in 0..24 {
+            NOW.fetch_add(5_000, Ordering::SeqCst);
+            let answer = gateway.bars(&ask);
+            assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
+        }
+        let sent = windows(&fake).len() - before;
+        assert!((1..=5).contains(&sent), "{sent}");
+    }
     fake.options().refuse_history = None;
     NOW.fetch_add(60_000, Ordering::SeqCst);
-    fake.set_now(MIDSESSION / 1_000 + 100);
-    let caught_up = gateway.bars(&ask).unwrap();
-    assert_ne!(caught_up, held);
-    assert_eq!(stale(), None);
+    fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
+    let (caught_up, stale) = told(&gateway, &ask);
+    assert_ne!(caught_up.unwrap(), held);
+    assert_eq!(stale, None);
 }
 
 #[test]
@@ -216,29 +234,34 @@ fn bars_that_are_there_do_not_wait_for_a_longer_read() {
 }
 
 #[test]
-fn a_failure_that_another_reader_got_over_still_tells_the_age_of_what_was_served() {
+fn a_reader_is_told_of_its_own_answer_and_not_of_anothers() {
     static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
     let fake = program();
     fake.set_now(MIDSESSION / 1_000);
     let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
     let ask = newest(Timeframe::MINUTE_5);
     gateway.bars(&ask).unwrap();
+    gateway.bars(&newest(Timeframe::MINUTE_1)).unwrap();
     let go = |by| {
         NOW.fetch_add(by, Ordering::SeqCst);
         fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
     };
     go(40_000);
-    let age = |since| gateway.bars_age(MES, None, since).unwrap();
-    let began = std::time::Instant::now();
-    fake.options().refuse_history = Some((162, "the farm is resting"));
-    gateway.bars(&ask).unwrap();
-    fake.options().refuse_history = None;
+    let ((), served) = crate::service::served::collect(|| {
+        fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+        assert!(told(&gateway, &ask).1.is_some_and(|age| age >= 40));
+        fake.options().refuse_history = None;
+        // Another length of the same market, and a longer read of the same one.
+        assert_eq!(told(&gateway, &newest(Timeframe::MINUTE_1)).1, None);
+        let deep = BarsRequest {
+            count: 4_000,
+            ..ask
+        };
+        assert_eq!(told(&gateway, &deep).1, None);
+    });
+    assert_eq!(served, crate::service::served::Served::default());
     go(6_000);
-    gateway.bars(&ask).unwrap();
-    let (old, stale) = age(began);
-    assert!(stale && old.as_secs() >= 45, "{old:?}");
-    let (new, stale) = age(std::time::Instant::now());
-    assert!(!stale && new.as_secs() < 5, "{new:?}");
+    assert_eq!(told(&gateway, &ask).1, None);
 }
 
 #[test]
@@ -260,7 +283,7 @@ fn a_clock_set_back_or_behind_neither_freezes_nor_rereads_a_series() {
         sent[1..].iter().all(|sent| sent.contains(" S end=")),
         "{sent:?}"
     );
-    fake.options().refuse_history = Some((162, "the farm is resting"));
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
     NOW.fetch_add(40_000, Ordering::SeqCst);
     gateway.bars(&ask).unwrap();
     fake.options().refuse_history = None;

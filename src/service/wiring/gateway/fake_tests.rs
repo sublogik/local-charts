@@ -1405,6 +1405,93 @@ fn a_silent_request_that_cannot_be_replaced_keeps_its_bars() {
     assert_eq!(fake.requests_of("historical").len(), 2);
 }
 
+/// 2026-12-16 16:00:00 in New York.
+const CLOSE: i64 = MIDSESSION + 5 * 3_600 + 28 * 60 + 30;
+
+/// The bars of `ask`, and whether they are told to be stale.
+fn told(gateway: &TwsGateway, ask: &BarsRequest<'_>) -> (Result<Vec<Bar>, Error>, bool) {
+    let (bars, served) = crate::service::served::collect(|| gateway.bars(ask));
+    (bars, served.stale)
+}
+
+#[test]
+fn bars_missed_at_the_close_are_asked_for_until_they_come_and_no_longer() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    let go = |fake: &FakeTws, at: i64| {
+        NOW.store(at * 1_000, Ordering::SeqCst);
+        fake.set_now(at);
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    let ask = newest("AAPL", Timeframe::MINUTE_5, 40);
+    let last = CLOSE - 300;
+    for fails in [true, false] {
+        let (fake, mut gateway) = silent_rig(|| NOW.load(Ordering::SeqCst));
+        gateway.patience.retry = Duration::from_millis(50);
+        go(&fake, CLOSE - 400);
+        assert!(told(&gateway, &ask).0.is_ok());
+        if fails {
+            // The request that replaces the silent one fails, and then the market closes.
+            go(&fake, CLOSE - 20);
+            fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+            let (bars, stale) = told(&gateway, &ask);
+            assert!(stale && start_ms(bars.unwrap().last().unwrap()) < last * 1_000);
+            fake.options().refuse_history = None;
+        }
+        if fails {
+            go(&fake, CLOSE + 60);
+        } else {
+            std::thread::sleep(Duration::from_millis(300));
+            fake.set_now(CLOSE);
+            NOW.store(CLOSE * 1_000 + 50, Ordering::SeqCst);
+        }
+        let (bars, stale) = told(&gateway, &ask);
+        assert!(!stale, "{fails}");
+        assert_eq!(start_ms(bars.unwrap().last().unwrap()), last * 1_000);
+        let sent = fake.requests_of("historical").len();
+        go(&fake, CLOSE + 3_600);
+        assert!(!told(&gateway, &ask).1);
+        assert_eq!(fake.requests_of("historical").len(), sent, "{fails}");
+    }
+}
+
+#[test]
+fn an_overnight_venue_that_fails_says_nothing_of_the_day() {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    /// 20:30 in New York, an hour only the overnight venue trades in.
+    const NIGHT: i64 = CLOSE + 4 * 3_600 + 1_800;
+    static NOW: AtomicI64 = AtomicI64::new(NIGHT * 1_000);
+    let (fake, gateway) = silent_rig(|| NOW.load(Ordering::SeqCst));
+    fake.set_now(NIGHT);
+    let night = BarsRequest {
+        feed: BarFeed::Overnight,
+        ..newest("AAPL", Timeframe::MINUTE_5, 40)
+    };
+    let held = told(&gateway, &night).0.unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    fake.options().refuse_history = Some((162, "HMDS query returned no data"));
+    assert!(told(&gateway, &night).1);
+    fake.options().refuse_history = None;
+    let day = newest("AAPL", Timeframe::MINUTE_5, 40);
+    assert!(!told(&gateway, &day).1);
+    NOW.store((MIDSESSION + 86_400) * 1_000, Ordering::SeqCst);
+    let (bars, stale) = told(&gateway, &night);
+    assert_eq!((bars.unwrap(), stale), (held, false));
+}
+
+#[test]
+fn a_refusal_with_a_reason_is_told_and_not_asked_for_again_at_once() {
+    let (fake, gateway) = silent_rig(|| MIDSESSION * 1000);
+    let ask = newest("AAPL", Timeframe::MINUTE_5, 40);
+    gateway.bars(&ask).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    fake.options().refuse_history = Some((162, "No market data permissions for ISLAND STK"));
+    for _ in 0..3 {
+        assert!(matches!(gateway.bars(&ask), Err(Error::Refused { .. })));
+    }
+    assert_eq!(fake.requests_of("refused").len(), 1);
+}
+
 #[test]
 #[ignore = "waits for the actual historical reply deadline on a local socket"]
 fn a_missing_history_reply_times_out_and_frees_the_page() {
