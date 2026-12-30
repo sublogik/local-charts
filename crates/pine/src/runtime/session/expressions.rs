@@ -81,7 +81,8 @@ impl Session {
                 base,
                 offset,
                 range,
-            } => self.eval_history(base, offset, *range, context),
+                site,
+            } => self.eval_history(base, offset, *range, *site, context),
             Expression::Tuple(expressions, _) => {
                 let mut values = Vec::with_capacity(expressions.len());
                 for e in expressions {
@@ -538,6 +539,7 @@ impl Session {
         base: &Expression,
         offset: &Expression,
         range: SourceRange,
+        site: usize,
         context: &mut RuntimeContext,
     ) -> Result<RuntimeValue, Diagnostic> {
         // An offset that is `na` (or not a finite number) reaches no bar: the result is `na`.
@@ -558,7 +560,13 @@ impl Session {
             ));
         }
         if i == 0 {
-            return self.eval(base, context);
+            let value = self.eval(base, context)?;
+            if !matches!(base, Expression::Identifier(..)) {
+                let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
+                self.reclaim.name_expression(&key, site);
+                self.working.expression_values.insert(key, value.clone());
+            }
+            return Ok(value);
         }
         let key = match base {
             // A local of the running function that the body reads a history of keeps one series per
@@ -573,12 +581,9 @@ impl Session {
             }
             Expression::Identifier(name, _) => name.clone(),
             _ => {
-                let key = format!(
-                    "{INTERNAL_PREFIX}expr:{}",
-                    self.site_key(range.start.offset, context)
-                );
+                let key = format!("{INTERNAL_PREFIX}expr:{}", self.site_key(site, context));
                 let value = self.eval(base, context)?;
-                self.reclaim.name_expression(&key, range.start.offset);
+                self.reclaim.name_expression(&key, site);
                 self.working.expression_values.insert(key.clone(), value);
                 key
             }

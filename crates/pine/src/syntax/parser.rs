@@ -919,8 +919,10 @@ impl Parser {
         if self.take(TokenKind::LeftParen) {
             return self.call_suffix(lhs);
         }
-        if self.take(TokenKind::LeftBracket) {
-            return self.history_suffix(lhs);
+        if self.at(TokenKind::LeftBracket) {
+            let site = self.current().range.start.offset;
+            self.advance();
+            return self.history_suffix(lhs, site);
         }
         if min_bp <= TERNARY_BINDING_POWER && self.take(TokenKind::Question) {
             return match self.nested(BRANCH_COST, |parser| Some(parser.ternary_suffix(lhs))) {
@@ -1115,7 +1117,7 @@ impl Parser {
         Some(name)
     }
 
-    fn history_suffix(&mut self, lhs: Expression) -> Extension {
+    fn history_suffix(&mut self, lhs: Expression, site: usize) -> Extension {
         let Some(offset) = self.expression(0) else {
             return Extension::Finished(lhs);
         };
@@ -1125,6 +1127,7 @@ impl Parser {
             base: Box::new(lhs),
             offset: Box::new(offset),
             range,
+            site,
         })
     }
 

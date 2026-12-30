@@ -80,6 +80,8 @@ pub enum Expression {
         base: Box<Expression>,
         offset: Box<Expression>,
         range: SourceRange,
+        /// Offset of the `[` token so nested/compound histories never share a slot.
+        site: usize,
     },
     Tuple(Vec<Expression>, SourceRange),
     /// `array.get(a, i).field`: a field read from something that is not a plain variable path.

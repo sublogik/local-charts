@@ -90,9 +90,7 @@ impl HistoryReads {
     fn expression(&mut self, expression: &Expression) {
         match expression {
             Expression::History {
-                base,
-                offset,
-                range,
+                base, offset, site, ..
             } => {
                 let depth = match offset.as_ref() {
                     Expression::Literal(value, _) => value
@@ -105,7 +103,7 @@ impl HistoryReads {
                     Expression::Identifier(name, _) => self.read(name, depth),
                     // Two sources (a script and a library) can write one at the same offset.
                     _ => {
-                        let known = self.written.entry(range.start.offset).or_default();
+                        let known = self.written.entry(*site).or_default();
                         *known = (*known).max(depth);
                     }
                 }

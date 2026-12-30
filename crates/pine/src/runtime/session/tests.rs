@@ -973,6 +973,62 @@ fn matrix_linalg_honors_instruction_budget_and_deadline() {
     assert_eq!(error.code, "PINE8007");
 }
 
+#[test]
+fn compound_nested_and_zero_offset_expression_history() {
+    let bars: Vec<Kline> = [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
+        .into_iter()
+        .enumerate()
+        .map(|(i, close)| Kline {
+            open: close,
+            high: close,
+            low: close,
+            close,
+            ..hourly(i as i64 * 3_600_000)
+        })
+        .collect();
+    let program = crate::compiler::compile(
+        "//@version=6\nindicator(\"H\")\n\
+         a = (close + 1)[1][1]\n\
+         b = ((close + 1)[1] > 0 ? (close + 1)[1] + 10 : 10.0)[1]\n\
+         off = bar_index < 5 ? 0 : 1\n\
+         c = (close * 2)[off]\n\
+         plot(a)\n\
+         plot(b)\n\
+         plot(c)",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(program.is_valid(), "{:?}", program.diagnostics);
+    let mut session = Session::new(
+        program,
+        HashMap::new(),
+        Limits::default(),
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    session
+        .load_history(&bars, None, None)
+        .expect("script succeeds");
+    let plots = session.output().plots;
+    assert_eq!(
+        plots[0].values,
+        [None, None, Some(11.0), Some(21.0), Some(31.0), Some(41.0)],
+        "nested (close + 1)[1][1] must not collide"
+    );
+    assert_eq!(
+        plots[1].values,
+        [None, Some(10.0), None, Some(31.0), Some(41.0), Some(51.0)],
+        "ternary expression history must not collide with its inner (close + 1)[1]"
+    );
+    assert_eq!(
+        plots[2].values[5],
+        Some(100.0),
+        "offset 0 on bars 0..=4 must still record expression history for bar 5's [1]"
+    );
+}
+
 /// A copy a slice came apart onto can be as long as the array, so a tick keeps only one it wrote.
 #[test]
 fn a_tick_keeps_no_copy_of_a_detached_array_it_did_not_write() {
