@@ -18,6 +18,81 @@ use crate::runtime::value::{RefKind, RuntimeValue};
 use crate::syntax::ast::BinaryOperator;
 use crate::syntax::token::{Diagnostic, DiagnosticCategory, SourceRange};
 use linalg::Dense;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+/// Interruption limits passed into `matrix::call` so dense linear algebra and matrix products
+/// honor the bar's instruction budget, deadline, and cooperative cancellation.
+pub struct Interrupt<'a> {
+    pub instructions_per_bar: usize,
+    pub deadline_at: Option<Instant>,
+    pub clock: fn() -> Instant,
+    pub cancellation: Option<&'a AtomicBool>,
+}
+
+impl Interrupt<'_> {
+    pub fn check(&self) -> Result<(), Diagnostic> {
+        if self
+            .cancellation
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+        {
+            return Err(Diagnostic::error(
+                "PINE8008",
+                DiagnosticCategory::Cancellation,
+                "Evaluation cancelled.",
+                SourceRange::ZERO,
+            ));
+        }
+        if self
+            .deadline_at
+            .is_some_and(|deadline| (self.clock)() >= deadline)
+        {
+            return Err(Diagnostic::error(
+                "PINE8007",
+                DiagnosticCategory::Resource,
+                "Evaluation deadline exceeded.",
+                SourceRange::ZERO,
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn charge(&self, instructions: &mut usize, steps: usize) -> Result<(), Diagnostic> {
+        let previous = *instructions;
+        let next = previous.saturating_add(steps);
+        *instructions = next;
+        if previous == 0 || previous / 1024 != next / 1024 || next > self.instructions_per_bar {
+            self.check()?;
+        }
+        if next > self.instructions_per_bar {
+            return Err(Diagnostic::error(
+                "PINE8004",
+                DiagnosticCategory::Resource,
+                "Per-bar instruction limit exceeded.",
+                SourceRange::ZERO,
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn check_interrupt(interrupt: Option<&Interrupt<'_>>) -> Result<(), Diagnostic> {
+    if let Some(interrupt) = interrupt {
+        interrupt.check()?;
+    }
+    Ok(())
+}
+
+fn charge_interrupt(
+    interrupt: Option<&Interrupt<'_>>,
+    instructions: &mut usize,
+    steps: usize,
+) -> Result<(), Diagnostic> {
+    if let Some(interrupt) = interrupt {
+        interrupt.charge(instructions, steps)?;
+    }
+    Ok(())
+}
 
 /// Parameter names per operation (by member name, after `matrix.`), in positional order.
 pub fn parameters(name: &str) -> &'static [&'static str] {
@@ -228,6 +303,7 @@ pub fn call(
     state: &mut RuntimeState,
     mintick: f64,
     range: SourceRange,
+    interrupt: Option<&Interrupt<'_>>,
 ) -> Result<RuntimeValue, Diagnostic> {
     let member = name.strip_prefix("matrix.").unwrap_or(name);
     if member == "new" {
@@ -287,7 +363,7 @@ pub fn call(
         id,
         operand,
     };
-    let outcome = apply(&call, &mut matrix, state);
+    let outcome = apply(&call, &mut matrix, state, interrupt);
     state.matrices.give_back(id, matrix);
     outcome
 }
@@ -296,6 +372,7 @@ fn apply(
     call: &Call,
     matrix: &mut Lent<Matrix>,
     state: &mut RuntimeState,
+    interrupt: Option<&Interrupt<'_>>,
 ) -> Result<RuntimeValue, Diagnostic> {
     let Call {
         member,
@@ -434,15 +511,17 @@ fn apply(
         }
         "trace" => return Ok(trace(matrix)),
         "det" | "inv" | "pinv" | "rank" | "eigenvalues" | "eigenvectors" => {
-            return linear_algebra(call, matrix, state);
+            return linear_algebra(call, matrix, state, interrupt);
         }
         "is_square" | "is_identity" | "is_diagonal" | "is_antidiagonal" | "is_symmetric"
         | "is_antisymmetric" | "is_triangular" | "is_stochastic" | "is_binary" | "is_zero" => {
             return Ok(RuntimeValue::Bool(has_shape(member, matrix)));
         }
-        "sum" | "diff" | "mult" | "kron" | "concat" => return binary(call, matrix, state),
+        "sum" | "diff" | "mult" | "kron" | "concat" => {
+            return binary(call, matrix, state, interrupt);
+        }
         "pow" => {
-            let result = power(call, matrix)?;
+            let result = power(call, matrix, &mut state.instructions, interrupt)?;
             return Ok(new_matrix(state, result));
         }
         "reverse" => {
@@ -641,7 +720,13 @@ fn matrix_of(dense: &Dense) -> Matrix {
 }
 
 /// `matrix.pow(id, power)`: the square matrix times itself `power` times, as floats.
-fn power(call: &Call, matrix: &Matrix) -> Result<Matrix, Diagnostic> {
+fn power(
+    call: &Call,
+    matrix: &Matrix,
+    instructions: &mut usize,
+    interrupt: Option<&Interrupt<'_>>,
+) -> Result<Matrix, Diagnostic> {
+    check_interrupt(interrupt)?;
     if !matrix.is_square() {
         return Err(dimensions(
             call.name,
@@ -664,16 +749,19 @@ fn power(call: &Call, matrix: &Matrix) -> Result<Matrix, Diagnostic> {
     if base.data().iter().any(|value| value.is_nan()) {
         return Ok(unavailable(matrix.rows(), matrix.columns()));
     }
+    let mut charge = |steps| charge_interrupt(interrupt, instructions, steps);
     // A negative power is the power of the inverse; a singular matrix has none.
     let base = if exponent < 0 {
-        match base.inverse() {
+        match base.inverse_checked(&mut charge)? {
             Some(inverse) => inverse,
             None => return Ok(unavailable(matrix.rows(), matrix.columns())),
         }
     } else {
         base
     };
-    Ok(matrix_of(&base.power(exponent.unsigned_abs())))
+    Ok(matrix_of(
+        &base.power_checked(exponent.unsigned_abs(), &mut charge)?,
+    ))
 }
 
 /// A matrix of `na`: what a calculation that has no answer (a singular inverse, a `na` input)
@@ -690,7 +778,9 @@ fn linear_algebra(
     call: &Call,
     matrix: &Matrix,
     state: &mut RuntimeState,
+    interrupt: Option<&Interrupt<'_>>,
 ) -> Result<RuntimeValue, Diagnostic> {
+    check_interrupt(interrupt)?;
     let (name, range) = (call.name, call.range);
     let (rows, columns) = (matrix.rows(), matrix.columns());
     if !matrix.is_square() && !matches!(call.member, "pinv" | "rank") {
@@ -703,20 +793,31 @@ fn linear_algebra(
     let numbers = dense(matrix);
     let has_na = numbers.data().iter().any(|value| value.is_nan());
     let na_array = |state: &mut RuntimeState| new_array(state, vec![RuntimeValue::Na; rows]);
+    let mut charge = |steps| charge_interrupt(interrupt, &mut state.instructions, steps);
     Ok(match call.member {
         "det" if has_na => RuntimeValue::Na,
-        "det" => RuntimeValue::Float(numbers.determinant()),
+        "det" => RuntimeValue::Float(numbers.determinant_checked(&mut charge)?),
         "rank" if has_na => RuntimeValue::Na,
-        "rank" => RuntimeValue::Int(numbers.rank() as i64),
-        "inv" => new_matrix(
-            state,
-            match numbers.inverse().filter(|_| !has_na) {
-                Some(inverse) => matrix_of(&inverse),
-                None => unavailable(rows, columns),
-            },
-        ),
+        "rank" => RuntimeValue::Int(numbers.rank_checked(&mut charge)? as i64),
+        "inv" => {
+            let inverse = if has_na {
+                None
+            } else {
+                numbers.inverse_checked(&mut charge)?
+            };
+            new_matrix(
+                state,
+                match inverse {
+                    Some(inverse) => matrix_of(&inverse),
+                    None => unavailable(rows, columns),
+                },
+            )
+        }
         "pinv" if has_na => new_matrix(state, unavailable(columns, rows)),
-        "pinv" => new_matrix(state, matrix_of(&numbers.pseudo_inverse())),
+        "pinv" => {
+            let pinv = numbers.pseudo_inverse_checked(&mut charge)?;
+            new_matrix(state, matrix_of(&pinv))
+        }
         "eigenvalues" | "eigenvectors" if has_na => {
             if call.member == "eigenvalues" {
                 na_array(state)
@@ -732,7 +833,7 @@ fn linear_algebra(
                     range,
                 ));
             }
-            let Some((values, vectors)) = numbers.symmetric_eigen() else {
+            let Some((values, vectors)) = numbers.symmetric_eigen_checked(&mut charge)? else {
                 return Err(dimensions(name, "the QL iteration did not converge", range));
             };
             if call.member == "eigenvalues" {
@@ -802,6 +903,7 @@ fn binary(
     call: &Call,
     matrix: &mut Lent<Matrix>,
     state: &mut RuntimeState,
+    interrupt: Option<&Interrupt<'_>>,
 ) -> Result<RuntimeValue, Diagnostic> {
     let Some(operand) = &call.operand else {
         unreachable!("a binary function always has an operand");
@@ -852,6 +954,7 @@ fn binary(
             )
         }
         ("mult", Operand::Matrix(other)) => {
+            check_interrupt(interrupt)?;
             if matrix.columns() != other.rows() {
                 return Err(dimensions(
                     name,
@@ -865,7 +968,9 @@ fn binary(
             }
             may_be(matrix.rows(), other.columns(), name, range)?;
             let mut elements = Vec::with_capacity(matrix.rows() * other.columns());
+            let row_work = matrix.columns().saturating_mul(other.columns()).max(1);
             for row in 0..matrix.rows() {
+                charge_interrupt(interrupt, &mut state.instructions, row_work)?;
                 for column in 0..other.columns() {
                     elements.push(dot(
                         (0..matrix.columns()).map(|inner| matrix.get(row, inner)),
@@ -876,6 +981,7 @@ fn binary(
             Matrix::from_elements(matrix.rows(), other.columns(), elements)
         }
         ("mult", Operand::Vector(vector)) => {
+            check_interrupt(interrupt)?;
             if matrix.columns() != vector.len() {
                 return Err(dimensions(
                     name,
@@ -888,24 +994,27 @@ fn binary(
                 ));
             }
             may_be(matrix.rows(), 1, name, range)?;
-            let product = (0..matrix.rows())
-                .map(|row| {
-                    dot(
-                        (0..matrix.columns()).map(|inner| matrix.get(row, inner)),
-                        vector.iter(),
-                    )
-                })
-                .collect();
+            let mut product = Vec::with_capacity(matrix.rows());
+            let row_work = matrix.columns().max(1);
+            for row in 0..matrix.rows() {
+                charge_interrupt(interrupt, &mut state.instructions, row_work)?;
+                product.push(dot(
+                    (0..matrix.columns()).map(|inner| matrix.get(row, inner)),
+                    vector.iter(),
+                ));
+            }
             return Ok(new_array(state, product));
         }
         ("kron", Operand::Matrix(other)) => {
+            check_interrupt(interrupt)?;
             may_be(
                 matrix.rows().saturating_mul(other.rows()),
                 matrix.columns().saturating_mul(other.columns()),
                 name,
                 range,
             )?;
-            matrix_of(&dense(matrix).kronecker(&dense(other)))
+            let mut charge = |steps| charge_interrupt(interrupt, &mut state.instructions, steps);
+            matrix_of(&dense(matrix).kronecker_checked(&dense(other), &mut charge)?)
         }
         ("concat", Operand::Matrix(other)) => {
             if matrix.is_empty() {
@@ -977,7 +1086,91 @@ mod tests {
             .zip(arguments)
             .map(|(parameter, value)| (*parameter, value.clone()))
             .collect();
-        call(name, &bound, state, 0.01, SourceRange::ZERO)
+        call(name, &bound, state, 0.01, SourceRange::ZERO, None)
+    }
+
+    #[test]
+    fn linear_algebra_honors_budget_cancellation_and_deadline() {
+        let mut state = RuntimeState::default();
+        let m = ok(&mut state, "matrix.new", &[Int(20), Int(20), Float(1.0)]);
+        let run_with = |state: &mut RuntimeState,
+                        name: &str,
+                        arguments: &[RuntimeValue],
+                        interrupt: &Interrupt<'_>| {
+            let bound: Bound = parameters(name)
+                .iter()
+                .zip(arguments)
+                .map(|(parameter, value)| (*parameter, value.clone()))
+                .collect();
+            call(
+                name,
+                &bound,
+                state,
+                0.01,
+                SourceRange::ZERO,
+                Some(interrupt),
+            )
+        };
+
+        let budget = Interrupt {
+            instructions_per_bar: 10_000,
+            deadline_at: None,
+            clock: Instant::now,
+            cancellation: None,
+        };
+        assert_eq!(
+            run_with(
+                &mut state,
+                "matrix.pow",
+                &[m.clone(), Int(i64::MAX)],
+                &budget
+            )
+            .unwrap_err()
+            .code,
+            "PINE8004"
+        );
+        state.instructions = 0;
+
+        let cancelled = AtomicBool::new(true);
+        let cancel_interrupt = Interrupt {
+            instructions_per_bar: 1_000_000_000,
+            deadline_at: None,
+            clock: Instant::now,
+            cancellation: Some(&cancelled),
+        };
+        for name in ["matrix.pinv", "matrix.rank"] {
+            assert_eq!(
+                run_with(
+                    &mut state,
+                    name,
+                    std::slice::from_ref(&m),
+                    &cancel_interrupt
+                )
+                .unwrap_err()
+                .code,
+                "PINE8008",
+                "{name}"
+            );
+        }
+
+        let expired = Interrupt {
+            instructions_per_bar: 1_000_000_000,
+            deadline_at: Some(Instant::now()),
+            clock: Instant::now,
+            cancellation: None,
+        };
+        for (name, args) in [
+            ("matrix.pow", vec![m.clone(), Int(i64::MAX)]),
+            ("matrix.eigenvectors", vec![m.clone()]),
+        ] {
+            assert_eq!(
+                run_with(&mut state, name, &args, &expired)
+                    .unwrap_err()
+                    .code,
+                "PINE8007",
+                "{name}"
+            );
+        }
     }
 
     fn ok(state: &mut RuntimeState, name: &str, arguments: &[RuntimeValue]) -> RuntimeValue {

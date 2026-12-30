@@ -437,7 +437,7 @@ impl Session {
         } else if map::handles(name) {
             map::call(name, &bound, &mut self.working, range)?
         } else {
-            matrix::call(name, &bound, &mut self.working, self.mintick, range)?
+            self.call_matrix(name, &bound, range)?
         };
         Ok(Some(value))
     }
@@ -598,9 +598,31 @@ impl Session {
         let result = match prefix {
             "array" => array::call(&full, &bound, &[], &mut self.working, self.mintick, range)?,
             "map" => map::call(&full, &bound, &mut self.working, range)?,
-            _ => matrix::call(&full, &bound, &mut self.working, self.mintick, range)?,
+            _ => self.call_matrix(&full, &bound, range)?,
         };
         Ok(result)
+    }
+
+    fn call_matrix(
+        &mut self,
+        name: &str,
+        bound: &crate::builtins::array::Bound,
+        range: SourceRange,
+    ) -> Result<RuntimeValue, Diagnostic> {
+        let interrupt = matrix::Interrupt {
+            instructions_per_bar: self.limits.instructions_per_bar,
+            deadline_at: self.deadline_at,
+            clock: self.clock,
+            cancellation: self.cancellation.as_deref(),
+        };
+        matrix::call(
+            name,
+            bound,
+            &mut self.working,
+            self.mintick,
+            range,
+            Some(&interrupt),
+        )
     }
 
     pub(super) fn read_field(

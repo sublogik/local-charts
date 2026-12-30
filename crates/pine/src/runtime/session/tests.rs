@@ -921,6 +921,58 @@ fn deadline_exceeded_during_history_replay_does_not_replay_from_bar_zero() {
     );
 }
 
+#[test]
+fn matrix_linalg_honors_instruction_budget_and_deadline() {
+    let pow_program = crate::compiler::compile(
+        "//@version=6\nindicator(\"M\")\n\
+         m = matrix.new<float>(20, 20, 1.0)\n\
+         p = matrix.pow(m, 9223372036854775807)\n\
+         plot(matrix.get(p, 0, 0))",
+        Limits::default(),
+        &crate::compiler::NoLibraries,
+    );
+    assert!(pow_program.is_valid(), "{:?}", pow_program.diagnostics);
+    let mut session = Session::new(
+        pow_program.clone(),
+        HashMap::new(),
+        Limits {
+            instructions_per_bar: 10_000,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    let error = match session.evaluate(&[hourly(0)]) {
+        Err(RunError::Script(error)) => error,
+        Err(other) => panic!("expected PINE8004 from matrix.pow, got {other:?}"),
+        Ok(_) => panic!("expected PINE8004 from matrix.pow, got Ok"),
+    };
+    assert_eq!(error.code, "PINE8004");
+
+    let mut timed = Session::new(
+        pow_program,
+        HashMap::new(),
+        Limits {
+            instructions_per_bar: 1_000_000_000,
+            deadline_seconds: 0.005,
+            ..Limits::default()
+        },
+        None,
+        SymbolInfo::default(),
+        None,
+        None,
+    );
+    timed.clock = ticking_clock;
+    let error = match timed.evaluate(&[hourly(0)]) {
+        Err(RunError::Script(error)) => error,
+        Err(other) => panic!("expected PINE8007 from matrix.pow, got {other:?}"),
+        Ok(_) => panic!("expected PINE8007 from matrix.pow, got Ok"),
+    };
+    assert_eq!(error.code, "PINE8007");
+}
+
 /// A copy a slice came apart onto can be as long as the array, so a tick keeps only one it wrote.
 #[test]
 fn a_tick_keeps_no_copy_of_a_detached_array_it_did_not_write() {
