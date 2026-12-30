@@ -115,10 +115,10 @@ impl TwsGateway {
         {
             return (pulse.link, false);
         }
-        pulse.sampled = Some(now);
         let Ok(link) = self.link.try_lock() else {
             return (pulse.link, false);
         };
+        pulse.sampled = Some(now);
         let (offline, probe) = match link.as_ref() {
             None => (false, false), // Only a real market request initiates a connection.
             Some(Link::Down { since, wanted, .. }) => (

@@ -625,7 +625,7 @@ mod tests {
             let (cache, hold) = (SeriesCache::default(), SeriesHold::default());
             let opens = |from: i64, to: i64| (from..to).map(|n| n * 60).collect::<Vec<_>>();
             let whole = Cell::new(0);
-            let mut read = |end: i64, now: i64, price: f64| {
+            let read = |end: i64, now: i64, price: f64| {
                 cache
                     .held_by(&hold)
                     .candles(

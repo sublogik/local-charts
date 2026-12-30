@@ -340,3 +340,53 @@ fn a_market_whose_hours_are_not_known_is_read_as_an_open_one() {
     assert_eq!(sent(MES), 1);
     assert_eq!(sent("FDXM@EUREX.EUR.CONTFUT.711280075"), 2);
 }
+
+#[test]
+fn after_a_weekend_no_refresh_asks_for_more_than_the_whole_page() {
+    /// Sunday 2026-12-20 18:00 in New York.
+    const OPENS: i64 = BREAK + 4 * 24 * HOUR + HOUR;
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    let fake = program();
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    for length in [
+        Timeframe::MINUTE_1,
+        Timeframe::MINUTE_5,
+        Timeframe::MINUTE_30,
+    ] {
+        let ask = newest(length);
+        let before = windows(&fake).len();
+        for n in 0..12 {
+            let at = OPENS + 5_000 + n * 65_000;
+            NOW.store(at, Ordering::SeqCst);
+            fake.set_now(at / 1_000);
+            gateway.bars(&ask).unwrap();
+        }
+        let sent = windows(&fake).split_off(before);
+        let days = |sent: &String| {
+            let (before, _) = sent.split_once(" D end=")?;
+            before.rsplit(' ').next()?.parse::<i64>().ok()
+        };
+        let whole = days(&sent[0]).unwrap();
+        assert!(
+            sent.iter().filter_map(days).all(|days| days <= whole),
+            "{sent:?}"
+        );
+    }
+}
+
+#[test]
+fn a_short_reader_leaves_the_page_as_long_as_it_was() {
+    static NOW: AtomicI64 = AtomicI64::new(MIDSESSION);
+    let fake = program();
+    fake.set_now(MIDSESSION / 1_000);
+    let gateway = reader(&fake, || NOW.load(Ordering::SeqCst));
+    let ask = newest(Timeframe::DAY_1);
+    gateway.bars(&ask).unwrap();
+    NOW.fetch_add(24 * HOUR, Ordering::SeqCst);
+    fake.set_now(NOW.load(Ordering::SeqCst) / 1_000);
+    let glance = BarsRequest { count: 31, ..ask };
+    assert_eq!(gateway.bars(&glance).unwrap().len(), 31);
+    let sent = windows(&fake).len();
+    assert_eq!(gateway.bars(&ask).unwrap().len(), 500);
+    assert_eq!(windows(&fake).len(), sent);
+}

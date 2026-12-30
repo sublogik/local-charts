@@ -80,8 +80,10 @@ impl Page {
         let from = self.rows[self.rows.len().saturating_sub(OVERLAP + 1)..]
             .first()
             .and_then(open)?;
-        (self.day == session(grid, now) && gap < most)
-            .then(|| ((now - from).max(0) / length.nominal_ms()) as usize + 2)
+        let behind = ((now - from).max(0) / length.nominal_ms()) as usize + 2;
+        // After a weekend that can be more than the page itself.
+        (self.day == session(grid, now) && gap < most && behind < self.count.max(self.rows.len()))
+            .then_some(behind)
     }
 
     /// Puts `tail` over the newest bars. Only where it is the same series: every bar that had
@@ -570,6 +572,12 @@ impl Pages {
         {
             return Err(failed.reason.clone());
         }
+        // A page that has to be read whole stays as long as it was, though who asks now wants less.
+        let as_long = lock(&slot.kept)
+            .page
+            .as_ref()
+            .filter(|_| renewal.is_some())
+            .map_or(0, |page| page.count.min(MAX_STORED));
         let mut alone = false;
         let (requested, mut rows) = loop {
             let requested = Cell::new(count);
@@ -577,7 +585,8 @@ impl Pages {
                 // Decide the duration only once IBKR is ready. If a new, longer
                 // reader arrives later, it checks the actual coverage when we finish.
                 if !alone {
-                    requested.set(slot.wanted(answer.failed.as_ref()).max(count));
+                    let wanted = slot.wanted(answer.failed.as_ref());
+                    requested.set(wanted.max(count).max(as_long));
                 }
                 asked.set(clock());
                 fetch(requested.get(), turn)

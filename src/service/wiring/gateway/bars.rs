@@ -656,8 +656,12 @@ fn tail_duration(
     feed: BarFeed,
 ) -> ibapi::market_data::historical::Duration {
     let seconds = count as i64 * length.nominal_ms() / 1_000;
-    if length == Timeframe::DAY_1 || seconds > 86_400 {
+    if length == Timeframe::DAY_1 {
         return duration(length, count, feed);
+    }
+    if seconds > 86_400 {
+        // Counted by the clock, over the days the market was shut.
+        return ((seconds / 86_400) as i32 + 2).days();
     }
     (seconds as i32).seconds()
 }
