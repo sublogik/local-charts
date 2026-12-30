@@ -185,7 +185,11 @@ impl Session {
         if let Some(state_key) = &state_key
             && let Some(stored) = self.working.variables.get(state_key)
         {
-            return Ok(Some(stored.clone()));
+            let value = stored.clone();
+            if mode == DeclarationMode::Intrabar {
+                self.intrabar.insert(state_key.clone(), value.clone());
+            }
+            return Ok(Some(value));
         }
         let cacheable = !is_stateful && is_static_literal(&expression);
         if cacheable && let Some(cached) = self.library_constants.get(&key) {
@@ -202,6 +206,7 @@ impl Session {
         let mut inner = context.clone();
         inner.scope = Some(path.to_owned());
         inner.locals = Some(Default::default());
+        inner.history_locals = None;
         let value = self.eval(&expression, &mut inner);
         self.constants_in_progress.remove(&key);
         let value = value?;
