@@ -295,7 +295,7 @@ impl Session {
                 }
             } else if realtime && confirmed {
                 self.footprints.live = None;
-                if !covered {
+                if !covered || held.read_live {
                     self.security_series.remove(&key);
                 }
             } else if !covered && !self.footprints.refetched {

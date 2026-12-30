@@ -1005,7 +1005,7 @@ impl Session {
         realtime: bool,
         confirmed: bool,
     ) -> Option<Arc<Vec<Kline>>> {
-        let forming = realtime && !confirmed;
+        let forming = (realtime && !confirmed) || (!realtime && self.has_live_tail);
         let mut previous = None;
         if let Some(known) = self.security_series.get_mut(&key) {
             known.read_live |= forming;

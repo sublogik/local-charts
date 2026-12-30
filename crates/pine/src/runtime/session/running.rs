@@ -167,6 +167,7 @@ impl Session {
                 self.now_ms.filter(|_| live.is_some()),
             )
         });
+        self.has_live_tail = live.is_some();
         self.history_end = self.history_end_for(self.symbol.data_delay_ms);
         self.loaded = self.loaded_with(bars, live);
         self.chart_now = Some(ChartNow::loaded(bars, live));
@@ -447,6 +448,9 @@ impl Session {
         }
         let confirmed = event.phase.is_confirmed();
         let realtime = event.phase.is_realtime();
+        if realtime && confirmed {
+            self.has_live_tail = false;
+        }
         // Every bar starts from the confirmed ones: what an unconfirmed tick did is taken back.
         let replaying = matches!(event.phase, BarPhase::Historical);
         self.discard_uncommitted();

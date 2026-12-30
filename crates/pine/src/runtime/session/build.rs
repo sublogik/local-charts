@@ -235,6 +235,7 @@ impl Session {
             first_bar_time: None,
             history_end: None,
             history_close: None,
+            has_live_tail: false,
             now_ms: None,
             visible_range,
             last_committed_open_time: None,

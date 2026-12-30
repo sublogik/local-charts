@@ -620,6 +620,34 @@ fn older_history_loaded_later_gets_footprints_too() {
 }
 
 #[test]
+fn lane_f_probe_a_confirmed_only_footprint_refreshes_the_live_tail_of_the_history_load() {
+    let candles = std::sync::Arc::new(std::sync::Mutex::new(intrabars(4)[..19].to_vec()));
+    let mut ctrl = crate::runtime::execution::ExecutionController::new(
+        "//@version=6\nindicator(\"T\")\n\
+         footprint fp = barstate.isconfirmed ? request.footprint(1) : na\n\
+         plot(na(fp) ? -1.0 : fp.total_volume())",
+        HashMap::new(),
+        SymbolInfo::default(),
+        None,
+        Limits::default(),
+        &NoLibraries,
+        Some(Box::new(Growing(candles.clone()))),
+        None,
+    )
+    .unwrap();
+    let bars = chart(4, 5);
+    let end = bars[3].close_time + 1;
+    // The three historical calls share a series that also includes the forming fourth bar.
+    assert_eq!(total_after(&mut ctrl, &bars, end - 10_000), Some(-1.0));
+    *candles.lock().unwrap() = intrabars(4);
+    assert_eq!(
+        total_after(&mut ctrl, &bars, end),
+        Some(50.0),
+        "a script that waits for confirmation must see all five intrabars"
+    );
+}
+
+#[test]
 fn forming_bar_close_within_live_refresh_refetches_complete_footprint() {
     for same_ohlcv_on_close in [true, false] {
         let candles = std::sync::Arc::new(std::sync::Mutex::new(intrabars(3)));
