@@ -15,6 +15,7 @@ use crate::service::custom::changes::{self, Version};
 use local_charts_market_core::DataSource;
 use local_charts_market_core::Kline;
 use local_charts_market_core::lock::lock;
+use local_charts_market_core::market::history;
 use local_charts_pine::runtime::support::{ChartSpan, SecurityKey};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
@@ -22,7 +23,7 @@ use std::time::{Duration, Instant};
 
 /// How long an answer is given again without asking the source, so scripts that read the same
 /// series do not each fetch it.
-const TTL_MS: i64 = 30_000;
+pub(super) const TTL_MS: i64 = 30_000;
 
 /// Avoid repeat calls from independent runs that use the same temporarily unavailable market.
 const ALERT_RETRY: Duration = Duration::from_secs(5);
@@ -97,6 +98,12 @@ fn version_of(key: &SecurityKey) -> Option<Version> {
         .source()
         .restates_history(market.as_str())
         .then(|| changes::version_of(market.source(), market.as_str()))
+}
+
+/// Whether a contract roll can restate the series `key` reads.
+fn rolls(key: &SecurityKey) -> bool {
+    let (plain, _) = ticker::split(&key.symbol);
+    super::resolve_symbol(plain).is_some_and(|market| market.source().rolls(market.as_str()))
 }
 
 /// How many of `candles` open before the chart's end. A chart that ends earlier than the last one
@@ -497,6 +504,14 @@ impl<'a> Reader<'a> {
                 // As old as it was: what is made of it is refreshed when it would have been.
                 Some(_) => Some(held),
                 None => match held.ask_from(end_ms) {
+                    // A roll restates what is held, which only candles read again show.
+                    Some(from) if rolls(&slot.key) => {
+                        let from = history::compared_from(&held.candles, from);
+                        let newer = since(from)?;
+                        history::agrees(&held.candles, &newer)
+                            .then(|| splice(held.candles, newer, from).map(fetched))
+                            .flatten()
+                    }
                     Some(from) => splice(held.candles, since(from)?, from).map(fetched),
                     None => None,
                 },
@@ -598,6 +613,38 @@ mod tests {
             .held_by(&hold)
             .candles(&key(), chart(180), SETTLE, SEEDED, all, no_tail);
         (cache, hold)
+    }
+
+    #[test]
+    fn a_roll_replaces_every_candle_held() {
+        let key = SecurityKey {
+            symbol: "IBKR:MES@CME.USD.CONTFUT.711280073".to_owned(),
+            ..key()
+        };
+        for price in [1.0, 2.0] {
+            let (cache, hold) = (SeriesCache::default(), SeriesHold::default());
+            let opens = |from: i64, to: i64| (from..to).map(|n| n * 60).collect::<Vec<_>>();
+            let whole = Cell::new(0);
+            let mut read = |end: i64, now: i64, price: f64| {
+                cache
+                    .held_by(&hold)
+                    .candles(
+                        &key,
+                        chart(end * 60),
+                        SETTLE,
+                        now,
+                        || {
+                            whole.set(whole.get() + 1);
+                            Some(candles(&opens(0, end), price))
+                        },
+                        |from| Some(candles(&opens(from / 60, end), price)),
+                    )
+                    .unwrap()
+            };
+            read(100, SEEDED, 1.0);
+            assert_eq!(read(101, LATER, price), candles(&opens(0, 101), price));
+            assert_eq!(whole.get(), if price == 1.0 { 1 } else { 2 });
+        }
     }
 
     #[test]

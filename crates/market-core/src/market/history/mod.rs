@@ -146,21 +146,32 @@ const COMPARED: usize = 10;
 /// page can be compared with what is held ([`prepend_page`]).
 pub fn page_end_of(source: DataSource, symbol: &str, held: &[Kline]) -> Option<i64> {
     if source.rolls(symbol) {
-        // The two newest may still change.
-        let later = held.len().saturating_sub(3).min(COMPARED);
-        return held.get(later).map(|candle| candle.open_time);
+        // The two newest may still change, but one at the least has to be compared.
+        let later = held.len().saturating_sub(2).clamp(1, COMPARED);
+        return held.get(later).or(held.first()).map(|c| c.open_time);
     }
     page_end(held)
 }
 
+/// Where to ask for candles from, to put them after those of `held` that open before `from` and
+/// compare them ([`agrees`]).
+pub fn compared_from(held: &[Kline], from: i64) -> i64 {
+    let at = held.partition_point(|candle| candle.open_time < from);
+    let candle = held.get(at.saturating_sub(COMPARED + 2));
+    candle.map_or(from, |candle| candle.open_time.min(from))
+}
+
 /// Whether `other` has the prices of `held` where it begins to cover it. A roll restates every
 /// candle, so what lies before the ones compared goes with `other` only if they agree. The first of
-/// `other` may be cut short, and the two newest held may have come from a live price.
-fn agrees(held: &[Kline], other: &[Kline]) -> bool {
-    let settled = &held[..held.len().saturating_sub(2)];
+/// `other` may be cut short, and the two newest held may have come from a live price. A late trade
+/// can change the volume of one candle; another volume in all of them is another contract at the
+/// same prices.
+pub fn agrees(held: &[Kline], other: &[Kline]) -> bool {
+    let settled = &held[..held.len().saturating_sub(2).max(1).min(held.len())];
     let prices = |candle: &Kline| [candle.open, candle.high, candle.low, candle.close];
-    let mut compared = 0;
-    for candle in other.iter().skip(1) {
+    let volume = |candle: &Kline| candle.volume.is_finite().then_some(candle.volume);
+    let (mut compared, mut same_volumes) = (0, 0);
+    for candle in other.iter().skip(usize::from(other.len() > 1)) {
         let Ok(at) = settled.binary_search_by_key(&candle.open_time, |held| held.open_time) else {
             continue;
         };
@@ -168,11 +179,12 @@ fn agrees(held: &[Kline], other: &[Kline]) -> bool {
             return false;
         }
         compared += 1;
+        same_volumes += usize::from(volume(&settled[at]) == volume(candle));
         if compared == COMPARED {
             break;
         }
     }
-    compared > 0
+    compared == 1 || same_volumes > 0
 }
 
 /// [`prepend`] of a page that was asked for up to [`page_end_of`]. `None` when the page is of a
@@ -184,7 +196,8 @@ pub fn prepend_page(
     held: &mut Vec<Kline>,
     page: Vec<Kline>,
 ) -> Option<usize> {
-    if source.rolls(symbol) && !page.is_empty() && !held.is_empty() && !agrees(held, &page) {
+    // A page that ends where one candle begins has nothing to compare with it.
+    if source.rolls(symbol) && !page.is_empty() && held.len() > 1 && !agrees(held, &page) {
         return None;
     }
     Some(prepend(held, page))

@@ -212,6 +212,29 @@ fn a_market_still_trading_is_paged_back_to_where_a_shut_one_ended() {
     assert_eq!(rig.legs.asked().len(), 3);
 }
 
+#[test]
+fn a_leg_that_rolls_between_two_requests_is_all_of_one_contract() {
+    const MES: &str = "IBKR:MES@CME.USD.CONTFUT.711280073";
+    let days = |price: f64| (1..=200).map(|day| bar(day, price)).collect::<Vec<_>>();
+    for (rolled, asks) in [(100.0, 3), (110.0, 4)] {
+        let rig = Rig::new();
+        rig.legs.answer(MES, Ok(days(100.0)));
+        rig.legs.hold_from(MES, 120 * DAY);
+        rig.legs.answer_ranges(MES, days(rolled));
+        rig.legs.answer("BINANCE:BTCUSDT", Ok(days(10.0)));
+        let venues = Venues::new(&rig.context());
+        let symbol = VenueSymbol::new(DataSource::Formula, &format!("{MES}/BINANCE:BTCUSDT"));
+        let candles = venues
+            .venue(DataSource::Formula)
+            .candles()
+            .fetch(&CandleRequest::latest(&symbol, Timeframe::DAY_1, 150))
+            .unwrap();
+        assert_eq!(candles.len(), 150);
+        assert!(candles.iter().all(|c| c.close == rolled / 10.0), "{rolled}");
+        assert_eq!(rig.legs.asked().len(), asks, "{:?}", rig.legs.asked());
+    }
+}
+
 /// A share trades a fifth of a coin's hours, so as many candles of each have few in common.
 #[test]
 fn the_leg_that_reaches_back_least_is_asked_until_the_count_is_met() {

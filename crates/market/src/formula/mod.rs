@@ -34,6 +34,7 @@ use super::venue::search::{Found, SymbolSearch};
 use crate::error::{ErrorKind, ProviderError};
 use local_charts_market_core::exchange::Market;
 use local_charts_market_core::market::formula::{self, Formula as Expression, Plan};
+use local_charts_market_core::market::history;
 use local_charts_market_core::market::quote::{OwnReading, SourceQuote};
 use local_charts_market_core::{DataSource, InstrumentId, Kline, Timeframe, VenueSymbol};
 use std::collections::HashMap;
@@ -264,7 +265,8 @@ impl Formula {
         Ok(())
     }
 
-    /// Puts the candles `older` names ahead of those held.
+    /// Puts the candles `older` names ahead of those held. A leg that has rolled to another contract
+    /// since those were read is read again whole: every price before is another one now.
     fn prepend(
         &self,
         leg: &InstrumentId,
@@ -273,6 +275,11 @@ impl Formula {
         candles: &mut Vec<Kline>,
     ) -> Result<Older, ProviderError> {
         let first = candles.first().map_or(i64::MAX, |candle| candle.open_time);
+        if let Some(newest) = candles.last().map(|candle| candle.close_time)
+            && leg.source.rolls(&leg.symbol)
+        {
+            return self.prepend_rolling(leg, timeframe, older, newest, candles);
+        }
         let Some(mut reached) = self.answer(leg, timeframe, older)? else {
             return Ok(Older::NotServed);
         };
@@ -283,6 +290,40 @@ impl Formula {
         reached.append(candles);
         *candles = reached;
         Ok(Older::Came)
+    }
+
+    /// [`Self::prepend`] for a leg that may roll: its page reaches into the candles held, up to
+    /// `newest`, and is compared with them.
+    fn prepend_rolling(
+        &self,
+        leg: &InstrumentId,
+        timeframe: Timeframe,
+        older: Span,
+        newest: i64,
+        candles: &mut Vec<Kline>,
+    ) -> Result<Older, ProviderError> {
+        let Span::Between { start_ms, max, .. } = older else {
+            return Ok(Older::None);
+        };
+        let up_to = |end_ms: i64, held: usize| Span::Between {
+            start_ms,
+            end_ms,
+            max: max.saturating_add(held),
+        };
+        let (source, symbol, held) = (leg.source, &leg.symbol, candles.len());
+        let end = history::page_end_of(source, symbol, candles).unwrap_or(newest);
+        let compared = candles.partition_point(|candle| candle.open_time < end);
+        let Some(page) = self.answer(leg, timeframe, up_to(end, compared))? else {
+            return Ok(Older::NotServed);
+        };
+        if history::prepend_page(source, symbol, candles, page).is_none() {
+            *candles = self.leg(leg, timeframe, up_to(newest.saturating_add(1), held))?;
+        }
+        Ok(if candles.len() > held {
+            Older::Came
+        } else {
+            Older::None
+        })
     }
 
     /// The candles of `leg` in `span`, none where its venue takes no range.
