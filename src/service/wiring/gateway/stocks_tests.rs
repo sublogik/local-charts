@@ -120,3 +120,28 @@ fn a_refused_symbol_is_asked_for_once_a_refresh() {
         assert_eq!(desk.sent() - before, 1, "{code}");
     }
 }
+
+#[test]
+fn a_stream_behind_a_page_does_not_have_the_page_read_again_at_every_refresh() {
+    let desk = desk!("QAAS", HALF_PAST_TEN);
+    desk.read(Timeframe::MINUTE_30).unwrap();
+    // A bar begins that the silent stream does not have. An hourly chart opens with pages.
+    desk.pass(Duration::from_secs(20));
+    let opened = desk.read(Timeframe::HOUR_1).unwrap();
+    let before = desk.sent();
+    desk.watch(&[Timeframe::HOUR_1], Duration::from_secs(30));
+    assert_eq!(desk.sent(), before);
+    let hours = desk.read(Timeframe::HOUR_1).unwrap();
+    assert_eq!(
+        hours.last().unwrap().open_time,
+        opened.last().unwrap().open_time
+    );
+    assert_eq!(hours.len(), 500);
+    // The page does not count as a word of the stream, which is opened again when it is due.
+    desk.watch(&[Timeframe::HOUR_1], Duration::from_secs(10));
+    assert_eq!(desk.sent(), before + 1);
+    assert_eq!(
+        desk.read(Timeframe::HOUR_1).unwrap(),
+        desk.roll.whole(Timeframe::HOUR_1, 500)
+    );
+}

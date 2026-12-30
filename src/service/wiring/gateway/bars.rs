@@ -214,6 +214,31 @@ impl Live {
 
     fn put(&self, bar: Bar) {
         *lock(&self.heard) = Instant::now();
+        self.insert(&mut lock(&self.bars), bar);
+    }
+
+    /// Takes the bars that began since this stream last spoke from `page`, which is of everything
+    /// up to when it was asked for, at `asked`. Behind the page, the stream's bars could not refresh
+    /// a chart that has read it, which would read the page again each time. The stream still counts
+    /// as silent.
+    fn catch_up(&self, page: &[Bar], asked: Instant) {
+        let mut bars = lock(&self.bars);
+        let Some((last, open)) = bars.last_key_value().map(|(last, bar)| (*last, bar.open)) else {
+            return;
+        };
+        let from = page.partition_point(|bar| key(bar.stamp) < last);
+        let joins = page
+            .get(from)
+            .is_some_and(|bar| key(bar.stamp) == last && bar.open == open);
+        if !joins || from + 1 == page.len() || *lock(&self.heard) >= asked {
+            return;
+        }
+        for bar in &page[from..] {
+            self.insert(&mut bars, bar.clone());
+        }
+    }
+
+    fn insert(&self, bars: &mut BTreeMap<i64, Bar>, bar: Bar) {
         // EARLY keeps trading on the weekend. Filter before counting back from the
         // newest bar or Saturday can evict the whole of Friday from a short tail.
         // Non-US-equity listings (Globex futures, forex, 24/7 crypto) manage their own sessions.
@@ -230,7 +255,6 @@ impl Live {
                 return;
             }
         }
-        let mut bars = lock(&self.bars);
         bars.insert(key(bar.stamp), bar);
         if bars.len() > self.held {
             bars.pop_first();
@@ -1073,6 +1097,8 @@ fn older(
         .ok_or_else(|| Error::Malformed("a dated page needs its end".into()))?;
     let end = OffsetDateTime::from_unix_timestamp_nanos(i128::from(before_ms) * 1_000_000)
         .map_err(|error| Error::Malformed(error.to_string()))?;
+    let asked = Instant::now();
+    let to_now = ends_now(before_ms, now);
     let (page, _count) = gateway.dispatch(Kind::History, |client| {
         let page = client
             .historical_data(contract, size)
@@ -1084,13 +1110,21 @@ fn older(
             ))
             .what_to_show(what_to_show(request.ticker))
             .trading_hours(trading_hours_for(request.ticker, request.feed));
-        if ends_now(before_ms, now) {
+        if to_now {
             page.subscribe()
         } else {
             page.ending(end).subscribe()
         }
     })?;
-    whole_page(gateway, request, &page)
+    let bars = whole_page(gateway, request, &page)?;
+    if to_now {
+        let key = (request.ticker.to_owned(), request.length, request.feed);
+        let live = lock(&gateway.live).get(&key).cloned();
+        if let Some(live) = live {
+            live.catch_up(&bars, asked);
+        }
+    }
+    Ok(bars)
 }
 
 /// The bars of a dated page. The client's own download would send the request again by itself after
