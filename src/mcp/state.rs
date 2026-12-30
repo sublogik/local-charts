@@ -218,7 +218,7 @@ impl McpShared {
             quote_jobs: Arc::new(tokio::sync::Semaphore::new(QUOTE_JOBS)),
             fundamentals_jobs: Arc::new(tokio::sync::Semaphore::new(FUNDAMENTALS_JOBS)),
             candle_jobs: Arc::new(tokio::sync::Semaphore::new(CANDLE_JOBS)),
-            candle_fetch: RwLock::new(Arc::new(crate::service::fetch_klines)),
+            candle_fetch: RwLock::new(Arc::new(crate::service::fetch_current)),
             fear_greed_fetch: RwLock::new(Arc::new(crate::service::cmc_fear_greed)),
             calendar_fetch: RwLock::new(Arc::new(crate::service::calendar::fetch_range)),
             market_search: RwLock::new(Arc::new(|source, query| {

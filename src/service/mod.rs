@@ -336,17 +336,28 @@ pub fn fetch_klines(
     ))
 }
 
-/// [`fetch_klines`] for a caller that shows a failure and cannot show that candles are old: those a
-/// provider holds and could not renew are one.
+/// [`fetch_klines`] for a caller that shows a failure and cannot show that candles are old
+/// ([`fetch_current_candles`]).
 pub fn fetch_current(
     source: DataSource,
     symbol: &str,
     timeframe: Timeframe,
     limit: u32,
 ) -> Result<Vec<Kline>, ProviderError> {
-    let (answer, served) = served::collect(|| fetch_klines(source, symbol, timeframe, limit));
+    fetch_current_candles(&CandleRequest::latest(
+        &VenueSymbol::new(source, symbol),
+        timeframe,
+        limit as usize,
+    ))
+}
+
+/// [`fetch_candles`], where candles that the provider holds and could not renew are a failure.
+pub(crate) fn fetch_current_candles(
+    request: &CandleRequest<'_>,
+) -> Result<Vec<Kline>, ProviderError> {
+    let (answer, served) = served::collect(|| fetch_candles(request));
     if served.stale {
-        answer.and(Err(ProviderError::interrupted(source)))
+        answer.and(Err(ProviderError::interrupted(request.symbol.source())))
     } else {
         answer
     }
