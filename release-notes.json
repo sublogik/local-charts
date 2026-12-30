@@ -1,6 +1,572 @@
 {
   "versions": [
     {
+      "version": "2.0.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fixed",
+          "rank": 10,
+          "text": {
+            "en": "Autosave now saves background tabs and finishes saving layouts before a tab, window or the app closes. If saving fails, the tab stays open.",
+            "de": "Autosave speichert jetzt auch Tabs im Hintergrund und sichert Layouts, bevor ein Tab, ein Fenster oder die App geschlossen wird. Schlägt das Speichern fehl, bleibt der Tab offen.",
+            "es": "El autoguardado ya guarda las pestañas en segundo plano y termina de guardar los diseños antes de cerrar una pestaña, una ventana o la aplicación. Si falla, la pestaña sigue abierta.",
+            "hi": "ऑटोसेव अब बैकग्राउंड के टैब भी सहेजता है और टैब, विंडो या ऐप बंद होने से पहले लेआउट सहेज लेता है। अगर लेआउट सहेजा नहीं जा सके, तो टैब खुला रहता है।",
+            "pl": "Autozapis obejmuje teraz karty w tle i kończy zapisywanie układów przed zamknięciem karty, okna lub aplikacji. Jeśli zapis się nie powiedzie, karta pozostaje otwarta.",
+            "ru": "Автосохранение теперь работает и на фоновых вкладках и сохраняет макеты перед закрытием вкладки, окна или приложения. Если сохранить макет не удалось, вкладка остаётся открытой.",
+            "zh": "自动保存现在也适用于后台标签页，并会在关闭标签页、窗口或应用前完成布局保存。保存失败时，标签页会保持打开。",
+            "zh-Hant": "自動儲存現在也適用於背景分頁，並會在關閉分頁、視窗或 App 前完成版面配置的儲存。儲存失敗時，分頁會保持開啟。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "New pages show your Interactive Brokers positions, orders, trades and balances, also those from IBKR's own apps, read from Trader Workstation or IB Gateway on this computer. They only read and never trade. Flex reports bring back older trades. One click hides every amount and account number, and a switch in Settings turns the pages off.",
+            "de": "Neue Seiten zeigen deine Positionen, Orders, Trades und Guthaben bei Interactive Brokers, auch die aus den Apps von IBKR, gelesen aus Trader Workstation oder IB Gateway auf diesem Computer. Sie lesen nur und handeln nie. Flex-Berichte holen ältere Trades. Ein Klick verbirgt alle Beträge und Kontonummern, und ein Schalter in den Einstellungen schaltet die Seiten aus.",
+            "es": "Nuevas páginas muestran tus posiciones, órdenes, operaciones y saldos de Interactive Brokers, también los de las apps de IBKR, leídos de Trader Workstation o IB Gateway en este ordenador. Solo leen y nunca operan. Los informes Flex traen las operaciones antiguas. Un clic oculta todos los importes y números de cuenta, y un interruptor en Ajustes desactiva las páginas.",
+            "hi": "नए पेज आपके Interactive Brokers की पोज़िशन, ऑर्डर, ट्रेड और बैलेंस दिखाते हैं, IBKR के अपने ऐप वाले भी, जो इस कंप्यूटर के Trader Workstation या IB Gateway से पढ़े जाते हैं। ये सिर्फ़ पढ़ते हैं, कभी ट्रेड नहीं करते। Flex रिपोर्ट पुराने ट्रेड लाती हैं। एक क्लिक सारी रक़म और खाता नंबर छिपा देता है, और सेटिंग्स का एक स्विच इन पेजों को बंद कर देता है।",
+            "pl": "Nowe strony pokazują Twoje pozycje, zlecenia, transakcje i bilanse z Interactive Brokers, także te z aplikacji IBKR, czytane z Trader Workstation lub IB Gateway na tym komputerze. Tylko czytają i nigdy nie handlują. Raporty Flex przynoszą starsze transakcje. Jedno kliknięcie ukrywa wszystkie kwoty i numery kont, a przełącznik w Ustawieniach wyłącza te strony.",
+            "ru": "Новые страницы показывают ваши позиции, ордера, сделки и балансы Interactive Brokers, в том числе из приложений IBKR: данные читаются из Trader Workstation или IB Gateway на этом компьютере. Они только читают и никогда не торгуют. Отчёты Flex добавляют старые сделки. Одно нажатие скрывает все суммы и номера счетов, а переключатель в настройках отключает страницы.",
+            "zh": "新页面显示你在 Interactive Brokers 的仓位、订单、交易和余额，包括在 IBKR 自己的应用中产生的，数据读取自这台电脑上的 Trader Workstation 或 IB Gateway。它们只读取，从不交易。Flex 报告可补回更早的交易。单击一次即可隐藏所有金额和账号，设置中的开关可关闭这些页面。",
+            "zh-Hant": "新頁面顯示你在 Interactive Brokers 的部位、委託單、交易與餘額，包括在 IBKR 自己的 App 中產生的，資料讀取自這台電腦上的 Trader Workstation 或 IB Gateway。它們只讀取，從不交易。Flex 報告可補回更早的交易。按一下即可隱藏所有金額與帳號，設定中的開關可關閉這些頁面。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 9,
+          "text": {
+            "en": "When sync keeps both versions of a layout, the copy keeps its own set of drawings shared within that layout. Deleting the original leaves the copy intact.",
+            "de": "Wenn die Synchronisierung beide Versionen eines Layouts behält, erhält die Kopie eigene Exemplare der innerhalb des Layouts geteilten Zeichnungen. Sie bleiben beim Löschen des Originals erhalten.",
+            "es": "Cuando la sincronización conserva las dos versiones de un diseño, la copia mantiene sus propios dibujos compartidos dentro de ese diseño. Al borrar el original, la copia queda intacta.",
+            "hi": "जब सिंक किसी लेआउट के दोनों संस्करण रखता है, तो कॉपी में उस लेआउट में साझा किए गए ड्रॉइंग की अलग प्रतियाँ रहती हैं। मूल लेआउट हटाने पर भी वे सुरक्षित रहती हैं।",
+            "pl": "Gdy synchronizacja zachowuje obie wersje układu, kopia ma własny zestaw rysunków udostępnionych w tym układzie. Usunięcie oryginału nie narusza kopii.",
+            "ru": "Когда синхронизация сохраняет обе версии макета, копия получает свой набор общих рисунков этого макета. При удалении оригинала копия остаётся целой.",
+            "zh": "当同步保留布局的两个版本时，副本会单独保留该布局内共享的绘图。删除原布局不会影响副本。",
+            "zh-Hant": "同步保留版面的兩個版本時，副本會單獨保留該版面內共用的繪圖。刪除原版面不會影響副本。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 9,
+          "text": {
+            "en": "On Android, open Yahoo Finance or Binance spot charts with your PC off. Yahoo prices may be delayed. For read-only Interactive Brokers charts, pair with your PC using the QR code in Settings under Phone. Your PC and Gateway or TWS must stay connected. You can also pair over your own Tailscale network.",
+            "de": "Auf Android kannst du Charts von Yahoo Finance oder vom Binance-Spotmarkt auch bei ausgeschaltetem PC öffnen. Yahoo-Kurse können verzögert sein. Für den Lesezugriff auf Charts von Interactive Brokers verbinde dein Handy per QR-Code unter Einstellungen → Telefon mit dem PC. Der PC und Gateway oder TWS müssen verbunden bleiben. Das funktioniert auch über dein eigenes Tailscale-Netzwerk.",
+            "es": "En Android puedes abrir gráficos de Yahoo Finance o del mercado al contado de Binance con el PC apagado. Los precios de Yahoo pueden llegar con retraso. Para ver gráficos de Interactive Brokers en modo de solo lectura, vincula el móvil al PC con el código QR de Ajustes → Teléfono. El PC y Gateway o TWS deben seguir conectados. También puedes usar tu propia red de Tailscale.",
+            "hi": "Android पर पीसी बंद होने पर भी Yahoo Finance या Binance स्पॉट के चार्ट खोलें। Yahoo के भाव देरी से आ सकते हैं। Interactive Brokers के चार्ट सिर्फ़ देखने के लिए सेटिंग्स → फ़ोन में दिए गए QR कोड से फ़ोन को पीसी से जोड़ें। पीसी और Gateway या TWS का कनेक्शन चालू रहना चाहिए। आप अपना Tailscale नेटवर्क भी इस्तेमाल कर सकते हैं।",
+            "pl": "Na Androidzie możesz otwierać wykresy Yahoo Finance i rynku spot Binance przy wyłączonym komputerze. Ceny z Yahoo mogą być opóźnione. Aby wyświetlać wykresy Interactive Brokers w trybie tylko do odczytu, sparuj telefon z komputerem kodem QR z sekcji Ustawienia → Telefon. Komputer i Gateway lub TWS muszą pozostać połączone. Możesz też użyć własnej sieci Tailscale.",
+            "ru": "На Android графики Yahoo Finance и спотового рынка Binance доступны даже при выключенном компьютере. Цены Yahoo могут запаздывать. Чтобы просматривать графики Interactive Brokers, свяжите телефон с компьютером с помощью QR-кода в разделе «Настройки → Телефон». Компьютер и Gateway или TWS должны оставаться на связи. Можно использовать и собственную сеть Tailscale.",
+            "zh": "在 Android 上，即使电脑关机，也能查看 Yahoo Finance 或币安现货图表。Yahoo 的价格可能有延迟。要以只读方式查看盈透证券图表，请用电脑上“设置 → 手机”中的二维码配对。电脑和 Gateway 或 TWS 需保持连接。也可以使用自己的 Tailscale 网络。",
+            "zh-Hant": "在 Android 上，即使電腦關機，也能查看 Yahoo Finance 或幣安現貨圖表。Yahoo 的報價可能延遲。若要以唯讀方式查看盈透證券圖表，請使用電腦上「設定 → 手機」中的 QR 碼配對。電腦和 Gateway 或 TWS 須保持連線。也可以使用自己的 Tailscale 網路。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Device sync lets you share watchlists and saved layouts using your own storage. Review what each device will sync before you merge. Android can update Favorites and preview compatible desktop layouts.",
+            "de": "Mit der Gerätesynchronisierung teilst du Watchlists und gespeicherte Layouts über deinen eigenen Speicher. Prüfe vor dem Zusammenführen, was jedes Gerät synchronisiert. Unter Android kannst du Favoriten bearbeiten und kompatible Desktop-Layouts als Vorschau öffnen.",
+            "es": "En Sincronizar dispositivos puedes compartir listas de seguimiento y diseños guardados en tu propio almacenamiento. Revisa qué se sincronizará en cada dispositivo antes de combinar los datos. En Android puedes editar Favoritos y previsualizar los diseños de escritorio compatibles.",
+            "hi": "डिवाइस सिंक से अपने स्टोरेज के ज़रिए वॉचलिस्ट और सहेजे गए लेआउट साझा करें। डेटा मिलाने से पहले जाँचें कि हर डिवाइस क्या सिंक करेगा। Android पर आप पसंदीदा सूची बदल सकते हैं और डेस्कटॉप के संगत लेआउट का पूर्वावलोकन देख सकते हैं।",
+            "pl": "Synchronizacja urządzeń pozwala udostępniać listy obserwowanych i zapisane układy we własnej przestrzeni dyskowej. Przed scaleniem sprawdź, co będzie synchronizować każde urządzenie. Na Androidzie możesz edytować Ulubione i wyświetlać podgląd zgodnych układów z komputera.",
+            "ru": "Синхронизация устройств позволяет делиться списками наблюдения и сохранёнными макетами через своё хранилище. Перед объединением проверьте, что будет синхронизировано на каждом устройстве. На Android можно менять избранное и просматривать совместимые макеты с компьютера.",
+            "zh": "通过“设备同步”，用自己的存储空间共享自选列表和已保存的布局。合并前可核对每台设备要同步的内容。在 Android 上还可以编辑收藏夹，预览兼容的桌面布局。",
+            "zh-Hant": "透過「裝置同步」，使用自己的儲存空間共享自選清單和已儲存的版面配置。合併前可確認各裝置要同步的內容。在 Android 上還能編輯收藏清單，預覽相容的桌面版面配置。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 8,
+          "text": {
+            "en": "Put the watchlist, the screener and your portfolio's performance in the grid beside your charts, stack several in one slot, link slots in groups, and move any of them to a tab or window of its own. Layouts can be saved as templates.",
+            "de": "Watchlist, Screener und die Performance deines Portfolios lassen sich im Raster neben die Charts stellen, an einem Platz stapeln, in Gruppen verknüpfen und in einen eigenen Tab oder ein eigenes Fenster verschieben. Layouts lassen sich als Vorlagen speichern.",
+            "es": "Coloca la lista de seguimiento, el screener y el rendimiento de tu cartera en la cuadrícula junto a los gráficos, apila varios en un mismo espacio, vincula espacios en grupos y lleva cualquiera a una pestaña o ventana propia. Los diseños se pueden guardar como plantillas.",
+            "hi": "वॉचलिस्ट, स्क्रीनर और अपने पोर्टफ़ोलियो का प्रदर्शन ग्रिड में चार्ट के साथ रखें, एक ही स्लॉट में कई स्टैक करें, स्लॉट को समूहों में लिंक करें और किसी को भी उसके अपने टैब या विंडो में ले जाएँ। लेआउट टेम्पलेट के रूप में सहेजे जा सकते हैं।",
+            "pl": "Lista obserwowanych, skaner i wyniki portfela mogą stać w siatce obok wykresów. Można nakładać kilka w jednym miejscu, łączyć miejsca w grupy i przenosić każde do osobnej karty lub okna. Układy można zapisywać jako szablony.",
+            "ru": "Список наблюдения, скринер и доходность портфеля можно поставить в сетку рядом с графиками, сложить несколько в одну ячейку, связать ячейки в группы и вынести любую в отдельную вкладку или окно. Макеты можно сохранять как шаблоны.",
+            "zh": "可以把自选列表、筛选器和投资组合表现放进网格，与图表并列；一个位置可叠放多个，位置之间可按组链接，也可移到单独的标签页或窗口。布局可保存为模板。",
+            "zh-Hant": "可以把觀察清單、篩選器和投資組合表現放進網格，與圖表並列；一個位置可疊放多個，位置之間可依群組連結，也可移到獨立的分頁或視窗。版面配置可儲存為範本。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 8,
+          "text": {
+            "en": "Importing a stream setup file now keeps its backfill request method, headers, body, and pagination options visible and editable in the form for review instead of hiding or dropping them.",
+            "de": "Beim Importieren einer Stream-Konfigurationsdatei bleiben Methode, Header, Text und Paginierungsoptionen der Rückabrufanfrage jetzt zur Prüfung sichtbar und bearbeitbar im Formular, statt verborgen oder verworfen zu werden.",
+            "es": "Al importar un archivo de configuración de transmisión, ahora se mantienen visibles y editables en el formulario el método, los encabezados, el cuerpo y las opciones de paginación de la solicitud de historial para revisarlos, en lugar de ocultarlos o descartarlos.",
+            "hi": "स्ट्रीम सेटअप फ़ाइल आयात करते समय अब उसके बैकफ़िल अनुरोध की विधि, हेडर, बॉडी और पेजिनेशन विकल्प छिपाने या हटाने के बजाय समीक्षा के लिए फ़ॉर्म में दिखते और संपादन योग्य रहते हैं।",
+            "pl": "Importowanie pliku konfiguracji strumienia zachowuje teraz metodę, nagłówki, treść i opcje stronicowania żądania historii jako widoczne i edytowalne w formularzu do sprawdzenia, zamiast je ukrywać lub odrzucać.",
+            "ru": "При импорте файла настройки потока метод, заголовки, тело и параметры пагинации запроса истории теперь остаются видимыми и редактируемыми в форме для проверки, а не скрываются или отбрасываются.",
+            "zh": "导入流配置文件时，现在会将回填请求的方法、请求头、请求体和分页选项保留并显示在表单中供检查和编辑，而不再隐藏或丢弃。",
+            "zh-Hant": "匯入串流設定檔時，現在會將回填請求的方法、標頭、內文與分頁選項保留並顯示在表單中供檢查與編輯，而不再隱藏或捨棄。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Choose what appears in the status bar, from chart ranges and clocks to quotes and portfolio movers. Save different sets for each window or layout.",
+            "de": "Wähle aus, was die Statusleiste zeigt, von Zeiträumen und Uhren bis zu Kursen und Bewegungen im Portfolio. Speichere eigene Sets für jedes Fenster oder Layout.",
+            "es": "Elige qué ver en la barra de estado, desde intervalos del gráfico y relojes hasta cotizaciones y los mayores movimientos de tu cartera. Guarda conjuntos distintos para cada ventana o diseño.",
+            "hi": "स्टेटस बार में चार्ट की तारीख की सीमा, घड़ियाँ, भाव और पोर्टफ़ोलियो में सबसे बड़े बदलाव चुनकर दिखाएँ। हर विंडो या लेआउट के लिए अलग सेट सहेजें।",
+            "pl": "Wybierz, co ma się pojawić na pasku stanu, od zakresów dat i zegarów po notowania i największe zmiany w portfelu. Zapisuj osobne zestawy dla każdego okna lub układu.",
+            "ru": "Выберите, что показывать в строке состояния, от диапазонов графика и часов до котировок и лидеров роста и падения в портфеле. Сохраняйте отдельные наборы для каждого окна или макета.",
+            "zh": "自定义状态栏，选择要显示的图表日期范围、时钟、报价和投资组合涨跌幅排行等。可为每个窗口或布局保存不同的组合。",
+            "zh-Hant": "自訂狀態列，選擇要顯示的圖表日期範圍、時鐘、報價和投資組合漲跌幅排行等。可為每個視窗或版面配置儲存不同的組合。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Custom database queries now refuse unusually large rows and tighten SQLite safety limits instead of slowing down or running out of memory.",
+            "de": "Eigene Datenbankabfragen lehnen ungewöhnlich große Zeilen jetzt ab und verschärfen die Sicherheitsgrenzen von SQLite, statt langsamer zu werden oder den Speicher zu erschöpfen.",
+            "es": "Las consultas de bases de datos personalizadas ahora rechazan filas inusualmente grandes y refuerzan los límites de seguridad de SQLite en lugar de ralentizarse o quedarse sin memoria.",
+            "hi": "कस्टम डेटाबेस क्वेरी अब धीमी होने या मेमोरी खत्म होने के बजाय असामान्य रूप से बड़ी पंक्तियों को अस्वीकार करती हैं और SQLite की सुरक्षा सीमाएँ सख्त करती हैं।",
+            "pl": "Własne zapytania do baz danych odrzucają teraz wyjątkowo duże wiersze i zaostrzają limity bezpieczeństwa SQLite, zamiast spowalniać lub wyczerpywać pamięć.",
+            "ru": "Пользовательские запросы к базам данных теперь отклоняют слишком большие строки и ужесточают ограничения безопасности SQLite вместо замедления или нехватки памяти.",
+            "zh": "自定义数据库查询现在会拒绝异常庞大的数据行并收紧 SQLite 安全限制，而不再拖慢应用或耗尽内存。",
+            "zh-Hant": "自訂資料庫查詢現在會拒絕異常龐大的資料列並收緊 SQLite 安全限制，而不再拖慢應用或耗盡記憶體。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "iCloud Sync now checks your account again when you reconnect or click Sync Now, and pending changes keep syncing after you sign back in.",
+            "de": "iCloud Sync prüft dein Konto jetzt erneut, wenn du dich wieder verbindest oder „Jetzt synchronisieren“ wählst, und ausstehende Änderungen werden nach der erneuten Anmeldung weiter synchronisiert.",
+            "es": "iCloud Sync ahora vuelve a comprobar tu cuenta cuando te reconectas o pulsas Sincronizar ahora, y los cambios pendientes se siguen sincronizando al volver a iniciar sesión.",
+            "hi": "iCloud Sync अब दोबारा जुड़ने या अभी सिंक करें चुनने पर आपका खाता फिर से जाँचता है, और साइन इन करने के बाद लंबित बदलाव सिंक होते रहते हैं।",
+            "pl": "iCloud Sync sprawdza teraz ponownie Twoje konto po ponownym połączeniu lub kliknięciu Synchronizuj teraz, a oczekujące zmiany synchronizują się dalej po ponownym zalogowaniu.",
+            "ru": "iCloud Sync теперь снова проверяет вашу учётную запись при переподключении или нажатии «Синхронизировать сейчас», а ожидающие изменения продолжают синхронизироваться после повторного входа.",
+            "zh": "iCloud 同步现在会在重新联网或点击“立即同步”时重新检查你的账户，重新登录后待同步的更改也会继续同步。",
+            "zh-Hant": "iCloud 同步現在會在重新連線或點擊「立即同步」時重新檢查你的帳號，重新登入後待同步的變更也會繼續同步。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "Add an indicator to the whole layout and choose the timeframes it appears on. Settings and style stay in sync across charts. Script alerts stay active even when the indicator is hidden.",
+            "de": "Füge einen Indikator zum gesamten Layout hinzu und wähle, in welchen Zeiteinheiten er erscheint. Einstellungen und Stil bleiben in allen Charts synchron. Skriptalarme bleiben auch bei ausgeblendetem Indikator aktiv.",
+            "es": "Añade un indicador a todo el diseño y elige en qué marcos temporales aparece. Los ajustes y el estilo se mantienen sincronizados entre gráficos. Las alertas del script siguen activas aunque el indicador esté oculto.",
+            "hi": "पूरे लेआउट में इंडिकेटर जोड़ें और चुनें कि वह किन टाइमफ़्रेम पर दिखे। सभी चार्ट में सेटिंग और स्टाइल सिंक रहते हैं। इंडिकेटर छिपा होने पर भी स्क्रिप्ट अलर्ट चालू रहते हैं।",
+            "pl": "Dodaj wskaźnik do całego układu i wybierz interwały, na których ma być widoczny. Ustawienia i styl są synchronizowane między wykresami. Alarmy skryptu pozostają aktywne nawet po ukryciu wskaźnika.",
+            "ru": "Добавьте индикатор на весь макет и выберите, на каких таймфреймах его показывать. Настройки и стиль синхронизируются между графиками. Оповещения скрипта работают, даже когда индикатор скрыт.",
+            "zh": "将指标添加到整个布局，并选择显示该指标的周期。各图表间的设置和样式会保持同步。即使隐藏指标，脚本提醒仍然有效。",
+            "zh-Hant": "將指標新增至整個版面配置，並選擇顯示該指標的週期。各圖表間的設定和樣式會保持同步。即使隱藏指標，腳本提醒仍然有效。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "News brings together headlines from your Interactive Brokers subscriptions and optional Finnhub news. Filter by symbol, watchlist or positions, search your history and read articles in the app.",
+            "de": "Nachrichten bündelt Schlagzeilen aus deinen Abonnements bei Interactive Brokers und auf Wunsch Nachrichten von Finnhub. Filtere nach Symbol, Beobachtungsliste oder Positionen, durchsuche den Verlauf und lies Artikel in der App.",
+            "es": "Noticias reúne los titulares de tus suscripciones de Interactive Brokers y, si quieres, las noticias de Finnhub. Filtra por símbolo, lista de seguimiento o posiciones, busca en el historial y lee artículos en la aplicación.",
+            "hi": "समाचार में आपको Interactive Brokers की अपनी सदस्यताओं से सुर्खियाँ और चाहें तो Finnhub के समाचार मिलते हैं। सिंबल, वॉचलिस्ट या पोज़िशन के हिसाब से फ़िल्टर करें, पुराने समाचार खोजें और ऐप में लेख पढ़ें।",
+            "pl": "Wiadomości łączą nagłówki z Twoich subskrypcji w Interactive Brokers i opcjonalnie wiadomości z Finnhub. Filtruj według symbolu, listy obserwowanych lub pozycji, przeszukuj historię i czytaj artykuły w aplikacji.",
+            "ru": "В разделе «Новости» собраны заголовки из ваших подписок в Interactive Brokers и, по желанию, новости Finnhub. Фильтруйте новости по символу, списку наблюдения или позициям, ищите в архиве и читайте статьи в приложении.",
+            "zh": "“新闻”汇集你在 Interactive Brokers 订阅的新闻标题以及可选的 Finnhub 新闻。你可以按品种、自选列表或持仓筛选，搜索历史新闻，并在应用内阅读文章。",
+            "zh-Hant": "「新聞」彙整你在 Interactive Brokers 訂閱的新聞標題，以及可選用的 Finnhub 新聞。你可以依商品、自選清單或部位篩選、搜尋歷史新聞，並在 App 內閱讀文章。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "Oversized or damaged Parquet files are now rejected safely instead of exhausting memory.",
+            "de": "Übergroße oder beschädigte Parquet-Dateien werden jetzt sicher abgelehnt, statt den Speicher zu erschöpfen.",
+            "es": "Los archivos Parquet demasiado grandes o dañados ahora se rechazan de forma segura en lugar de agotar la memoria.",
+            "hi": "अत्यधिक बड़ी या क्षतिग्रस्त Parquet फ़ाइलों को अब मेमोरी खत्म होने के बजाय सुरक्षित रूप से अस्वीकार कर दिया जाता है।",
+            "pl": "Zbyt duże lub uszkodzone pliki Parquet są teraz bezpiecznie odrzucane, zamiast wyczerpywać pamięć.",
+            "ru": "Слишком большие или повреждённые файлы Parquet теперь безопасно отклоняются вместо исчерпания памяти.",
+            "zh": "现在会安全拒绝过大或损坏的 Parquet 文件，而不再耗尽内存。",
+            "zh-Hant": "現在會安全拒絕過大或損壞的 Parquet 檔案，而不再耗盡記憶體。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 7,
+          "text": {
+            "en": "On Windows, you can keep alerts running while Local Charts is closed. Turn this on in Alerts and keep the computer awake and connected to your data source.",
+            "de": "Unter Windows können Alarme auch bei geschlossener App weiterlaufen. Aktiviere die Option unter „Alarme“. Der Computer muss wach und mit der Datenquelle verbunden bleiben.",
+            "es": "En Windows, las alertas pueden seguir activas con Local Charts cerrado. Activa esta opción en Alertas y mantén el equipo despierto y conectado a tu fuente de datos.",
+            "hi": "Windows पर Local Charts बंद होने पर भी अलर्ट चालू रह सकते हैं। अलर्ट में यह विकल्प चालू करें। कंप्यूटर को स्लीप मोड में न जाने दें और डेटा स्रोत से कनेक्ट रखें।",
+            "pl": "W systemie Windows alarmy mogą działać po zamknięciu Local Charts. Włącz tę opcję w sekcji Alarmy. Komputer musi pozostać połączony ze źródłem danych i nie może przejść w stan uśpienia.",
+            "ru": "В Windows оповещения могут работать и после закрытия Local Charts. Включите эту опцию в разделе «Оповещения». Компьютер должен оставаться подключённым к источнику данных и не переходить в спящий режим.",
+            "zh": "在 Windows 上，关闭 Local Charts 后仍可继续运行提醒。请在“提醒”中启用此选项，确保电脑不进入睡眠状态并保持与数据源的连接。",
+            "zh-Hant": "在 Windows 上，關閉 Local Charts 後仍可繼續執行提醒。請在「提醒」中啟用此選項，確保電腦不進入睡眠狀態並保持與資料來源的連線。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 7,
+          "text": {
+            "en": "On Windows, updating Local Charts now waits for the app to finish closing before replacing its files and relaunching it.",
+            "de": "Unter Windows wartet das Update von Local Charts jetzt, bis die App vollständig geschlossen ist, bevor Dateien ersetzt werden und die App neu startet.",
+            "es": "En Windows, al actualizar Local Charts ahora se espera a que la aplicación termine de cerrarse antes de reemplazar sus archivos y volver a abrirla.",
+            "hi": "Windows पर Local Charts को अपडेट करते समय अब फ़ाइलें बदलने और ऐप को दोबारा खोलने से पहले उसके पूरी तरह बंद होने की प्रतीक्षा की जाती है।",
+            "pl": "W systemie Windows aktualizacja Local Charts czeka teraz na pełne zamknięcie aplikacji przed zastąpieniem plików i ponownym jej uruchomieniem.",
+            "ru": "В Windows обновление Local Charts теперь ждёт полного закрытия приложения перед заменой файлов и повторным запуском.",
+            "zh": "在 Windows 上更新 Local Charts 时，现在会等待应用完全关闭后再替换文件并重新启动。",
+            "zh-Hant": "在 Windows 上更新 Local Charts 時，現在會等待應用程式完全關閉後再替換檔案並重新啟動。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "The 1D portfolio chart now falls back to daily history instead of leaving out non-USD holdings from a USD portfolio.",
+            "de": "Das 1T-Portfolio-Diagramm greift nun auf die Tageshistorie zurück, statt nicht in USD notierte Positionen in einem USD-Portfolio auszulassen.",
+            "es": "El gráfico de cartera de 1D ahora usa el historial diario en lugar de omitir posiciones que no cotizan en USD en una cartera en USD.",
+            "hi": "1D पोर्टफ़ोलियो चार्ट अब USD पोर्टफ़ोलियो में गैर-USD होल्डिंग को छोड़ने के बजाय दैनिक इतिहास पर लौट आता है।",
+            "pl": "Wykres portfela 1D przełącza się teraz na historię dzienną zamiast pomijać pozycje nienotowane w USD w portfelu USD.",
+            "ru": "График портфеля за 1Д теперь переключается на дневную историю вместо того, чтобы исключать активы не в USD из портфеля в USD.",
+            "zh": "1D 投资组合图表现在会改用每日历史记录，而不再从美元投资组合中遗漏非美元计价的持仓。",
+            "zh-Hant": "1D 投資組合圖表現在會改用每日歷史記錄，而不再從美元投資組合中遺漏非美元計價的持倉。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 6,
+          "text": {
+            "en": "Preview saved layouts before opening them. See the symbols, timeframes and chart arrangement, then open, rename, copy or delete a layout.",
+            "de": "Sieh dir gespeicherte Layouts vor dem Öffnen an. Die Vorschau zeigt Symbole, Zeiteinheiten und die Anordnung der Charts. Du kannst das Layout öffnen, umbenennen, kopieren oder löschen.",
+            "es": "Consulta los símbolos, los marcos temporales y la disposición de los gráficos en la vista previa de los diseños guardados. Desde ahí puedes abrir, renombrar, copiar o eliminar un diseño.",
+            "hi": "सहेजे गए लेआउट खोलने से पहले उनका प्रीव्यू देखें। सिंबल, टाइमफ़्रेम और चार्ट की व्यवस्था देखकर लेआउट खोलें, उसका नाम बदलें, कॉपी बनाएँ या उसे हटाएँ।",
+            "pl": "W podglądzie zapisanych układów zobaczysz symbole, interwały i rozmieszczenie wykresów. Możesz otworzyć układ, zmienić jego nazwę, utworzyć kopię lub go usunąć.",
+            "ru": "В предварительном просмотре сохранённых макетов видны символы, таймфреймы и расположение графиков. Отсюда можно открыть, переименовать, скопировать или удалить макет.",
+            "zh": "打开已保存的布局前，可以先预览标的、周期和图表排列，再打开、重命名、复制或删除布局。",
+            "zh-Hant": "開啟已儲存的版面配置前，可以先預覽標的、週期和圖表排列，再開啟、重新命名、複製或刪除版面配置。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Paper trading slippage no longer fills limit or stop-limit orders worse than their limit price, and sell fills stay above zero.",
+            "de": "Slippage im Paper-Trading führt Limit- und Stop-Limit-Orders nicht mehr schlechter als ihr Limitpreis aus, und Verkaufsausführungen bleiben über null.",
+            "es": "El deslizamiento en paper trading ya no ejecuta órdenes límite o stop-límite peor que su precio límite, y las ventas se mantienen por encima de cero.",
+            "hi": "पेपर ट्रेडिंग स्लिपेज अब लिमिट या स्टॉप-लिमिट ऑर्डर को उनकी लिमिट कीमत से खराब कीमत पर नहीं भरता, और सेल फिल शून्य से ऊपर रहते हैं।",
+            "pl": "Poślizg w paper tradingu nie realizuje już zleceń z limitem ani stop-limit gorzej niż po cenie limitu, a realizacje sprzedaży pozostają powyżej zera.",
+            "ru": "Проскальзывание в бумажной торговле больше не исполняет лимитные и стоп-лимитные заявки хуже цены лимита, а цены исполнения продаж остаются выше нуля.",
+            "zh": "模拟交易滑点不再以差于限价的价格成交限价单或止损限价单，卖出成交价也始终大于零。",
+            "zh-Hant": "模擬交易滑點不再以差於限價的價格成交限價單或停損限價單，賣出成交價也始終大於零。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Very wide JSON custom data files are now capped at 256 columns during preview so they cannot exhaust memory.",
+            "de": "Sehr breite JSON-Datenquellen werden in der Vorschau jetzt auf 256 Spalten begrenzt, damit sie nicht den Speicher erschöpfen.",
+            "es": "Los archivos JSON personalizados muy anchos ahora se limitan a 256 columnas en la vista previa para evitar agotar la memoria.",
+            "hi": "बहुत चौड़ी JSON कस्टम डेटा फ़ाइलों को पूर्वावलोकन के दौरान अब 256 कॉलम तक सीमित किया जाता है ताकि मेमोरी खत्म न हो।",
+            "pl": "Bardzo szerokie pliki JSON z własnymi danymi są teraz podczas podglądu ograniczane do 256 kolumn, aby nie wyczerpały pamięci.",
+            "ru": "Очень широкие пользовательские JSON-файлы при предпросмотре теперь ограничиваются 256 столбцами, чтобы не исчерпать память.",
+            "zh": "非常宽的 JSON 自定义数据文件在预览时现在限制为 256 列，以防耗尽内存。",
+            "zh-Hant": "非常寬的 JSON 自訂資料檔案在預覽時現在限制為 256 欄，以防耗盡記憶體。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Escape now acts only on the top dialog. While you’re typing, the first press leaves the field and keeps your changes.",
+            "de": "Esc wirkt jetzt nur auf den obersten Dialog. Beim Tippen verlässt du mit dem ersten Tastendruck das Feld und behältst deine Eingaben.",
+            "es": "Esc ahora solo actúa en el diálogo que está al frente. Si estás escribiendo, al pulsarla por primera vez sales del campo sin perder los cambios.",
+            "hi": "अब Esc सिर्फ़ सबसे ऊपर खुले डायलॉग पर काम करता है। टाइप करते समय पहली बार Esc दबाने पर आप फ़ील्ड से बाहर आते हैं और लिखी गई जानकारी बनी रहती है।",
+            "pl": "Esc działa teraz tylko na wierzchnie okno dialogowe. Podczas pisania pierwsze naciśnięcie przenosi poza pole bez utraty zmian.",
+            "ru": "Esc теперь действует только на верхнее диалоговое окно. При вводе первое нажатие выводит курсор из поля, сохраняя изменения.",
+            "zh": "Esc 现在只对最上层的对话框生效。输入时第一次按 Esc 会退出输入框，并保留已输入的内容。",
+            "zh-Hant": "Esc 現在只對最上層的對話框生效。輸入時第一次按 Esc 會離開輸入欄位，並保留已輸入的內容。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 6,
+          "text": {
+            "en": "Uninstalling Local Charts on Windows with local data removal also deletes legacy saved sign-ins when no DegenView profile is present, and migration leaves them untouched if one still exists.",
+            "de": "Wenn Sie Local Charts unter Windows mit lokalen Daten deinstallieren, werden ältere gespeicherte Zugangsdaten ebenfalls gelöscht, sofern kein DegenView-Profil vorhanden ist; bei vorhandenem Profil bleiben sie auch bei der Migration unangetastet.",
+            "es": "Al desinstalar Local Charts en Windows junto con los datos locales, también se eliminan los inicios de sesión antiguos guardados si no hay un perfil de DegenView, y la migración los conserva intactos si aún existe uno.",
+            "hi": "स्थानीय डेटा हटाते हुए Windows पर Local Charts अनइंस्टॉल करने पर यदि कोई DegenView प्रोफ़ाइल मौजूद न हो तो पुराने सहेजे गए लॉगिन भी हट जाते हैं, और यदि प्रोफ़ाइल मौजूद हो तो माइग्रेशन उन्हें सुरक्षित छोड़ देता है।",
+            "pl": "Odinstalowanie Local Charts w systemie Windows wraz z usunięciem danych lokalnych usuwa także starsze zapisane dane logowania, gdy nie ma profilu DegenView, a migracja pozostawia je nietknięte, jeśli profil nadal istnieje.",
+            "ru": "При удалении Local Charts в Windows вместе с локальными данными также удаляются старые сохранённые учётные данные, если профиль DegenView отсутствует; если он есть, миграция и удаление оставляют их нетронутыми.",
+            "zh": "在 Windows 上卸载 Local Charts 并移除本地数据时，仅在不存在 DegenView 配置目录的情况下才会删除旧版保存的登录凭据，若该目录仍存在，迁移也会保留旧凭据。",
+            "zh-Hant": "在 Windows 上解除安裝 Local Charts 並移除本機資料時，僅在不存在 DegenView 設定目錄的情況下才會刪除舊版儲存的登入憑證，若該目錄仍存在，遷移也會保留舊憑證。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Open Alerts beside your chart to filter alerts by status, edit a rule or see when it last fired.",
+            "de": "Öffne die Alarme neben dem Chart, um sie nach Status zu filtern, eine Regel zu bearbeiten oder zu sehen, wann ein Alarm zuletzt ausgelöst wurde.",
+            "es": "Abre Alertas junto al gráfico para filtrar las alertas por estado, editar una regla o ver cuándo se activó por última vez.",
+            "hi": "चार्ट के बगल में अलर्ट पैनल खोलकर स्थिति के अनुसार अलर्ट फ़िल्टर करें, नियम बदलें या देखें कि अलर्ट आखिरी बार कब आया था।",
+            "pl": "Otwórz panel Alarmy obok wykresu, aby filtrować alarmy według stanu, edytować reguły i sprawdzać, kiedy ostatnio uruchomił się alarm.",
+            "ru": "Откройте «Оповещения» рядом с графиком, чтобы отфильтровать оповещения по статусу, изменить правило или узнать, когда оно сработало в последний раз.",
+            "zh": "在图表旁打开“提醒”面板，可按状态筛选提醒、编辑规则或查看上次触发的时间。",
+            "zh-Hant": "在圖表旁開啟「提醒」面板，即可依狀態篩選提醒、編輯規則或查看上次觸發的時間。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "On Android, scan a watchlist to find symbols that match your price and percentage change filters.",
+            "de": "Auf Android kannst du eine Watchlist nach Symbolen durchsuchen, die zu deinen Filtern für Kurs und prozentuale Änderung passen.",
+            "es": "En Android puedes buscar en una lista de seguimiento los símbolos que cumplen tus filtros de precio y variación porcentual.",
+            "hi": "Android पर वॉचलिस्ट स्कैन करके ऐसे सिंबल खोजें जो भाव और प्रतिशत बदलाव के आपके फ़िल्टर से मेल खाते हैं।",
+            "pl": "Na Androidzie możesz przeszukać listę obserwowanych, aby znaleźć symbole spełniające kryteria ceny i zmiany procentowej.",
+            "ru": "На Android можно найти в списке наблюдения инструменты, которые соответствуют фильтрам по цене и изменению в процентах.",
+            "zh": "在 Android 上，你可以按价格和涨跌幅筛选自选列表中的代码。",
+            "zh-Hant": "在 Android 上，你可以依價格和漲跌幅篩選自選清單中的代號。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Live market flow panels now refresh the window they are open in and restart with a fresh liquidation feed after stopping.",
+            "de": "Live-Marktfluss-Panels aktualisieren jetzt das Fenster, in dem sie geöffnet sind, und starten nach dem Stoppen mit einem frischen Liquidations-Feed neu.",
+            "es": "Los paneles de flujo de mercado en vivo ahora actualizan la ventana en la que están abiertos y se reinician con un feed de liquidaciones nuevo tras detenerse.",
+            "hi": "लाइव मार्केट फ्लो पैनल अब उसी विंडो को रिफ्रेश करते हैं जिसमें वे खुले हैं और रुकने के बाद नए लिक्विडेशन फीड के साथ फिर से शुरू होते हैं।",
+            "pl": "Panele przepływu rynku na żywo odświeżają teraz okno, w którym są otwarte, i po zatrzymaniu uruchamiają się ponownie ze świeżym strumieniem likwidacji.",
+            "ru": "Панели рыночного потока в реальном времени теперь обновляют именно то окно, в котором они открыты, и после остановки перезапускаются со свежим потоком ликвидаций.",
+            "zh": "实时市场流面板现在会刷新其所在的窗口，并在停止后使用全新的强平数据流重新启动。",
+            "zh-Hant": "即時市場流面板現在會重新整理其所在的視窗，並在停止後使用全新的強平資料流重新啟動。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "A key you type in Settings or the Setup Assistant is now saved even if you go to another page or close the window right away.",
+            "de": "Ein Schlüssel, den du in den Einstellungen oder im Einrichtungsassistenten eingibst, wird jetzt auch gespeichert, wenn du sofort die Seite wechselst oder das Fenster schließt.",
+            "es": "La clave que escribes en Ajustes o en el asistente de configuración ahora se guarda aunque cambies de página o cierres la ventana enseguida.",
+            "hi": "सेटिंग या सेटअप सहायक में लिखी गई कुंजी अब तुरंत दूसरे पेज पर जाने या विंडो बंद करने पर भी सेव होती है।",
+            "pl": "Klucz wpisany w Ustawieniach lub w Asystencie konfiguracji zapisuje się teraz także wtedy, gdy od razu przejdziesz na inną stronę lub zamkniesz okno.",
+            "ru": "Ключ, введённый в настройках или в ассистенте настройки, теперь сохраняется, даже если сразу перейти на другую страницу или закрыть окно.",
+            "zh": "在设置或设置助手中输入的密钥，现在即使你立即切换页面或关闭窗口也会保存。",
+            "zh-Hant": "在設定或設定輔助程式中輸入的金鑰，現在即使你立即切換頁面或關閉視窗也會儲存。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Compared markets now format their prices, tags, and settings summaries using their own decimals and units instead of the main chart's.",
+            "de": "Verglichene Märkte formatieren Preise, Tags und Einstellungszusammenfassungen jetzt mit ihren eigenen Dezimalstellen und Einheiten statt mit denen des Hauptcharts.",
+            "es": "Los mercados comparados ahora muestran sus precios, etiquetas y resúmenes con sus propios decimales y unidades en lugar de los del gráfico principal.",
+            "hi": "तुलना किए गए बाज़ार अब मुख्य चार्ट के बजाय अपने स्वयं के दशमलव और इकाइयों में अपनी कीमतें, टैग और सेटिंग सारांश दिखाते हैं।",
+            "pl": "Porównywane rynki formatują teraz swoje ceny, etykiety i podsumowania ustawień według własnych miejsc po przecinku i jednostek zamiast głównego wykresu.",
+            "ru": "Сравниваемые рынки теперь отображают цены, метки и сводки настроек со своими знаками после запятой и единицами вместо настроек основного графика.",
+            "zh": "叠加对比市场现在会使用各自的小数位数和单位来格式化价格、标签和设置摘要，而不是沿用主图表的格式。",
+            "zh-Hant": "疊加對比市場現在會使用各自的小數位數和單位來格式化價格、標籤和設定摘要，而不是沿用主圖表的格式。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Live updates from perpetual futures streams now clear the perpetual market's own error and retry wait instead of the spot market's.",
+            "de": "Live-Updates aus Perpetual-Futures-Streams beheben jetzt den Fehler und die Wartezeit des Perpetual-Marktes selbst statt des Spot-Marktes.",
+            "es": "Las actualizaciones en vivo de futuros perpetuos ahora borran el error y la espera del propio mercado perpetuo en lugar del mercado spot.",
+            "hi": "परपेचुअल फ्यूचर्स स्ट्रीम के लाइव अपडेट अब स्पॉट बाज़ार के बजाय परपेचुअल बाज़ार की अपनी त्रुटि और प्रतीक्षा को साफ़ करते हैं।",
+            "pl": "Aktualizacje na żywo ze strumieni kontraktów perpetual usuwają teraz błąd i czas oczekiwania samego rynku perpetual zamiast rynku spot.",
+            "ru": "Обновления в реальном времени из потоков бессрочных фьючерсов теперь сбрасывают ошибку и задержку именно бессрочного рынка, а не спотового.",
+            "zh": "永续合约数据流的实时更新现在会清除永续市场自身的错误和重试等待，而不是清除现货市场的。",
+            "zh-Hant": "永續合約資料流的即時更新現在會清除永續市場本身的錯誤與重試等待，而不是清除現貨市場的。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Reloading charts also recalculates the indicators in the current tab, even when prices have stayed the same.",
+            "de": "Beim Neuladen der Charts werden auch die Indikatoren im aktuellen Tab neu berechnet, selbst wenn die Kurse unverändert sind.",
+            "es": "Al recargar los gráficos también se vuelven a calcular los indicadores de la pestaña actual, aunque los precios no hayan cambiado.",
+            "hi": "चार्ट फिर से लोड करने पर मौजूदा टैब के इंडिकेटर की भी दोबारा गणना होती है, भले ही भाव न बदले हों।",
+            "pl": "Ponowne wczytanie wykresów przelicza też wskaźniki na bieżącej karcie, nawet jeśli ceny się nie zmieniły.",
+            "ru": "При обновлении графиков пересчитываются и индикаторы на текущей вкладке, даже если цены не изменились.",
+            "zh": "重新加载图表时，即使价格没有变化，也会重新计算当前标签页中的指标。",
+            "zh-Hant": "重新載入圖表時，即使價格沒有變化，也會重新計算目前分頁中的指標。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Session statistics now use the right trading sessions and dates for Schwab, Massive, Tiingo, VCI, MOEX, and daily futures and forex charts.",
+            "de": "Die Sitzungsstatistiken verwenden jetzt die richtigen Handelszeiten und Daten für Schwab, Massive, Tiingo, VCI, MOEX sowie für tägliche Futures- und Forex-Charts.",
+            "es": "Las estadísticas de sesión ahora usan las sesiones y fechas de negociación correctas para Schwab, Massive, Tiingo, VCI, MOEX y gráficos diarios de futuros y divisas.",
+            "hi": "सत्र आँकड़े अब Schwab, Massive, Tiingo, VCI, MOEX और दैनिक फ़्यूचर्स व फ़ॉरेक्स चार्ट के लिए सही ट्रेडिंग सत्र और तारीखों का उपयोग करते हैं।",
+            "pl": "Statystyki sesji używają teraz właściwych sesji i dat handlu dla Schwab, Massive, Tiingo, VCI, MOEX oraz dziennych wykresów futures i forex.",
+            "ru": "Статистика сессий теперь использует правильные торговые сессии и даты для Schwab, Massive, Tiingo, VCI, MOEX и дневных графиков фьючерсов и форекса.",
+            "zh": "交易时段统计现在会为 Schwab、Massive、Tiingo、VCI、MOEX 以及日线期货和外汇图表使用正确的交易时段和日期。",
+            "zh-Hant": "交易時段統計現在會為 Schwab、Massive、Tiingo、VCI、MOEX 以及日線期貨和外匯圖表使用正確的交易時段與日期。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Search Settings with everyday words, a provider name or a keyboard shortcut. On smaller windows, open the page list beside the search field.",
+            "de": "Durchsuche die Einstellungen mit alltäglichen Begriffen, dem Namen eines Anbieters oder einem Tastenkürzel. In kleinen Fenstern öffnest du die Seitenliste neben dem Suchfeld.",
+            "es": "Busca en Ajustes con palabras cotidianas, el nombre de un proveedor o un atajo de teclado. En ventanas pequeñas, abre la lista de páginas junto al campo de búsqueda.",
+            "hi": "सेटिंग में आम बोलचाल के शब्दों, प्रदाता के नाम या कीबोर्ड शॉर्टकट से खोजें। छोटी विंडो में खोज फ़ील्ड के पास से पेजों की सूची खोलें।",
+            "pl": "Wyszukuj w ustawieniach za pomocą potocznych słów, nazwy dostawcy lub skrótu klawiszowego. W małym oknie otwórz listę stron obok pola wyszukiwania.",
+            "ru": "Ищите настройки по обычным словам, названию поставщика или сочетанию клавиш. В небольшом окне список страниц открывается рядом с полем поиска.",
+            "zh": "在设置中输入日常用语、提供商名称或快捷键即可搜索。窗口较小时，可在搜索框旁打开页面列表。",
+            "zh-Hant": "在設定中輸入日常用語、供應商名稱或快速鍵即可搜尋。視窗較小時，可在搜尋欄旁開啟頁面清單。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Twelve Data now retries reading your plan limit after a temporary error and refreshes it immediately when you change your API key, so paid keys are no longer stuck at the free request rate.",
+            "de": "Twelve Data versucht nach einem vorübergehenden Fehler erneut, das Planlimit auszulesen, und aktualisiert es sofort bei einem Wechsel des API-Schlüssels, sodass bezahlte Schlüssel nicht mehr auf dem kostenlosen Limit hängen bleiben.",
+            "es": "Twelve Data ahora vuelve a consultar el límite de tu plan tras un error temporal y lo actualiza de inmediato al cambiar tu clave API, para que las claves de pago no queden limitadas a la tasa gratuita.",
+            "hi": "Twelve Data अब अस्थायी त्रुटि के बाद आपकी प्लान सीमा को फिर से पढ़ने का प्रयास करता है और API कुंजी बदलने पर इसे तुरंत रीफ़्रेश करता है, ताकि सशुल्क कुंजियाँ मुफ़्त अनुरोध दर पर अटकी न रहें।",
+            "pl": "Twelve Data ponawia teraz odczyt limitu planu po tymczasowym błędzie i odświeża go od razu po zmianie klucza API, dzięki czemu płatne klucze nie zostają ograniczone do darmowego limitu.",
+            "ru": "Twelve Data теперь повторно считывает лимит тарифа после временной ошибки и сразу обновляет его при смене API-ключа, чтобы платные ключи не оставались на бесплатном лимите.",
+            "zh": "Twelve Data 现在会在临时错误后重试读取套餐限额，并在更换 API 密钥时立即刷新，使付费密钥不再停留在免费请求速率。",
+            "zh-Hant": "Twelve Data 現在會在暫時錯誤後重試讀取方案限額，並在更換 API 金鑰時立即重新整理，讓付費金鑰不再停留在免費請求速率。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "Downloaded Windows installers and stale partial downloads are now counted in cache storage, cleaned up on launch, and removed by Clear Cache when no update is active.",
+            "de": "Heruntergeladene Windows-Installationsprogramme und veraltete unvollständige Downloads werden jetzt im Cache-Speicher gezählt, beim Start aufgeräumt und über „Cache leeren“ entfernt, wenn kein Update aktiv ist.",
+            "es": "Los instaladores de Windows descargados y las descargas parciales antiguas ahora se contabilizan en la caché, se limpian al iniciar y se eliminan con Borrar caché cuando no hay una actualización activa.",
+            "hi": "डाउनलोड किए गए Windows इंस्टॉलर और पुराने अधूरे डाउनलोड अब कैश स्टोरेज में गिने जाते हैं, शुरू होने पर साफ़ किए जाते हैं, और कोई अपडेट सक्रिय न होने पर कैश साफ़ करें से हटा दिए जाते हैं।",
+            "pl": "Pobrane instalatory Windows i nieaktualne częściowe pliki pobierania są teraz wliczane do pamięci podręcznej, czyszczone przy uruchomieniu i usuwane przez Wyczyść pamięć podręczną, gdy nie trwa aktualizacja.",
+            "ru": "Загруженные установщики Windows и устаревшие неполные загрузки теперь учитываются в объёме кэша, очищаются при запуске и удаляются кнопкой «Очистить кэш», если обновление не активно.",
+            "zh": "已下载的 Windows 安装包和过期的未完成下载现在会计入缓存空间、在启动时清理，并在没有活跃更新时随“清除缓存”一并删除。",
+            "zh-Hant": "已下載的 Windows 安裝程式與過期的未完成下載現在會計入快取空間、於啟動時清理，並在沒有進行中的更新時隨「清除快取」一併刪除。"
+          }
+        },
+        {
+          "kind": "new",
+          "rank": 5,
+          "text": {
+            "en": "Split a watchlist or your portfolio's positions into pages and choose how many rows to show. Sorting and search cover the whole list.",
+            "de": "Du kannst eine Watchlist oder deine Portfoliopositionen in Seiten aufteilen und die Anzahl der Zeilen pro Seite wählen. Sortierung und Suche gelten für die gesamte Liste.",
+            "es": "Divide una lista de seguimiento o las posiciones de tu cartera en páginas y elige cuántas filas mostrar. La ordenación y la búsqueda abarcan toda la lista.",
+            "hi": "वॉचलिस्ट या अपने पोर्टफ़ोलियो की पोज़िशन को पेजों में बाँटें और चुनें कि हर पेज पर कितनी पंक्तियाँ दिखानी हैं। क्रम बदलने और खोजने पर पूरी सूची शामिल होती है।",
+            "pl": "Podziel listę obserwowanych lub pozycje portfela na strony i wybierz liczbę wierszy na stronie. Sortowanie i wyszukiwanie obejmują całą listę.",
+            "ru": "Разделите список наблюдения или позиции портфеля на страницы и выберите число строк на странице. Поиск и сортировка работают по всему списку.",
+            "zh": "可以将自选列表或投资组合持仓分页，并选择每页显示的行数。排序和搜索涵盖整个列表。",
+            "zh-Hant": "可將自選清單或投資組合持倉分頁，並選擇每頁顯示的列數。排序和搜尋涵蓋整份清單。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 5,
+          "text": {
+            "en": "On daily, weekly and monthly charts, dates and drawings beyond the last candle now follow the market’s local calendar.",
+            "de": "Auf Tages-, Wochen- und Monatscharts richten sich Datumsangaben und Zeichnungen rechts der letzten Kerze jetzt nach dem lokalen Kalender des Marktes.",
+            "es": "En los gráficos diarios, semanales y mensuales, las fechas y los dibujos más allá de la última vela ahora siguen el calendario local del mercado.",
+            "hi": "दैनिक, साप्ताहिक और मासिक चार्ट पर आखिरी कैंडल के बाद की तारीखें और ड्रॉइंग अब बाज़ार के स्थानीय कैलेंडर के अनुसार दिखती हैं।",
+            "pl": "Na wykresach dziennych, tygodniowych i miesięcznych daty i rysunki za ostatnią świecą są teraz zgodne z lokalnym kalendarzem rynku.",
+            "ru": "На дневных, недельных и месячных графиках даты и рисунки правее последней свечи теперь учитывают местный календарь рынка.",
+            "zh": "在日线、周线和月线图上，最后一根 K 线之后的日期和绘图现在遵循市场当地的日历。",
+            "zh-Hant": "在日線、週線和月線圖上，最後一根 K 線之後的日期和繪圖現在依照市場當地的日曆顯示。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "CoinMarketCap CSV imports keep separate trades that share the same second and reject negative prices, totals, or invalid fees.",
+            "de": "CoinMarketCap-CSV-Importe behalten getrennte Trades in derselben Sekunde und lehnen negative Preise, Gesamtbeträge oder ungültige Gebühren ab.",
+            "es": "Las importaciones CSV de CoinMarketCap conservan operaciones distintas en el mismo segundo y rechazan precios, totales o comisiones no válidos.",
+            "hi": "CoinMarketCap CSV इम्पोर्ट एक ही सेकंड में होने वाले अलग-अलग ट्रेडों को रखते हैं और ऋणात्मक कीमत, कुल राशि या अमान्य शुल्क को अस्वीकार करते हैं।",
+            "pl": "Import CSV z CoinMarketCap zachowuje osobne transakcje z tej samej sekundy i odrzuca ujemne ceny, kwoty lub nieprawidłowe prowizje.",
+            "ru": "Импорт CSV из CoinMarketCap сохраняет отдельные сделки в одну и ту же секунду и отклоняет отрицательные цены, суммы или неверные комиссии.",
+            "zh": "CoinMarketCap CSV 导入会保留同一秒内的不同交易，并拒绝负价格、负总额或无效手续费。",
+            "zh-Hant": "CoinMarketCap CSV 匯入會保留同一秒內的不同交易，並拒絕負價格、負總額或無效手續費。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Resizing a Rectangle, Ellipse or Ruler on an inverted price scale now moves the edge or corner you grabbed instead of the opposite one.",
+            "de": "Beim Ändern der Größe eines Rechtecks, einer Ellipse oder eines Lineals auf einer invertierten Preisskala bewegt sich jetzt die gegriffene Kante oder Ecke statt der gegenüberliegenden.",
+            "es": "Al cambiar el tamaño de un rectángulo, una elipse o una regla en una escala de precios invertida, ahora se mueve el borde o la esquina que agarraste en lugar del opuesto.",
+            "hi": "उलटे मूल्य स्केल पर आयत, दीर्घवृत्त या रूलर का आकार बदलने पर अब विपरीत किनारे के बजाय वही किनारा या कोना हिलता है जिसे आपने पकड़ा है।",
+            "pl": "Zmiana rozmiaru prostokąta, elipsy lub linijki na odwróconej skali cen przesuwa teraz chwyconą krawędź lub róg zamiast przeciwległego.",
+            "ru": "Изменение размера прямоугольника, эллипса или линейки на инвертированной шкале цен теперь перемещает выбранный край или угол, а не противоположный.",
+            "zh": "在反转价格刻度上调整矩形、椭圆或标尺的大小时，现在会移动你抓取的边缘或角，而不是相反的一侧。",
+            "zh-Hant": "在反轉價格刻度上調整矩形、橢圓或尺規的大小時，現在會移動你抓取的邊緣或角，而不是相反的一側。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Paper order previews now include the estimated commission in the displayed order total.",
+            "de": "Paper-Order-Vorschauen beziehen jetzt die geschätzte Provision in den angezeigten Gesamtbetrag ein.",
+            "es": "Las vistas previas de órdenes en paper trading ahora incluyen la comisión estimada en el total mostrado.",
+            "hi": "पेपर ऑर्डर प्रीव्यू अब दिखाए गए कुल योग में अनुमानित कमीशन शामिल करते हैं।",
+            "pl": "Podgląd zlecenia w paper tradingu uwzględnia teraz szacowaną prowizję w wyświetlanej sumie.",
+            "ru": "Предпросмотр бумажных заявок теперь включает расчётную комиссию в отображаемую сумму.",
+            "zh": "模拟订单预览现在会在显示的订单总额中包含预计手续费。",
+            "zh-Hant": "模擬訂單預覽現在會在顯示的訂單總額中包含預計手續費。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Viewing daily CSV history in the Screener no longer clears extended hours on saved screens or Undo and Redo steps.",
+            "de": "Das Anzeigen täglicher CSV-Verläufe im Screener setzt erweiterte Handelszeiten in gespeicherten Screens oder beim Rückgängigmachen und Wiederholen nicht mehr zurück.",
+            "es": "Ver el historial CSV diario en el Screener ya no desactiva el horario extendido en pantallas guardadas ni en los pasos de deshacer y rehacer.",
+            "hi": "स्क्रीनर में दैनिक CSV इतिहास देखने पर सहेजी गई स्क्रीन या अनडू और रीडू चरणों में एक्सटेंडेड आवर्स अब साफ नहीं होते।",
+            "pl": "Przeglądanie dziennej historii CSV w Skanerze nie wyłącza już handlu pozasesyjnego na zapisanych ekranach ani w krokach cofania i ponawiania.",
+            "ru": "Просмотр дневной истории CSV в скринере больше не сбрасывает расширенные часы на сохранённых экранах и в шагах отмены и повтора.",
+            "zh": "在筛选器中查看日线 CSV 历史数据时，不再清除已保存筛选视图或撤销、重做步骤中的盘前盘后设置。",
+            "zh-Hant": "在篩選器中檢視日線 CSV 歷史資料時，不再清除已儲存篩選檢視或復原、重做步驟中的盤前盤後設定。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 4,
+          "text": {
+            "en": "Linked charts for markets with local time zones or Sunday-start weeks now align crosshairs and date ranges on the market's own days and weeks.",
+            "de": "Verknüpfte Charts für Märkte mit lokaler Zeitzone oder Wochenbeginn am Sonntag richten Fadenkreuz und Datumsbereiche jetzt an den eigenen Tagen und Wochen des Marktes aus.",
+            "es": "Los gráficos vinculados de mercados con zonas horarias locales o semanas que empiezan en domingo ahora alinean el cursor y los rangos de fechas con sus propios días y semanas.",
+            "hi": "स्थानीय समय क्षेत्र या रविवार से शुरू होने वाले सप्ताह वाले बाज़ारों के लिंक्ड चार्ट अब क्रॉसहेयर और तिथि श्रेणियाँ बाज़ार के अपने दिनों और सप्ताहों पर संरेखित करते हैं।",
+            "pl": "Połączone wykresy rynków z lokalnymi strefami czasowymi lub tygodniami zaczynającymi się w niedzielę wyrównują teraz celownik i zakresy dat do własnych dni i tygodni rynku.",
+            "ru": "Связанные графики рынков с местными часовыми поясами или неделями, начинающимися в воскресенье, теперь выравнивают перекрестие и диапазоны дат по собственным дням и неделям рынка.",
+            "zh": "使用本地时区或以周日作为每周开始的市场，其联动图表现在会按市场自身的日期和周来对齐十字线与日期范围。",
+            "zh-Hant": "使用本地時區或以週日作為每週開始的市場，其連動圖表現在會按市場自身的日期和週來對齊十字線與日期範圍。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "rank": 3,
+          "text": {
+            "en": "MCP portfolio reports now show profit and loss on closed positions separately for each currency. For open positions, costs and realized profit are shown only when the transaction currency is clear.",
+            "de": "MCP-Portfolioberichte zeigen Gewinne und Verluste aus geschlossenen Positionen jetzt für jede Währung getrennt an. Bei offenen Positionen werden Kosten und realisierte Gewinne nur angezeigt, wenn die Transaktionswährung eindeutig ist.",
+            "es": "Los informes de cartera de MCP ahora muestran las ganancias y pérdidas de las posiciones cerradas por separado para cada divisa. En las posiciones abiertas, los costes y las ganancias realizadas solo se muestran si la divisa de las transacciones está clara.",
+            "hi": "MCP पोर्टफ़ोलियो रिपोर्ट में अब बंद पोज़िशन का लाभ और हानि हर मुद्रा के लिए अलग-अलग दिखते हैं। खुली पोज़िशन की लागत और वसूल किया गया लाभ तभी दिखते हैं जब लेनदेन की मुद्रा स्पष्ट हो।",
+            "pl": "Raporty portfela w MCP pokazują teraz zyski i straty z zamkniętych pozycji osobno dla każdej waluty. W przypadku otwartych pozycji koszty i zrealizowany zysk są widoczne tylko wtedy, gdy można jednoznacznie ustalić walutę transakcji.",
+            "ru": "В отчётах MCP о портфеле прибыль и убытки по закрытым позициям теперь показаны отдельно для каждой валюты. Для открытых позиций затраты и реализованная прибыль отображаются только при однозначно определённой валюте сделок.",
+            "zh": "MCP 投资组合报告现按币种分别显示已平仓头寸的盈亏。只有交易币种明确时，才会显示未平仓头寸的成本和已实现盈亏。",
+            "zh-Hant": "MCP 投資組合報告現按幣別分別顯示已平倉部位的損益。只有交易幣別明確時，才會顯示未平倉部位的成本和已實現損益。"
+          }
+        }
+      ]
+    },
+    {
       "version": "1.10.8",
       "date": "2026-12-30",
       "changes": [

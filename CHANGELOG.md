@@ -4,6 +4,54 @@ What changed for people who use Local Charts, release by release, newest first. 
 each section from the fragments in `changes/` when it cuts the release, and the app shows the
 sections between your version and the one on offer before it updates.
 
+## 2.0.0 (2026-12-30)
+
+### New
+
+- New pages show your Interactive Brokers positions, orders, trades and balances, also those from IBKR's own apps, read from Trader Workstation or IB Gateway on this computer. They only read and never trade. Flex reports bring back older trades. One click hides every amount and account number, and a switch in Settings turns the pages off.
+- On Android, open Yahoo Finance or Binance spot charts with your PC off. Yahoo prices may be delayed. For read-only Interactive Brokers charts, pair with your PC using the QR code in Settings under Phone. Your PC and Gateway or TWS must stay connected. You can also pair over your own Tailscale network.
+- Device sync lets you share watchlists and saved layouts using your own storage. Review what each device will sync before you merge. Android can update Favorites and preview compatible desktop layouts.
+- Put the watchlist, the screener and your portfolio's performance in the grid beside your charts, stack several in one slot, link slots in groups, and move any of them to a tab or window of its own. Layouts can be saved as templates.
+- Choose what appears in the status bar, from chart ranges and clocks to quotes and portfolio movers. Save different sets for each window or layout.
+- Add an indicator to the whole layout and choose the timeframes it appears on. Settings and style stay in sync across charts. Script alerts stay active even when the indicator is hidden.
+- News brings together headlines from your Interactive Brokers subscriptions and optional Finnhub news. Filter by symbol, watchlist or positions, search your history and read articles in the app.
+- On Windows, you can keep alerts running while Local Charts is closed. Turn this on in Alerts and keep the computer awake and connected to your data source.
+- Preview saved layouts before opening them. See the symbols, timeframes and chart arrangement, then open, rename, copy or delete a layout.
+- Open Alerts beside your chart to filter alerts by status, edit a rule or see when it last fired.
+- On Android, scan a watchlist to find symbols that match your price and percentage change filters.
+- Reloading charts also recalculates the indicators in the current tab, even when prices have stayed the same.
+- Search Settings with everyday words, a provider name or a keyboard shortcut. On smaller windows, open the page list beside the search field.
+- Split a watchlist or your portfolio's positions into pages and choose how many rows to show. Sorting and search cover the whole list.
+
+### Fixed
+
+- Autosave now saves background tabs and finishes saving layouts before a tab, window or the app closes. If saving fails, the tab stays open.
+- When sync keeps both versions of a layout, the copy keeps its own set of drawings shared within that layout. Deleting the original leaves the copy intact.
+- Importing a stream setup file now keeps its backfill request method, headers, body, and pagination options visible and editable in the form for review instead of hiding or dropping them.
+- Custom database queries now refuse unusually large rows and tighten SQLite safety limits instead of slowing down or running out of memory.
+- iCloud Sync now checks your account again when you reconnect or click Sync Now, and pending changes keep syncing after you sign back in.
+- Oversized or damaged Parquet files are now rejected safely instead of exhausting memory.
+- On Windows, updating Local Charts now waits for the app to finish closing before replacing its files and relaunching it.
+- The 1D portfolio chart now falls back to daily history instead of leaving out non-USD holdings from a USD portfolio.
+- Paper trading slippage no longer fills limit or stop-limit orders worse than their limit price, and sell fills stay above zero.
+- Very wide JSON custom data files are now capped at 256 columns during preview so they cannot exhaust memory.
+- Escape now acts only on the top dialog. While you’re typing, the first press leaves the field and keeps your changes.
+- Uninstalling Local Charts on Windows with local data removal also deletes legacy saved sign-ins when no DegenView profile is present, and migration leaves them untouched if one still exists.
+- Live market flow panels now refresh the window they are open in and restart with a fresh liquidation feed after stopping.
+- A key you type in Settings or the Setup Assistant is now saved even if you go to another page or close the window right away.
+- Compared markets now format their prices, tags, and settings summaries using their own decimals and units instead of the main chart's.
+- Live updates from perpetual futures streams now clear the perpetual market's own error and retry wait instead of the spot market's.
+- Session statistics now use the right trading sessions and dates for Schwab, Massive, Tiingo, VCI, MOEX, and daily futures and forex charts.
+- Twelve Data now retries reading your plan limit after a temporary error and refreshes it immediately when you change your API key, so paid keys are no longer stuck at the free request rate.
+- Downloaded Windows installers and stale partial downloads are now counted in cache storage, cleaned up on launch, and removed by Clear Cache when no update is active.
+- On daily, weekly and monthly charts, dates and drawings beyond the last candle now follow the market’s local calendar.
+- CoinMarketCap CSV imports keep separate trades that share the same second and reject negative prices, totals, or invalid fees.
+- Resizing a Rectangle, Ellipse or Ruler on an inverted price scale now moves the edge or corner you grabbed instead of the opposite one.
+- Paper order previews now include the estimated commission in the displayed order total.
+- Viewing daily CSV history in the Screener no longer clears extended hours on saved screens or Undo and Redo steps.
+- Linked charts for markets with local time zones or Sunday-start weeks now align crosshairs and date ranges on the market's own days and weeks.
+- MCP portfolio reports now show profit and loss on closed positions separately for each currency. For open positions, costs and realized profit are shown only when the transaction currency is clear.
+
 ## 1.10.8 (2026-12-30)
 
 ### Fixed
