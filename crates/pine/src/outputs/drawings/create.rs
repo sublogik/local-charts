@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use super::coordinates::{is_time_anchored, point_coordinates, x_value, y_value};
 use super::names::size_of;
 use super::{
-    Arg, CHART_POINT_TYPE, DEFAULT_COLOR, DrawingLimits, OPAQUE_BLACK, allocate, bind,
-    bind_overload, cap, force_overlay, handle, parameters, parse, text, width_or,
+    Arg, CHART_POINT_TYPE, DEFAULT_COLOR, DrawingLimits, MAX_DRAWING_LIMIT, MAX_POLYLINE_LIMIT,
+    OPAQUE_BLACK, allocate, bind, bind_overload, cap, force_overlay, handle, parameters, parse,
+    text, width_or,
 };
 use crate::outputs::{
     BoxOutput, FontFamily, LabelOutput, LabelStyle, LineExtend, LineOutput, LineStyle,
@@ -83,7 +84,7 @@ pub(super) fn new_line(
             force_overlay: force_overlay(&b),
         },
     );
-    cap(&mut state.lines, limits.max_lines);
+    cap(&mut state.lines, limits.max_lines, MAX_DRAWING_LIMIT);
     Ok(RuntimeValue::Ref(RefKind::Line, id))
 }
 
@@ -143,7 +144,7 @@ pub(super) fn new_label(
             force_overlay: force_overlay(&b),
         },
     );
-    cap(&mut state.labels, limits.max_labels);
+    cap(&mut state.labels, limits.max_labels, MAX_DRAWING_LIMIT);
     Ok(RuntimeValue::Ref(RefKind::Label, id))
 }
 
@@ -219,7 +220,7 @@ pub(super) fn new_box(
             force_overlay: force_overlay(&b),
         },
     );
-    cap(&mut state.boxes, limits.max_boxes);
+    cap(&mut state.boxes, limits.max_boxes, MAX_DRAWING_LIMIT);
     Ok(RuntimeValue::Ref(RefKind::Box, id))
 }
 
@@ -250,7 +251,7 @@ pub(super) fn new_linefill(
             color: color_value(b.get("color"), Some(DEFAULT_COLOR)).unwrap_or(0),
         },
     );
-    cap(&mut state.linefills, None);
+    cap(&mut state.linefills, None, MAX_DRAWING_LIMIT);
     Ok(RuntimeValue::Ref(RefKind::Linefill, id))
 }
 
@@ -302,7 +303,11 @@ pub(super) fn new_polyline(
             force_overlay: force_overlay(&b),
         },
     );
-    cap(&mut state.polylines, limits.max_polylines);
+    cap(
+        &mut state.polylines,
+        limits.max_polylines,
+        MAX_POLYLINE_LIMIT,
+    );
     Ok(RuntimeValue::Ref(RefKind::Polyline, id))
 }
 
@@ -366,19 +371,19 @@ pub(super) fn copy_drawing(
         ("line.copy", Some(RuntimeValue::Ref(RefKind::Line, id))) => {
             let fresh = allocate(state);
             let copy = clone_into(&mut state.lines, *id, fresh, |line, id| line.id = id);
-            cap(&mut state.lines, limits.max_lines);
+            cap(&mut state.lines, limits.max_lines, MAX_DRAWING_LIMIT);
             copy.then_some(RuntimeValue::Ref(RefKind::Line, fresh))
         }
         ("label.copy", Some(RuntimeValue::Ref(RefKind::Label, id))) => {
             let fresh = allocate(state);
             let copy = clone_into(&mut state.labels, *id, fresh, |label, id| label.id = id);
-            cap(&mut state.labels, limits.max_labels);
+            cap(&mut state.labels, limits.max_labels, MAX_DRAWING_LIMIT);
             copy.then_some(RuntimeValue::Ref(RefKind::Label, fresh))
         }
         ("box.copy", Some(RuntimeValue::Ref(RefKind::Box, id))) => {
             let fresh = allocate(state);
             let copy = clone_into(&mut state.boxes, *id, fresh, |boxed, id| boxed.id = id);
-            cap(&mut state.boxes, limits.max_boxes);
+            cap(&mut state.boxes, limits.max_boxes, MAX_DRAWING_LIMIT);
             copy.then_some(RuntimeValue::Ref(RefKind::Box, fresh))
         }
         _ => None,

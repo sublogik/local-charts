@@ -201,20 +201,24 @@ pub(super) fn set_table_cell(
         return Ok(RuntimeValue::Void);
     };
     check_in_grid("table.cell", grid, &[column], &[row], range)?;
-    let Some(mut table) = state.tables.get(id).cloned() else {
+    let Some(table) = state.tables.get_mut(id) else {
         return Ok(RuntimeValue::Void);
     };
-    table
-        .cells
-        .retain(|cell| cell.column != column as usize || cell.row != row as usize);
     let mut cell = blank_cell(column as usize, row as usize);
     for property in CELL_PROPERTIES {
         if let Some(value) = b.get(property) {
             set_cell_property(&mut cell, property, value);
         }
     }
-    table.cells.push(cell);
-    state.tables.insert(*id, table);
+    if let Some(existing) = table
+        .cells
+        .iter()
+        .position(|existing| existing.column == column as usize && existing.row == row as usize)
+    {
+        table.cells[existing] = cell;
+    } else {
+        table.cells.push(cell);
+    }
     Ok(RuntimeValue::Void)
 }
 
@@ -335,7 +339,7 @@ pub(super) fn merge_table_cells(
     let Some(RuntimeValue::Ref(RefKind::Table, id)) = b.get("table_id") else {
         return Ok(RuntimeValue::Void);
     };
-    let Some(mut table) = state.tables.get(id).cloned() else {
+    let Some(grid) = state.tables.get(id).map(|t| (t.columns, t.rows)) else {
         return Ok(RuntimeValue::Void);
     };
     let (Some(start_column), Some(start_row)) =
@@ -347,7 +351,7 @@ pub(super) fn merge_table_cells(
     let end_row = end_of(&b, "end_row", start_row);
     check_in_grid(
         "table.merge_cells",
-        (table.columns, table.rows),
+        grid,
         &[start_column, end_column],
         &[start_row, end_row],
         range,
@@ -359,6 +363,9 @@ pub(super) fn merge_table_cells(
             range,
         ));
     }
+    let Some(table) = state.tables.get_mut(id) else {
+        return Ok(RuntimeValue::Void);
+    };
     let mut anchor = table
         .cells
         .iter()
@@ -372,7 +379,6 @@ pub(super) fn merge_table_cells(
             && (start_row..=end_row).contains(&(cell.row as i64)))
     });
     table.cells.push(anchor);
-    state.tables.insert(*id, table);
     Ok(RuntimeValue::Void)
 }
 

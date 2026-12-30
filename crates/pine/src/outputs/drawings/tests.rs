@@ -1069,3 +1069,159 @@ fn setters_and_getters_take_their_arguments_by_name_in_any_order() {
     let copy = run(&mut state, "label.copy", &[named("id", label)]).unwrap();
     assert!(matches!(copy, RuntimeValue::Ref(RefKind::Label, _)));
 }
+
+#[test]
+fn drawing_limits_clamp_to_tradingview_maximums_and_minimum_one() {
+    let limits = DrawingLimits {
+        max_lines: Some(10_000),
+        max_labels: Some(10_000),
+        max_boxes: Some(10_000),
+        max_polylines: Some(10_000),
+    };
+    let mut state = RuntimeState::default();
+    let ctx = RuntimeContext::new(bar(0, 0.0), Default::default());
+    for i in 0..600 {
+        call(
+            "line.new",
+            &[arg(Int(i)), arg(Float(1.0)), arg(Int(i)), arg(Float(2.0))],
+            &mut state,
+            &ctx,
+            &limits,
+            SourceRange::ZERO,
+        )
+        .unwrap();
+        call(
+            "label.new",
+            &[arg(Int(i)), arg(Float(1.0))],
+            &mut state,
+            &ctx,
+            &limits,
+            SourceRange::ZERO,
+        )
+        .unwrap();
+        call(
+            "box.new",
+            &[arg(Int(i)), arg(Float(2.0)), arg(Int(i)), arg(Float(1.0))],
+            &mut state,
+            &ctx,
+            &limits,
+            SourceRange::ZERO,
+        )
+        .unwrap();
+    }
+    assert_eq!(state.lines.len(), 500);
+    assert_eq!(state.labels.len(), 500);
+    assert_eq!(state.boxes.len(), 500);
+
+    let pts = {
+        let id = allocate(&mut state);
+        let p = point(&mut state, 0, 1.0);
+        state
+            .arrays
+            .insert(id, crate::runtime::arrays::Array::Own(vec![p]));
+        RuntimeValue::Ref(RefKind::Array, id)
+    };
+    for _ in 0..150 {
+        call(
+            "polyline.new",
+            &[arg(pts.clone())],
+            &mut state,
+            &ctx,
+            &limits,
+            SourceRange::ZERO,
+        )
+        .unwrap();
+    }
+    assert_eq!(state.polylines.len(), 100);
+
+    let low = DrawingLimits {
+        max_lines: Some(0),
+        max_labels: Some(-5),
+        max_boxes: Some(0),
+        max_polylines: Some(-1),
+    };
+    for _ in 0..3 {
+        call(
+            "line.new",
+            &[arg(Int(0)), arg(Float(1.0)), arg(Int(1)), arg(Float(2.0))],
+            &mut state,
+            &ctx,
+            &low,
+            SourceRange::ZERO,
+        )
+        .unwrap();
+    }
+    assert_eq!(state.lines.len(), 1);
+}
+
+#[test]
+fn table_cell_and_merge_update_in_place_and_rewind_cleanly() {
+    let mut state = RuntimeState::default();
+    let table = run(
+        &mut state,
+        "table.new",
+        &[arg(Str("top_right".into())), arg(Int(4)), arg(Int(2))],
+    )
+    .unwrap();
+    let RuntimeValue::Ref(RefKind::Table, id) = table.clone() else {
+        panic!("{table:?}")
+    };
+    run(
+        &mut state,
+        "table.cell",
+        &[
+            arg(table.clone()),
+            arg(Int(0)),
+            arg(Int(0)),
+            arg(Str("before".into())),
+        ],
+    )
+    .unwrap();
+    state
+        .tables
+        .checkpoint(crate::runtime::rewind::Point::Trial, state.next_reference);
+    run(
+        &mut state,
+        "table.cell",
+        &[
+            arg(table.clone()),
+            arg(Int(0)),
+            arg(Int(0)),
+            arg(Str("after".into())),
+        ],
+    )
+    .unwrap();
+    run(
+        &mut state,
+        "table.cell",
+        &[
+            arg(table.clone()),
+            arg(Int(1)),
+            arg(Int(0)),
+            arg(Str("neighbor".into())),
+        ],
+    )
+    .unwrap();
+    run(
+        &mut state,
+        "table.merge_cells",
+        &[
+            arg(table.clone()),
+            arg(Int(0)),
+            arg(Int(0)),
+            arg(Int(1)),
+            arg(Int(0)),
+        ],
+    )
+    .unwrap();
+    let cells = &state.tables[&id].cells;
+    assert_eq!(cells.len(), 1);
+    assert_eq!(cells[0].text, "after");
+    assert_eq!((cells[0].column_span, cells[0].row_span), (2, 1));
+
+    state.tables.rewind(crate::runtime::rewind::Point::Trial);
+    let restored = &state.tables[&id].cells;
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].text, "before");
+    assert_eq!((restored[0].column_span, restored[0].row_span), (1, 1));
+}
