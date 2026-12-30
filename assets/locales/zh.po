@@ -31193,3 +31193,15 @@ msgstr "IBKR Desktop 正在运行，但尚未选择其证书文件。请在设�
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "已保存的布局中没有您最近的更改。打开的标签页会保留这些更改，重新打开 Local Charts 时仍在。取消可继续工作。\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "订单已提交：{venue} 上的 {market}。"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "{venue} 上的 {market} 订单：{error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "有订单正在发送。收到答复后再更换交易场所。"

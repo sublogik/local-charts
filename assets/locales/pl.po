@@ -33998,3 +33998,15 @@ msgstr "IBKR Desktop działa, ale nie wybrano jeszcze jego pliku certyfikatu. Wy
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "W zapisanym układzie brakuje najnowszych zmian. Otwarta zakładka zachowa je, więc będą w niej po ponownym otwarciu Local Charts. Anuluj, aby pracować dalej.\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "Zlecenie złożone: {market} w {venue}."
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "Zlecenie {market} w {venue}: {error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "Zlecenie jest w drodze. Zmień miejsce handlu, gdy nadejdzie odpowiedź."

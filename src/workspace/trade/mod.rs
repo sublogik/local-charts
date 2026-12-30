@@ -43,12 +43,14 @@ impl TradeSide {
     }
 
     /// Moves the tab to `venue`. What the broker's panel read or was asked belongs to the broker
-    /// it was for, so another one starts with an empty panel.
-    fn trade_on(&mut self, venue: TradingVenue) {
-        if self.venue != venue {
+    /// it was for, so another one starts with an empty panel. An order on its way keeps the tab
+    /// where it was sent; answers whether the tab is on `venue` now.
+    fn trade_on(&mut self, venue: TradingVenue) -> bool {
+        if self.venue != venue && !self.sheet.is_sending() {
             self.venue = venue;
             self.broker_panel.leave_broker();
         }
+        self.venue == venue
     }
 
     pub(in crate::workspace) fn is_panel_open(&self) -> bool {

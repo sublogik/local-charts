@@ -78,8 +78,15 @@ pub fn show(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Ve
     let actions = draw(ui, state, input);
     // Whatever was drawn (another market, a venue that went away), an answer to an order sent
     // earlier is taken.
-    state.take_send_result();
+    let shown = input
+        .market
+        .as_ref()
+        .zip(input.current.map(|(info, _)| info.venue));
+    state.take_send_result(shown);
     state.poll_cancels();
+    if state.is_sending() || !state.cancels.is_empty() {
+        ui.ctx().request_repaint_after(Duration::from_millis(120));
+    }
     actions
 }
 
@@ -120,7 +127,7 @@ fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<Sh
                 .inner_margin(egui::Margin::symmetric(14, 12))
                 .show(ui, |ui| {
                     ui.set_width(width - 28.0);
-                    header(ui, info, &bstate, input, &mut actions);
+                    header(ui, state.is_sending(), info, &bstate, input, &mut actions);
                     ui.add_space(12.0);
                     body(ui, state, info, backend, &bstate, input, &mut actions);
                 });
@@ -132,13 +139,18 @@ fn draw(ui: &mut egui::Ui, state: &mut SheetState, input: &SheetInput) -> Vec<Sh
 
 fn header(
     ui: &mut egui::Ui,
+    sending: bool,
     info: &VenueInfo,
     bstate: &BackendState,
     input: &SheetInput,
     actions: &mut Vec<SheetAction>,
 ) {
     ui.horizontal(|ui| {
-        match venue_pill::show(ui, info, bstate, input.enabled, venue_pill::PillSize::Sheet) {
+        // An order on its way keeps the sheet at its venue.
+        let pill = ui.add_enabled_ui(!sending, |ui| {
+            venue_pill::show(ui, info, bstate, input.enabled, venue_pill::PillSize::Sheet)
+        });
+        match pill.inner {
             Some(PillAction::Pick(venue)) => actions.push(SheetAction::PickVenue(venue)),
             Some(PillAction::AddBroker) => actions.push(SheetAction::AddBroker),
             None => {}
@@ -236,7 +248,13 @@ fn body(
         }
         BackendState::Paused(_) | BackendState::Ready => {}
     }
-    let Some(market) = input.market.clone() else {
+    // An order on its way keeps the sheet on its market, whichever chart is in front.
+    let sent = state.sent_market().cloned();
+    let face = input
+        .face
+        .as_ref()
+        .filter(|_| sent.is_none() || sent == input.market);
+    let Some(market) = sent.or_else(|| input.market.clone()) else {
         kit::notice_card(
             ui,
             Icon::InfoCircle,
@@ -255,7 +273,7 @@ fn body(
         MarketAccess::Ready(rules) => Some(rules.as_ref()),
         MarketAccess::Unavailable(_) => None,
     };
-    hero(ui, &market, input.face.as_ref(), ready_rules, backend);
+    hero(ui, &market, face, ready_rules, backend);
     ui.add_space(14.0);
     let rules = match access {
         MarketAccess::Ready(rules) => rules,

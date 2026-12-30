@@ -5,14 +5,15 @@ use std::time::{Duration, Instant};
 use degenview_brokers::{Decimal, MarketRef, Side};
 use eframe::egui::{self, vec2};
 
-use super::state::{SheetState, Stage};
+use super::state::{Sent, SheetState, Stage};
 use super::{open_orders, review, status};
 use crate::i18n::{tr, tr_c};
 use crate::model::broker::ticket::{self};
 use crate::trading::backend::TradingBackend;
 use crate::trading::confirm;
-use crate::trading::draft::{DraftCheck, DraftField, floor_to_increment, share_of};
+use crate::trading::draft::{DraftCheck, DraftField, SubmitResult, floor_to_increment, share_of};
 use crate::trading::model::{BackendState, MarketRules, OrderClass, VenueInfo, VenueKind};
+use crate::trading::task::Task;
 use crate::ui::icons::{self, Icon};
 use crate::ui::trade::fields::{self, Edit, NumberInput};
 use crate::ui::trade::figures;
@@ -40,6 +41,18 @@ pub(super) struct FormContext<'a> {
     pub confirm_resting: bool,
 }
 
+impl FormContext<'_> {
+    /// The stage of an order just handed to the venue.
+    pub(super) fn sent(&self, task: Task<SubmitResult>) -> Stage {
+        Stage::Sending(Sent {
+            task,
+            market: self.market.clone(),
+            venue: self.info.venue,
+            venue_name: self.info.name.clone(),
+        })
+    }
+}
+
 /// Draws the form for the order in `state`, and moves the sheet on: the venue is asked about the
 /// order, the button sends or opens the review, and answers to sends and cancels are taken.
 /// Answers the order the user asked to cancel from the list at its foot.
@@ -48,6 +61,17 @@ pub(super) fn show(
     state: &mut SheetState,
     context: &FormContext,
 ) -> Option<String> {
+    // What was sent stands as it was sent until the venue has answered.
+    let idle = !state.is_sending();
+    ui.add_enabled_ui(idle, |ui| order(ui, state, context));
+    ui.add_space(16.0);
+    kit::panel_divider(ui);
+    ui.add_space(8.0);
+    open_orders::show(ui, state, context.backend)
+}
+
+/// Everything about the one order: what is typed, what it comes to and the button.
+fn order(ui: &mut egui::Ui, state: &mut SheetState, context: &FormContext) {
     let FormContext {
         info,
         backend,
@@ -321,7 +345,8 @@ pub(super) fn show(
         if confirm::needs_review(info.kind, state.draft.class, confirm_resting) {
             state.stage = Stage::Confirming(binding.clone());
         } else {
-            state.stage = Stage::Sending(backend.submit(market, &state.draft, &binding));
+            let task = backend.submit(market, &state.draft, &binding);
+            state.stage = context.sent(task);
         }
     }
 
@@ -330,11 +355,6 @@ pub(super) fn show(
 
     state.expire_review(backend, &gate);
     review::show(ui, state, context, &check);
-
-    ui.add_space(16.0);
-    kit::panel_divider(ui);
-    ui.add_space(8.0);
-    open_orders::show(ui, state, backend)
 }
 
 /// A number field with the check's complaint about `field` under it.

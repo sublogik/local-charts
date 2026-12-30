@@ -5,6 +5,7 @@ use degenview_brokers::{Decimal, MarketRef, Side};
 use eframe::egui;
 
 use crate::host::trading::TradingHub;
+use crate::i18n::tr;
 use crate::model::broker::venue::TradingVenue;
 use crate::trading::model::{OrderClass, VenueInfo};
 use crate::ui::broker::chart_trading::BrokerOverlayAction;
@@ -17,7 +18,7 @@ impl ChartWorkspace {
     /// The venue this tab trades on: the one it chose while that is still enabled, else the one
     /// used last, else none (the sheet then offers the list to choose from).
     fn resolved_venue(&mut self, hub: &TradingHub) -> Option<TradingVenue> {
-        let venue = if hub.is_enabled(self.trade.venue) {
+        let venue = if self.trade.sheet.is_sending() || hub.is_enabled(self.trade.venue) {
             Some(self.trade.venue)
         } else {
             hub.default_venue()
@@ -57,7 +58,6 @@ impl ChartWorkspace {
         class: OrderClass,
         price: Option<Decimal>,
     ) {
-        use crate::i18n::tr;
         if self.trade.sheet.is_sending() {
             return;
         }
@@ -169,8 +169,14 @@ impl ChartWorkspace {
     ) {
         match action {
             SheetAction::PickVenue(venue) => {
-                self.trade.trade_on(venue);
-                hub.set_last_used(venue);
+                if self.trade.trade_on(venue) {
+                    hub.set_last_used(venue);
+                } else {
+                    self.say(
+                        tr!("An order is on its way. Change where you trade once it is answered."),
+                        true,
+                    );
+                }
             }
             SheetAction::AddBroker | SheetAction::OpenSettings => {
                 actions.push(WorkspaceAction::OpenBrokerSettings);

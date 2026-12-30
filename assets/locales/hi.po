@@ -31518,3 +31518,15 @@ msgstr "IBKR Desktop चल रहा है, लेकिन उसकी प�
 #: src/app/session.rs
 msgid "The saved layout does not have your latest changes. The open tab keeps them for when you reopen Local Charts. Cancel to keep working.\n\n{error}"
 msgstr "सहेजे गए लेआउट में आपके नए बदलाव नहीं हैं। वे खुले टैब में बने रहते हैं और Local Charts दोबारा खोलने पर मिलेंगे। काम जारी रखने के लिए रद्द करें।\n\n{error}"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order placed: {market} on {venue}."
+msgstr "ऑर्डर दिया गया: {venue} पर {market}।"
+
+#: src/ui/trade/order_sheet/state.rs
+msgid "Order for {market} on {venue}: {error}"
+msgstr "{venue} पर {market} का ऑर्डर: {error}"
+
+#: src/workspace/trade/sheet.rs
+msgid "An order is on its way. Change where you trade once it is answered."
+msgstr "एक ऑर्डर भेजा जा रहा है। जवाब आने के बाद ट्रेडिंग की जगह बदलें।"
