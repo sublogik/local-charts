@@ -8231,4 +8231,20 @@ fn non_finite_results_become_na_for_maps_and_array_includes() {
         Some(1.0),
         "all three values must compare equal as na inside array.includes"
     );
+
+    let kc = run(
+        "[_, u, l] = ta.kc(close, 3, float(na))\n\
+         st = array.standardize(array.from(1e308, 1e308))\n\
+         s0 = array.get(st, 0)\n\
+         ok_u = array.includes(array.from(u), u)\n\
+         ok_l = array.includes(array.from(l), l)\n\
+         ok_s = array.includes(array.from(s0), s0)\n\
+         plot(ok_u and ok_l and ok_s ? 1.0 : 0.0)",
+        4,
+    );
+    assert_eq!(
+        kc.output().plots[0].values[3],
+        Some(1.0),
+        "ta.kc(close, 3, float(na)) and array.standardize([1e308, 1e308]) must yield na"
+    );
 }

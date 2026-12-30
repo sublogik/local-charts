@@ -796,7 +796,7 @@ fn linear_algebra(
     let mut charge = |steps| charge_interrupt(interrupt, &mut state.instructions, steps);
     Ok(match call.member {
         "det" if has_na => RuntimeValue::Na,
-        "det" => RuntimeValue::Float(numbers.determinant_checked(&mut charge)?),
+        "det" => RuntimeValue::ieee(numbers.determinant_checked(&mut charge)?),
         "rank" if has_na => RuntimeValue::Na,
         "rank" => RuntimeValue::Int(numbers.rank_checked(&mut charge)? as i64),
         "inv" => {
@@ -837,7 +837,7 @@ fn linear_algebra(
                 return Err(dimensions(name, "the QL iteration did not converge", range));
             };
             if call.member == "eigenvalues" {
-                new_array(state, values.into_iter().map(RuntimeValue::Float).collect())
+                new_array(state, values.into_iter().map(RuntimeValue::ieee).collect())
             } else {
                 new_matrix(state, matrix_of(&vectors))
             }
