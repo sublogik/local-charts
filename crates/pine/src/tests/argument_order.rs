@@ -53,6 +53,14 @@ fn named_arguments_in_another_order_give_what_they_give_in_place() {
         ),
         ("math.pow(exponent = 2, base = 3)", "math.pow(3, 2)"),
         (
+            "fixnan(ta.pivothigh(open, 2, rightbars = 1))",
+            "fixnan(ta.pivothigh(open, 2, 1))",
+        ),
+        (
+            "fixnan(ta.pivotlow(open, leftbars = 2, rightbars = 1))",
+            "fixnan(ta.pivotlow(open, 2, 1))",
+        ),
+        (
             "str.tostring(format = \"#.##\", value = 1.2345)",
             "str.tostring(1.2345, \"#.##\")",
         ),

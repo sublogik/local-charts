@@ -505,8 +505,7 @@ impl Session {
             let high = name == "ta.pivothigh";
             // `(source, leftbars, rightbars)`, or `(leftbars, rightbars)` reading the bar's own
             // high or low.
-            let positional = arguments.iter().filter(|a| a.name.is_none()).count();
-            let (source, left, right) = if positional >= 3
+            let (source, left, right) = if arguments.len() >= 3
                 || arguments
                     .iter()
                     .any(|a| a.name.as_deref() == Some("source"))

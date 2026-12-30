@@ -107,6 +107,7 @@ pub fn parse(text: &str) -> Result<DebugExpression, ExpressionError> {
     if let Some(error) = diagnostics.first() {
         return Err(ExpressionError::new(error.message.clone()));
     }
+    crate::compiler::argument_order::settle(&mut statements);
     let expression = match (statements.pop(), statements.is_empty()) {
         (Some(Statement::Expression(expression)), true) => expression,
         _ => {
@@ -320,6 +321,17 @@ mod tests {
         ] {
             accepted(text);
         }
+    }
+
+    #[test]
+    fn named_arguments_are_put_in_place_as_in_a_script() {
+        let parsed = format!(
+            "{:?}",
+            parse("math.pow(exponent = 2, base = 3)")
+                .unwrap()
+                .expression()
+        );
+        assert!(parsed.find("\"base\"").unwrap() < parsed.find("\"exponent\"").unwrap());
     }
 
     #[test]
